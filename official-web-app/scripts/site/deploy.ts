@@ -9,6 +9,7 @@ import { ENTRIES, type Entries } from "../../shared/agreement.ts";
 import { versionsIn } from "../../shared/reader-files.ts";
 import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
+import { FACTS, READER } from "../../shared/which-reader.ts";
 import { comparedWith, SINCE, whatStandsAgainst } from "./agreement.ts";
 import { sinceAt, versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
@@ -42,7 +43,7 @@ function buildReader(root: string, clone: string, folder: string, env: Environme
   const isNewEnough = (python: string) => spawnSync(python, ["-c", "import sys; sys.exit(sys.version_info < (3, 13))"], { env: env as NodeJS.ProcessEnv, stdio: "ignore" }).status === 0;
   const python = [join(root, ".venv/bin/python"), "python3.14", "python3.13", "python3"].find(isNewEnough);
   if (!python) throw new StartProblem("The reader's files need Python 3.13 or newer, and none was found in .venv or on the PATH.");
-  run("Building the reader's files", python, [tool, "--to", folder], { cwd: clone, env });
+  run("Building the reader's files", python, [tool, ...FACTS[READER].options, "--to", folder], { cwd: clone, env });
   const [reader, ...more] = versionsIn(folder);
   if (!reader || more.length > 0) throw new StartProblem("Building the reader's files did not give exactly one version.");
   if (existsSync(join(folder, reader, "worker.js"))) return reader;

@@ -28,8 +28,8 @@ export function Parts({ reader }: { reader: string }) {
           <table>
             <thead><tr><th>Part</th><th>Version</th><th>Licence</th><th>Source</th></tr></thead>
             <tbody>
-              {parts.map(({ name, version, licence, source, recipe }) => (
-                <tr key={name}>
+              {parts.map(({ name, version, licence, source, recipe }, at) => (
+                <tr key={at /* the list stays as it came, and one name can stand there twice: another version, or a part inside two others */}>
                   <td>{name}</td><td>{version}</td><td>{licence}</td>
                   <td><a href={source}>Source</a>{recipe && <>, <a href={recipe}>how it was built</a></>}</td>
                 </tr>
