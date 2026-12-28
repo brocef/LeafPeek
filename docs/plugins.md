@@ -629,7 +629,7 @@ def draw(state):
 - A display that keeps no choices, such as the web page, shows each group as it is declared.
 
 **When labels share their room,** hiding one may move or change another. Then work out what is drawn for each combination, and give each label
-the combinations it belongs to. The Market Analyzer does so for its four groups (`by_choice` in `leafpeek/plugins/market_analyzer/main.py`).
+the combinations it belongs to. The Market Analyzer does so for its four groups (`by_choice` in `rust/market/src/lib.rs`).
 
 **The groups of the plugins that come with LeafPeek**, all shown at first:
 

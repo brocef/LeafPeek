@@ -122,26 +122,24 @@ Omok Pieces Slime, Mushroom, Pig and Octopus (files of 2026-12-09). Their record
 
 | In `leafpeek/tables/` | Source |
 | --- | --- |
-| `items.json`, `maps.json`, `equipment.json` | OSMS Data Explorer's data files, by `leafpeek tables update`. |
-| `shared-icons.json` | The file list of OSMS's public repository, by `leafpeek tables icons`. |
+| `items.json`, `maps.json`, `equipment.json` | OSMS Data Explorer's data files, by `cargo dev tables update`. |
+| `shared-icons.json` | The file list of OSMS's public repository, by `cargo dev tables icons`. |
 | `pictures.json`, `item-pictures/` | The owner's own recordings of the game. Every name in it is one of `items.json`'s. |
 | `tier-icons.json`, `tier-icons/` | The owner's own pictures of player shops. |
 
 **Nothing from NiaDB.** LeafPeek holds no data of NiaDB (meowdb.com), and needs no permission of theirs (the owner's decision, 2026-12-26). A link to a page of theirs would
 be allowed, but none is used. A table of links with 106 of their item numbers was here from 2026-12-06 to 2026-12-26; release 0.1.0 still has it. The first item table,
-of 110 items looked up there by hand, was replaced by OSMS's on 2026-12-06. `tests/test_game_tables.py` checks that nothing under `leafpeek/` names them.
+of 110 items looked up there by hand, was replaced by OSMS's on 2026-12-06. A test of `leafpeek-dev` checks that nothing of LeafPeek's names them.
 
 ## Bringing the tables up to date
 
 After a game patch, once OSMS has updated its files:
 
 ```
-.venv/bin/leafpeek tables update
+cargo dev tables update
 ```
 
-From a Git worktree, run `<main tree>/.venv/bin/python -m leafpeek tables update` in the worktree's top folder instead; the main
-tree's `leafpeek` program refuses there, since it would change the main tree's tables (CONTRIBUTING.md, "Commands that rewrite
-LeafPeek's own files").
+Run it in `rust/`, in the working copy or worktree whose tables are to change. LeafPeek's program holds the tables, so build it again afterwards.
 
 It downloads OSMS's `meta.json`, `items.json`, `cash_shop.json` and `maps.json`, refuses any file whose sha256 or
 record count differs from `meta.json` or that lacks a field the tables use, rewrites the three tables, and prints the IDs
@@ -154,13 +152,13 @@ with different effects.
 The three tables are written beside their places first and moved in one after another. Each carries the run's
 **generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
 between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
-half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `.venv/bin/python tools/test.py` (its timing pass checks that the tables' lookups are quick), and
+half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `cargo dev test`, and
 commit the tables.
 
 **The list of shared icons** has a command of its own, run after `tables update`:
 
 ```
-.venv/bin/leafpeek tables icons
+cargo dev tables icons
 ```
 
 It copies the file list of the public repository that OSMS's site is made from (https://github.com/ohmi69/osms_datamine_dashboard) with Git, compares

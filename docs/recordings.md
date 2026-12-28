@@ -7,13 +7,13 @@ Recordings are in `recordings/` in the data folder, never in the repository: the
 `leafpeek run` records by itself each level-up, death and level it cannot read, from 10 seconds before it, while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 A recording that it makes by itself leaves out the screens before play (the login, the world and channel, the characters), where they are recognised ([design.md](design.md), 6.3a), and all that the game's window showed before its first status bar. It also leaves out a picture that LeafPeek failed on while reading it, and one that is still being read when LeafPeek stops. Captures, a collection task's recording and `--record` hold every picture.
 
-To collect single pictures (for example of each map, for the minimap's letters), use **Capture** rather than a recording: on the Controls page of `leafpeek run`'s web page, or in the overlay's settings window with `leafpeek run --overlay`. Each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the page says the name and the folder, or the overlay the name for a few seconds. The recording's notes say which of the two saved it. To capture what shows only while the mouse is on something, such as an item's description, set a delay (up to 30 seconds; with ▾ and ▴ beside the overlay's button), click Capture, go back to the game, and put the mouse there before the countdown ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
+To collect single pictures (for example of each map, for the minimap's letters), use **Capture** rather than a recording: on the Controls page of `leafpeek run`'s web page, or in the overlay's settings window with `leafpeek run --overlay`. Each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the page says the name and the folder, or the overlay the name for a few seconds. The recording's notes say which of the two saved it. To capture what shows only while the mouse is on something, such as an item's description, set a delay (up to 30 seconds; with ▾ and ▴ beside the overlay's button), click Capture, go back to the game, and put the mouse there before the countdown ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`cargo dev minimap-font`, `recording describe`) read them the same way.
 
 LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unless `settings/core.yaml` says otherwise): after each capture, and when `leafpeek run` starts, it deletes the oldest of them by the time in their names, at most 10 at a time, and names each one it deletes in `logs/core.log` in the data folder. Only captures without a category are counted, so **give a category to each capture you want to keep**, and do so before any test, code or work item names it (`tests/test_capture_names.py` checks that every capture the repository names exists and has one). A capture whose folder was renamed, or that holds anything besides its picture (for example labels), is kept too. Captures marked `to-remove` have a category, so they are not counted, and are still deleted by hand (step 6 below). Captures copied in from another computer should be sorted there first, or given a category as soon as they are copied in: unsorted ones are counted, and the oldest deleted at the next capture or start.
 
-Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, `NAME` is a recording's name.
+`leafpeek …` is the program that a player has. In a working copy of the repository it is `cargo run --release -p leafpeek -- …`, in the folder `rust/`; the commands that make LeafPeek's own letters and labels are `cargo dev …`, there too. In examples, `NAME` is a recording's name.
 
-On Windows, `.venv/bin/leafpeek` is `.venv\Scripts\leafpeek`, and `~` is the user's own folder (`%USERPROFILE%`, for example
+On Windows, `~` is the user's own folder (`%USERPROFILE%`, for example
 `C:\Users\<name>`), so the data folder is `%USERPROFILE%\LeafPeekData` unless `LEAFPEEK_DATA` names another. Recordings made on
 Windows stay on that computer, like any other, and are sorted there.
 
@@ -22,7 +22,7 @@ Windows stay on that computer, like any other, and are sorted there.
 1. **See what is in it.**
 
    ```bash
-   .venv/bin/leafpeek recording moments NAME
+   leafpeek recording moments NAME
    ```
 
    It lists map changes, level-ups, deaths and times without pictures, and makes an overview picture. It does not notice everything: look at the picture for shops, windows, new places and
@@ -31,7 +31,7 @@ Windows stay on that computer, like any other, and are sorted there.
 2. **Cut out each key moment**, with a few seconds before and after. Times are in seconds.
 
    ```bash
-   .venv/bin/leafpeek recording cut NAME level-up-42-to-43 --start 305 --end 335 --category level-up --notes "What it shows"
+   leafpeek recording cut NAME level-up-42-to-43 --start 305 --end 335 --category level-up --notes "What it shows"
    ```
 
    The part keeps its labels and full quality. The original is not changed, and the part stays whole when the original is deleted. Until then it takes no extra space, because both use the same picture files:
@@ -40,18 +40,18 @@ Windows stay on that computer, like any other, and are sorted there.
 3. **Keep the whole recording** when most of it is useful. Then only give it a category:
 
    ```bash
-   .venv/bin/leafpeek recording describe NAME --category shop --notes "What it shows"
+   leafpeek recording describe NAME --category shop --notes "What it shows"
    ```
 
 4. **Mark what is left over** with the category `to-remove`.
 
 5. **Check before deleting:**
    - `grep -rn "NAME" tests tools leafpeek` finds nothing that reads it. Recordings that tests use must stay whole and keep their name.
-   - Each part that was cut from it plays: `.venv/bin/leafpeek events PART`.
+   - Each part that was cut from it plays: `leafpeek events PART`.
 
 6. **Delete the leftovers.** Deleting cannot be undone, so do the checks in step 5 first. An agent does not need to ask the project owner (decided 2026-12-03), and says afterwards what it deleted.
 
-`.venv/bin/leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
+`leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
 
 ## Debug pictures
 
@@ -63,8 +63,8 @@ LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.
 ## Collection tasks
 
 When work needs the project owner to record or capture something in the game, it is asked for as a **collection task**: a file
-in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay`
-(only in a copy of the repository; on Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`), and the Development plugin's panel on the game shows the tasks one at a time (without `--overlay`, the same panel is on the web page at http://127.0.0.1:8770), with
+in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`
+(only in a copy of the repository; on Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; cargo run --release -p leafpeek -- run --overlay`), and the Development plugin's panel on the game shows the tasks one at a time (without `--overlay`, the same panel is on the web page at http://127.0.0.1:8770), with
 Previous and Next, its title with the kind and amount, and "Mac only" or "Windows only" for a task for one computer
 (`(Recording x1, Mac only) Shop scrolling: 0 of 1`, green once collected), its
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
@@ -88,7 +88,7 @@ A row such as `Results with no task file: 2 folders in the data folder (leafpeek
 result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
 turned off and on.
 
-**Use a task or a guide?** A collection guide (`guides/`, `leafpeek collect`) is for labelled frames for templates and tests: it
+**Use a task or a guide?** A collection guide (`guides/`, `cargo dev collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
 the owner, collected inside `leafpeek run --overlay` with the overlay and the readers live, as recordings or captures.
 
@@ -113,7 +113,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
 
    Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, `seconds` on
    a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks
-   still work. `tests/test_tasks.py` checks that every task file loads and names a work item that exists.
+   still work. A test of the package `leafpeek` checks that every task file loads and names a work item that exists.
 
 2. **Using the results.** They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
    are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
@@ -123,8 +123,8 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    core's log names its folder ("the task recording ... failed part way; what was written before is kept in ..."): check any
    result named there, and use it only if what it holds is enough. Turning the Development plugin off, or its crashing, ends a
    task recording it started, which is then saved as usual. Every recording tool takes their path:
-   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
-   `.venv\Scripts\leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
+   `leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
+   `leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
    cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
    work item which results and parts were used. The panel counts a result once it has at least one picture, unless it is
    discarded; taking more than `amount` is allowed, and the agent picks which to use.
@@ -137,9 +137,9 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
 
 3. **Finishing.** Delete `tasks/<id>.yaml` in the commit that uses the results. After the checks of step 5 of "After each
    recording", delete the folder `tasks/<id>/` in the data folder, discarded results with it, and say what was deleted (no need
-   to ask the owner, as for recordings). Then run `.venv/bin/leafpeek recording task-folders --task-files <this checkout>/tasks`
-   (on Windows `.venv\Scripts\leafpeek recording task-folders --task-files <this checkout>\tasks`; `.venv` belongs to the main
-   checkout, so an agent in another worktree names its own `tasks/`) and check that the task is no longer listed. The command
+   to ask the owner, as for recordings). Then run `leafpeek recording task-folders --task-files <this checkout>/tasks`
+   (on Windows `leafpeek recording task-folders --task-files <this checkout>\tasks`; an agent in a worktree
+   names its own `tasks/`) and check that the task is no longer listed. The command
    lists every folder in the data folder's `tasks/` with its counted and discarded results and the space deleting it would free
    (pictures hard-linked into a cut part are not counted), says which checkout and branch the task files came from, and marks
    each folder with `no task file in this checkout`, the branches that have its task file today, and `not made by LeafPeek`
@@ -170,7 +170,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
      missed with `tail -n +1` and skips those already handled.
    - **On Windows**, Git Bash runs the same `tail -n 0 -F` and loop as written, with `~` its user's own folder. In PowerShell,
      `Get-Content -Wait -Tail 0 "$env:USERPROFILE\LeafPeekData\tasks\events.jsonl"` follows the file, but only once it exists: it
-     fails at once when it does not. Until then, a watch waits for the file first, or uses a few lines of Python that wait for
+     fails at once when it does not. Until then, a watch waits for the file first, or uses a few lines of a script that wait for
      it and print each new line.
    - **The lines.** A result line holds `time` (local time with its offset), `event` `result`, `task`, `kind` (`capture` or
      `record`), `status` (`saved`, `failed` or `refused`), `name` (the result's name, `""` when refused), `folder` (the result's
@@ -190,7 +190,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
      computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
      is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
-     - `result` `saved`: check the result (`.venv/bin/leafpeek recording moments <folder>`), follow "After each recording" for
+     - `result` `saved`: check the result (`leafpeek recording moments <folder>`), follow "After each recording" for
        it, and note in the work item (`tcw work comment`) the result's name and what it shows.
      - `result` `failed` with a `folder`: a recording that failed part way; check what it holds as above, and note whether it
        is usable. Without a `folder`: nothing was kept; note it if it repeats.
@@ -230,8 +230,8 @@ name), they file a **report** from the Development plugin's panel: the game's pi
 read from that same picture, for an agent to look into.
 
 - **Development mode whenever the owner plays.** The Report button is there only in development mode, so the owner starts
-  LeafPeek this way on both computers whenever they play: on the Mac `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay`; on
-  Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`. `--overlay` puts the panel on
+  LeafPeek this way on both computers whenever they play: on the Mac `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`; on
+  Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; cargo run --release -p leafpeek -- run --overlay`. `--overlay` puts the panel on
   the game. Without it, the panel is on the web page at http://127.0.0.1:8770, and the 5-second countdown below is the time to
   go back to the game and put the mouse in place.
 - **To see on the game what does not read,** turn on the Debugger, which is off at first: Run on its page of the web page, or Start in the
@@ -254,10 +254,10 @@ read from that same picture, for an agent to look into.
   `values` (every reading by value name: `value` and `reason`, the reason it has none); `completed` (the readings that
   learning items changed, with their new `value`); `areas` (where each reader looked: `x`, `y`, `width`, `height`, `reason`,
   `scale`); the reason is `not_needed` where no plugin that is on needs the panel, and `N values read, M not read` counts no such value; `accepted` (the values LeafPeek held at that moment: `value`, `seconds_old`, `visible`); `withheld` (the fields
-  left out, below); `plugins` (what LeafPeek's own plugins say for a report, by the plugin's name; only these fields, and no text of theirs: `SAID` in leafpeek/host/readings_file.py). The Market Analyzer says it of the hover in its newest
+  left out, below); `plugins` (what LeafPeek's own plugins say for a report, by the plugin's name; only these fields, and no text of theirs: `SAID` in rust/telling/src/readings_file.rs). The Market Analyzer says it of the hover in its newest
   picture: `seconds_old` against the saved picture; `reason`, a code; `stats_read`; `mouse` (`hand`, `box` or `edge`: what tells where the mouse is); `page`; and the numbers of `rows_in_question`, `rows_not_read` and `rows_with_text_in_view`, from 1. Without a hover in a shop whose seller is read it is missing.
 - **Other players' words are withheld.** A player shop's title and its seller's name are `"withheld"` in `readings.json`
-  (`WITHHELD` in leafpeek/host/readings_file.py; a reader of other players' text adds its fields there). The picture still
+  (`WITHHELD` in rust/telling/src/readings_file.rs; a reader of other players' text adds its fields there). The picture still
   shows them, so a report folder never enters the repository: only crops cut from it, with names blurred (design 14.5).
 - **Kept until handled.** LeafPeek never deletes a report and the screenshot limit never counts one. At most 100 may wait: the
   101st is refused until some are handled. A folder in `reports/` without `readings.json` that is more than a minute old is a failed report: delete it (a younger one may still be being saved).
@@ -273,7 +273,7 @@ read from that same picture, for an agent to look into.
 
 How it works inside (design section 12.5): in development mode the engine keeps its newest picture with what was read from it
 (`Engine(keep_last_picture=True)`), only because the host has a collector. The panel sends `collect` with `kind` `report`,
-`about` and `readers`; the collector (leafpeek/host/collecting.py) checks the request, makes the report's folder, writes it on
+`about` and `readers`; the collector (rust/host/src/collecting.rs) checks the request, makes the report's folder, writes it on
 a thread of its own, adds the report line to `tasks/events.jsonl` and answers `collected`.
 
 ## Categories
@@ -309,12 +309,12 @@ Of many similar minutes, keep the best 10 to 30 seconds.
 When the level shows a digit LeafPeek has no picture of yet, the level cannot be read. The EXP gained is still counted.
 `leafpeek run` records that moment by itself (a recording named `auto-new-level-digit-…`). To add the digit:
 
-1. Pick a frame of it after the level-up, and label its level (`leafpeek label NAME`), or have it labelled and check the
+1. Pick a frame of it after the level-up, and label its level (`cargo dev label NAME`), or have it labelled and check the
    label yourself: the label must be checked by a person.
 2. Add the digit, keeping every other template:
 
    ```bash
-   .venv/bin/leafpeek build-templates --levels-only NAME:FRAME
+   cargo dev build-templates --levels-only NAME:FRAME
    ```
 
    It uses a frame as it is when the status bar shows at its own size, and otherwise halves a tall frame of a doubled interface
@@ -340,12 +340,12 @@ does not have.
   pictures never change the Mac's letters by mistake:
 
   ```bash
-  .venv/bin/leafpeek minimap-font --font-set windows ...
+  cargo dev minimap-font --font-set windows ...
   ```
 
   With `--font-set windows`, `minimap-font` starts from the windows overlay alone (or from nothing), and lists every shared
   letter it did not learn as left out. On a Mac without `--font-set`, or anywhere with `--font-set crossover`, they write the
-  shared files as before. `build_letters.py` draws with FreeType, which gives the shared letters even from Windows' own Arial
+  shared files as before. The shared letters were drawn with FreeType by a tool of version 0.3 (`build_letters.py`), which gives the shared letters even from Windows' own Arial
   (checked 2026-12-12). Its windows overlay would hold only the J, undoing the shared J's correction by hand, so do not run it
   for Windows: the differing letters are measured from pictures.
 - **Letters that touch.** Windows draws some title letters with no empty column between them (the W and a of "Warning").
@@ -353,13 +353,13 @@ does not have.
   exactly one pair does, and says which pair it learned from which title. A word that more than one grouping fits is
   reported as not settled yet: name another title that holds its letters. A word that nothing fits even with a pair stops
   the run, and nothing is written: check the title you named.
-- **The bold letters of descriptions' names** (`windows/bold14.json`) are learned by `leafpeek description-font` from
+- **The bold letters of descriptions' names** (`windows/bold14.json`) are learned by `cargo dev description-font` from
   pictures that name their own item (the shop row or slot under the mouse; design section 9). Its sources are recordings,
   captures, task results, report recordings and the samples folder; the committed name lines in
   `tests/fixtures/windows/bold14/` are always read too, so every run solves the spacing from every line:
 
   ```powershell
-  .venv\Scripts\leafpeek description-font --font-set windows --dry-run <data folder>\samples\bold14 report-item-...
+  cargo dev description-font --font-set windows --dry-run <data folder>\samples\bold14 report-item-...
   ```
 
   It prints the letters learned and, for each picture, the name taken or why not (no description, touching letters,
@@ -386,7 +386,7 @@ does not have.
   owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above. When a sample
   cannot be written (the data folder is full or cannot be written), LeafPeek says so once in its log and tries no more
   samples of those letters until it starts again.
-- **The small bold letters of equipment stat values** (`windows/bold12.json`) are learned by `leafpeek description-font
+- **The small bold letters of equipment stat values** (`windows/bold12.json`) are learned by `cargo dev description-font
   --letters bold12`. Each stat line labels itself: its Type from the item's ID (when the name reads), a changed stat's total
   as its base plus its change (the base checked against `equipment.json`), an unchanged stat as the table's standard for the
   named item, the five attack speeds; Remaining Enhancements and Knockback Chance get no label. A letter is kept when lines
@@ -396,13 +396,13 @@ does not have.
   value lines in `tests/fixtures/windows/bold12/` (`lines.json`) are always read too:
 
   ```powershell
-  .venv\Scripts\leafpeek description-font --letters bold12 --font-set windows --dry-run <data folder>\samples\bold12 <data folder>\debug
+  cargo dev description-font --letters bold12 --font-set windows --dry-run <data folder>\samples\bold12 <data folder>\debug
   ```
 
   It prints, for each line, the text taken or why not (several fit, none fits, no label, a base that is not the table's,
   the box at the frame's edge). A box at the frame's edge is used only when its Remaining Enhancements line shows and no
   value touches the edge. Add each new line taken to the committed lines (white ink only, two colours) and pin the letters in
-  `tests/test_windows_bold12.py`. In development mode LeafPeek also keeps the labelled value lines of each equipment
+  the answer book `descriptions`. In development mode LeafPeek also keeps the labelled value lines of each equipment
   description it could not read in full, in `samples/bold12/` (the value's white ink and a JSON with its texts; at most 500).
   A missing or empty `samples\bold12` (none kept yet, or all deleted after a clash) is noted and the debug pictures are
   still read, as for bold14 above.
