@@ -327,6 +327,10 @@ impl StopRequests for WinStopRequests {
         CLOSED.load(Ordering::SeqCst)
     }
 
+    fn leave_ctrl_c(&self) -> io::Result<()> {
+        answer_with(USUAL)
+    }
+
     fn leave(&self) -> io::Result<()> {
         HEARD.store(false, Ordering::SeqCst);
         answer_with(USUAL)

@@ -1010,3 +1010,8 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
         _ => return Err(format!("the function {name} is not known")),
     })
 }
+
+/// Gives a visit a piece that was read under the mouse, for a made-up shop.
+pub fn hold(visit: &mut Visit, check: Check) {
+    visit.checks.now.held.push(check);
+}

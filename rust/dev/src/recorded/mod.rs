@@ -2,7 +2,7 @@
 //! form). Where Rust is to answer otherwise, `differences` names the place and what it answers there.
 
 mod clips;
-mod differences;
+pub mod differences;
 mod folder;
 mod parts;
 mod world;

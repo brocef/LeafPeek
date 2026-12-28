@@ -78,6 +78,7 @@ impl Page {
                 Arc::new(move || now().iso())
             },
             seconds: Arc::new(move || date() / 1000.0),
+            web_page: true,
         };
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),

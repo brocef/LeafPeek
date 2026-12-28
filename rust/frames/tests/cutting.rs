@@ -276,3 +276,57 @@ fn a_disk_without_locks_allows_a_cut_and_nothing_is_left_behind() -> Done {
     assert_eq!(folder.names()?, ["a", "bb", "part"]);
     Ok(())
 }
+
+/// A damaged or made-up recording. A part has the picture's file under a second name, and what is then written into the part would be written into that file.
+#[test]
+fn a_picture_with_a_name_of_something_else_is_refused_and_everything_stays() -> Done {
+    let folder = Folder::new()?;
+    let outside = folder.at("bb/recording.jsonl").to_string_lossy().replace('\\', "\\\\");
+    let names = [
+        "recording.jsonl",
+        "Recording.JSONL",
+        "./recording.jsonl",
+        "frames/../recording.jsonl",
+        "recording.jsonl.",
+        "recording.jsonl::$DATA",
+        "labels.jsonl",
+        "about.json",
+        "../bb/recording.jsonl",
+        "../bb/frames/000001.png",
+        "..\\\\bb\\\\frames\\\\000001.png",
+        "C:000001.png",
+        "frames//000001.png",
+        "frames",
+        "",
+        &outside,
+    ];
+    for name in names {
+        for entry in [format!("\"file\": \"{name}\""), format!("\"crops\": [{{\"file\": \"{}\"}}, {{\"file\": \"{name}\"}}]", PICTURES[0])] {
+            let list = format!(
+                "{{\"type\": \"header\", \"format\": 1}}\n{{\"type\": \"frame\", \"t\": 0.0, \"file\": \"{}\"}}\n{{\"type\": \"frame\", \"t\": 1.0, {entry}}}\n",
+                PICTURES[1]
+            );
+            fs::write(folder.at("a/recording.jsonl"), &list)?;
+            fs::write(folder.at("a/labels.jsonl"), "")?;
+            fs::write(folder.at("a/about.json"), "{}")?;
+            let others = fs::read(folder.at("bb/recording.jsonl"))?;
+            let done = folder.cut(&Disk, "a", "part");
+            assert_eq!(fs::read_to_string(folder.at("a/recording.jsonl"))?, list, "{name}: the source was changed");
+            assert_eq!(fs::read(folder.at("bb/recording.jsonl"))?, others, "{name}: another recording was changed");
+            assert!(matches!(&done, Err(Problem::Recording(why)) if why.contains("a picture") && why.contains("nothing was cut")), "{name}: {done:?}");
+            assert_eq!(folder.names()?, ["a", "bb"], "{name}");
+        }
+    }
+    Ok(())
+}
+
+/// Older recordings can have their pictures beside the list.
+#[test]
+fn a_picture_beside_the_list_is_cut_as_before() -> Done {
+    let folder = Folder::new()?;
+    fs::write(folder.at("a/one.png"), "a picture")?;
+    fs::write(folder.at("a/recording.jsonl"), "{\"type\": \"header\", \"format\": 1}\n{\"type\": \"frame\", \"t\": 0.0, \"file\": \"one.png\"}\n")?;
+    assert_eq!(folder.cut(&Disk, "a", "part")?, 1);
+    assert_eq!(fs::read_to_string(folder.at("part/one.png"))?, "a picture");
+    Ok(())
+}

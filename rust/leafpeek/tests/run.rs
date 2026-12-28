@@ -88,7 +88,7 @@ fn it_records_everything_and_captures_what_the_page_asks_for() {
     assert_eq!(entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len());
 }
 
-/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, and Ctrl+C would end LeafPeek at once. LeafPeek's engine waits
+/// A disk that writes no picture before the console has said that Ctrl+C ends LeafPeek at once, and everything else of LeafPeek has stopped, its page last. LeafPeek's engine waits
 /// ten seconds for the pictures before that, as Python's does, and so does the test.
 #[derive(Debug, Default)]
 struct Held {
@@ -109,7 +109,7 @@ impl StopRequests for Held {
         Ok(())
     }
 
-    /// LeafPeek asks for this once it has waited for the disk for a moment after everything else.
+    /// LeafPeek asks for this once its end has taken a moment.
     fn leave(&self) -> io::Result<()> {
         *self.stopping.lock().unwrap() = true;
         self.told.notify_all();
@@ -126,6 +126,9 @@ impl Files for Held {
         let (stopping, late) = self.told.wait_timeout_while(self.stopping.lock().unwrap(), PATIENCE, |stopping| !*stopping).unwrap();
         drop(stopping);
         assert!(!late.timed_out(), "LeafPeek does not stop");
+        // Asked for at first, since a computer refuses connections too when somebody asks for them again and again for ten seconds
+        let log = path.ancestors().nth(4).unwrap().join("logs/core.log");
+        when("the host does not stop", || std::fs::read_to_string(&log).unwrap().ends_with(" INFO host.host: LeafPeek shut down\n").then_some(()));
         let page = (Ipv4Addr::LOCALHOST, *self.port.get().unwrap());
         when("the page does not stop", || TcpStream::connect(page).is_err().then_some(()));
         Disk.write(path, data)?;
@@ -173,6 +176,130 @@ fn it_ends_only_when_every_recording_is_written() {
     // What became of it was known only after everything else had stopped, and is in the log all the same
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.ends_with(&format!(" INFO frames.clips: the recording {recording} was saved\n")), "{log}");
+}
+
+/// A disk that stands still, for the pictures and for the core's log, once `hangs` is set. It notes what LeafPeek asks of Ctrl+C.
+#[derive(Debug, Default)]
+struct Hangs {
+    hangs: Mutex<bool>,
+    freed: Condvar,
+    begun: AtomicUsize,
+    stops: Mutex<Vec<&'static str>>,
+}
+
+#[derive(Debug)]
+struct Hanging(Arc<Hangs>);
+
+impl Hangs {
+    fn set(&self, hangs: bool) {
+        *self.hangs.lock().unwrap() = hangs;
+        self.freed.notify_all();
+    }
+
+    fn wait(&self) {
+        let (hangs, late) = self.freed.wait_timeout_while(self.hangs.lock().unwrap(), 2 * PATIENCE, |hangs| *hangs).unwrap();
+        drop(hangs);
+        assert!(!late.timed_out(), "the test never lets the disk go on");
+    }
+}
+
+impl StopRequests for Hanging {
+    fn handle(&self, _: &'static AtomicBool) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn ignore(&self) -> io::Result<()> {
+        self.0.stops.lock().unwrap().push("ignore");
+        Ok(())
+    }
+
+    fn leave(&self) -> io::Result<()> {
+        self.0.stops.lock().unwrap().push("leave");
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct HangingLog(Box<dyn files::Open>, Arc<Hangs>);
+
+impl files::Open for HangingLog {
+    fn size(&self) -> u64 {
+        self.0.size()
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        self.1.wait();
+        self.0.add(data)
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        self.0.sync()
+    }
+}
+
+impl Files for Hanging {
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        if path.extension().is_some_and(|ending| ending == "png") {
+            self.0.begun.fetch_add(1, Ordering::SeqCst);
+            self.0.wait();
+        }
+        Disk.write(path, data)
+    }
+
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>> {
+        let file = Disk.open(path, anew)?;
+        Ok(if path.ends_with("core.log") { Box::new(HangingLog(file, self.0.clone())) } else { file })
+    }
+
+    as_the_disk! {
+        fn read(path: &Path) -> io::Result<Vec<u8>>;
+        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+        fn replace(from: &Path, to: &Path) -> io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+        fn remove(path: &Path) -> io::Result<()>;
+        fn make_folders(path: &Path) -> io::Result<()>;
+        fn make_folder(path: &Path) -> io::Result<()>;
+        fn remove_folder(path: &Path) -> io::Result<()>;
+        fn remove_all(path: &Path) -> io::Result<()>;
+        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> io::Result<()>;
+        fn hold(path: &Path, new: bool) -> io::Result<files::Hold>;
+        fn about(path: &Path) -> io::Result<About>;
+    }
+}
+
+/// The log lies on the same disk as the recordings, so that both hang, and LeafPeek's own end with them. The player hears of it before they lose patience.
+#[test]
+fn a_disk_that_hangs_at_the_end_is_told_in_a_moment_also_when_the_log_hangs() {
+    for records in [true, false] {
+        let (folder, disk) = (Folder::new(), Arc::new(Hangs::default()));
+        let given = Given { files: Arc::new(Hanging(disk.clone())), stops: Arc::new(Hanging(disk.clone())), ..Given::default() };
+        let run = run_on(&folder.0, if records { &["run", "--port", "0", "--record"] } else { &["run", "--port", "0"] }, given);
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        disk.set(true);
+        if records {
+            let had = disk.begun.load(Ordering::SeqCst);
+            when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > had).then_some(()));
+        }
+        let begun = Instant::now();
+        run.asked.store(true, Ordering::SeqCst);
+        when("the console says nothing", || run.errors.lock().unwrap().ends_with('\n').then_some(()));
+        let took = begun.elapsed().as_secs_f64();
+        let ended_by_then = run.lines.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected);
+        disk.set(false);
+        assert_eq!(run.ended.join().unwrap(), 0);
+        assert!(!ended_by_then && took < 5.0, "after {took} seconds"); // two, and what a busy computer adds
+        let says = if records {
+            "LeafPeek is still writing recordings to the disk, and ends when that is done. Ctrl+C ends it now and cuts them off.\n"
+        } else {
+            "LeafPeek is still shutting down, and ends when everything is saved. Ctrl+C ends it now, and what is not saved yet is lost.\n"
+        };
+        assert_eq!(*run.errors.lock().unwrap(), says);
+        assert_eq!(*disk.stops.lock().unwrap(), ["leave"], "what the console says of Ctrl+C holds until the end");
+    }
 }
 
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.

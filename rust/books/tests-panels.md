@@ -4,7 +4,7 @@ Where each test function of this part is covered. "Book" means pictures of `pane
 
 "Compared once" means: on 2026-12-27 all 2,938 pictures of these tests were read by both (`tools/answers_panels.py all <folder>`), and Rust gave Python's answer to each, 16,605 values. Every test below with a picture was among them. Those with pictures over 60 KB, nearly all of them with a browser's noise, are not kept in the repository; `made.jsonl` has others of their kind ("sent-…", "sent-double-…", "double-…").
 
-The other tests hand a piece of a picture to a function within Python's reader. What Rust has for the same rule is named; where the test's own pieces were not compared, that is said.
+The other tests hand a piece of a picture to a function within Python's reader. What Rust has for the same rule is named; where the test's own pieces were not compared, that is said. Those "compared once" were noted while the Python test ran, by a tool that is not kept.
 
 ## tests/test_status_bar.py
 
@@ -29,7 +29,7 @@ The other tests hand a piece of a picture to a function within Python's reader. 
 | `test_a_third_level_tile_is_not_ignored` | Book: 1; all compared once |
 | `test_a_name_of_identical_letters_is_refused_quickly` | Book: 2; all compared once |
 | `test_another_extension_is_read_alongside_the_status_bar` | `engine_runs.jsonl.gz`: all panels are read together |
-| `test_ctrl_c_while_reading_a_recording_stops_quietly` | **No test in Rust.** `following.rs` prints "stopped." and ends with 0, as Python does; read beside it only |
+| `test_ctrl_c_while_reading_a_recording_stops_quietly` | `rust/leafpeek/tests/recordings.rs`: `ctrl_c_while_a_recording_is_read_stops_quietly` |
 | `test_a_doubled_interface_is_read_over_any_map` | Compared once; too large to keep |
 | `test_a_doubled_interface_is_read_from_a_browser_s_picture` | Compared once; too large to keep |
 | `test_the_areas_of_a_lower_doubled_picture_are_where_it_shows_them` | `reader/tests`, `a_doubled_interface_is_read_and_its_areas_are_the_picture_s_own`; f:halved_from |
@@ -87,25 +87,25 @@ The other tests hand a piece of a picture to a function within Python's reader. 
 
 | Test | Where |
 |---|---|
-| `test_a_name_the_word_start_rule_gets_wrong_is_read` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
-| `test_a_name_the_table_has_both_ways_stays_unread` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
-| `test_the_chosen_tab_settles_a_name_that_two_categories_spell_differently` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
-| `test_a_name_the_table_lacks_is_kept_with_the_rule_s_guess` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
-| `test_the_unread_row_under_the_mouse_gives_its_name_for_learning_letters` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
-| `test_every_drawn_name_with_an_l_or_an_i_reads_as_itself` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only |
+| `test_a_name_the_word_start_rule_gets_wrong_is_read` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only. The test's own windows were compared once, 2026-12-27: all equal |
+| `test_a_name_the_table_has_both_ways_stays_unread` | `reader/src/names.rs`: `of_two_known_readings_neither_is_taken`, with a table of its own, as the test has |
+| `test_the_chosen_tab_settles_a_name_that_two_categories_spell_differently` | `reader/src/names.rs`: `of_two_known_readings_neither_is_taken`, with a table of its own, as the test has |
+| `test_a_name_the_table_lacks_is_kept_with_the_rule_s_guess` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only. The test's own windows were compared once, 2026-12-27: all equal |
+| `test_the_unread_row_under_the_mouse_gives_its_name_for_learning_letters` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only. The test's own windows were compared once, 2026-12-27: all equal |
+| `test_every_drawn_name_with_an_l_or_an_i_reads_as_itself` | `reader/src/names.rs`, its tests of capital I's; `messages.jsonl` f:item_name; of whole rows `made.jsonl` has "Return Scroll to El Nath" only. The first 1,500 of the test's own windows were compared once, 2026-12-27: all equal |
 
 ## tests/test_shop_in_stock_rows.py
 
 | Test | Where |
 |---|---|
-| `test_every_row_reads` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_the_crops_are_placed_where_the_reader_saw_them` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_the_icon_s_cream_beside_the_count_is_not_the_hand` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_the_hand_s_colours_touch_only_black_white_or_its_own` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_every_row_reads_as_a_browser_sends_it` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_a_browser_s_hand_over_such_a_picture_still_hides_the_place` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_a_browser_s_count_on_such_a_picture_is_never_read_short_under_the_hand` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_a_browser_s_hand_over_the_whole_icon_is_refused_wherever_its_colours_alone_say_so` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
+| `test_every_row_reads` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_the_crops_are_placed_where_the_reader_saw_them` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test asks about the crops or the letter files themselves, which Rust shares |
+| `test_the_icon_s_cream_beside_the_count_is_not_the_hand` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The row's count, which is read only when that place is not taken for the hand, was compared with the rows of `test_every_row_reads` |
+| `test_the_hand_s_colours_touch_only_black_white_or_its_own` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test asks about the crops or the letter files themselves, which Rust shares |
+| `test_every_row_reads_as_a_browser_sends_it` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_browser_s_hand_over_such_a_picture_still_hides_the_place` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. In part: Rust's `hand_hides` was compared through the counts of the two tests below, not with this test's own places |
+| `test_a_browser_s_count_on_such_a_picture_is_never_read_short_under_the_hand` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. 20,016 of the counts that the tests of this file ask for were compared once, 2026-12-27: all equal |
+| `test_a_browser_s_hand_over_the_whole_icon_is_refused_wherever_its_colours_alone_say_so` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own 10,088 counts were compared once, 2026-12-27: all equal |
 
 ## tests/test_shop_selected_row.py
 
@@ -120,27 +120,27 @@ The other tests hand a piece of a picture to a function within Python's reader. 
 | `test_a_row_with_one_white_and_one_dark_line_is_not_read` | Book: 1; all compared once |
 | `test_a_selected_row_is_not_read_when_the_beginning_of_a_line_is_hidden` | Book: 1; all compared once |
 | `test_a_selected_row_from_a_browser_is_not_read` | Book: 1; all compared once |
-| `test_a_selected_row_under_the_hand_is_never_read_wrongly` | `made.jsonl` "limit-shop_selected…", "limit-shop_hand…". The test's own pieces were not compared one by one |
-| `test_a_selected_row_with_a_box_over_it_is_never_read_wrongly` | `made.jsonl` "limit-shop_selected…", "limit-shop_hand…". The test's own pieces were not compared one by one |
+| `test_a_selected_row_under_the_hand_is_never_read_wrongly` | `made.jsonl` "limit-shop_selected…", "limit-shop_hand…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_selected_row_with_a_box_over_it_is_never_read_wrongly` | `made.jsonl` "limit-shop_selected…", "limit-shop_hand…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
 | `test_the_recorded_pictures` | The owner's recordings, which this book leaves out; `made.jsonl` "limit-shop_selected…" |
 
 ## tests/test_browser_names.py
 
 | Test | Where |
 |---|---|
-| `test_a_name_under_a_cover_from_above_or_below_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_shorter_one` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_in_plain_view_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_on_a_bar_of_two_mixed_colours_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_covered_name_on_a_mixed_bar_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_in_a_picture_darker_as_a_whole_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_under_the_pointer_s_hand_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_every_job_in_plain_view_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
+| `test_a_name_under_a_cover_from_above_or_below_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_shorter_one` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_in_plain_view_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_on_a_bar_of_two_mixed_colours_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_covered_name_on_a_mixed_bar_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_in_a_picture_darker_as_a_whole_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_under_the_pointer_s_hand_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_every_job_in_plain_view_is_read` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
 | `test_the_job_is_read_in_a_whole_picture` | Book: 1; all compared once |
-| `test_something_brighter_or_darker_over_the_first_column_still_counts_as_a_cover` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_job_hidden_from_the_left_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_a_name_hidden_from_the_left_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_both_real_shares_give_the_same_job_and_name` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
+| `test_something_brighter_or_darker_over_the_first_column_still_counts_as_a_cover` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_job_hidden_from_the_left_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_name_hidden_from_the_left_is_never_read_as_another` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The first 1,500 of the test's own pieces were compared once, 2026-12-27: all equal |
+| `test_both_real_shares_give_the_same_job_and_name` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's pictures are the owner's recordings, which are not compared here |
 | `test_the_helper_sends_what_chrome_sent` | Not needed: it checks the test's own helper |
 
 ## tests/test_browser_gains.py
@@ -148,34 +148,34 @@ The other tests hand a piece of a picture to a function within Python's reader. 
 | Test | Where |
 |---|---|
 | `test_the_tool_reads_kept_pictures_and_writes_only_where_it_is_told` | Not needed: it asks a tool of Python, or how a letters file was learned, not the reader |
-| `test_most_exp_and_meso_lines_are_read_and_the_pairs_agree` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_item_lines_are_read_and_none_wrongly` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's own pictures were not compared one by one |
+| `test_most_exp_and_meso_lines_are_read_and_the_pairs_agree` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's pictures are the owner's recordings, which are not compared here |
+| `test_item_lines_are_read_and_none_wrongly` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's pictures are the owner's recordings, which are not compared here |
 | `test_the_helper_tells_half_the_exp_and_the_items` | Not needed: it checks the test's own helper |
 
 ## tests/test_windows_fonts.py
 
 | Test | Where |
 |---|---|
-| `test_the_job_reads_with_the_windows_letters_only` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were not compared one by one |
-| `test_each_gain_line_reads_with_the_windows_letters_only` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_each_shop_row_reads_with_the_windows_letters_only` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_the_signs_are_as_the_captures_show_them` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_a_seller_with_a_j_reads_where_the_game_centres_it` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_a_title_with_a_new_sign_reads` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_the_hand_never_shortens_a_seller_with_a_j_or_a_title_that_ends_in_a_new_sign` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
-| `test_no_two_letters_beside_each_other_read_as_a_new_sign_nor_a_new_sign_as_others` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
+| `test_the_job_reads_with_the_windows_letters_only` | `functions.jsonl`, f:read_area (texts and jobs drawn, covered and sent by a browser); `made.jsonl` "bar-…", "sent-…". The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_each_gain_line_reads_with_the_windows_letters_only` | `messages.jsonl` f:gain_line, among them lines in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_each_shop_row_reads_with_the_windows_letters_only` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_the_signs_are_as_the_captures_show_them` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test asks about the crops or the letter files themselves, which Rust shares |
+| `test_a_seller_with_a_j_reads_where_the_game_centres_it` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_title_with_a_new_sign_reads` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_the_hand_never_shortens_a_seller_with_a_j_or_a_title_that_ends_in_a_new_sign` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. 1,500 sellers and 1,500 titles of the test's own were compared once, 2026-12-27: all equal |
+| `test_no_two_letters_beside_each_other_read_as_a_new_sign_nor_a_new_sign_as_others` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test asks about the crops or the letter files themselves, which Rust shares |
 | `test_the_overlay_holds_only_letters_that_differ_and_none_is_still_predicted` | Not needed: it asks a tool of Python, or how a letters file was learned, not the reader |
-| `test_a_text_with_a_predicted_letter_is_read_rightly_or_not_at_all` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test's own pictures were not compared one by one |
+| `test_a_text_with_a_predicted_letter_is_read_rightly_or_not_at_all` | `player-shop.jsonl` f:player_shop_row, f:player_shop_seller, f:player_shop_title, 777 of whose cases are in the letters of Windows. The test asks about the crops or the letter files themselves, which Rust shares |
 | `test_every_template_file_is_packaged` | Not needed: the files are part of the program. `picture`, `every_file_gives_its_letters` |
 | `test_the_inventory_mesos_read_with_the_windows_comma_only` | `inventory.jsonl` f:inventory_mesos, f:inventory_slot, in both kinds of letters |
 | `test_the_mesos_overlay_holds_only_the_comma` | Not needed: it asks a tool of Python, or how a letters file was learned, not the reader |
 | `test_an_inventory_count_reads_with_either_set` | `inventory.jsonl` f:inventory_mesos, f:inventory_slot, in both kinds of letters |
-| `test_a_full_minimap_title_reads_with_the_windows_letters_only` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
-| `test_a_minimized_minimap_bar_reads_with_the_windows_letters_only` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
-| `test_a_title_with_letters_that_touch_reads_as_nothing_with_the_shared_letters` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
-| `test_a_title_with_touching_letters_reads_with_the_windows_letters` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
-| `test_the_titles_that_taught_the_rest_of_the_letters_read` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
-| `test_a_title_beside_an_icon_with_white_on_its_dark_edge_reads` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
+| `test_a_full_minimap_title_reads_with_the_windows_letters_only` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_minimized_minimap_bar_reads_with_the_windows_letters_only` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_title_with_letters_that_touch_reads_as_nothing_with_the_shared_letters` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_title_with_touching_letters_reads_with_the_windows_letters` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_the_titles_that_taught_the_rest_of_the_letters_read` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
+| `test_a_title_beside_an_icon_with_white_on_its_dark_edge_reads` | `messages.jsonl` f:minimap. The test's own pieces were compared once, 2026-12-27: all equal |
 | `test_every_title_in_the_windows_letters_reads_as_itself_alone` | `messages.jsonl` f:minimap. The test's own pictures were not compared one by one |
 | `test_the_minimap_overlay_is_learned_from_windows_pictures_alone` | Not needed: it asks a tool of Python, or how a letters file was learned, not the reader |
 | `test_each_npc_shop_row_reads_with_the_windows_letters_only` | `made.jsonl` "shop-…-own-windows", in both kinds of letters |

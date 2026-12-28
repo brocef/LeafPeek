@@ -19,6 +19,7 @@ use types::broke::caught;
 use crate::around::{Around, Ended};
 use crate::collecting::Development;
 use crate::controls::Controls;
+use crate::ending::Ending;
 use crate::own_plugins::{self, Itself};
 use crate::program::VERSION;
 use crate::served::Served;
@@ -179,13 +180,15 @@ pub struct Running<'a> {
     pub around: &'a Around,
     pub host: Arc<Host>,
     pub controls: Arc<Controls>,
+    pub ending: &'a Ending,
 }
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
+        self.ending.begin(); // first, since each of the others can wait for the log or the disk
         self.controls.stop();
         self.host.stop_all_but_the_log(&|| self.around.stops.soon());
-        self.around.ignore_stops();
+        self.ending.all_but_recordings();
     }
 }
 

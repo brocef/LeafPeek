@@ -2,7 +2,7 @@
 
 use commands::arguments::{Act, Argument, Count, Kind, Parser, Value};
 
-pub const NAMES: [&str; 8] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand"];
+pub const NAMES: [&str; 9] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand", "readme-pictures"];
 
 /// Python's commands work in the copy of LeafPeek whose code runs. A program that is built is in none.
 fn copy() -> Argument {
@@ -107,6 +107,14 @@ fn cut_pointer_hand() -> Vec<Argument> {
     ]
 }
 
+fn readme_pictures() -> Vec<Argument> {
+    vec![
+        Argument { choices: super::readme::names(), ..Argument::place("pictures", Count::Any, "which ones (default: every one that the README shows)") },
+        Argument { metavar: Some("FOLDER"), ..Argument::option("--to", "to", Kind::Path, "where to write them, to look at them first (default: docs/screenshots)") },
+        copy(),
+    ]
+}
+
 pub fn program() -> Parser {
     let command = |name: &'static str, help: &str, arguments| Parser::new(&format!("leafpeek-dev {name}"), name, help, arguments);
     let tables_help = "bring the tables of the game's items, maps, and equipment and scrolls, or the list of shared icons, up to date (docs/game-data.md)";
@@ -119,6 +127,7 @@ pub fn program() -> Parser {
         command("build-templates", "Build the status bar's templates from labelled frames", build_templates()),
         command("learn-pictures", "add the pictures of items to the table of pictures, from the names beside them in recorded NPC shops (docs/items.md)", learn_pictures()),
         command("cut-pointer-hand", "cut the pictures of the mouse pointer's hand from recordings, in every form the game draws it", cut_pointer_hand()),
+        command("readme-pictures", "make the README's pictures of LeafPeek (docs/screenshots/README.md)", readme_pictures()),
     ];
     Parser::new("leafpeek-dev", "leafpeek-dev", "", vec![Argument::commands("command", "command", true, commands)])
 }

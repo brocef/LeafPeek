@@ -280,6 +280,11 @@ fn a_path_in_the_home_folder_is_told_with_a_tilde() {
     };
     assert_eq!(said("/no/home", "/no/home/settings//core.yaml"), "~/settings/core.yaml does not exist");
     assert_eq!(said("/no/home/", "/no/home"), "~ does not exist");
+    // Windows takes a home folder in any of these spellings, and an address in LEAFPEEK_DATA can have another one than Windows itself
+    for at in [r"c:\users\zoë\a", r"C:\USERS\ZOË\a", "C:/Users/Zoë/a", r"C:\\Users\\Zoë\\a"] {
+        assert_eq!(said(r"C:\Users\Zoë", at).replace("//", "/"), "~/a does not exist", "{at}");
+    }
+    assert_eq!(said(r"C:\Users\Zoë", r"C:\Users\Zoë2\a"), "C:/Users/Zoë2/a does not exist");
     assert_eq!(said("/no/home", "/no/homes/x"), "/no/homes/x does not exist");
     assert_eq!(said("/no/home", ""), ". does not exist");
 }

@@ -278,6 +278,11 @@ fn a_program_that_is_asked() {
     } else {
         WinStopRequests.handle(&ASKED).unwrap();
     }
+    match std::env::var("LEAFPEEK_LEAVES").as_deref() {
+        Ok("ctrl_c") => WinStopRequests.leave_ctrl_c().unwrap(),
+        Ok(_) => WinStopRequests.leave().unwrap(),
+        Err(_) => {}
+    }
     println!("ready");
     let began = Instant::now();
     while began.elapsed() < LONG {
@@ -288,10 +293,10 @@ fn a_program_that_is_asked() {
     }
 }
 
-fn that_is_asked(ignores: bool) -> (Box<dyn Child>, impl FnMut(&str)) {
+fn that_is_asked(how: Option<(&str, &str)>) -> (Box<dyn Child>, impl FnMut(&str)) {
     let own = std::env::current_exe().unwrap().into_os_string();
     let words = [own, "--exact".into(), "a_program_that_is_asked".into(), "--ignored".into(), "--nocapture".into()];
-    let environment = std::env::vars_os().chain(ignores.then(|| ("LEAFPEEK_IGNORES".into(), "1".into()))).collect();
+    let environment = std::env::vars_os().chain(how.map(|(name, value)| (name.into(), value.into()))).collect();
     let child = start(Program { environment: Some(environment), output: Output::Pipe, stoppable: true, ..Program::new(CommandLine::words(words)) });
     let mut lines = std::io::BufRead::lines(std::io::BufReader::new(child.take_output().unwrap()));
     (child, move |line: &str| assert!(lines.by_ref().map_while(Result::ok).any(|said| said.contains(line)), "it never said {line}"))
@@ -299,7 +304,7 @@ fn that_is_asked(ignores: bool) -> (Box<dyn Child>, impl FnMut(&str)) {
 
 #[test]
 fn a_program_is_asked_to_stop_and_a_second_request_ends_it() {
-    let (child, mut says) = that_is_asked(false);
+    let (child, mut says) = that_is_asked(None);
     says("ready");
     child.ask_to_stop().unwrap();
     says("asked");
@@ -309,9 +314,27 @@ fn a_program_is_asked_to_stop_and_a_second_request_ends_it() {
     child.ask_to_stop().unwrap(); // it has ended: nobody is asked
 }
 
+/// While LeafPeek stops and that takes long, Ctrl+C ends it at once, but what else asks it still waits for its end in order. Once all is done, that ends it too. Asked
+/// by `taskkill` without `/F`, whose request goes the way of a player who logs off.
+#[test]
+fn ctrl_c_can_be_given_back_alone() {
+    let taskkill = |child: &dyn Child| assert!(std::process::Command::new("taskkill.exe").args(["/PID", &child.id().to_string()]).output().unwrap().status.success());
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_LEAVES", "ctrl_c")));
+    says("ready");
+    taskkill(&*child);
+    says("asked");
+    assert!(child.running());
+    child.ask_to_stop().unwrap();
+    assert_eq!(child.wait(LONG).unwrap(), Some(0xC000_013A_u32 as i32));
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_LEAVES", "all")));
+    says("ready");
+    taskkill(&*child);
+    assert_eq!(child.wait(LONG).unwrap(), Some(1));
+}
+
 #[test]
 fn a_program_that_ignores_requests_goes_on() {
-    let (child, mut says) = that_is_asked(true);
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_IGNORES", "1")));
     says("ready");
     child.ask_to_stop().unwrap();
     assert_eq!(child.wait(Duration::from_millis(300)).unwrap(), None);

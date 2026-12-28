@@ -130,6 +130,11 @@ pub trait StopRequests: Send + Sync {
         false
     }
 
+    /// From now on Ctrl+C ends the program at once, while it still stops in order. What else asks it, such as a closed window on Windows, goes on waiting for that.
+    fn leave_ctrl_c(&self) -> io::Result<()> {
+        self.leave()
+    }
+
     /// From now on the system does again what it does with every program: it ends it.
     fn leave(&self) -> io::Result<()> {
         Ok(())
