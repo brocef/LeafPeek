@@ -1,0 +1,42 @@
+# What LeafPeek's Python needed on the Windows PC, exactly, written down on 28 December 2026 before Python was deleted (step C2).
+# Python 3.14.10, as uv installs it (cpython-3.14-windows-x86_64-none: Tk 9.0, SQLite 3.54.1, OpenSSL 3.5.10), on Windows 11 (10.0.26300), 64 bit.
+#
+# The files themselves are kept on the PC in D:\LeafPeek-last-python\packages-windows, outside the repository.
+#
+# With the files named here in one folder, and the repository at the tag `last-python`, in PowerShell:
+#     py -3.14 -m venv .venv
+#     .venv\Scripts\python -m pip install --no-index --find-links <folder> --require-hashes -r <this file>
+#     $env:PYTHONPATH = "<the repository>"
+#     .venv\Scripts\python -m leafpeek --version
+# PYTHONPATH stands in for installing LeafPeek's own package, which would need setuptools: that was not installed here.
+#
+# Each sum is the SHA-256 of the file, whose contents are those that were installed in the PC's `.venv`.
+
+colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6  # colorama-0.4.6-py2.py3-none-any.whl
+execnet==2.1.2 --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec  # execnet-2.1.2-py3-none-any.whl
+iniconfig==2.3.1 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7  # iniconfig-2.3.1-py3-none-any.whl
+numpy==2.5.5 --hash=sha256:20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710  # numpy-2.5.5-cp314-cp314-win_amd64.whl
+opencv-python-headless==5.1.0.95 --hash=sha256:2fd11ce2e88feb28869ad5762a31546ce0062e7c55c130c425ccd3918a19e4fa  # opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2  # packaging-26.4-py3-none-any.whl
+pip==26.3.1 --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb  # pip-26.3.1-py3-none-any.whl
+pluggy==1.7.0 --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec  # pluggy-1.7.0-py3-none-any.whl
+Pygments==2.21.0 --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9  # pygments-2.21.0-py3-none-any.whl
+pytest==9.2.0 --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588  # pytest-9.2.0-py3-none-any.whl
+pytest-timeout==2.4.0 --hash=sha256:c42667e5cdadb151aeb5b26d114aff6bdf5a907f176a007a30b940d3d865b5c2  # pytest_timeout-2.4.0-py3-none-any.whl
+pytest-xdist==3.9.0 --hash=sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186  # pytest_xdist-3.9.0-py3-none-any.whl
+PyYAML==6.0.4 --hash=sha256:1d2f08c122727c86f8303bb1dd45159ca1de1f2d68798e671ec46974e321008e  # pyyaml-6.0.4-cp314-cp314-win_amd64.whl
+typing_extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8  # typing_extensions-4.16.0-py3-none-any.whl
+tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec  # tzdata-2026.6-py2.py3-none-any.whl
+websockets==17.4 --hash=sha256:70293c25d79d1f084fdd665894481547575e429d2a75e8d72caec2f6b6b07af8  # websockets-17.4-cp314-cp314-win_amd64.whl
+winrt-runtime==4.2.1 --hash=sha256:a098bbf9aa226427213cb65c2271a7973ea6e630acba191cbda5ade48be74caa  # winrt_runtime-4.2.1-cp314-cp314-win_amd64.whl
+winrt-Windows.Foundation==4!10.0.28000.2957 --hash=sha256:0669de7ce480806a0f9a46d005837799e37f1738911b54c4bc04788b37974e69  # winrt_windows_foundation-4!10.0.28000.2957-py3-none-any.whl
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957 --hash=sha256:0401c1b6ed512d1fdad8ba1571698e9000ebee6a69781db9a01994ffcc54a503  # winrt_windows_foundation_collections-4!10.0.28000.2957-py3-none-any.whl
+winrt-Windows.Foundation.Metadata==4!10.0.28000.2957.1 --hash=sha256:1bbae52aae79b8a97bdc3b67b0518863e68f2b4ec8b84be875fa8882d2f803d1  # winrt_windows_foundation_metadata-4!10.0.28000.2957.1-py3-none-any.whl
+winrt-Windows.Graphics==4!10.0.28000.2957.1 --hash=sha256:af9b64158a6dbf6e29e6d83c830a3c6639508c3359570e31292a57b9a4352e29  # winrt_windows_graphics-4!10.0.28000.2957.1-py3-none-any.whl
+winrt-Windows.Graphics.Capture==4!10.0.28000.2957 --hash=sha256:cf129d375f664c21e7d5b527485377e9045290d1a3cdd4d49cf6b69b1316fa48  # winrt_windows_graphics_capture-4!10.0.28000.2957-py3-none-any.whl
+winrt-Windows.Graphics.Capture.Interop==4.0.0 --hash=sha256:374b4f2ecd68ef77244365380d640ac5c24ac088bbb10d7f54d4bf0b6f4c8943  # winrt_windows_graphics_capture_interop-4.0.0-cp314-cp314-win_amd64.whl
+winrt-Windows.Graphics.DirectX==4!10.0.28000.2957.1 --hash=sha256:7a56a34756ce059ac940dad1d02d2512f14ef605d53ed245c72452f6fd896d06  # winrt_windows_graphics_directx-4!10.0.28000.2957.1-py3-none-any.whl
+winrt-Windows.Graphics.DirectX.Direct3D11==4!10.0.28000.2957 --hash=sha256:e831d6bfce8e28ed1fd74afd274740c4e31e2377228bab4c91b98294e3a4c2cb  # winrt_windows_graphics_directx_direct3d11-4!10.0.28000.2957-py3-none-any.whl
+winrt-Windows.Graphics.DirectX.Direct3D11.Interop==4.1.0 --hash=sha256:aa0bc28826bdfbca27c2c24cf92a2cbf2f687354f121b984ea253b7b510b89b9  # winrt_windows_graphics_directx_direct3d11_interop-4.1.0-cp314-cp314-win_amd64.whl
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957 --hash=sha256:af6f0b463cb0588b014e0a0c82d76e27c73be372d06d6cb2c25b63c573b204ac  # winrt_windows_graphics_imaging-4!10.0.28000.2957-py3-none-any.whl
+winrt-Windows.Storage.Streams==4!10.0.28000.2957 --hash=sha256:e113832320f2e7f8b09cedfb400cb7eaf0ac769ad1f2038ddbe88801497916c4  # winrt_windows_storage_streams-4!10.0.28000.2957-py3-none-any.whl
