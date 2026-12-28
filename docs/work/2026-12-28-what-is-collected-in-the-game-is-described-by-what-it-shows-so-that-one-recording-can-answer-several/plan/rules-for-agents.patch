@@ -1,0 +1,52 @@
+diff --git a/.claude/agents/collected-data-processor.md b/.claude/agents/collected-data-processor.md
+--- a/.claude/agents/collected-data-processor.md
++++ b/.claude/agents/collected-data-processor.md
+@@ -19,10 +19,10 @@
+ 2. **Look at the pictures yourself.** Make sheets of the pictures that changed, in your scratch folder, and enlarge what matters. Never judge a recording by its notes or its task's words alone.
+ 3. **Run LeafPeek's readers over it** and compare with what you see. What it reads wrongly, does not read, or reads differently from one picture to the next is a finding. Give the picture's number.
+ 4. **Compare with the task it was made for,** point by point: shown, partly shown, or missing, each with picture numbers.
+-5. **Compare with every other open task** in `tasks/`, and with the open questions of the work items they name. This result may answer them, wholly or in part. Then look the other way: may a recording that exists already answer what is still missing? `leafpeek recording list` shows those of this computer with their notes.
++5. **Compare with every other open task** in `tasks/`, and with the open questions of the work items they name. This result may answer them, wholly or in part. `leafpeek recording shows <path>` names those that its words fit, to begin with; read those that it says no word can tell yourself. Then look the other way: may a recording that exists already answer what is still missing? `leafpeek recording find --task <id>` lists those of this computer, also those where nobody has looked.
+ 6. **Close or narrow the tasks** (below).
+ 7. **Look for what nobody asked for:** something the game shows that LeafPeek has never seen, a rare case, or an answer to a question in another work item.
+-8. **Sort it.** Keep the useful part under a clear name with a category and a note that says what is seen in it, so that somebody can find it by searching (`leafpeek recording cut`). Describe what is seen, not what it was made for.
++8. **Sort it.** Keep the useful part under a clear name with a category and a note that says what is seen in it, so that somebody can find it by searching (`leafpeek recording cut`). Describe what is seen, not what it was made for. Then run `leafpeek recording shows <name>` on the kept part and compare its words with the pictures. Add what is missing (`--add "<words>" --pictures <from>-<to>`) and say what you looked for and did not see (`--not-seen "<words>"`). A word marked `read` in `tasks/words.txt` that LeafPeek missed is a finding.
+ 9. **Write it down.** In each work item that it concerns, add a comment (`tcw work comment <full reference>`, the text on standard input): what was found, the recording's name and the picture numbers. A new fault or idea is not filed by you: name it in your report.
+ 10. **Tidy up,** in steps of their own, as `docs/recordings.md` says: first check that the kept part is complete (the same number of pictures, the same checksums), and only then delete the task's result folder. Do that only where the task's file is gone from the owner's own copy of the repository too, the one that LeafPeek is started from. Until then leave the folder and name it in your report: without it a restarted panel would ask the owner for the same recording again.
+ 
+@@ -32,10 +32,12 @@
+ 
+ - **Close it** when every point it asks for is clearly shown: delete `tasks/<id>.yaml`, and say in its work item which recording and pictures answer it.
+ - **Narrow it** when a part is shown: replace it with a task that asks only for what is missing. Give it a new id that names what is left, since the panel counts the old id's results as done. Delete the old file. The comment in the new file names the recording that has the rest.
++- **Say what rests on the recording:** for each task that you close or narrow, `leafpeek recording describe <kept recording> --needed-by <the task's work item>`.
+ - **Leave it** when you are not certain, and say in your report what makes you doubt. A task that asks once too often costs a minute; one that is closed wrongly is noticed weeks later.
+ - **Every condition counts:** the computer (`platform`), the window's size, a browser's picture, the pointer away from something, the amount. A picture from the Mac does not answer a task for Windows.
+ - **Instructions stay short:** one sentence that names the picture wanted, with numbered steps only where they must be exact.
+-- Run `tests/test_tasks.py` after any change in `tasks/`.
++- **A new task's file** has `shows`, `besides` or both (`docs/recordings.md`, "Adding a task").
++- Run `cargo test --manifest-path rust/Cargo.toml -p leafpeek --lib development::tasks` after any change in `tasks/`.
+ 
+ ## Never
+ 
+@@ -43,7 +45,7 @@
+ - Start `leafpeek run`, `overlay` or `record`, or do anything to the game.
+ - Change LeafPeek's code, readers, templates or tests. You report a fault with the picture that shows it; another agent mends it.
+ - Guess. If a picture does not show something clearly, say so.
+-- Delete a recording that a test, a tool or a work item names, or anything that you did not check first.
++- Delete a recording that a test, a tool or a work item names, one that `leafpeek recording list` shows as needed, or anything that you did not check first.
+ - Edit a picture in place: a cut part shares its files with the original.
+ 
+ ## Finishing
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -36,7 +36,8 @@
+ - A change to what LeafPeek works with (a system, a way pictures arrive, window sizes, full screen, UI Size, or a reader's limits on
+   Windows or from a browser) updates `docs/compatibility.md` in the same change, as its "Keeping this current" says.
+ - When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`
+-  (docs/recordings.md, "Collection tasks") rather than asking in chat, and watch `tasks/events.jsonl` in the data folder to
++  (docs/recordings.md, "Collection tasks") rather than asking in chat, after `leafpeek recording find` showed that nothing
++  there answers it, and watch `tasks/events.jsonl` in the data folder to
+   process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
+   (docs/recordings.md, "Watching for results" and "Reports").
+ - LeafPeek's look (colours, type, spacing, corners) lives only in `leafpeek/look/look.json`. After editing it, run
