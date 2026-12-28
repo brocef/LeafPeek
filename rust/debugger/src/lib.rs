@@ -29,7 +29,7 @@ use words::{age, shown};
 const EVENTS: usize = 5;
 const LONGEST: usize = 60;
 /// Readers whose area is another's, already outlined and labelled: not drawn again. The folded name is shown by the name's label.
-const SAME_PLACE: [&str; 2] = ["name_folded_text", "inventory_part"];
+const SAME_PLACE: [&str; 3] = ["name_folded_text", "inventory_part", "dragged_item"];
 /// The events that are told. `whereabouts_changed` is told in words.
 const KINDS: [&str; 14] = [
     "level_up",

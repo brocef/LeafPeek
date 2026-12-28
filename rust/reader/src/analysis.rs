@@ -12,6 +12,7 @@ use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
 use crate::descriptions::DescriptionPanel;
+use crate::dragged_item::DraggedItemPanel;
 use crate::gain_messages::GainMessages;
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
@@ -27,8 +28,9 @@ use crate::to_sell::ToSellWindow;
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
-/// found out. The window "To sell", which Python does not have, is the last.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel, &ToSellWindow];
+/// found out. The last two, "To sell" and the dragged item, Python does not have.
+pub static ALL: &[&dyn Panel] =
+    &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel, &ToSellWindow, &DraggedItemPanel];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.

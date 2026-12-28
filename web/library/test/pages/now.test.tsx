@@ -77,7 +77,7 @@ describe("What is read", () => {
     });
     expect(said).toEqual({
       "Status bar": ["?", "not in the picture"], Minimap: ["✓", "in the picture"], "Gain messages": ["?", "not in the picture"], Inventory: ["✓", "in the picture"],
-      "Change channel": ["?", "not in the picture"], "NPC shop": ["?", "not in the picture"], "Player shop": ["✓", "All is read."], "To sell": ["?", "not in the picture"], "Item descriptions": ["!", "The mouse pointer lies on it. Move the mouse."],
+      "Change channel": ["?", "not in the picture"], "NPC shop": ["?", "not in the picture"], "Player shop": ["✓", "All is read."], "To sell": ["?", "not in the picture"], "Dragged item": ["?", "not in the picture"], "Item descriptions": ["!", "The mouse pointer lies on it. Move the mouse."],
     });
   });
 
@@ -101,7 +101,7 @@ describe("What is read", () => {
 
   it("adds a line for a panel of somebody's own reader", () => {
     const said = lines({ now: [entry("quest_log", [part("This part does not read.")], { title: "Quest log" })] });
-    expect(Object.keys(said)).toHaveLength(10);
+    expect(Object.keys(said)).toHaveLength(11);
     expect(said["Quest log"]).toEqual(["!", "This part does not read."]);
   });
 

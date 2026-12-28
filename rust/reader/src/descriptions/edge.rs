@@ -15,7 +15,7 @@ const STILL: u8 = 24;
 /// Where the name line and the item under the mouse are: the mouse's point is this far from the dot's corner.
 const HOVERED: (i64, i64) = (-9, -38);
 /// Where the mouse points in each form of the hand, from the form's left and top.
-const TIPS: [(&str, i64, i64); 4] = [("pointing", 5, 3), ("open", 8, 6), ("closed", 12, 9), ("closed-thumb-out", 10, 8)];
+pub(crate) const TIPS: [(&str, i64, i64); 4] = [("pointing", 5, 3), ("open", 8, 6), ("closed", 12, 9), ("closed-thumb-out", 10, 8)];
 /// How far from that the hand may be.
 const HAND_OFF: i64 = 2;
 /// The hand is at most this far above the name and left of it, and as wide right of it.

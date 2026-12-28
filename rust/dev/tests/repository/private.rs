@@ -4,14 +4,18 @@
 use std::collections::BTreeSet;
 
 use reader::analysis;
-use types::{ChannelWindow, Description, Equipment, EquipmentNumbers, GainLine, Inventory, Map, MapTitle, PlayerShop, PlayerShopRow, Shop, ShopItem, Slot, Stat, ToSell, Value};
+use types::{
+    ChannelWindow, Description, DraggedItem, Equipment, EquipmentNumbers, Fitting, GainLine, Inventory, Map, MapTitle, PlayerShop, PlayerShopRow, Shop, ShopItem, Slot, Stat,
+    ToSell, Value,
+};
 
 /// Every value of LeafPeek's readers. None is another player's word as a whole; `player_shop` has two such fields, below.
-const VALUES: [&str; 24] = [
+const VALUES: [&str; 25] = [
     "channel_window",
     "character_name",
     "character_name_folded",
     "descriptions",
+    "dragged_item",
     "equipment_numbers",
     "exp",
     "exp_format",
@@ -55,6 +59,8 @@ fn another_player_s(value: &Value) -> Vec<&'static str> {
         Value::Shop(Shop { stock, own, own_tab: _, buy_back: _, mesos: _, covered: _ }) => {
             for ShopItem { name: _, price: _, count: _, id: _, place: _ } in stock.iter().chain(own).flatten() {}
         }
+        // The slots' pictures are the player's own items
+        Value::DraggedItem(DraggedItem { hand: _, mouse: _, tab: _, part: _, description: _, described: _, fits, unknown: _ }) => for Fitting { slot: _, picture: _ } in fits {},
         Value::ToSell(ToSell { bundle: _, room: _ }) => {}
         Value::PlayerShop(shop) => {
             let PlayerShop {

@@ -1,15 +1,15 @@
-//! What Rust has and Python never had: the window "To sell", with its panel, reader and value of one name. The answer books are Python's, so the name is taken out of
-//! Rust's answers before the two are compared, and the comparison says so once.
+//! What Rust has and Python never had: the window "To sell" and the dragged item, each with its panel, reader and value of one name. The answer books are Python's, so
+//! these names are taken out of Rust's answers before the two are compared, and the comparison says so once.
 //!
-//! Only the name in a list of panels or readers goes, and what says that the window was not found or not looked for. Were the window found in a picture of the books,
-//! which none of them shows, the comparison would tell a difference.
+//! Only the name in a list of panels or readers goes, and what says that the panel was not found or not looked for. Were one read in a picture of the books, the
+//! comparison would tell a difference.
 
 use std::sync::Once;
 
 use reader::analysis;
 use types::{Json, Object};
 
-const NAME: &str = "to_sell";
+const NAMES: [&str; 2] = ["to_sell", "dragged_item"];
 const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
 /// The host's two sentences that list panels, by their words before the lists.
 const SENTENCES: [&str; 2] = ["what is read: ", "must be `all` or a list of "];
@@ -18,20 +18,24 @@ const LEFT_OUT: &str = "needs it: ";
 /// A report counts the values that were not read.
 const COUNTED: (&str, &str) = (" values read, ", " not read");
 
-/// Rust's answer as it would be without the window.
+/// Rust's answer as it would be without the two.
 pub fn taken_out(answer: Json) -> Json {
-    let reported = in_a_text(&answer, &|text| NOT_FOUND.iter().any(|reason| text.contains(&in_a_report(reason))));
+    let reported = reports().filter(|report| in_a_text(&answer, &|text| text.contains(report.as_str()))).count();
     let found = without(&answer, reported);
     if found.written() != answer.written() {
         static SAID: Once = Once::new();
-        SAID.call_once(|| println!("`{NAME}` is taken out of Rust's answers first: Python never had it"));
+        SAID.call_once(|| println!("`{}` are taken out of Rust's answers first: Python never had them", NAMES.join("` and `")));
     }
     found
 }
 
-/// What a report's file `readings.json` has of it then.
-fn in_a_report(reason: &str) -> String {
-    format!(",\n  \"{NAME}\": {{\n   \"value\": null,\n   \"reason\": \"{reason}\"\n  }}")
+/// What a report's file `readings.json` has of one of them then, with its name.
+fn in_a_report(name: &str, reason: &str) -> String {
+    format!(",\n  \"{name}\": {{\n   \"value\": null,\n   \"reason\": \"{reason}\"\n  }}")
+}
+
+fn reports() -> impl Iterator<Item = String> {
+    NAMES.into_iter().flat_map(|name| NOT_FOUND.map(|reason| in_a_report(name, reason)))
 }
 
 fn in_a_text(answer: &Json, is: &dyn Fn(&str) -> bool) -> bool {
@@ -43,17 +47,20 @@ fn in_a_text(answer: &Json, is: &dyn Fn(&str) -> bool) -> bool {
     }
 }
 
-fn without(answer: &Json, reported: bool) -> Json {
+/// `reported`: how many of the two a report names.
+fn without(answer: &Json, reported: usize) -> Json {
     match answer {
         Json::Text(text) => {
-            let text = NOT_FOUND.iter().fold(text.clone(), |text, reason| text.replace(&in_a_report(reason), ""));
+            let text = reports().fold(text.clone(), |text, report| text.replace(&report, ""));
             let text = if SENTENCES.iter().any(|words| text.contains(words)) { unlisted(&text) } else { text };
-            one_less(&text).filter(|_| reported).unwrap_or(text).into()
+            fewer(&text, reported).unwrap_or(text).into()
         }
-        Json::List(all) if all.iter().all(|one| one.text().is_some_and(is_listed)) => all.iter().filter(|one| one.text() != Some(NAME)).cloned().collect(),
+        Json::List(all) if all.iter().all(|one| one.text().is_some_and(is_listed)) => {
+            all.iter().filter(|one| !one.text().is_some_and(|one| NAMES.contains(&one))).cloned().collect()
+        }
         Json::List(all) => all.iter().map(|one| without(one, reported)).collect(),
         Json::Object(fields) => {
-            fields.iter().filter(|(name, value)| *name != NAME || !not_found(value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
+            fields.iter().filter(|(name, value)| !NAMES.contains(name) || !not_found(value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
         }
         _ => answer.clone(),
     }
@@ -70,25 +77,33 @@ fn not_found(reading: &Json) -> bool {
     nothing && reading.get("reason").and_then(Json::text).is_some_and(|reason| NOT_FOUND.contains(&reason))
 }
 
-/// A sentence that lists panels, without the name. It is the last of the panels, so a comma stands before it, or it is the only one that is not read.
+/// A sentence that lists panels, without the names. They are the last of the panels, so a comma stands before each, or it is the first that is not read.
 fn unlisted(text: &str) -> String {
-    let text = text.replace(&format!("{LEFT_OUT}{NAME}"), &format!("{LEFT_OUT}nothing"));
-    let listed = format!(", {NAME}");
-    let mut pieces = text.split(&listed);
+    let mut text = text.to_owned();
+    for name in NAMES {
+        text = whole_word(&text, &format!(", {name}"), "");
+        text = whole_word(&text, &format!("{LEFT_OUT}{name}, "), LEFT_OUT);
+        text = whole_word(&text, &format!("{LEFT_OUT}{name}"), &format!("{LEFT_OUT}nothing"));
+    }
+    text
+}
+
+/// The text with `by` for `word`, but where a longer name goes on after it.
+fn whole_word(text: &str, word: &str, by: &str) -> String {
+    let mut pieces = text.split(word);
     let mut found = pieces.next().unwrap_or_default().to_owned();
     for piece in pieces {
-        if piece.starts_with(|next: char| next.is_alphanumeric() || next == '_') {
-            found += &listed; // another, longer name
-        }
+        let goes_on = !word.ends_with(' ') && piece.starts_with(|next: char| next.is_alphanumeric() || next == '_');
+        found += if goes_on { word } else { by };
         found += piece;
     }
     found
 }
 
-/// `saved x: 11 values read, 13 not read` with 12 for 13.
-fn one_less(text: &str) -> Option<String> {
+/// `saved x: 11 values read, 13 not read` with 11 for 13, for two of them.
+fn fewer(text: &str, by: usize) -> Option<String> {
     let (before, count) = text.strip_suffix(COUNTED.1)?.rsplit_once(COUNTED.0)?;
-    Some(format!("{before}{}{}{}", COUNTED.0, count.parse::<usize>().ok()?.checked_sub(1)?, COUNTED.1))
+    Some(format!("{before}{}{}{}", COUNTED.0, count.parse::<usize>().ok()?.checked_sub(by)?, COUNTED.1))
 }
 
 #[cfg(test)]
@@ -106,15 +121,16 @@ mod tests {
 
     #[test]
     fn the_name_goes_from_lists_of_panels_alone() -> Result<(), String> {
-        compared(r#"{"readers": ["shop", "to_sell"], "not_needed": ["to_sell"]}"#, r#"{"readers": ["shop"], "not_needed": []}"#)?;
+        compared(r#"{"readers": ["shop", "to_sell"], "not_needed": ["to_sell", "dragged_item"]}"#, r#"{"readers": ["shop"], "not_needed": []}"#)?;
         compared(
             r#"["what is read: shop, to_sell; not read, since no plugin that is on needs it: nothing", "x must be `all` or a list of shop, to_sell, not 5"]"#,
             r#"["what is read: shop; not read, since no plugin that is on needs it: nothing", "x must be `all` or a list of shop, not 5"]"#,
         )?;
-        compared(
-            r#""what is read: shop; not read, since no plugin that is on needs it: to_sell""#,
-            r#""what is read: shop; not read, since no plugin that is on needs it: nothing""#,
-        )?;
+        for left_out in ["to_sell", "dragged_item", "to_sell, dragged_item"] {
+            let said = |names: &str| format!(r#""what is read: shop; not read, since no plugin that is on needs it: {names}""#);
+            compared(&said(left_out), &said("nothing"))?;
+            compared(&said(&format!("inventory, {left_out}")), &said("inventory"))?;
+        }
         stays(r#"["an item", "to_sell"]"#)?;
         stays(r#"["what is read: shop, to_sell_other", "a sentence with shop, to_sell"]"#)
     }
@@ -130,10 +146,12 @@ mod tests {
     }
 
     #[test]
-    fn a_report_counts_one_less_only_where_it_has_the_window() -> Result<(), String> {
+    fn a_report_counts_less_only_for_what_it_names() -> Result<(), String> {
         let said = |count: usize, file: &str| Json::from(vec![Json::from(format!("saved x: 1 values read, {count} not read")), Json::from(file.to_owned())]).written();
-        compared(&said(3, &format!("{{\"a\"{}}}", in_a_report("not_open"))), &said(2, "{\"a\"}"))?;
-        stays(&said(3, &format!("{{\"a\"{}}}", in_a_report("off_screen"))))?;
+        compared(&said(3, &format!("{{\"a\"{}}}", in_a_report("to_sell", "not_open"))), &said(2, "{\"a\"}"))?;
+        let both = in_a_report("to_sell", "not_open") + &in_a_report("dragged_item", "not_open");
+        compared(&said(3, &format!("{{\"a\"{both}}}")), &said(1, "{\"a\"}"))?;
+        stays(&said(3, &format!("{{\"a\"{}}}", in_a_report("to_sell", "off_screen"))))?;
         stays(&said(3, "{}"))
     }
 }

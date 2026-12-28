@@ -8,6 +8,7 @@ mod bits;
 pub mod broke;
 mod channel;
 mod descriptions;
+pub mod dragged_item;
 mod events;
 mod gains;
 mod inventory;
@@ -26,6 +27,7 @@ pub mod ui;
 
 pub use channel::ChannelWindow;
 pub use descriptions::{Description, Equipment, EquipmentNumbers, Gender, Stat};
+pub use dragged_item::{DraggedItem, Fitting};
 pub use events::{Accepted, Data, Event, Snapshot, Values};
 pub use gains::{GainKind, GainLine};
 pub use inventory::{Inventory, Slot};

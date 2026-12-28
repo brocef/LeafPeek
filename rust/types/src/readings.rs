@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::bits::f64_as_bits;
-use crate::{ChannelWindow, Description, EquipmentNumbers, GainLine, Inventory, Json, Map, MapTitle, PlayerShop, Shop, ToJson, ToSell};
+use crate::{ChannelWindow, Description, DraggedItem, EquipmentNumbers, GainLine, Inventory, Json, Map, MapTitle, PlayerShop, Shop, ToJson, ToSell};
 
 /// A rectangle: x, y, width and height. Python has a tuple of four whole numbers, which JSON writes as a list.
 pub type Place = (i64, i64, i64, i64);
@@ -31,6 +31,7 @@ pub enum Value {
     PlayerShop(PlayerShop),
     Shop(Shop),
     ToSell(ToSell),
+    DraggedItem(DraggedItem),
 }
 
 /// As a plugin gets it. Follows `leafpeek.host.plugins.plain`.
@@ -51,6 +52,7 @@ impl ToJson for Value {
             Self::PlayerShop(value) => value.to_json(),
             Self::Shop(value) => value.to_json(),
             Self::ToSell(value) => value.to_json(),
+            Self::DraggedItem(value) => value.to_json(),
         }
     }
 }
