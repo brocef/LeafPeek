@@ -4,8 +4,8 @@
 book. What GDI, Windows' library for drawing, measures and draws is compared only on the version of Windows that the book names, and is left out elsewhere:
 `text_widths`, and the cases of `drawn` with GDI's letters. The other cases of `drawn` have letters that are worked out, and run on every computer.
 
-The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs` and `own_window.rs` in `rust/windows/tests/`,
-`canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
+The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs`, `own_window.rs` and `scaling.rs` in `rust/windows/tests/`,
+`canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs`, `processes.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
   `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **They passed on
@@ -17,11 +17,12 @@ The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `gra
 - **MISSING**: nobody checks it in Rust. The row says what, and where its code is.
 - **not needed**: with the reason.
 
-`moved` in the book is only the decision where the two windows go. `stack` in `canvas.rs`, which carries it out, runs in live tests alone.
+`moved` in the book is only the decision where the two windows go. `place` in `canvas.rs` carries it out, and is tried with hidden windows of the test's own; `stack`, which first asks
+what lies above the game, runs in live tests alone.
 
 The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' are in `tests-mac.md`, and those of `test_look.py` that read the files of Windows' part in `tests-overlay.md`.
 
-Of the 302 tests listed, 192 are covered, 22 only live, 36 partly, 21 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
+Of the 302 tests listed, 212 are covered, 22 only live, 26 partly, 7 are MISSING, 29 are not needed, and 6 are not for Windows or not for here.
 
 ## Planted faults
 
@@ -86,7 +87,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_the_hit_test_follows_the_scale` | book, `buttons_at`, at five scales |
 | `test_what_each_mouse_message_does` | **Partly**: book, `meaning`. That every other message goes on to Windows' own handling is not checked (`answers` in `own.rs`) |
 | `test_a_press_two_moves_and_a_release_press_once_and_drag_in_the_game_s_pixels` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
-| `test_a_lost_capture_hide_or_close_ends_a_drag_once_at_its_last_position` | **Partly**: `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels`, for a lost capture. `hide` and `close` during a drag are not tried |
+| `test_a_lost_capture_hide_or_close_ends_a_drag_once_at_its_last_position` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` for a lost capture, and `hiding_or_closing_during_a_drag_ends_it_once` |
 | `test_a_move_without_the_left_button_ends_the_drag_with_done` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
 | `test_a_new_press_first_ends_a_drag_still_under_way` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
 | `test_the_drag_floor_is_on_from_the_press_until_the_drag_ends` | the same test, for how long the button counts as held; book, `drawn` with "dragging", for the picture |
@@ -101,12 +102,12 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | Python | Rust |
 |---|---|
 | `test_on_a_mac_prepare_process_touches_nothing` | not needed: this part is built only for Windows |
-| `test_on_windows_prepare_process_sets_the_awareness_once` | **MISSING**: no test calls `prepare_process` or `platform` and looks at the setting (`scaling.rs`, `lib.rs`) |
-| `test_a_failing_setter_is_not_an_error_and_is_logged_once_at_debug_level` | **MISSING**: Rust gives back false and logs nothing. No test |
-| `test_measuring_in_physical_pixels_sets_the_thread_and_puts_it_back` | **Partly**: `here.rs`, `windows_answers_the_questions_about_windows` sets it twice. That the old setting is back afterwards is not checked (`Drop` in `scaling.rs`) |
+| `test_on_windows_prepare_process_sets_the_awareness_once` | `scaling.rs`, `sizes_are_in_the_screen_s_pixels_for_a_measurement_and_then_for_the_whole_program` |
+| `test_a_failing_setter_is_not_an_error_and_is_logged_once_at_debug_level` | `scaling.rs`, the same test: the second time Windows refuses, which gives false and changes nothing. Rust logs nothing of it, since each measurement asks for itself |
+| `test_measuring_in_physical_pixels_sets_the_thread_and_puts_it_back` | `scaling.rs`, the same test |
 | `test_when_windows_refuses_physical_pixels_nothing_is_measured` | **Partly**: `grab.rs`, `a_reason_is_told_before_a_session_starts`: a look that fails gives no picture. That a refusal of Windows becomes that failure is not tried |
-| `test_a_setting_that_cannot_be_put_back_is_logged_once` | **MISSING**: Rust says nothing of it. No test |
-| `test_the_cli_prepares_the_process_before_anything_else` | **MISSING**: Rust sets it when a command first asks for the platform, and not before anything else. No test |
+| `test_a_setting_that_cannot_be_put_back_is_logged_once` | not needed: Rust does not look at it. The value put back is the one that Windows gave for this thread, and each measurement sets its own again |
+| `test_the_cli_prepares_the_process_before_anything_else` | not needed: Rust sets it when a command first asks for the platform. Until then it makes no window and measures nothing, and each measurement asks for itself |
 
 ## tests/test_win_drawing.py
 
@@ -166,7 +167,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_its_two_windows_are_layered_never_activated_and_only_the_drawing_lets_every_click_through` | live: `own_overlay.rs`, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
 | `test_not_covered_both_are_topmost_controls_above_drawing_and_shown_without_activating` | book, `moved`; the calls: live, the same test |
 | `test_covered_they_lie_beneath_the_window_above_the_game_and_never_name_the_game` | book, `moved`; the calls: live, `test_win_overlay_rust.py` |
-| `test_covered_by_a_topmost_window_they_go_beneath_it_then_to_the_top_of_the_windows_that_are_not` | **Partly**: book, `moved`, gives the decision. The three calls that follow and their order run in no test (`stack` in `canvas.rs`) |
+| `test_covered_by_a_topmost_window_they_go_beneath_it_then_to_the_top_of_the_windows_that_are_not` | book, `moved`, for the decision, and `canvas.rs`, `both_windows_are_placed_as_decided_and_no_other_is_moved`, for the order in which Windows then has them |
 | `test_over_a_topmost_game_they_lie_beneath_the_topmost_cover_and_are_never_made_not_topmost` | book, `moved` |
 | `test_directly_above_the_game_but_topmost_when_they_should_not_be_they_are_placed_again` | book, `moved` |
 | `test_beneath_a_topmost_cover_and_already_directly_above_the_game_nothing_moves` | book, `moved` |
@@ -177,30 +178,30 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_beside_another_overlay_they_are_made_topmost_again_when_they_are_not_in_place` | book, `moved` |
 | `test_beside_another_overlay_and_a_window_that_does_not_cover_the_game_they_are_topmost` | book, `moved` |
 | `test_alone_they_are_made_topmost_at_every_drawing_even_in_place` | book, `moved` |
-| `test_a_window_whose_class_is_only_like_the_overlay_s_covers_the_game` | **MISSING**: a class name that only resembles the overlay's (`above` in `canvas.rs`) |
+| `test_a_window_whose_class_is_only_like_the_overlay_s_covers_the_game` | **MISSING**: a class name that only resembles the overlay's. The whole name is compared (`above` in `canvas.rs`); a test would need a window of another class, and what is at stake is only what covers the drawing |
 | `test_covered_beside_another_overlay_they_go_beneath_the_cover_and_never_beneath_the_other` | book, `moved` |
 | `test_covered_nothing_moves_wherever_another_overlay_lies` | book, `moved` |
 | `test_a_walk_cut_short_keeps_the_placement_before_it` | **Partly**: book, `walk`: it gives nothing. That no window is then moved is not checked (`stack`) |
-| `test_a_walk_cut_short_is_logged_once` | **MISSING**: said once: `unread` in `canvas.rs` is a note of its own, apart from the tested `told` |
-| `test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time` | **Partly**: `canvas.rs`, `beneath_a_window_that_has_gone_nothing_is_placed`: Windows refuses it. That `stack` then moves nothing more is not checked. Rust also logs nothing here, where Python has a debug line |
+| `test_a_walk_cut_short_is_logged_once` | **MISSING**: said once: `unread` in `canvas.rs` is a note of its own, apart from the tested `told`. Only a line in the log hangs on it |
+| `test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time` | `canvas.rs`, `both_windows_are_placed_as_decided_and_no_other_is_moved` and `beneath_a_window_that_has_gone_nothing_is_placed`. Rust logs nothing here, where Python has a debug line |
 | `test_a_click_through_or_small_window_above_does_not_cover_the_game` | book, `moved` |
 | `test_already_in_place_above_the_covered_game_nothing_moves` | book, `moved` |
 | `test_a_minimized_game_hides_both_windows` | live: `own_overlay.rs`, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
 | `test_the_game_s_handle_reaches_only_questions_and_every_change_only_our_own_windows` | `own_only.rs`, `only_one_file_changes_windows`; the calls there take only the types `Own` and `Other` |
 | `test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_outside_its_list` | the types `Own`, `Other` and `After` say so; `own.rs`, `the_game_s_window_is_never_the_other` |
 | `test_the_game_s_handle_stays_refused_after_the_drawing_that_gave_it` | not needed: nothing is kept: each move is given the game's number of that drawing |
-| `test_windows_are_made_only_through_act_with_no_parent` | **Partly**: `own_only.rs`: windows are made in one file alone. That they have no parent is checked nowhere (`Own::new`) |
+| `test_windows_are_made_only_through_act_with_no_parent` | `own_only.rs`: windows are made in one file alone; `canvas.rs`, `the_windows_belong_to_no_other`: neither parent nor owner |
 | `test_unchanged_shapes_are_not_handed_to_windows_again_even_with_new_actions` | **Partly**: book, `again`: nothing changed gives no area. Other actions with the same look, and that Windows is then not called, are not checked (`alike` in `paint.rs`, `Layer::draw` in `canvas.rs`); live only the time that it takes |
 | `test_the_window_procedure_never_activates_and_drops_the_wheel` | **Partly**: never activated: live, `own_overlay.rs`, `the_mouse_on_its_buttons`; what is dropped: book, `meaning`. Other messages: not checked |
 | `test_a_press_two_moves_and_a_release_drag_a_button_with_the_drag_floor_on_until_the_release` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
 | `test_a_move_without_the_left_button_ends_the_drag` | `canvas.rs`, `a_held_button_is_let_go_also_after_a_drawing_that_failed` |
 | `test_a_click_on_the_dialog_s_background_does_nothing_and_outside_any_button_nothing` | book, `buttons_at` |
-| `test_hiding_or_closing_during_a_drag_ends_it` | **Partly**: hiding: live, `the_mouse_on_its_buttons`. Closing during a drag: not checked |
+| `test_hiding_or_closing_during_a_drag_ends_it` | `canvas.rs`, `hiding_or_closing_during_a_drag_ends_it_once` |
 | `test_a_failing_step_in_the_procedure_is_logged_and_answered` | not needed: the procedure only writes messages down, and runs none of the host's code |
 | `test_a_button_whose_action_raises_does_not_end_the_canvas` | not needed: the same: a press is handed on as an `Event` |
 | `test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns` | not needed: there are no exceptions; a request to stop is noted |
 | `test_wait_waits_in_windows_at_most_50_ms_at_a_time` | not needed: Python does it for Ctrl+C. Rust waits the whole time, and the overlay draws and looks for a request ten times a second |
-| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | **MISSING**: messages without end (`wait` in `canvas.rs`). LeafPeek's rules forbid the call that would send them, also in a test |
+| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | **MISSING**, and it stays so: messages without end (`wait` in `canvas.rs`). LeafPeek's rules forbid the call that would send them, also in a test |
 | `test_no_error_crosses_back_through_windows_from_the_window_procedure` | not needed: the same as for a failing step |
 | `test_wait_puts_back_a_quit_it_did_not_ask_for` | `canvas.rs`, `a_wish_to_quit_that_is_not_the_canvas_s_is_put_back` |
 | `test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed` | `canvas.rs`, `a_wait_ends_early_after_something_was_dragged` |
@@ -216,8 +217,8 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_change_to_a_button_s_drawn_shape_or_a_dialog_s_frame_is_drawn_again` | book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
 | `test_surfaces_and_dots_go_to_the_drawing_window_and_a_drawn_button_takes_its_whole_rectangle` | live: book, `drawn`, for the pixels; which window they go to: live, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
 | `test_a_picture_goes_to_the_drawing_window_or_its_button_and_is_drawn_again_only_when_it_changed` | book, `drawn`, and book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
-| `test_a_gdi_error_on_the_fallback_s_check_leaves_the_letters_with_the_main_font` | **MISSING**: Windows cannot say which letters a font has (`has` in `letters.rs`) |
-| `test_the_pointer_is_read_with_getcursorpos_in_physical_pixels` | **MISSING**: `pointer` in `canvas.rs` is called by no test; the overlay's tests have a made-up one |
+| `test_a_gdi_error_on_the_fallback_s_check_leaves_the_letters_with_the_main_font` | **MISSING**: Windows cannot say which letters a font has (`has` in `letters.rs`). It cannot be made to refuse from a test, and only the look of a letter hangs on it |
+| `test_the_pointer_is_read_with_getcursorpos_in_physical_pixels` | `canvas.rs`, `the_pointer_is_where_windows_says_in_the_screen_s_pixels` |
 | `test_a_scroll_area_changes_only_the_controls_window_and_only_inside_it` | book, `drawn`, for the controls' window; the drawing's gets no such shape: `kinds.rs` for a button, live for the area |
 | `test_a_wheel_message_inside_a_scroll_area_scrolls_it_and_outside_it_is_dropped` | book, `scrolls_at`, `steps` and `meaning`; from the screen's place to the window's: live, `the_mouse_on_its_buttons` |
 
@@ -274,10 +275,10 @@ book does not come. Cases were added after that: a shape that changes at its pla
 
 | Python | Rust |
 |---|---|
-| `test_the_newest_picture_is_kept_and_the_one_it_replaces_is_closed` | **Partly**: closing: the type `Held` does it when dropped. That a newer picture takes the older one's place is seen only live, in `own_window.rs` (`Shared::arrived` in `capture.rs`) |
+| `test_the_newest_picture_is_kept_and_the_one_it_replaces_is_closed` | `capture.rs`, `the_newest_picture_is_kept_and_after_the_end_none`, with made-up pictures: the older one is given back. Closing: the type `Held` does it when dropped |
 | `test_a_picture_of_another_size_makes_the_pool_again_at_that_size_and_the_old_size_is_no_longer_offered` | live: `own_window.rs`, `the_inside_is_pictured_also_after_a_move_and_another_size` |
-| `test_nothing_is_published_after_a_drop` | **MISSING**: a picture that arrives after the end (`over` in `capture.rs`) |
-| `test_stopping_a_session_releases_everything_even_when_one_step_fails` | **MISSING**: a step of `stop` that fails. In the code each step goes on whatever the one before it gave |
+| `test_nothing_is_published_after_a_drop` | `capture.rs`, `the_newest_picture_is_kept_and_after_the_end_none` |
+| `test_stopping_a_session_releases_everything_even_when_one_step_fails` | **MISSING**: a step of `stop` that fails. In the code each step goes on whatever the one before it gave, and no test can make Windows' own objects fail there |
 | `test_a_session_that_fails_part_way_through_starting_releases_what_it_made` | not needed: what was made is stopped by `Drop` |
 | `test_newest_after_waits_for_a_picture_later_than_the_one_asked_after` | live: `own_window.rs`, `the_inside_is_pictured_also_after_a_move_and_another_size`. `grab.rs` has a made-up session with a wait of its own |
 | `test_dropping_closes_the_held_picture` | not needed: the type `Held` does it when dropped |
@@ -312,7 +313,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_browser_s_picture_of_the_window_puts_a_box_on_the_corner_of_its_inside_to_the_pixel` | **Partly**: the place: the overlay's book, `shared_place`; the pixels: book, `drawn`. Both together on a real window with a title bar: not checked |
 | `test_covered_by_another_window_of_the_stand_in_s_program_they_lie_between_and_are_topmost_again_after` | live: `test_win_overlay_rust.py` |
 | `test_covered_by_an_ordinary_window_they_return_from_beneath_the_stand_in_to_directly_above_it` | live: `test_win_overlay_rust.py` |
-| `test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_from_beneath_it` | **Partly**: book, `moved`, gives the decision. That the calls put real windows there is not checked (`stack` in `canvas.rs`) |
+| `test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_from_beneath_it` | book, `moved`, for the decision, and `canvas.rs`, `both_windows_are_placed_as_decided_and_no_other_is_moved`, with hidden windows of its own |
 | `test_two_overlays_over_one_game_come_to_rest` | **Partly**: live, `test_win_overlay_rust.py`: the order of the windows. That nothing is moved any more is not seen there, since Python counts its own canvas's calls |
 | `test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it` | live: `test_win_overlay_rust.py` |
 | `test_our_mouse_capture_leaves_the_stand_in_holding_its_own` | live: `test_win_overlay_rust.py` |
@@ -337,7 +338,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 |---|---|
 | `test_a_frame_is_the_inside_in_physical_pixels_with_the_title_bar_and_border_cut_off` | live: `own_window.rs`, `the_inside_is_pictured_also_after_a_move_and_another_size` |
 | `test_after_a_resize_the_next_frame_has_the_new_size` | live: the same |
-| `test_moved_to_another_monitor_the_frame_is_the_same` | **MISSING**: no real picture from another monitor. `choose.rs` and `grab.rs` have places left of the first one, made up |
+| `test_moved_to_another_monitor_the_frame_is_the_same` | **MISSING**: no real picture from another monitor, which needs a computer with two. `choose.rs` and `grab.rs` have places left of the first one, made up |
 | `test_off_every_monitor_is_off_screen` | **Partly**: `choose.rs`, `the_reasons_for_no_picture_in_their_order`. That `look.rs` finds a real window to be on no monitor is not checked |
 | `test_cloaked_by_windows_is_off_screen_hidden_by_windows` | **Partly**: the same test for the reason; that Windows' answer is read: live, `test_win_overlay_rust.py`. A picture asked of such a window: not tried |
 | `test_minimized_then_restored` | live: `own_window.rs`, `a_minimized_window_comes_back_and_a_closed_one_is_gone` |
@@ -353,7 +354,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_frame_has_the_drawing_size_and_three_channels` | **Partly**: live, with a window of the test's own: `own_window.rs`. With the game open: no test |
 | `test_colours_are_blue_green_red` | **Partly**: the same |
 | `test_close_returns_within_a_second_in_the_middle_of_grabs` | **Partly**: live, `own_window.rs`, `how_long_a_picture_takes_and_that_closing_is_quick`: closed between two grabs. In the middle of one: only `grab.rs`, made up |
-| `test_three_frame_sources_one_after_another_each_give_a_frame` | **MISSING**: three real sources one after another |
+| `test_three_frame_sources_one_after_another_each_give_a_frame` | **MISSING**: three real sources one after another, with the game open. `own_window.rs` makes several sources in one run, live |
 
 ## tests/test_processes.py
 
@@ -362,29 +363,29 @@ The Rust tests are in `here.rs`, unless another file is named.
 | Python | Rust |
 |---|---|
 | `test_end_all_then_wait_ends_and_reaps_the_program_and_what_it_started` | `ending_a_program_ends_those_that_it_started` |
-| `test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_end_all_still_ends_what_it_started` | **MISSING**: the program has ended and what it started goes on: that `running` is false before the exit code is asked for, and that `end_all` still ends the rest |
+| `test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_end_all_still_ends_what_it_started` | `here.rs`, `what_a_program_started_is_ended_also_after_that_one_ended_by_itself` |
 | `test_wait_gives_none_while_it_runs_and_the_exit_code_after` | `ending_a_program_ends_those_that_it_started`, `a_program_s_folder_environment_pipes_and_exit_code` |
 | `test_end_all_after_leafpeek_reaped_the_program_is_quiet` | `a_program_s_folder_environment_pipes_and_exit_code` |
 | `test_end_all_after_something_else_reaped_the_program_says_so` | not Windows |
 | `test_a_stoppable_program_asked_to_stop_runs_its_handler` | `a_program_is_asked_to_stop_and_a_second_request_ends_it` |
 | `test_only_a_stoppable_program_can_be_asked_to_stop` | `what_cannot_be_started_or_asked` |
-| `test_a_program_that_leaves_the_group_on_purpose_is_not_ended` | **MISSING**: a program that leaves its group on purpose (`JOB_OBJECT_LIMIT_BREAKAWAY_OK` in `jobs.rs`) |
+| `test_a_program_that_leaves_the_group_on_purpose_is_not_ended` | `here.rs`, `a_program_that_a_plugin_started_to_outlive_it_does` |
 | `test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_messages` | not here: it tests the guide for plugins in Python |
 | `test_a_program_started_as_the_plugins_guide_says_has_a_console_to_share` | not here: the same |
 | `test_the_test_plugin_that_leaves_its_group_does_it_as_the_plugins_guide_says` | not here: the same |
-| `test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_at_once` | **MISSING**: a program started with the guide's flags out of a program that Rust started, whose group ends at once (`jobs.rs`) |
+| `test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_at_once` | the same test, five times, which also looks for the flags in `docs/plugins.md` |
 | `test_the_programs_of_a_program_ended_by_force_end_with_it` | `here.rs`, `what_a_program_started_ends_when_that_one_is_ended_by_force` |
 | `test_the_platform_functions_choose_by_system` | `kinds.rs`, `only_mac_and_windows_have_a_name_in_collection_tasks`; `details.rs`, `windows_by_its_build` |
 | `test_a_child_has_the_pipes_it_was_started_with_and_they_are_binary` | `a_program_s_folder_environment_pipes_and_exit_code` |
-| `test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job` | **MISSING**: a program that cannot be put into its job is ended, and the error told (`start` in `processes.rs`) |
-| `test_a_job_windows_refuses_to_end_is_reported_and_still_closed` | **MISSING**: `end_all` gives false and the job is closed all the same (`processes.rs`); the host then says so in the log |
+| `test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job` | `processes.rs`, `a_program_that_windows_does_not_take_into_its_job_is_ended_and_the_error_told` |
+| `test_a_job_windows_refuses_to_end_is_reported_and_still_closed` | `processes.rs`, `where_windows_does_not_end_a_job_that_is_said_and_its_programs_end_all_the_same` |
 | `test_a_second_stop_request_ends_the_program_at_once` | `a_program_is_asked_to_stop_and_a_second_request_ends_it` |
 | `test_a_detached_program_outlives_the_group_of_the_program_that_started_it` | `here.rs`, `a_detached_program_outlives_the_one_that_started_it` |
 | `test_leafpeek_never_ends_or_asks_to_stop_a_detached_program` | `what_cannot_be_started_or_asked` |
 | `test_a_detached_program_cannot_be_stoppable_on_either_system` | `what_cannot_be_started_or_asked` |
 | `test_a_command_as_one_string_is_refused_on_posix` | not Windows |
 | `test_on_windows_a_command_as_one_string_is_given_to_the_program_as_written` | `a_whole_line_reaches_the_program_as_written` |
-| `test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_inside_it` | **MISSING**: the second try inside the outer job (`start` in `processes.rs`). Rust also leaves out Python's warning in the log |
+| `test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_inside_it` | `here.rs`, `a_detached_program_starts_also_where_an_outer_job_lets_nothing_out`. Rust leaves out Python's warning in the log |
 
 ## tests/test_desktop.py
 
@@ -419,8 +420,8 @@ Only what concerns Windows. The rest is in `tests-mac.md`.
 | `test_a_frame_must_match_its_drawing_size` | `kinds.rs`, `a_frame_must_have_the_size_of_the_drawing` |
 | `test_local_reasons_match_the_design` | `kinds.rs`, `the_reasons_have_the_words_of_the_design` |
 | `test_current_on_windows_without_the_windows_packages_names_the_extra` | not needed: there are no packages to install |
-| `test_current_on_windows_does_not_prepare_the_process` | **MISSING**: Rust does the opposite: `platform` in `lib.rs` sets the scaling of the whole program. No test looks at either |
-| `test_the_windows_platform_does_not_prepare_the_process_and_makes_its_overlay_only_when_asked` | **MISSING**: the same for the scaling. The overlay is made only when asked, since `overlay` is a function; no test calls `platform` |
+| `test_current_on_windows_does_not_prepare_the_process` | not needed: Rust does the opposite, `platform` sets the scaling of the whole program: `scaling.rs` |
+| `test_the_windows_platform_does_not_prepare_the_process_and_makes_its_overlay_only_when_asked` | not needed: the same for the scaling. The overlay is made only when asked, since `overlay` is a function |
 | `test_each_system_has_its_opener_and_any_other_none` | **Partly**: `leafpeek/src/computer.rs` names Windows' own when it is built, and `here.rs` tests that one. No test asks `computer.rs` |
 
 ## tests/test_platform_here.py
@@ -468,8 +469,8 @@ Only what concerns Windows. The rest is in `tests-host-plugins.md`.
 | Python | Rust |
 |---|---|
 | `test_what_a_refusal_means_where_the_system_tells` | not Windows: it is asked as on a Mac |
-| `test_windows_is_asked_after_the_last_try_only` | **Partly**: `host/tests/as_on_windows.rs`, with a made-up answer. `may_not_read` in `host/src/held.rs`, which asks Windows, is called by no test: `host/tests/held.rs` has a copy of its own, which also leaves out "only after the last try" |
-| `test_a_file_that_the_player_may_not_read_is_treated_the_same_everywhere` | **Partly**: the host's book and `as_on_windows.rs`, `a_file_that_the_player_may_not_read_is_no_held_one`, both made up. No file whose reading Windows itself forbids |
+| `test_windows_is_asked_after_the_last_try_only` | `host/tests/held.rs`, `a_file_that_the_player_may_not_read_is_told_after_the_last_try`, with a file that Windows itself forbids; `host/tests/as_on_windows.rs`, made up |
+| `test_a_file_that_the_player_may_not_read_is_treated_the_same_everywhere` | the host's book and `as_on_windows.rs`, made up, and `host/tests/held.rs` with a file that Windows itself forbids |
 | `test_a_file_that_windows_really_holds` | `host/tests/held.rs`, `a_held_file_is_tried_again_and_then_said_to_be_held`, `a_file_given_back_between_two_tries_is_read` |
 | `test_a_change_while_windows_holds_the_file` | `host/tests/held.rs`, `held_at_the_start_the_file_stays_and_counts_once_it_is_free`, `held_while_leafpeek_runs_a_change_waits_and_is_written_at_the_end`; an edit under way: the host's book, `file` |
 

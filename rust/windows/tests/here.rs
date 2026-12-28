@@ -91,6 +91,7 @@ fn ending_a_program_ends_those_that_it_started() {
 /// With `LEAFPEEK_FLAGS` the first starts it as a plugin does, by Rust's own library with these flags, says "went", and then ends, or stays when told so.
 #[test]
 #[ignore = "the other test starts it"]
+#[allow(clippy::zombie_processes)] // it is to outlive this one
 fn a_program_that_starts_another() {
     let port = std::env::var("LEAFPEEK_PORT").unwrap().parse().unwrap();
     if std::env::var_os("LEAFPEEK_WAITS").is_some() {
@@ -155,7 +156,7 @@ fn that_says(word: &[u8; 4], listener: &TcpListener, others: &mut Vec<([u8; 4], 
         // Waited for on a thread of its own, since the program may never have started and `accept` waits for ever
         let (listener, (tell, told)) = (listener.try_clone().unwrap(), std::sync::mpsc::channel());
         std::thread::spawn(move || tell.send(listener.accept()));
-        let (mut program, _) = told.recv_timeout(LONG).expect("no program came").unwrap();
+        let (mut program, _) = told.recv_timeout(LONG).unwrap().unwrap();
         program.set_read_timeout(Some(LONG)).unwrap();
         let mut said = [0; 4];
         program.read_exact(&mut said).unwrap();

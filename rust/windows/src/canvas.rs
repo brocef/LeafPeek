@@ -594,12 +594,45 @@ mod tests {
         assert_eq!(all(), [(other_is, true), (controls_is, false), (drawing_is, false), (game_is, false)]);
         // A window that has gone, and the game's own, which nothing is ever placed by
         let gone = Own::new(None).unwrap().number();
+        decided(Move::Topmost); // from where each step that is still done would show
         let before = all();
         for nothing in [gone, game_is, 0] {
             decided(Move::BeneathThenOrdinary(nothing));
             decided(Move::Beneath(nothing));
             assert_eq!(all(), before);
         }
+    }
+
+    #[test]
+    fn hiding_or_closing_during_a_drag_ends_it_once() {
+        for finish in [WinCanvas::hide, WinCanvas::close] {
+            let mut canvas = WinCanvas::new().unwrap();
+            drawn(&mut canvas, GAME).unwrap();
+            canvas.hears(WM_LBUTTONDOWN, 1, (20, 15));
+            assert_eq!(events(&mut canvas), [Event::Pressed(Action::Capture)]);
+            finish(&mut canvas);
+            assert!(matches!(events(&mut canvas).as_slice(), [Event::Dragged { done: true, .. }]) && !canvas.held.is_held());
+            canvas.close();
+            assert_eq!(events(&mut canvas), []);
+        }
+    }
+
+    #[test]
+    fn the_pointer_is_where_windows_says_in_the_screen_s_pixels() {
+        let asked = || {
+            let _pixels = PhysicalPixels::new().unwrap();
+            let mut place = POINT::default();
+            // SAFETY: it writes one place, which lives until the call is over.
+            unsafe { GetCursorPos(&mut place) }.ok().map(|()| (f64::from(place.x), f64::from(place.y)))
+        };
+        let canvas = WinCanvas::new().unwrap();
+        // Somebody can move the mouse meanwhile, so what counts is an answer between two that are the same
+        let still = (0..10_000).find_map(|_| {
+            let (before, told, after) = (asked(), canvas.pointer(), asked());
+            (before == after).then_some((told, before))
+        });
+        let (told, right) = still.unwrap();
+        assert_eq!(told, right);
     }
 
     #[test]
