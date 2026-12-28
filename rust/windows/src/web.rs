@@ -3,8 +3,10 @@
 //!
 //! Each download has a session of its own, as Python makes an opener for each, so that a changed proxy is seen and nothing stays behind. It runs on a thread
 //! of its own that tells of each step, since Windows keeps to its limits only roughly: when they are over, nobody waits for it any more. The thread
-//! then ends with the call that it is in, and starts no other. A site that sends the head of its answer byte by byte can hold it for as long as it does so, up
-//! to the size that Windows allows a head: no call of WinHTTP's may be broken off from another thread.
+//! then ends with the call that it is in, a few seconds later where nothing arrives, and starts no other. No call of WinHTTP's may be broken off from another
+//! thread, so a site or a proxy that sends its part of the secure connection, a head or the size of a chunk byte by byte can hold it for as long as it does so.
+//!
+//! WinHTTP tells nothing while a head arrives, so the head has to be whole within the time for one step. Python begins again with each part of it.
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -183,8 +185,9 @@ impl SystemWeb {
         let request = Handle::new(unsafe { WinHttpOpenRequest(connection.0, w!("GET"), &path, PCWSTR::null(), PCWSTR::null(), null(), flags) })?;
         // SAFETY: the request is open, and `happened` has the type that Windows asks for and is there as long as the program.
         unsafe { WinHttpSetStatusCallback(request.0, Some(happened), STEPS | WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, 0) };
+        // Without authentication nobody, neither site nor proxy, gets the player's name at this computer
         request.set(WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_KEEP_ALIVE)?;
-        request.set(WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH)?; // nobody gets the player's name at this computer
+        request.set(WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH)?; // a second guard, for proxies
         request.set(WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, step.unsigned_abs())?;
         #[cfg(test)]
         if self.any_certificate {
@@ -200,12 +203,11 @@ impl SystemWeb {
         if secure && !is_secure(&request) {
             return Err(NO_WAY.to_owned());
         }
-        if encoded(&request) {
-            return Err(ENCODED.to_owned());
-        }
-
         // 0 for one that is no number of an answer, which counts as a failure
         let status = number(&request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER).and_then(|status| status.try_into().ok()).unwrap_or_default();
+        if status == 200 && encoded(&request) {
+            return Err(ENCODED.to_owned()); // of any other status nothing is read, and a packed 404 is a 404
+        }
         let mut answer = Answer { status, length: number(&request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER64), data: Vec::new() };
         if status != 200 || answer.length.is_some_and(|length| length > MOST as u64) {
             return Ok(answer);
@@ -379,10 +381,61 @@ mod tests {
             let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\n");
             assert_eq!(asked(&[head.as_bytes()], false).0, Err(ENCODED.to_owned())); // the site never sends the rest
         }
+        assert_eq!(asked(&[b"HTTP/1.1 404 x\r\nContent-Encoding: gzip\r\nContent-Length: 3\r\n\r\n"], false).0, answer(404, Some(3), b""));
         for how in ["identity", "Identity"] {
             let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\nabc");
             assert_eq!(asked(&[head.as_bytes()], false).0, answer(200, Some(3), b"abc"));
         }
+    }
+
+    /// Windows would otherwise answer such a question by itself, with who is signed in at this computer.
+    #[test]
+    fn a_proxy_that_asks_who_the_player_is_hears_nothing() {
+        for how in ["Negotiate", "NTLM"] {
+            let listening = TcpListener::bind("127.0.0.1:0").unwrap();
+            let place = listening.local_addr().unwrap();
+            let proxy = thread::spawn(move || {
+                let mut heads = Vec::new();
+                loop {
+                    let (mut connection, _) = listening.accept().unwrap();
+                    loop {
+                        let head = head_of(&mut connection);
+                        if head == "the end\r\n\r\n" {
+                            return heads;
+                        } else if head.is_empty() {
+                            break;
+                        }
+                        heads.push(head);
+                        let _ = connection.write_all(format!("HTTP/1.1 407 x\r\nProxy-Authenticate: {how}\r\nContent-Length: 0\r\n\r\n").as_bytes());
+                    }
+                }
+            });
+            let site = "http://site.invalid/".to_owned();
+            let web = SystemWeb { site: site.clone(), answer: 5.0, whole: 10.0, proxy: Some(place.to_string()), any_certificate: false };
+            assert_eq!(web.get(&site), answer(407, Some(0), b""));
+            TcpStream::connect(place).unwrap().write_all(b"the end\r\n\r\n").unwrap();
+            let heads = proxy.join().unwrap();
+            assert!(heads.len() == 1 && !heads.concat().to_lowercase().contains("authorization"), "{heads:?}");
+        }
+    }
+
+    /// Each step has its own time. The proxy's name stands for two addresses, and Windows needs about two seconds to give up the first, where nobody listens;
+    /// the proxy then waits for one more. Both lie within one call of WinHTTP's, and together they take longer than `answer`.
+    #[test]
+    fn a_connection_that_is_slow_at_two_steps_is_waited_for() {
+        let listening = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listening.local_addr().unwrap().port();
+        let proxy = thread::spawn(move || {
+            let (mut connection, _) = listening.accept().unwrap();
+            head_of(&mut connection);
+            connection.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            let waits = connection.read(&mut [0]).is_err(); // for a second LeafPeek says nothing, and does not hang up
+            let _ = connection.write_all(b"HTTP/1.1 502 x\r\nContent-Length: 0\r\n\r\n");
+            waits
+        });
+        let web = SystemWeb { site: "https://site.invalid/".to_owned(), answer: 2.5, whole: 10.0, proxy: Some(format!("localhost:{port}")), any_certificate: false };
+        assert_eq!(web.get(&web.site), Err(NO_WAY.to_owned()));
+        assert!(proxy.join().unwrap());
     }
 
     /// Heads that only announce another one are passed over; behind the answer's own head everything is its body.
