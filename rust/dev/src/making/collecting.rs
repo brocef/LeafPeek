@@ -141,33 +141,17 @@ impl Web for Nobody {
     }
 }
 
-/// Plays the case in its folder, in which its files are already. Gives the exit code and what was printed, or None for a case that cannot be read.
-pub fn play(case: &Json, folder: &Path) -> Option<Object> {
-    let text = |name: &str| case.get(name).and_then(Json::text);
-    let list = |name: &str| case.get(name).and_then(Json::list).unwrap_or_default();
-    let event = |event: &Json| match event.list()? {
-        [at, what] => Some((at.number()?, what.clone())),
-        _ => None,
-    };
-    let mut later = list("later").iter().map(event).collect::<Option<Vec<_>>>()?;
-    later.reverse();
-    let script = list("script").iter().rev().cloned().collect();
-    let present = case.get("present").and_then(Json::truth).unwrap_or(true);
-    let size = case.get("size").and_then(size)?;
-    let (send, typed) = channel();
-    let asked: &'static AtomicBool = Box::leak(Box::default());
-    let game = Arc::new(Game { state: Mutex::new(State { now: BEGAN, later, script, present, size, grabs: 0 }), typed: Mutex::new(send), asked });
-    let platform = Platform { windows: game.clone(), frames: game.clone(), permissions: game.clone(), overlay: || Err("no window opens here".to_owned()) };
-    let (told, wrong) = (Arc::new(Mutex::new(String::new())), Arc::new(Mutex::new(String::new())));
+/// What a command has around it in this game: a folder of its own, and a clock that moves only when the command waits.
+fn surroundings(folder: &Path, game: &Arc<Game>, told: &Arc<Mutex<String>>, wrong: &Arc<Mutex<String>>) -> Around {
     let print = |to: &Arc<Mutex<String>>| {
         let to = to.clone();
         Print(Arc::new(move |line: &str| held(&to).push_str(line)))
     };
-    let (reads, waits) = (game.clone(), game);
+    let (reads, waits) = (game.clone(), game.clone());
     let pause: Pause = Arc::new(move |seconds| waits.wait(seconds));
-    let around = Around {
-        out: print(&told),
-        errors: print(&wrong),
+    Around {
+        out: print(told),
+        errors: print(wrong),
         leafpeek: folder.join("data"),
         home: folder.join("home"),
         shelf: Shelf::plain(Arc::new(Disk), Arc::new(|| "20270115-080000".to_owned())),
@@ -191,12 +175,90 @@ pub fn play(case: &Json, folder: &Path) -> Option<Object> {
         environment: Vec::new(),
         stops: Arc::new(Nobody),
         alone: false,
-        asked,
+        asked: game.asked,
+    }
+}
+
+/// Plays the case in its folder, in which its files are already. Gives the exit code and what was printed, or None for a case that cannot be read.
+pub fn play(case: &Json, folder: &Path) -> Option<Object> {
+    let text = |name: &str| case.get(name).and_then(Json::text);
+    let list = |name: &str| case.get(name).and_then(Json::list).unwrap_or_default();
+    let event = |event: &Json| match event.list()? {
+        [at, what] => Some((at.number()?, what.clone())),
+        _ => None,
     };
+    let mut later = list("later").iter().map(event).collect::<Option<Vec<_>>>()?;
+    later.reverse();
+    let script = list("script").iter().rev().cloned().collect();
+    let present = case.get("present").and_then(Json::truth).unwrap_or(true);
+    let size = case.get("size").and_then(size)?;
+    let (send, typed) = channel();
+    let asked: &'static AtomicBool = Box::leak(Box::default());
+    let game = Arc::new(Game { state: Mutex::new(State { now: BEGAN, later, script, present, size, grabs: 0 }), typed: Mutex::new(send), asked });
+    let platform = Platform { windows: game.clone(), frames: game.clone(), permissions: game.clone(), overlay: || Err("no window opens here".to_owned()) };
+    let (told, wrong) = (Arc::new(Mutex::new(String::new())), Arc::new(Mutex::new(String::new())));
+    let around = surroundings(folder, &game, &told, &wrong);
     let exit = collect(&around, &platform, &folder.join("guide.yaml"), text("name"), text("set"), &typed).unwrap_or_else(|why| {
         held(&wrong).push_str(&format!("{why}\n"));
         1
     });
     let (told, wrong) = (held(&told).clone(), held(&wrong).clone());
     Some(Object::new().with("exit", i64::from(exit)).with("out", told).with("errors", wrong))
+}
+
+#[cfg(test)]
+mod tests {
+    use files::Files;
+
+    use super::super::tables::Temporary;
+    use super::super::{run, words};
+    use super::*;
+
+    const GUIDE: &str = "purpose: a test\nsteps:\n- id: one\n  instructions: Stand still.\n  duration: 60\n";
+
+    /// The player presses Ctrl+C as soon as the command listens for it.
+    struct AtOnce;
+
+    impl StopRequests for AtOnce {
+        fn handle(&self, asked: &'static AtomicBool) -> io::Result<()> {
+            asked.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn ignore(&self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The command runs on a thread of its own, so that one that never listens makes the test fail and not wait for ever.
+    fn stopped(folder: &Path, words: &[&str]) -> Result<(Result<i32, String>, String), Box<dyn std::error::Error>> {
+        let (folder, words, (done, ended)) = (folder.to_owned(), words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>(), channel());
+        std::thread::spawn(move || {
+            let state = State { now: BEGAN, later: Vec::new(), script: Vec::new(), present: true, size: (64, 48), grabs: 0 };
+            let game = Arc::new(Game { state: Mutex::new(state), typed: Mutex::new(channel().0), asked: Box::leak(Box::default()) });
+            let (told, wrong) = (Arc::default(), Arc::default());
+            let mut around = surroundings(&folder, &game, &told, &wrong);
+            around.stops = Arc::new(AtOnce);
+            around.platform =
+                Box::new(move || Ok(Platform { windows: game.clone(), frames: game.clone(), permissions: game.clone(), overlay: || Err("no window opens here".to_owned()) }));
+            let code = words::program().parse(&words, 80).map_err(|exit| exit.errors).and_then(|given| run(&given, &around));
+            _ = done.send((code, held(&told).clone()));
+        });
+        Ok(ended.recv_timeout(Duration::from_secs(20))?)
+    }
+
+    #[test]
+    fn collect_and_label_hear_ctrl_c() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Temporary::new("stopped")?;
+        let guide = folder.0.join("guide.yaml");
+        std::fs::write(&guide, GUIDE)?;
+        let (code, said) = stopped(&folder.0, &["collect", &guide.display().to_string(), "--name", "seen"])?;
+        assert!(code == Ok(0) && said.contains("\nstopped during a step; finished steps are kept."), "{code:?}: {said}");
+        let seen = folder.0.join("data/recordings/seen");
+        std::fs::write(seen.join("frames/000001.png"), engine::png_files::encoded(&Pixels::by_rows(48, 64, |_, _| ()))?)?;
+        Disk.append(&seen.join("recording.jsonl"), b"{\"type\": \"frame\", \"t\": 1.5, \"file\": \"frames/000001.png\"}\n")?;
+        let (code, said) = stopped(&folder.0, &["label", "seen", "--who", "somebody"])?;
+        assert!(code == Ok(0) && said.contains("Ctrl+C ends."), "{code:?}: {said}");
+        Ok(())
+    }
 }
