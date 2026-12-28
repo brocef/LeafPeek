@@ -159,26 +159,30 @@ struct Note {
     others: BTreeSet<i64>,
 }
 
-/// A description that was drawn already when the inventory was scrolled or its tab changed. The game can draw it for another picture or two, over another item that
-/// looks the same. So it counts for nothing until it is gone in one picture, or surely has another item.
+/// A description that can have been drawn already when the inventory was scrolled or its tab changed: any in the first picture that shows the change. The game can
+/// draw it for another picture or two, over another item that looks the same. So it counts for nothing until it is gone in one picture, or surely has another item.
 #[derive(Debug, Default)]
 struct LeftOver {
-    /// Whether the last picture had a description, and its item, where that read.
-    last: Option<Option<Item>>,
+    /// Which part of the inventory was in sight when that was last read.
+    view: Option<InSight>,
+    /// Whether the last picture had a description.
+    stood: bool,
+    /// The item of the description in sight, as last read.
+    item: Option<Item>,
     /// The newest one is such a description.
     now: bool,
 }
 
 impl LeftOver {
-    /// `changed`: another part of the inventory is in sight than in the picture before.
-    fn follow(&mut self, changed: bool, description: bool, item: Option<&Item>) {
-        let Some(last) = self.last.take().filter(|_| description) else {
-            *self = Self { last: description.then(|| item.cloned()), now: false };
-            return;
-        };
-        let is_other = last.as_ref().zip(item).is_some_and(|(last, item)| last.is_other(item));
-        self.now = !is_other && (self.now || changed);
-        self.last = Some(item.cloned().or(last)); // one that did not read may still be the last that did
+    /// `view`: what is in sight, where that reads.
+    fn follow(&mut self, view: Option<&InSight>, description: bool, item: Option<&Item>) {
+        // Where nobody knows what was in sight before, only a description that stood there already is doubted
+        let changed = view.is_some_and(|view| self.view.as_ref().map_or(self.stood, |before| before != view));
+        let is_other = self.item.as_ref().zip(item).is_some_and(|(before, item)| before.is_other(item));
+        self.now = description && (changed || self.now && !is_other);
+        self.item = item.cloned().or(self.item.take()).filter(|_| description); // one that did not read may still be the last that did
+        self.stood = description;
+        self.view = view.cloned().or(self.view.take());
     }
 }
 
@@ -202,32 +206,25 @@ impl Following {
         self.item.as_ref().filter(|_| self.was_open)
     }
 
-    pub fn forget(&mut self) {
-        *self = Self::default();
-    }
-
     /// Takes in the newest picture. One that was taken in before changes nothing.
     pub fn take(&mut self, picture: &Picture) {
         if self.before == Some(picture.time) {
             return;
         }
         if self.before.is_some_and(|before| (picture.time - before).abs() > APART) {
-            self.forget();
+            // What makes the rule stricter stays
+            *self = Self { left_over: std::mem::take(&mut self.left_over), ..Self::default() };
         }
         self.before = Some(picture.time);
         let Picture { window, description, described, elsewhere, at_edge, inventory, .. } = picture;
         let inventory = inventory.as_ref();
         let before = std::mem::replace(&mut self.named, described.as_ref().map(|item| item.name.clone()));
         let note = self.note.take();
-        if window.is_none()
-            && let Some(inventory) = inventory.filter(|inventory| inventory.part.is_some())
-        {
-            let view = Some((inventory.tab.as_deref().map(str::to_owned), inventory.part.clone()));
-            let changed = std::mem::replace(&mut self.view, view.clone()) != view;
-            self.left_over.follow(changed, *description, described.as_ref());
-        } else {
-            self.left_over.follow(false, *description, described.as_ref());
-        }
+        let view = inventory
+            .filter(|inventory| window.is_none() && inventory.tab.is_some() && inventory.part.is_some())
+            .map(|inventory| (inventory.tab.as_deref().map(str::to_owned), inventory.part.clone()));
+        self.left_over.follow(view.as_ref(), *description, described.as_ref());
+        self.view = view.or(self.view.take());
         if let Some(ticked) = *window {
             if !self.was_open {
                 self.item = note.and_then(|note| note.known(ticked));
@@ -477,7 +474,30 @@ mod tests {
         let mut gone = nothing();
         gone.inventory.as_mut().unwrap().part = Some("2".into());
         assert_eq!(after(&[old.clone(), still.clone(), gone, still.clone(), still.clone()], &twins, "equip"), found);
-        assert_eq!(after(&[bazlud(0, "1", true), still.clone(), still.clone()], &twins, "equip"), found);
+        assert_eq!(after(&[bazlud(0, "1", true), bazlud(0, "2", true), still.clone(), still.clone()], &twins, "equip"), found);
+        // One that comes first in the very picture that shows the change can be as old
+        let mut before = nothing();
+        before.inventory.as_mut().unwrap().part = Some("1".into());
+        assert_eq!(after(&[before.clone(), still.clone(), still.clone()], &twins, "equip"), None);
+        assert_eq!(after(&[before.clone(), still.clone()], &twins[..1], "equip"), None);
+        assert_eq!(after(&[bazlud(0, "1", true), still.clone(), still.clone()], &twins, "equip"), None);
+        before.inventory.as_mut().unwrap().part = Some("2".into());
+        assert_eq!(after(&[before, still.clone(), still.clone()], &twins, "equip"), found);
+    }
+
+    #[test]
+    fn a_scroll_while_no_picture_came_makes_the_description_void_too() {
+        let named = |part: &str| {
+            let mut following = Following::default();
+            let mut pictures = a_drag();
+            pictures.insert(0, described("Scimitar", SCIMITAR, 8));
+            pictures.iter_mut().skip(1).filter_map(|one| one.inventory.as_mut()).for_each(|one| one.part = Some(part.into()));
+            for (number, picture) in pictures.into_iter().enumerate() {
+                following.take(&Picture { time: if number == 0 { 0.0 } else { 1.0 + number as f64 / 4.0 }, ..picture });
+            }
+            following.item().map(Item::title)
+        };
+        assert_eq!((named("whole").as_deref(), named("2")), (FOUND, None));
     }
 
     #[test]
