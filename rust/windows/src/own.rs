@@ -1,6 +1,7 @@
-//! The overlay's own windows, and one that is never shown (`hear_the_end`). This is the only file in LeafPeek that makes or changes a window (`tests/own_only.rs` keeps it so), and it can do so with
-//! none but those that it made: `Own` holds the number of its window and gives it to nobody who could change another by it. The game's window is
-//! never named to a call here, not even as the window to go beneath: `Other` refuses it (docs/design.md, section 2).
+//! The overlay's own windows, and one that is never shown (`hear_the_end`). This is the only file in LeafPeek that makes or changes a window
+//! (`tests/own_only.rs` keeps it so), and it can do so with none but those that it made: `Own` holds the number of its window and gives it to nobody who
+//! could change another by it. The game's window is never named to a call here, not even as the window to go beneath: `Other` refuses it (docs/design.md,
+//! section 2).
 //!
 //! No window here is ever active. They are made, shown and placed without it, and answer so to a click, so the game keeps the keyboard. Follows
 //! `WinCanvas._act` and the window procedure in `leafpeek/platform/win/overlay.py`.
@@ -236,6 +237,7 @@ pub fn hear_the_end(tell: fn(End)) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use std::sync::Mutex;
 

@@ -79,6 +79,24 @@ fn a_leafpeek_that_is_to_outlive_its_terminal_does() {
     all_is_saved(&folder);
 }
 
+/// Windows asks a program with a window by a message to it when the player logs off, and here by `taskkill` without `/F`. LeafPeek's window for that is never shown, and
+/// this LeafPeek has no console window either.
+#[cfg(windows)]
+#[test]
+fn a_leafpeek_without_a_console_window_can_be_asked_to_end() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let (folder, (words, port)) = (Folder::new(), words());
+    let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek"));
+    let command = command.args(words).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
+    let mut app = Ends(command.spawn().unwrap());
+    begin(&folder, port);
+    let asked = Command::new("taskkill.exe").args(["/PID", &app.0.id().to_string()]).creation_flags(CREATE_NO_WINDOW).output().unwrap();
+    assert!(asked.status.success(), "{}", String::from_utf8_lossy(&asked.stderr));
+    assert_eq!(app.0.wait().unwrap().code(), Some(0));
+    all_is_saved(&folder);
+}
+
 /// Opens a console window of its own for a moment. Windows' own `taskkill` without `/F` closes the window as the player does with its cross. The program has a name
 /// that no other has, so that no LeafPeek of the player is met.
 #[cfg(windows)]
