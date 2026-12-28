@@ -33,12 +33,12 @@ A player can do the same as with 0.3.0. What changes: how LeafPeek is installed,
 
 ### One switch for players, a mixture for us
 
-**The Rust version grows beside the Python one, in the folder `rust/`, and players get it when all of it is ready.** Until then `main` holds a working Python LeafPeek 0.3.
+**The Rust version grows beside the Python one, in the folder `rust/`, and players get it when all of it is ready.** Until then `main` holds a working Python LeafPeek 0.3. The Rust code comes to `main` beside it first, and Python leaves `main` some weeks after players have switched.
 
 - **Why players get no mixture:** they would need ready-made builds from the first part on, and the browser gains nothing before the last one, since Python goes from there only when reader, host, SQLite and all four plugins are ready (`host/driven.py:80`).
 - **On our two computers the mixture is used as early as possible.** A plugin's manifest may name any program (`host/plugins.py:113`), and `leafpeek overlay` takes its views on standard input (`tools/overlay.py:3`). So each Rust plugin and the overlay runs under the Python host as soon as it is built. `tests/both_ways.py`, which starts plugins from manifests, then compares both directly, and the owner can try them on real evenings.
 - **Python is frozen** from 0.3.0 on, but for faults that lose or falsify records, or stop LeafPeek after a change of the game. Such a mend goes into both, with its case in the answer books.
-- **After the switch** the Python program leaves `main`. It stays under the tag of the last 0.3 version, where the answer books can be made again.
+- **After the switch** Python stays on `main`, frozen, through 0.4.0, and is deleted with 0.4.1. It then stays under the tag `last-python`, where the answer books can be made again. The steps are in the spec of the item "The switch".
 
 ### The proof: answer books
 
@@ -144,9 +144,9 @@ Each agent has a folder of its own. `types` is changed by one person alone, on r
 
 **4. Trying it.** The owner plays with it on both systems, with a copy of the data folder. Then a second time with the real one, after a backup that LeafPeek makes itself.
 
-**5. Switch.** Python leaves `main`; documents, install steps, `examples/` and the plugin guides, the site and release 0.4.0.
+**5. Switch,** in three parts: Rust joins `main` beside Python; documents, install steps, the plugin guides, the site and release 0.4.0; then Python and `examples/` leave `main` with 0.4.1.
 
-**Going back** is possible until 0.4.1: the site by `vercel rollback`, since the browser's kept files stay readable by both; the program by checking out the last 0.3 tag, on the same data folder.
+**Going back** is possible until 0.4.1: the site by `vercel rollback`, since the browser's kept files stay readable by both; the program by starting 0.3 from its old folder, or checking out its last tag, on the same data folder.
 
 ### Decisions that are the owner's
 
@@ -156,7 +156,7 @@ Each agent has a folder of its own. `types` is changed by one person alone, on r
 
 ## Acceptance criteria
 
-1. `git ls-files '*.py'` is empty, but for a small kit and examples for plugins that others write in Python, if the owner wants them. The release and the site load no Python, OpenCV or NumPy.
+1. With 0.4.1 `git ls-files '*.py'` is empty, but for the records in `docs/work/` and a small kit and examples for plugins that others write in Python, if the owner wants them. The release and the site load no Python, OpenCV or NumPy.
 2. All answer books pass on the Mac, on Windows and, for what runs there, in a browser. Every difference stands in the list of wanted ones, which the owner has seen.
 3. The list of the Python test functions is complete: each covered by a named case, written again, or not needed with a reason.
 4. **Speed:** over the trial's list of pictures, a whole picture takes at most half of Python's time in the browser, with and without remembered answers, and on both desktops no more than Python's. Single readers may be slower.

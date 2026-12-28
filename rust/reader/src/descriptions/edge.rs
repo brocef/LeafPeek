@@ -247,6 +247,13 @@ mod tests {
         assert_eq!([end("###.#..#"), end("###..###"), end("..####"), end(".###"), end(""), end("###."), end("#.#.#.")], [5, 3, 0, 4, 0, 3, 5]);
     }
 
+    /// Python raises an error there.
+    #[test]
+    fn a_box_of_which_no_margin_is_in_the_picture_touches_the_edge() {
+        let picture = picture::Pixels::by_rows(60, 100, |_, into| into.fill([90, 45, 45]));
+        assert!(box_touches_edge(picture.view(), DOT_AT.0, DOT_AT.1, None, false, false));
+    }
+
     #[test]
     fn a_line_counts_only_alone_and_also_where_the_picture_cuts_it() {
         let drawn = |begins: usize, ends: usize, width: usize| {

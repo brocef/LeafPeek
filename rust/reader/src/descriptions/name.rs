@@ -58,18 +58,25 @@ pub fn own_name(text: &str) -> bool {
     (text.ends_with(" (F)") || text.ends_with(" (M)")) && items::named(text, Some(Category::Equip)).is_some()
 }
 
-/// A text taken apart into the name, its gender and its N, which stand at the end only. A name always has at least one letter. Follows `NAME_FORM`.
-fn taken_apart(text: &str) -> (&str, Option<Gender>, Option<i64>) {
+/// The name, its gender and its N.
+type Parts<'a> = (&'a str, Option<Gender>, Option<i64>);
+
+/// A text taken apart into the name, its gender and its N, which stand at the end only. A name always has at least one letter. None when N has more digits
+/// than a number can have here; Python would give even that. Follows `NAME_FORM`.
+fn taken_apart(text: &str) -> Option<Parts<'_>> {
     let number = || {
         let (name, number) = text.strip_suffix(')')?.rsplit_once(" (+")?;
-        (!name.is_empty() && !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())).then(|| (name, number.parse().unwrap_or(i64::MAX)))
+        (!name.is_empty() && !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())).then_some((name, number))
     };
-    let (name, improved) = number().map_or((text, None), |(name, number)| (name, Some(number)));
+    let (name, improved) = match number() {
+        Some((name, number)) => (name, Some(number.parse().ok()?)),
+        None => (text, None),
+    };
     let with = |end, gender| name.strip_suffix(end).filter(|name| !name.is_empty()).map(|name| (name, gender));
-    match with(" (F)", Gender::F).or_else(|| with(" (M)", Gender::M)) {
+    Some(match with(" (F)", Gender::F).or_else(|| with(" (M)", Gender::M)) {
         Some((name, gender)) => (name, Some(gender), improved),
         None => (name, None, improved),
-    }
+    })
 }
 
 /// The name of a box. `told` gets, for each colour with ink, how wide that is and why it is no name. `area` is the box in exact colours, and `sent` as it
@@ -219,19 +226,19 @@ pub fn name_in(area: View, mut told: Option<&mut Vec<(usize, &'static str)>>, kn
         // which are learned from few pictures. The name is checked without its (M), (F) and (+N), or whole for the few items whose own name ends in
         // "(M)" or "(F)".
         let checked = known_only || every.len() > 1 || context.letters == LetterSet::Windows;
-        let left: Vec<&str> = every.iter().map(String::as_str).filter(|text| !checked || own_name(text) || items::known(taken_apart(text).0, None)).collect();
+        let possible: Vec<(&str, Parts)> = every.iter().filter_map(|text| Some((text.as_str(), taken_apart(text)?))).collect();
+        let left: Vec<&(&str, Parts)> = possible.iter().filter(|(text, parts)| !checked || own_name(text) || items::known(parts.0, None)).collect();
         let end = NAME_X + ink.width();
-        if let [text] = left[..] {
+        if let [&(text, (name, gender, improved))] = left[..] {
             if colour == WHITE && own_name(text) {
                 return Ok(Some(Name { text: text.to_owned(), improved: 0, gender: None, end }));
             }
-            let (name, gender, improved) = taken_apart(text);
             if improved.is_some() == (colour == ORANGE) {
                 return Ok(Some(Name { text: name.to_owned(), improved: improved.unwrap_or(0), gender, end }));
             }
         }
         if let Some(told) = told.as_deref_mut() {
-            let why = match (every.len(), left.len()) {
+            let why = match (possible.len(), left.len()) {
                 (0, _) => "letters_unread",
                 (_, 0) => "no_such_item",
                 (_, 1) => "wrong_colour",
@@ -250,16 +257,43 @@ crate::constants::constants! {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     #[test]
     fn a_text_is_taken_apart_from_its_end() {
-        assert_eq!(taken_apart("Dark Avenger (F) (+12)"), ("Dark Avenger", Some(Gender::F), Some(12)));
-        assert_eq!(taken_apart("Blue Moon (M)"), ("Blue Moon", Some(Gender::M), None));
-        assert_eq!(taken_apart("Iron Ore (+)"), ("Iron Ore (+)", None, None));
-        assert_eq!(taken_apart("Iron Ore (+3) (F)"), ("Iron Ore (+3)", Some(Gender::F), None));
-        assert_eq!(taken_apart(" (F)"), (" (F)", None, None));
-        assert_eq!(taken_apart(" (F) (+3)"), (" (F)", None, Some(3)));
+        assert_eq!(taken_apart("Dark Avenger (F) (+12)"), Some(("Dark Avenger", Some(Gender::F), Some(12))));
+        assert_eq!(taken_apart("Blue Moon (M)"), Some(("Blue Moon", Some(Gender::M), None)));
+        assert_eq!(taken_apart("Iron Ore (+)"), Some(("Iron Ore (+)", None, None)));
+        assert_eq!(taken_apart("Iron Ore (+3) (F)"), Some(("Iron Ore (+3)", Some(Gender::F), None)));
+        assert_eq!(taken_apart(" (F)"), Some((" (F)", None, None)));
+        assert_eq!(taken_apart(" (F) (+3)"), Some((" (F)", None, Some(3))));
+    }
+
+    #[test]
+    fn a_number_that_is_too_large_to_hold_makes_no_other_number() {
+        assert_eq!(taken_apart("Blue Moon (+9223372036854775807)"), Some(("Blue Moon", None, Some(i64::MAX))));
+        assert_eq!(taken_apart("Blue Moon (+9223372036854775808)"), None);
+    }
+
+    /// Neither in the name's own colour nor in the other, and also with letters whose names are not checked.
+    #[test]
+    fn a_name_with_such_a_number_does_not_read() -> Result<(), Fault> {
+        let read = |number: &str, colour: [u8; 3]| {
+            let ink = super::super::BOLD14.of(LetterSet::Crossover).draw(&format!("Blue Moon (+{number})"), Some(500), Some(NAME_X as i32))?;
+            let picture = Pixels::by_rows(NAME_HEIGHT, 500, |row, into| {
+                into.iter_mut().zip(ink.view().row(row)).filter(|(_, [ink])| *ink != 0).for_each(|(pixel, _)| *pixel = colour);
+            });
+            let (pointer, refused, mut told) = (Cell::new(None), Cell::new(None), Vec::new());
+            let context = Context { browser: false, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+            let name = name_in(picture.view(), Some(&mut told), false, &context)?;
+            Ok::<_, Fault>((name.map(|name| (name.text, name.improved)), told.into_iter().map(|(_, why)| why).collect::<Vec<_>>()))
+        };
+        assert_eq!(read("9223372036854775807", ORANGE)?, (Some(("Blue Moon".to_owned(), i64::MAX)), vec![]));
+        assert_eq!(read("9223372036854775808", ORANGE)?, (None, vec!["letters_unread"]));
+        assert_eq!(read("9223372036854775808", WHITE)?, (None, vec!["letters_unread"]));
+        Ok(())
     }
 
     #[test]

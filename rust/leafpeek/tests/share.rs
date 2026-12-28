@@ -92,7 +92,11 @@ fn the_app_reads_the_shares_pictures_and_writes_only_in_its_own_folder() {
         std::thread::yield_now();
     }
     stop(share);
-    assert_eq!(line(&app), format!("Reading the share at {address}: nothing answers on that port. Is leafpeek browser-share running?\n"));
+    let mut said = line(&app);
+    if said == format!("Reading the share at {address}: the share closed the connection without answering: it was stopped.\n") {
+        said = line(&app); // the share ended while the app was asking it
+    }
+    assert_eq!(said, format!("Reading the share at {address}: nothing answers on that port. Is leafpeek browser-share running?\n"));
     stop(app);
     let made: Vec<_> = std::fs::read_dir(&folder.0).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!(made, ["browser-app"]);

@@ -1,6 +1,6 @@
 //! Reading from and writing to a connection within a time.
 
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,26 @@ pub fn write_all(mut stream: &TcpStream, mut bytes: &[u8], within: Duration) -> 
         match stream.write(bytes.get(..PART).unwrap_or(bytes)) {
             Ok(0) => return Err(ErrorKind::WriteZero.into()),
             Ok(count) => bytes = bytes.get(count..).unwrap_or_default(),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Reads and drops what still comes, until the other side closes its end: at most `most` bytes, and for no longer than `within` in all, however often something comes.
+pub fn read_off(mut stream: &TcpStream, mut most: usize, within: Duration) -> io::Result<()> {
+    let until = Instant::now() + within;
+    let mut dropped = vec![0; 1 << 16];
+    while most > 0 {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        stream.set_read_timeout(Some(left))?;
+        match stream.read(&mut dropped) {
+            Ok(0) => break,
+            Ok(count) => most = most.saturating_sub(count),
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }

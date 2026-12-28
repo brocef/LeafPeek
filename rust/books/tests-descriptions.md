@@ -3,9 +3,11 @@
 Where each test function of this part is covered. A function's name or a word such as `named` is that of cases in `descriptions.jsonl` (`tools/answers_descriptions.py`).
 
 - "Drawn": the pictures that the test itself hands to the reader, up to 60 of each test function in each process, 8,237 in all, were gathered while the tests ran and compared outside the repository. All were equal.
-- "By chance": pictures made by `tools/answers_descriptions.py many`, 24,000 in the last run. All were equal.
-- "Names": every name of the tables, in both kinds of letters, as the game draws it and as both systems send it (`tools/answers_descriptions.py names`).
-- "Kept": the pictures of the data folder (`tools/answers_descriptions.py kept`).
+- "By chance": pictures made by `tools/answers_descriptions.py many`, 24,000 in the last run, and 15,617 of all kinds for the planted faults. All were equal.
+- "Names": every name of the tables, in both kinds of letters, as the game draws it and as both systems send it (`tools/answers_descriptions.py names`), 31,572 pictures. All were equal.
+- "Kept": 2,065 pictures of the data folder (`tools/answers_descriptions.py kept`), of which 439 show a description that reads. All were equal; the book of them stays in that folder.
+
+- "At a limit": colours and shares exactly at a limit, which chance does not meet (`at_limits`), added after the review. They are among the cases below by the names of their functions.
 
 ## tests/test_descriptions.py
 
@@ -101,14 +103,14 @@ They ask the tools that learn letters, the samples' files, the committed files o
 | `test_a_requirement_of_90_is_read_in_white_and_in_red` | By chance: the 34 real descriptions of `tests/fixtures/windows/bold12`, in both kinds of letters |
 | `test_a_scrolled_piece_whose_name_is_not_read_gives_its_stats_but_is_not_told_as_an_item` | By chance: the 34 real descriptions of `tests/fixtures/windows/bold12`, in both kinds of letters |
 | `test_requirements_and_changes_read_with_the_windows_letters` | By chance: the 34 real descriptions of `tests/fixtures/windows/bold12`, in both kinds of letters |
-| `test_type_comes_from_the_item_s_kinds` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
-| `test_a_type_that_does_not_fit_the_line_is_not_taken` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
-| `test_an_unchanged_stat_takes_the_one_build_s_standard` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
-| `test_an_item_with_two_builds_labels_no_unchanged_stat` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
-| `test_a_changed_stat_is_its_base_and_change_when_the_base_is_the_table_s` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
-| `test_remaining_enhancements_knockback_and_unknown_labels_get_none` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
+| `test_type_comes_from_the_item_s_kinds` | `value_labels`; with a picture: `value_boxes` |
+| `test_a_type_that_does_not_fit_the_line_is_not_taken` | `value_labels`; with a picture: `value_boxes` |
+| `test_an_unchanged_stat_takes_the_one_build_s_standard` | `value_labels`; with a picture: `value_boxes` |
+| `test_an_item_with_two_builds_labels_no_unchanged_stat` | `value_labels`; with a picture: `value_boxes` |
+| `test_a_changed_stat_is_its_base_and_change_when_the_base_is_the_table_s` | `value_labels`; with a picture: `value_boxes` |
+| `test_remaining_enhancements_knockback_and_unknown_labels_get_none` | `value_labels`; with a picture: `value_boxes` |
 | `test_a_value_touching_the_frame_s_edge_is_found` | `value_boxes`: pictures that end at the box |
-| `test_a_changed_total_that_is_not_base_plus_change_gets_no_candidate_and_the_others_still_teach` | `value_boxes`, `small`, `kitted` and By chance: the labels, their texts, and why there are none |
+| `test_a_changed_total_that_is_not_base_plus_change_gets_no_candidate_and_the_others_still_teach` | `value_labels`; with a picture: `value_boxes` |
 
 Drawn: `test_a_box_at_the_frame_s_edge_is_used_when_its_last_line_shows_and_no_value_touches_the_edge`, `test_a_dry_run_over_a_picture_says_what_each_line_teaches_and_writes_nothing`, `test_an_unread_description_keeps_its_labelled_value_lines_once`, `test_a_description_read_in_full_and_the_shared_set_keep_none`.
 
@@ -118,3 +120,33 @@ They ask the tools that learn letters, the samples' files, the committed files o
 
 `tests/test_curly_apostrophe.py`, `tests/test_font_sets.py`, `tests/test_scroll_price_hover.py`, `tests/test_windows_bold.py` and `tests/test_samples.py` also hand pictures to this reader; they are among "Drawn". 
 `test_a_description_shows_the_gender_of_equipment_only_one_gender_can_wear`, `test_candidates` of `tests/test_description_font.py`: `shown_forms` and `candidates` in the book.
+
+## Where Python and Rust can differ
+
+- More than 8 dots (`MOST_BOXES`): Rust gives up, and Python reads each of them. A test in `mod.rs` holds it, in the game's own picture and in a browser's; exactly 8 are in the book.
+- Numbers beyond 64 bits: Python reads them. In Rust a name with such a number, a stat, a base or a change does not read. Tests in `name.rs` and `stats.rs`.
+- An empty picture: Python fails, Rust says `not_open`. A test in `mod.rs`.
+- `box_touches_edge` for a picture that is narrower than a box and shows none of its margins: Python raises there, Rust says that the box touches the edge. No window of the game is that small, and the cases leave it out. A test in `edge.rs`.
+- A Mac's OpenCV multiplies and adds in one step, a PC's in two. The whole numbers of brightness can then be 1 apart; that decides otherwise for 4 colours of the dot and 1 of the line, none near enough to be either.
+
+## Planted faults that nothing notices, and why
+
+`python tools/rust_faults.py --book descriptions descriptions/mod descriptions/name descriptions/stats descriptions/boxes descriptions/browser descriptions/edge descriptions/learning`: 984 faults planted, 715 noticed. A pool of 15,617 cases noticed none of the rest either. The cases "At a limit" then noticed at least 13 more, all in `browser.rs` and one in `mod.rs`: they had wrong reasons here.
+
+- **They change no answer.** A mask's 254 for 255, what stands under a mask; what is given for an empty list; how many texts are remembered; a part cut larger than what is looked at; a column or row beside a part where the game draws nothing (after a value's last column, at the right end of the jobs row and of a stat's line, in the rows above and below the letters).
+- **A first, quicker test whose places are all tested in full afterwards**: `may_have_dots` and the white columns in `browser.rs`, the first tests of a row in `boxes.rs`, and in `name.rs` whether anything is below the letters. Whether a name is `sure` is of this kind too: it only spares the further looks, except where `more_ink` tells of a longer name, and that is noticed (`glowing`).
+- **The same test stands a second time**: the dot's blue beside its red in `near_dots`, which `may_have_dots` has asked before.
+- **Never asked**: `fits` in `browser.rs` about an ink with `redder`; it is used for white and for the mark's orange only.
+- **A limit that no letter meets**: one that begins exactly `GAP` columns in.
+- **The memory of answers** (`RIM`, `STILL`, 4 and 256): a case reads one picture. The engine's runs have it.
+- **Where the hand is looked for** (`SIZE` round a place, `HAND_LEFT` and `HAND_ABOVE` a step off): a hand that lies on the place is inside in any case, and one that is so far off is not at one of the two points where the mouse can be.
+- **How high a box is above its white line** (`box_top`): the two columns looked at are of the same margin, and the higher one counts, so a column beside them says the same; a height that is wrong gives a place of the dot where no hand lies. In a browser's picture (`NEAR_TINT`) the cases have the box's colours well inside their limits.
+- **The other box's own dot** (`beside` in `mod.rs`): when the first box lacks its dot too, it is told itself.
+- **The reader's area** (480 by 380): the pictures of the data folder have it in their answers, not this book.
+- **`MOST_TEXTS`** (40): one name of the tables has more texts than that, a scroll's in the letters of Windows (64), and all of them begin with the same letter, so the limit cuts none that is a name.
+- **A gender that makes the name one of equipment** (`item_of`): no name of the tables is both equipment for one gender and something else.
+- **One table's test covers the other's** (`value_labels`): "Blue Moon" is the only name whose two genders have other stats, and they are of two kinds as well; no label that has none (`UNLABELLED`) is a stat of the tables.
+- **A value at the picture's last column or row** (`ink_touches_edge`): with the last line showing, a value lies well inside. Python's own words say that this guard is not expected to act.
+- **The width given for a box whose stats read** (`NARROWEST`), one column less or more: the box's border is found within a column of it. A width that is far off is noticed, where the box's own colour goes on behind the border and something bright follows.
+- **Tested in Rust instead**: a text taken apart, a number's digits, the slot under the mouse (`name.rs`, `stats.rs`, `learning.rs`).
+- **An area that begins off the picture** (`window` in `learning.rs`), and a scale of 1: the drawn frames of `test_bold_edge.py` have it.

@@ -100,10 +100,12 @@ fn main() -> Outcome<()> {
     Ok(())
 }
 
-/// A JSON file, or None when there is none. Either way the package is built again when that changes.
+/// A JSON file, or None when there is none. Either way the package is built again when that changes. For a file that is not there Cargo watches
+/// its folder: told to watch the file itself, it would build this package, and all that use it, again each time.
 fn read<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
-    println!("cargo::rerun-if-changed={}", path.display());
-    if !path.exists() {
+    let there = path.exists();
+    println!("cargo::rerun-if-changed={}", if there { path } else { path.parent().ok_or("a file without a folder")? }.display());
+    if !there {
         return Ok(None);
     }
     serde_json::from_str(&fs::read_to_string(path)?).map(Some).map_err(|error| format!("{}: {error}", path.display()).into())

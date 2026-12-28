@@ -6,6 +6,7 @@ use std::process::Command;
 fn compared(name: &str, book: &str) -> std::io::Result<()> {
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut comparison = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev"));
+    comparison.envs(system::keep_out::for_a_program());
     let told = comparison.arg(name).arg(top.join("rust/books").join(book)).arg("--pictures").arg(&top).arg("--show").output()?;
     assert!(told.status.success(), "{}{}", String::from_utf8_lossy(&told.stdout), String::from_utf8_lossy(&told.stderr));
     Ok(())

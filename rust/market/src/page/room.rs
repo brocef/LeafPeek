@@ -1,7 +1,8 @@
 //! The page's parts before they are cut to the room there is. The host refuses a drawing with too many letters and entries, so each table of an item in full is
 //! built with the most lines that it ever has, and shown with fewer where the page has no room for them.
 
-use super::{Part, Row, Section, Table};
+use super::{Part, Row, Section, Table, TableRow};
+use crate::db::Answer;
 
 /// The most lines of a table in an item in full: of the item opened last, and of the others.
 pub type Most = (usize, usize);
@@ -56,21 +57,28 @@ pub fn neutral(text: impl Into<String>) -> Row {
     Row::text(text).tone("neutral").wrap()
 }
 
-impl Lines {
-    /// `table` with at most so many of its rows. `cut`: its title when some are left out. Follows `_in_full`.
-    pub fn new(table: Table, most: usize, last: bool, cut: String, before: Vec<usize>) -> Self {
-        let whole = Self { table, last, cut, before };
-        let kept = whole.kept(most);
-        let before = whole.before.iter().filter_map(|at| kept.iter().position(|one| one == at)).collect();
-        Self { table: whole.cut(most), before, ..whole }
-    }
+/// Which of so many lines stay where there is room for `most`. Follows `_keep`.
+fn kept(many: usize, most: usize, before: &[usize]) -> Vec<usize> {
+    let mut kept: Vec<usize> = if before.is_empty() { (0..many).take(most).collect() } else { before.iter().copied().take(most).collect() };
+    kept.sort_unstable();
+    kept
+}
 
-    /// Which of the lines stay where there is room for so many. Follows `_keep`.
-    fn kept(&self, most: usize) -> Vec<usize> {
-        let every: Vec<usize> = if self.before.is_empty() { (0..self.table.rows.len()).collect() } else { self.before.clone() };
-        let mut kept: Vec<usize> = every.into_iter().take(most).collect();
-        kept.sort_unstable();
-        kept
+fn with_many(cut: &str, most: usize) -> String {
+    cut.replace("{}", &most.to_string())
+}
+
+impl Lines {
+    /// `table`, which has no rows yet, with at most `most` of `many` lines, of which `row` makes the row of each by its place. Only those that stay are
+    /// made: an item can have thousands. `cut`: its title when some are left out. Follows `_in_full`.
+    pub fn new(mut table: Table, many: usize, row: impl Fn(usize) -> Answer<TableRow>, most: usize, last: bool, cut: String, before: Vec<usize>) -> Answer<Self> {
+        let kept = kept(many, most, &before);
+        table.rows = kept.iter().map(|at| row(*at)).collect::<Answer<_>>()?;
+        if many > most {
+            table.title = Some(with_many(&cut, most));
+        }
+        let before = before.iter().filter_map(|at| kept.iter().position(|one| one == at)).collect();
+        Ok(Self { table, last, cut, before })
     }
 
     /// With at most so many lines.
@@ -79,8 +87,8 @@ impl Lines {
         if table.rows.len() <= most {
             return table;
         }
-        table.rows = self.kept(most).iter().filter_map(|at| self.table.rows.get(*at).cloned()).collect();
-        table.title = Some(self.cut.replace("{}", &most.to_string()));
+        table.rows = kept(table.rows.len(), most, &self.before).iter().filter_map(|at| self.table.rows.get(*at).cloned()).collect();
+        table.title = Some(with_many(&self.cut, most));
         table
     }
 }

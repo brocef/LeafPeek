@@ -163,7 +163,12 @@ fn unless_refused(done: Answer<()>) -> Answer<()> {
 impl Store {
     /// Opens a file, or makes one, and brings it up to date. `wait`: how many milliseconds another program's lock is waited for.
     pub fn open(path: &Path, wait: u32, outside: Outside) -> Result<Self, OpenError> {
-        let (db, in_files) = connected(path, wait, &outside)?;
+        Self::open_as(path, wait, outside, cfg!(not(target_arch = "wasm32")))
+    }
+
+    /// The same. `on_disk`: SQLite reads and writes the file itself; else it works in memory and we write its bytes, as in a browser and in a test of that.
+    pub(crate) fn open_as(path: &Path, wait: u32, outside: Outside, on_disk: bool) -> Result<Self, OpenError> {
+        let (db, in_files) = connected(path, wait, &outside, on_disk)?;
         let store = Self::up_to_date(db, outside)?;
         store.in_files.replace(in_files);
         store.keep()?;
@@ -323,8 +328,8 @@ impl Store {
     /// Where there is no disk, the file's bytes go to where the browser keeps LeafPeek's folder. On a computer SQLite has written them itself.
     pub(super) fn keep(&self) -> Answer<()> {
         let Some(path) = self.in_files.borrow().clone() else { return Ok(()) };
-        let bytes = self.db.borrow_mut().as_mut().map(Db::bytes).transpose()?.unwrap_or_default();
-        self.outside.files.write(&path, &bytes).map_err(|error| Trouble::refused(files::said(&error, &path)))
+        let write = |bytes: &[u8]| self.outside.files.write(&path, bytes).map_err(|error| Trouble::refused(files::said(&error, &path)));
+        self.db.borrow_mut().as_mut().map_or(Ok(()), |db| db.with_bytes(write)?)
     }
 
     /// Lets go of the file.
@@ -337,9 +342,9 @@ fn not_begun(name: &str, kept: &str, why: &str) -> String {
     format!("{name} could not be read and is kept as {kept}; a new one could not be begun ({why}), so nothing is saved until the Market Analyzer starts again")
 }
 
-/// A connection with the file, and its path where its bytes have to be written by us: in a browser, where SQLite works in memory.
-fn connected(path: &Path, wait: u32, outside: &Outside) -> Answer<(Db, Option<PathBuf>)> {
-    if cfg!(not(target_arch = "wasm32")) {
+/// A connection with the file, and its path where its bytes have to be written by us (`Store::open_as`).
+fn connected(path: &Path, wait: u32, outside: &Outside, on_disk: bool) -> Answer<(Db, Option<PathBuf>)> {
+    if on_disk {
         return Ok((Db::open(path, wait)?, None));
     }
     let db = Db::open(Path::new(":memory:"), wait)?;

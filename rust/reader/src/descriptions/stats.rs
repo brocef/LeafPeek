@@ -206,7 +206,7 @@ fn line(area: View, context: &Context) -> Result<(Option<StatLine>, Option<Why>)
         return read(0);
     }
     match base_and_change(&parts, context)? {
-        Some((base, change)) if base + change == total => read(change),
+        Some((base, change)) if base.checked_add(change) == Some(total) => read(change),
         Some(_) => gave_up("sum_differs", label),
         None => gave_up("change_unread", label),
     }
@@ -339,6 +339,8 @@ mod tests {
         assert_eq!(["12", "+12", "-3", "5%", "+5%"].map(number), [Some(12), Some(12), Some(-3), Some(5), Some(5)]);
         assert_eq!(["", "+", "%", "1%2", "--3", "+-3", "12a"].map(number), [None; 7]);
         assert_eq!((signed("+3"), signed("-3"), signed("3"), signed("+")), (Some(3), Some(-3), None, None));
+        // One that is too large to hold does not read. Python has no such limit.
+        assert_eq!(["9223372036854775807", "+9223372036854775808", "9223372036854775808%"].map(number), [Some(i64::MAX), None, None]);
     }
 
     /// No digit is another one with some of its pixels hidden, so a partly covered digit is not read as a different one.

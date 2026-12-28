@@ -20,7 +20,8 @@ from leafpeek.frames import data, recording
 
 REPOSITORY = Path(__file__).parents[1]
 # pytest keeps test identifiers, such as a name joined to a frame, in its cache; Node's packages and Next.js's build are not ours
-LEFT_OUT = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", ".next"}
+LEFT_OUT = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", ".next", "rust"}  # every capture that rust/ names is made up
+MADE_UP = {"answers_recordings_made.py", "answers_recordings_old.py"}  # make the captures of the Rust version's tests
 NAME = re.compile(rb"capture-[0-9]{8}-[0-9]{6}(?:-[0-9]+)?")
 EXAMPLES = {  # names that are not real captures: examples in the spec of the screenshot limit, the length of a name in test_clips.py, and mockups
     "capture-20261201-000001", "capture-20261201-000001-2", "capture-20261201-000001-3", "capture-20261201-000009",
@@ -43,6 +44,8 @@ def named_captures(repository: Path) -> set[str]:
     for folder, folders, files in os.walk(repository):
         folders[:] = [f for f in folders if f not in LEFT_OUT]
         for name in files:
+            if name in MADE_UP:
+                continue
             try:
                 found.update(m.decode() for m in NAME.findall((Path(folder) / name).read_bytes()))
             except OSError:

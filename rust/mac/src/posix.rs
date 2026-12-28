@@ -245,7 +245,8 @@ impl Child for PosixChild {
 const REQUESTS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
 
 /// The terminal was closed. It can be said twice, by the system and by the shell, so a second one must not end a LeafPeek that is saving: after `handle` it is never
-/// answered in the system's own way again. For a program started with `nohup` it is no request at all.
+/// answered in the system's own way again. The system can send `SIGTERM` after it, as when the player logs off, so that changes nothing either from then on, until
+/// `leave`. Ctrl+C still ends LeafPeek. For a program started with `nohup` it is no request at all.
 const CLOSED: libc::c_int = libc::SIGHUP;
 
 /// Where a request is noted. Null when nobody waits for one.
@@ -269,10 +270,12 @@ fn answer_closed_with(what: libc::sighandler_t) -> io::Result<()> {
 }
 
 /// Runs in the middle of whatever the program was doing, so it only makes calls that are allowed there, and takes no lock.
-extern "C" fn asked(_: libc::c_int) {
+extern "C" fn asked(which: libc::c_int) {
     for number in REQUESTS {
-        // SAFETY: `signal` may be called in a signal handler. From now on the system does what it always does, so that a second request ends LeafPeek.
-        unsafe { libc::signal(number, libc::SIG_DFL) };
+        // The system does what it always does from now on, so that a second request ends LeafPeek
+        let next = if which == CLOSED && number == libc::SIGTERM { libc::SIG_IGN } else { libc::SIG_DFL };
+        // SAFETY: `signal` may be called in a signal handler, and `next` is one of the system's own answers.
+        unsafe { libc::signal(number, next) };
     }
     // SAFETY: as above.
     unsafe { libc::signal(CLOSED, libc::SIG_IGN) };

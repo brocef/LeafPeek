@@ -5,6 +5,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use system::keep_out;
+
 use crate::words::{cannot, meant, reason};
 use crate::{About, Files, Hold, Kind, Open, in_small_letters};
 
@@ -73,10 +75,12 @@ impl Files for Disk {
     }
 
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        keep_out::write(path)?;
         fs::write(path, data)
     }
 
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        keep_out::write(path)?;
         let mut how = fs::OpenOptions::new();
         how.write(true).create_new(true);
         #[cfg(unix)]
@@ -85,11 +89,13 @@ impl Files for Disk {
     }
 
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        keep_out::write(path)?;
         let written = fs::OpenOptions::new().append(true).create(true).open(path)?.write(data)?;
         if written == data.len() { Ok(()) } else { Err(io::Error::other(format!("only {written} of {} bytes were written", data.len()))) }
     }
 
     fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        keep_out::write(path)?;
         let mut how = fs::OpenOptions::new();
         // Rust does not empty a file that it opens in the system's way of adding
         if anew { how.write(true).truncate(true) } else { how.append(true) }.create(true);
@@ -102,6 +108,7 @@ impl Files for Disk {
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
+        keep_out::write(path)?;
         // Written at the end that was just looked at, and not in the system's way of adding: on Windows a file opened for that cannot be cut again
         let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
         let before = file.seek(SeekFrom::End(0))?;
@@ -119,12 +126,16 @@ impl Files for Disk {
     }
 
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        keep_out::change(from)?;
+        keep_out::change(to)?;
         fs::rename(from, to)
     }
 
     /// The file gets a second name, which the system refuses where one is there, and then loses the first. Where it cannot lose the first, it
     /// loses the second again. A disk that cannot give a file two names refuses.
     fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
+        keep_out::change(from)?;
+        keep_out::change(to)?;
         fs::hard_link(from, to)?;
         let Err(first) = fs::remove_file(from) else { return Ok(()) };
         match fs::remove_file(to) {
@@ -137,22 +148,27 @@ impl Files for Disk {
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
+        keep_out::change(path)?;
         fs::remove_file(path)
     }
 
     fn make_folders(&self, path: &Path) -> io::Result<()> {
+        keep_out::write(path)?;
         fs::create_dir_all(path)
     }
 
     fn make_folder(&self, path: &Path) -> io::Result<()> {
+        keep_out::write(path)?;
         fs::create_dir(path)
     }
 
     fn remove_folder(&self, path: &Path) -> io::Result<()> {
+        keep_out::change(path)?;
         fs::remove_dir(path)
     }
 
     fn remove_all(&self, path: &Path) -> io::Result<()> {
+        keep_out::change(path)?;
         fs::remove_dir_all(path)
     }
 
@@ -181,6 +197,7 @@ impl Files for Disk {
     }
 
     fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        keep_out::write(path)?;
         let file = fs::OpenOptions::new().read(true).write(true).create_new(new).open(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Hold { _file: Some(file) }),
@@ -196,6 +213,7 @@ impl Files for Disk {
     }
 
     fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        keep_out::change(to)?;
         fs::hard_link(from, to)
     }
 

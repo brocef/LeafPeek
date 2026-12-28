@@ -120,7 +120,38 @@ Where each test function of this part is covered. "f:" names a function of `over
 
 ## Planted faults
 
-Those of `rust/overlay` itself are still to be read. A fault that is not noticed is harmless only when no input can show it; else it needs a case, or a word here on what stands in for one. Lines are those of 27 December 2026.
+A fault that is not noticed is harmless only when no input can show it; else it needs a case, or a word here on what stands in for one. Lines are those of 27 December 2026.
+
+### `rust/overlay`
+
+Of 1,447 faults, planted on the PC, 338 were not noticed and 43 stand in places that no case came to. Each rule behind them has a case now (`tools/answers_overlay_parts/limits.py`, by hand, just at a limit and just past it), or a reason below why breaking it changes nothing.
+
+**What a player's logs hide** (`hide.rs`, `hide/written.rs`):
+
+- `hide.rs` 125 and 127: a path that is looked up there has two parts at least, so entries with none or one are never asked for. 183: one letter more than can be read is enough to know that there are more. 298: the pattern begins with its first group.
+- `hide.rs` 387: no case, since the answer is another on Windows. A test in the file holds it on both systems.
+- `written.rs` 66: `repr` has written what has no picture as a code already. 71: either quote gives the same pattern, in which any quote may have backslashes before it. 133: a code ends in two digits, or the pattern would not have found it; so do 151 and 160, whose digits are of the right kind already.
+
+**What is kept clear, and where things stand** (`keep_out.rs`, `placement.rs`):
+
+- `keep_out.rs` 72 (`right <= rect.right()`): a minimap cut at its own right edge has the same width, but for rounding. 166: of two equal sizes either may be given. 225: there is nothing to drop.
+- `placement.rs` 54: one line is the least that is asked for in both ways. 200 (`last.x < r.right()`): what ends left of the column never lies further right than the column itself. 219 (all but the empty column): the column of the card just placed is never empty, and a column gets its cursor and its width together. 463: the column was made before.
+- 417: an open card always begins above its column's end. 422 and 432: the height held is never less than that of the place found, and an equal one changes nothing; a title bar never reaches over the band. 428: the same height, computed in another way.
+- 565 (`now - held.since`): a card is wanted elsewhere only after it last moved, so the time since then is always the longer one. 565 and 572 with `k`: here `k` is another column, and without `past_end` always an earlier one.
+- 609: such a place just below the picture would be moved up into it and drawn dimmed, as without a place. 621 and 622: the room above what begins no lower than the card is less than nothing, and a title bar that meets something has none above it. 649 (`r.bottom() > y`): a card begins at least a gap below everything that ends above it.
+
+**The rest:**
+
+- Limits that allow for rounding (1e-6 and 5e-7: `card.rs` 97, `cards.rs` 333, `pieces.rs` 119 and 206, `sizes.rs` 161, `table.rs` 64), and `<` for `<=` or `>` for `>=` beside them (`card.rs` 102 and 112, `cards.rs` 191, `pieces.rs` 121, 124, 131, 143, 187, 210 and 216, `sizes.rs` 152, 156 and 162, `table.rs` 64 and 179): two sums of widths or heights are the same but for rounding, or differ by far more. Where a case can choose the limit itself (`texts`, `layout`), it stands on both sides.
+- `card.rs` 109: heights differ by more than 0.04. 125: a card that does not scroll shows all its lines either way. 151 (0.04) and 201: a card is never so narrow. A place that was cut to less than its first letter is not drawn.
+- `cards.rs` 130, `game.rs` 72: a strength is always 0 to 3. `cards.rs` 236 (`part != Neutral`): neutral has no mark. 246, 269 and 288 (0.04), `notices.rs` 68 and 73, `table.rs` 183: a width of nothing beside one that is wider, or less than nothing beside nothing. 280: a label has no button. 307: a notice always has room. 332: the "…" is wider than that.
+- `notices.rs` 40 and 41: the order is the same. 104, 105 and 107: a notice's lines were already made to fit; more room changes nothing.
+- `pieces.rs` 59: a button's sides are never less than nothing. 86: neither 0 nor 0.04 has room for a letter. 87 (-0.04): every column and label keeps room for its "…". 94: a line with a button is as high as a button. 129: with buttons alone, the line is known to be too wide. 144: a text is cut by a letter at least, and none is that narrow. 158, 162 (`taken == count`) and 166: the text before the sign is the last one shown, and a sign stands only after a button. 209: a row has no chips. 210 (`!lines.is_new()`) and 235 (the whole of the first condition): an empty line is left out, and a new line has room for a letter.
+- `pieces.rs` 176, 185, 207, 224 and 282 with -0.04, `sizes.rs` 162 (0): the same rule as with 0.04, which has a case; and a line always has room for one letter when it is broken.
+- `placing.rs` 70: a view always has its scale. 78: a fraction above 1 becomes 1. `rect.rs`, `own_controls.rs`: all have cases. `settings.rs` 160 (3): nobody reads the third.
+- `settings_window.rs` 77 and 78: the usual values were used by nobody, and are gone. 98, 166, 219 and 220: values for what cannot be. 316 and 350: only whole letters count, and their number stays the same; where it changes, a case tells.
+- `table.rs` 66: without icons the widths are the same again. 90: a row's text is higher than 0.04. 148: the place of an icon is 0 or far wider. 151: titles have no buttons.
+- `tone.rs` 51: a neutral part has no mark to give. 69: decimals are never less than 0.
 
 ### `rust/reader/src/plain_view.rs`: 616 of 680 noticed
 

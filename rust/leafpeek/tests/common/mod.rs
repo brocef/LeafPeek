@@ -38,11 +38,12 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 pub const TAKEN: &str = if cfg!(windows) { "Only one usage of each socket address (protocol/network address/port) is normally permitted" } else { "Address already in use" };
 
 /// Its pictures carry the time of the command's own clock.
-struct Game(Instant);
+struct Game(Instant, Size);
 
 impl WindowFinder for Game {
     fn find_game_window(&self) -> std::io::Result<Option<GameWindow>> {
-        let (screen, drawing) = (Rect { x: 0.0, y: 0.0, width: 64.0, height: 48.0 }, Size { width: 64, height: 48 });
+        let drawing = self.1;
+        let screen = Rect { x: 0.0, y: 0.0, width: f64::from(drawing.width), height: f64::from(drawing.height) };
         Ok(Some(GameWindow { id: 7, owner: "wine".to_owned(), title: "MapleStory".to_owned(), screen, drawing, frame: None }))
     }
 
@@ -53,11 +54,13 @@ impl WindowFinder for Game {
 
 impl FrameSource for Game {
     fn grab(&self, window: &GameWindow, _: Duration) -> Result<Frame, CaptureFailure> {
-        Ok(Frame::new(Pixels::by_rows(48, 64, |_, row| row.fill([128; 3])), self.0.elapsed().as_secs_f64(), window.clone()).unwrap())
+        Ok(Frame::new(Pixels::by_rows(self.1.height as usize, self.1.width as usize, |_, row| row.fill([128; 3])), self.0.elapsed().as_secs_f64(), window.clone()).unwrap())
     }
 }
 
-impl Permissions for Game {
+pub struct Allowed;
+
+impl Permissions for Allowed {
     fn missing(&self) -> Option<String> {
         None
     }
@@ -117,7 +120,7 @@ pub struct Run {
     pub lines: Receiver<String>,
     pub errors: Arc<Mutex<String>>,
     pub asked: &'static AtomicBool,
-    pub ended: JoinHandle<i32>,
+    pub ended: Ending,
 }
 
 /// How a test makes a canvas.
@@ -136,6 +139,8 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
 pub struct Given {
     pub input: Box<dyn BufRead + Send>,
     pub overlay: MakesCanvas,
+    /// Where the game's window is, in place of a small one.
+    pub windows: Option<Arc<dyn WindowFinder>>,
     pub files: Arc<dyn Files>,
     /// Files that are refused are held by another program, as on Windows, and not forbidden to the player.
     pub held: bool,
@@ -148,6 +153,11 @@ pub struct Given {
     pub now: f64,
     pub hear_breaks: fn(types::broke::Say),
     pub program: PathBuf,
+    /// The computer that the command takes this one for, and whether it allows pictures of the screen. No test asks the real system.
+    pub system: System,
+    pub permissions: Arc<dyn Permissions>,
+    /// How large the made game draws.
+    pub game: Size,
     /// Alone in its console window, as after a double click on Windows. It then takes any free port in place of its usual one.
     pub alone: bool,
 }
@@ -157,6 +167,7 @@ impl Default for Given {
         Self {
             input: Box::new(std::io::empty()),
             overlay: || Err("no window opens in a test".to_owned()),
+            windows: None,
             files: Arc::new(Disk),
             held: false,
             stops: Arc::new(Nobody),
@@ -166,13 +177,16 @@ impl Default for Given {
             now: 1_800_000_000.0,
             hear_breaks: |_| (),
             program: env!("CARGO_BIN_EXE_leafpeek").into(),
+            system: System::HERE,
+            permissions: Arc::new(Allowed),
+            game: Size { width: 64, height: 48 },
             alone: false,
         }
     }
 }
 
 pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
-    let Given { input, overlay, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, alone } = given;
+    let Given { input, overlay, windows, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, system, permissions, game, alone } = given;
     let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
@@ -196,7 +210,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             errors: Print(Arc::new(move |text| says.lock().unwrap().push_str(text))),
             home: folder.clone(),
             leafpeek: folder,
-            shelf: Shelf { may_not_read: Arc::new(move |_, _| !held), ..Shelf::plain(files, Arc::new(move || now().stamp())) },
+            shelf: Shelf { may_not_read: Arc::new(move |_, _| !held), ..Shelf::plain(files, Arc::new(move || now().in_a_name())) },
             clock: Arc::new(move || begun.elapsed().as_secs_f64()),
             ends_unheard: &ENDS_UNHEARD,
             hear_breaks,
@@ -206,8 +220,15 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             ahead: Arc::new(|_| Some(3600)),
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
             messages: Box::new(|| Box::new(std::io::sink())),
-            system: System::HERE,
-            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
+            system,
+            platform: Box::new(move || {
+                Ok(Platform {
+                    windows: windows.clone().unwrap_or_else(|| Arc::new(Game(begun, game))),
+                    frames: Arc::new(Game(begun, game)),
+                    permissions: permissions.clone(),
+                    overlay,
+                })
+            }),
             details: "a test".to_owned(),
             processes: Arc::new(OwnProcesses),
             opener,
@@ -221,7 +242,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
         };
         program::main(&words, 80, &around)
     });
-    Run { lines, errors, asked, ended }
+    Run { lines, errors, asked, ended: Ending(ended) }
 }
 
 /// A port of this computer that nobody uses just now.
@@ -301,7 +322,19 @@ impl Files for HeldSettings {
         fn remove_all(path: &Path) -> std::io::Result<()>;
         fn list(path: &Path) -> std::io::Result<Vec<PathBuf>>;
         fn sync(path: &Path) -> std::io::Result<()>;
+        fn hold(path: &Path, new: bool) -> std::io::Result<files::Hold>;
         fn about(path: &Path) -> std::io::Result<files::About>;
+    }
+}
+
+/// The thread that a command runs on.
+pub struct Ending(JoinHandle<i32>);
+
+impl Ending {
+    /// The command's exit code. One that does not end makes the test fail, and not wait for ever.
+    pub fn join(self) -> std::thread::Result<i32> {
+        when("the command does not end", || self.0.is_finished().then_some(()));
+        self.0.join()
     }
 }
 

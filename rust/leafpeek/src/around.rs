@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt::Display;
-use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::io::{BufRead, ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use files::Hold;
 use host::core::locked;
 use host::data_folder::{chosen, from_home};
 use host::given::{Clock, Pause};
@@ -17,7 +18,7 @@ use host::settings::{self, Value};
 use server::quiet_server::Ports;
 use system::web::Web;
 use system::{Opener, Platform, Processes, StopRequests, System};
-use telling::logs::Moment;
+use telling::logs::{Moment, shown};
 
 /// Where a command prints. Each text goes out at once.
 #[derive(Clone)]
@@ -73,7 +74,8 @@ pub struct Around {
     /// The environment that LeafPeek was started with.
     pub environment: Vec<(OsString, OsString)>,
     pub stops: Arc<dyn StopRequests>,
-    /// Nobody else is in the console window, as after a double click on `leafpeek.exe`: it closes when LeafPeek ends. Never so on a Mac, whose Terminal stays open.
+    /// Nobody else is in the console window, and the player can type into it, as after a double click on `leafpeek.exe`: it closes when LeafPeek ends. Never so on a
+    /// Mac, whose Terminal stays open.
     pub alone: bool,
     /// Set when the player asks LeafPeek to stop. It lives as long as the program, since the system sets it in the middle of anything.
     pub asked: &'static AtomicBool,
@@ -142,6 +144,48 @@ impl Around {
                 say(place);
             }
         }));
+    }
+
+    /// Why no picture of the screen can be taken: the player must allow it first. On a Mac this lets macOS ask the player, which also puts the terminal into the list
+    /// that the sentence names. Each command that takes pictures calls it once, before anything else begins; `doctor` only looks.
+    pub fn not_allowed(&self, platform: &Platform) -> Option<String> {
+        let missing = platform.permissions.missing()?;
+        if self.system != System::Mac {
+            return Some(missing);
+        }
+        platform.permissions.request();
+        Some(format!("{missing} LeafPeek has just let macOS ask you for it, so it is in that list now."))
+    }
+
+    /// Holds a folder with a player's sessions and records, as long as what this gives lives: two LeafPeeks would write into the same files. The system lets go of it
+    /// when the program ends, however it does, so nothing is left over that blocks a start. A disk that cannot do this stops nobody.
+    pub fn hold(&self, folder: &Path) -> Result<Option<Hold>, Ended> {
+        self.hold_with(folder, "running.lock")
+    }
+
+    /// The same for the LeafPeek folder with the settings, which another LeafPeek can use with another data folder: one that began before `data_folder` was changed.
+    /// The file has a name of its own, since both folders are most often the same one, and `running.lock` can be held once only.
+    pub fn hold_settings(&self) -> Result<Option<Hold>, Ended> {
+        self.hold_with(&self.leafpeek, "settings.lock")
+    }
+
+    fn hold_with(&self, folder: &Path, name: &str) -> Result<Option<Hold>, Ended> {
+        let (files, lock) = (&self.shelf.files, folder.join(name));
+        _ = files.make_folders(folder); // where that fails, the host says why
+        let mut held = files.hold(&lock, false);
+        if held.as_ref().is_err_and(|error| files::meant(error) == ErrorKind::NotFound) {
+            held = files.hold(&lock, true);
+        }
+        if held.as_ref().is_err_and(|error| files::meant(error) == ErrorKind::AlreadyExists) {
+            held = files.hold(&lock, false); // another one made it at this very moment
+        }
+        match held {
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                let place = shown(folder, Some(&self.home));
+                Err(Ended(format!("LeafPeek already runs with the folder {place}, and two would spoil each other's records: shut that one down first, then start this one again.")))
+            }
+            held => Ok(held.ok()),
+        }
     }
 
     /// Whether the player asked LeafPeek to stop.

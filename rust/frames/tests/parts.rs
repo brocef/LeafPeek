@@ -84,7 +84,7 @@ fn a_deeply_nested_head_is_refused_on_a_thread_with_a_small_stack() -> std::io::
 
 /// Python must do it in 20 ms. Here only that the work ends early: a hundred times what is allowed would take seconds.
 #[test]
-fn a_picture_made_to_take_long_is_refused_soon() {
+fn timing_a_picture_made_to_take_long_is_refused_soon() {
     let (width, height) = (1280, 720);
     let hidden = chunk(b"IDAT", &compress_to_vec_zlib(&vec![0; height * (1 + 3 * width) + 100_000_000], 9));
     for (chunks, wrong) in [(chunk(b"IDAT", b"").repeat(200_000), "chunks"), (hidden, "does not have the length")] {
@@ -97,7 +97,7 @@ fn a_picture_made_to_take_long_is_refused_soon() {
 
 /// Noise in four channels is the most that a picture can hold. Python must take one in 60 ms, of the half a second until the next.
 #[test]
-fn the_dearest_picture_is_taken_in_time() {
+fn timing_the_dearest_picture_is_taken_in_time() {
     let (width, height) = (1280, 720);
     let message = |on: Option<u32>, places: Option<u32>, seed: u32| {
         let null = |value: Option<u32>| value.map_or("null".to_owned(), |value| value.to_string());

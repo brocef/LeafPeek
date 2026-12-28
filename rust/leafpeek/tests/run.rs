@@ -48,7 +48,8 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     assert_eq!(asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0, "HTTP/1.0 204 No Content");
     assert_eq!(run.ended.join().unwrap(), 0);
     assert_eq!(*run.errors.lock().unwrap(), "");
-    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    // Not at once: a plugin that another test starts in the moment when the port opens can hold it too on a Mac, until that plugin ends
+    when("the port stays open", || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err().then_some(()));
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.contains(" INFO host.own_controls: asked on the web page: shut down\n"), "{log}");
     assert!(folder.0.join("settings/core.yaml").is_file());
@@ -87,8 +88,8 @@ fn it_records_everything_and_captures_what_the_page_asks_for() {
     assert_eq!(entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len());
 }
 
-/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, so that they all wait to be written then. LeafPeek's engine waits
-/// ten seconds for them before that, as Python's does, and so does the test.
+/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, and Ctrl+C would end LeafPeek at once. LeafPeek's engine waits
+/// ten seconds for the pictures before that, as Python's does, and so does the test.
 #[derive(Debug, Default)]
 struct Held {
     /// The page's port.
@@ -104,8 +105,12 @@ impl StopRequests for Held {
         Ok(())
     }
 
-    /// LeafPeek asks for this once it is stopping.
     fn ignore(&self) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// LeafPeek asks for this once it has waited for the disk for a moment after everything else.
+    fn leave(&self) -> io::Result<()> {
         *self.stopping.lock().unwrap() = true;
         self.told.notify_all();
         Ok(())
@@ -143,6 +148,7 @@ impl Files for Held {
         fn remove_all(path: &Path) -> io::Result<()>;
         fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
         fn sync(path: &Path) -> io::Result<()>;
+        fn hold(path: &Path, new: bool) -> io::Result<files::Hold>;
         fn about(path: &Path) -> io::Result<About>;
     }
 }
@@ -157,6 +163,7 @@ fn it_ends_only_when_every_recording_is_written() {
     when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > 0).then_some(()));
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
+    assert_eq!(*run.errors.lock().unwrap(), "LeafPeek is still writing recordings to the disk, and ends when that is done. Ctrl+C ends it now and cuts them off.\n");
     let written = disk.written.load(Ordering::SeqCst);
     assert!(written > 0 && disk.begun.load(Ordering::SeqCst) == written);
     let recordings = folder.0.join("recordings");
@@ -171,9 +178,8 @@ fn it_ends_only_when_every_recording_is_written() {
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
-    if !std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file()) {
-        return eprintln!("left out: it was built outside the repository, where there is no development mode");
-    }
+    let inside = std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file());
+    assert!(inside, "build the tests within the repository (rust/target): elsewhere there is no development mode, and this test could look at nothing");
     let folder = Folder::new();
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
@@ -401,7 +407,7 @@ fn a_plugin_turned_on_after_the_program_was_replaced_says_that_leafpeek_has_to_b
 
 #[test]
 fn a_program_of_another_version_is_no_plugin_of_an_older_leafpeek() {
-    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).output().unwrap();
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).envs(system::keep_out::for_a_program()).output().unwrap();
     assert_eq!((done.status.code(), done.stdout.len()), (Some(2), 0));
     let said = String::from_utf8(done.stderr).unwrap();
     assert!(said.starts_with("LeafPeek 0.0.1 runs, and its program is now LeafPeek ") && said.ends_with(", so it has to be started again\n"), "{said}");
@@ -442,4 +448,119 @@ fn a_canvas_that_breaks_ends_leafpeek_in_order_and_cuts_no_recording_off() {
     assert!(place("LeafPeek's own loop ended, since it broke at leafpeek/tests/run.rs:") < place(" INFO host.host: LeafPeek shut down\n"), "{log}");
     assert!(place(" INFO host.host: LeafPeek shut down\n") < place(" INFO frames.clips: the recording "), "{log}");
     assert!(!log.contains("SomePlayer") && !run.errors.lock().unwrap().contains("SomePlayer"), "{log}");
+}
+
+/// The made Mac has not been allowed to give pictures of its screen. It counts how often macOS would ask.
+#[derive(Default)]
+struct Forbidden(AtomicUsize);
+
+impl system::Permissions for Forbidden {
+    fn missing(&self) -> Option<String> {
+        Some("Turn it on for Terminal, then quit and reopen Terminal.".to_owned())
+    }
+
+    fn request(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn what_takes_pictures_lets_macos_ask_once_and_says_what_to_do_and_doctor_only_looks() {
+    use system::System;
+    let ends = |words: &[&str], system| {
+        let (folder, forbidden) = (Folder::new(), Arc::new(Forbidden::default()));
+        let run = run_on(&folder.0, words, Given { system, permissions: forbidden.clone(), ..Given::default() });
+        assert_eq!(run.ended.join().unwrap(), 1, "{words:?}");
+        assert_eq!(names(&folder.0), Vec::<String>::new(), "{words:?} starts nothing");
+        let said = run.lines.iter().collect::<String>() + &run.errors.lock().unwrap();
+        (said, forbidden.0.load(Ordering::SeqCst))
+    };
+    for words in [&["run", "--port", "0"][..], &["run", "--overlay", "--port", "0"], &["read"], &["events"], &["record", "x"]] {
+        let (said, asked) = ends(words, System::Mac);
+        assert_eq!(asked, 1, "{words:?}");
+        assert!(said.ends_with("Turn it on for Terminal, then quit and reopen Terminal. LeafPeek has just let macOS ask you for it, so it is in that list now.\n"), "{said}");
+        assert_eq!(ends(words, System::Windows).1, 0, "{words:?}");
+    }
+    let (said, asked) = ends(&["doctor"], System::Mac);
+    assert!(asked == 0 && said.ends_with("This command only looks. `leafpeek run` lets macOS ask you for it.\n"), "{said}");
+}
+
+#[test]
+fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
+    let folder = Folder::new();
+    let begin = || {
+        let run = run(&folder.0, &["run", "--port", "0"]);
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        run
+    };
+    let end = |run: common::Run| {
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0);
+    };
+    let first = begin();
+    let second = run(&folder.0, &["run", "--port", "0"]);
+    assert_eq!(second.ended.join().unwrap(), 1);
+    let says = "LeafPeek already runs with the folder ~, and two would spoil each other's records: shut that one down first, then start this one again.\n";
+    assert_eq!(*second.errors.lock().unwrap(), says);
+    assert_eq!(run(&folder.0, &["items"]).ended.join().unwrap(), 0);
+    end(first);
+    when("the folder is still held", || files::Disk.hold(&folder.0.join("running.lock"), false).ok()); // as with the page's port above
+    end(begin()); // the file that is left over holds nothing
+}
+
+/// The first one goes on with the settings that it has read, and the second one finds the new data folder free.
+#[test]
+fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_same() {
+    let (folder, other) = (Folder::new(), Folder::new());
+    let first = run(&folder.0, &["run", "--port", "0"]);
+    first.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&first.lines.recv_timeout(PATIENCE).unwrap());
+    let message = types::Object::new().with("type", "setting").with("owner", "core").with("name", "data_folder").with("value", other.0.to_str().unwrap());
+    assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
+    let settings = folder.0.join("settings/core.yaml");
+    let name = other.0.file_name().unwrap().to_str().unwrap();
+    when("the new folder is not saved", || std::fs::read_to_string(&settings).is_ok_and(|text| text.contains(name)).then_some(()));
+    let second = run(&folder.0, &["run", "--port", "0"]);
+    assert_eq!(second.ended.join().unwrap(), 1);
+    assert!(second.errors.lock().unwrap().starts_with("LeafPeek already runs with the folder ~, "), "{}", second.errors.lock().unwrap());
+    assert!(!other.0.join("logs").exists(), "the second one wrote something");
+    first.asked.store(true, Ordering::SeqCst);
+    assert_eq!(first.ended.join().unwrap(), 0);
+}
+
+/// As some disks of a network are.
+#[test]
+fn a_disk_that_knows_no_locks_stops_nobody() {
+    #[derive(Debug)]
+    struct NoLocks;
+    impl Files for NoLocks {
+        fn hold(&self, _: &Path, _: bool) -> io::Result<files::Hold> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        as_the_disk! {
+            fn read(path: &Path) -> io::Result<Vec<u8>>;
+            fn write(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
+            fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+            fn replace(from: &Path, to: &Path) -> io::Result<()>;
+            fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+            fn remove(path: &Path) -> io::Result<()>;
+            fn make_folders(path: &Path) -> io::Result<()>;
+            fn make_folder(path: &Path) -> io::Result<()>;
+            fn remove_folder(path: &Path) -> io::Result<()>;
+            fn remove_all(path: &Path) -> io::Result<()>;
+            fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+            fn sync(path: &Path) -> io::Result<()>;
+            fn about(path: &Path) -> io::Result<About>;
+        }
+    }
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
+    assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
 }
