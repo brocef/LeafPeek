@@ -56,6 +56,10 @@ On each computer, by the session there, as the spec says under "The recordings t
 - Records: the capabilities and taxonomy terms that `capabilities.yaml` declares.
 - No other entry fires. Players see none of this, so there is no release note.
 
+## Notes for the merge
+
+- **A LeafPeek that was built before this change** does not know `shows` and `besides`, and lists each task that has them in red until it is built again. So whoever merges tells the owner and the Windows session to build LeafPeek again and restart it.
+
 ## Verification
 
 What the tests cannot show: an agent puts the example's three task files into a copy of the repository, looks at the panel on the web page, deletes one while it is open, and sees it go. The data folder is one made for it, not the owner's. The Windows session does the same there.

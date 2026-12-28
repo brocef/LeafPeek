@@ -25,7 +25,8 @@ A task says what must be seen only in free text (`leafpeek/src/development/tasks
 - **Writing into the data folder's `tasks/`.** Counting, discarding and `events.jsonl` stay as they are.
 - **A list of recordings in the repository.** One session asks the other to search.
 - **Words for what no task needs**, such as the minimap, which 76 of the 95 recordings on the Mac show.
-- **Searching for names** of maps or items, **a browser's pictures**, and any change to categories, labels, guides or reports.
+- **Searching for names** of maps or items, and any change to categories, labels, guides or reports.
+- **Recordings of a browser's pictures.** A header does not say that pictures came through a browser, so `shows` reads every recording as the game's own pictures and finds few words or none in these. They are not found by words, unless an agent adds some.
 
 ## Design
 
@@ -39,13 +40,15 @@ A task says what must be seen only in free text (`leafpeek/src/development/tasks
 | `player-shop` | read | another player's shop |
 | `inventory` | read | the inventory |
 | `description` | read | an item's description |
-| `equipment` | read | the item described, or being put up for sale, is equipment |
+| `equipment` | read with a description, added with To sell | the item described, or being put up for sale, is equipment |
 | `to-sell` | added | the game's window To sell |
 | `bundles` | read | a shop's row with two or more bundles of several items |
 | `long-list` | read | a player's shop with more rows than fit |
 | `before-play` | read | the login, the world and channel, or the characters |
 
-An agent may add a `read` word where LeafPeek misses it. While To sell is open it always adds `equipment`, because the description is gone by then.
+**`equipment`** is read only from an item's description. While To sell is open the description is gone, so there LeafPeek never finds it and the agent adds it. In `words.txt` it counts as `read`.
+
+An agent may add any other `read` word too, where LeafPeek misses it.
 
 **A new word** is a common noun for something on the game's screen, never the name of an item, a map or a person. It is added with the task that needs it. A test allows at most 12 words, so that a longer list is somebody's decision.
 
@@ -114,6 +117,7 @@ What changes in the agent's file once this is built:
 | 8, sorting | after cutting, run `shows` on the kept part, compare its words with the pictures, and add what is missing or was not seen. A missing `read` word is a finding |
 | Closing and narrowing | add the work item to the kept recording with `describe --needed-by`. A new task's file has `shows` or `besides` |
 | Never delete | nor a recording with `needed_by` |
+| `tests/test_tasks.py` | goes with Python. Instead, in `rust/`: `cargo test -p leafpeek --lib development::tasks`. If the switch has changed that line already, nothing is left to do |
 
 ### The recordings there are
 
