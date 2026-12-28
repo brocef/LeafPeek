@@ -372,6 +372,8 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 - **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
   sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
 - **LeafPeek's version** stands in small text under its name when you give it as `version`: `version="0.2.0"`. Without one, `App` shows the version that the view's `controls` name, and where there are none it shows nothing.
+- **How many pictures a second are read** stands under the version, such as `4 FPS`, from the view's `reading.per_second`. It counts every picture that is read. `App` changes it at most once a second, and leaves it out while
+  nothing is read, while the connection is not there and while your app gives `says`. The sentence about the connection does not name it, since a screen reader speaks each change of that sentence.
 - **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub. It takes `version` too.
 
 ```tsx

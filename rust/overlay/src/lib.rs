@@ -29,7 +29,7 @@ mod tone;
 
 pub use card::{Card, CardView};
 pub use cards::{CardLine, Cards, Icons};
-pub use dock::{DockDot, DockItem, chip_label, dock_shapes, dock_size};
+pub use dock::{DockDot, DockItem, NO_FPS, chip_label, dock_shapes, dock_size, fps};
 pub use game::{dimmed, game_shapes};
 pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, finite, keep_out, view_areas};
 pub use mark::mark_shapes;

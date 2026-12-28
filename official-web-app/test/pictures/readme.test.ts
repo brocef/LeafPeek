@@ -61,7 +61,7 @@ it("makes the pictures", async () => {
       await set(page, { picture: 1 });
       await page.getByRole("main").getByText("2,300", { exact: true }).waitFor(); // the EXP gained
       await page.getByRole("main").getByText("Mithril Ore").first().waitFor(); // from the shop in the picture
-      await page.getByRole("navigation", { name: "LeafPeek", exact: true }).getByText(/^Reading · /).waitFor(); // with how many pictures are read each second
+      await page.getByRole("navigation", { name: "LeafPeek", exact: true }).getByText(/^\d+ FPS$/).waitFor(); // the pictures read each second, under the version
       await page.evaluate(() => { scrollTo(0, 0); (document.activeElement as HTMLElement | null)?.blur(); });
       await save("reading");
     } finally {

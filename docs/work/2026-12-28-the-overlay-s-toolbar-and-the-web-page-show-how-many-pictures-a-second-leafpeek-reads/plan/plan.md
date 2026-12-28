@@ -13,19 +13,21 @@ All paths are below the repository's top. This item needs nothing of the item on
 
 ### 2. What the handle says
 
-- `rust/host/src/screen/drawing.rs`: reads the view's `reading`, makes the text, and keeps it for a second. Both `dock_items` and `dock_only` use it.
-- `rust/host/src/screen/mod.rs`: holds the text and since when.
+- `rust/host/src/screen/pace.rs` (new): makes the text out of the view's `reading`, and keeps a number for a second.
+- `rust/host/src/screen/drawing.rs`, `mod.rs`: hold it. Both `dock_items` and `dock_only` use it.
 
-**Tests** in `rust/host/tests/drawings.rs`: criteria 1, 3, 4 and 5, on a made clock. The overlay's recorded answers are compared again.
+**Tests** in `pace.rs`: criteria 1, 3, 4 and 5, on a made clock. The overlay's recorded answers are compared again.
 
 ### 3. The page
 
+- `web/library/src/pages/usePace.ts` (new): the text, and the second for which a number stands.
+- `web/library/src/pages/sentence.ts`: the connection line says only "Reading".
 - `web/library/src/pages/Sidebar.tsx`: `Brand` takes the number; `Sidebar` hands it on.
 - `web/library/src/pages/App.tsx`: gives it while the connection is live and the game is read, else none.
 - `web/library/src/styles.css`: the second line, and room for it under the name where a version stands.
 - `leafpeek/host/web/app/`: made again by `npm run build:app`. Python's page shows the number too, from the same view.
 
-**Tests** in `web/library/test/pages/`: criterion 7. `official-web-app`: `npm run library` and `npm test`, with a test for criterion 9 in `official-web-app/test/plain/`.
+**Tests** in `web/library/test/pages/pace.test.tsx`: criteria 3, 7 and 8. In `official-web-app`: `npm run library` and `npm test`, and criterion 9 in `test/browser/share.test.ts` and `pages.test.ts`.
 
 ### 4. Documentation Sync
 
