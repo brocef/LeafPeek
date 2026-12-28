@@ -1,7 +1,7 @@
 # The plugins that come with LeafPeek
 
 What the Progression Tracker, the Market Analyzer and Party Quester show on the game and on their web pages, and what you have to do for it. The fourth one, the Debugger, shows everything that is read and where,
-outlined on the game, and each part that does not read, with the reason. It is off until you turn it on: with **Run** on its page of the web page, or **Start** in the overlay's settings window.
+outlined on the game, and each part that does not read, with the reason. It is off until you turn it on: with **Run** on its page of the web page, or **Start** in the overlay's settings window. Its outlines and labels follow every picture that LeafPeek reads, 10 a second until you choose another number. Its card, and its red and violet marks for what does not read, change at most 5 times a second, so that they do not flicker.
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
 
@@ -54,6 +54,7 @@ Your own shop shows the percent and the price too, and below them both market va
 While you stock your shop, the panel says "Your shop, not open yet" and nothing of it is recorded. The record begins when you press "Open Store", and putting up fewer of an item than your last shop had left counts as no sale. Stats that you check while you stock are lost if the shop's window is closed for more than a minute before you open.
 While something covers that button, nothing of your shop is recorded for up to a minute; then LeafPeek takes the shop to be open.
 Sales on the page in sight count from the opening on, and those on other pages once you look there again. If LeafPeek was started, or the shop's window was closed, while you stocked, look at every page once after the opening: until then a sale on a page you do not look at can be missed. A stack counts as sold from when LeafPeek saw it at the same place before and now. For the last row of the first page it must have seen the next page too.
+When you drag the shop's window or scroll its list, the labels move with their rows, or go until LeafPeek is sure again which row is which. A row that just came into sight gets its label a moment later. The lines beside an item's description move and go with it in the same way.
 The labels stay where they are while an item's details lie over the rows, and can hide a part of those details. `?` stands beside a row that something covers and that LeafPeek has not read yet, or that may have changed since, as after you turned the page, or when the item under the mouse is no longer the one that stood there.
 While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek

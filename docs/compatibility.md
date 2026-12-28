@@ -61,6 +61,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Capture | Mark | Note | Evidence |
 |---|---|---|---|
 | The Mac's own capture | Supported | | [design.md][design] (5.3), [local capture][cap-local] |
+| More than 5 pictures a second (the usual number is 10) | Untested | The number may not be reached: version 0.3 waited 60 to 110 ms for each picture. If 0.4 waits as long, 10 a second are the most, and only 5 from about 85 to 90 ms on. Not measured in 0.4 yet. | [design.md][design] (5.5), [findings-m0.md][m0] (question 8) |
 | A second program taking pictures of the game at the same time | Not supported | Only one program at a time gets pictures of the game. | [design.md][design] (5.3), [local capture][cap-local], [overlay tool][cap-overlay-tool] |
 
 ### In a window
@@ -144,6 +145,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Capture | Mark | Note | Evidence |
 |---|---|---|---|
 | Windows' own capture | Supported | It sees through covering windows. | [design.md][design] (5.3a), [local capture][cap-local], [platform layer][w-platform] |
+| More than 5 pictures a second (the usual number is 10) | Untested | Taking a picture took 3.2 ms, 5.0 at the slowest, with the running game at 2560 × 1440 on one PC, 28 December 2026. That leaves time for 20 a second. Playing at that pace was not tried yet. | [design.md][design] (5.5), [the measurement][pace] |
 | A window Windows hides (on another virtual desktop) | Not supported | It gives no pictures. | [design.md][design] (5.3a), [local capture][cap-local], [platform layer][w-platform] |
 
 ### In a window
@@ -280,6 +282,8 @@ Untested from Chrome on Windows.
 LeafPeek's readers can also run in the browser that shares the game, in a web page ([displays.md][displays], "LeafPeek's reader in a page of your own"). The official web app reads the game this
 way. They are the same readers, so the limits in the tables above hold here too.
 
+They read 2 pictures a second until the player chooses, and 5 at most: a higher number, or no limit, gives 5 ([design.md][design], 5.5).
+
 What such a reader keeps for the player lies there twice where the browser has storage buckets: Chrome and Edge from version 122. A browser without them has one copy, which a crash in the middle of a save can cost ([displays.md][displays], "Keeping a player's data").
 
 | Browser | Host system | Mark | Note | Evidence |
@@ -333,6 +337,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 
 
 [design]: design.md
+[pace]: work/2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible/spec/spec.md
 [displays]: displays.md
 [m0]: findings-m0.md
 [browser-findings]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/spec/browser-capture-findings.md
