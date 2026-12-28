@@ -14,7 +14,7 @@ mod words;
 pub use as_windows::{AsWindows, Refusal};
 pub use disk::Disk;
 pub use memory::{Found, Memory};
-pub use words::{as_text, decoded, kind, meant, read_text, reason, said, windows_number};
+pub use words::{as_text, decoded, kind, knows_no_locks, meant, read_text, reason, said, windows_number};
 
 use std::fmt::Debug;
 use std::fs::File;
@@ -110,8 +110,8 @@ pub trait Files: Debug + Send + Sync {
         Ok(())
     }
     /// Holds an empty file against everybody else, in this program and in others, so that they can see that its maker is still at work. `new`: makes it, and
-    /// it must not be there yet; else it must be there. `WouldBlock` while somebody else holds it, `Unsupported` on a disk that cannot do this. In
-    /// memory whoever made such a file still holds it, since it ends with the program.
+    /// it must not be there yet; else it must be there. `WouldBlock` while somebody else holds it; on a disk that cannot do this an error for which
+    /// `knows_no_locks` is true, and a new file is there all the same. In memory whoever made such a file still holds it, since it ends with the program.
     fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
         if new {
             self.write_new_private(path, b"")?;

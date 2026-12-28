@@ -12,7 +12,6 @@ pub use joined::OfEngine;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -183,14 +182,6 @@ fn whole(text: &str) -> Result<u128, String> {
     let fits = digits.split('_').all(|part| !part.is_empty() && part.bytes().all(|digit| digit.is_ascii_digit()));
     let found = fits.then(|| digits.replace('_', "").parse().ok()).flatten();
     found.map(|number| if below { 0 } else { number }).ok_or_else(|| format!("invalid literal for int() with base 10: {}", python::json::repr_text(text)))
-}
-
-/// Does something that may break down in the middle, as where Python catches every error. The error says why.
-fn unless_it_breaks<T>(work: impl FnOnce() -> T) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(work)).map_err(|cause| {
-        let text = cause.downcast_ref::<String>().map(String::as_str).or_else(|| cause.downcast_ref::<&str>().copied());
-        text.filter(|text| !text.is_empty()).unwrap_or("it broke off").to_owned()
-    })
 }
 
 fn alive(work: &Work) -> bool {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use files::{AsWindows, Disk, Files, Memory, Refusal};
-use leafpeek_telling::logs::{Around, Core, Failures, Level, Lines, LogFile, Moment, Record, SIZES, without_home};
+use leafpeek_telling::logs::{Around, Core, Failures, Level, Lines, LogFile, Moment, Record, SIZES, shown, without_home};
 
 struct Test {
     files: Arc<dyn Files>,
@@ -177,10 +177,34 @@ fn on_windows_no_line_is_lost_to_another_program() {
 }
 
 #[test]
-fn a_text_for_a_display_has_no_home_folder_in_it_also_with_the_doubled_strokes_of_an_error() {
-    let shown = |text: &str| without_home(text, Some(Path::new(r"C:\Users\one")));
-    assert_eq!(shown(r"[WinError 5] Access is denied: 'C:\\Users\\one\\LeafPeekData\\a'"), r"[WinError 5] Access is denied: '~\\LeafPeekData\\a'");
-    assert_eq!(shown(r"a recording already exists at C:\Users\one\a"), r"a recording already exists at ~\a");
-    assert_eq!(shown(r"C:\\Users\\one-two\\a and C:\Users\one2"), r"C:\\Users\\one-two\\a and C:\Users\one2");
-    assert_eq!((without_home("/home/one/a", Some(Path::new("/home/one"))), without_home("/a", None)), ("~/a".to_owned(), "/a".to_owned()));
+fn no_line_has_the_home_folder_in_it_however_windows_writes_it() {
+    let home = Some(Path::new(r"C:\Users\Zoë"));
+    let lines = Lines { plain: true, hide: None, home: home.map(Path::to_path_buf) };
+    for (text, clean) in [
+        (r"at C:\Users\Zoë\a", r"at ~\a"),
+        (r"'C:\\Users\\Zoë\\LeafPeekData\\a'", r"'~\\LeafPeekData\\a'"),
+        (r#""{\"at\": \"C:\\\\Users\\\\Zoë\\\\a\"}""#, r#""{\"at\": \"~\\\\a\"}""#),
+        (r"C:\\\\\\\\Users\\\\\\\\Zoë", "~"),
+        ("C:/Users/Zoë/a and file:///C:/Users/Zoë", "~/a and file:///~"),
+        (r"c:\users\zoë\a, C:\USERS\ZOË", r"~\a, ~"),
+        (r"c:/USERS\\zoë/a", "~/a"),
+        (r"\\?\C:\Users\Zoë\a", r"\\?\~\a"),
+        // Other folders, and only a part of it
+        (r"C:\\Users\\Zoë-two\\a, C:\Users\Zoë2, D:\Users\Zoë", r"C:\\Users\\Zoë-two\\a, C:\Users\Zoë2, D:\Users\Zoë"),
+        (r"C:\Users", r"C:\Users"),
+        (r"C:UsersZoë", r"C:UsersZoë"),
+    ] {
+        assert_eq!(without_home(text, home), clean);
+        assert!(lines.format(&Record::plain(text, false, false), Moment { seconds: 0.0, offset: 0 }).ends_with(&format!(" {clean}")), "{text}");
+    }
+    assert_eq!(without_home(r"C:\Users\Zoë\a", Some(Path::new(r"C:\Users\Zoë\"))), r"~\a");
+    assert_eq!(shown(Path::new(r"c:\users\zoë\a"), home), r"~\a");
+}
+
+#[test]
+fn elsewhere_only_the_very_home_folder_is_left_out() {
+    let home = Some(Path::new("/home/one"));
+    assert_eq!(without_home("/home/one/a, /home/one2, /Home/One", home), "~/a, /home/one2, /Home/One");
+    assert_eq!((without_home("/a", None), without_home("/a", Some(Path::new("/")))), ("/a".to_owned(), "/a".to_owned()));
+    assert_eq!((shown(Path::new("/home/one/a"), home), shown(Path::new("/mnt/home/one"), home)), ("~/a".to_owned(), "/mnt/home/one".to_owned()));
 }

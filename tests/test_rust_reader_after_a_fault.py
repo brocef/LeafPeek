@@ -128,6 +128,33 @@ def test_a_page_s_reader_starts_again_by_itself_and_ends_with_a_last_save_when_i
     failed = seen["failed"]
     assert PLACE.fullmatch(failed.pop("why")) and PLACE.fullmatch(seen["over"])
     assert failed == {"stage": "failed", "faults": 4, "days": 21}  # three new starts, and then no more
+    assert (seen["save"], seen["saveOfAFile"]) == ({**going, "days": 21}, {**going, "days": 28})  # it breaks over a save as over anything else
+    assert seen["atItsEnd"] == {"told": True, "stage": "ready", "held": False, "days": 28, "faults": 3}  # the player is told, what was written is saved, and another tab can go on
+    assert seen["afterwards"] == [None, "ended"]
+
+
+KEPT = [["plugin-data/market_analyzer/large.bin", 3_000_000], *([f"plugin-data/a_plugin/{number}.json", 300] for number in range(1500))]  # nearly as many files as are kept
+
+
+def test_in_node_its_files_can_be_read_wherever_the_browser_gives_it_no_more_memory(tmp_path):
+    node = shutil.which("node") or pytest.skip("there is no Node on this computer")
+    _, files = built_or_skip()
+    (tmp_path / "leafpeek.wasm").write_bytes(files["leafpeek.wasm"])
+    pixels = made_pictures()["shop"]
+    (tmp_path / "shop").write_bytes(cv2.cvtColor(pixels, cv2.COLOR_BGR2RGBA).tobytes())
+    what, answer = tmp_path / "what.json", tmp_path / "answer.json"
+    what.write_text(json.dumps({"wasm": str(tmp_path / "leafpeek.wasm"), "library": str(BUILT), "picture": {"file": str(tmp_path / "shop"), "width": pixels.shape[1], "height": pixels.shape[0]},
+                                "files": KEPT, "windows": list(range(250, 1500, 20)), "rooms": [700], "steps": ["picture", "setting", "click", "walk"]}), encoding="utf-8")
+    done = subprocess.run([node, str(HERE / "reader_page" / "full.mjs"), str(what), str(answer)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=LIMIT)
+    assert done.returncode == 0, done.stdout
+    told = json.loads(answer.read_text(encoding="utf-8"))
+    for name, least in (("windows", 40), ("full", 40)):
+        broke = [one for one in told[name] if one["fault"]]
+        assert len(broke) >= least and {one["fault"] for one in broke} == {"Broke: LeafPeek broke (unreachable)."}
+        assert [one for one in broke if one["lost"] or one["count"] <= len(KEPT)] == []
+        if name == "windows":  # where the files themselves leave room for LeafPeek, it goes on with them
+            assert [one for one in broke if one["anew"]] == []
+    assert {one["step"] for one in told["full"] if one["fault"]} == {"picture", "setting", "click", "walk"}
 
 
 def goes_on(told, tmp_path):

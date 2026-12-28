@@ -33,5 +33,7 @@ pub fn in_use(port: u16, what: &str, error: &io::Error) -> String {
     // Where LeafPeek itself found the port served, the error has no number of the system's, and Rust words of its own
     let found_served = error.kind() == io::ErrorKind::AddrInUse && error.raw_os_error().is_none();
     let why = if found_served { "Address already in use".to_owned() } else { files::reason(error) };
-    format!("{what} on port {port}: {why}. Another program, perhaps another LeafPeek, is using it; start with --port and another number, for example --port {other}.")
+    format!(
+        "{what} on port {port}: {why}. Another program is using it. If it is another LeafPeek, shut that one down first. If it is another program, start with --port and another number, for example --port {other}."
+    )
 }

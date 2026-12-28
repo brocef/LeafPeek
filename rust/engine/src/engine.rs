@@ -4,7 +4,6 @@
 //! `leafpeek/host/driven.py` does.
 
 use std::collections::BTreeSet;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
@@ -19,6 +18,7 @@ use reader::panels::{Fault, Panel};
 use reader::player_shop::{self, Refusals};
 use reader::{before_play, cash_shop, status_bar, world_channel};
 use system::System;
+use types::broke::caught;
 use types::{Accepted, Event, Reading, Snapshot, UnreadPart, Value};
 
 use crate::asking::{Asking, BADGE_READER};
@@ -318,14 +318,14 @@ fn run(shared: &Shared, core: &Mutex<Core>) {
 /// Follows `_take`.
 fn take(shared: &Shared, core: &Mutex<Core>, find: impl FnOnce() -> Result<Option<Observation>, String>) -> Option<bool> {
     // One bad picture must not end the engine, whatever broke.
-    let found = catch_unwind(AssertUnwindSafe(find)).unwrap_or_else(|broken| Err(said(&*broken)));
+    let found = caught(find).unwrap_or_else(Err);
     let done = match found {
         Err(why) => Err(why),
         Ok(seen) => {
             let seen = seen.filter(|_| !shared.stopped.is_set())?; // stopping ends a waiting capture with a failure that means nothing
             let mut core = locked(core);
             core.last_time = seen.time;
-            catch_unwind(AssertUnwindSafe(|| core.process(&seen, None))).map(drop).map_err(|broken| said(&*broken))
+            caught(|| core.process(&seen, None)).map(drop)
         }
     };
     let why = done.err().unwrap_or_default();
@@ -344,12 +344,6 @@ fn take(shared: &Shared, core: &Mutex<Core>, find: impl FnOnce() -> Result<Optio
     }
     *locked(&shared.error) = why;
     Some(handled)
-}
-
-/// What a panic said.
-fn said(broken: &(dyn std::any::Any + Send)) -> String {
-    let text = broken.downcast_ref::<String>().map(String::as_str).or_else(|| broken.downcast_ref::<&str>().copied());
-    text.filter(|text| !text.is_empty()).unwrap_or("it broke off").to_owned()
 }
 
 /// Which kinds of faults the log has told of.

@@ -24,7 +24,7 @@ import rust_reader  # noqa: E402
 from build_reader import Stop  # noqa: E402
 
 DAY = datetime(2027, 1, 2, 3, 4, 6, tzinfo=UTC)
-TELLS = build_program.telling(Path("/Users/ada"), "ada", [Path("/tmp/leafpeek-x1")])
+TELLS = rust_reader.telling(Path("/Users/ada"), "ada", [Path("/tmp/leafpeek-x1")])
 
 
 @pytest.mark.parametrize("data", [
@@ -33,12 +33,12 @@ TELLS = build_program.telling(Path("/Users/ada"), "ada", [Path("/tmp/leafpeek-x1
 ])
 def test_a_file_that_tells_who_built_it_is_refused(data):
     with pytest.raises(Stop, match="would tell everybody"):
-        build_program.check("leafpeek", b"\1\2" + data + b"\3", TELLS)
+        rust_reader.check("leafpeek", b"\1\2" + data + b"\3", TELLS)
 
 
 @pytest.mark.parametrize("data", [b"packages/png-0.18.1/src/lib.rs", b"Canada adapter", "Canada".encode("utf-16-le"), b"/Users/bob", b""])
 def test_other_words_are_no_offence(data):
-    build_program.check("leafpeek", data, TELLS)
+    rust_reader.check("leafpeek", data, TELLS)
 
 
 @pytest.mark.skipif(shutil.which("cargo") is None and not (Path.home() / ".cargo/bin/cargo").is_file(), reason="Rust is not on this computer")
@@ -54,7 +54,7 @@ def test_a_built_program_names_no_folder_and_a_panic_still_names_its_place(tmp_p
     (package / "src" / "main.rs").write_text(
         'include!(concat!(env!("OUT_DIR"), "/made.rs"));\nfn main() {\n    let n = std::env::args().count();\n    if n > 5 { println!("{}", made(n)); }\n    panic!("on purpose");\n}\n', encoding="utf-8")
     copy, target = tmp_path / "copy", package.parent / "target"
-    tells = build_program.telling(Path.home(), getpass.getuser(), [tmp_path])
+    tells = rust_reader.telling(Path.home(), getpass.getuser(), [tmp_path])
     built = {}
     for flags in ([], rust_reader.without_folders(copy)):
         configured = ["--config", f"build.rustflags={flags}"] if flags else []
@@ -62,8 +62,8 @@ def test_a_built_program_names_no_folder_and_a_panic_still_names_its_place(tmp_p
         file = next(path for path in (target / "release").iterdir() if path.name in ("small", "small.exe"))
         built[bool(flags)] = file.read_bytes()
     with pytest.raises(Stop, match="would tell"):
-        build_program.check("small", built[False], tells)  # else this test would prove nothing
-    build_program.check("small", built[True], tells)
+        rust_reader.check("small", built[False], tells)  # else this test would prove nothing
+    rust_reader.check("small", built[True], tells)
     said = subprocess.run([file], stderr=subprocess.PIPE, encoding="utf-8").stderr
     assert f"small{'\\' if sys.platform == 'win32' else '/'}src{'\\' if sys.platform == 'win32' else '/'}main.rs:5" in said
 
@@ -105,20 +105,14 @@ def test_a_zip_holds_one_folder_whose_program_can_be_started(tmp_path):
         assert archive.read("leafpeek-1/leafpeek") == b"program"
 
 
-def test_the_checksums_are_of_all_files_from_one_commit(tmp_path, capsys):
-    data = {name: a_zip(tmp_path, name) for name in ("leafpeek-1-mac.zip", "leafpeek-1-windows.zip")}
-    assert build_program.main(["--sums", str(tmp_path)]) == 0
-    assert (tmp_path / "SHA256SUMS.txt").read_text(encoding="ascii") == "".join(f"{hashlib.sha256(data[name]).hexdigest()}  {name}\n" for name in sorted(data))
-    a_zip(tmp_path, "leafpeek-1-windows.zip", commit="b" * 40)
-    assert build_program.main(["--sums", str(tmp_path)]) == 1
-    assert "different commits" in capsys.readouterr().err
-
-
-def test_the_start_files_have_their_system_s_line_ends():
-    name, data = build_program.start_file(TREE, "windows-x64")
-    assert name.endswith(".cmd") and data.count(b"\r\n") == data.count(b"\n") > 3 and b"leafpeek.exe" in data
-    name, data = build_program.start_file(TREE, "mac-arm64")
-    assert name.endswith(".command") and data.startswith(b"#!/bin/sh\n") and b"\r" not in data
+def test_the_zip_and_its_checksum_are_written_and_told(tmp_path, capsys):
+    data = a_zip(tmp_path, "made.zip")
+    build_program.put(tmp_path / "new" / "1", "leafpeek-1-mac.zip", data)
+    checksum = hashlib.sha256(data).hexdigest()
+    assert (tmp_path / "new" / "1" / "leafpeek-1-mac.zip").read_bytes() == data
+    assert (tmp_path / "new" / "1" / "SHA256SUMS.txt").read_bytes() == f"{checksum}  leafpeek-1-mac.zip\n".encode()
+    said = capsys.readouterr().out
+    assert checksum in said and "leafpeek-1/leafpeek  7 bytes" in said and "Nothing was published" in said
 
 
 def test_what_windows_shows_of_the_program_is_in_the_form_that_its_linker_takes():

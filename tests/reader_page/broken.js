@@ -1,5 +1,5 @@
 // LeafPeek's reader breaks while a page uses it, for tests/test_rust_reader_after_a_fault.py: over a picture, over a click, and then over every picture. A canvas stands in for the game's window.
-import { BrowserReader } from "/lib/reader/index.js";
+import { BROKE_AT_ITS_END, BrowserReader, heldElsewhere } from "/lib/reader/index.js";
 import { openStore } from "/lib/reader/store.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
@@ -83,8 +83,20 @@ try {
   await set(next, 21); // a moment before it breaks for good, so only the last save has it
   await breaks({ inside: "page_picture", at: 5, times: 100 });
   seen.over = await over;
-  const { stage, why } = await until(next, (state) => state.stage === "failed" && state);
-  seen.failed = { stage, why, faults: next.lines().filter((line) => line.startsWith("Error: LeafPeek broke")).length, days: await daysKept() };
+  const failed = await until(next, (state) => state.stage === "failed" && state);
+  seen.failed = { stage: failed.stage, why: failed.why, faults: next.lines().filter((line) => line.startsWith("Error: LeafPeek broke")).length, days: await daysKept() };
+
+  const { reader: third } = await begun();
+  await breaks({ inside: "page_files", at: 0, times: 1, how: "stack" }); // over the next save
+  seen.save = await goesOn(third, 1);
+  await breaks({ inside: "page_file", at: 0, times: 1, how: "stack" });
+  await set(third, 28);
+  seen.saveOfAFile = await goesOn(third, 2);
+  await breaks({ inside: "page_call", at: 1, times: 1, atItsEnd: true });
+  void step("finishes the reader that breaks over it");
+  const why = await third.finish();
+  seen.atItsEnd = { told: why === BROKE_AT_ITS_END, stage: third.current().stage, held: await heldElsewhere(PART), days: await daysKept(), faults: faults(third) };
+  seen.afterwards = [await third.finish(), third.current().stage];
   await tell("/told", seen);
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));

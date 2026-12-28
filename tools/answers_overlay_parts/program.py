@@ -24,6 +24,7 @@ def _own_controls(started_with: str, attached: bool, clips: bool, steps: list[di
     notes: list[str] = []
     seen: dict[str, Any] = {}
     refused = {"capture": False, "open": None}
+    meanwhile: list[Any] = []
 
     def settings_file(owner: str) -> str:
         if owner not in ("core", "tracker"):
@@ -32,6 +33,13 @@ def _own_controls(started_with: str, attached: bool, clips: bool, steps: list[di
 
     def capture(note: str) -> None:
         seen["capture"] = True
+        if meanwhile:  # a page asks this while the capture is taken
+            try:
+                controls.ask(meanwhile[0], True)
+                said: Any = notes[0]
+            except ValueError as refusal:
+                said = {"refused": str(refusal)}
+            seen["meanwhile"] = [said, controls.view(True)]
         if refused["capture"]:
             raise RuntimeError("no")
 
@@ -65,10 +73,10 @@ def _own_controls(started_with: str, attached: bool, clips: bool, steps: list[di
                     case ["ask", message, here]:
                         controls.ask(message, here)
                         answer = notes[0]
-                    case ["step", failed, opens]:
+                    case ["step", failed, opens, *meanwhile]:
                         refused |= {"capture": failed, "open": opens}
                         controls.step()
-                        answer = [seen["capture"], seen["open"]]
+                        answer = [seen["capture"], seen["open"], *seen.get("meanwhile", [])]
                     case ["stop"]:
                         controls.stop()
                     case ["pass_on"]:
@@ -114,6 +122,8 @@ def _over_the_game(log_words: bool, placed: bool, steps: list[dict[str, Any]]) -
                 raise ValueError(text)
             case ["two dialogs"]:
                 return [overlay.Dialog(0, 0, 5, 5), overlay.Dialog(1, 1, 5, 5)]
+            case ["one dialog"]:
+                return [overlay.Dialog(0, 0, 5, 5)]
             case ["below 0"]:
                 return [overlay.Dot(1, 2, -3)]
             case _:

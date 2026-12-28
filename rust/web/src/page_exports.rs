@@ -10,6 +10,7 @@
 //! **When the program breaks in the middle of a call,** WebAssembly ends the call at once and cleans nothing up: `catch_unwind` catches nothing here, and
 //! whatever was borrowed stays borrowed. Afterwards the worker asks only for the files (`page_files`, `page_file`), and then begins anew with another copy
 //! of the program. So what those two need is never borrowed while LeafPeek works: the room is taken out for a call, and the files are apart from the page.
+//! They can be had when the browser gives no more memory, too: some is held back for that (`page_free_spare`), and a file is not copied here.
 //! JavaScript also puts the program's stack back to its beginning, which is why `build.rs` has `__stack_pointer` given out.
 //!
 //! **Why `unsafe` stands here** is said in `exports.rs`: for the names alone. No address is followed.
@@ -21,7 +22,7 @@ use std::sync::Arc;
 use files::Memory;
 use host::in_browser::KEPT_FORMAT;
 
-use crate::page::{Page, Surroundings, file_back, read_file, walk};
+use crate::page::{Page, Surroundings, file_back, look_at_file, walk};
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "worker")]
@@ -69,10 +70,7 @@ fn told(how: &str, line: &str) {
 fn page() -> Page {
     // A program for the web says nothing of a fault but "unreachable"; this gives JavaScript its place first. Its words stay here: they can hold a piece
     // of what was read from the game, such as a name, and what JavaScript gets reaches the page's log
-    std::panic::set_hook(Box::new(|fault| {
-        let place = fault.location().map(ToString::to_string).unwrap_or_default();
-        broke(place.as_ptr(), place.len());
-    }));
+    types::broke::hear(|place| broke(place.as_ptr(), place.len()));
     let around = Surroundings { steady: Arc::new(|| now() / 1000.0), date: Arc::new(date), ahead: Arc::new(ahead), console: Arc::new(told) };
     Page::new(FILES.with(Arc::clone), around)
 }
@@ -82,9 +80,16 @@ thread_local! {
     /// files are.
     static ROOM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static ANSWER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    /// Where the last answer begins: in `ANSWER`, or in a file.
+    static ANSWER_AT: Cell<*const u8> = const { Cell::new(std::ptr::null()) };
     static WELL: Cell<bool> = const { Cell::new(true) };
     /// After a fault the page itself stays closed, and what LeafPeek had written by then can still be taken from here.
-    static FILES: Arc<Memory> = Arc::new(Memory::new(date));
+    static FILES: Arc<Memory> = {
+        SPARE.with(|_| ()); // it is held back from now on
+        Arc::new(Memory::new(date))
+    };
+    /// Enough to list as many files as a browser keeps (`MOST_KEPT` in keeping.ts), and to find each.
+    static SPARE: RefCell<Vec<u8>> = RefCell::new(Vec::with_capacity(4_000_000));
     static PAGE: RefCell<Page> = RefCell::new(page());
 }
 
@@ -92,6 +97,7 @@ fn answered(answer: Result<Vec<u8>, String>) -> usize {
     WELL.set(answer.is_ok());
     let bytes = answer.unwrap_or_else(String::into_bytes);
     let length = bytes.len();
+    ANSWER_AT.set(bytes.as_ptr());
     ANSWER.set(bytes);
     length
 }
@@ -107,16 +113,27 @@ fn with_the_room<T>(work: impl FnOnce(&[u8]) -> T) -> T {
 /// Room for so many bytes, and where it is. Any call can move the memory as a whole, so the worker looks at `memory.buffer` anew after each one.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_room(bytes: usize) -> *mut u8 {
-    ROOM.with_borrow_mut(|room| {
-        room.resize(bytes, 0);
-        room.as_mut_ptr()
-    })
+    let mut room = ROOM.take(); // the browser can refuse the memory, and then this call ends right there
+    if room.capacity() < bytes {
+        room = Vec::new(); // the old room goes before the new one is asked for
+        room.reserve_exact(bytes);
+    }
+    room.resize(bytes, 0);
+    let at = room.as_mut_ptr();
+    ROOM.set(room);
+    at
+}
+
+/// The program broke, perhaps because its memory is full: from now on what was held back is there for `page_files` and `page_file`.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_free_spare() {
+    SPARE.take();
 }
 
 /// Where the last answer is.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_answer() -> *const u8 {
-    ANSWER.with_borrow(Vec::as_ptr)
+    ANSWER_AT.get()
 }
 
 /// 0 when the last call failed.
@@ -149,10 +166,18 @@ pub extern "C" fn page_files() -> usize {
     answered(Ok(FILES.with(|files| walk(files)).into_bytes()))
 }
 
-/// What the file holds whose path stands in the room.
+/// What the file holds whose path stands in the room. The answer is the file itself, where it lies: until the next call nothing changes it.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_file() -> usize {
-    answered(with_the_room(|path| FILES.with(|files| read_file(files, &String::from_utf8_lossy(path)))))
+    let held = |bytes: &[u8]| (bytes.as_ptr(), bytes.len());
+    match with_the_room(|path| FILES.with(|files| look_at_file(files, &String::from_utf8_lossy(path), held))) {
+        Ok((at, length)) => {
+            WELL.set(true);
+            ANSWER_AT.set(at);
+            length
+        }
+        Err(why) => answered(Err(why)),
+    }
 }
 
 /// Puts back a file: in the room stands its path, `length` bytes long, and then what it holds.

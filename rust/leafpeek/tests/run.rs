@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, TAKEN, asked, run, run_on};
+use common::{Folder, Given, HeldSettings, PATIENCE, TAKEN, as_the_disk, asked, run, run_on, when};
 use files::{About, Disk, Files};
 use system::StopRequests;
 use types::Json;
@@ -52,18 +52,6 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.contains(" INFO host.own_controls: asked on the web page: shut down\n"), "{log}");
     assert!(folder.0.join("settings/core.yaml").is_file());
-}
-
-/// What the condition gives, as soon as it gives something.
-fn when<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
-    let begun = Instant::now();
-    loop {
-        if let Some(found) = found() {
-            return found;
-        }
-        assert!(begun.elapsed() < PATIENCE, "{what}");
-        std::thread::yield_now();
-    }
 }
 
 /// The names of what is in the folder; none without it.
@@ -124,15 +112,6 @@ impl StopRequests for Held {
     }
 }
 
-/// Hands each of these on to the real disk.
-macro_rules! as_the_disk {
-    ($(fn $name:ident($($argument:ident: $kind:ty),*) -> $gives:ty;)*) => {
-        $(fn $name(&self, $($argument: $kind),*) -> $gives {
-            Disk.$name($($argument),*)
-        })*
-    };
-}
-
 impl Files for Held {
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         if path.extension().is_none_or(|ending| ending != "png") {
@@ -172,8 +151,7 @@ impl Files for Held {
 #[test]
 fn it_ends_only_when_every_recording_is_written() {
     let (folder, disk) = (Folder::new(), Arc::new(Held::default()));
-    let nothing = || Err("no window opens in a test".to_owned());
-    let run = run_on(&folder.0, &["run", "--port", "0", "--record"], Box::new(io::empty()), nothing, disk.clone(), disk.clone());
+    let run = run_on(&folder.0, &["run", "--port", "0", "--record"], Given { files: disk.clone(), stops: disk.clone(), ..Given::default() });
     run.lines.recv_timeout(PATIENCE).unwrap();
     disk.port.set(port_of(&run.lines.recv_timeout(PATIENCE).unwrap())).unwrap();
     when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > 0).then_some(()));
@@ -243,7 +221,7 @@ fn a_port_in_use_stops_it_before_anything_is_written() {
     let run = run(&folder.0, &["run", "--port", &port.to_string()]);
     assert_eq!(run.ended.join().unwrap(), 1);
     let errors = run.errors.lock().unwrap();
-    assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program, perhaps another LeafPeek, is using it;")), "{errors}");
+    assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program is using it. If it is another LeafPeek, shut that one down first. If it is another program, start with --port and another number, for example --port")), "{errors}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
 
@@ -280,4 +258,188 @@ fn a_port_that_is_taken_ends_the_overlay_in_one_line_and_leaves_the_first_ones_f
     let says = format!("Port {port} is taken: LeafPeek's overlay already runs, or another program uses it.\n");
     assert!(run.errors.lock().unwrap().ends_with(&says), "{}", run.errors.lock().unwrap());
     assert!(folder.0.join("overlay-join.html").exists());
+}
+
+fn set(port: u16, setting: &str) {
+    assert_eq!(asked(port, "POST /send", setting).0, "HTTP/1.0 204 No Content");
+}
+
+/// Another program, a virus scanner for example, holds the settings file until half a second after LeafPeek was asked to stop. Meanwhile the page already says
+/// that LeafPeek is shutting down, and takes nothing any more.
+#[test]
+fn a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_is_told_before() {
+    let (folder, files) = (Folder::new(), Arc::new(HeldSettings::default()));
+    let port = Arc::new(OnceLock::new());
+    let stopping = Arc::new(AtomicBool::new(false));
+    let seen: Arc<Mutex<Vec<(bool, String)>>> = Arc::default();
+    let (disk, page, stops, sees, slept) = (files.clone(), port.clone(), stopping.clone(), seen.clone(), Mutex::new(0.0));
+    let sleep = move |seconds| {
+        if !stops.load(Ordering::SeqCst) {
+            return std::thread::sleep(std::time::Duration::from_secs_f64(seconds));
+        }
+        // Between the last tries, which come after the page was told
+        let mut slept = slept.lock().unwrap();
+        if *slept == 0.0 {
+            let told = view(*page.get().unwrap()).get("controls").and_then(|controls| controls.get("stopping")).and_then(Json::truth) == Some(true);
+            sees.lock().unwrap().push((told, asked(*page.get().unwrap(), "POST /send", r#"{"type": "click", "plugin": "debugger", "id": "x"}"#).0));
+        }
+        *slept += seconds;
+        if *slept >= 0.45 {
+            disk.held.store(false, Ordering::SeqCst);
+        }
+    };
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: files.clone(), held: true, sleep: Some(Arc::new(sleep)), ..Given::default() });
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    port.set(port_of(&run.lines.recv_timeout(PATIENCE).unwrap())).unwrap();
+    files.held.store(true, Ordering::SeqCst);
+    set(*port.get().unwrap(), r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 900}"#);
+    when("the held file is not told", || run.errors.lock().unwrap().contains("not saved yet").then_some(()));
+    stopping.store(true, Ordering::SeqCst);
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let settings = std::fs::read_to_string(folder.0.join("settings/core.yaml")).unwrap();
+    assert!(settings.contains("screenshots_kept: 900"), "{settings}");
+    let seen = seen.lock().unwrap();
+    assert!(matches!(seen.as_slice(), [(true, refused)] if !refused.contains("204")), "{seen:?}");
+}
+
+/// What the console names must already hold when it is read.
+#[test]
+fn ctrl_c_is_heard_before_the_console_names_it() {
+    #[derive(Default)]
+    struct Hears(AtomicBool);
+    impl StopRequests for Hears {
+        fn handle(&self, _: &'static AtomicBool) -> io::Result<()> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        fn ignore(&self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let (folder, hears) = (Folder::new(), Arc::new(Hears::default()));
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given { stops: hears.clone(), ..Given::default() });
+    assert!(run.lines.recv_timeout(PATIENCE).unwrap().contains("Ctrl+C"));
+    assert!(hears.0.load(Ordering::SeqCst));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// Copies the capture to each of these names, and makes debug pictures.
+fn fill(folder: &Path, capture: &Path) {
+    for number in 1..=4 {
+        let there = folder.join(format!("recordings/capture-20250101-00000{number}"));
+        std::fs::create_dir_all(there.join("frames")).unwrap();
+        std::fs::copy(capture.join("recording.jsonl"), there.join("recording.jsonl")).unwrap();
+        std::fs::copy(capture.join("frames/000001.png"), there.join("frames/000001.png")).unwrap();
+        std::fs::create_dir_all(folder.join("debug")).unwrap();
+        for ending in ["png", "json"] {
+            std::fs::write(folder.join(format!("debug/20250101-00000{number}-00000{number}-item.{ending}")), "{}").unwrap();
+        }
+    }
+}
+
+#[test]
+fn the_players_limits_hold_at_the_start_and_for_each_new_capture() {
+    let capture = |port| {
+        set(port, r#"{"type": "control", "do": "capture", "delay": 0}"#);
+        when("no capture is told", || {
+            let view = view(port);
+            let capture = view.get("controls").and_then(|controls| controls.get("capture"))?;
+            (capture.get("state").and_then(Json::text) == Some("saved")).then_some(())
+        });
+    };
+    let begun = |folder: &Folder| {
+        let run = run(&folder.0, &["run", "--port", "0"]);
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+        (run, port)
+    };
+    let captures = |folder: &Folder| names(&folder.0.join("recordings")).into_iter().filter(|name| name.starts_with("capture-")).collect::<Vec<_>>();
+    let made = Folder::new();
+    let (first, port) = begun(&made);
+    capture(port);
+    first.asked.store(true, Ordering::SeqCst);
+    assert_eq!(first.ended.join().unwrap(), 0);
+    let made = made.0.join("recordings").join(captures(&made).first().unwrap());
+
+    let folder = Folder::new();
+    fill(&folder.0, &made);
+    std::fs::create_dir(folder.0.join("settings")).unwrap();
+    std::fs::write(folder.0.join("settings/core.yaml"), "screenshots_kept: 2\ndebug_pictures_kept: 1\n").unwrap();
+    let (run, port) = begun(&folder); // the limits are applied before the page is served
+    assert_eq!(captures(&folder), ["capture-20250101-000003", "capture-20250101-000004"]);
+    assert_eq!(names(&folder.0.join("debug")), ["20250101-000004-000004-item.json", "20250101-000004-000004-item.png"]);
+    capture(port);
+    when("the limit does not hold for a new capture", || (captures(&folder).len() == 2).then_some(()));
+    assert!(!captures(&folder).contains(&"capture-20250101-000003".to_owned()));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// The Debugger is off at the start. Turned on after the program was replaced, it says what to do.
+#[test]
+fn a_plugin_turned_on_after_the_program_was_replaced_says_that_leafpeek_has_to_be_started_again() {
+    let folder = Folder::new();
+    let program = folder.0.join(if cfg!(windows) { "LeafPeek.exe" } else { "LeafPeek" });
+    std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
+    let run = run_on(&folder.0.join("data"), &["run", "--port", "0"], Given { program: program.clone(), ..Given::default() });
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    std::fs::rename(&program, program.with_extension("old")).unwrap(); // as Windows, too, allows while it runs
+    std::fs::write(&program, "another program").unwrap();
+    set(port, r#"{"type": "turn", "plugin": "debugger", "on": true}"#);
+    let problem = when("the plugin has no problem", || {
+        let view = view(port);
+        let own = view.get("plugins").and_then(Json::list)?.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("debugger"))?;
+        own.get("problem").and_then(Json::text).filter(|problem| !problem.is_empty()).map(str::to_owned)
+    });
+    assert!(problem.starts_with("Debugger could not start: LeafPeek was moved or replaced while it runs, so it has to be started again"), "{problem}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+#[test]
+fn a_program_of_another_version_is_no_plugin_of_an_older_leafpeek() {
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).output().unwrap();
+    assert_eq!((done.status.code(), done.stdout.len()), (Some(2), 0));
+    let said = String::from_utf8(done.stderr).unwrap();
+    assert!(said.starts_with("LeafPeek 0.0.1 runs, and its program is now LeafPeek ") && said.ends_with(", so it has to be started again\n"), "{said}");
+}
+
+/// A canvas that breaks in the middle of the overlay's loop, with a text that stands for what was read. The recording that is still being written then is written
+/// to its end, as after any other end.
+#[test]
+fn a_canvas_that_breaks_ends_leafpeek_in_order_and_cuts_no_recording_off() {
+    static BREAKS_NOW: AtomicBool = AtomicBool::new(false);
+    struct Breaks;
+    impl system::Canvas for Breaks {
+        fn show(&mut self, _: &system::GameWindow, _: &[system::Shape]) {}
+        fn hide(&mut self) {}
+        fn wait(&mut self, longest: std::time::Duration, _: &mut dyn FnMut(system::Event)) {
+            assert!(!BREAKS_NOW.load(Ordering::SeqCst), "SomePlayer sells a sword");
+            std::thread::sleep(longest); // the pace of the loop, which nothing here wakes
+        }
+        fn close(&mut self) {}
+        fn measure(&mut self, text: &str, size: f64, _: look::Face, _: u16, _: f64) -> f64 {
+            text.chars().count() as f64 * size * 0.6
+        }
+        fn pointer(&self) -> Option<(f64, f64)> {
+            None
+        }
+    }
+    let (folder, disk) = (Folder::new(), Arc::new(Held::default()));
+    let given = Given { files: disk.clone(), stops: disk.clone(), overlay: || Ok(Box::new(Breaks)), ..Given::default() };
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0", "--record"], given);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    disk.port.set(port_of(&run.lines.recv_timeout(PATIENCE).unwrap())).unwrap();
+    when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > 0).then_some(()));
+    BREAKS_NOW.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 1);
+    assert_eq!(disk.begun.load(Ordering::SeqCst), disk.written.load(Ordering::SeqCst));
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    let place = |part: &str| log.find(part).unwrap_or_else(|| panic!("{part:?} is not in the log: {log}"));
+    assert!(place("LeafPeek's own loop ended, since it broke at leafpeek/tests/run.rs:") < place(" INFO host.host: LeafPeek shut down\n"), "{log}");
+    assert!(place(" INFO host.host: LeafPeek shut down\n") < place(" INFO frames.clips: the recording "), "{log}");
+    assert!(!log.contains("SomePlayer") && !run.errors.lock().unwrap().contains("SomePlayer"), "{log}");
 }
