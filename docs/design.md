@@ -2312,7 +2312,7 @@ against when it is known, and any credit required. The framework fetches nothing
 
 **What holds from version 0.4 on** (27 December 2026). LeafPeek is written in Rust and is no Python package any more. So of the three ways below the **plugin** stays, in any language and without the Python kit; an **embedding application** starts
 `leafpeek host-process` (`docs/displays.md`), in any language too; and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
-sections 12.2 to 12.8 is the interface of version 0.3, kept for the reasons behind what follows it. Its code is under the tag `last-python`. The plugin protocol, the host's rules and the overlay's are the same in both.
+sections 12.2 to 12.8 is the interface of version 0.3, kept for the reasons behind what follows it. Its code is at the tag `last-python`, once it is set. The plugin protocol, the host's rules and the overlay's are the same in both.
 
 ### 12.1 Three ways to build on LeafPeek
 
@@ -4042,7 +4042,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 
 ## 19. Review history
 
-Up to 27 December 2026 LeafPeek was written in Python, and the entries until then name its files. They are under the tag `last-python`.
+Up to 27 December 2026 LeafPeek was written in Python, and the entries until then name its files. They are at the tag `last-python`, once it is set.
 
 Section numbers in each entry refer to the document as it was at that time.
 

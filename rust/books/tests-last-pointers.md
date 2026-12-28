@@ -41,7 +41,7 @@ The web library's tests, and those in a browser, read files that Python wrote or
 | `tests/ui_parts/valid.json`, `refused.json`, `display.json`, `formats.json`; `tests/overlay_link/examples.json` | `dev/tests/repository/shared.rs`; the clocks of `formats.json`: `leafpeek/src/zone.rs` |
 | `tests/ui_parts/tones.json` | `overlay/src/tone.rs` |
 | `tests/web_cases/answers.json` | `leafpeek/tests/run.rs`, of the whole program |
-| `tests/data/market-page.json`, `overview-cards.json` | `shared.rs`: the host takes each drawing and changes nothing in it |
+| `tests/data/market-page.json`, `overview-cards.json` | `shared.rs`: the host takes each drawing and changes nothing in it. **Weaker than before:** Python also made each of the 34 states anew and compared. To do that in Rust would take the made-up shops and sessions of three long test files. So after a change of the page or of a card, look whether these drawings still show what the plugin draws |
 
 **Less than before in one place.** Python also held the two files of drawings to be what the plugins draw today. Rust's plugins were compared with Python's for the same evenings, but nobody notices when a later change of a plugin's drawing leaves the two files as they were. They would still be drawings that LeafPeek could send.
 

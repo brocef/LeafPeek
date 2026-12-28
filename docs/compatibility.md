@@ -4,7 +4,7 @@
 **Untested**: no evidence either way.
 
 A link to a file ending in `.py` leads to a test of version 0.3, which was written in Python. Version 0.4 reads the same: what 0.3 answered is kept in answer books, and every change is compared with them
-([design.md][design], 14.4). New evidence links to tests in `rust/`.
+([design.md][design], 14.4). Such a link opens once the tag `last-python` is set. New evidence links to tests in `rust/`.
 
 A "Supported" reader still has its own limits (levels of one or three digits, names with I or l, and others). Each feature's full list of
 limits is in its record in [capabilities/](capabilities/); this page gathers the ones that depend on your setup.

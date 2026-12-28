@@ -1,6 +1,8 @@
 # What LeafPeek's Python needed on the Mac, exactly, written down on 28 December 2026 before Python was deleted (step C2).
 # Python 3.14.10, as uv installs it (cpython-3.14.10-macos-aarch64-none: Tk 9.0.4, SQLite 3.54.1, OpenSSL 3.5.9), on macOS 27.3.1 (26C91), Apple silicon.
 #
+# The files themselves are kept on the Mac in ~/LeafPeek-last-python/packages-mac, outside the repository.
+#
 # With the files named here in one folder, and the repository at the tag `last-python`:
 #     python3.14 -m venv .venv
 #     .venv/bin/python -m pip install --no-index --find-links <folder> --require-hashes -r <this file>
