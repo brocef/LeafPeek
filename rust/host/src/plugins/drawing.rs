@@ -7,6 +7,7 @@ use types::protocol::Fact;
 use types::ui::check::{At, Checked, Count, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 
+use crate::following::{Follows, Moved};
 use crate::settings::Group;
 
 // What one drawing may hold (docs/plugins.md, "Limits").
@@ -55,21 +56,35 @@ fn icon(item: &Json) -> Option<i64> {
     .map(i64::from)
 }
 
+/// A place moved by so many pixels. A whole number stays one.
+fn moved(at: &Json, by: i64) -> Option<Json> {
+    match at {
+        Json::Whole(at) => at.checked_add(by).map(Json::Whole),
+        other => other.number().map(|at| Json::Fraction(at + by as f64)),
+    }
+}
+
 fn as_json(parts: Vec<Object>) -> Vec<Json> {
     parts.into_iter().map(Json::Object).collect()
 }
 
 impl Drawing {
-    /// The drawing in a plugin's `draw` message, or why it could not be drawn. The reason names the place by position and LeafPeek's own field names, never a
-    /// value or an unknown key, which may be text read from the game, such as another player's name.
+    /// `checked_for` for a plugin of somebody else.
     pub fn of(message: &Json, groups: &[Group]) -> Result<Self, String> {
+        Self::checked_for(message, groups, false)
+    }
+
+    /// The drawing in a plugin's `draw` message, or why it could not be drawn. `own`: the plugin comes with LeafPeek, so its shapes may say what they follow.
+    /// The reason names the place by position and LeafPeek's own field names, never a
+    /// value or an unknown key, which may be text read from the game, such as another player's name.
+    pub fn checked_for(message: &Json, groups: &[Group], own: bool) -> Result<Self, String> {
         let Some(message) = message.object() else { return Err("the drawing is not an object".to_string()) };
         for name in ["shapes", "panel"] {
             if message.get(name).and_then(Json::list).is_none() {
                 return Err(format!("the drawing's {name} is not a list"));
             }
         }
-        let mut count = Count::default();
+        let mut count = Count { own, ..Count::default() };
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
         for (found, most, what) in [
             (count.shapes, MOST_DRAWN, "shapes"),
@@ -136,10 +151,32 @@ impl Drawing {
         Self { panel: clean(self.panel), web_panel: self.web_panel.map(clean), overview: self.overview.map(clean), ..self }
     }
 
-    /// The drawing as the view holds it: nothing in it that was not checked, and only the new forms.
+    /// The drawing as it was checked: nothing in it that was not, and only the new forms. Its shapes still say what they follow.
     pub fn to_json(&self) -> Json {
+        self.with_shapes(self.shapes.clone())
+    }
+
+    /// The drawing as displays get it, with its shapes in their places. `place` says how far a shape is to be moved that follows something, or None while it
+    /// is hidden. No display is told what a shape follows.
+    pub fn in_place(&self, place: impl Fn(&Follows) -> Option<Moved>) -> Json {
+        let shape = |shape: &Json| {
+            let (Some(fields), Some(follows)) = (shape.object(), shape.get("follows")) else { return Some(shape.clone()) };
+            let by = place(&Follows::of(follows)?)?; // one that nobody can place is hidden too
+            let mut fields = fields.clone();
+            fields.remove("follows");
+            for (name, by) in [("x", by.0), ("y", by.1), ("x1", by.0), ("y1", by.1), ("x2", by.0), ("y2", by.1)] {
+                if let Some(at) = fields.get_mut(name).filter(|_| by != 0) {
+                    *at = moved(at, by)?;
+                }
+            }
+            Some(fields.into())
+        };
+        self.with_shapes(self.shapes.iter().filter_map(shape).collect())
+    }
+
+    fn with_shapes(&self, shapes: Vec<Json>) -> Json {
         let explains: Json = self.explains.keys().filter_map(|&at| i64::try_from(at).ok()).map(Json::Whole).collect();
-        let found = Object::new().with("shapes", self.shapes.clone()).with("panel", self.panel.clone()).with("web_panel", self.web_panel.clone());
+        let found = Object::new().with("shapes", shapes).with("panel", self.panel.clone()).with("web_panel", self.web_panel.clone());
         found.with("overview", self.overview.clone()).with("data", self.data.clone()).with("explains", explains).into()
     }
 }

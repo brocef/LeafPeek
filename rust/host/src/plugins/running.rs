@@ -97,6 +97,27 @@ pub struct Running {
     this: Weak<Self>,
 }
 
+/// The message `state` with its end: made from looks alone.
+#[derive(Default)]
+struct OfLooks(Arc<Vec<u8>>);
+
+/// The message `now` with its end: made from every picture, for a plugin that only shows something.
+#[derive(Default)]
+struct ToShow(Arc<Vec<u8>>);
+
+/// What one step tells the plugins. Each gets one of the two.
+#[derive(Default)]
+struct Told {
+    look: OfLooks,
+    showing: ToShow,
+}
+
+fn line(message: &Json) -> Arc<Vec<u8>> {
+    let mut line = message.written().into_bytes();
+    line.push(b'\n');
+    Arc::new(line)
+}
+
 struct State {
     on: bool,
     /// Off, whatever its settings say, until `release`.
@@ -335,8 +356,24 @@ impl Running {
         self.given.collector.as_ref().filter(|_| self.manifest.collects)
     }
 
-    /// `state` is the message of that name, with its end.
-    fn step(&self, now: f64, state: &Arc<Vec<u8>>) {
+    /// Whether it gets what is shown, from every picture, in place of what looks alone say. Never one of somebody else.
+    fn shows(&self) -> bool {
+        self.manifest.own && self.manifest.every_picture()
+    }
+
+    /// Passes on what a picture between two steps shows, to a plugin that asked for it and runs. All else waits for the next step.
+    fn show(&self, now: f64, showing: &ToShow) {
+        let process = {
+            let state = locked(&self.state);
+            state.process.clone().filter(|_| state.on && !state.closed && self.shows())
+        };
+        if let Some(process) = process {
+            process.stepped(now); // else no more than two of its drawings would be looked at between two steps
+            process.send_state(&showing.0);
+        }
+    }
+
+    fn step(&self, now: f64, told: &Told) {
         let (process, start_at) = {
             let state = locked(&self.state);
             if state.closed || !state.on {
@@ -391,7 +428,7 @@ impl Running {
             process.send(&Object::new().with("type", "event").with("event", message).into());
         }
         process.stepped(now);
-        process.send_state(state);
+        process.send_state(if self.shows() { &told.showing.0 } else { &told.look.0 });
     }
 
     fn start(&self, now: f64) -> Result<Arc<dyn Run>, String> {
@@ -533,18 +570,47 @@ impl Plugins {
         self.all.iter().filter(|plugin| plugin.on() && plugin.manifest.reads.is_none()).map(|plugin| plugin.manifest.name.clone()).collect()
     }
 
-    /// Passes on what is new. Called several times a second. `state` is the message without its `type`.
+    /// Passes on what is new, where every picture is a look. `state` is the message without its `type`.
     pub fn step(&self, now: f64, state: Object) {
-        let mut message = Object::new().with("type", "state");
-        message.update(state);
-        let mut line = Json::from(message).written().into_bytes();
-        line.push(b'\n');
-        let line = Arc::new(line);
+        let message = |kind: &str| {
+            let mut message = Object::new().with("type", kind);
+            message.update(state.clone());
+            message
+        };
+        let showing = if self.shows() { line(&message("now").with("look", true).into()) } else { Arc::default() };
+        self.pass(now, &Told { look: OfLooks(line(&message("state").into())), showing: ToShow(showing) });
+    }
+
+    /// Passes on what is new. Called several times a second. What looks alone say and what is shown stay two types up to here, where each plugin gets one of
+    /// the two: `showing` only one that asked for every picture.
+    pub fn step_with(&self, now: f64, look: &send::State, showing: &send::Now) {
+        let showing = if self.shows() { line(&send::now(showing)) } else { Arc::default() };
+        self.pass(now, &Told { look: OfLooks(line(&send::state(look))), showing: ToShow(showing) });
+    }
+
+    fn pass(&self, now: f64, told: &Told) {
         for plugin in &self.all {
             if *locked(&self.closed) {
                 return; // a step the host stopped waiting for, going on after `close`: it touches nothing
             }
-            plugin.step(now, &line);
+            plugin.step(now, told);
+        }
+    }
+
+    /// Whether a plugin that is on asked for every picture.
+    pub fn shows(&self) -> bool {
+        self.all.iter().any(|plugin| plugin.shows() && plugin.on())
+    }
+
+    /// Passes on what a picture between two steps shows, to the plugins that asked for every picture. The others are not touched, and nothing is started or
+    /// ended.
+    pub fn show(&self, now: f64, showing: &send::Now) {
+        let showing = ToShow(line(&send::now(showing)));
+        for plugin in &self.all {
+            if *locked(&self.closed) {
+                return;
+            }
+            plugin.show(now, &showing);
         }
     }
 

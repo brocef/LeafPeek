@@ -60,7 +60,8 @@ pub trait Run: Send + Sync {
     /// Messages on their way to it.
     fn waiting(&self) -> usize;
     fn send(&self, message: &Json);
-    /// Replaces a state that is still waiting. The line has its end.
+    /// The message `state`, or `now` for a plugin that asked for every picture, which gets no other. It replaces one that is still waiting. The line has its
+    /// end.
     fn send_state(&self, line: &Arc<Vec<u8>>);
     /// The host has stepped, at `now`: renews the limits on reading and checking.
     fn stepped(&self, now: f64);
