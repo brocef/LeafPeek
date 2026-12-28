@@ -5,12 +5,16 @@
 
 mod common;
 
+use std::io;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, TAKEN, asked, run};
+use common::{Folder, PATIENCE, TAKEN, asked, run, run_on};
+use files::{About, Disk, Files};
+use system::StopRequests;
 use types::Json;
 
 fn port_of(line: &str) -> u16 {
@@ -95,9 +99,99 @@ fn it_records_everything_and_captures_what_the_page_asks_for() {
     assert_eq!(entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len());
 }
 
+/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, so that they all wait to be written then. LeafPeek's engine waits
+/// ten seconds for them before that, as Python's does, and so does the test.
+#[derive(Debug, Default)]
+struct Held {
+    /// The page's port.
+    port: OnceLock<u16>,
+    stopping: Mutex<bool>,
+    told: Condvar,
+    begun: AtomicUsize,
+    written: AtomicUsize,
+}
+
+impl StopRequests for Held {
+    fn handle(&self, _: &'static AtomicBool) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// LeafPeek asks for this once it is stopping.
+    fn ignore(&self) -> io::Result<()> {
+        *self.stopping.lock().unwrap() = true;
+        self.told.notify_all();
+        Ok(())
+    }
+}
+
+/// Hands each of these on to the real disk.
+macro_rules! as_the_disk {
+    ($(fn $name:ident($($argument:ident: $kind:ty),*) -> $gives:ty;)*) => {
+        $(fn $name(&self, $($argument: $kind),*) -> $gives {
+            Disk.$name($($argument),*)
+        })*
+    };
+}
+
+impl Files for Held {
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        if path.extension().is_none_or(|ending| ending != "png") {
+            return Disk.write(path, data);
+        }
+        self.begun.fetch_add(1, Ordering::SeqCst);
+        let (stopping, late) = self.told.wait_timeout_while(self.stopping.lock().unwrap(), PATIENCE, |stopping| !*stopping).unwrap();
+        drop(stopping);
+        assert!(!late.timed_out(), "LeafPeek does not stop");
+        let page = (Ipv4Addr::LOCALHOST, *self.port.get().unwrap());
+        when("the page does not stop", || TcpStream::connect(page).is_err().then_some(()));
+        Disk.write(path, data)?;
+        self.written.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    as_the_disk! {
+        fn read(path: &Path) -> io::Result<Vec<u8>>;
+        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+        fn replace(from: &Path, to: &Path) -> io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+        fn remove(path: &Path) -> io::Result<()>;
+        fn make_folders(path: &Path) -> io::Result<()>;
+        fn make_folder(path: &Path) -> io::Result<()>;
+        fn remove_folder(path: &Path) -> io::Result<()>;
+        fn remove_all(path: &Path) -> io::Result<()>;
+        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> io::Result<()>;
+        fn about(path: &Path) -> io::Result<About>;
+    }
+}
+
+/// The program's end would cut off a recording that is still being written.
+#[test]
+fn it_ends_only_when_every_recording_is_written() {
+    let (folder, disk) = (Folder::new(), Arc::new(Held::default()));
+    let nothing = || Err("no window opens in a test".to_owned());
+    let run = run_on(&folder.0, &["run", "--port", "0", "--record"], Box::new(io::empty()), nothing, disk.clone(), disk.clone());
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    disk.port.set(port_of(&run.lines.recv_timeout(PATIENCE).unwrap())).unwrap();
+    when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > 0).then_some(()));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let written = disk.written.load(Ordering::SeqCst);
+    assert!(written > 0 && disk.begun.load(Ordering::SeqCst) == written);
+    let recordings = folder.0.join("recordings");
+    let recording = names(&recordings).into_iter().find(|name| name.starts_with("auto-run-")).unwrap();
+    let entries = std::fs::read_to_string(recordings.join(&recording).join("recording.jsonl")).unwrap();
+    assert_eq!((entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len()), (written, written));
+}
+
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
+    if !std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file()) {
+        return eprintln!("left out: it was built outside the repository, where there is no development mode");
+    }
     let folder = Folder::new();
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
