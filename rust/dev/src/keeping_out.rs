@@ -66,6 +66,10 @@ impl KeepingOut {
             limited.current_dir(folder);
         }
         let folders = [("HOME", self.home.clone()), ("USERPROFILE", self.home.clone()), ("LEAFPEEK_DATA", self.home.join("LeafPeekData"))];
+        if cfg!(windows) {
+            // Where programs keep their own things there
+            limited.envs([("APPDATA", self.home.join("AppData/Roaming")), ("LOCALAPPDATA", self.home.join("AppData/Local"))]);
+        }
         limited.envs(folders).env(keep_out::VARIABLE, std::env::join_paths(&self.out_of).unwrap_or_else(|_| OsString::from("/")));
         if by_cargo {
             limited.envs(self.cargo.iter().map(|(name, folder)| (name, folder)));
@@ -188,6 +192,8 @@ mod tests {
         let command = kept.around(Command::new("a").env("OWN", "1"), true);
         let given = |name: &str| command.get_envs().find(|(one, _)| *one == name).and_then(|(_, value)| value).map(PathBuf::from);
         assert_eq!((given("HOME"), given("LEAFPEEK_DATA")), (Some(home.clone()), Some(home.join("LeafPeekData"))));
+        let [roaming, local] = ["Roaming", "Local"].map(|name| cfg!(windows).then(|| home.join("AppData").join(name)));
+        assert_eq!((given("APPDATA"), given("LOCALAPPDATA")), (roaming, local));
         assert_eq!((given("OWN"), given("CARGO_HOME").is_some()), (Some("1".into()), true));
         assert_eq!(kept.written(), Vec::<String>::new());
         std::fs::create_dir_all(home.join("LeafPeekData")).unwrap();
