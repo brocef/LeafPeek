@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use commands::around::{Around, Print};
 use files::Disk;
+use host::given::Pause;
 use host::held::Shelf;
 use picture::Pixels;
 use system::web::{Answer, Web};
@@ -18,6 +19,9 @@ use telling::logs::Moment;
 use types::{Json, Object};
 
 use super::collect::collect;
+
+/// Here nobody stops reading.
+static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);
 
 const BEGAN: f64 = 1000.0;
 /// Grabs in a row that give the same picture.
@@ -160,6 +164,7 @@ pub fn play(case: &Json, folder: &Path) -> Option<Object> {
         Print(Arc::new(move |line: &str| held(&to).push_str(line)))
     };
     let (reads, waits) = (game.clone(), game);
+    let pause: Pause = Arc::new(move |seconds| waits.wait(seconds));
     let around = Around {
         out: print(&told),
         errors: print(&wrong),
@@ -167,7 +172,10 @@ pub fn play(case: &Json, folder: &Path) -> Option<Object> {
         home: folder.join("home"),
         shelf: Shelf::plain(Arc::new(Disk), Arc::new(|| "20270115-080000".to_owned())),
         clock: Arc::new(move || held(&reads.state).now),
-        pause: Arc::new(move |seconds| waits.wait(seconds)),
+        ends_unheard: &ENDS_UNHEARD,
+        hear_breaks: |_| (),
+        sleep: pause.clone(),
+        pause,
         now: Arc::new(|| Moment { seconds: 1_800_000_000.0, offset: 0 }),
         ahead: Arc::new(|_| Some(0)),
         input: Box::new(|| Box::new(io::empty())),
@@ -182,6 +190,7 @@ pub fn play(case: &Json, folder: &Path) -> Option<Object> {
         program: PathBuf::new(),
         environment: Vec::new(),
         stops: Arc::new(Nobody),
+        alone: false,
         asked,
     };
     let exit = collect(&around, &platform, &folder.join("guide.yaml"), text("name"), text("set"), &typed).unwrap_or_else(|why| {

@@ -31,6 +31,12 @@ pub fn own_controls(given: &Json) -> Result<Json, String> {
             (Some("ask"), Some(message), Some(here)) => controls.ask(message, here.truth().unwrap_or(false), &around).map_or_else(refused, Json::from),
             (Some("step"), Some(failed), Some(opens)) => {
                 let todo = controls.step(now);
+                let mut meanwhile = Vec::new();
+                if let Some(message) = act.get(3).filter(|_| todo.capture) {
+                    // A page asks this while the capture is taken.
+                    meanwhile.push(controls.ask(message, true, &around).map_or_else(refused, Json::from));
+                    meanwhile.push(controls.view(true, "/data/recordings", &around).into());
+                }
                 if todo.capture {
                     controls.captured(failed.truth().unwrap_or(false), around.captured);
                 }
@@ -43,7 +49,7 @@ pub fn own_controls(given: &Json) -> Result<Json, String> {
                     }
                 }
                 let open = todo.open.iter().map(|(what, owner)| Json::from(vec![what.word().to_string(), owner.clone()])).collect::<Json>();
-                Json::List(vec![todo.capture.into(), open])
+                [todo.capture.into(), open].into_iter().chain(meanwhile).collect()
             }
             (Some("stop"), ..) => {
                 controls.stop();
@@ -156,6 +162,7 @@ pub fn over_the_game(given: &Json) -> Result<Json, String> {
         let mut draw = |ask: &overlay::Ask| match draws.as_slice() {
             ["fails", text] => Err(Mistake { kind: "ValueError".to_string(), text: (*text).to_string(), at: "draw".to_string() }),
             ["two dialogs"] => Ok(vec![Dialog::new(0.0, 0.0, 5.0, 5.0, Vec::new()).into(), Dialog::new(1.0, 1.0, 5.0, 5.0, Vec::new()).into()]),
+            ["one dialog"] => Ok(vec![Dialog::new(0.0, 0.0, 5.0, 5.0, Vec::new()).into()]),
             ["below 0"] => Ok(vec![Dot::new(1.0, 2.0, -3.0).into()]),
             _ => {
                 let width = (ask.measure)("LeafPeek", 12.0, Face::Mono, 500);

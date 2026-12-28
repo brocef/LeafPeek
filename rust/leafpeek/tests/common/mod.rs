@@ -1,9 +1,9 @@
-//! What the tests of whole commands share: a made game, a folder that goes away, a command under way, and questions to its page.
+//! What the tests of whole commands share: a made game, a folder that goes away, a command under way, the disk with something in its way, and questions to its page.
 
 #![allow(dead_code)]
 
 use std::io::{BufRead, Read, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -15,16 +15,21 @@ use commands::around::{Around, Print};
 use commands::ports::Own;
 use commands::program;
 use files::{Disk, Files};
+use host::given::Pause;
 use host::held::Shelf;
 use picture::Pixels;
+use server::quiet_server::Ports;
 use system::web::{Answer, Web};
-use system::{CaptureFailure, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
+use system::{CaptureFailure, Frame, FrameSource, GameWindow, Opener, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 
 #[cfg(windows)]
 use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
 use mac::posix::PosixProcesses as OwnProcesses;
+
+/// A test's own prints never end it.
+static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);
 
 /// A safety net: nothing here takes nearly so long.
 pub const PATIENCE: Duration = Duration::from_secs(60);
@@ -55,6 +60,19 @@ impl FrameSource for Game {
 impl Permissions for Game {
     fn missing(&self) -> Option<String> {
         None
+    }
+}
+
+/// Gives a free port, whichever is asked for: the usual one may be the player's own LeafPeek's.
+struct Free;
+
+impl Ports for Free {
+    fn listen(&self, address: SocketAddrV4) -> std::io::Result<TcpListener> {
+        TcpListener::bind((*address.ip(), 0))
+    }
+
+    fn can_be_shared(&self) -> bool {
+        false
     }
 }
 
@@ -111,10 +129,50 @@ pub fn run(folder: &Path, words: &[&str]) -> Run {
 }
 
 pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, overlay: MakesCanvas) -> Run {
-    run_on(folder, words, input, overlay, Arc::new(Disk), Arc::new(Nobody))
+    run_on(folder, words, Given { input, overlay, ..Given::default() })
 }
 
-pub fn run_on(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, overlay: MakesCanvas, files: Arc<dyn Files>, stops: Arc<dyn StopRequests>) -> Run {
+/// What a test makes otherwise than most.
+pub struct Given {
+    pub input: Box<dyn BufRead + Send>,
+    pub overlay: MakesCanvas,
+    pub files: Arc<dyn Files>,
+    /// Files that are refused are held by another program, as on Windows, and not forbidden to the player.
+    pub held: bool,
+    pub stops: Arc<dyn StopRequests>,
+    pub opener: Option<Arc<dyn Opener>>,
+    /// Instead of waiting: the pause between two steps, which ends when the command is asked to stop, and that between two tries at a file, which does not.
+    pub pause: Option<Pause>,
+    pub sleep: Option<Pause>,
+    /// The time of day, in seconds since 1970. It stands still.
+    pub now: f64,
+    pub hear_breaks: fn(types::broke::Say),
+    pub program: PathBuf,
+    /// Alone in its console window, as after a double click on Windows. It then takes any free port in place of its usual one.
+    pub alone: bool,
+}
+
+impl Default for Given {
+    fn default() -> Self {
+        Self {
+            input: Box::new(std::io::empty()),
+            overlay: || Err("no window opens in a test".to_owned()),
+            files: Arc::new(Disk),
+            held: false,
+            stops: Arc::new(Nobody),
+            opener: None,
+            pause: None,
+            sleep: None,
+            now: 1_800_000_000.0,
+            hear_breaks: |_| (),
+            program: env!("CARGO_BIN_EXE_leafpeek").into(),
+            alone: false,
+        }
+    }
+}
+
+pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
+    let Given { input, overlay, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, alone } = given;
     let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
@@ -122,16 +180,28 @@ pub fn run_on(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, ove
     let variables = words.iter().map_while(|word| word.split_once('='));
     let environment: Vec<_> = variables.map(|(name, value)| (name.into(), value.into())).collect();
     let words: Vec<String> = words.iter().skip(environment.len()).map(|word| (*word).to_owned()).collect();
+    let waits = |seconds| std::thread::sleep(Duration::from_secs_f64(seconds));
+    let pause = pause.unwrap_or_else(|| {
+        Arc::new(move |seconds| {
+            if !asked.load(Ordering::SeqCst) {
+                waits(seconds);
+            }
+        })
+    });
+    let sleep = sleep.unwrap_or_else(|| Arc::new(waits));
     let ended = std::thread::spawn(move || {
-        let now = || Moment { seconds: 1_800_000_000.0, offset: 60 };
+        let now = move || Moment { seconds, offset: 60 };
         let around = Around {
             out: Print(Arc::new(move |text| _ = send.send(text.to_owned()))),
             errors: Print(Arc::new(move |text| says.lock().unwrap().push_str(text))),
             home: folder.clone(),
             leafpeek: folder,
-            shelf: Shelf::plain(files, Arc::new(move || now().stamp())),
+            shelf: Shelf { may_not_read: Arc::new(move |_, _| !held), ..Shelf::plain(files, Arc::new(move || now().stamp())) },
             clock: Arc::new(move || begun.elapsed().as_secs_f64()),
-            pause: Arc::new(|seconds| std::thread::sleep(Duration::from_secs_f64(seconds))),
+            ends_unheard: &ENDS_UNHEARD,
+            hear_breaks,
+            pause,
+            sleep,
             now: Arc::new(now),
             ahead: Arc::new(|_| Some(3600)),
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
@@ -140,17 +210,27 @@ pub fn run_on(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, ove
             platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
             details: "a test".to_owned(),
             processes: Arc::new(OwnProcesses),
-            opener: None,
-            ports: Arc::new(Own),
+            opener,
+            ports: if alone { Arc::new(Free) } else { Arc::new(Own) },
             web: Arc::new(Nobody),
-            program: env!("CARGO_BIN_EXE_leafpeek").into(),
+            program,
             environment,
             stops,
+            alone,
             asked,
         };
         program::main(&words, 80, &around)
     });
     Run { lines, errors, asked, ended }
+}
+
+/// A port of this computer that nobody uses just now.
+pub fn free_port() -> u16 {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
+}
+
+pub fn is_served(port: u16) -> bool {
+    TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
 /// The first line and the body of the answer, once the whole of it is there.
@@ -170,4 +250,69 @@ pub fn sent(port: u16, request: &str, headers: &str, body: &[u8]) -> (String, Ve
     to.read_to_end(&mut answer).unwrap();
     let end = answer.windows(4).position(|four| four == b"\r\n\r\n").unwrap();
     (String::from_utf8(answer[..end].to_vec()).unwrap(), answer[end + 4..].to_vec())
+}
+
+/// Hands each of these on to the real disk.
+macro_rules! as_the_disk {
+    ($(fn $name:ident($($argument:ident: $kind:ty),*) -> $gives:ty;)*) => {
+        $(fn $name(&self, $($argument: $kind),*) -> $gives {
+            files::Disk.$name($($argument),*)
+        })*
+    };
+}
+#[allow(unused_imports)] // not every test has a disk of its own
+pub(crate) use as_the_disk;
+
+/// A disk on which `core.yaml` is held by another program while `held` is set.
+#[derive(Debug, Default)]
+pub struct HeldSettings {
+    pub held: AtomicBool,
+}
+
+impl HeldSettings {
+    fn free(&self, path: &Path) -> std::io::Result<()> {
+        let refused = self.held.load(Ordering::SeqCst) && path.ends_with("settings/core.yaml");
+        if refused { Err(std::io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
+    }
+}
+
+impl Files for HeldSettings {
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.free(path)?;
+        Disk.read(path)
+    }
+
+    fn replace(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        self.free(to)?;
+        Disk.replace(from, to)
+    }
+
+    as_the_disk! {
+        fn write(path: &Path, data: &[u8]) -> std::io::Result<()>;
+        fn write_new_private(path: &Path, data: &[u8]) -> std::io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> std::io::Result<()>;
+        fn open(path: &Path, anew: bool) -> std::io::Result<Box<dyn files::Open>>;
+        fn append_line(path: &Path, line: &[u8]) -> std::io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> std::io::Result<()>;
+        fn remove(path: &Path) -> std::io::Result<()>;
+        fn make_folders(path: &Path) -> std::io::Result<()>;
+        fn make_folder(path: &Path) -> std::io::Result<()>;
+        fn remove_folder(path: &Path) -> std::io::Result<()>;
+        fn remove_all(path: &Path) -> std::io::Result<()>;
+        fn list(path: &Path) -> std::io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> std::io::Result<()>;
+        fn about(path: &Path) -> std::io::Result<files::About>;
+    }
+}
+
+/// What the condition gives, as soon as it gives something.
+pub fn when<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+    let begun = Instant::now();
+    loop {
+        if let Some(found) = found() {
+            return found;
+        }
+        assert!(begun.elapsed() < PATIENCE, "{what}");
+        std::thread::yield_now();
+    }
 }

@@ -13,6 +13,11 @@ impl Repository {
         if let Some(copy) = given.text("copy") {
             return Ok(Self(copy.into()));
         }
+        Self::own()
+    }
+
+    /// The one that this program was built from, with the same refusal.
+    pub fn own() -> Result<Self, String> {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let top = top.canonicalize().map_err(|error| format!("nothing was changed: {}: {error}", top.display()))?;
         let here = std::env::current_dir().and_then(|here| here.canonicalize());
@@ -27,6 +32,11 @@ impl Repository {
             )),
             _ => Ok(Self(top)),
         }
+    }
+
+    /// Its top folder.
+    pub fn top(&self) -> &Path {
+        &self.0
     }
 
     /// The tables of the game's items and maps.

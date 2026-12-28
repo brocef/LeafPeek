@@ -5,6 +5,7 @@ Where each test function of this part is covered:
 - **book:** `host-plugins.jsonl.gz` (`tools/answers_host_plugins.py`), with the functions that its cases ask. "From the test" means that cases were taken from what that test itself asks (`tools/answers_host_harvest.py`).
 - **`settings.jsonl.gz`, `plugin-protocol.jsonl.gz`, `host-process.jsonl.gz`:** the books of `tools/answers_host.py`, compared by `leafpeek-dev host-books`.
 - **`program.rs`:** Rust's own tests with real programs, in `rust/host/src/plugins/`.
+- Rules that no Python test holds have tests of their own in Rust: `rust/host/src/plugins/running/tests.rs` (turning off, starting and closing at the same moment), `rust/host/tests/settings_files.rs`, `rust/host/tests/plugin_folders.rs` and `rust/files/tests/half_moved.rs`.
 
 For each test the place was chosen by what the test is about; that its every line is asked for there was not checked one by one. **Not covered** marks the ones that nothing asks for.
 

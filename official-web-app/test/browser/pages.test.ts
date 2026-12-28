@@ -424,7 +424,7 @@ it("LeafPeek's version stands under the logo, where the site has a reader, and m
 it("the page of the licences names each part of the reader's list, and leads to the texts also when the list does not come", async () => {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   const part = (name: string, more = {}) => ({ name, version: `1.0 of ${name}`, licence: `Licence of ${name}`, in: ["a.whl"], source: `https://example.org/${name}`, ...more });
-  makeVersion(folder, "v1", { "licences.txt": "The texts", "packages.json": JSON.stringify([part("One"), part("Two", { version: "f".repeat(40), recipe: "https://example.org/how" })]) });
+  makeVersion(folder, "v1", { "licences.txt": "The texts", "packages.json": JSON.stringify([part("One"), part("Two", { version: "f".repeat(40), recipe: "https://example.org/how" }), part("One")]) });
   await using other = await Server.start(database.address, { SUPABASE_URL: between.address, LEAFPEEK_READER_VERSION: "v1" });
   const { port } = front;
   [front.port, front.reader] = [Number(new URL(other.address).port), folder];
@@ -436,6 +436,7 @@ it("the page of the licences names each part of the reader's list, and leads to 
     await rows.nth(2).waitFor();
     expect(await rows.allInnerTexts()).toEqual([
       expect.stringMatching(/^Part\s+Version\s+Licence\s+Source$/i), expect.stringMatching(/^One\s+1\.0 of One\s+Licence of One\s+Source$/), expect.stringMatching(/^Two\s+f{40}\s+Licence of Two\s+Source, how it was built$/),
+      expect.stringMatching(/^One\s+1\.0 of One\s+Licence of One\s+Source$/), // as SQLite, which stands inside two other parts
     ]);
     expect(await rows.nth(2).getByRole("link").evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))).toEqual(["https://example.org/Two", "https://example.org/how"]);
     const opened = page.locator("details");

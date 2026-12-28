@@ -1,9 +1,10 @@
 // Makes the reader's files for `npm run dev` out of LeafPeek as it stands in this clone, with the repository's own tools/build_reader.py. That
-// takes a moment; the first time it downloads 20 MB and says so.
+// can take some minutes: cargo compiles the reader in Rust. (The one in Python downloads 20 MB, and says so.)
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { latestIn } from "../shared/reader-files.ts";
+import { FACTS, READER, type Which } from "../shared/which-reader.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -21,10 +22,11 @@ const wentWell = ([program, ...first]: string[], more: string[], stdio: "ignore"
 export const findPython = (pythons = PYTHONS): string[] | undefined => pythons.find((one) => wentWell(one, ["-c", IS_NEW_ENOUGH], "ignore"));
 
 /** Puts the reader's files into this folder. When that fails it says why, and what was made there before stays: the app can start all the same.
- * @param pythons the ways to call a Python, of which the first that is new enough is taken */
-export function makeReader(folder: string, pythons = PYTHONS): void {
+ * @param pythons the ways to call a Python, of which the first that is new enough is taken. The tool is written in it, whichever reader it makes */
+export function makeReader(folder: string, pythons = PYTHONS, which: Which = READER): void {
   const python = findPython(pythons);
-  if (python && wentWell(python, [join(ROOT, "tools", "build_reader.py"), "--to", folder], "inherit")) return;
+  if (python && which === "rust") process.stdout.write("Building LeafPeek's reader. This can take some minutes.\n");
+  if (python && wentWell(python, [join(ROOT, "tools", "build_reader.py"), ...FACTS[which].options, "--to", folder], "inherit")) return;
   const why = python ? "LeafPeek's reader could not be made; the reason stands above."
     : "LeafPeek's reader could not be made: that needs Python 3.13 or newer, and none was found in .venv or on the PATH.";
   const old = latestIn(folder);

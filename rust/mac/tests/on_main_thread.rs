@@ -49,8 +49,9 @@ mod here {
     /// A name, the reason why a person must start it, if so, and the test.
     type Test = (&'static str, Option<&'static str>, fn() -> Done);
 
-    const TESTS: [Test; 10] = [
+    const TESTS: [Test; 11] = [
         ("a_button_tells_of_the_press_and_the_drag_it_had_when_pressed", None, a_button_tells),
+        ("a_drag_that_is_ended_for_the_player_ends_where_it_was", None, a_drag_is_let_go),
         ("a_dialog_and_the_drawing_do_nothing_with_the_mouse", None, others_do_nothing),
         ("a_scroll_area_hands_on_the_wheel", None, a_scroll_area_hands_on_the_wheel),
         ("a_picture_of_nothing_is_clear", None, nothing_is_clear),
@@ -125,6 +126,20 @@ mod here {
         view.pressed(NSPoint::new(0.0, 0.0));
         view.dragged(NSPoint::new(5.0, 5.0), true); // this one cannot be dragged
         same!(taken(&events), [Event::Pressed(Action::Fold("two".to_owned()))]);
+        Ok(())
+    }
+
+    fn a_drag_is_let_go() -> Done {
+        let (events, view) = view()?;
+        view.put(Content::Button(Button { drag: Some(card("one")), ..button(0.0, 0.0, 10.0, 10.0, "one") }), 1.0);
+        view.let_go(); // nothing is pressed
+        same!(taken(&events), []);
+        view.pressed(NSPoint::new(100.0, 100.0));
+        view.dragged(NSPoint::new(110.0, 96.0), false);
+        taken(&events);
+        view.let_go();
+        view.dragged(NSPoint::new(0.0, 0.0), true); // the mouse is let go later, and nothing is told a second time
+        same!(taken(&events), [Event::Dragged { drag: card("one"), dx: 10.0, dy: 4.0, done: true }]);
         Ok(())
     }
 

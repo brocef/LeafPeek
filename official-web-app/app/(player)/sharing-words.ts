@@ -1,13 +1,14 @@
 // Every text about sharing the game that a player reads, apart from the parts that draw them.
 import { numberText, type Sentence } from "@leafpeek/web";
-import { MOST_KEPT } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, MOST_KEPT } from "@leafpeek/web/reader";
+import { FACTS, READER, type Which } from "../../shared/which-reader.ts";
 import type { Loading, Seen, SharingState, Trouble } from "./sharing.ts";
 
 export const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site, unless you add one to a problem report.";
 export const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem or join a party. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 
 export const SHARE = "Share the game";
-export const BEFORE_THE_PRESS = "You choose the game's window, and this page stays in front. The first time, about 20 MB are loaded.";
+export const BEFORE_THE_PRESS = `You choose the game's window, and this page stays in front. The first time, about ${FACTS[READER].megabytes} MB are loaded.`;
 export const START = "Start";
 export const ANOTHER_WINDOW = "Choose another window";
 export const STOP = "Stop sharing";
@@ -41,7 +42,8 @@ export const HANDS_OVER = "Another tab of this browser has asked for LeafPeek, s
 export const LET_GO_UNSAVED = "End it here without saving";
 
 const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "its packages (2 of 3)", leafpeek: "LeafPeek itself (3 of 3)" };
-export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;
+/** The reader in Rust is one file, so there are no parts to tell of. */
+export const loadingWords = (loading: Loading, which: Which = READER): string => (which === "rust" ? "LeafPeek is loading." : `LeafPeek is loading: ${LOADS[loading]}`);
 
 /** What the side bar says in place of the library's own sentence; null where that one is right. */
 export function sideBarSays({ stage, leaving, waitsFor }: Pick<SharingState, "stage" | "leaving" | "waitsFor">): Sentence | null {
@@ -79,8 +81,12 @@ export const GO_ON_WITHOUT = "Go on without them";
 export const SEEN = "OK";
 export const DELETED = "This browser has deleted what LeafPeek kept here. It begins with nothing.";
 
-/** Before the page is left, when the last save did not work. */
-export const notSaved = (why: string | null): string => (why === null ? "LeafPeek has not finished saving. A plugin may be stuck." : `LeafPeek could not save what is new: ${withStop(why)}`);
+/** Before the page is left, when the last save did not work. The library's own sentence about a fault while LeafPeek closed stands as it is: then all is saved that can be. */
+export function notSaved(why: string | null): string {
+  if (why === null) return "LeafPeek has not finished saving. A plugin may be stuck.";
+  return why === BROKE_AT_ITS_END ? why : `LeafPeek could not save what is new: ${withStop(why)}`;
+}
+export const GO_ON = "Go on";
 
 /** What the player has to decide about what is kept, before LeafPeek runs; null when there is nothing to. */
 export function keptQuestion(keeping: SharingState["keeping"]): string | null {

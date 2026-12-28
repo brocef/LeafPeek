@@ -19,6 +19,7 @@ use crate::ports::Own;
 use crate::zone;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
+static ENDS_UNHEARD: AtomicBool = AtomicBool::new(true);
 
 /// The time of day here. The zone is asked anew each time, since the player's clocks change while LeafPeek runs.
 fn now() -> Moment {
@@ -37,10 +38,11 @@ fn wait(seconds: f64) {
     }
 }
 
-/// Prints on one of the program's two streams. Where nobody reads any more, as behind `| head`, the program ends without a word.
+/// Prints on one of the program's two streams. Where nobody reads any more, a command that only prints ends without a word, as behind `| head`. For one that must end
+/// in order the text is lost, and it goes on.
 fn print(to: impl Fn(&[u8]) -> std::io::Result<()> + Send + Sync + 'static) -> Print {
     Print(Arc::new(move |text| {
-        if to(text.as_bytes()).is_err() {
+        if to(text.as_bytes()).is_err() && ENDS_UNHEARD.load(Ordering::SeqCst) {
             std::process::exit(1);
         }
     }))
@@ -49,6 +51,14 @@ fn print(to: impl Fn(&[u8]) -> std::io::Result<()> + Send + Sync + 'static) -> P
 /// How many letters fit into a line, as the shell says it; Rust's library cannot ask the terminal.
 pub fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
+}
+
+/// Whether the window that shows what LeafPeek prints closes when LeafPeek ends.
+fn alone() -> bool {
+    #[cfg(windows)]
+    return leafpeek_windows::console::ours_alone();
+    #[cfg(not(windows))]
+    false // a Mac's Terminal stays open
 }
 
 /// Asks no web site: each question fails, and the displays show the items without icons. A Mac and Windows have their own https.
@@ -82,11 +92,14 @@ pub fn around() -> Around {
     Around {
         out,
         errors,
+        ends_unheard: &ENDS_UNHEARD,
+        hear_breaks: |say| types::broke::hear(say),
         leafpeek,
         home,
         shelf: here::shelf(Shelf::plain(Arc::new(Disk), stamp)),
         clock,
         pause: Arc::new(wait),
+        sleep: Arc::new(|seconds| std::thread::sleep(Duration::from_secs_f64(seconds.max(0.0)))),
         now: Arc::new(now),
         ahead: Arc::new(|time| zone::ahead(&TimeZone::system(), time)),
         input: Box::new(|| Box::new(BufReader::new(std::io::stdin()))),
@@ -106,6 +119,7 @@ pub fn around() -> Around {
         program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
         environment: std::env::vars_os().collect(),
         stops: here::stops(),
+        alone: alone(),
         asked: &ASKED,
     }
 }

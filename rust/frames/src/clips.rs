@@ -8,12 +8,13 @@ use std::thread;
 
 use engine::inputs::{FrameInput, Stopped};
 use engine::{Look, Observation, Picture};
-use files::Files;
 use system::System;
 use telling::logs::without_home;
 
+use crate::failed::clear;
+use crate::gaps::{self, SLOW};
 use crate::keeping::{CAPTURE_NOTE, Keeper};
-use crate::recording::{ENTRIES_FILE, FRAMES_FOLDER, Folder, Writer};
+use crate::recording::{FRAMES_FOLDER, Folder, Writer};
 use crate::waiting::{Gap, Item, MOST, Room, Waiting};
 use crate::{Problem, Tools};
 
@@ -22,7 +23,11 @@ pub const BEFORE: f64 = 10.0;
 pub const AFTER: f64 = 15.0;
 /// Seconds for which `close` waits for each picture and recording that is still being written.
 const PATIENCE: f64 = 10.0;
+/// So many pictures one after the other may be refused, 5 seconds of them, before the recording that the player asked for ends with an error. Else it would go
+/// on for hours without anything in it, and nobody would be told.
+const MOST_REFUSED: u64 = 20;
 const NO_PICTURE: &str = "there is no picture of the game to save";
+const ENDING: &str = "LeafPeek is ending, so nothing more is recorded";
 
 /// Hears how a task's picture or recording went: "started", "saved" or "failed", and a line of text.
 pub type Hears = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -92,6 +97,8 @@ struct Inner {
     captured: Captured,
     /// Recordings and captures that were begun, to tell one from another.
     begun: u64,
+    /// LeafPeek is ending: nothing begins any more, since nobody would end it or wait for it.
+    closed: bool,
 }
 
 /// The recording that is being written.
@@ -130,8 +137,12 @@ impl Inner {
         self.kept.back().map(|kept| kept.seen.time)
     }
 
-    fn newest_picture(&self) -> Option<Arc<Observation>> {
-        self.kept.iter().rev().find(|kept| kept.seen.picture().is_some()).map(|kept| kept.seen.clone())
+    /// The newest picture, or why none can be saved.
+    fn to_capture(&self) -> Result<Arc<Observation>, &'static str> {
+        if self.closed {
+            return Err(ENDING);
+        }
+        self.kept.iter().rev().find(|kept| kept.seen.picture().is_some()).map(|kept| kept.seen.clone()).ok_or(NO_PICTURE)
     }
 
     /// Hands an observation to the recording being written, if there is one, and ends it when its time is over. Without one, only the time counts. Gives
@@ -149,6 +160,13 @@ impl Inner {
     /// All that write something.
     fn threads(&self) -> Vec<Arc<Stopped>> {
         self.writers.iter().map(|(thread, _)| thread).chain(&self.capturing).cloned().collect()
+    }
+
+    /// From now on nothing begins, and what is being recorded ends here. Gives all that still write something.
+    fn close(&mut self) -> Vec<Arc<Stopped>> {
+        self.closed = true;
+        self.finish();
+        self.threads()
     }
 
     fn finish(&mut self) {
@@ -195,32 +213,6 @@ fn filled(mut writer: Writer, fill: impl FnOnce(&mut Writer) -> Result<(), Probl
     (saved, done.and(closed))
 }
 
-/// Removes a recording that could not be written to its end. It stays when it holds pictures, since they cannot be taken again, unless the disk is full; and
-/// always when somebody has added something to it, such as what it shows (`leafpeek recording describe`).
-fn clear(files: &dyn Files, path: &Path, saved: usize, why: &Problem) {
-    if saved > 0 && !why.is_full() {
-        return;
-    }
-    let only_ours = |path: &Path| files.list(path).is_ok_and(|all| all.iter().all(|one| [ENTRIES_FILE, FRAMES_FOLDER].iter().any(|own| one.ends_with(own))));
-    let aside = path.with_file_name(format!(".{}.deleting", name_of(path)));
-    // Under another name first, so that nobody can add something between the look and the deletion
-    if !only_ours(path) || files.replace(path, &aside).is_err() {
-        return;
-    }
-    if only_ours(&aside) {
-        _ = files.remove_all(&aside);
-    } else {
-        _ = files.replace(&aside, path);
-    }
-}
-
-/// What a recording says of pictures that were left out, so that nobody takes the gap for the game's. `start`: the reading of the clock at its time 0.
-fn told_of(gap: &Gap, start: f64) -> String {
-    let (count, to) = (gap.pictures, python::json::repr_number(python::rounded(gap.to - start, 4)));
-    let pictures = if count == 1 { "1 picture was".to_owned() } else { format!("{count} pictures were") };
-    format!("{pictures} left out from here to {to} seconds, because the disk was too slow; the game itself went on")
-}
-
 fn picture_into(writer: &mut Writer, picture: &Picture, time: f64) -> Result<(), Problem> {
     writer.frame(&picture.pixels, time, &picture.window, None).map(|_| ())
 }
@@ -229,7 +221,19 @@ impl Clips {
     pub fn new(source: Arc<dyn FrameInput>, tools: Tools, places: Places) -> Self {
         let captured = Captured { number: 0, text: String::new(), at: f64::NEG_INFINITY };
         let (kept, capturing) = (VecDeque::new(), Vec::new());
-        let inner = Inner { in_play: None, kept, unread: None, writing: None, writers: Vec::new(), named: HashSet::new(), capturing, failed: String::new(), captured, begun: 0 };
+        let inner = Inner {
+            in_play: None,
+            kept,
+            unread: None,
+            writing: None,
+            writers: Vec::new(),
+            named: HashSet::new(),
+            capturing,
+            failed: String::new(),
+            captured,
+            begun: 0,
+            closed: false,
+        };
         Self { source, before: BEFORE, after: AFTER, tools, places, room: Arc::new(Room::new(MOST)), inner: Arc::new(Mutex::new(inner)) }
     }
 
@@ -308,6 +312,9 @@ impl Clips {
     pub fn save(&self, what: &str, until_closed: bool) {
         let mut held = locked(&self.inner);
         let inner = &mut *held;
+        if inner.closed {
+            return;
+        }
         let Some(newest) = inner.newest_time() else { return };
         let until = if until_closed { f64::INFINITY } else { newest + self.after };
         if let Some(writing) = &mut inner.writing {
@@ -389,9 +396,12 @@ impl Clips {
         let at = (self.tools.clock)();
         let mut inner = locked(&self.inner);
         let number = inner.begin();
-        let Some(seen) = inner.newest_picture() else {
-            inner.captured = Captured { number, text: NO_PICTURE.to_owned(), at };
-            return;
+        let seen = match inner.to_capture() {
+            Ok(seen) => seen,
+            Err(why) => {
+                inner.captured = Captured { number, text: why.to_owned(), at };
+                return;
+            }
         };
         let (folder, stem) = ((self.places.recordings)(), format!("capture-{}", (self.tools.local)().stamp));
         let name = self.free_name(&folder, &stem, &HashSet::new());
@@ -437,7 +447,10 @@ impl Clips {
     /// applied, and `captured` does not change.
     pub fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> String {
         let mut inner = locked(&self.inner);
-        let Some(seen) = inner.newest_picture() else { return NO_PICTURE.to_owned() };
+        let seen = match inner.to_capture() {
+            Ok(seen) => seen,
+            Err(why) => return why.to_owned(),
+        };
         let writer = match self.writer_at(path, notes, seen.time) {
             Ok(writer) => writer,
             Err(why) => return why,
@@ -462,6 +475,9 @@ impl Clips {
     pub fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> String {
         let mut held = locked(&self.inner);
         let inner = &mut *held;
+        if inner.closed {
+            return ENDING.to_owned();
+        }
         let Some(first) = inner.kept.back().map(|kept| kept.seen.clone()) else { return NO_PICTURE.to_owned() };
         if let Some(writing) = &inner.writing {
             if writing.until == f64::INFINITY && !writing.task {
@@ -507,10 +523,11 @@ impl Clips {
         writers.iter().for_each(|(_, waiting)| waiting.settle());
     }
 
-    /// Waits until every recording and picture is written, however long it takes: for whoever ends the program, since a thread ends with it. `close` waits
-    /// for some seconds only, as in Python, whose program then waits by itself.
+    /// Waits until every recording and picture is written, however long the disk takes: for whoever ends the program, since a thread ends with it. `close`
+    /// waits for some seconds only, as in Python, whose program then waits by itself. Nothing begins any more from here on, and what is still being recorded
+    /// ends, also when nobody has called `close`: else this could wait for ever.
     pub fn wait_until_written(&self) {
-        let threads = locked(&self.inner).threads();
+        let threads = locked(&self.inner).close();
         threads.iter().for_each(|thread| while !thread.wait(PATIENCE) {});
     }
 
@@ -548,7 +565,7 @@ fn one_picture(tools: &Tools, places: &Places, writer: Writer, seen: &Observatio
         Err(why) => {
             let text = places.not_written(name, &why);
             tools.log.error(&format!("the capture {text}"));
-            clear(&*tools.files, &path, saved, &why);
+            clear(&*tools.files, &tools.log, &path, saved, &why);
             Err(text)
         }
     }
@@ -577,19 +594,30 @@ impl Recording {
         };
         let writer = writer.map_or_else(|| Writer::new(tools, &path, &notes, Some(first.time()), Folder::New), Ok);
         let ours = !writer.as_ref().is_err_and(Problem::is_exists);
+        let mut refused = Refused { tools, name: &name, waiting, gap: None, told: false };
         let fill = |writer: &mut Writer| {
             let mut going = Some(first);
-            while let Some(item) = going {
-                match &item {
-                    Item::LeftOut(gap) => writer.note(&told_of(gap, writer.start()), Some(gap.from))?,
-                    Item::Seen(seen) => match &seen.look {
-                        Look::Picture(picture) => picture_into(writer, picture, seen.time)?,
-                        Look::Nothing { reason, .. } => writer.capture_failure(*reason, "", Some(seen.time))?,
-                    },
+            let mut fill = || {
+                while let Some(item) = going.take() {
+                    match &item {
+                        Item::LeftOut(gap) => {
+                            refused.note(writer)?;
+                            gaps::note(writer, gap, SLOW)?;
+                        }
+                        Item::Seen(seen) => match &seen.look {
+                            Look::Picture(picture) => refused.picture_into(writer, picture, seen.time)?,
+                            Look::Nothing { reason, .. } => {
+                                refused.note(writer)?;
+                                writer.capture_failure(*reason, "", Some(seen.time))?;
+                            }
+                        },
+                    }
+                    going = waiting.take();
                 }
-                going = waiting.take();
-            }
-            Ok(())
+                Ok(())
+            };
+            let done = fill();
+            done.and(refused.note(writer))
         };
         let (count, done) = writer.map_or_else(|why| (0, Err(why)), |writer| filled(writer, fill));
         match done {
@@ -611,7 +639,7 @@ impl Recording {
                 };
                 if ours && why.is_file() && told.is_none() && !asked_for {
                     // As a capture does it. What the player or a task asked for is kept, as far as it goes
-                    clear(&*tools.files, &path, count, &why);
+                    clear(&*tools.files, &tools.log, &path, count, &why);
                 }
                 if told.is_some() {
                     // What was written before is kept, so its folder is named for whoever looks at the task's results
@@ -621,6 +649,56 @@ impl Recording {
                 tell("failed", text);
             }
         }
+    }
+}
+
+/// Pictures that the disk refused. A recording that the player asked for goes on without them, and says so where they are missing; every other one ends.
+struct Refused<'a> {
+    tools: &'a Tools,
+    name: &'a str,
+    waiting: &'a Waiting,
+    /// Those since the last picture that was written, and why the first of them was refused.
+    gap: Option<(Gap, String)>,
+    /// The log has a line on it.
+    told: bool,
+}
+
+impl Refused<'_> {
+    /// Writes a picture into the recording, or leaves it out.
+    fn picture_into(&mut self, writer: &mut Writer, picture: &Picture, time: f64) -> Result<(), Problem> {
+        let name = writer.next_name();
+        match writer.picture(&name, &picture.pixels, &picture.window) {
+            Ok(()) => {
+                self.note(writer)?; // before the picture that came after them
+                writer.framed(&name, time, &picture.window, None)
+            }
+            Err(why) if self.goes_on(writer, &why) => {
+                _ = self.tools.files.remove(&writer.path().join(&name)); // half of it can be there
+                self.leave_out(time, why)
+            }
+            Err(why) => Err(why),
+        }
+    }
+
+    fn goes_on(&self, writer: &Writer, why: &Problem) -> bool {
+        self.waiting.is_asked_for() && why.is_file() && !why.is_full() && self.tools.files.is_folder(&writer.path().join(FRAMES_FOLDER))
+    }
+
+    /// The error is `why` again, once there were too many.
+    fn leave_out(&mut self, time: f64, why: Problem) -> Result<(), Problem> {
+        let because = why.reason();
+        if !std::mem::replace(&mut self.told, true) {
+            let line = "it is left out, the recording goes on, and it says where pictures are missing";
+            self.tools.log.warning(&format!("a picture could not be written into the recording {} ({because}): {line}", self.name));
+        }
+        let (gap, _) = self.gap.get_or_insert((Gap { from: time, to: time, pictures: 0 }, because));
+        (gap.to, gap.pictures) = (time, gap.pictures + 1);
+        if gap.pictures < MOST_REFUSED { Ok(()) } else { Err(why) }
+    }
+
+    /// Says in the recording which pictures are missing since the last one, if any are.
+    fn note(&mut self, writer: &Writer) -> Result<(), Problem> {
+        self.gap.take().map_or(Ok(()), |(gap, because)| gaps::note(writer, &gap, &format!("writing was refused ({because})")))
     }
 }
 
@@ -681,11 +759,7 @@ impl FrameInput for Clips {
     /// What was asked for just before is still saved.
     fn close(&self) {
         self.ask();
-        let threads = {
-            let mut inner = locked(&self.inner);
-            inner.finish();
-            inner.threads()
-        };
+        let threads = locked(&self.inner).close();
         self.source.close();
         for thread in threads {
             thread.wait(PATIENCE);

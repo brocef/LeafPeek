@@ -74,6 +74,8 @@ pub struct Store {
     awaited: RefCell<Option<PathBuf>>,
     /// Where the file lies for SQLite that has no disk: its bytes are written there after each change.
     in_files: RefCell<Option<PathBuf>>,
+    /// Why they could not be written there last, though the database here has the changes (`Store::kept`).
+    unkept: RefCell<Option<String>>,
     until: Cell<&'static str>,
     late: RefCell<Option<String>>,
     stocked: RefCell<BTreeSet<Shop>>,
@@ -121,6 +123,7 @@ impl Store {
             db: RefCell::new(db),
             awaited: RefCell::default(),
             in_files: RefCell::default(),
+            unkept: RefCell::default(),
             until: Cell::new(""),
             late: RefCell::default(),
             stocked: RefCell::default(),
@@ -180,11 +183,26 @@ impl Store {
         }
     }
 
-    /// Does all of `work` or nothing, and keeps the file where there is no disk.
+    /// Does all of `work` or nothing, and keeps the file where there is no disk. That the file could not be kept is no error here: the database has the
+    /// change by then, and whoever took it for undone would make it a second time. `kept` tells of it.
     fn whole<T>(&self, work: impl FnOnce(&Db) -> Answer<T>) -> Answer<T> {
         let done = self.with_db(|db| db.whole(|| work(db)))?;
-        self.keep()?;
+        self.unkept.replace(self.keep().err().map(|trouble| trouble.to_string()));
         Ok(done)
+    }
+
+    /// Whether the file holds every change that the database took. Where it does not, only the file is written again, and nothing is done to the records. On a
+    /// computer SQLite writes the file itself, and this always holds.
+    pub fn kept(&self) -> Answer<()> {
+        if self.unkept.borrow().is_some() {
+            self.unkept.replace(self.keep().err().map(|trouble| trouble.to_string()));
+        }
+        self.unkept().map_or(Ok(()), |why| Err(Trouble::refused(why)))
+    }
+
+    /// Why the file lacks changes that the database has, as last tried.
+    pub fn unkept(&self) -> Option<String> {
+        self.unkept.borrow().clone()
     }
 
     /// A question that is not told of when it is refused, as inside a write.
@@ -458,5 +476,120 @@ pub fn asked<T>(read: Answer<T>, refused: T) -> Answer<T> {
     match read {
         Err(trouble) if trouble.is_refusal() => Ok(refused),
         other => other,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use files::{Files, Memory};
+    use rusqlite::Connection;
+
+    use super::{Outside, Store};
+    use crate::rows::Row;
+    use crate::visit::Visit;
+
+    const FOLDER: &str = "/data";
+
+    fn path() -> PathBuf {
+        Path::new(FOLDER).join("scans.sqlite3")
+    }
+
+    fn outside(files: &Arc<Memory>) -> Outside {
+        Outside::new(Rc::new(|| 1_000_000.0), files.clone())
+    }
+
+    /// As in a browser: SQLite works in memory, and the file is written by us.
+    fn in_a_browser(files: &Arc<Memory>) -> Store {
+        Store::open_as(&path(), 0, outside(files), false).map_err(|error| format!("{error:?}")).unwrap()
+    }
+
+    fn files() -> Arc<Memory> {
+        let files = Arc::new(Memory::new(|| 1.0));
+        files.make_folders(Path::new(FOLDER)).unwrap();
+        files
+    }
+
+    fn a_visit() -> Visit {
+        let mut visit = Visit::new("Seller", 1_000_000.0);
+        visit.rows.add(Row { name: "Opal".into(), id: None, category: "Etc".into(), price: 700, per_bundle: 1, count: 1, sold: false }, 1);
+        visit
+    }
+
+    fn write(store: &Store, visit: &mut Visit) {
+        store.write(visit, false, Vec::new(), &Default::default()).unwrap();
+    }
+
+    /// The database has the visit by then. Were its number taken back, the next try would write it as another one.
+    #[test]
+    fn a_visit_whose_file_could_not_be_written_is_written_once_and_only_the_file_is_tried_again() {
+        let files = files();
+        let (store, mut visit) = (in_a_browser(&files), a_visit());
+        files.remove_all(Path::new(FOLDER)).unwrap(); // so there is no place for the file
+        write(&store, &mut visit);
+        assert!(visit.number.is_some() && store.unkept().is_some() && store.kept().is_err());
+        assert_eq!((store.counts().unwrap(), store.changes()), ((1, 1), 1));
+        files.make_folders(Path::new(FOLDER)).unwrap();
+        assert_eq!((store.kept(), store.unkept(), store.changes()), (Ok(()), None, 1));
+        assert_eq!(in_a_browser(&files).counts().unwrap(), (1, 1)); // from the file
+        write(&store, &mut visit);
+        assert_eq!((store.counts().unwrap(), in_a_browser(&files).counts().unwrap()), ((1, 1), (1, 1)));
+    }
+
+    /// A file on the disk whose records somebody damaged. Each number would be the length of a list: more than there is memory for, which ends the program.
+    #[test]
+    fn a_damaged_number_makes_no_long_list() {
+        const HUGE: i64 = 1 << 45;
+        let damages = [
+            format!("update visits set pages = {HUGE}"),
+            format!("update places set pages = {HUGE}"),
+            format!("update places set shown = '[[{HUGE}, \"Opal\", 700, 1, 1, 0, 0]]'"),
+            "update places set shown = '[[-9223372036854775808], [1, \"Opal\", 700, 1, 1, 0, 0]]'".to_owned(),
+            format!("delete from places; insert into slots values (1, {HUGE}, 1, 'Opal', null, 700, 1, 1, 0, 1.0, null)"),
+            format!("insert into slots values (1, {HUGE}, 0, 'Opal', null, 700, 1, 1, 0, 1.0, null)"),
+            format!("update listings set rows = {HUGE}"),
+            format!("update listings set rows = -{HUGE}"),
+            format!("update listings set rows = {HUGE}, sold = 1"),
+            format!("update listings set rows = -{HUGE}, sold = 1"),
+        ];
+        for damage in damages {
+            let connection = Connection::open_in_memory().unwrap();
+            let store = Store::on(connection, outside(&files())).map_err(|error| format!("{error:?}")).unwrap();
+            let mut first = a_visit();
+            first.title = "Shop".into();
+            store.write(&mut first, true, Vec::new(), &Default::default()).unwrap();
+            store.run(&damage).unwrap();
+            let mut later = Visit { started: 1_000_100.0, seen: 1_000_100.0, ..first.clone() };
+            later.number = None;
+            later.rows.add(Row { sold: true, ..first.rows.keys().next().unwrap().clone() }, 1);
+            store.write(&mut later, true, Vec::new(), &Default::default()).unwrap(); // a sold row in a visit after the damaged one
+            let mut third = Visit { started: 1_000_200.0, seen: 1_000_200.0, number: None, ..later.clone() };
+            see(&mut third);
+            let record = store.previous(&Visit { number: later.number, ..third.clone() }).unwrap().unwrap(); // of the damaged one
+            crate::visits::sold_since(Some(&record), &third);
+            crate::visits::compare(Some(&record.rows), &third.rows, &[]);
+            let earlier = store.earlier(&third).unwrap();
+            assert_eq!(earlier.len(), 2, "{damage}");
+            third.checks.earlier = Arc::new(earlier);
+            crate::later::follow(&mut third.checks, 1_000_200.0);
+            assert!(store.sold("Opal", 0.0, None).unwrap().iter().map(|one| one.rows).sum::<i64>() <= 1, "{damage}");
+        }
+    }
+
+    /// Two pictures of its first page.
+    fn see(visit: &mut Visit) {
+        use crate::spot::{Page, Spot};
+        let row = |name: &str| Some(Row { name: name.into(), ..a_visit().rows.keys().next().unwrap().clone() });
+        let rows = [row("Opal"), row("Blue Avenger")];
+        let spots = [0, 1].map(|row| Some(Spot { page: Page::Top, row }));
+        for _ in 0..2 {
+            let picture =
+                crate::checks::Picture { rows: &rows, whole: false, spots: &spots, now: 1.0, page: Some(Page::Top), pages: Some(2), number: Some(1), followed: true, taken: true };
+            visit.checks.see(&picture);
+        }
     }
 }

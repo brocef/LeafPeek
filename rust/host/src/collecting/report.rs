@@ -5,9 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use types::broke::caught;
 use types::{Json, Object};
 
-use super::{Answer, FRESH, Inner, Kept, MOST_READERS, MOST_REPORTS, TaskCollector, WAITS, alive, answered, cut, in_background, unless_it_breaks};
+use super::{Answer, FRESH, Inner, Kept, MOST_READERS, MOST_REPORTS, TaskCollector, WAITS, alive, answered, cut, in_background};
 use crate::core::locked;
 use crate::given::Level;
 
@@ -139,7 +140,7 @@ impl Inner {
             self.report_line(about, status, name, Some(path), text);
             answer(answered("", "report", status, name.as_str(), text));
         };
-        let written = unless_it_breaks(|| {
+        let written = caught(|| {
             kept.write(path, &format!("report {about}"))?;
             let readings = kept.readings(about, readers, plugins);
             self.write_readings(path, &readings.text).map(|()| readings.counted)
