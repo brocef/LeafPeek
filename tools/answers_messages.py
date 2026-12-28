@@ -77,8 +77,8 @@ def unpacked(what: dict[str, Any]) -> np.ndarray:
     return np.repeat(colours.reshape(-1, 3)[runs[1::2]], runs[::2], axis=0).reshape(what["shape"])
 
 
-# What each function of the book is in Python. The tests get others in the place of these four, which note what is asked.
-OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name
+# What each function of the book is in Python. The tests get others in the place of these five, which note what is asked.
+OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow
 
 
 def gain_line(pixels: np.ndarray, browser: bool, letters: str) -> list[Any]:
@@ -145,12 +145,13 @@ class Notes:
 
     test: str = ""
     cases: dict[bytes, Case] = field(default_factory=dict)
+    noting: Any = None  # what stands in the place of `_item_by_shadow` and notes its lines
 
     def pytest_runtest_setup(self, item: Any) -> None:
         self.test = f"{item.module.__name__}.{item.originalname}"
 
     def note(self, function: str, **arguments: Any) -> None:
-        if any(getattr(owner, name) is not own for owner, name, own in PARTS):
+        if any(getattr(owner, name) not in (own, self.noting) for owner, name, own in PARTS):
             return
         known = hashlib.sha256(function.encode())
         for value in arguments.values():
@@ -186,15 +187,22 @@ def asked_by_tests() -> list[Case]:
         notes.note("item_name", text=text, category=category)
         return OWN_NAME(text, category)
 
-    def put(*functions: Any) -> None:
-        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name = functions  # type: ignore[method-assign]
+    def by_shadow(line: np.ndarray) -> Any:
+        """The second try, which some tests ask alone. The whole reader is asked of the same line."""
+        if line.shape == (ROWS, WIDTH, 3) and (line == line.astype(np.uint8)).all():
+            notes.note("gain_line", pixels=line.astype(np.uint8), browser=extend.from_browser(), letters=extend.font_set())
+        return OWN_BY_SHADOW(line)
 
-    put(read, analyse, same, name)
+    def put(*functions: Any) -> None:
+        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow = functions  # type: ignore[method-assign]
+
+    notes.noting = by_shadow
+    put(read, analyse, same, name, by_shadow)
     try:
         files = [str(ROOT / "tests" / f"{one}.py") for one in TESTS]
         done = pytest.main(["-q", "-n", "0", "-m", "not owner_data and not timing", *files], plugins=[notes])
     finally:
-        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME)
+        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW)
     if done != 0:
         raise SystemExit("the tests did not pass, so their cases are not taken")
     return list(notes.cases.values())
@@ -565,17 +573,17 @@ def edges(seed: int) -> list[Case]:
 
 
 ODD: tuple[int, ...] = (
-    5, 19, 28, 56, 57, 76, 99, 106, 123, 155, 158, 167, 172, 218, 231, 232, 339, 407, 505, 575, 579, 711, 749, 755, 759, 839, 849, 1212, 1231, 1239,
-    1376, 1451, 1466, 1469, 1525, 1535, 1536, 1560, 1656, 1679, 1724, 1835, 2109, 2147, 2177, 2229, 2306, 2317, 2363, 2420, 2519, 2527, 2767, 2807,
-    2864, 2897, 2996, 3023, 3099, 3506, 3691, 3804, 3839, 4077, 4219, 4235, 4289, 4380, 4439, 4466, 4504, 4621, 4785, 4919, 4990, 5201, 5318, 5344,
-    5349, 5403, 5552, 5687, 5805, 5860, 5929, 5966, 6446, 6835, 7202, 7544, 7697, 7997, 8063, 8079, 8415, 9852, 10114, 11369, 11589, 11661, 12135,
-    12164, 14665, 14746, 15343, 15469, 15499, 15914, 16479, 16484, 17304, 17379, 17730, 17906, 18131, 20193, 20284, 20733, 21209, 21367, 21380, 22000,
-    22239, 22837, 23069, 23272, 23777, 23859, 23862, 24271, 24581, 24788, 25013, 25433,
+    6, 20, 41, 67, 118, 130, 156, 168, 173, 233, 307, 369, 408, 418, 419, 452, 473, 483, 506, 527, 546, 562, 644, 645, 699, 712, 737, 773, 840, 1053,
+    1193, 1452, 1467, 1526, 1536, 1725, 1728, 1836, 2006, 2087, 2110, 2148, 2258, 2318, 2341, 2343, 2421, 2528, 2614, 2808, 2825, 2898, 2938, 2986,
+    2997, 3024, 3113, 3213, 3343, 3507, 3641, 3692, 4078, 4190, 4294, 4297, 4303, 4440, 4467, 4505, 4622, 4664, 4786, 4816, 4991, 5319, 5345, 5404,
+    5441, 5553, 5841, 5941, 6447, 6836, 7203, 7545, 7698, 7725, 7821, 7998, 8064, 8416, 9138, 9853, 10115, 12165, 13802, 14666, 14747, 15263, 15344,
+    15470, 15500, 17380, 17731, 17907, 18132, 18843, 18847, 20194, 20285, 20734, 21368, 21381, 22240, 22518, 23273, 23778, 23863, 24033, 24074, 24272,
+    24364, 24582, 24789, 25014, 25153, 25434,
 )
-EDGES: tuple[tuple[int, int], ...] = (  # the numbers of `edges`, each with the value that the pixels have
-    (94, 30), (510, 233), (629, 4), (629, 205), (772, 63), (953, 111), (995, 135), (1369, 67), (1846, 145), (2228, 88), (3889, 88), (4114, 220),
-    (4152, 98), (4763, 23), (5543, 195), (5624, 129), (7545, 199), (7972, 59), (8378, 255), (8590, 98), (9076, 109), (9826, 158), (11713, 69), (14191,
-    37), (14511, 209), (14997, 135),
+EDGES: tuple[tuple[int, int], ...] = (
+    (7, 251), (94, 30), (255, 144), (342, 200), (510, 234), (629, 4), (953, 112), (1369, 68), (1846, 146), (2228, 89), (3889, 89), (4155, 171), (4763,
+    24), (5624, 129), (5624, 130), (7551, 58), (7570, 217), (7981, 72), (8379, 89), (8590, 99), (9080, 239), (9826, 169), (11713, 90), (14191, 38),
+    (14527, 87), (14997, 136),
 )
 
 

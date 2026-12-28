@@ -672,22 +672,25 @@ def _whole_windows() -> Iterator[Case]:
         yield one(f"an item dragged over the rows, {number}", dragged.dragged(full, item, carry, y, x))
     for form, top, left in (("open", 200, 100), ("pointing", 250, 20), ("closed", 160, 200)):
         yield one(f"the hand {form} over the rows", fakes.pasted(full, *fakes.hand(form), AT[1] + top, AT[0] + left))
-    yield _hand_below(drawn, row, dragged)
+    yield from _hand_below(drawn, row, dragged)
     yield _case("player_shop", "nothing", np.zeros((400, 512, 3), np.uint8), top=0, left=0)
     for height, width in ((399, 512), (300, 512), (175, 512), (153, 512), (400, 230), (400, 131)):
         for way in (None, ("windows", (0, 0)))[:2 if height == 300 else 1]:
             yield _case("player_shop", f"cut off, {height} by {width}", full[AT[1]:AT[1] + height, AT[0]:AT[0] + width], way, top=0, left=0)
 
 
-def _hand_below(drawn: Any, row: Any, dragged: Any) -> Case:
-    """An item dragged over the last row's count by a hand whose lower part is below the window, so that the search has to go on there."""
-    (x, y), at = AT, (391, 16)
+def _hand_below(drawn: Any, row: Any, dragged: Any) -> Iterator[Case]:
+    """An item dragged over the last row by a hand that is partly below the window, so that the search has to go on there: the lowest place at which the item
+    hides the count, for which 8 of the rows of `BELOW` are needed, and the lowest at which a row that does not read is told to be perhaps covered, for which
+    10 are. No place that was tried needs 11 or 12."""
+    x, y = AT
     with extend._reading_as(False, "windows"):
         shop = drawn(*[row("Leaf", 5, 9)] * 5, row("Red Potion", 80, 127), thumb=93)
-    pixels = dragged.dragged(np.pad(shop, ((0, 60), (0, 0), (0, 0)), mode="edge"), dragged.ITEMS[0], "closed", *at, corner=(y, x))
-    out, last = np.full_like(pixels, 90), np.s_[y + 350:, x:x + 230]  # the last row alone, and what is below it
-    out[last] = pixels[last]
-    return _case("player_shop", "an item over the last row, its hand partly below the window", out, top=y, left=x)
+    for name, top, windows in (("the last row's count", 396, True), ("a last row in letters of another system", 398, False)):
+        pixels = dragged.dragged(np.pad(shop, ((0, 60), (0, 0), (0, 0)), mode="edge"), dragged.ITEMS[0], "closed", top, 4, corner=(y, x))
+        out, last = np.full_like(pixels, 90), np.s_[y + 350:, x:x + 230]  # the last row alone, and what is below it
+        out[last] = pixels[last]
+        yield _case("player_shop", f"an item over {name}, its hand partly below the window", out, windows=windows, top=y, left=x)
 
 
 def cases() -> Iterator[Case]:

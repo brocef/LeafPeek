@@ -240,3 +240,16 @@ Not needed: it is of a tool: `test_it_counts_what_each_rule_reads_and_names_what
 ## Of these files, only what reads a player's shop
 
 Calls, all of them: `test_shop_shortened.py`, `test_shop_slots.py`, `test_scroll_price_hover.py`, `test_tier_icons.py`, `test_curly_apostrophe.py`, `test_names_font.py`, `test_unread.py`, `test_plain_view.py`, `test_bold_edge.py`. Their other tests belong to the tables, the item descriptions, the helpers and the host.
+
+## Limits that have cases of their own
+
+Each stands at a limit on both sides, or as near as a picture comes. The fault was planted in Rust (`python tools/rust_faults.py player_shop shop_bar --book player-shop`, 635 faults), or for `BELOW` by hand, and noticed.
+
+| Limit | Cases |
+|---|---|
+| `NEAR_LIGHT` in `lines_covered` (4), too large | player_shop_row "the price line … off": 3.5 and 4.1 brighter. Too small changes nothing: the row's lines were put into the row's own colours with the same limit before, so nothing between is left |
+| `LEAST` (60) | shop_bar "60 pixels for the thumb", and 59 |
+| `AGAINST` (8) | shop_bar "8 pixels against the thumb and 64 for it", and 63 |
+| `BESIDE` (3) | shop_bar "20 pixels beside the thumb and 60 for it", and 61 |
+| `COLUMN` (0.5) | shop_bar "a column beside the thumb that fits in 12 of 24 rows", and in 13 |
+| `BELOW` (12) | player_shop "… its hand partly below the window": 7 is noticed by the count, 9 by the reason. 10, 11, and everything above 12 give the same answers in every picture that was tried, so that nothing holds them |

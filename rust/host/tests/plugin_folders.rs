@@ -12,6 +12,8 @@ mod hooked;
 use hooked::{Hook, Hooked};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
+/// The names of the plugins, and what the log says.
+type Found = (Vec<String>, Vec<(Level, String)>);
 
 #[derive(Default)]
 struct Told(Mutex<Vec<Line>>);
@@ -23,7 +25,7 @@ impl CoreLog for Told {
 }
 
 /// The names of the plugins found in `/first` and `/second`, with one in each, when this call for this path is refused; and what the log says.
-fn found(refused: (&'static str, &'static str)) -> Result<(Vec<String>, Vec<(Level, String)>), Box<dyn std::error::Error>> {
+fn found(refused: (&'static str, &'static str)) -> Result<Found, Box<dyn std::error::Error>> {
     let files = Arc::new(Memory::new(|| 0.0));
     for folder in ["/first/one", "/second/two"] {
         files.make_folders(Path::new(folder))?;
