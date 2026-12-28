@@ -57,7 +57,7 @@ What the others build against. Nothing uses it yet.
 
 ### 3. The schedule, and Windows
 
-- `rust/engine/src/schedule.rs`: when a look is due and when a picture between fits, on any clock. "Fits" counts taking and reading, with the reserve.
+- `rust/engine/src/schedule.rs`: when a look is due and when a picture between fits, on any clock. "Fits" counts taking and reading, with the reserve. After one that ran out of its time there is none for 5 looks.
 - `rust/engine/src/inputs.rs`, `LocalCapture`: uses it above 5.
 - `rust/windows/src/grab.rs`: `peek`, from the capture that runs.
 
@@ -119,6 +119,7 @@ An agent never runs it, nor the live tests.
 - `rust/dev/src/host/evenings.rs`: gives this one declaration Python's limits back before it compares.
 - `rust/overlay/src/over_the_game.rs`, `rust/leafpeek/src/run.rs`, `elsewhere.rs`: 20 drawings a second, and 30 with no limit.
 - `rust/leafpeek/src/making.rs`: a field `showing` in `Wants`, given on to the engine. `run.rs` sets it, `served.rs` and the others do not.
+- **The usual value 10:** a constant in `run.rs`, given to the host through a field in `Wants` in place of the input's own `usual_rate`. The host then sets the capture's pace before the first picture, as it does today. `RATE` (`rust/engine/src/inputs.rs`), `rust/host/src/driven/mod.rs` and Python's `settings.yaml` keep 4: `read`, `events` and the comparisons with Python go by them.
 - `rust/leafpeek/src/following.rs`: 5 at most.
 - `web/library/src/read/view.ts`, `pages/allowed.ts`, `pages/Settings.tsx`, `connection/polling.ts`.
 - `leafpeek/host/web/app/` and `web/library/reader-rust/`: made again by their own builds, last.
@@ -127,7 +128,8 @@ An agent never runs it, nor the live tests.
 
 ### 8. The proof
 
-- `rust/dev/tests/pictures_between.rs` (new): as the spec says, with the third run that must differ. Criterion 9.
+- `rust/dev/tests/pictures_between.rs` (new): as the spec says, with the third run that must differ. Criterion 9. The usual value, 10, is the main case, reached by a file that says `auto`.
+- The full runs before the merge use 10 too. The tests of gain messages and of the market's two looks run with looks 0.2 seconds apart, beside their present times.
 
 It goes through the final wiring of `leafpeek run`, after all other steps are in. Then `leafpeek/host/web/app/` and `web/library/reader-rust/` are made again.
 
@@ -135,11 +137,12 @@ It goes through the final wiring of `leafpeek run`, after all other steps are in
 
 ### 9. Documentation Sync
 
-- `README.md` [Public-API]: the range, what it gives and what it costs.
+- `README.md` [Public-API]: the usual value 10, the range, what it gives and what it costs.
 - `docs/plugins.md` [Public-Plugin-API]: nothing. `every_picture`, `now` and `follows` are for LeafPeek's own plugins in 0.4.0.
 - `docs/displays.md` [Public-Display-API]: the range, -1, `no_limit`, what the values and the pictures a second go by, and how often to ask.
 - `docs/design.md` [Design-Decision]: "Frame rates" (5.5), 5.3, 6.5, 7, and a line in the review history. The 60 to 110 ms there are marked as Python's, beside the new measurement.
-- `docs/recordings.md` [Recordings]: recordings and reports hold looks.
+- `docs/recordings.md` [Recordings]: recordings and reports hold looks, about 375 MB a minute in place of 300.
+- Comments in the code that reckon with 4 a second: `rust/frames/src/clips.rs`, `waiting.rs`, `rust/host/src/collecting/mod.rs`.
 - `docs/compatibility.md` [Compatibility]: how many pictures a second each way gives, and the Mac's lasting capture.
 - `docs/bundled-plugins.md` [Bundled-Plugins]: the Debugger, and the Market Analyzer's labels.
 - `CONTRIBUTING.md` [Development-Workflow]: `cargo dev capture-times`, in stage 2.
@@ -165,7 +168,7 @@ The list of all rules that depend on the pace lies in the item's `resources/pace
 What the tests cannot show, for the owner with the game open:
 
 - How many pictures a second are reached at 10, 20 and no limit, on both computers.
-- The load and the battery's use at 4 and with no limit.
+- **Before the release, on both systems:** the processor's load at 10, the usual value, and at 4 to compare. Also with no limit, and the battery's use at 10.
 - Whether the game's own picture gets less smooth, and whether macOS shows its recording sign.
 - Whether labels follow without flicker.
 

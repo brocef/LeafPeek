@@ -34,10 +34,12 @@ The mean time from a change in the game to its place on the screen. **Worked out
 |---|---|---|
 | Mac, today at 4 a second | about 0.31 s | about 0.31 s |
 | Mac, still at 4 a second, with the shorter waits | about 0.23 s | about 0.23 s |
-| Mac, one picture at a time as today, no limit (about 10 a second) | about 0.16 s | about 0.15 s |
+| Mac, one picture at a time as today, at 10, the new usual value | about 0.16 s | about 0.16 s |
+| The same with no limit (also about 10 a second) | about 0.16 s | about 0.15 s |
 | Mac, with a lasting capture, at 20 | about 0.09 s | about 0.09 s |
 | Windows, today at 4 a second | about 0.23 s | about 0.23 s |
 | Windows, still at 4 a second, with the shorter waits | about 0.16 s | about 0.16 s |
+| Windows, at 10, the new usual value | about 0.08 s | about 0.08 s |
 | Windows, at 20 | about 0.06 s | about 0.06 s |
 
 - **Taking a picture is set to** 80 ms on a Mac, measured with Python. Rust's time there is not measured yet, and for the lasting capture 33 ms is assumed.
@@ -46,15 +48,16 @@ The mean time from a change in the game to its place on the screen. **Worked out
 - **The verdict on an item that the mouse just came to** needs two looks, as today, so up to 0.4 seconds. It follows its box from then on.
 - **What is counted** (EXP per hour, sessions, bag counts) goes from 4 to 5 readings a second, and no further.
 - **HP and MP stand only on the page** and in the Debugger's drawing. On the overlay, somebody without the Debugger notices the labels and the lines beside a description, and little else.
-- **Also at the usual value, 4,** what is shown comes sooner, since the shorter waits hold at every setting. What is recorded stays as it is.
+- **Everybody gains without a choice:** the usual value becomes 10 in `leafpeek run`. Somebody who chose 4 keeps it, and gains from the shorter waits alone.
 
 ## Goals
 
 1. What LeafPeek shows follows every picture that is read, as the table "What follows what" says.
 2. What it records, counts or decides goes by looks alone. Two looks are never less than 0.2 seconds apart, as today at 5 a second. The one exception is today's too: 0.125 seconds while "Select a world/channel" is shown.
 3. Recordings and reports hold looks only.
-4. The setting takes 1 to 20, or -1. The usual value stays 4 until the owner has measured, and 2 in a browser.
-5. LeafPeek never works without a pause, and a stop is heard in every wait.
+4. The setting takes 1 to 20, or -1. The usual value becomes 10 for `leafpeek run`, in place of 4, and stays 2 in a browser.
+5. A computer that cannot reach the number reads as fast as it can, without a notice, and with no fewer looks than today.
+6. LeafPeek never works without a pause, and a stop is heard in every wait.
 
 ## Non-goals
 
@@ -103,7 +106,7 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 - `FrameSource::peek` takes it from the system: the window that the last look found, and nothing noted, forgotten, started or searched for. A system without it gives none.
 - **It is taken only when it fits:** the slowest of the last 5, taking and reading together, and a reserve of 0.01 seconds must be shorter than what is left until the next look. It is given the moment at which that look is due, and ends then.
 - **On a Mac it has a path of its own** in `capture.rs`, which neither refreshes nor clears the list of windows. While a request that came too late is still under way at macOS, no other picture between is asked for.
-- **It is dropped** when it fails, when it has another size than the look, or when it is the last picture once more. After a failure there is none until the next look.
+- **It is dropped** when it fails, when it has another size than the look, or when it is the last picture once more. After a failure there is none until the next look, and after one that ran out of its time none for 5 looks.
 - **It goes a way of its own beside `take`** (`rust/engine/src/engine.rs`). It gives no error, notice, wait or hurry, and clears no error that a look left. The next look tells what is wrong, as today.
 - **A reader that breaks down in it** is caught there. From then on no picture between is read until LeafPeek starts anew, and looks go on. The log says so once.
 - **One slow picture can still delay a look on a Mac,** since nobody can call back what macOS has begun. That look comes later, never sooner.
@@ -193,7 +196,7 @@ Windows hands over each new picture by itself (`rust/windows/src/capture.rs`). S
 ### The Mac's limit, and what lifts it
 
 - **Today each picture is asked for alone** (`captureImageWithFilter`, `rust/mac/src/capture.rs:159`). Apple describes it as "a single frame from a stream". That each one pays for starting a stream is our explanation, not measured.
-- **With Python it took 60 to 110 ms** (`docs/findings-m0.md`, question 8). So about 15 a second fit at 60 ms, 10 at 80 ms, and **only the 5 looks above 95 ms.**
+- **With Python it took 60 to 110 ms** (`docs/findings-m0.md`, question 8). So about 15 a second fit at 60 ms, 10 at 80 ms, and **only the 5 looks from about 85 to 90 ms on.** Whether a Mac reaches the usual 10 is open until it is measured.
 - **Another faster way with single pictures was not found.** `captureSampleBuffer` is the same request with another answer.
 
 **A lasting capture (`SCStream`) is the only way we know to more than about 10 a second.** macOS then hands over each new picture, as Windows does. Facts from Apple's documents and header:
@@ -208,7 +211,7 @@ Windows hands over each new picture by itself (`rust/windows/src/capture.rs`). S
 
 - **Size:** about 600 to 800 lines with tests, in `rust/mac` alone.
 - **Packages:** none new. What stands behind packages that are not approved (`objc2-core-media`, `objc2-core-video`; `dispatch2` is named, but not built) is declared by hand. The plan names each.
-- **When it runs:** only above 5 a second. At 5 and below pictures are taken one at a time as today, so the usual value keeps what was tried.
+- **When it runs:** only above 5 a second. So it runs for everybody on a Mac who chose nothing, since the usual value is 10. Its battery use and macOS' sign for screen recording then concern all of them, and are weighed before it is switched on. At 5 and below pictures are taken one at a time as today.
 - **Looks come from it too,** from pictures that came after the window last changed its place or size, as on Windows.
 - **A look needs a sign of life:** a new picture, or "idle", since the look before. Without one, that look is taken alone as today. So a capture that pauses without a word never makes an old picture count as a new look. If the picture taken alone shows something else than the capture's last one, the capture is started anew.
 - **When it fails** it is closed, the log says so once, and pictures are taken one at a time. It is tried again after a pause, a few times.
@@ -254,7 +257,7 @@ A number above 5, or -1, gives 5 looks a second and nothing between, on leafpeek
 - **In the file:** `-1`, with the same words in the comment above it.
 - **In the overlay's settings window:** nothing. It shows no core settings; Configure opens the file.
 - **To a display:** the declaration has one more key, `no_limit: -1`.
-- **Its text:** "The most pictures read each second, or -1 for no limit. Without a choice: 4, or 2 in a browser, where 5 is the most. Above 5 what is shown follows sooner, and what is counted stays at 5. It takes more processor and battery."
+- **Its text:** "The most pictures read each second, or -1 for no limit. Without a choice: 10, or 2 in a browser, where 5 is the most. Above 5 what is shown follows sooner, and what is counted stays at 5. It takes more processor and battery."
 
 ### The shared file, and an older LeafPeek
 
@@ -263,25 +266,64 @@ A number above 5, or -1, gives 5 looks a second and nothing between, on leafpeek
 
 ### Cost
 
-- **Reading,** worked out from 3.7 ms a picture on the Mac, of one processor core: 1.5% at 4 a second, 7.4% at 20, 22% at 60.
-- **Drawing** the overlay 20 or 30 times a second in place of 10, and the page up to 20 times in place of 5, also at the usual value. Not measured.
+- **Reading,** worked out from 3.7 ms a picture on the Mac, of one processor core: 1.5% at 4 a second, 3.7% at 10, 7.4% at 20, 22% at 60.
+- **Drawing** the overlay 20 or 30 times a second in place of 10, and the page up to 20 times in place of 5, at every setting. Not measured.
 - **Memory:** about 10 MB more for the second memory of the readers.
-- **Not known:** what taking the pictures costs, the battery, and whether the game gets slower. The QA plan asks for it.
+- **Not known:** what taking the pictures costs, the battery, and whether the game gets slower.
+- **Before the release the processor's load at 10 is measured** on the Mac and on Windows, beside that at 4, with the game open. The owner does it.
 
-### Why the usual value stays 4
+### The usual value is 10
 
-Nobody has measured the battery, and the lasting capture is new. Raising it later is one number. With the measurements in hand, the owner can decide on 10 for LeafPeek's own capture.
+The owner decided it on 2026-12-28, for `leafpeek run`. A browser keeps 2. `read` and `events` keep 4 without a choice.
+
+**What a player's file holds**
+
+- **LeafPeek never wrote the usual number there.** Since 0.2.0, the first version with this setting, the file says `auto` until the player chooses (`rust/host/src/settings/file.rs`). So `auto` means 10 from now on, and nothing is converted.
+- **A 4 in the file was chosen** on the page or typed in, and stays 4.
+- One exception: a copy of the source from some hours of 2026-12-23, before `auto` came in, wrote 4 by itself. No release did. Such a 4 cannot be told from a chosen one, so it stays too.
+
+**A computer that cannot reach 10**
+
+- It reads as fast as it can. Nothing tells of it: the number of pictures a second stands on the page and in the dock as always.
+- **It has no fewer looks than today at 4.** A picture between is left out before a look is. Where even looks take longer than 0.2 seconds each, they come one after the other, as today.
+- **After a picture between that ran out of its time none is asked for** until 5 looks have come, about a second. So one slow answer of macOS cannot delay look after look.
+
+### What 5 looks a second in place of 4 change
+
+At the usual value looks now come every 0.2 seconds, and came every 0.25. A player could choose that since 0.2.0. But the usual pace of the recordings that the rules were tried on is 4, so these are gone through:
+
+| Rule | At 4 | At 5 |
+|---|---|---|
+| Whatever two looks confirm: EXP and level (`state.rs`), another name, world and channel (`whereabouts.rs`), a description's name (`learning.rs`), an unknown item in a message (`gains.rs`), what is under the mouse (`remembered.rs`), sales, counts and stats (Market Analyzer), the bag (Progression Tracker), swapped slots (Party Quester) | 0.25 s apart | 0.2 s apart |
+| A held change is dropped after 3 undecided looks (`rust/engine/src/state.rs`, `UNDECIDED`) | 0.75 s | 0.6 s |
+| An item's picture is learned after 3 looks (`rust/engine/src/learning.rs`, `OFTEN`) | 0.5 s from first to last | 0.4 s |
+| The last 3 looks at a description are kept (`LOOKS`, there) | 0.5 s | 0.4 s |
+| A death is told without its EXP loss at the 4th look at HP 0 (`rust/helpers/src/deaths.rs`, `PATIENCE`) | 0.75 s after the first | 0.6 s |
+| How far a message fades from look to look, against an error of 0.02 (`rust/helpers/src/gains.rs`, `SHAKE`) | about 0.05 | about 0.04 |
+| "The list changed" after 3 looks (`rust/market/src/hovers.rs`, `STAYS`) | 0.75 s | 0.6 s |
+| A UI Size that cannot be read is told after 20 looks (`rust/reader/src/display_mode.rs`, `PICTURES`) | 5 s | 4 s |
+| Pieces that may leave a stack and still count as used, 5 for each look (`rust/tracker/src/bag/look.rs`) | 20 a second | 25 a second |
+| Rules without a second look: rows of another player's shop, Party Quester's numbers, a sign that the player is there, a row that differs in a shop's memory | | 25% more looks, so also more single misreadings |
+| A recording ends after 20 refused pictures (`rust/frames/src/clips.rs`, `MOST_REFUSED`) | 5 s | 4 s |
+| The 10 seconds kept in memory, at 1920 x 1080 | 40 pictures, 0.25 GB | 50 pictures, 0.31 GB |
+| 1 GiB may wait for the disk, at 3840 x 2160 (`rust/frames/src/waiting.rs`, `MOST`) | 10 s | 8 s |
+| A recording's size | about 300 MB a minute | about 375 MB a minute |
+| The longest recording of a task, 10 minutes (`rust/host/src/collecting/mod.rs`, `LONGEST`) | about 3 GB | about 3.75 GB |
+
+- **More EXP and gain messages are read,** which is the gain of it.
+- **None of these rules is changed.** Each gets what it gets today with 5 chosen. The nearest to their limits are the fading messages and the two looks of the market, so the tests of both run at 5 looks a second too.
+- **Rules that go by seconds** are not in the table, nor is the channel window, whose pace stays.
 
 ## Acceptance criteria
 
 **The setting**
 
-1. It takes 1 to 20 and -1. It refuses 0, -2, 21 and 1.5, on the page and in the file, with the words above. The field shows "no limit" for -1 and stores -1 for both ways of writing it.
+1. It takes 1 to 20 and -1. It refuses 0, -2, 21 and 1.5, on the page and in the file, with the words above. The field shows "no limit" for -1 and stores -1 for both ways of writing it. In `leafpeek run` a file with `auto`, or without the setting, gives 10 and still says `auto` afterwards. One with 4 gives 4 and still says 4 afterwards. A browser gives 2, and `read` and `events` give 4, without a choice.
 2. At 1 to 5 the capture's present tests pass unchanged, those of the channel window with them. `between` gives none. Once the plugins have drawn from the newest look, the view is the same as before, byte for byte.
 
 **Looks**
 
-3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 3, 60, 80, 110 and 60 to 110 ms for taking a picture, and 4, 20 and 40 ms for reading it: no two looks are asked for less than 0.2 seconds apart, but in the channel window (criterion 6). Over each 10 seconds there are no fewer looks than at 5 a second with the same times.
+3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 3, 60, 80, 110 and 60 to 110 ms for taking a picture, and 4, 20 and 40 ms for reading it: no two looks are asked for less than 0.2 seconds apart, but in the channel window (criterion 6). Over each 10 seconds there are no fewer looks than at 5 a second with the same times. At 10 there are also no fewer than today's capture gives at 4, with 150, 230 and 300 ms for a picture too, and when macOS answers every tenth picture between 0.2 seconds too late. No notice comes and nothing is logged about the pace.
 4. With 1 ms a picture each number from 6 to 20 gives as many pictures a second as it says, within 2%.
 5. With no limit there are 14 to 15 pictures a second at 60 ms each, 9 to 10 at 80 ms, and 5 at 110 ms.
 6. At "Select a world/channel" looks come every 0.125 seconds at each setting, with none between. That is the only exception to 0.2 seconds.
@@ -316,7 +358,7 @@ Nobody has measured the battery, and the lasting capture is new. Raising it late
 
 ### The proof
 
-A made platform gives pictures. They go through the final wiring of `leafpeek run`: the capture's schedule, the engine, the host, the plugins and the recordings. **The same looks run twice, at the same fixed times:** alone, and with pictures between. Whether pictures between delay a look is tested apart (criterion 3).
+A made platform gives pictures. They go through the final wiring of `leafpeek run`: the capture's schedule, the engine, the host, the plugins and the recordings. **The same looks run twice, at the same fixed times:** alone, and with pictures between. The main case is the usual value, 10: looks every 0.2 seconds with one picture between. It runs at 20 and with no limit too. Whether pictures between delay a look is tested apart (criterion 3).
 
 - **The pictures between are as wrong as can be:** another character, another shop, a death, the login, the channel window, a black picture, gain messages, a mouse on another item. Among them are failed ones: window gone, minimised, no answer in time, an error, and a reader that breaks down.
 - **Each of them was read,** or failed as planned. The test counts them, so that it cannot pass without any.
@@ -326,11 +368,11 @@ A made platform gives pictures. They go through the final wiring of `leafpeek ru
 
 ## Risks
 
-- **A Mac may gain little.** Above 95 ms a picture, today's way gives nothing between. Then all depends on the lasting capture, which nobody has tried with the game.
+- **A Mac may gain little,** and not reach the usual 10. From about 85 to 90 ms a picture on, today's way gives nothing between. Then all depends on the lasting capture, which nobody has tried with the game.
 - **A picture that a Mac did not answer in time** may still be under way when the look asks, so that the look takes longer. It then comes later, never sooner.
 - **A label can stand wrong** for one picture more than it must, since one picture alone does not hide it.
-- **The overlay's drawing at 20 and 30 a second** may cost more than reading, and 20 hold also at the usual value. On both systems each drawing places every window anew.
-- **It touches the engine, the host, the kit, the overlay and the capture** shortly before 0.4.0. At the usual value looks are taken as today, which criterion 2 sees to.
+- **The overlay's drawing at 20 and 30 a second** may cost more than reading, and 20 hold at every setting. On both systems each drawing places every window anew.
+- **It touches the engine, the host, the kit, the overlay and the capture** shortly before 0.4.0. **The usual value now uses all of it,** so a fault in it meets everybody and not only who chose a higher number. Only at 5 and below are looks taken as today (criterion 2).
 
 ## Sources from outside
 
