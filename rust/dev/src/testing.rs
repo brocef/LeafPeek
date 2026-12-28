@@ -26,10 +26,14 @@ leafpeek-dev test --books
 /// The mark of a test of a time, anywhere in its name.
 const TIMING: &str = "timing_";
 
+/// The test program that compares books, for whoever runs `cargo test` alone. It is left out where all books are compared anyway.
+const OF_BOOKS: &str = "program_books";
+
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 37] = [
+const BOOKS: [(&str, &str, Option<&str>); 38] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
+    ("cutting.jsonl.gz", "cutting", None),
     ("debugger.jsonl", "small-plugins", None),
     ("descriptions.jsonl", "functions", None),
     ("development.jsonl.gz", "development", None),
@@ -247,7 +251,10 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     let kept = KeepingOut::new()?;
     let (mut jobs, mut tests) = (Vec::new(), Vec::new());
     if !asked.only_books {
-        let built = build(&rust, &["test", "--no-run"], &asked.packages)?;
+        let mut built = build(&rust, &["test", "--no-run"], &asked.packages)?;
+        if asked.packages.is_empty() {
+            built.tests.retain(|(name, ..)| name != OF_BOOKS);
+        }
         if built.tests.is_empty() {
             return Err("there is no test program".to_owned());
         }

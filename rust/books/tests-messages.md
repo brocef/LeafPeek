@@ -2,6 +2,10 @@
 
 Where each test function of this part is covered. "Book" means cases of `messages.jsonl` that carry the test's name: `tools/answers_messages.py` runs the tests and notes what they ask the readers. The number after "of its" is how many different questions the test asked when every one was compared once (`answers_messages.py all`, 43,000 without a difference); a question that an earlier test asked too is counted there. "Odd cases" are pictures made from numbers and changed near the limits (`answers_messages.py odd`): 290,000 were compared once, and those that notice a planted fault are in the book. The cases "edge" are pairs of pictures on both sides of a limit (`answers_messages.py edges`): 7,400 were compared once.
 
+A review on 2026-12-27 compared another 85,000 made by chance without a difference, and made 43 cases for limits and rules that had none (`tools/answers_messages_limits.py`). These can still be
+moved or left out unnoticed, and may matter: FOR_ANOTHER (0.8) in `gain_messages.rs`; the limit of 64 readings in `minimap.rs` and `minimap/title_font.rs`; `letter_gaps.contains` in
+`minimap/title_font.rs`; `!browser` and `shown.is_none()` in `frame.rs`.
+
 ## tests/test_gain_messages.py
 
 | Test | Where |

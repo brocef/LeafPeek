@@ -18,12 +18,12 @@ use crate::tables::{icons, templates};
 
 // Everything here is counted from the window's title.
 /// The slots: how many in a row and how many rows, the first one's corner, and how far apart they are across and down.
-pub(crate) const COLUMNS: usize = 5;
-pub(crate) const ROWS: usize = 6;
-pub(crate) const FIRST: (usize, usize) = (0, 44);
-pub(crate) const PITCH: (usize, usize) = (36, 34);
+pub const COLUMNS: usize = 5;
+pub const ROWS: usize = 6;
+pub const FIRST: (usize, usize) = (0, 44);
+pub const PITCH: (usize, usize) = (36, 34);
 /// The row of pixels by which the tabs are told, and each tab's column.
-pub(crate) const TAB_ROW: usize = 33;
+pub const TAB_ROW: usize = 33;
 pub(crate) const TABS: [(&str, usize); 6] = [("equip", 5), ("use", 38), ("setup", 71), ("etc", 104), ("cash", 137), ("deco", 170)];
 pub(crate) const CHOSEN: [u8; 3] = [129, 101, 234];
 /// The chosen tab's colours while it flashes after a new item arrives in it, in place of `CHOSEN`.
