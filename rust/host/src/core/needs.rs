@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use engine::view::{Looked, Shown};
+use engine::now::Showing;
+use engine::view::{Looked, Shown, Wakes};
 use types::{Event, Json, Snapshot};
 
 use crate::given::Hide;
@@ -21,10 +22,18 @@ pub trait Subscribed: Send + Sync {
 pub trait Reads: Send + Sync {
     /// All that the engine shows now, of one picture: `engine.state`.
     fn now(&self) -> Shown;
+    /// The same, made from looks alone, and beside it what is to be shown, of the same moment. Only displays and plugins that only show get the second.
+    fn both(&self) -> (Shown, Showing) {
+        let look = self.now();
+        let showing = Showing::of_look(&look);
+        (look, showing)
+    }
+    /// `wakes` is called after each new picture. It may only wake somebody, since the reading waits for it.
+    fn wake(&self, _wakes: Wakes) {}
     fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed>;
     /// Only these panels are read from the next picture on; None for all.
     fn need(&self, panels: Option<BTreeSet<String>>);
-    /// The most pictures a second: `FrameInput.set_rate`.
+    /// The most pictures a second, -1 for no limit: `FrameInput.set_rate`.
     fn set_rate(&self, pictures: i64);
     /// Reads in the background from now on. The error says what the input lacks.
     fn start(&self) -> Result<(), String>;

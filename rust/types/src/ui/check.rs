@@ -47,6 +47,8 @@ pub type Checked<T = ()> = Result<T, Wrong>;
 /// What one drawing holds, for the host's limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Count {
+    /// The drawing is of one of LeafPeek's own plugins, whose shapes may say what they follow. Not counted: whoever checks a drawing sets it first.
+    pub own: bool,
     /// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges.
     pub entries: usize,
     /// Today's rows (no `type`) by their pieces, a row without pieces as one.

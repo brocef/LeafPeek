@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
 use engine::inputs::{FrameInput, Stopped};
+use engine::now::Between;
 use engine::{Look, Observation, Picture};
 use system::System;
 use telling::logs::without_home;
@@ -941,6 +942,11 @@ impl FrameInput for Clips {
         drop(held);
         self.say(told);
         Ok(Some(found))
+    }
+
+    /// A picture between two looks goes on as it came. Nothing of it is kept, so that recordings hold looks alone.
+    fn between(&self, stopped: &Stopped) -> Option<Between> {
+        self.source.between(stopped)
     }
 
     /// What was asked for just before is still saved.

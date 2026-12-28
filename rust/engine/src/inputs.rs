@@ -8,8 +8,10 @@ use picture::Pixels;
 use reader::analysis::Parts;
 use system::{Clock, Platform, Rect, Size, System};
 
+use crate::now::Between;
 use crate::observation::{CaptureReason, GameWindow, Look, Observation, Picture};
 use crate::png_files::{LARGEST, handed_over};
+use crate::schedule::between_looks;
 use crate::subscriptions::locked;
 
 /// Pictures per second, unless the player chose.
@@ -91,7 +93,7 @@ pub trait FrameInput: Send + Sync {
         None
     }
 
-    /// The most pictures a second from now on, but for `hurry`. Nothing, for an input whose pace is not its own.
+    /// The most pictures a second from now on, but for `hurry`; below 0 for no limit. Nothing, for an input whose pace is not its own.
     fn set_rate(&self, _rate: f64) {}
 
     /// At least so many pictures a second for a while, or None when that is over. It never slows an input down.
@@ -108,6 +110,13 @@ pub trait FrameInput: Send + Sync {
     /// The next observation, or None at the end. Waits with `stopped`, so that stopping the engine ends the wait. The error is of this one look; the
     /// next can succeed.
     fn next(&self, stopped: &Stopped) -> Result<Option<Observation>, String>;
+
+    /// The next picture between the last look and the one that `next` gives, or None when there is none any more before that. For showing alone, and asked
+    /// for only by an engine that shows (`Options::showing`), after it has read the picture before. Waits with `stopped`, as `next` does. It changes nothing
+    /// that `next` goes by, and what goes wrong in it is not told.
+    fn between(&self, _stopped: &Stopped) -> Option<Between> {
+        None
+    }
 
     fn close(&self) {}
 }
@@ -149,7 +158,7 @@ impl FrameInput for LocalCapture {
 
     /// Holds from the next picture on, so a slower pace before it can delay it by at most that pace's own wait.
     fn set_rate(&self, rate: f64) {
-        locked(&self.pace).interval = 1.0 / rate;
+        locked(&self.pace).interval = between_looks(rate);
     }
 
     /// Holds for the very next picture, as its end does. The search for a window that is gone is never hurried.

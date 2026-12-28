@@ -2,7 +2,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use picture::Pixels;
 
@@ -151,6 +151,13 @@ pub trait FrameSource: Send + Sync {
 
     /// One picture of the area where the game draws, or the reason there is none.
     fn grab(&self, window: &GameWindow, timeout: Duration) -> Result<Frame, CaptureFailure>;
+
+    /// One more picture of the window that the last `grab` showed, before this moment, or None. For showing alone: it changes nothing that `grab` goes by,
+    /// starts and searches for nothing, and does not say why there is none. None also for a picture that `grab` or this gave already, where the system can
+    /// tell, and while one that was asked for too late is still under way.
+    fn peek(&self, _window: &GameWindow, _until: Instant) -> Option<Frame> {
+        None
+    }
 
     /// Gives back what it holds, within a second, also while a `grab` waits.
     fn close(&self) {}

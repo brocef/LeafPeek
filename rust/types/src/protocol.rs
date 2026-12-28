@@ -3,6 +3,24 @@
 //!
 //! A value has no fixed kind here, since a plugin can be older or newer than its host: it is JSON as it came, and `FromJson` gives LeafPeek's own
 //! type of it, such as `PlayerShop::from_json(value)`, when no field is missing.
+//!
+//! What a plugin counts or records goes by a `State`, which looks alone make. A `Now` is made from every picture, and is refused in its place:
+//!
+//! ```
+//! use leafpeek_types::protocol::State;
+//! fn records(_: &State) {}
+//! fn draws(state: &State) {
+//!     records(state);
+//! }
+//! ```
+//!
+//! ```compile_fail
+//! use leafpeek_types::protocol::{Now, State};
+//! fn records(_: &State) {}
+//! fn draws(now: &Now) {
+//!     records(now);
+//! }
+//! ```
 
 pub mod send;
 
@@ -200,6 +218,37 @@ impl FromJson for State {
     }
 }
 
+/// What is to be shown now, made from every picture. Only for a plugin that only shows something, which gets it in place of every `State`. Nothing may be
+/// counted, recorded or decided by it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Now {
+    state: State,
+    look: bool,
+}
+
+impl Now {
+    /// `look`: it is a look as it is.
+    pub fn new(state: State, look: bool) -> Self {
+        Self { state, look }
+    }
+
+    /// For drawing alone.
+    pub fn to_show(&self) -> &State {
+        &self.state
+    }
+
+    /// Whether it is a look as it is. What a plugin remembers from one drawing to the next goes by these alone.
+    pub fn is_look(&self) -> bool {
+        self.look
+    }
+}
+
+impl FromJson for Now {
+    fn from_json(json: &Json) -> Option<Self> {
+        Some(Self { state: State::from_json(json)?, look: json.get("look")?.truth()? })
+    }
+}
+
 /// The first message, with what a plugin needs to know before all else.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Hello {
@@ -236,6 +285,7 @@ pub enum ToPlugin {
     Handed(Json),
     Settings(Object),
     State(State),
+    Now(Now),
     /// The plugin has a moment to save, and ends.
     Goodbye,
     /// Any other message, as a newer host may send one, and the answers to the Development plugin's `collect`.
@@ -262,6 +312,7 @@ impl FromJson for ToPlugin {
             "handed" => Self::Handed(json.get("data")?.clone()),
             "settings" => Self::Settings(settings?),
             "state" => Self::State(State::from_json(json)?),
+            "now" => Self::Now(Now::from_json(json)?),
             "goodbye" => Self::Goodbye,
             _ => Self::Other(json.object()?.clone()),
         })

@@ -27,6 +27,7 @@ use crate::helping::{HelperKind, Running};
 use crate::inputs::{CHANNEL_RATE, FrameInput, Stopped};
 use crate::learning::{Areas, Learner, Pointing, Readings, name_learned};
 use crate::log::Log;
+use crate::now::Showing;
 use crate::observation::{CaptureReason, Observation, Picture};
 use crate::reading_status::{PictureRate, ReadingStatus};
 use crate::samples::{Samples, ValueSamples, Writer};
@@ -87,6 +88,8 @@ pub struct Options<'a> {
     pub learned: Option<PathBuf>,
     /// Is told what was found in each picture, for a program that is sent only what changed.
     pub asking: Option<Arc<Asking>>,
+    /// Pictures between the looks are read too, for showing alone (`now`), where the input gives them.
+    pub showing: bool,
     /// The files, the time and the log.
     pub around: Around,
 }
@@ -104,6 +107,7 @@ impl Options<'_> {
             keep_samples: None,
             learned: None,
             asking: None,
+            showing: false,
             around,
         }
     }
@@ -515,7 +519,8 @@ impl Core {
         } else if matches!(reading, ReadingStatus::NoPicture { .. }) {
             shown.picture_time = None; // not at a brief failure, which leaves `reading` as it was too
         }
-        self.shared.state.replace(shown);
+        let showing = Showing::of_look(&shown);
+        self.shared.state.replace(shown, showing);
         if self.keep {
             self.keep_picture(seen, handled, values);
         }

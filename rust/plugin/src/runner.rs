@@ -107,6 +107,7 @@ impl<P: Plugin> Runner<P> {
                 self.state = Some(state);
                 true
             }
+            ToPlugin::Now(_) => false, // no plugin asks for it yet
             ToPlugin::Goodbye => {
                 self.finish();
                 false
