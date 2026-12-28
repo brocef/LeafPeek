@@ -288,6 +288,7 @@ PLAYS = {"values": [["level", "plain", 41, 1000.5, True], ["exp", "plain", 1234,
 TWICE = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [[name, [2 * n for n in place], reason, 2] for name, place, reason, _ in AREAS], "picture": [2732, 1536]}}
 UNREAD = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [*AREAS[1:], ["exp_text", [100, 700, 80, 10], "covered", 1]], "unread": [["exp_text", "exp", "covered", [], [100, 700, 80, 10]]]}}
 GONE = {"reading": ["no_picture", "minimized", None], "looked": {"picture": [1366, 768], "surface": "window", "time": 1000.5}}
+EXPLAINS = panel("w", explains=[{"at": 0, "of": [["exp_text", "exp", "covered"]]}])
 STOP = {"stop": True}
 
 
@@ -305,6 +306,15 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
                           {"do": [send(type="input", plugin="echo", id="n", text=text) for text in ("", None, "y" * 200, "y" * 201, "y" * 5000)] + [send(type="page", plugin="echo", id="t", offset=n) for n in (0, -1, True, 1.0, None, 2**53, 2**53 + 1)]},
                           {"do": [send(), send(type="fly"), ["send", 7], ["send", None], ["send", []], send(type="text_size"), *(send(type="text_size", size=n) for n in (None, 0, 1, 1.2, 0.1, 999, 1000, True, "1"))]},
                           {"do": [send(type="icons", ids=ids) for ids in ([1], [], [0], [True], None, [1] * 500, [1] * 501, [2**53])]}, STOP]),
+    "at the limits": (ECHO, {}, [{}, {"do": [send(type="click", plugin="echo", id="x" * 500), send(type="click", plugin="echo", id="x" * 501), *(send(type="page", plugin="echo", id="p", offset=offset) for offset in (0, -1, 2 ** 53 - 1, 2 ** 53)),
+                                                  *(send(type="icons", ids=[one]) for one in (0, 1, 2 ** 53 - 1, 2 ** 53)), send(type="text_size", size=0.04), send(type="text_size", size=0)]}, {}, STOP]),
+    "half a letter for a number": (ECHO, {}, [{}, {"do": [setting("count", "\ud800", "echo"), setting("word", "after", "echo")]}, {}, STOP]),
+    "notices end": ({**ECHO, "plugins/bad/plugin.yaml": "title: 7\n"}, {}, [{}, {"later": 9.5}, {"later": 0.125}, {"later": 0.125}, {"later": 0.25}, {"later": 3, "files": {"host/settings/core.yaml": "pictures_per_second: 9\n"}}, {"later": 9.75}, {"later": 0.25}, {"later": 0.25}]),
+    **{f"chosen earlier: {size}": ({**ECHO, "host/settings/core.yaml": f"text_size: {size}\ncapture_delay: 1\n"}, {}, [{}]) for size in ("0", "-0.02", "1000", "1000.5", "true", "a")},
+    "what does not read now": (ECHO, {}, [{}, {"shown": UNREAD}, {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"later": 1, "do": [hand(say=[{"type": "draw", "shapes": [], "panel": 7}])]}, {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"shown": {**UNREAD, "reading": ["no_picture", "minimized", None]}},
+                                      {"later": 1, "shown": UNREAD}, {"later": 1, "do": [send(type="turn", plugin="echo", on=False)]}, STOP]),
+    "what the host itself reads": (plugin("one", reads=["status_bar"]), {"reads": ["minimap"]}, [{}, STOP]),
+    "a setting of the core's name": (plugin("echo", settings={"font_set": {"type": "text", "default": "a", "description": "Its own"}}), {}, [{}, {"do": [setting("font_set", "b", "echo")]}, STOP]),
     "text sizes": (ECHO, {}, [{"do": [send(type="text_size", size=size)]} for size in (1, 1.25, 0.01, 50, None, True)]),
     "turned off and on": (ECHO, {}, [{}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"do": [send(type="click", plugin="echo", id="go"), hand(say=[])]}, {"do": [send(type="turn", plugin="echo", on=True), send(type="turn", plugin="echo", on=1)]}, {},
                                      {"do": [setting("started", False, "echo")]}, {}, STOP]),
@@ -431,7 +441,7 @@ PAGES: dict[str, tuple[bool, list[list[Any]]]] = {
     "twice as large": (False, [SHARED, ["picture", [1024, 768], 90, "level-40", 2], ["again"], ["picture", [1024, 768], 90, "level-41", 1]]),
     "from Windows": (False, [["shared_from", "Edge 140 on Win32", "monitor"], SEEN, ["shared_from", "Firefox", None], ["again"], SEEN, ["shared_from", "", "a tab"], NEXT]),
     "nothing to read": (False, [SHARED, ["picture", [64, 48], 0, None, 1], ["picture", [1024, 768], 0, None, 1], ["again"]]),
-    "refused": (False, [SHARED, ["bytes", 7, 1, 2], ["bytes", 16, 3, 2], SEEN, ["bytes", 8, 1, 1], ["again"]]),
+    "refused": (False, [SHARED, ["bytes", 7, 1, 2], ["bytes", 16, 3, 2], SEEN, ["bytes", 8, 1, 1], ["again"], ["bytes", 6, 1, 1]]),
     "sent and handed": (False, [["send", "{"], ["send", '{"type": "fly"}'], ["send", '{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}'], ["handle"], ["handle"], ["hand", "echo", '{"say": [], "print": "a line"}'],
                                 ["hand", "none", "1"], ["send", '{"type": "turn", "plugin": "echo", "on": false}'], ["step"], ["hand", "echo", "1"], ["begin"]]),
     "a message": (False, [["send", text] for text in ("", "null", "7", "[]", '"é"', '{"type": "click"}', "NaN")]),
