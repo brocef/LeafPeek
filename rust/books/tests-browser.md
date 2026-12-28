@@ -94,6 +94,8 @@ What each needs from LeafPeek besides the web library. Those marked with * ask f
 | `test_reader_in_browser.py`, `test_the_browser_reads_what_the_desktop_reads` and the tests of `compare_reader.py` | `tools/compare-reader.mjs`, `tests/node/compare-reader.test.mjs` | Not planted |
 | `test_build_program.py` | `tests/node/build-program.test.mjs` | Not planted |
 
+`tests/test_answers_in_browser.py` sees that the made-up pictures in `tests/browser/pictures/` are still those that Python draws. It ends with Python: the pictures are kept as they are.
+
 **What Python answered is kept** in `tests/browser/python.json.gz`, with the files that it had written, so `as-python.test.mjs` asks the same as the comparison side by side. Two things need both programs and end with Python: that Python opens what Rust kept, and
 the first visit of `test_a_player_s_files_from_python_are_there_with_rust`, in which Python runs. In its place Rust goes on with the files that Python had written.
 
