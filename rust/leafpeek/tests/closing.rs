@@ -131,15 +131,16 @@ fn a_closed_console_window_stops_leafpeek_in_order() {
     let name = format!("leafpeek-closing-{}.exe", std::process::id());
     let program = folder.0.join(&name);
     std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
-    let mut window = Ends(
-        Command::new("conhost.exe").arg(&program).args(words(port)).env("LEAFPEEK_DATA", &folder.0).envs(system::keep_out::for_a_program()).stdin(Stdio::null()).spawn().unwrap(),
-    );
+    // `start` gives it a console of its own, as a double click does. A console host that is given this test's output instead shows no window and ends at once
+    let mut start = Command::new("cmd.exe");
+    start.args(["/C", "start", "", "conhost.exe"]).arg(&program).args(words(port)).env("LEAFPEEK_DATA", &folder.0).envs(system::keep_out::for_a_program());
+    assert!(start.stdin(Stdio::null()).status().unwrap().success());
     when("the page is not served", || common::is_served(port).then_some(()));
     begin(&folder, port);
     let closed = Command::new("taskkill.exe").args(["/IM", &name]).output().unwrap();
     assert!(closed.status.success(), "{}", String::from_utf8_lossy(&closed.stderr));
     all_is_saved(&folder);
-    window.0.wait().unwrap();
+    when("the program did not end", || std::fs::remove_file(&program).ok());
 }
 
 /// Whoever ends LeafPeek by force leaves its lock file behind, which blocks nobody.
