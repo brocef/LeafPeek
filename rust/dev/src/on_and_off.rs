@@ -30,7 +30,8 @@ impl CoreLog for Nobody {
 
 fn manifests(folder: &str) -> Vec<Manifest> {
     let nobody: Log = Arc::new(Nobody);
-    find(&Disk, &[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek").join(folder)], Path::new("python"), &nobody)
+    let found = find(&Disk, &[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek").join(folder)], Path::new("python"), &nobody);
+    found.into_iter().map(|one| Manifest { own: true, ..one }).collect()
 }
 
 #[test]

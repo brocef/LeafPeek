@@ -11,7 +11,7 @@ use engine::subscriptions::Subscriptions;
 use engine::view::{Looked, Shown, Wakes};
 use files::{Files, Memory};
 use host::core::{Host, Options, Reads, Subscribed, locked};
-use host::driven::InProgram;
+use host::driven::{InProgram, Speaks};
 use host::given::{Clock, CoreLog};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
@@ -81,7 +81,25 @@ impl Reads for Shared {
     fn stop(&self) {}
 }
 
+/// A plugin whose drawings are kept, each with whether it was drawn from a look.
+struct Kept(Box<dyn Speaks>, Arc<Mutex<Vec<(bool, Json)>>>);
+
+impl Speaks for Kept {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        let sent = self.0.receive(message)?;
+        if let Some(look) = message.get("look").and_then(Json::truth) {
+            locked(&self.1).extend(sent.iter().map(|drawing| (look, drawing.clone())));
+        }
+        Ok(sent)
+    }
+    fn broke(&self) -> Vec<String> {
+        self.0.broke()
+    }
+}
+
 struct Played {
+    /// What the Debugger drew, in its order.
+    drawn: Arc<Mutex<Vec<(bool, Json)>>>,
     host: Arc<Host>,
     shows: Arc<Shows>,
     now: Arc<Mutex<f64>>,
@@ -99,6 +117,8 @@ impl Played {
         let shows = Arc::new(Shows(Mutex::default(), Subscriptions::new(engine::Log::default())));
         let (engine, plugin_logs) = (shows.clone(), logs.clone());
         let clocks = Clocks { date: Arc::new(|| "2027-01-15T08:00:00+00:00".to_owned()), seconds: Arc::new(|| 1.8e9), web_page: true };
+        let drawn = Arc::<Mutex<Vec<(bool, Json)>>>::default();
+        let kept = drawn.clone();
         let options = Options {
             folder: PathBuf::from("/data/host"),
             settings_folder: None,
@@ -117,7 +137,10 @@ impl Played {
             collector: None,
             icons: None,
             starts: Arc::new(InProgram {
-                makes: Box::new(move |manifest, around| made(&manifest.name, around, &clocks)),
+                makes: Box::new(move |manifest, around| {
+                    let plugin = made(&manifest.name, around, &clocks)?;
+                    Some(if manifest.name == "debugger" { Box::new(Kept(plugin, kept.clone())) } else { plugin })
+                }),
                 version: "0".to_owned(),
                 files: shared.clone(),
                 time: Arc::new(|| 1.8e9),
@@ -134,7 +157,7 @@ impl Played {
         };
         let host = Host::new(options).unwrap_or_else(|why| panic!("{why:?}"));
         host.send(&Json::parse(r#"{"type": "turn", "plugin": "debugger", "on": true}"#).unwrap()).unwrap();
-        Self { host, shows, now }
+        Self { drawn, host, shows, now }
     }
 
     /// The engine has read this, and the host steps.
@@ -190,4 +213,38 @@ fn between_two_looks_the_labels_and_the_debugger_s_outlines_go_with_the_window_a
     }
     let lower: Vec<_> = labels.iter().filter(|(_, y, _)| *y >= (50 + FIRST + PITCH) as f64).cloned().collect();
     assert_eq!(played.texts("market_analyzer"), moved(&lower, (0.0, -PITCH as f64)));
+}
+
+/// A picture of the status bar's health alone, which was read at that time. It is in plain view when that is the picture's own.
+fn health(time: f64, hp: i64, read_at: f64) -> Shown {
+    let visible = read_at == time;
+    let area = ReadArea { x: 300, y: 700, width: 120, height: 14, reason: if visible { "" } else { "covered" }, scale: 1, down: 0, across: 0, browser: false, exact: true };
+    let looked = Looked { areas: vec![("hp_text", area)], picture: Some((1366, 768)), time: Some(time), ..Looked::default() };
+    let value = |name, value| (name, Accepted { value: Some(Value::Whole(value)), read_at, visible });
+    let reading = ReadingStatus::Reading { per_second: Some(10) };
+    Shown {
+        values: Arc::new(Snapshot(vec![value("hp", hp), value("hp_max", 1000)])),
+        looked: Arc::new(looked),
+        reading,
+        picture_time: Some(time),
+        new_picture_time: Some(time),
+        letters: None,
+    }
+}
+
+/// A picture between showed 500, and the look after it does not read the health, so that it still has the 800 of the look before.
+#[test]
+fn a_look_that_misses_a_number_does_not_bring_the_older_one_back_in_the_debugger_for_a_moment() {
+    let played = Played::new();
+    let first = health(1000.0, 800, 1000.0);
+    played.step(1000.0, first.clone(), Showing::of_look(&first));
+    played.step(1000.1, first, between(&health(1000.1, 500, 1000.1)));
+    let missed = health(1000.2, 800, 1000.0);
+    let over = Showing { look: false, values: health(1000.2, 500, 1000.1).values, ..Showing::of_look(&missed) };
+    played.step(1000.2, missed, over);
+    let drawn = locked(&played.drawn);
+    let says = |drawing: &Json| ["500/1000", "800/1000"].map(|number| drawing.get("shapes").unwrap().written().contains(number));
+    let found: Vec<_> = drawn.iter().map(|(look, drawing)| (*look, says(drawing))).collect();
+    assert_eq!(found, [(true, [false, true]), (false, [true, false]), (true, [true, false]), (false, [true, false])]);
+    assert_eq!(drawn[2].1.get("shapes"), drawn[3].1.get("shapes"), "both drawings of the pair are the same");
 }
