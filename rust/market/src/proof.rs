@@ -900,6 +900,20 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
                 _ => under_mouse::name_covered(&unread).into(),
             }
         }
+        "needing_a_hover" => list(given, "names")?.iter().filter(|name| name.text().is_some_and(crate::checks::needs_hover)).cloned().collect(),
+        "deal_colours" => {
+            let percents: Vec<i64> = list(given, "percents")?.iter().filter_map(Json::whole).collect();
+            let colours = |limits: &Json| {
+                let [good, bad] = limits.list()? else { return None };
+                let (good, bad) = (good.whole()?, bad.whole()?);
+                Some(all(percents.iter().map(|percent| crate::analyzer::deal_colour(*percent, good, bad).into())))
+            };
+            all(list(given, "limits")?.iter().map(colours).collect::<Option<Vec<_>>>().ok_or("no limits")?)
+        }
+        "widths" => {
+            let width = |text: &Json| text.text().map(|text| all([crate::analyzer::wide(text, false).into(), crate::analyzer::wide(text, true).into()]));
+            all(list(given, "texts")?.iter().filter_map(width))
+        }
         "changed" => {
             let one = |name: &str| given.get(name).and_then(Json::list).and_then(shown_in);
             later::changed(one("then").as_ref(), one("now").as_ref()).into()
