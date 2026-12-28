@@ -20,6 +20,7 @@ use super::settings::{Shaky, texts, truth};
 use super::{locked, text};
 use crate::json_book::same_here;
 
+const BOOKS: [&str; 3] = ["settings", "plugin-protocol", "host-process"];
 /// Stands in the books for what Python itself says, whose words differ between its versions.
 const PYTHONS_WORDS: &str = "{Python's words}";
 /// Begins what Rust says of the YAML that it does not read on purpose (rust/yaml/src/lib.rs).
@@ -60,6 +61,11 @@ fn first_difference(python: &Json, rust: &Json, place: &str) -> String {
 /// Prints how many cases of the book are equal, and each that differs. True when none does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let book = crate::gzip::text(file)?;
+    let head = Json::parse(book.lines().next().unwrap_or_default())?;
+    let named = head.get("book").and_then(Json::text).filter(|name| BOOKS.contains(name));
+    if named.is_none() || head.get("format").and_then(Json::whole) != Some(1) {
+        return Err(format!("this is none of the books {} of format 1", BOOKS.join(", ")));
+    }
     let cases: Vec<Json> = book.split('\n').skip(1).filter(|line| !line.is_empty()).map(Json::parse).collect::<Result<_, _>>()?;
     let word = |case: &'_ Json, name: &str| case.get(name).and_then(Json::text).unwrap_or_default().to_owned();
     let drawings: HashMap<String, &Json> = cases.iter().filter(|case| word(case, "do") == "draw").filter_map(|case| Some((word(case, "case"), case.get("given")?))).collect();
@@ -84,11 +90,15 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             }
         }
     }
+    let none = counts.values().all(|[good, ..]| *good == 0);
     for (what, [good, wanted, wrong]) in counts {
         let wanted = if wanted > 0 { format!(", {wanted} that Rust refuses on purpose (YAML, or a value that does not fit)") } else { String::new() };
         println!("{what}: {good} equal{wanted}{}", if wrong > 0 { format!(", {wrong} DIFFERENT") } else { String::new() });
     }
-    Ok(equal)
+    if none {
+        println!("no case is equal, so nothing was compared");
+    }
+    Ok(equal && !none)
 }
 
 /// Python ended with an error of its own there. Rust says that the file cannot be read, or reads it; only the steps before are compared.

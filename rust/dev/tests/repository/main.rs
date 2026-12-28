@@ -30,10 +30,13 @@ fn git(folder: &Path, words: &[&str]) -> (i32, String) {
     (done.status.code().unwrap_or(-1), String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
-/// The files that Git tracks below these folders or files, all of them with none given.
+/// The files that Git tracks below these folders or files, all of them with none given. None at all is an error, and so is a folder that is not there any more: a
+/// rule that looks at no file would hold for ever.
 fn tracked(folder: &Path, below: &[&str]) -> Vec<String> {
     let (code, names) = git(folder, &[&["ls-files", "-z", "--"], below].concat());
     assert_eq!(code, 0, "{} is no working copy of Git", folder.display());
+    let gone: Vec<&&str> = below.iter().filter(|name| !folder.join(name).exists()).collect();
+    assert!(gone.is_empty() && !names.is_empty(), "there is nothing to look at: {gone:?}");
     names.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect()
 }
 
