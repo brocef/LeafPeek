@@ -25,6 +25,7 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |
 | The first line of the log | Names Python's version | Does not | There is no Python |
 | Progression Tracker: a kept session with a number beyond 64 bits, half a letter in a text, or an unknown field nested more than 900 deep | It goes on | It is set aside as a damaged one, and the file is kept | LeafPeek never wrote one |
+| Progression Tracker: a sum of EXP or mesos that passes 2^63 because an edited kept session begins just below it | It goes on | It stays at 2^63 - 1 | It cannot be played |
 | Progression Tracker: an event, a value or a setting of a kind that LeafPeek never sends (a gain without an amount, an inventory of null) | An error in the log or in the panel | It is left out, without a word | It cannot happen between LeafPeek's own parts |
 | A settings file or `plugin.yaml` with a tag other than `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: `!!set`, `!!binary`, `!!timestamp`, or a single `!` | It is read | It is a broken file, and the player is told the line | No file of LeafPeek has one, and nobody writes one into a setting. Tool `answers_host_plugins.py`, class `NotRead` |
 | The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
