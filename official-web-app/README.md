@@ -167,7 +167,7 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 ## For developers
 
-You need git, Node 24.12 or a later 24, Docker, which must run, Rust with a Clang that can make WebAssembly ([what the reader needs](../docs/browser-reader.md#the-reader-in-rust)), and Chrome or Edge.
+You need git, Node 24.12 or a later 24, Docker, which must run, Rust with a Clang that can make WebAssembly ([what the reader needs](../docs/browser-reader.md#making-the-files)), and Chrome or Edge.
 
 1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
 

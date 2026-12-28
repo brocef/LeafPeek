@@ -123,7 +123,7 @@ document.getElementById("share").onclick = async () => {
 };
 ```
 
-- **It needs** the reader's files on your site: `node tools/build-reader.mjs` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md#the-reader-in-rust)). It needs Rust. A player's first visit downloads 2 to 3 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
+- **It needs** the reader's files on your site: `node tools/build-reader.mjs` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md#making-the-files)). It needs Rust. A player's first visit downloads 2 to 3 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
   Vite puts the imports together.
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
@@ -244,7 +244,7 @@ Other parts that you pass on have their own terms:
 | Part | What it asks |
 |---|---|
 | The item, map and equipment tables | Name OSMS Data Explorer, CC BY 4.0 ([game-data.md](game-data.md#source-and-credit)) |
-| The reader's files for a web page, and the program itself, with the packages in them | Pass on their licence texts: `licences.txt`, which is made with the files ([browser-reader.md](browser-reader.md#the-reader-in-rust)), and `LICENCES.txt` beside the program |
+| The reader's files for a web page, and the program itself, with the packages in them | Pass on their licence texts: `licences.txt`, which is made with the files ([browser-reader.md](browser-reader.md#making-the-files)), and `LICENCES.txt` beside the program |
 | The game's names and icons | They are Nexon's, and no licence here covers them |
 
 This is no legal advice.

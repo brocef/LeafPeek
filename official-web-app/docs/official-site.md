@@ -65,7 +65,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 - **Before the site goes forward again after `vercel rollback`** to a version from before `shared/names-of-cookies.ts`, raise `NUMBER` in that file. Else a cookie from before could open the account of whoever was signed in then.
 - **While `vercel rollback` keeps the site at a version from before the pictures of reports,** nothing deletes old pictures. Run this version's `npm run site -- feedback` once a day until the site is forward again.
 
-**The build needs Rust:** `rustup`, and a Clang that can make WebAssembly ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). It is compiled anew in the fresh clone, which takes some minutes. Without Rust the command stops in step 2.
+**The build needs Rust:** `rustup`, and a Clang that can make WebAssembly ([browser-reader.md](../../docs/browser-reader.md#making-the-files)). It is compiled anew in the fresh clone, which takes some minutes. Without Rust the command stops in step 2.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 

@@ -238,7 +238,7 @@ plugin.run()
 - `state.values["player_shop"].value` also has `own_open`, which means something only in the player's own shop: `True` when the shop is open, `False` while it is being stocked, by the
   button "Open Store". It is `None` when the button cannot be read, and in another player's shop. While the mouse lights or presses the button, it is `None`, or, from a browser, also `False`: the shop is not open yet then. Do not tell by it whose shop it is: compare the seller
   with the character's name. A value from an older LeafPeek has no `own_open`.
-- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## What your plugin reads
 
@@ -526,30 +526,6 @@ letters with buttons may now pass the limit.
 A **letter** is one Unicode code point, as Python's `len` counts. In JavaScript count `[...text].length`, not `.length`, which
 counts a letter outside the basic range (such as most emoji) twice.
 
-## NumPy's threads
-
-**With the kit of version 0.3 alone.**
-
-Under `leafpeek run` (and `leafpeek browser-app`) your plugin starts with `OPENBLAS_NUM_THREADS=1`, unless the player set
-another value before starting LeafPeek. NumPy's OpenBLAS (on Windows and Linux, and on a Mac with macOS before 14 or NumPy
-before 2.0) reserves memory for each thread it starts (about 30 MB per logical processor, measured on Windows), on the computer the game runs on, as
-soon as NumPy is imported. NumPy 2.0 or later on macOS 14 or later uses Accelerate, and the setting does nothing there.
-
-A plugin doing heavy number work can raise it for itself, by assigning it before its first import of NumPy, of anything that
-imports NumPy (such as `cv2`), or of anything from `leafpeek` (the plugin kit imports NumPy):
-
-```python
-import os
-if os.environ.get("OPENBLAS_NUM_THREADS") == "1":  # LeafPeek's default; a value the player set, other than 1, is kept
-    os.environ["OPENBLAS_NUM_THREADS"] = "4"
-
-from leafpeek.plugin import Plugin
-```
-
-OpenCV has its own thread pool, set with `cv2.setNumThreads`, which this setting does not control. A program that starts
-LeafPeek's host without the `leafpeek` command (building `leafpeek.Host`, or calling `leafpeek.tools.run.play` as
-`examples/web_page.py` does) gets no limit, for itself or its plugins, unless it sets one.
-
 ## Settings
 
 Each plugin, and the core, has a settings file that LeafPeek makes with the defaults the first time it starts, in the LeafPeek
@@ -725,9 +701,9 @@ refuses, and what it reads is taken from the plugin. With `sys.stderr`, what it 
 
 When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPeek shutting down, or LeafPeek failing to finish starting it), every program it started that is still in its process group (on Windows, its job object) is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`; on Windows, with `TerminateJobObject`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. On Windows they also end if LeafPeek itself is ended. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session or process group of its own (on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`) is not ended; what it writes reaches the plugin's log only until the plugin has ended.
 
-On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). Such a program, like any other, is given its three streams as said above.
+On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured). Such a program, like any other, is given its three streams as said above.
 
-Do not use `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`. The program then outlives the plugin too, but it has no console, so every console program it starts needs a new one. The `python.exe` of a virtual environment always starts one: the real Python. On Windows 11 the new console can come from Windows Terminal: on a busy computer such a program was seen to start more than 40 seconds late, and hidden consoles stayed behind.
+Do not use `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`. The program then outlives the plugin too, but it has no console, so every console program it starts needs a new one. The Python of a virtual environment always starts one: the real Python. On Windows 11 the new console can come from Windows Terminal: on a busy computer such a program was seen to start more than 40 seconds late, and hidden consoles stayed behind.
 
 ```python
 import os
@@ -759,7 +735,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
 - **On a server, folders LeafPeek knows are written by name**, in your plugin's own lines too: `<folder>` for the player's, `<plugins>` for
-  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel and web panel are treated
+  the operator's plugins, `<python>` for the program's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel and web panel are treated
   the same way, an error in `draw` included; ids, shapes and `data` are not. This includes an `input`'s `value`: a player who sends it
   unchanged sends your plugin `<folder>/x`, and not the path, so do not put such a path there. Other paths you write stay, so leave
   them out: the player can read them. The times are in the player's time zone when the server gives it.
@@ -789,42 +765,6 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 The core does the same: when a plugin draws something that cannot be drawn, its problem line and the core's log name the place and
 the kind of value (`panel 2, notice: text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
 
-## In the host's own Python
-
-**This is about version 0.3 alone.** In 0.4 only the plugins that come with LeafPeek run in a browser, inside its program.
-
-In a browser, Python can start no programs, so a program there can run plugins inside its own Python (docs/displays.md, "Without threads").
-LeafPeek's four plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
-`plugin.run()`. `leafpeek run` always starts programs, and nothing below concerns it.
-
-**What is different there:**
-
-- **Code after `plugin.run()` runs at the start,** since `run()` only hands the plugin over and returns. Close and save in `on_end`.
-  A file may call `run()` once.
-- **Files beside `main.py` cannot be imported** (`import helper`), as the plugin's folder is not on Python's import path.
-- **The working folder is the host's.** Use `plugin.data_folder` for your files, and `Path(__file__).parent` for what comes with the plugin.
-- **A class of `main.py` cannot be pickled,** because Python looks for it in `__main__`, which is another file.
-- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log. Each plugin has its own level and handlers on
-  Python's root logger. Do not use `logging.config.dictConfig` or `fileConfig`: they close every log there is, LeafPeek's too.
-- **`sys.exit` and errors** end the plugin's run with the same words in its log as for a program. The number is written as you gave it, where a system may keep only a
-  part of a program's: `sys.exit(-1)` is 255 on a Mac. A file may end with `sys.exit(plugin.run())`: without a number, or with 0, that exit does nothing here.
-- **An error's place is in LeafPeek's log too:** `the plugin … broke at plugin.py:310 …`, with the files of LeafPeek alone and without the error's message. The plugin's own log stays in the
-  browser's memory.
-- **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
-
-Each run begins with nothing remembered, and what the last one held is freed, an open database too.
-
-**Your files in a browser.** Where the page keeps the player's data (docs/displays.md, "Keeping a player's data"), the files in `plugin.data_folder` are copied into the browser's database between two of the host's steps, about a second
-after they changed. So whatever your function leaves in the folder when it returns is what is there after a crash.
-
-- **End a transaction before you return.** Between two steps SQLite must have no journal file, so do not leave one open, and do not set `journal_mode` to `memory`, `off` or `wal`.
-- **A changed file is copied whole.** Several small files are better than one large one that changes often.
-- **A file counts as changed** by its size and its time. Do not set a file's time yourself.
-
-**Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
-modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
-written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints or logs while the plugin runs goes to the plugin's log.
-
 ## In another language
 
 One JSON object per line. The plugin reads them on standard input and answers on standard output. Standard error goes to its log, a line
@@ -839,7 +779,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
-| `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page or without threads |
+| `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page |
 | `goodbye` | nothing; save and end within 2 seconds |
 
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as

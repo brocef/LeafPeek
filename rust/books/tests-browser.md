@@ -102,4 +102,4 @@ What each needs from LeafPeek besides the web library. Those marked with * ask f
 **What Python answered is kept** in `tests/browser/python.json.gz`, with the files that it had written, so `as-python.test.mjs` asks the same as the comparison side by side. Two things need both programs and end with Python: that Python opens what Rust kept, and
 the first visit of `test_a_player_s_files_from_python_are_there_with_rust`, in which Python runs. In its place Rust goes on with the files that Python had written.
 
-**When Python goes,** `tests/reader_page/both-worker.js` must no longer import `python.js`, and the comments in these pages name the Node files.
+**Since Python went,** `tests/reader_page/both-worker.js` loads the program in Rust alone, and the comments in these pages name the Node files.

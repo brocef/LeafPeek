@@ -1,4 +1,4 @@
-//! A host that its owner drives step by step, where no thread and no program can be started, as in a browser (docs/displays.md, "Without threads").
+//! A host that its owner drives step by step, where no thread and no program can be started, as in a browser (design section 12.5).
 //! Its plugins run in the same program: `Driven` is the host, `Direct` one run of a plugin. Follows `leafpeek/host/driven.py`.
 
 mod direct;

@@ -345,7 +345,7 @@ does not have.
 
   With `--font-set windows`, `minimap-font` starts from the windows overlay alone (or from nothing), and lists every shared
   letter it did not learn as left out. On a Mac without `--font-set`, or anywhere with `--font-set crossover`, they write the
-  shared files as before. The shared letters were drawn with FreeType by a tool of version 0.3 (`build_letters.py`), which gives the shared letters even from Windows' own Arial
+  shared files as before. The shared letters were drawn with FreeType by a tool of version 0.3, which gives the shared letters even from Windows' own Arial
   (checked 2026-12-12). Its windows overlay would hold only the J, undoing the shared J's correction by hand, so do not run it
   for Windows: the differing letters are measured from pictures.
 - **Letters that touch.** Windows draws some title letters with no empty column between them (the W and a of "Warning").

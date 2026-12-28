@@ -1,6 +1,6 @@
 # The core's settings, declared as a plugin declares its own under `settings:` in plugin.yaml (docs/plugins.md).
 # Other parts add theirs here: screenshots_kept and debug_pictures_kept (the screenshot limit). log_file_kb and
-# log_files_kept are the logs part's (leafpeek/host/logs.py).
+# log_files_kept are the logs part's (rust/telling/src/logs.rs).
 data_folder:
   type: text
   default: ""
@@ -11,7 +11,7 @@ data_folder:
     On Windows, write it with / between folders.
 pictures_per_second:
   type: integer
-  default: 4  # `RATE` in leafpeek/engine/inputs.py; a host puts its own usual number here (`Host._open_settings`)
+  default: 4  # `RATE` in rust/engine/src/inputs.rs; a host puts its own usual number here
   minimum: 1
   maximum: 5
   description: >-

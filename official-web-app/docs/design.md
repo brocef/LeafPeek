@@ -208,7 +208,7 @@ LeafPeek's reader runs in the player's browser, as a worker. The site gives out 
 
 - **Up to LeafPeek 0.3 the reader was in Python,** and what it kept in a player's browser is opened as before: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `tests/browser/as-python.test.mjs` at the
   repository's root goes on with files that it kept.
-- **When the reader breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
+- **When the reader breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#when-it-breaks)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
   a line that has the exact form, and only for a file in `src/` of one of LeafPeek's own packages. No other word of the line is taken.
 - **Both have the same policy.** The browser compiles either program only with `'wasm-unsafe-eval'`, and the program is fetched from its own version's folder. No program is run out of text.
 - **An old reader never stands beside a new page:** the page names the version that the server gave it, each version has addresses of its own, and there is no service worker that could keep one.
