@@ -377,6 +377,7 @@ fn what_something_else_than_the_hand_covers_is_not_named() {
     // Another window can lie over the slot, and the description belong to an item in that one.
     let mut pixels = kit.both().drawn();
     paint(&mut pixels, inside(UPPER, (24, 0)), (SIZE, 16), |_, _| Some([90; 3]));
+    play.look(with_hand(pixels.clone(), mouse, "open"), 1); // it came with the hand, before the description
     let pixels = with_hand(kit.described(pixels, Box { mouse, maker: true, art: &kit.helm }), mouse, "open");
     assert_eq!(play.look(pixels, 5), NONE);
 }

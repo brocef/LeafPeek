@@ -136,7 +136,8 @@ impl List {
     /// descriptions are that lie over the list in one of the two. Each lies right of and below the higher of the mouse's two points, so nothing there is
     /// compared. Follows `_list_changed`.
     fn changed(&self, now: &Self, boxes: &[(i64, i64)]) -> Result<bool, Fault> {
-        if self.corner != now.corner || (self.area.height, self.area.width) != (now.area.height, now.area.width) {
+        // A window that moved under a description that stays needs no check of its own: the description lies over another part of the list then.
+        if (self.area.height, self.area.width) != (now.area.height, now.area.width) {
             return Ok(true);
         }
         let covered: Vec<_> = boxes
