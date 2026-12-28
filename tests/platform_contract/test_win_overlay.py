@@ -494,6 +494,10 @@ def test_wait_keeps_its_time_and_close_leaves_no_window_of_ours(standin):
     from leafpeek.platform.win import windows
     from leafpeek.platform.win.overlay import WinCanvas
 
+    def overlays():
+        return {h for h in windows.top_level_windows() if windows.window_class_of(h) == "LeafPeekOverlay"}
+
+    before = overlays()  # of a LeafPeek that the player runs
     made = WinCanvas()
     try:
         drawn(made, standin)
@@ -502,7 +506,7 @@ def test_wait_keeps_its_time_and_close_leaves_no_window_of_ours(standin):
         assert 0.45 <= time.monotonic() - start < 0.6
     finally:
         made.close()
-    assert not [h for h in windows.top_level_windows() if windows.window_class_of(h) == "LeafPeekOverlay"]
+    assert not overlays() - before
 
 
 def test_the_overlay_end_to_end_over_the_stand_in_draws_the_toolbar_a_panel_and_the_settings_window(standin):

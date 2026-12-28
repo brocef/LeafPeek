@@ -317,8 +317,9 @@ on your computer, and not over the internet.
 - The game is pictured even when other windows cover it.
 - With `--overlay`, the overlay works in a window or borderless full screen, not exclusive full screen, and never takes the
   keyboard.
-- Stop LeafPeek with Shut down on the page's Controls, by closing its console window, or with Ctrl+C or Ctrl+Break in it. Do so before you log off or shut
-  Windows down: Windows then ends LeafPeek at once.
+- Stop LeafPeek with Shut down on the page's Controls, by closing its console window, or with Ctrl+C or Ctrl+Break in it.
+- After you closed the console window, logged off or shut Windows down, LeafPeek has about 5 seconds to save. A long recording can
+  lose its end. A real logging off was not tried yet, so to be sure, shut LeafPeek down before.
 - With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins

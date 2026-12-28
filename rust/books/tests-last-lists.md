@@ -165,7 +165,7 @@ On 2026-12-27 its 69 tests also ran with Rust's host in place of Python's (`pyth
 | `tests/test_win_windows.py` | `rust/windows/tests/choose.rs` |
 | `tests/test_win_wgc.py`, `tests/platform_contract/test_win_own_window.py` | `rust/windows/tests/own_window.rs`, on the PC only |
 | `tests/test_win_dpi.py`, `tests/test_win_permissions.py` | `rust/windows/tests/here.rs`, on the PC only: Windows itself is asked |
-| `tests/test_win_drawing.py`, `tests/test_win_controls.py`, `tests/test_win_stacking.py`, `tests/test_win_overlay_logic.py`, `tests/test_win_text.py`, `tests/test_win_act_only.py`, `tests/platform_contract/test_win_overlay.py` | **Not here yet.** The overlay on Windows is on the branch `rust-windows-canvas`, with `tools/answers_windows.py`, `rust/windows/tests/own_overlay.rs` and `own_only.rs`. Whoever merges it puts the functions of these files here |
+| `tests/test_win_drawing.py`, `tests/test_win_controls.py`, `tests/test_win_stacking.py`, `tests/test_win_overlay_logic.py`, `tests/test_win_text.py`, `tests/test_win_act_only.py`, `tests/platform_contract/test_win_overlay.py` | Function by function in `tests-windows.md` |
 
 ## Rules for the repository's files
 

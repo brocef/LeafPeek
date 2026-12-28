@@ -8,8 +8,10 @@ The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `gra
 `canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
-  `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **None of them has been
-  run yet in its present form**, so a row with "live" says where the check is, and not that it passes. `without_a_game_it_measures_and_shows_nothing` in
+  `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **They passed on
+  28 December 2026 on f2ea7ee36**, with the game closed, as the Windows session reported: `own_window.rs` 3 of 3, `own_overlay.rs` 4 of 4 and `test_win_overlay_rust.py` 15 of 15.
+  1932126fb changed `rust/windows/src/` in three small places after that, and all of them passed again on it the same day (the third 14 of 15 at first, since the test counted the windows of another LeafPeek beside it; with df97ffdf1 15 of 15). Not tried: a drag that ends outside the
+  game, and the overlay over the running game. `without_a_game_it_measures_and_shows_nothing` in
   `own_overlay.rs` shows nothing and is not one of them.
 - **Partly**: the row says what is checked and what is not.
 - **MISSING**: nobody checks it in Rust. The row says what, and where its code is.
