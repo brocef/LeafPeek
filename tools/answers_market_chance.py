@@ -4,7 +4,12 @@ that goes over their rows, and pictures in which something is covered, misread o
 
     python tools/answers_market_chance.py some <file.gz> 1 200     a book of its own with these evenings, by their numbers
     python tools/answers_market_chance.py questions <file> 1 200   runs for tools/answers_market_store.py: such records, and what the store, the prices and the page say of them
-    python tools/answers_market_chance.py write                    puts the ones of `NEEDED` into rust/books/market.jsonl.gz, and takes the others by chance out
+    python tools/answers_market_chance.py together <file.gz> 1 40  a book like that of tools/answers_market_together.py: evenings of the own shop that two LeafPeeks see
+    python tools/answers_market_chance.py write                    puts the ones of `NEEDED` into rust/books/market.jsonl.gz, and takes the others by chance out. It is run again
+                                                                   after `tools/answers_market.py write`, which writes the tests' evenings alone
+
+A number always gives the same evening. Its size says of which kind it is (`FINE`, `CLOSE`, `KNOWN`, `TWOS`, `WIDE`, `WRONG` and `OWN`; for the runs of questions `MIXED` and `RICH`), so what
+is added later needs numbers of its own: with another evening under a number of `NEEDED`, the fault that it is kept for can go unnoticed. What is still open stands in rust/books/faults-market.md.
 
 Python's answers are what counts. The evenings need no sense: a shop's records can say what no shop ever showed, since each such file has one answer too.
 Every seller, title and player is made up (`MADE_UP` in tools/answers_market.py)."""
@@ -30,7 +35,11 @@ from leafpeek.plugins.market_analyzer import store as store_module  # noqa: E402
 from leafpeek.tables import equipment  # noqa: E402
 
 NAME = "hovered by chance"
-NEEDED: tuple[int, ...] = ()
+NEEDED: dict[int, int] = {
+    10002: 1, 10004: 3, 10007: 2, 10010: 6, 10051: 9, 10058: 8, 10060: 13, 10062: 10, 10076: 14, 20005: 44, 20006: 3, 20015: 7, 20020: 52, 20030: 18, 20035: 5, 20040: 74,
+    20044: 56, 20085: 3, 20098: 23, 20120: 10, 21022: 1, 21029: 8, 21038: 11, 21041: 3, 21052: 104, 21064: 6, 21067: 30, 22011: 4, 22028: 19, 22048: 37, 23002: 53,
+    23004: 27, 23052: 12, 23065: 10, 23070: 7, 25032: 24, 25043: 40, 30021: 77,
+}  # the number of each evening, and how many steps of it
 Line = dict[str, Any]
 
 NOW = 1_700_000_000.0
@@ -44,6 +53,10 @@ WARES = {"Opal": ("Etc", None, 500), "Garnet": ("Etc", None, 90), "Topaz": ("Etc
 LONG = tuple("Ware".ljust(many, "e") for many in (39, 40, 41, 59, 60, 61, 90, 260))  # names of as many letters as a cell has room for, and of others; no item has so long a one
 WARES |= {name: ("Etc", None, 700 + 900 * k) for k, name in enumerate(LONG)}
 CLOSE = 20_000  # from this number on, prices lie at the thresholds of a deal, every scroll has a price, and the window, the texts' size and the places change from picture to picture
+KNOWN = 21_000  # from this number on, the thresholds stay the ones that the prices were made for
+TWOS = 22_000  # from this number on, many a row is a bundle of two, the smallest there is
+WIDE = 23_000  # from this number on, each ware has a listed value too, and there is room for both values on one line of large letters
+WRONG = 25_000  # from this number on, the player's thresholds are missing or in the wrong order, by which -10 and 10 count
 OWN = 30_000  # from this number on, it is an evening of the player's own shop: stocked, opened, sold from, closed and stocked again, over several pages
 MOVES = (-90, -40, -11, -10, -9, -3, 0, 0, 0, 3, 9, 10, 11, 40, 200, 1200)  # a price against the usual one, in percent
 ROWS = 6
@@ -78,11 +91,13 @@ def price_of(chance: random.Random, name: str) -> int:
 class Stack:
     """A place of a shop's list, as it truly is."""
 
+    bundles = (1, 1, 1, 3, 10, 700)  # set by the number of what is being made, before anything else
+
     def __init__(self, chance: random.Random, names: tuple[str, ...], pieces: dict[str, list[Line]]) -> None:
         self.name = chance.choice(names)
         self.category, self.id, _ = WARES[self.name]
         equip = self.name in PIECES
-        self.bundle = 1 if equip and chance.random() < 0.95 else chance.choice((1, 1, 1, 3, 10, 700))
+        self.bundle = 1 if equip and chance.random() < 0.95 else chance.choice(self.bundles)
         self.count = 1 if equip else chance.randint(1, 9)
         self.price = max(1, price_of(chance, self.name) * (1 if self.id else self.bundle))
         self.piece = chance.choice(pieces[self.name]) if equip else None
@@ -212,6 +227,7 @@ def known_prices(chance: random.Random, given: Line | None, pieces: dict[str, li
 class Evening:
     def __init__(self, number: int) -> None:
         chance = self.chance = random.Random(number)
+        Stack.bundles = (1, 1, 1, 2, 2, 700) if TWOS <= number < WRONG else (1, 1, 1, 3, 10, 700)
         self.number, self.now, self.steps = number, NOW, []
         self.names = tuple(chance.sample(list(WARES), chance.choice((2, 3, 4, 5)))) if number % 4 else PIECES
         if number % 3 == 0 and not set(self.names) & set(PIECES):
@@ -248,6 +264,12 @@ class Evening:
         if self.fine:
             self.window, self.text_size = chance.choice((512, chance.randint(330, 900))), chance.choice((1.0, round(chance.uniform(0.6, 1.7), 2)))
             self.shift = chance.choice((0, 0, chance.randint(-4, 14)))  # the rows' places, a little further down or up
+        if WIDE <= number < WRONG:
+            self.window, self.text_size = chance.choice((300, 420, 512, 700, 900, 1200, 1600)), chance.choice((1.0, 1.32, 1.33, 1.4, 1.6))
+            rows, first = self.database["rows"], max(one[0] for one in self.database["rows"]["visits"]) - 2
+            for name in WARES:
+                for k in range(chance.choice((3, 3, 3, 0))):
+                    rows["listings"].append([5000 + len(rows["listings"]), first + k, name, WARES[name][1], WARES[name][0], WARES[name][2] * chance.choice((1, 2)), 1, 1, 0, 1, None])
         self.channel = chance.choice((None, None, 3))
         self.covered: set[int] = set()
         self.half: set[int] = set()
@@ -265,6 +287,8 @@ class Evening:
     def near(self, one: Stack) -> None:
         """Its price lies at a threshold, or a percent beside it."""
         move = self.chance.choice((self.good, self.bad, self.good - 1, self.good + 1, self.bad - 1, self.bad + 1, 0, 1, -1, -50, 60, self.good // 2, self.bad // 2))
+        if self.number >= KNOWN and self.chance.random() < 0.8:
+            move = self.chance.choice((self.good, self.bad, self.good - 1, self.good + 1, self.bad - 1, self.bad + 1))
         if one.piece and (cost := self.cost(one)) and self.chance.random() < 0.8:
             one.price = max(1, round(cost * (100 + move) / 100))
             return
@@ -475,13 +499,16 @@ class Evening:
         if chance.random() < 0.4:
             self.step({"type": "settings", "settings": {"good_deal_percent": chance.choice((-10, -3, 0, -40)), "bad_deal_percent": chance.choice((10, 3, 0, 40)), "lookback_days": chance.choice((1, 3, 7, 30, 31, 60))}})
         if self.fine and chance.random() < 0.6:
-            if self.close and chance.random() < 0.3:
+            if WRONG <= self.number < OWN:
+                self.step({"type": "settings", "settings": chance.choice(({}, {"lookback_days": 7}, {"good_deal_percent": 20, "bad_deal_percent": -20}, {"good_deal_percent": 5, "bad_deal_percent": 5}))})
+            elif self.close and chance.random() < 0.3:
                 self.good, self.bad = chance.choice(((-3, 3), (-1, 1), (0, 5), (-5, 0), (-40, 30)))
                 self.step({"type": "settings", "settings": {"good_deal_percent": self.good, "bad_deal_percent": self.bad}})
                 for one in self.stacks:
                     self.near(one)
             given = {"good_deal_percent": chance.choice((-10, -9, -11, -3, 0, 20)), "bad_deal_percent": chance.choice((10, 9, 11, 3, 0, -20)), "lookback_days": chance.choice((1, 6, 7, 8, 30))}
-            self.step({"type": "settings", "settings": {name: value for name, value in given.items() if chance.random() < 0.6}})
+            if not KNOWN <= self.number < OWN:
+                self.step({"type": "settings", "settings": {name: value for name, value in given.items() if chance.random() < 0.6}})
         self.looks()
         for _ in range(chance.randint(4, 14)):
             what = chance.random()
@@ -594,6 +621,44 @@ def by_chance(number: int) -> tuple[Line, list[Line]]:
     return {"evening": f"{NAME} {number}", "database": evening.database, "notice": ""}, evening.steps
 
 
+def together(number: int) -> tuple[Line, list[Line]]:
+    """An evening of the player's own shop that two LeafPeeks see, for tools/answers_market_together.py. Each looks away at times, above all around the moment when the shop
+    opens, so that the two know of the opening at other times, on either side of the 5 seconds within which it is one opening."""
+    chance, evening = random.Random(number), Evening(OWN + number)
+    evening.play()
+    steps: list[Line] = []
+    for game in (0, 1):
+        steps += [{"at": NOW - 1, "store": game, "file": 0, "opened": True, "wait": 0, "waits": [5000, 0]}, {"at": NOW - 1, "game": game, "store": game, "notice": ""}]
+    away = [0.0, 0.0]  # until when each looks away
+    before = None
+    for step in evening.steps:
+        now, shop = step["at"], (step["message"].get("values") or {}).get("player_shop")
+        button = shop["value"].get("own_open") if shop and shop["value"] else before
+        if before is False and button is not False:
+            away[chance.randrange(2)] = now + chance.choice((0.25, 1.0, 4.75, 5.0, 5.25, 5.5, 12.0, 16.0))
+        elif chance.random() < 0.04:
+            away[chance.randrange(2)] = now + chance.choice((0.5, 1.0, 3.0, 10.0, 70.0))
+        before = button
+        games = [game for game in (0, 1) if now >= away[game] or step["message"]["type"] == "settings"]
+        steps += [{"at": now, "game": game, "message": step["message"]} for game in (games if chance.random() < 0.5 else reversed(games))]
+    steps += [{"at": evening.now, "game": game, "stop": True} for game in chance.sample((0, 1), 2)]
+    return {"together": f"{NAME} {number}"}, steps
+
+
+NEEDED_TOGETHER: dict[int, int] = {12: 148, 20: 139}  # the number of each such evening, and how many steps of it
+
+
+def needed_together() -> list[tuple[Line, list[Line]]]:
+    return [(head, its[:steps]) for number, steps in NEEDED_TOGETHER.items() for head, its in (together(number),)]
+
+
+def needed() -> Iterator[tuple[Line, list[Line]]]:
+    """The ones that the book keeps, each as far as the step that matters."""
+    for number, steps in NEEDED.items():
+        head, its = by_chance(number)
+        yield head, its[:steps]
+
+
 def some(first: int, last: int) -> Iterator[tuple[Line, list[Line]]]:
     return (by_chance(number) for number in range(first, last + 1))
 
@@ -612,6 +677,7 @@ def _ids(part: Any) -> Iterator[str]:
             yield from _ids(one)
 
 
+MIXED = 4_000  # from this number on, until RICH, the open shop is shown too, by several thresholds, and rows can stand twice in a visit
 RICH = 5_000  # from this number on, a run's records are of one of five kinds, each made for one part of the store or the page
 MANY = tuple(sorted({piece.name for piece in equipment.every() if piece.slots}))[:60]
 SMALL = ((1, 100), (1, 103), (1, 97), (1, 101), (5999, 60), (10_399, 100), (100, 1), (9_999, 100), (103, 1), (97, 1), (1, 3), (1, 1), (960, 1), (1040, 1), (99_999, 1), (100_000, 1), (103_000, 1))
@@ -706,11 +772,19 @@ def questions(number: int) -> list[Line]:
     if not asked.AS_IT_IS:
         asked.listen()
     chance, now = random.Random(number), NOW
+    Stack.bundles = (1, 1, 1, 2, 2, 700) if 3_000 <= number < RICH else (1, 1, 1, 3, 10, 700)
     odd = number % 4 == 1
     names = tuple(chance.sample((*LONG, "Opal", "Leaf", "Kumbi Throwing Stars", "Blue Avenger"), 5)) if odd else PIECES if number % 3 == 0 else tuple(chance.sample(list(WARES), chance.choice((1, 2, 4))))
     given = database(chance, names, {name: [piece_of(chance, name) for _ in range(chance.choice((1, 2, 3)))] for name in PIECES}, odd=odd)
     if odd and chance.random() < 0.3:  # many of one item
         given["rows"]["listings"] += [[1000 + k, chance.randint(1, 3), names[0], None, "Etc", 500 + 7 * chance.randint(0, 60), 1, 1, 0, 1, None] for k in range(chance.choice((29, 30, 31, 41, 160)))]
+    mixed = MIXED <= number < RICH
+    limits = [(-10, 10), (-5, 0), (0, 5), (-3, 3), (-20, 20)] if mixed else [(-10, 10)]
+    if mixed:
+        for name in ("slots", "places") if chance.random() < 0.5 else ():
+            given["rows"].pop(name, None)
+        for one in given["rows"].get("listings", ()):
+            one[9] = chance.choice((1, 2, 2, 3))
     kind = number % 5 if number >= RICH else None
     if kind is not None:
         names, given = rich(chance, kind)
@@ -766,7 +840,11 @@ def questions(number: int) -> list[Line]:
                 now += chance.choice((0, 0, 1, 4.875, 5, 57.75, 60, 61, 3600, DAY))
                 said = ["Problem".ljust(chance.choice((9, 299, 300, 301, 700)), "m") for _ in range(chance.choice((0, 0, 1, 2)))]
                 if chance.random() < 0.3:
-                    its.card(None if kind is None else the_shop(), said, chance.choice((-10, -3)), chance.choice((10, 3)))
+                    its.card(None if kind is None and not mixed else the_shop(), said, *(chance.choice(limits) if mixed else (chance.choice((-10, -3)), chance.choice((10, 3)))))
+                elif mixed:
+                    if shop := the_shop():  # another object, since what the runs were told is kept as it was
+                        shop = {**shop, "rows": [one and {**one, "covered": one["covered"] and chance.choice((9, 10, 40, 49, 50, 59, 60, 119, 120))} for one in shop["rows"]]}
+                    its.parts(said, *chance.choice(limits), shop, None, [])
                 else:
                     its.parts(said, chance.choice((-10, -3, 0)), chance.choice((10, 3, 0)), *((None, None) if kind is None else (the_shop(), chance.choice((None, "", *("Word".ljust(many, "d") for many in (9, 499, 500, 501, 900)))))), [] if kind is None else ["Line".ljust(chance.choice((9, 499, 500, 501, 900)), "e") for _ in range(chance.choice((0, 1, 5)))])
         run, = [one for one in asked.LISTENER.runs if one.its is store]
@@ -776,13 +854,17 @@ def questions(number: int) -> list[Line]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("some", "write", "questions"))
+    parser.add_argument("do", choices=("some", "write", "questions", "together"))
     parser.add_argument("file", nargs="?", type=Path)
     parser.add_argument("numbers", nargs="*", type=int)
     given = parser.parse_args()
     if given.do == "some":
         evenings.write(some(*given.numbers), given.file)
         print(f"{given.file.stat().st_size / 1000:.0f} kB")
+        return 0
+    if given.do == "together":
+        import answers_market_together
+        answers_market_together.write([together(number) for number in range(given.numbers[0], given.numbers[1] + 1)], given.file)
         return 0
     if given.do == "questions":
         import answers_market_store as asked
@@ -792,7 +874,7 @@ def main() -> int:
                 file.writelines(map(asked.text, questions(number)))
         return 0
     kept = [one for one in evenings.read() if not one[0]["evening"].startswith(NAME)]
-    evenings.write(sorted([*kept, *map(by_chance, NEEDED)], key=lambda one: one[0]["evening"]))
+    evenings.write(sorted([*kept, *needed()], key=lambda one: one[0]["evening"]))
     print(f"{len(kept)} evenings and {len(NEEDED)} by chance, {evenings.BOOK.stat().st_size / 1000:.0f} kB")
     return 0
 

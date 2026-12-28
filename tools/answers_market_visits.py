@@ -3,6 +3,7 @@
     python tools/answers_market_visits.py write            rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
     python tools/answers_market_visits.py write <file>     the same from a file that `all` wrote with --branches
     python tools/answers_market_visits.py questions        only the lines of `questions`, which no test asks, are written into the book anew
+    python tools/answers_market_visits.py also <file>      the runs named in `ALSO` are put into the book, from a file that `all` wrote
     python tools/answers_market_visits.py check            plays the tests of that book again, and says whether Python still answers so; it writes nothing
     python tools/answers_market_visits.py all <file> [--most 20] [<pytest's words>]
                                                            the runs of these tests (without words, of all the plugin's tests), so many of each test
@@ -885,6 +886,22 @@ def _line(name: str, given: Mapping[str, Any], answer: Any) -> Line:
     return {"function": name, "arguments": {one: forms[one](its) for one, its in given.items()}, "answer": form(visits.news(*given.values()) if name == "news" else answer)}
 
 
+ALSO: tuple[str, ...] = (
+    "test_market_below_unread.py::test_a_browser_s_picture_never_gets_the_advice (1) hovers",
+    "test_market_below_unread.py::test_a_hover_below_a_row_that_never_reads_counts[False-4] (3) hovers",
+    "test_market_below_unread.py::test_the_inventory_that_opens_over_a_row_that_never_reads_is_not_that_row[3] (1) hovers",
+    "test_market_below_unread.py::test_who_holds_the_right_end_already_is_not_sent_there (1) hovers",
+    "test_market_channel.py::test_a_shop_that_was_out_of_sight_has_the_channel_known_then[0.5-None] (1) visits",
+    "test_market_checks.py::test_a_window_s_own_pieces_do_not_make_the_wait_longer[other0] (1) hovers",
+    "test_market_checks.py::test_but_not_where_anything_says_or_hides_that_the_list_moved[given2] (1) hovers",
+    "test_market_own_opening.py::test_before_the_character_s_name_is_known_a_row_read_since_is_listed_once (1) visits",
+    "test_market_page.py::test_a_second_hover_that_replaced_the_first_on_a_sold_row_is_no_second_piece (1) under",
+    "test_market_seen_before.py::test_what_the_visit_itself_showed_before_speaks_against_a_check_as_a_visit_in_between_does[AC-expected1-True] (1) visits",
+    "test_market_under_mouse.py::test_nor_does_it_go_on_to_another_piece_after_a_box_of_which_nothing_read[False] (1) under",
+    "test_market_worlds.py::test_a_world_learned_or_lost_during_a_visit_or_just_after_it_goes_on_with_it[False-Windia-None-Windia] (1) visits",
+)  # runs of tests that notice a small fault planted in the Rust code, and that take no branch of their own
+
+
 def write(book: Path, recorded: Path | None = None) -> None:
     """The book, from a recording made by `all` with `--branches`, or from one that is made now."""
     if recorded is None:
@@ -899,6 +916,7 @@ def write(book: Path, recorded: Path | None = None) -> None:
             yield from parts(lines)
 
     wanted = chosen((name, taken, sum(map(len, lines))) for name, taken, lines in told())
+    wanted |= set(ALSO)
     asked: Counter = Counter()  # of each function a few lines too, also where a run takes its branches
     for name, _, lines in told():
         function = json.loads(lines[0]).get("function")
@@ -914,10 +932,25 @@ def write(book: Path, recorded: Path | None = None) -> None:
     print(f"{len(keep)} runs and functions, {book.stat().st_size / 1000:.0f} kB")
 
 
+def add_also(recorded: Path) -> None:
+    """The book with the runs of `ALSO` too, from a recording made by `all`."""
+    with recorded.open(encoding="utf-8") as lines:
+        next(lines)
+        found = {name: its for name, _, its in parts(lines) if name in ALSO}
+    if missing := set(ALSO) - set(found):
+        raise SystemExit(f"Not in the recording: {sorted(missing)}")
+    if sum(strange(its) > 0 for its in found.values()):
+        raise SystemExit("A run holds a name that is not among the made-up ones (MADE_UP in answers_market.py). Nothing was written")
+    _put(read() | found)
+
+
 def add_questions() -> None:
     """The book with the questions of `questions` as they are now, and its runs as they are."""
-    kept = {name: lines for name, lines in read().items() if json.loads(lines[0]).get("test") != "made"}
-    keep = sorted((kept | questions()).items())
+    _put({name: lines for name, lines in read().items() if json.loads(lines[0]).get("test") != "made"} | questions())
+
+
+def _put(them: Mapping[str, list[str]]) -> None:
+    keep = sorted(them.items())
     head = json.dumps({"book": "market-visits", "format": FORMAT})
     text = "".join(f"{line}\n" for line in [head, *(line for _, lines in keep for line in lines)])
     BOOK.write_bytes(gzip.compress(text.encode(), 9, mtime=0))
@@ -951,7 +984,7 @@ def differences(book: Mapping[str, list[str]], tests: list[str]) -> Iterator[str
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("write", "check", "all", "questions"))
+    parser.add_argument("do", choices=("write", "check", "all", "questions", "also"))
     parser.add_argument("--most", type=int, default=20)
     parser.add_argument("--branches", action="store_true", help="with `all`: write down which branches each run takes, for `write`")
     given, words = parser.parse_known_args()
@@ -963,6 +996,9 @@ def main() -> int:
         return 0
     if given.do == "questions":
         add_questions()
+        return 0
+    if given.do == "also":
+        add_also(Path(words[0]))
         return 0
     book = read()
     found = list(differences(book, tests_of(book)))

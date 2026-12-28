@@ -36,27 +36,37 @@ from leafpeek.tables import equipment  # noqa: E402
 Line = dict[str, Any]
 Chance = random.Random
 NEEDED: dict[str, tuple[int, ...]] = {
-    "compare": (965, 1261, 1267, 1430, 3597, 4988),
+    "compare": (1595, 3597, 4051, 4532, 4988),
     "cost": (160, 2243, 2883, 3132),
-    "dates": (240, 339, 431, 867, 883, 1175, 2168),
+    "dates": (1175, 1966, 3824, 5818),
     "judge": (403, 1337),
+    "judge_knockback": (457,),
+    "knockback": (26, 64),
     "mean": (1129, 3079),
-    "most_sold": (151, 507, 676, 864, 1205, 5513),
-    "moves": (1481,),
-    "origins": (19, 157, 245, 281, 419, 917, 998, 1178, 1253, 1457, 3126),
-    "pair": (200, 375, 1409, 1427, 10424),
-    "pieces_sold": (75, 138, 290, 295, 468, 518, 543, 584, 1047, 1308, 1353, 2617, 3438, 3972, 4255, 4750, 5143, 6640, 9681, 9806, 10859, 14069),
+    "most_sold": (151, 3573, 5763, 14153, 15145),
+    "origins": (1457, 2529, 4435, 4694, 5262, 10148, 10359, 12306, 13884),
+    "pair": (1670, 3801, 3933, 10424),
+    "pieces_sold": (1918, 4255, 4941, 6640, 6895, 9681, 9806, 10448, 10859, 13539, 14069, 14635, 15049, 15370, 16636, 37220, 62044),
     "reachable": (21,),
-    "same_page": (34, 333, 337, 529),
-    "sold_between": (1227,),
-    "taken_over": (215, 715, 5351, 8808, 16681),
-}  # of each function
-NEEDED_RUNS: dict[str, tuple[int, ...]] = {
-    "checks": (71, 134, 170, 231, 272, 373, 437, 465),
-    "listed": (914, 1199, 1628, 1676, 2149, 2469, 2623),
-    "questions": (2005, 2013, 2022, 2037, 2040, 2042, 2057, 2065, 2070, 2087, 2094, 2131, 2138, 2154, 2173, 2180, 2185, 2263, 2265, 2269, 2295),
-}  # of "listed" and "checks", and of "questions" (`answers_market_chance.questions`)
-NEEDED_INSIDE: tuple[tuple[int, int], ...] = ()  # an evening by chance, and which of the runs in it
+    "same_page": (337, 2676, 2806),
+    "taken_over": (6476, 8808, 9689, 16681),
+}  # the numbers of each function's questions
+NEEDED_RUNS: dict[str, dict[int, int]] = {
+    "checks": {
+        71: 35, 105: 11, 134: 20, 170: 45, 231: 22, 305: 6, 424: 9, 437: 6, 465: 53,
+    },
+    "listed": {
+        1008: 3, 1199: 12, 1468: 4, 1628: 7, 1676: 4, 2149: 9, 2469: 3, 2529: 3,
+    },
+    "questions": {
+        2040: 2, 2070: 17, 2457: 12, 2519: 9, 2528: 11, 4013: 5, 4033: 2, 4061: 8, 4069: 11, 4140: 5, 4142: 12, 4173: 3, 4212: 7, 4249: 14, 5013: 11, 5017: 1, 5085: 4,
+        5115: 12, 5129: 3, 5143: 19, 5188: 23, 5193: 2, 5266: 34, 5269: 5, 5286: 8, 5308: 8, 5319: 3, 5339: 8, 5374: 2,
+    },
+}  # of "listed" and "checks", and of "questions" (`answers_market_chance.questions`): the number of each run, and how many steps of it
+NEEDED_INSIDE: dict[tuple[int, int], int] = {
+    (14, 1): 6, (20, 1): 15, (45, 1): 6, (90, 1): 7, (105, 1): 153, (10042, 1): 2, (20044, 1): 64, (20052, 1): 139, (20055, 1): 9, (30002, 1): 24, (30010, 1): 50,
+    (30039, 1): 346, (30045, 1): 49, (30059, 1): 266, (30062, 1): 68, (30105, 1): 71,
+}  # an evening by chance and which of the runs in it, and how many steps of that
 PAGE = 6
 DAY = 86_400.0
 KINDS = (("Opal", 5, 1), ("Garnet", 5, 1), ("Opal", 7, 1), ("Opal", 5, 10), ("Topaz", 9, 1), ("Leaf", 40, 1))
@@ -299,6 +309,12 @@ def _misfit(chance: Chance) -> Line:
     return {"record": piece, "stats": stats, "left": left}
 
 
+def _knockback(chance: Chance) -> Line:
+    """The same with the one line of a description that no table of equipment has."""
+    given = _misfit(chance)
+    return {**given, "stats": (*given["stats"], ("Knockback Chance", total := chance.randint(1, 60), chance.choice((0, 0, 1, total))))}
+
+
 def _group_of(chance: Chance) -> Line:
     piece, stats, left = _piece(chance)
     gender, kind = chance.choice((piece.gender, None)), chance.choice((groups.TYPES.get(piece.kind), None))
@@ -349,7 +365,8 @@ EVERY = [piece for piece in equipment.every() if piece.stats]
 VISITS: dict[str, Callable[[Chance], Line]] = {
     "sold_between": _sold_between, "most_sold": _most_sold, "changed": _changed, "ways": _ways, "origins": _origins, "taken_over": _taken_over, "moves": _moves, "change": _change, "news": _news,
     "confirmed": _confirmed, "rows_moved_up": _moved_up, "same_page": _same_page, "compare": _compare, "pair": _pair, "misfit": _misfit, "group_of": _group_of, "pieces_sold": _pieces_sold,
-    "dates": _dates}
+    "dates": _dates, "knockback": _knockback}
+SAME = {"knockback": "misfit", "judge_knockback": "judge"}  # what is asked under another name here, since its arguments are made otherwise
 
 
 def of_visits_book(name: str, number: int) -> Line:
@@ -361,6 +378,7 @@ def of_visits_book(name: str, number: int) -> Line:
         them, now = given["visits"], given["now"]
         dates = store_module.Dates(them, now)
         return {"function": name, "arguments": given, "answer": [[dates.right(one[0], one[3]) for one in them], len(list(store_module.same_shop(them, "Made-up wares", None, now, dates)))]}
+    name = SAME.get(name, name)
     where, forms, form = of_visits.FUNCTIONS[name]
     line = {"function": name, "arguments": {one: forms[one](its) for one, its in given.items()}, "answer": form(getattr(where, name)(*given.values()))}
     if name == "compare":
@@ -425,6 +443,11 @@ def _judge(chance: Chance) -> Line:
     return given
 
 
+def _judge_knockback(chance: Chance) -> Line:
+    given = _judge(chance)
+    return {**given, "stats": [*given["stats"], ["Knockback Chance", total := chance.randint(1, 60), chance.choice((0, 0, 1, total))]]}
+
+
 def _numbers(one: Any) -> Iterator[float]:
     """Every number in an answer."""
     if isinstance(one, (int, float)) and not isinstance(one, bool):
@@ -434,11 +457,11 @@ def _numbers(one: Any) -> Iterator[float]:
             yield from _numbers(part)
 
 
-STORE: dict[str, Callable[[Chance], Line]] = {"value_words": _value_words, "own_words": _own_words, "average_words": _average_words, "middle": _middle, "mean": _middle, "cost": _cost, "reachable": _scrolls, "judge": _judge}
+STORE: dict[str, Callable[[Chance], Line]] = {"value_words": _value_words, "own_words": _own_words, "average_words": _average_words, "middle": _middle, "mean": _middle, "cost": _cost, "reachable": _scrolls, "judge": _judge, "judge_knockback": _judge_knockback}
 
 
 def of_store_book(name: str, number: int) -> Line:
-    return of_store.answered({"function": name, "arguments": STORE[name](Chance(f"{name} {number}"))})
+    return of_store.answered({"function": SAME.get(name, name), "arguments": STORE[name](Chance(f"{name} {number}"))})
 
 
 # --- Runs: an object that is shown one picture after another ---
@@ -598,7 +621,7 @@ def patched_runs(book: str) -> str:
 def for_visits() -> dict[str, list[str]]:
     """The needed questions and runs of the visits' book, as `answers_market_visits.questions` gives its own."""
     lines = [_packed(line) for line in _all(VISITS, of_visits_book)]
-    lines += [_packed({**line, "test": "made"} if "run" in line else line) for name in ("listed", "checks") for number in NEEDED_RUNS.get(name, ()) for line in RUNS[name](number)]
+    lines += [_packed({**line, "test": "made"} if "run" in line else line) for name in ("listed", "checks") for number, steps in NEEDED_RUNS.get(name, {}).items() for line in RUNS[name](number)[:steps + 1]]
     lines += patched_runs("visits").split("\n")[:-1]
     return {name: its for name, _, its in of_visits.parts(lines)}
 
@@ -610,17 +633,17 @@ def _packed(line: Line) -> str:
 def _runs(book: str) -> Iterator[str]:
     if book == "store":
         import answers_market_chance
-        for number in NEEDED_RUNS.get("questions", ()):
-            yield from map(_packed, answers_market_chance.questions(number))
+        for number, steps in NEEDED_RUNS.get("questions", {}).items():
+            yield from map(_packed, answers_market_chance.questions(number)[:steps + 1])
         return
-    wanted = set(NEEDED_INSIDE)
-    for number in sorted({number for number, _ in wanted}):
-        keep = False
+    for number in sorted({number for number, _ in NEEDED_INSIDE}):
+        left = 0
         for line in inside_of(number, number):
             if "run" in line:
-                keep = (number, int(line["run"].rsplit("(", 1)[1][:-1])) in wanted
+                left = NEEDED_INSIDE.get((number, int(line["run"].rsplit("(", 1)[1][:-1])), -1) + 1
                 line = {**line, "test": "made"}
-            if keep:
+            if left:
+                left -= 1
                 yield _packed(line)
 
 
