@@ -43,7 +43,9 @@ const DIVIDE: [char; 5] = ['&', '+', '#', ';', '='];
 /// The letters of a text. Places in it are counted in letters, as in Python.
 type Letters = [char];
 
-/// A folder with the name that is written in its place.
+/// A folder with the name that is written in its place. On Linux a folder's name can be bytes that are no text. Python finds such a folder in a text by its
+/// bytes, and here it cannot be given: who starts LeafPeek has to refuse a folder like that, and not hand in a name with other letters in its place, since
+/// the true one would then stay in what a player is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     pub folder: String,
