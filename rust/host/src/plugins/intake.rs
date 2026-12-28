@@ -68,6 +68,11 @@ impl Shared {
         self.lines_left > 0 && self.bytes_left > 0
     }
 
+    #[cfg(test)]
+    pub fn spent(&self) -> f64 {
+        self.work
+    }
+
     fn can_check(&self) -> bool {
         self.newest.is_some() && self.checks_left > 0
     }
@@ -253,6 +258,10 @@ mod tests {
 
     /// An intake for whose clock each look at it takes so many seconds. So each line that is read costs that much, and each check too.
     fn intake(costs: f64) -> Intake {
+        intake_hiding(costs, None)
+    }
+
+    fn intake_hiding(costs: f64, hide: Option<Hide>) -> Intake {
         let manifest = Manifest {
             name: "one".to_owned(),
             title: "One".to_owned(),
@@ -275,7 +284,7 @@ mod tests {
             *time += costs;
             *time
         };
-        Intake::new(&manifest, Arc::new(|_| ()), None, Arc::new(Quiet), Arc::new(clock))
+        Intake::new(&manifest, Arc::new(|_| ()), hide, Arc::new(Quiet), Arc::new(clock))
     }
 
     fn room(intake: &Intake) -> bool {
@@ -296,6 +305,21 @@ mod tests {
         assert!(!can_check(&intake) && !intake.check_once(false));
         intake.stepped(0.0);
         assert!(room(&intake) && can_check(&intake));
+    }
+
+    /// Other people can see the panels, on a stream or a shared page.
+    #[test]
+    fn what_a_plugin_draws_shows_no_folder_of_this_computer() {
+        let hide: Hide = Arc::new(|text, theirs| if theirs { text.replace("/Users/somebody", "~") } else { text.to_owned() });
+        let intake = intake_hiding(0.0, Some(hide));
+        intake.stepped(0.0);
+        intake.read_line(
+            br#"{"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "/Users/somebody/a"}], "web_panel": [{"type": "notice", "text": "/Users/somebody/b"}], "overview": [{"type": "notice", "text": "/Users/somebody/c"}]}"#,
+        );
+        assert!(intake.check_once(false));
+        assert_eq!(intake.refused(), "");
+        let shown = format!("{:?}", intake.drawing());
+        assert!(!shown.contains("somebody") && ["~/a", "~/b", "~/c"].iter().all(|path| shown.contains(path)), "{shown}");
     }
 
     #[test]

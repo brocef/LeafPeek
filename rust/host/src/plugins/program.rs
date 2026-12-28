@@ -318,6 +318,7 @@ impl Run for Running {
 mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::mpsc::{Sender, channel};
 
     use super::super::VERSION;
     use super::*;
@@ -365,6 +366,10 @@ mod tests {
     impl Tried {
         /// A run of these words, in a folder of its own. `clock` is what it takes for the time.
         fn new(command: &[&str], clock: Clock) -> Self {
+            Self::with(Arc::new(mac::posix::PosixProcesses), command, clock)
+        }
+
+        fn with(processes: Arc<dyn Processes>, command: &[&str], clock: Clock) -> Self {
             static NUMBER: AtomicU64 = AtomicU64::new(0);
             let folder = std::env::temp_dir().join(format!("leafpeek-host-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
             let (log, core) = (Arc::new(Told::default()), Arc::new(Told::default()));
@@ -374,8 +379,7 @@ mod tests {
             if let Some(manifest) = &mut manifest {
                 manifest.command = command.iter().map(|&word| word.to_string()).collect();
             }
-            let programs =
-                Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) };
+            let programs = Programs { processes, files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) };
             let data = folder.join("data").join("one");
             let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
                 programs.start(Start {
@@ -426,6 +430,58 @@ mod tests {
         }
     }
 
+    /// Starts programs of which it is told, once nobody holds them any more, whether they still ran.
+    struct Watched(Mutex<Sender<bool>>);
+
+    struct Program(Box<dyn Child>, Sender<bool>);
+
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = self.1.send(self.0.running());
+            let _ = self.0.end_all();
+        }
+    }
+
+    impl Child for Program {
+        fn id(&self) -> u32 {
+            self.0.id()
+        }
+        fn take_input(&self) -> Option<File> {
+            self.0.take_input()
+        }
+        fn take_output(&self) -> Option<File> {
+            self.0.take_output()
+        }
+        fn take_errors(&self) -> Option<File> {
+            self.0.take_errors()
+        }
+        fn returncode(&self) -> Option<i32> {
+            self.0.returncode()
+        }
+        fn running(&self) -> bool {
+            self.0.running()
+        }
+        fn wait(&self, timeout: Duration) -> std::io::Result<Option<i32>> {
+            self.0.wait(timeout)
+        }
+        fn end_all(&self) -> std::io::Result<bool> {
+            self.0.end_all()
+        }
+        fn ask_to_stop(&self) -> std::io::Result<()> {
+            self.0.ask_to_stop()
+        }
+    }
+
+    impl Processes for Watched {
+        fn start(&self, program: system::Program) -> std::io::Result<Box<dyn Child>> {
+            let child = mac::posix::PosixProcesses.start(program)?;
+            Ok(Box::new(Program(child, locked(&self.0).clone())))
+        }
+    }
+
+    /// It ends neither when its input closes nor when it is asked to.
+    const STAYS: [&str; 3] = ["/bin/sh", "-c", "trap '' TERM HUP; while :; do sleep 1000; done"];
+
     fn real() -> Clock {
         let begun = std::time::Instant::now();
         Arc::new(move || begun.elapsed().as_secs_f64())
@@ -464,6 +520,55 @@ mod tests {
         // Its child held its output open, so that this ends only once the child is gone too
         assert!(tried.run().output_ended(PATIENCE), "{child} still runs");
         assert!(locked(&tried.core.0).is_empty(), "{:?}", locked(&tried.core.0));
+    }
+
+    #[test]
+    fn a_program_whose_threads_cannot_start_is_not_left_running() {
+        for started in 0..4 {
+            let (tell, told) = channel();
+            threads::refusing::after(Some(started));
+            let tried = Tried::with(Arc::new(Watched(Mutex::new(tell))), &STAYS, real());
+            threads::refusing::after(None);
+            assert!(tried.run.as_ref().err().is_some_and(|why| why.starts_with("can't start new thread: ")), "{started}");
+            assert_eq!(told.recv_timeout(Duration::from_secs_f64(PATIENCE)), Ok(false), "with {started} threads it still ran");
+        }
+    }
+
+    #[test]
+    fn work_for_a_run_is_done_at_once_when_no_thread_can_start() {
+        let tried = Tried::new(&STAYS, real());
+        let run = tried.run().clone();
+        threads::refusing::after(Some(0));
+        let thread = tried.run().aside(Box::new(move || assert!(run.end(0.0))), "end".to_owned());
+        threads::refusing::after(None);
+        assert!(thread.is_none() && !tried.run().running());
+    }
+
+    /// Each look at the clock takes a second here, so each piece of the line costs one. After each step one piece is read.
+    #[test]
+    fn a_line_that_never_ends_is_told_at_once_and_counts_as_work_while_it_is_read() {
+        let now = Arc::new(AtomicU64::new(0));
+        let clock = now.clone();
+        let tried = Tried::new(
+            &["/bin/sh", "-c", "head -c 2500000 /dev/zero | tr '\\0' a; read hello; read more; read bye"],
+            Arc::new(move || clock.fetch_add(1, Ordering::SeqCst) as f64),
+        );
+        let read = |step: f64| {
+            tried.run().stepped(step);
+            let begun = std::time::Instant::now();
+            while tried.run().intake().shared().room() {
+                assert!(begun.elapsed().as_secs_f64() < PATIENCE, "nothing more was read");
+                thread::yield_now();
+            }
+        };
+        read(100.0);
+        assert!(tried.run().intake().refused().contains("too long"), "{}", tried.run().intake().refused());
+        read(200.0);
+        assert_eq!(tried.run().intake().shared().spent(), 1.0);
+        tried.run().stepped(204.9);
+        assert!(!tried.run().intake().shared().room(), "a second is more than a fifth of 4.9");
+        tried.run().stepped(205.0);
+        assert!(tried.run().intake().shared().room());
     }
 
     #[test]

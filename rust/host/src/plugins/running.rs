@@ -563,3 +563,6 @@ impl Plugins {
         self.all.iter().for_each(|plugin| plugin.finish());
     }
 }
+
+#[cfg(test)]
+mod tests;

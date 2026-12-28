@@ -1,0 +1,233 @@
+//! What only threads, or the moment at which something happens, can do wrong. Everything that has one answer whatever the order is in the book
+//! `host-plugins.jsonl.gz`.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use super::super::Intake;
+use super::super::threads::refusing;
+use super::*;
+use crate::given::{CoreLog, Line};
+
+struct Quiet;
+
+impl CoreLog for Quiet {
+    fn take(&self, _: Line) {}
+}
+
+struct NoEvents;
+
+impl Events for NoEvents {
+    fn poll(&self) -> Vec<News> {
+        Vec::new()
+    }
+    fn end(&self) {}
+}
+
+type Hook = Box<dyn Fn() + Send + Sync>;
+
+/// What stands for a plugin's program.
+struct Made {
+    intake: Intake,
+    crashed: AtomicBool,
+    ended: AtomicBool,
+    /// Done while somebody waits for its end.
+    at_end: Arc<Hook>,
+}
+
+impl Run for Made {
+    fn intake(&self) -> &Intake {
+        &self.intake
+    }
+    fn running(&self) -> bool {
+        !self.crashed.load(Ordering::SeqCst) && !self.has_ended()
+    }
+    fn stuck(&self) -> bool {
+        false
+    }
+    fn waiting(&self) -> usize {
+        0
+    }
+    fn send(&self, _: &Json) {}
+    fn send_state(&self, _: &Arc<Vec<u8>>) {}
+    fn stepped(&self, _: f64) {}
+    fn silence(&self) {}
+    fn output_ended(&self, _: f64) -> bool {
+        true
+    }
+    fn how_it_ended(&self) -> String {
+        "stopped with exit code 1".to_owned()
+    }
+    fn ask_to_end(&self) {}
+    fn end(&self, _: f64) -> bool {
+        (self.at_end)();
+        self.ended.store(true, Ordering::SeqCst);
+        false
+    }
+    fn aside(&self, work: Box<dyn FnOnce() + Send>, name: String) -> Option<JoinHandle<()>> {
+        threads::aside(work, name)
+    }
+}
+
+impl Made {
+    fn has_ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
+/// Starts them, and keeps each.
+struct Makes {
+    runs: Mutex<Vec<Arc<Made>>>,
+    /// Done while a program starts, once there is one.
+    at_start: Mutex<Option<Hook>>,
+    at_end: Arc<Hook>,
+}
+
+impl Starts for Makes {
+    fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
+        let intake = Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock);
+        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone() });
+        locked(&self.runs).push(run.clone());
+        let meanwhile = locked(&self.at_start).take();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
+        Ok(run)
+    }
+}
+
+impl Makes {
+    fn count(&self) -> usize {
+        locked(&self.runs).len()
+    }
+
+    fn newest(&self) -> Arc<Made> {
+        locked(&self.runs).last().cloned().unwrap_or_else(|| unreachable!("nothing was started"))
+    }
+}
+
+/// One plugin that is on, and what starts it. `at_end` is done while its program ends.
+fn plugins(at_end: Hook) -> (Arc<Plugins>, Arc<Makes>) {
+    let log: Log = Arc::new(Quiet);
+    let manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/plugins/one"), Path::new("python"), &log);
+    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end) });
+    let given = Given {
+        subscribe: Arc::new(|_| Arc::new(NoEvents)),
+        settings: Arc::new(|_| Vec::new()),
+        plugin_log: Arc::new(|_| None),
+        collector: None,
+        hide: None,
+        starts: makes.clone(),
+        files: Arc::new(files::Memory::new(|| 0.0)),
+        log,
+        clock: Arc::new(|| 0.0),
+        shown: Arc::new(|path| path.display().to_string()),
+    };
+    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, false)), makes)
+}
+
+fn only(plugins: &Plugins) -> &Arc<Running> {
+    plugins.all.first().unwrap_or_else(|| unreachable!("there is one plugin"))
+}
+
+fn nothing() -> Hook {
+    Box::new(|| ())
+}
+
+#[test]
+fn closing_waits_for_a_plugin_that_was_just_turned_off() {
+    let closing = Arc::new(AtomicBool::new(false));
+    let seen = closing.clone();
+    // It takes its time to end, and still does so when LeafPeek closes
+    let (plugins, makes) = plugins(Box::new(move || {
+        while !seen.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        (0..10_000).for_each(|_| std::thread::yield_now());
+    }));
+    plugins.step(0.0, Object::new());
+    only(&plugins).turn(false);
+    assert!(!makes.newest().has_ended(), "turning it off does not wait");
+    closing.store(true, Ordering::SeqCst);
+    plugins.close();
+    assert!(makes.newest().has_ended(), "its program was left running");
+}
+
+#[test]
+fn a_plugin_turned_off_is_ended_also_when_no_thread_can_start() {
+    let (plugins, makes) = plugins(nothing());
+    plugins.step(0.0, Object::new());
+    refusing::after(Some(0));
+    only(&plugins).turn(false);
+    refusing::after(None);
+    assert!(makes.newest().has_ended());
+    plugins.close();
+}
+
+#[test]
+fn a_plugin_turned_off_while_it_starts_is_ended() {
+    let (plugins, makes) = plugins(nothing());
+    let plugin = only(&plugins).clone();
+    *locked(&makes.at_start) = Some(Box::new(move || plugin.turn(false)));
+    plugins.step(0.0, Object::new());
+    assert!(makes.newest().has_ended());
+    assert!(only(&plugins).process().is_none(), "nobody would end it");
+}
+
+#[test]
+fn a_plugin_that_starts_while_leafpeek_closes_is_ended() {
+    let (plugins, makes) = plugins(nothing());
+    let closes = plugins.clone();
+    *locked(&makes.at_start) = Some(Box::new(move || closes.close()));
+    plugins.step(0.0, Object::new());
+    assert!(makes.newest().has_ended());
+}
+
+/// A step that the host stopped waiting for can go on after the closing.
+#[test]
+fn a_step_after_the_closing_starts_nothing() {
+    let (plugins, makes) = plugins(nothing());
+    plugins.close();
+    plugins.step(0.0, Object::new());
+    // As when the closing comes after `Plugins::step` looked whether it was closed
+    only(&plugins).step(1.0, &Arc::default());
+    assert_eq!(makes.count(), 0);
+}
+
+#[test]
+fn turning_a_plugin_off_and_on_forgets_its_crashes() {
+    let (plugins, makes) = plugins(nothing());
+    let mut now = 0.0;
+    let mut crash = || {
+        now += 20.0; // longer than any wait before it is started again, and all of it within the ten minutes
+        plugins.step(now, Object::new());
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        plugins.step(now, Object::new());
+    };
+    (1..CRASHES).for_each(|_| crash());
+    assert!(only(&plugins).on());
+    only(&plugins).turn(false);
+    only(&plugins).turn(true);
+    (1..CRASHES).for_each(|_| crash());
+    assert!(only(&plugins).on(), "the crashes from before count no longer");
+    crash();
+    assert!(!only(&plugins).on(), "and those after it do");
+    assert_eq!(makes.count(), 2 * CRASHES - 1);
+}
+
+/// LeafPeek's last lines about a run wait for its output, on a thread; without one they are written at once.
+#[test]
+fn work_is_done_once_with_a_thread_and_without_one() {
+    for allowed in [None, Some(0)] {
+        let count = Arc::new(AtomicUsize::new(0));
+        let counts = count.clone();
+        refusing::after(allowed);
+        let work = move || {
+            counts.fetch_add(1, Ordering::SeqCst);
+        };
+        let thread = threads::aside(Box::new(work), "one".to_owned());
+        refusing::after(None);
+        assert_eq!(thread.is_some(), allowed.is_none());
+        assert!(thread.is_none_or(|thread| thread.join().is_ok()));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+}
