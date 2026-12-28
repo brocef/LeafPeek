@@ -105,7 +105,7 @@ It ends with an error when anything failed, and names it. It does three things:
 - **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
 - **Tests write only into folders of their own** below the system's temporary folder, and remove them. **Nothing guards this** as the Python tests' own check did: look for it in every review. A test never
   opens LeafPeek's data folder.
-- **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`. Nothing guards this either.
+- **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
 - **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
 ### Answer books
