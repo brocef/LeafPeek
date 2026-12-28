@@ -29,6 +29,11 @@ fn git(words: &[&str]) -> Result<String, String> {
     asked("git", Command::new("git").args(["-c", "credential.helper="]).args(words).env("GIT_TERMINAL_PROMPT", "0"), SLOWEST)
 }
 
+/// Copies a repository's newest file list, with no file's content and no history.
+fn newest(repository: &str, into: &Path) -> Result<(), String> {
+    git(&["clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", repository, &into.to_string_lossy()]).map(drop)
+}
+
 /// The hash of each item's icon, by ID, from the file list of a copy of the repository.
 fn hashes(copy: &str) -> Result<BTreeMap<i64, String>, String> {
     let list = git(&["-C", copy, "ls-tree", "HEAD", &format!("{FOLDER}/")])?;
@@ -109,9 +114,8 @@ pub fn update(source: Option<&Path>, into: &Path) -> Result<Vec<String>, String>
     let copy: PathBuf = match source {
         Some(copy) => copy.to_path_buf(),
         None => {
-            // The newest file list, with no file's content and no history
             let copy = temporary.insert(Temporary::new("icons")?).0.join("copy");
-            git(&["clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", REPOSITORY, &copy.to_string_lossy()])?;
+            newest(REPOSITORY, &copy)?;
             copy
         }
     };
@@ -131,4 +135,34 @@ pub fn update(source: Option<&Path>, into: &Path) -> Result<Vec<String>, String>
         changes.push(format!("the shared pictures changed: {}, before {}", several.len(), before_several.list().map_or(0, <[Json]>::len)));
     }
     Ok(changes)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_holds_the_file_list_and_no_picture() {
+        let folder = Temporary::new("test-icons").unwrap();
+        let (from, copy) = (folder.0.join("from"), folder.0.join("copy"));
+        std::fs::create_dir_all(from.join(FOLDER)).unwrap();
+        for (name, picture) in [("02000000.png", "red"), ("02000001.png", "red"), ("02000002.png", "blue"), ("readme.txt", "no icon"), ("123.png", "no item")] {
+            std::fs::write(from.join(FOLDER).join(name), picture).unwrap();
+        }
+        let at = from.to_string_lossy().into_owned();
+        let who = ["-c", "user.name=Nobody", "-c", "user.email=nobody@example.com", "-c", "commit.gpgsign=false"];
+        git(&["init", "--quiet", &at]).unwrap();
+        git(&["-C", &at, "config", "uploadpack.allowFilter", "true"]).unwrap(); // as the real site allows it
+        git(&["-C", &at, "add", "."]).unwrap();
+        git(&[&["-C", &at], &who[..], &["commit", "--quiet", "-m", "made"]].concat()).unwrap();
+        let address = if cfg!(windows) { format!("file:///{}", at.replace('\\', "/")) } else { format!("file://{at}") };
+        newest(&address, &copy).unwrap();
+        let copy = copy.to_string_lossy();
+        let found = hashes(&copy).unwrap();
+        assert_eq!(found.keys().copied().collect::<Vec<_>>(), [2_000_000, 2_000_001, 2_000_002]);
+        assert!(found.get(&2_000_000) == found.get(&2_000_001) && found.get(&2_000_000) != found.get(&2_000_002));
+        let held = git(&["-C", &copy, "cat-file", "--batch-all-objects", "--batch-check"]).unwrap();
+        assert!(held.contains(" tree ") && !held.contains(" blob "), "{held}");
+    }
 }
