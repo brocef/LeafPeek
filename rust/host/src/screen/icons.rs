@@ -67,3 +67,16 @@ impl Kept {
         ids.chunks(MOST_WANTED).map(<[i64]>::to_vec).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn more_items_than_one_message_may_hold_go_in_several() {
+        let mut kept = Kept { lacking: (1..=1001).collect(), ..Kept::default() };
+        let asked = kept.ask(0.0);
+        assert_eq!(asked.iter().map(Vec::len).collect::<Vec<_>>(), [500, 500, 1]);
+        assert_eq!(asked.concat(), (1..=1001).collect::<Vec<i64>>());
+    }
+}

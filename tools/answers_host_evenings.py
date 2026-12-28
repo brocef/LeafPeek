@@ -53,7 +53,7 @@ class Echo:
             self.each = told.get("each", self.each)
             said = told.get("say", [])
             if "print" in told:
-                print(told["print"])
+                print(told["print"] * told.get("times", 1))
             if "die" in told:
                 raise SystemExit(told["die"])
         for one in said:
@@ -77,7 +77,7 @@ def show(state: Any, shown: dict[str, Any]) -> None:
     unread = tuple(UnreadPart(reader, part, code, tuple((name, fact) for name, fact in facts), tuple(place) if place else None) for reader, part, code, facts, place in looked.get("unread", []))
     state._values = MappingProxyType({name: Accepted(value(kind, content), at, visible) for name, kind, content, at, visible in shown.get("values", [])})
     state._looked = Looked(areas=MappingProxyType(areas), picture=tuple(looked["picture"]) if looked.get("picture") else None, surface=looked.get("surface"), unread=unread,
-                           time=looked.get("time"), before_play=looked.get("before_play", False))
+                           time=looked.get("time"), before_play=looked.get("before_play", False), taken=looked.get("taken", True), over=looked.get("over", False))
     kind, reason, a_second = shown.get("reading", ["waiting", None, None])
     state.reading = WAITING if kind == "waiting" else ReadingStatus(kind, CaptureReason(reason) if reason else None, a_second)
     state.picture_time, state.new_picture_time = shown.get("picture_time"), shown.get("new_picture_time")
@@ -99,6 +99,12 @@ def told(lines: list[str]) -> list[str]:
     """Python's version is no longer in the first line, and Rust knows no places in Python's files."""
     found = [re.sub(r"(LeafPeek \S+ started).*", r"\1", match[1]) for line in lines if (match := STAMP.match(line.split("\n")[0]))]
     return [line for line in found if " broke at " not in line]
+
+
+def with_its_reason(record: str) -> str:
+    """A record's first line, and after it the error's own words, which end Python's list of the places it came through. Rust has no such list and writes the words in the line, with the error's name alone."""
+    first, *rest = record.splitlines()
+    return first + ": " + re.sub(r"^(\w+\.)+(?=\w+: )", "", rest[-1]) if rest and rest[0].startswith("Traceback") else record
 
 
 def without_the_changing(outcome: Any, top: Path) -> Any:
@@ -175,6 +181,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
         clock[0] += seconds
 
     before = {name: getattr(time, name) for name in ("monotonic", "perf_counter", "sleep")}
+    home = os.environ.get("HOME", "")
     own, errors, host, outcome = leafpeek.plugins.__file__, io.StringIO(), None, []
     HEARD.clear()
     logger = logging.getLogger("leafpeek")
@@ -182,6 +189,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
     try:
         leafpeek.plugins.__file__ = str(top / "none" / "__init__.py")
         put(top, files)
+        os.environ["HOME"] = str(top / "home")  # a setting with "~" makes its folder
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], slept
         with contextlib.redirect_stderr(errors):
             try:
@@ -234,6 +242,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
                 for one in (HEARD, asked, rates, noted):
                     one.clear()
     finally:
+        os.environ["HOME"] = home
         with contextlib.redirect_stderr(errors):
             if host is not None and host._stage != "made":
                 host.stop()
@@ -278,7 +287,15 @@ PLAYS = {"values": [["level", "plain", 41, 1000.5, True], ["exp", "plain", 1234,
          "looked": {"areas": AREAS, "picture": [1366, 768], "surface": "window", "time": 1000.5}, "reading": ["reading", None, 4], "picture_time": 1000.5, "new_picture_time": 1000.5}
 TWICE = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [[name, [2 * n for n in place], reason, 2] for name, place, reason, _ in AREAS], "picture": [2732, 1536]}}
 UNREAD = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [*AREAS[1:], ["exp_text", [100, 700, 80, 10], "covered", 1]], "unread": [["exp_text", "exp", "covered", [], [100, 700, 80, 10]]]}}
+
+
+
+def unread(at: float, **more: Any) -> dict[str, Any]:
+    return {**UNREAD, "looked": {**UNREAD["looked"], "time": 1000 + at, **more}}
+
+
 GONE = {"reading": ["no_picture", "minimized", None], "looked": {"picture": [1366, 768], "surface": "window", "time": 1000.5}}
+EXPLAINS = panel("w", explains=[{"at": 0, "of": [["exp_text", "exp", "covered"]]}])
 STOP = {"stop": True}
 
 
@@ -296,6 +313,16 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
                           {"do": [send(type="input", plugin="echo", id="n", text=text) for text in ("", None, "y" * 200, "y" * 201, "y" * 5000)] + [send(type="page", plugin="echo", id="t", offset=n) for n in (0, -1, True, 1.0, None, 2**53, 2**53 + 1)]},
                           {"do": [send(), send(type="fly"), ["send", 7], ["send", None], ["send", []], send(type="text_size"), *(send(type="text_size", size=n) for n in (None, 0, 1, 1.2, 0.1, 999, 1000, True, "1"))]},
                           {"do": [send(type="icons", ids=ids) for ids in ([1], [], [0], [True], None, [1] * 500, [1] * 501, [2**53])]}, STOP]),
+    "at the limits": (ECHO, {}, [{}, {"do": [send(type="click", plugin="echo", id="x" * 500), send(type="click", plugin="echo", id="x" * 501), *(send(type="page", plugin="echo", id="p", offset=offset) for offset in (0, -1, 2 ** 53 - 1, 2 ** 53)),
+                                                  *(send(type="icons", ids=[one]) for one in (0, 1, 2 ** 53 - 1, 2 ** 53)), send(type="text_size", size=0.04), send(type="text_size", size=0)]}, {}, STOP]),
+    "half a letter for a number": (ECHO, {}, [{}, {"do": [setting("count", "\ud800", "echo"), setting("word", "after", "echo")]}, {}, STOP]),
+    "notices end": ({**ECHO, "plugins/bad/plugin.yaml": "title: 7\n"}, {}, [{}, {"later": 9.5}, {"later": 0.125}, {"later": 0.125}, {"later": 0.25}, {"later": 3, "files": {"host/settings/core.yaml": "pictures_per_second: 9\n"}}, {"later": 9.75}, {"later": 0.25}, {"later": 0.25}]),
+    **{f"chosen earlier: {size}": ({**ECHO, "host/settings/core.yaml": f"text_size: {size}\ncapture_delay: 1\n"}, {}, [{}]) for size in ("0", "-0.02", "1000", "1000.5", "true", "a")},
+    "what does not read now": (ECHO, {}, [{}, {"shown": unread(1)}, {"later": 1, "shown": unread(2.5)}, {"later": 1, "do": [hand(say=[EXPLAINS])], "shown": unread(3.5)}, {"later": 1, "do": [hand(say=[{"type": "draw", "shapes": [], "panel": 7}])]},
+                                          {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"shown": {**unread(4, taken=False), "reading": ["reading", None, 4]}}, {"shown": {**unread(4, taken=False), "reading": ["no_picture", "minimized", None]}}, {"shown": unread(4.5)}, {"shown": unread(5)},
+                                          {"shown": {**unread(5), "reading": ["no_picture", "minimized", None]}}, {"shown": unread(6)}, {"later": 1, "do": [send(type="turn", plugin="echo", on=False)]}, STOP]),
+    "what the host itself reads": (plugin("one", reads=["status_bar"]), {"reads": ["inventory"]}, [{}, STOP]),
+    "a setting of the core's name": (plugin("echo", settings={"font_set": {"type": "text", "default": "a", "description": "Its own"}}), {}, [{}, {"do": [setting("font_set", "b", "echo")]}, STOP]),
     "text sizes": (ECHO, {}, [{"do": [send(type="text_size", size=size)]} for size in (1, 1.25, 0.01, 50, None, True)]),
     "turned off and on": (ECHO, {}, [{}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"do": [send(type="click", plugin="echo", id="go"), hand(say=[])]}, {"do": [send(type="turn", plugin="echo", on=True), send(type="turn", plugin="echo", on=1)]}, {},
                                      {"do": [setting("started", False, "echo")]}, {}, STOP]),
@@ -310,7 +337,7 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "settings of before": ({**ECHO, "host/settings/core.yaml": "text_size: 1.25\ncapture_delay: .nan\nfont_set: 7\n", "host/settings/plugins/echo.yaml": "shown: true\ncount: 4\nstarted: false\n"}, {}, [{}, {"do": [send(type="turn", plugin="echo", on=True)]}, STOP]),
     "it crashes": (ECHO, {}, [{"do": [hand(say=[panel("a")])]}, {"do": [hand(die="it is broken")]}, {}, {"later": 2}, {"later": 5}, {"do": [hand(die="again")]}, {"later": 1}, {"later": 6}, {"do": [hand(die="third")]}, {"later": 10}, {"later": 60},
                               {"do": [send(type="turn", plugin="echo", on=True)]}, {"later": 5}, {}, STOP]),
-    "it prints": (ECHO, {}, [{}, {"do": [hand(print="one\ntwo"), hand(print=""), hand(print="x" * 9000)]}, STOP]),
+    "it prints": (ECHO, {}, [{}, {"do": [hand(print="one\ntwo"), hand(print=""), *(hand(print=letter, times=times) for letter, times in (("x", 7999), ("x", 8000), ("x", 8001), ("é", 4000), ("aé", 2667), ("x", 9000)))]}, STOP]),
     "it draws nonsense": (ECHO, {}, [{"do": [hand(say=[say])]} for say in ({}, panel("a"), {"type": "draw"}, {"type": "draw", "shapes": [], "panel": 7}, {"type": "collect", "kind": "capture"}, panel("w", web_panel=[{"parts": [{"text": "web"}], "colour": "#ffffff"}], explains=[{"at": 0, "of": [["exp_text", "exp", "covered"]]}]), panel("i", shapes=[{"type": "text", "x": 1, "y": 2, "text": "s"}]), {"type": "fly"}, {}, 7, None, [], panel("b", extra=1), {"type": "notice", "text": "n"}, panel(*["c"] * 300))]),
     "handed": (ECHO, {}, [{}, {"do": [["hand", ["echo", text]] for text in ("1", "{", "", '"' + "x" * 3998 + '"', '"' + "x" * 3999 + '"', '"' + "é" * 1999 + '"', '"' + "é" * 2000 + '"', "NaN", "[" * 2000)] + [["hand", ["none", "1"]]]}, STOP]),
     "checking": (ECHO, {"checking": True}, [{}, {"do": [send(type="turn", plugin="echo", on=True)]}, {"do": [["begin", None], ["begin", None]]}, {}, STOP]),
@@ -340,6 +367,8 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "development with a plugin found first": ({**ECHO, **{name.replace("plugins/", "dev/"): text for name, text in ECHO.items()}}, {"development": "dev", "collects": True}, [{}, {"do": [hand(say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
     "development without a plugin": ({**ECHO, "dev/note.txt": ""}, {"development": "dev", "collects": True}, [{}, STOP]),
     "development without a folder": (ECHO, {"development": "dev"}, [{}, STOP]),
+    "settings that cannot be written": ({**ECHO, "host/settings/plugins": "a file where the folder should be"}, {"local": True}, [{}, {"do": [setting("count", 7, "echo"), setting("screenshots_kept", 15)]}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"later": 2, "files": {"host/settings/plugins": None}},
+                                                                                                                                {"later": 2, "do": [setting("word", "b", "echo")]}, STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 
@@ -373,7 +402,7 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
         put(top, files)
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], lambda seconds: None
         with contextlib.redirect_stderr(errors):
-            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([line])]), checking)
+            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([with_its_reason(line)])]), checking)
             reader._frames._clock = lambda: clock[0]
             for call, *given in steps:
                 clock[0] += 0.25
@@ -420,7 +449,7 @@ PAGES: dict[str, tuple[bool, list[list[Any]]]] = {
     "twice as large": (False, [SHARED, ["picture", [1024, 768], 90, "level-40", 2], ["again"], ["picture", [1024, 768], 90, "level-41", 1]]),
     "from Windows": (False, [["shared_from", "Edge 140 on Win32", "monitor"], SEEN, ["shared_from", "Firefox", None], ["again"], SEEN, ["shared_from", "", "a tab"], NEXT]),
     "nothing to read": (False, [SHARED, ["picture", [64, 48], 0, None, 1], ["picture", [1024, 768], 0, None, 1], ["again"]]),
-    "refused": (False, [SHARED, ["bytes", 7, 1, 2], ["bytes", 16, 3, 2], SEEN, ["bytes", 8, 1, 1], ["again"]]),
+    "refused": (False, [SHARED, ["bytes", 7, 1, 2], ["bytes", 16, 3, 2], SEEN, ["bytes", 8, 1, 1], ["again"], ["bytes", 6, 1, 1]]),
     "sent and handed": (False, [["send", "{"], ["send", '{"type": "fly"}'], ["send", '{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}'], ["handle"], ["handle"], ["hand", "echo", '{"say": [], "print": "a line"}'],
                                 ["hand", "none", "1"], ["send", '{"type": "turn", "plugin": "echo", "on": false}'], ["step"], ["hand", "echo", "1"], ["begin"]]),
     "a message": (False, [["send", text] for text in ("", "null", "7", "[]", '"é"', '{"type": "click"}', "NaN")]),
@@ -434,6 +463,8 @@ def cases() -> Iterator[tuple[str, str, dict[str, Any]]]:
         yield "evening", name, {"files": files, "options": options, "steps": steps}
     for name, (checking, calls) in PAGES.items():
         yield "page", name, {"files": ECHO, "checking": checking, "steps": calls}
+    yield "page", "a damaged settings file", {"files": {**ECHO, "host/settings/plugins/echo.yaml": "count: ["}, "checking": False, "steps": [["step"], ["send", '{"type": "setting", "owner": "echo", "name": "count", "value": 4}'], ["handle"], ["close"]]}
+    yield "page", "a damaged list of items", {"files": {**ECHO, "host/items/seen.json": "{"}, "checking": False, "steps": [["step"], ["close"]]}
 
 
 def random_cases(count: int, seed: int = 3) -> Iterator[tuple[str, str, dict[str, Any]]]:

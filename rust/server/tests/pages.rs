@@ -11,7 +11,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use leafpeek_server::http::{Answer, Request, TEXT};
-use leafpeek_server::quiet_server::{EVERYWHERE, HERE, Place, Ports, QuietServer, Serving, Shared, Site, answered, listen, served};
+use leafpeek_server::quiet_server::{EVERYWHERE, HERE, Place, Ports, QuietServer, Serving, Site, answered, listen};
 use leafpeek_server::web_page::{self, App, Host, Refused, WebPage};
 
 const LONG: Duration = Duration::from_secs(10); // after which a wait fails its test
@@ -25,7 +25,7 @@ impl Ports for Here {
     }
 
     fn can_be_shared(&self) -> bool {
-        true
+        !cfg!(windows)
     }
 }
 
@@ -65,11 +65,10 @@ fn it_answers_from_start_to_stop_and_gives_the_port_back() {
         "HTTP/1.0 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 2\r\nCache-Control: no-store\r\n\r\nhe"
     );
     assert_eq!(asked.recv_timeout(LONG).unwrap(), ("/a".to_string(), Place { port, here: true, also: None }));
-    assert_eq!(QuietServer::bound(&Shared, port, Vec::new()).err().unwrap().kind(), ErrorKind::AddrInUse);
+    assert_eq!(QuietServer::bound(&Here, port, Vec::new()).err().unwrap().kind(), ErrorKind::AddrInUse);
     server.stop();
     server.stop(); // once more does nothing
-    assert!(!served(HERE, port));
-    QuietServer::bound(&Shared, port, Vec::new()).unwrap(); // at once, though earlier connections are only closing
+    QuietServer::bound(&Here, port, Vec::new()).unwrap(); // at once, though earlier connections are only closing
 }
 
 #[test]
@@ -91,6 +90,35 @@ fn a_connection_that_stops_sending_is_closed_without_an_answer() {
     server.stop();
 }
 
+/// Answers with more than the system keeps for a reader, and says when nobody answers for it any more.
+struct Large(Sender<()>);
+
+impl Site for Large {
+    fn answer(&self, _: &Request, _: Place, _: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Option<Answer>> {
+        Ok(Some(Answer::new(200, vec![b'x'; 64 << 20], TEXT)))
+    }
+}
+
+impl Drop for Large {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
+
+#[test]
+fn who_does_not_read_the_answer_is_given_up() {
+    let (tell, ended) = channel();
+    let mut server = QuietServer::bound(&Here, 0, Vec::new()).unwrap();
+    server.idle = Duration::from_millis(500);
+    let server = server.start(Arc::new(Large(tell))).unwrap();
+    let mut stream = TcpStream::connect((HERE, server.port())).unwrap();
+    stream.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();
+    stream.set_read_timeout(Some(LONG)).unwrap();
+    assert_eq!(stream.read(&mut [0]).unwrap(), 1); // the answer has begun
+    server.stop(); // from now on only the answer's own thread has the site
+    ended.recv_timeout(LONG).expect("the answer still waits for its reader");
+}
+
 #[test]
 fn a_port_that_another_program_serves_is_refused_for_every_address_too() {
     let other = TcpListener::bind((HERE, 0)).unwrap();
@@ -98,7 +126,7 @@ fn a_port_that_another_program_serves_is_refused_for_every_address_too() {
     for (address, own) in [(HERE, None), (EVERYWHERE, None), (EVERYWHERE, Some(HERE))] {
         assert_eq!(listen(&Here, address, port, own).err().unwrap().kind(), ErrorKind::AddrInUse);
     }
-    listen(&Shared, HERE, 0, None).unwrap();
+    listen(&Here, HERE, 0, None).unwrap();
 }
 
 #[test]

@@ -171,7 +171,12 @@ impl Keys {
     }
 }
 
-/// Whether this is a name that `write_private` gives to a file of keys while it writes.
+/// The name of a file while `write_private` writes it.
+fn unfinished(name: &str, random: &Secret) -> String {
+    format!(".{name}.{}.tmp", sha256::hex(random.first_chunk::<8>().map_or(&[], |some| &some[..])))
+}
+
+/// Whether `unfinished` could have given this name to a file of keys.
 fn is_left(name: &str) -> bool {
     let middle = name.strip_prefix('.').and_then(|name| name.strip_prefix(FILE)).and_then(|name| name.strip_prefix('.')).and_then(|name| name.strip_suffix(".tmp"));
     middle.is_some_and(|middle| middle.len() == 16 && middle.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f')))
@@ -182,10 +187,22 @@ fn is_left(name: &str) -> bool {
 pub fn write_private(files: &dyn Files, file: &Path, content: &[u8]) -> io::Result<()> {
     let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|name| name.to_str())) else { return Err(ErrorKind::InvalidInput.into()) };
     files.make_folders(folder)?;
-    let temporary = folder.join(format!(".{name}.{}.tmp", sha256::hex(random()?.first_chunk::<8>().map_or(&[], |some| &some[..]))));
+    let temporary = folder.join(unfinished(name, &random()?));
     let done = files.write_new_private(&temporary, content).and_then(|()| files.replace(&temporary, file));
     if done.is_err() {
         let _ = files.remove(&temporary); // the first error is the one to tell
     }
     done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FILE, is_left, random, unfinished};
+
+    #[test]
+    fn tidying_looks_for_the_name_that_writing_gives() {
+        for random in [[0; 32], [0xff; 32], random().unwrap_or([0x1a; 32])] {
+            assert!(is_left(&unfinished(FILE, &random)));
+        }
+    }
 }

@@ -1,6 +1,8 @@
 //! The status bar: level, EXP, HP, MP, the character's name and job. Follows `leafpeek/builtin/status_bar.py`, where the measurements behind the
 //! numbers are told. Positions are counted from the top left corner of the "LV." badge.
 
+pub mod learning;
+
 use std::sync::LazyLock;
 
 use picture::colours::{self, brightness_between};
@@ -463,6 +465,9 @@ impl Reader for OfMost {
     }
 }
 
+const EXP_AREA: AreaSpec = area(451, -7, 106, 12);
+const LEVEL_AREA: AreaSpec = area(LEVEL.0, LEVEL.1, 34, 13);
+
 pub(crate) struct Exp;
 
 impl Reader for Exp {
@@ -471,7 +476,7 @@ impl Reader for Exp {
     }
 
     fn area(&self) -> AreaSpec {
-        area(451, -7, 106, 12)
+        EXP_AREA
     }
 
     fn produces(&self) -> &'static [&'static str] {
@@ -503,7 +508,7 @@ impl Reader for Level {
     }
 
     fn area(&self) -> AreaSpec {
-        area(LEVEL.0, LEVEL.1, 34, 13)
+        LEVEL_AREA
     }
 
     fn produces(&self) -> &'static [&'static str] {

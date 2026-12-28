@@ -29,12 +29,13 @@ import json
 import os
 import pickle
 import random
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,7 @@ LARGEST = 1_500_000  # letters of a run: a few tests make thousands of visits
 RECORDING, MOST, WAYS = "LEAFPEEK_STORE", "LEAFPEEK_STORE_MOST", "LEAFPEEK_STORE_WAYS"
 FOLDER = str(evenings.MAIN.parent)
 Line = dict[str, Any]
+MADE_UP = re.compile(r"Gems, cheap|Last|(New s|S)hop|S{10}\d\d")  # what these tests' shops are called, besides `evenings.MADE_UP`
 
 
 # --- Plain forms ---
@@ -702,6 +704,19 @@ def record_tests(words: list[str], most: int, file: Path) -> None:
         out.writelines(map(text, made_here()))
 
 
+def strange_names(lines_: Iterable[Line]) -> int:
+    """How many names of sellers and shops are not among the made-up ones. The names themselves are not told, since a message may be copied elsewhere."""
+    found, schema = set(), []
+    for line in lines_:
+        if "run" in line:
+            schema, rows = line["database"]["schema"], line["database"]["rows"]
+        else:
+            rows = {table: its["new"] for table, its in line.get("rows", {}).items() if its["new"]}
+        if rows:
+            found |= set(evenings.names({"database": {"schema": schema, "rows": rows}}, []))
+    return sum(not (evenings.MADE_UP.fullmatch(name) or MADE_UP.fullmatch(name)) for name in found)
+
+
 def write(words: list[str]) -> str:
     """The book, with only as few runs as take every way that all of them take."""
     runs = []
@@ -710,12 +725,15 @@ def write(words: list[str]) -> str:
             with one.open("rb") as file, contextlib.suppress(EOFError):
                 while True:
                     ways, steps = pickle.load(file)
+                    ways |= {(one, 0, 0, 0) for step in steps for kind in ("ask", "do") if (one := step.get(kind))}  # so that each question is in the book
                     with contextlib.suppress(UnicodeEncodeError):
                         whole = "".join(map(text, steps))
                         whole.encode()
                         runs.append((len(whole), steps[0]["run"], ways, whole))
     runs = sorted(run for run in runs if run[0] < LARGEST)  # the shorter one of two that take as many
     chosen = [runs[number] for number in evenings.fewest([ways for _, _, ways, _ in runs])]
+    if strange := sum(strange_names(map(json.loads, whole.splitlines())) for *_, whole in chosen):
+        raise ValueError(f"{strange} names of sellers or titles are not among the made-up ones. Nothing was written")
     every = text({"book": "market-store", "format": FORMAT}) + "".join(run[-1] for run in sorted(chosen, key=lambda run: run[1])) + "".join(map(text, made_here()))
     BOOK.write_bytes(gzip.compress(every.encode(), 9, mtime=0))
     return f"{len(chosen)} of {len(runs)} runs, {every.count(chr(10))} lines, {BOOK.stat().st_size / 1000:.0f} kB"

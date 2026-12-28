@@ -5,13 +5,105 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
+// 1551ca9593ec24fa0c1807f7078ffb8c642d00f8007ac940632422146b9d91a8 web/library/src/reader/python.ts
 // 9d7db35fcf4eff7082c62420807eb96cdc9d87df5f8a89228250bb3e7a96dd73 web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// 2773aba3843b307d336e72021bfc3e48f29da415f901b5d9b066cf2f9ef4642b web/library/src/reader/worker.ts
+// 17ccd2e590d9f9b9e6d59b8ff2317de8686daf41dc49edadb5b0ea2eda9e31b4 web/library/src/reader/work.ts
+// b13fc6b0ec6d545b27673d41eacd92e9d43f338625f43b1e49004e68cba37560 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// f6924d3cedef633d28f7ce79b70b7bd964e865127d973ffe939ec50172158943 the rest of this file
+// a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
+// 400219066cb95f3eb982afa6c62c0ac8af1dd313a666c493dc5a0794cedef1ed the rest of this file
+// ../library/src/reader/python.ts
+var FOLDER = "/leafpeek-data";
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide, how) {
+	const { instantiateStreaming } = WebAssembly;
+	return new Promise((got, fail) => {
+		const watched = (...given) => {
+			const made = instantiateStreaming(...given);
+			made.catch(fail);
+			return made;
+		};
+		Object.assign(WebAssembly, { instantiateStreaming: watched });
+		loadPyodide(how).then(got, fail);
+	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
+}
+function folderOf(files) {
+	function* below(folder) {
+		for (const name of files.readdir(`${FOLDER}${folder}`)) {
+			if (name === "." || name === "..") continue;
+			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
+			if (files.isDir(mode)) yield* below(path);
+			else yield {
+				path: path.slice(1),
+				size,
+				changed: mtime.getTime()
+			};
+		}
+	}
+	return {
+		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
+		read: (path) => files.readFile(`${FOLDER}/${path}`),
+		write(path, bytes) {
+			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
+			files.writeFile(`${FOLDER}/${path}`, bytes);
+		}
+	};
+}
+async function python(loading) {
+	const here = new URL(".", location.href).href;
+	loading("python");
+	const { loadPyodide } = await import(
+		/* @vite-ignore */
+		`${here}pyodide.mjs`
+);
+	const python = await start(loadPyodide, {
+		indexURL: here,
+		packageBaseUrl: here,
+		stdout: (line) => console.log(line),
+		stderr: (line) => console.warn(line)
+	});
+	loading("packages");
+	await python.loadPackage([
+		"numpy",
+		"opencv-python",
+		"pyyaml"
+	], {
+		messageCallback() {},
+		errorCallback(text) {
+			throw new Error(text);
+		}
+	});
+	loading("leafpeek");
+	const answer = await fetch(`${here}leafpeek.zip`);
+	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
+	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
+	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
+	return {
+		format: python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT"),
+		folder: folderOf(python.FS),
+		make: (checking) => made(python, checking)
+	};
+}
+function made(python, checking) {
+	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
+	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
+	const reader = make((how, line) => console[how](line), checking);
+	return {
+		shared_from: (browser, surface) => reader.shared_from(browser, surface),
+		picture: (pixels, width, height) => read(reader, pixels, width, height),
+		again: () => reader.again(),
+		step: () => reader.step(),
+		handle: () => reader.handle(),
+		share_over: () => reader.share_over(),
+		showable: () => reader.showable(),
+		begin: () => reader.begin(),
+		send: (message) => reader.send(message),
+		hand: (plugin, data) => reader.hand(plugin, data),
+		close: () => reader.close()
+	};
+}
 // ../library/src/reader/covering.ts
 /** Makes both pictures. `pixels` becomes the nearly whole one. */
 function cover(pixels, width, height, { shown, hidden, cover: colour }) {
@@ -1216,7 +1308,7 @@ var Reading = class {
 		};
 	}
 };
-// ../library/src/reader/worker.ts
+// ../library/src/reader/work.ts
 var page = globalThis;
 /** The pixels of a picture for the page are handed over and not copied. */
 var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
@@ -1224,11 +1316,11 @@ var loading = (part) => tell({
 	type: "loading",
 	part
 });
+var program;
 var take;
 var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
-var FOLDER = "/leafpeek-data";
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
@@ -1266,32 +1358,18 @@ var marked = () => void 0;
 * One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
 async function load(checking, keep, waits = false) {
-	const early = waits ? await loadPython() : null;
+	const early = waits ? await program(loading) : null;
 	if (waits) await asked;
 	if (keep !== void 0) await taken(keep, waits);
-	const python = early ?? await loadPython();
+	const loaded = early ?? await program(loading);
 	if (keep !== void 0) {
-		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
 		await keeping.load();
 	}
-	return coreOf(python, checking);
-}
-/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
-function start(loadPyodide, how) {
-	const { instantiateStreaming } = WebAssembly;
-	return new Promise((got, fail) => {
-		const watched = (...given) => {
-			const made = instantiateStreaming(...given);
-			made.catch(fail);
-			return made;
-		};
-		Object.assign(WebAssembly, { instantiateStreaming: watched });
-		loadPyodide(how).then(got, fail);
-	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
+	return coreOf(loaded.make(checking));
 }
 /** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
@@ -1317,63 +1395,7 @@ async function lastSave() {
 	return null;
 }
 var ended = false;
-function folderOf(files) {
-	function* below(folder) {
-		for (const name of files.readdir(`${FOLDER}${folder}`)) {
-			if (name === "." || name === "..") continue;
-			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
-			if (files.isDir(mode)) yield* below(path);
-			else yield {
-				path: path.slice(1),
-				size,
-				changed: mtime.getTime()
-			};
-		}
-	}
-	return {
-		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
-		read: (path) => files.readFile(`${FOLDER}/${path}`),
-		write(path, bytes) {
-			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
-			files.writeFile(`${FOLDER}/${path}`, bytes);
-		}
-	};
-}
-async function loadPython() {
-	const here = new URL(".", location.href).href;
-	loading("python");
-	const { loadPyodide } = await import(
-		/* @vite-ignore */
-		`${here}pyodide.mjs`
-);
-	const python = await start(loadPyodide, {
-		indexURL: here,
-		packageBaseUrl: here,
-		stdout: (line) => console.log(line),
-		stderr: (line) => console.warn(line)
-	});
-	loading("packages");
-	await python.loadPackage([
-		"numpy",
-		"opencv-python",
-		"pyyaml"
-	], {
-		messageCallback() {},
-		errorCallback(text) {
-			throw new Error(text);
-		}
-	});
-	loading("leafpeek");
-	const answer = await fetch(`${here}leafpeek.zip`);
-	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
-	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
-	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return python;
-}
-function coreOf(python, checking) {
-	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
-	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
-	const reader = make((how, line) => console[how](line), checking);
+function coreOf(reader) {
 	const steps = (text) => JSON.parse(text);
 	let canvas = new OffscreenCanvas(1, 1), pen = null;
 	let same = false;
@@ -1394,7 +1416,7 @@ function coreOf(python, checking) {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		picture(picture) {
 			same = false;
-			const { data, width, height } = pixelsOf(picture), step = steps(read(reader, data, width, height));
+			const { data, width, height } = pixelsOf(picture), step = steps(reader.picture(data, width, height));
 			same = true;
 			return step;
 		},
@@ -1419,17 +1441,23 @@ function coreOf(python, checking) {
 		close: () => reader.close()
 	};
 }
-page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
-	else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
-	else if (data.type === "begin") reading.begin();
-	else if (data.type === "marked") marked(data.is);
-	else if (data.type === "go_on") keeping?.goOn(data.answer);
-	else if (data.type === "take") take();
-	else if (data.type === "finish") finish();
-	else if (data.type === "send") reading.send(data.ask, data.message);
-	else if (data.type === "hand") reading.hand(data.plugin, data.data);
-	else if (data.type === "picture") reading.picture(data.ask, data.seconds);
-	else if (data.type === "no_picture") reading.noPicture(data.ask);
-	else reading.setHidden(data.hidden);
-};
+/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
+function work(gets) {
+	program = gets;
+	page.onmessage = ({ data }) => {
+		if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+		else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
+		else if (data.type === "begin") reading.begin();
+		else if (data.type === "marked") marked(data.is);
+		else if (data.type === "go_on") keeping?.goOn(data.answer);
+		else if (data.type === "take") take();
+		else if (data.type === "finish") finish();
+		else if (data.type === "send") reading.send(data.ask, data.message);
+		else if (data.type === "hand") reading.hand(data.plugin, data.data);
+		else if (data.type === "picture") reading.picture(data.ask, data.seconds);
+		else if (data.type === "no_picture") reading.noPicture(data.ask);
+		else reading.setHidden(data.hidden);
+	};
+}
+// ../library/src/reader/worker.ts
+work(python);

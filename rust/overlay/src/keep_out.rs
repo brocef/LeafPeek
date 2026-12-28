@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use types::Json;
 
+use crate::Ordered;
 use crate::{Rect, Size, Sizes};
 
 /// Times, in seconds. An area moves things only once it has been in the view this long.
@@ -63,17 +64,10 @@ pub fn finite(value: &Json) -> Option<f64> {
 /// Everything that the overlay keeps clear: the status bar's band across the whole width, and every area (as steadied) with its margin, the minimap's
 /// cut at its right edge. `status_bar` is where the view says that the status bar begins; `minimap_picture` is the whole open minimap
 /// (`MinimapPicture`), whose lower part no area covers.
-pub fn keep_out(
-    status_bar: Option<f64>,
-    sizes: &Sizes,
-    picture: Size,
-    areas: &BTreeMap<String, Vec<Rect>>,
-    minimap_right: Option<f64>,
-    minimap_picture: Option<Rect>,
-) -> Vec<KeepOut> {
+pub fn keep_out(status_bar: Option<f64>, sizes: &Sizes, picture: Size, areas: &Ordered<Vec<Rect>>, minimap_right: Option<f64>, minimap_picture: Option<Rect>) -> Vec<KeepOut> {
     let top = status_bar.map_or(picture.1 - BAND_UNFOUND * sizes.u, |top| top - BAND_MARGIN * sizes.u);
     let mut found = vec![KeepOut::new(Rect::new(0.0, top, picture.0, f64::max(picture.1 - top, 0.0)), STATUS_BAR)];
-    for (name, rects) in areas {
+    for (name, rects) in areas.iter() {
         for rect in rects {
             let edge = minimap_right.filter(|&right| name == MINIMAP && rect.x < right && right < rect.right());
             let rect = Rect { width: edge.map_or(rect.width, |right| right - rect.x), ..*rect };
@@ -113,18 +107,18 @@ struct Seen {
 /// another rectangle under the same name, is held for 3 s more. The minimap's right edge is held with its area.
 #[derive(Debug, Clone, Default)]
 pub struct Steady {
-    seen: BTreeMap<String, Vec<Seen>>,
+    seen: Ordered<Vec<Seen>>,
     edge: Option<f64>,
 }
 
 impl Steady {
-    /// The areas to keep clear now, by their names, and the minimap's right edge. In Python the order of areas that are new together is left to
-    /// chance; here every order is that of the names.
-    pub fn update(&mut self, areas: &BTreeMap<String, Rect>, minimap_right: Option<f64>, now: f64) -> (BTreeMap<String, Vec<Rect>>, Option<f64>) {
+    /// The areas to keep clear now, in the order in which their names came, and the minimap's right edge. The first thing met decides where the dock and
+    /// the notices go, so the order counts. That of areas that came together is left to chance in Python; here it is the order of their names.
+    pub fn update(&mut self, areas: &BTreeMap<String, Rect>, minimap_right: Option<f64>, now: f64) -> (Ordered<Vec<Rect>>, Option<f64>) {
         for name in areas.keys() {
-            self.seen.entry(name.clone()).or_default();
+            self.seen.entry(name);
         }
-        for (name, seen) in &mut self.seen {
+        for (name, seen) in self.seen.iter_mut() {
             let mut current = areas.get(name).copied();
             seen.retain_mut(|one| {
                 if one.gone.is_none() && current.is_some_and(|rect| close(&one.rect, &rect)) {
@@ -136,12 +130,12 @@ impl Steady {
             });
             seen.extend(current.map(|rect| Seen { rect, first: now, gone: None }));
         }
-        self.seen.retain(|_, seen| !seen.is_empty());
+        self.seen.retain(|seen| !seen.is_empty());
         let settled = |seen: &Vec<Seen>| -> Vec<Rect> { seen.iter().filter(|one| one.gone.unwrap_or(now) - one.first >= SETTLE).map(|one| one.rect).collect() };
-        let found = self.seen.iter().map(|(name, seen)| (name.clone(), settled(seen))).filter(|(_, rects)| !rects.is_empty()).collect();
+        let found = self.seen.iter().map(|(name, seen)| (name.to_owned(), settled(seen))).filter(|(_, rects)| !rects.is_empty()).collect();
         if minimap_right.is_some() && areas.contains_key(MINIMAP) {
             self.edge = minimap_right;
-        } else if !self.seen.contains_key(MINIMAP) {
+        } else if self.seen.get(MINIMAP).is_none() {
             self.edge = None;
         }
         (found, self.edge)

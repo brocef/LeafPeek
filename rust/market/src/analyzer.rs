@@ -7,6 +7,9 @@ mod checking;
 mod labels;
 mod shop;
 
+#[cfg(feature = "proof")]
+pub(crate) use labels::{deal_colour, wide};
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;

@@ -49,6 +49,13 @@ pub enum Kind {
 pub trait Files: Debug + Send + Sync {
     /// `path.read_bytes()`
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    /// The first `most` bytes at most, of a regular file alone: a named pipe would let its reader wait, and a device might never end. As `_kept` of
+    /// `leafpeek/host/item_icons.py` reads, with `S_ISREG` and `file.read(most)`.
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        let mut data = self.read(path)?;
+        data.truncate(most);
+        Ok(data)
+    }
     /// `path.write_bytes(data)`: makes the file, or writes it anew. When it fails, a part can have been written.
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Makes a file that must not be there yet, which only its owner may read and write: `os.open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)`.
@@ -93,7 +100,7 @@ pub trait Files: Debug + Send + Sync {
         self.about(path).map(|about| if about.folder { Kind::Folder } else { Kind::File })
     }
 
-    /// `path.stat().st_nlink`: how many names the file has. On Windows Rust cannot tell yet, and says 1.
+    /// `path.stat().st_nlink`: how many names the file has. In memory each has one.
     fn names(&self, path: &Path) -> io::Result<u64> {
         self.about(path).map(|_| 1)
     }

@@ -118,7 +118,7 @@ impl OverlaySettings {
                     }
                 },
             },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) if files::meant(&error) == io::ErrorKind::NotFound => {}
             Err(error) => {
                 writes = false; // it is there, but what it holds is not known
                 found.warn(path, format!("{name} could not be opened ({}); {not_saved}", reason(&error)));
@@ -132,7 +132,8 @@ impl OverlaySettings {
     /// The places and the whole file, or None when it is damaged: no JSON, or not of the form that `save` writes.
     fn parsed(data: &[u8]) -> Option<(Places, Object)> {
         let saved = Json::parse(std::str::from_utf8(data).ok()?).ok()?;
-        // Python takes true and false for 1 and 0. A whole number that is too large for a fraction is damage there too.
+        // Python takes true and false for 1 and 0. It also takes a place whose numbers are texts, such as "12", which only a player's own editing can put
+        // there; here that is damage. A whole number that is too large for a fraction is damage there too.
         let number = |value: &Json| match value {
             Json::Bool(truth) => Some(f64::from(u8::from(*truth))),
             Json::Fraction(number) => Some(*number),
@@ -368,7 +369,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => {}
             moved => return moved.map(|()| new),
         }
     }

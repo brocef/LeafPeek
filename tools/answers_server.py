@@ -497,6 +497,8 @@ def message_cases() -> Iterator[Case]:
                *({key: value for key, value in view.items() if key != gone} for gone in view)]
     for one in objects:
         yield "message", json.dumps(one)[:100], {"text": json.dumps(one)}
+    for coding in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):  # a text, whose letters are the bytes of one written so: Python's `json` guesses only for bytes
+        yield "message", coding, {"text": json.dumps(hello).encode(coding).decode("latin-1")}
     for text in ["", "null", "[]", "1", '"x"', "{", "{}x", "{} ", '{"scale":NaN}', '{"a":Infinity}', '{"a":-Infinity}', '{"a":1e999}', '{"a":-1e999}', '{"a":1e308}', '{"a":1e-999}', '{"a":"\\ud83d"}', '{"a":1,"a":2}', "{'a':1}", '{"a":' + "1" * 4301 + "}", '\ufeff{}', "\u00a0{}",
                  '{"a":"\u00e9\U0001f341"}', '{"a":"\n"}', '{"a":' + "[" * 50 + "]" * 50 + "}"]:
         yield "message", text[:100], {"text": text}
