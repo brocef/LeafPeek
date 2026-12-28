@@ -17,7 +17,8 @@ use crate::reading_status::{PictureRate, ReadingStatus};
 use crate::state::GameState;
 use crate::view::{Looked, Shown};
 
-/// Seconds that a value of a picture between two looks is shown at most, counted from when it was read, while no look reads it.
+/// Seconds that pictures between two looks show a value at most while no look reads it, counted from the look whose value they replaced first. However often
+/// they read it in that time, it does not begin anew: a number that only they read may be a wrong one, and would stay for good.
 const LASTS: f64 = 1.0;
 
 /// What a picture between two looks is read with.
@@ -35,29 +36,40 @@ pub(crate) struct With<'a> {
 pub(crate) struct Glances {
     /// The answers of the readers' slow steps. Some go by the picture before, so the looks have a memory of their own.
     pub steps: Kept,
-    /// Values that pictures between two looks showed and that no look has read since, those that belong together in one, each with its time.
-    newer: Vec<(Values, f64)>,
+    /// Values that pictures between two looks read and that no look has read since, those that belong together in one.
+    newer: Vec<Newer>,
     /// Counts every picture, looks and those between.
     rate: PictureRate,
     per_second: Option<i64>,
 }
 
+struct Newer {
+    values: Values,
+    read_at: f64,
+    /// When the look was taken whose value they replaced first.
+    since: f64,
+    /// Their time is over. They are kept, so that the next picture between does not begin it anew: only a look that reads them can.
+    over: bool,
+}
+
 impl Glances {
-    /// What is shown after a look: the look, and over it the values that it did not read and a picture before it did.
-    pub fn look(&mut self, seen: &Observation, look: &Shown, game: &GameState) -> Showing {
+    /// What is shown after a look: the look, and over it the values that it did not read and a picture before it did. `now`: the time by now, since a look
+    /// without a picture can have waited long for it.
+    pub fn look(&mut self, seen: &Observation, look: &Shown, game: &GameState, now: f64) -> Showing {
         if !look.reading.is_reading() {
             self.rate.end();
             self.per_second = None;
+            self.newer.clear(); // the next look can be seconds away, and nothing would end them before
         } else if seen.picture().is_some() {
             self.per_second = self.rate.picture(seen.time);
         }
-        self.newer.retain(|(values, read_at)| game.unread_since(values, *read_at));
-        self.forget_old(seen.time);
+        self.newer.retain(|newer| game.unread_since(&newer.values, newer.read_at));
+        self.end_old(if seen.picture().is_some() { seen.time } else { now.max(seen.time) });
         let mut showing = Showing::of_look(look);
         if look.reading.is_reading() {
             showing.reading = ReadingStatus::Reading { per_second: self.per_second };
         }
-        if !self.newer.is_empty() {
+        if self.lays_over() {
             (showing.look, showing.values) = (false, self.laid_over(&look.values, |_, own| own.visible));
         }
         showing
@@ -87,11 +99,14 @@ impl Glances {
         }
         let shown = with.game.glance(seen.time, &seen.window, &readings);
         let of_it = shown.is_some();
+        let looked_at = look.picture_time.unwrap_or(seen.time);
         for values in shown.into_iter().flatten() {
-            self.newer.retain(|(old, _)| !old.names().eq(values.names()));
-            self.newer.push((values, seen.time));
+            match self.newer.iter_mut().find(|newer| newer.values.names().eq(values.names())) {
+                Some(newer) => (newer.values, newer.read_at) = (values, seen.time),
+                None => self.newer.push(Newer { values, read_at: seen.time, since: looked_at, over: false }),
+            }
         }
-        self.forget_old(seen.time);
+        self.end_old(seen.time);
         let reading = ReadingStatus::Reading { per_second: self.per_second };
         if !of_it {
             // It may be of another character: all stays as it was last shown, but for what is too old by now.
@@ -112,19 +127,36 @@ impl Glances {
         Ok(Some(Showing { look: false, values, looked: Arc::new(looked), reading, picture_time: time, new_picture_time: time }))
     }
 
-    fn forget_old(&mut self, now: f64) {
-        self.newer.retain(|(_, read_at)| now - read_at < LASTS);
+    /// What is shown when a look broke off, so that there is no new state: as before, but for what is laid over the last look's values, when its time is over by
+    /// now. None when nothing changes.
+    pub fn without_a_look(&mut self, look: &Shown, showing: &Showing, now: f64) -> Option<Showing> {
+        let ended = self.end_old(now);
+        let values = || self.laid_over(&look.values, |name, own| showing.values.get(name).map_or(own.visible, |last| last.visible));
+        ended.then(|| Showing { values: values(), ..showing.clone() })
+    }
+
+    /// Whether the time of something ended by now.
+    fn end_old(&mut self, now: f64) -> bool {
+        let mut ended = false;
+        for newer in self.newer.iter_mut().filter(|newer| !newer.over && now - newer.since >= LASTS) {
+            (newer.over, ended) = (true, true);
+        }
+        ended
+    }
+
+    fn lays_over(&self) -> bool {
+        self.newer.iter().any(|newer| !newer.over)
     }
 
     /// The look's values with the newer ones in their places. `visible`: whether the newest picture shows a value, by its name and what the look has. A name
     /// that the look does not have cannot be among the newer ones, since `GameState::glance` leaves out what no look has accepted.
     fn laid_over(&self, look: &Snapshot, visible: impl Fn(&str, &Accepted) -> bool) -> Arc<Snapshot> {
-        let newest = |name: &str| self.newer.iter().find_map(|(values, read_at)| Some((values.get(name)?, *read_at)));
+        let newest = |name: &str| self.newer.iter().find_map(|newer| Some((newer.values.get(name)?, newer)));
         let one = |(name, own): &(&'static str, Accepted)| {
-            let visible = visible(name, own);
             let accepted = match newest(name) {
-                Some((value, read_at)) => Accepted { value: Some(value.clone()), read_at, visible },
-                None => Accepted { visible, ..own.clone() },
+                Some((_, newer)) if newer.over => own.clone(), // what the picture read is not what is shown, so it says nothing of it
+                Some((value, newer)) => Accepted { value: Some(value.clone()), read_at: newer.read_at, visible: visible(name, own) },
+                None => Accepted { visible: visible(name, own), ..own.clone() },
             };
             (*name, accepted)
         };

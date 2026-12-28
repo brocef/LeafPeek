@@ -144,10 +144,10 @@ struct Pace {
 }
 
 impl LocalCapture {
-    /// `rate`: pictures a second, for a program that decides this itself; without it, `RATE` until `set_rate`.
+    /// `rate`: pictures a second, for a program that decides this itself; without it, `RATE` until `set_rate`. All of them are looks, so there are never more
+    /// than `schedule::LOOKS`: only `set_rate` brings pictures between.
     pub fn new(platform: Platform, rate: Option<f64>, clock: Clock) -> Self {
-        let chosen = rate.unwrap_or(RATE);
-        let interval = if chosen < 0.0 { between_looks(chosen) } else { 1.0 / chosen };
+        let interval = between_looks(rate.unwrap_or(RATE));
         let pace = Pace { interval, hurried: None, window: None, looked: None, schedule: Schedule::default(), given: None };
         Self { platform, clock, usual_rate: rate.is_none().then_some(RATE), pace: Mutex::new(pace) }
     }
@@ -239,15 +239,19 @@ impl FrameInput for LocalCapture {
             let until = Instant::now() + Duration::try_from_secs_f64(until - asked).unwrap_or_default();
             // One of another size belongs to a window that changed: the next look finds out
             let same_size = |frame: &Frame| (frame.pixels().height(), frame.pixels().width()) == (given.height(), given.width());
-            let frame = match self.platform.frames.peek(&window, until) {
-                Peeked::Same => continue, // the next one at its place, since the change may come at once
-                Peeked::Picture(frame) if *frame.pixels() == given => continue,
+            let peeked = self.platform.frames.peek(&window, until);
+            if matches!(&peeked, Peeked::Same) || matches!(&peeked, Peeked::Picture(frame) if *frame.pixels() == given) {
+                let now = self.now();
+                locked(&self.pace).schedule.unchanged(now);
+                continue; // the next one at its place, since the change may come at once
+            }
+            let frame = match peeked {
                 Peeked::Picture(frame) if same_size(&frame) => frame,
                 Peeked::TooLate => {
                     locked(&self.pace).schedule.too_late();
                     return None;
                 }
-                Peeked::Picture(_) | Peeked::Failed => {
+                Peeked::Picture(_) | Peeked::Failed | Peeked::Same => {
                     locked(&self.pace).schedule.end();
                     return None;
                 }

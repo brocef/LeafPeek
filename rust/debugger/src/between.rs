@@ -1,8 +1,10 @@
 //! What is drawn from a picture between two looks. Outlines and labels go where the newest picture has them, with what it read. All else stays as the last look
-//! had it: the panel's rows and what they explain, what the Debugger remembers, and each mark for what does not read. A mark is all that is red or violet.
+//! had it: the panel's rows but for the recent events, what they explain, what the Debugger remembers, and each mark for what does not read. A mark is all that is red or violet.
 //!
 //! So a part that reads in every other picture keeps its mark, or stays without one, until the next look, and does not flicker. This holds for whole areas and
 //! values (`with_the_look_s_marks`) and for each place of a list (`places`).
+
+use std::collections::BTreeMap;
 
 use types::protocol::{Area, Current, Named, State};
 
@@ -35,16 +37,25 @@ fn was_shown(look: &State, name: &str) -> bool {
     if ITEMS.contains(&name) { drawn(look, name).is_some() } else { look.areas.iter().any(|(reader, _)| label_of(reader).is_some_and(|label| label.values.contains(&name))) }
 }
 
-/// Seconds that a value from a picture between is shown at most after it was read, while no look reads it. As `LASTS` in `rust/engine/src/glance.rs`.
+/// Seconds that pictures between show a value at most while no look reads it, counted from the look whose value they replaced first. As `LASTS` in
+/// `rust/engine/src/glance.rs`.
 const LASTS: f64 = 1.0;
+
+/// Notes the values that this picture between shows newer than the look before it.
+pub fn note_replaced(replaced: &mut BTreeMap<String, f64>, look: &State, now: &State) {
+    let Some(taken) = look.picture_time else { return };
+    for (name, _) in now.values.iter().filter(|(name, newer)| look.values.get(name).is_some_and(|own| newer.read_at > own.read_at)) {
+        replaced.entry(name.to_owned()).or_insert(taken);
+    }
+}
 
 /// The look with the values over it that it did not read and `newest`, the picture drawn before it, still showed; None where there are none. The host sends the
 /// look first and this right after it, so without it an older number would stand there for a moment.
-pub fn laid_over(look: &State, newest: &State) -> Option<State> {
+pub fn laid_over(look: &State, newest: &State, replaced: &BTreeMap<String, f64>) -> Option<State> {
     let taken = look.picture_time?;
     let mut any = false;
     let value = |(name, own): (&str, &Current)| {
-        let newer = newest.values.get(name).filter(|newer| !own.visible && !own.value.is_null() && newer.read_at > own.read_at && taken - newer.read_at < LASTS);
+        let newer = newest.values.get(name).filter(|newer| !own.visible && !own.value.is_null() && newer.read_at > own.read_at && replaced.get(name).is_some_and(|since| taken - since < LASTS));
         any |= newer.is_some();
         let found = newer.map_or_else(|| own.clone(), |newer| Current { visible: own.visible, ..newer.clone() });
         (name.to_owned(), found)

@@ -196,6 +196,9 @@ impl WinFrameSource {
     /// What `peek` answers; None when it failed.
     fn newer(&self, window: &GameWindow, until: Instant) -> Option<Peeked> {
         let seen = self.windows.look(window.id).ok()?.filter(|seen| reason(Some(seen), &window.owner).is_none())?;
+        if window_from(&seen).drawing != window.drawing {
+            return None; // what is read of such a picture does not belong to the last look
+        }
         let (session, mut since) = {
             let state = held(&self.state);
             let session = state.session.clone().filter(|session| state.handle == Some(seen.handle) && !session.window_closed())?;
@@ -203,7 +206,7 @@ impl WinFrameSource {
             (session, state.changed_at.max(state.given_at))
         };
         let frame = seen.frame.unwrap_or(seen.inside);
-        while !self.is_closed() && session.trouble().is_none() {
+        while !self.is_closed() && !session.window_closed() && session.trouble().is_none() {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Some(Peeked::Same);
