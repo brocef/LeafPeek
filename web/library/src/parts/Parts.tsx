@@ -1,13 +1,13 @@
 "use client";
-// Draws one plugin's read parts. Each part is the same part in the next view when it has the same place, the same type and
-// the same id (where it has one), so what it keeps (open rows, a sort, a chosen range, typed text) survives the 5 views a
-// second, and a button drawn again in the same place is the same element.
+// Draws one plugin's read parts. keys.ts finds each part of the last view again in the next one, so what it keeps (open rows, a
+// sort, a chosen range, typed text) survives the 5 views a second, and a button drawn again is the same element.
 import type { ReactNode } from "react";
 import type { ReadPart } from "../read/types.js";
 import { Chart } from "./Chart.js";
 import { Chips } from "./Chips.js";
 import { PartsContext, type Send } from "./context.js";
 import { Input } from "./Input.js";
+import { keyParts, useKept } from "./keys.js";
 import { Notice } from "./Notice.js";
 import { Pairs } from "./Pairs.js";
 import { Progress } from "./Progress.js";
@@ -30,22 +30,15 @@ const DRAWN: Record<ReadPart["type"], (part: any) => ReactNode> = {
   chart: (part) => <Chart part={part} />,
 };
 
-/** A part's key: its place, its type and its id. */
-export function partKey(part: ReadPart, place: number): string {
-  const id = "id" in part && typeof part.id === "string" ? part.id : "";
-  return `${place}:${part.type}:${id}`;
+/** One part in its place. */
+export function Part({ part }: { part: ReadPart }) {
+  return <div className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type](part)}</div>;
 }
 
-/** Parts in order, inside a plugin's PartsContext (a section's parts, a table row's detail). `start` is the first part's place
- * among the plugin's top-level parts, for a page that draws them in groups: each part keeps its own place, so its key. */
-export function PartList({ parts, start = 0 }: { parts: ReadPart[]; start?: number }) {
-  return (
-    <>
-      {parts.map((part, place) => {
-        return <div key={partKey(part, start + place)} className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type](part)}</div>;
-      })}
-    </>
-  );
+/** Parts in order, inside a plugin's PartsContext (a section's parts, a table row's detail). */
+export function PartList({ parts }: { parts: ReadPart[] }) {
+  const { keys } = useKept(parts, keyParts);
+  return <>{parts.map((part, place) => <Part key={keys[place]} part={part} />)}</>;
 }
 
 export interface PartsProps {

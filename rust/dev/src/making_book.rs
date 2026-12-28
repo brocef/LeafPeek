@@ -8,7 +8,6 @@ use std::process::Command;
 
 use types::{Json, Object};
 
-use crate::book;
 use crate::making::{collecting, taught};
 use crate::visits::differences;
 
@@ -189,10 +188,11 @@ fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
     Ok(answer.with("files", files).into())
 }
 
-pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let folder = std::env::temp_dir().join(format!("leafpeek-making-{}", std::process::id()));
+/// `book`: "making", or "cutting" (`tools/answers_cutting.py`), whose lines have the same form.
+pub fn compare(file: &Path, book: &str, show: bool, first: bool) -> Result<bool, String> {
+    let folder = std::env::temp_dir().join(format!("leafpeek-{book}-{}", std::process::id()));
     let (mut equal, mut wrong) = (0, 0);
-    for text in &book::lines(file, "making")? {
+    for text in &crate::book::lines(file, book)? {
         let case = Json::parse(text)?;
         let mut found = Vec::new();
         differences(case.get("answer").unwrap_or(&Json::Null), &answered(&case, &folder)?, "answer", &mut found);
@@ -210,6 +210,6 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         }
     }
     _ = std::fs::remove_dir_all(&folder);
-    println!("making: {equal} equal, {wrong} different");
+    println!("{book}: {equal} equal, {wrong} different");
     Ok(wrong == 0 && equal > 0)
 }

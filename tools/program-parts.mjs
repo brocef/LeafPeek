@@ -12,7 +12,7 @@ export class Stop extends Error {}
 export const TREE = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
 export const LIST = "tools/reader-packages.json";
 const LICENCES = "tools/reader-licences"; // the texts that no package holds. The first line of each file names the part and its version, as the list does
-const PARTS = "tools/program-parts"; // what goes out with LeafPeek besides what cargo builds
+export const PARTS = "tools/program-parts"; // what goes out with LeafPeek besides what cargo builds
 const CARGO_S = "https://crates.io/crates/";
 const NONE = "In the public domain, so there is no licence.";
 const NO_TEXT = { blessing: NONE, "LicenseRef-public-domain": NONE, "Nexon's; not under a free licence": "No licence covers them." };
@@ -33,7 +33,7 @@ const LINE = "#".repeat(78);
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const utf8 = (data) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
 const trimmed = (text) => text.replace(/^\n+|\n+$/g, "");
-const textOf = (path) => trimmed(utf8(readFileSync(path)).replaceAll("\r\n", "\n"));
+export const textOf = (path) => trimmed(utf8(readFileSync(path)).replaceAll("\r\n", "\n"));
 const inOrder = (one, other) => (one < other ? -1 : one > other ? 1 : 0);
 
 function tool(name) {
@@ -44,8 +44,11 @@ function tool(name) {
 }
 
 /** What a program of Rust's says, run where the options of rust/.cargo/config.toml count. */
-export function asked(tree, name, ...words) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([one]) => !NOT_HANDED_ON.includes(one.toUpperCase())));
+export const asked = (tree, name, ...words) => askedWith(tree, {}, name, ...words);
+
+/** The same, with `more` in the environment. */
+export function askedWith(tree, more, name, ...words) {
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([one]) => !NOT_HANDED_ON.includes(one.toUpperCase()))), ...more };
   const done = spawnSync(tool(name), words, { cwd: join(tree, "rust"), env, encoding: "utf8", maxBuffer: 2 ** 30, stdio: ["ignore", "pipe", "pipe"] });
   if (done.status !== 0) throw new Stop(`${name} ${words[0]} failed:\n${(done.stderr || String(done.error ?? "")).trim()}`);
   return done.stdout;

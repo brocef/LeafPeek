@@ -1,7 +1,7 @@
 //! The books that `tools/answers_host.py` writes: settings files, what plugins are sent and send, and whole sessions of `host-process`. That file says what their
 //! lines hold; the functions here answer as those of the same name there.
 
-mod protocol;
+pub mod protocol;
 mod sessions;
 
 use std::collections::HashMap;
