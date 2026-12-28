@@ -21,7 +21,15 @@ use types::{Data, Event, Json, Object, ReadArea, UnreadPart};
 
 use python::sha256;
 
+use crate::cases::Otherwise;
+
 type Answer = Result<Json, String>;
+
+/// Python wrote the book on a Mac, where `\` is a letter like any other and a plugin can be called `a\b`. On Windows it stands between two folders, so there is no such plugin.
+#[cfg(windows)]
+pub const OTHERWISE: &[Otherwise] = &[("place", r"'a\\b'", r#"{"error": "'a\\\\b' is not the name of a plugin"}"#)];
+#[cfg(not(windows))]
+pub const OTHERWISE: &[Otherwise] = &[];
 
 pub fn answer(function: &str, given: &Json) -> Answer {
     let of = Given(given);
