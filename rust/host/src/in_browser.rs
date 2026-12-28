@@ -10,7 +10,7 @@ use engine::inputs::{Given, PushInput, system_of};
 use engine::seen::Around as Seen;
 use files::{Files, Found, Memory, said};
 use picture::{LetterSet, Pixels};
-use reader::panels::{Context, PanelPlace};
+use reader::panels::{Context, Fault, PanelPlace};
 use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
@@ -40,9 +40,17 @@ pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Result<Option<Showable>, Stri
 
 /// What of a picture may be shown to somebody else, for `Within::showable`. The error is for a panel whose pieces cannot be told.
 pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Result<Option<Showable>, String> {
+    shown_with(pixels, letters, &plain_view::pieces)
+}
+
+/// The pieces of a panel in plain view: `plain_view::pieces`, but in tests.
+type InPlainView<'a> = &'a dyn Fn(&Context, &str, PanelPlace) -> Option<Result<Vec<showable::Rect>, Fault>>;
+
+/// When the pieces of one panel cannot be told, nothing of the whole picture is shown.
+fn shown_with(pixels: &Pixels, letters: LetterSet, in_plain_view: InPlainView) -> Result<Option<Showable>, String> {
     let failed = RefCell::new(None);
     let pieces = |panel: &str, place: PanelPlace, context: &Context<'_>| {
-        let why = match plain_view::pieces(context, panel, place) {
+        let why = match in_plain_view(context, panel, place) {
             Some(Ok(found)) => return found,
             Some(Err(fault)) => fault.0.to_owned(),
             None => "it has no pieces of its own".to_owned(),
@@ -311,4 +319,29 @@ fn stamp(now: Moment) -> String {
     let digits: String = now.stamp().chars().take(19).filter(char::is_ascii_digit).collect();
     let (day, time) = digits.split_at_checked(8).unwrap_or((&digits, ""));
     format!("{day}-{time}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A made picture with a status bar and a shop.
+    fn pixels() -> Result<Pixels, String> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../books/showable/games-windows.png");
+        engine::png_files::decoded(&std::fs::read(path).map_err(|error| error.to_string())?).ok_or_else(|| "it is no picture".to_owned())
+    }
+
+    #[test]
+    fn nothing_is_shown_when_the_pieces_of_one_panel_cannot_be_told() -> Result<(), String> {
+        let pixels = pixels()?;
+        let shown = |of: InPlainView| shown_with(&pixels, LetterSet::Windows, of);
+        let whole = what_may_be_shown(&pixels, LetterSet::Windows)?.ok_or("nothing was found")?;
+        assert!(whole.shown.len() > 10);
+        let fault = |context: &Context, panel: &str, place| if panel == "shop" { Some(Err(Fault("no letters"))) } else { plain_view::pieces(context, panel, place) };
+        assert_eq!(shown(&fault), Err("the panel shop: no letters".to_owned()));
+        assert_eq!(shown(&|_, _, _| None), Err("the panel status_bar: it has no pieces of its own".to_owned()));
+        // None in plain view is no fault: what is hidden stays the same
+        assert_eq!(shown(&|_, _, _| Some(Ok(Vec::new())))?, Some(Showable { shown: Vec::new(), ..whole }));
+        Ok(())
+    }
 }

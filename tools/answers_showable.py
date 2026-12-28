@@ -8,7 +8,8 @@ them. Rust has to give the same (`leafpeek-dev showable rust/books/showable.json
     python tools/answers_showable.py kept FOLDER      the owner's pictures of browsers' shares, as a book with their paths, into a folder outside the repository.
                                                       Pictures and book may hold other players' names: nothing of them is printed
 
-Which pieces of a panel lie in plain view is told by another part (leafpeek/host/plain_view.py), which has its own book. Here one small place stands for them."""
+Which pieces of a panel lie in plain view is told by another part (leafpeek/host/plain_view.py), which has its own book. Here one small place
+stands for them, but in the cases of the function `page`: these go the whole way from a page's bytes to its answer."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import json
 import math
 import random
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -34,7 +36,7 @@ import test_showable as pictures_of  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek.builtin import descriptions, player_shop, shop, status_bar  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
-from leafpeek.host import plain_view, showable  # noqa: E402
+from leafpeek.host import in_browser, plain_view, showable  # noqa: E402
 
 FOLDER = ROOT / "rust" / "books" / "showable"
 BOOK = FOLDER.with_suffix(".jsonl")
@@ -89,6 +91,55 @@ def made() -> Iterator[tuple[str, np.ndarray]]:
         yield f"{name}-double-{way[0]}", sent(without_the_bar(high) if name == "no-bar" else high, way)
     for size in ((1, 1), (4, 4), (48, 64)):
         yield f"noise-{size[0]}", np.random.default_rng(1).integers(0, 255, (*size, 3), np.uint8)
+
+
+PLATES, CHAT = ((430, 60, 90, 14), (470, 330, 90, 14), (150, 170, 90, 14)), (0, 400, 200, 13)  # players' names under their feet, the last over a shop's row at normal size; and a line of the chat, over a row
+
+
+def with_names(names: int, size: tuple[int, int], shop_at: tuple[int, int], inventory_at: tuple[int, int], box_at: tuple[int, int]) -> np.ndarray:
+    """All that can hold another player's name at once: a player's shop with its title and seller, plates with names, the chat, the maker of the item under the mouse, and the character's own."""
+    pixels = pictures_of.game((WINDOWS["shop"](names), shop_at), (WINDOWS["inventory"](), inventory_at), size=size, names=names)
+    for x, y, width, height in PLATES:
+        pixels[y:y + height, x:x + width] = 40
+        pictures_of.write(pixels, (x + 4, y + 2, width - 8, height - 4), names)
+    pictures_of.write(pixels, CHAT, names)
+    return pictures_of.described(pixels, box_at, names)
+
+
+def with_and_with_others() -> Iterator[tuple[str, np.ndarray]]:
+    """Pictures that differ in the names alone: what is shown of the two has to be the same, pixel for pixel."""
+    for names in (pictures_of.ONE, pictures_of.OTHER):
+        yield f"names-{names}-windows", pictures_of.sent(with_names(names, SMALL, (20, 20), (560, 60), (500, 180)), ("windows", "normal"))
+        yield f"names-double-{names}-mac", pictures_of.sent(with_names(names, (800, 720), (10, 200), (560, 300), (520, 420)), ("mac", "double"))
+
+
+# What a page asks for, one after the other: a picture by its name, or a call of `BrowserReader`; "refused" is a picture that is none. After each comes the call "showable"
+ASKED = {
+    "all the names": ("Google Chrome 159 on Win32", ["names-1-windows", "names-double-1-mac", "again", "names-2-windows", "refused", "again", "names-double-2-mac", "share_over", "again"]),
+    "the shop is moved": ("Google Chrome 159 on MacIntel", ["share_over", "shop-windows", "shop-top-windows", "step", "shop-windows", "noise-48"]),
+}
+
+
+def of_a_page(browser: str, steps: list[str], folder: Path) -> list[Any]:
+    """The whole way from what a page's worker gives, a picture's bytes, to what it is told of it (leafpeek/host/in_browser.py)."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as own:
+        reader = in_browser.BrowserReader(own, lambda how, line: None)
+        try:
+            reader.shared_from(browser, "window")
+            told = []
+            for step in steps:
+                if step == "refused":
+                    reader.picture(bytes(7), 1, 2)
+                elif step in ("again", "share_over", "step"):
+                    getattr(reader, step)()
+                else:
+                    pixels = pictures.read(str(folder / f"{step}.png"))
+                    reader.picture(cv2.cvtColor(pixels, cv2.COLOR_BGR2RGBA).tobytes(), pixels.shape[1], pixels.shape[0])
+                found = json.loads(reader.showable())
+                told.append(found and {**found, "hidden": sorted(found["hidden"])})
+            return told
+        finally:
+            reader.close()
 
 
 def with_difference(look: np.ndarray, total: int) -> np.ndarray:
@@ -272,6 +323,13 @@ def lines(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
         yield line({"function": "showable", "case": name, "arguments": {"picture": name, "letters": letters}, "answer": answer(pixels, letters)})
 
 
+def lines_of_the_book(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
+    """With those of a page, which gives the pictures that were written before."""
+    yield from lines(named)
+    for case, (browser, steps) in ASKED.items():
+        yield line({"function": "page", "case": case, "arguments": {"browser": browser, "steps": steps}, "answer": of_a_page(browser, steps, FOLDER)})
+
+
 def written(cases: Iterator[tuple[str, np.ndarray]], folder: Path) -> Iterator[tuple[str, np.ndarray, str]]:
     folder.mkdir(parents=True, exist_ok=True)
     for name, pixels in cases:
@@ -281,7 +339,8 @@ def written(cases: Iterator[tuple[str, np.ndarray]], folder: Path) -> Iterator[t
 
 def of_the_book() -> Iterator[tuple[str, np.ndarray, str]]:
     for one in BOOK.read_text(encoding="ascii").splitlines()[1:]:
-        given = json.loads(one)["arguments"]
+        if "picture" not in (given := json.loads(one)["arguments"]):
+            continue
         yield given["picture"], pictures.read(str(FOLDER / given["picture"])), given["letters"]
 
 
@@ -299,9 +358,9 @@ def main() -> int:
     parser.add_argument("rest", nargs="*")
     given = parser.parse_args()
     if given.what == "write":
-        BOOK.write_text("".join(lines(written(itertools.chain(made(), at_limits()), FOLDER))), encoding="ascii", newline="\n")
+        BOOK.write_text("".join(lines_of_the_book(written(itertools.chain(made(), with_and_with_others(), at_limits()), FOLDER))), encoding="ascii", newline="\n")
     elif given.what == "check":
-        same = "".join(lines(of_the_book())) == BOOK.read_text(encoding="ascii")
+        same = "".join(lines_of_the_book(of_the_book())) == BOOK.read_text(encoding="ascii")
         print("Python gives the book's answers" if same else "Python gives other answers than the book")
         return 0 if same else 1
     else:
