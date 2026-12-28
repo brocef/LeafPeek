@@ -468,7 +468,7 @@ fn a_value_that_looks_read_now_and_then_never_goes_back() -> Done {
         // It falls by 1 with each picture, eight a second for 10 seconds
         let picture = |at: u32| {
             let (time, made) = (f64::from(at) * 0.125, hp(800 - at));
-            if at % 2 == 1 { between(time, made) } else { look(time, if at % (2 * every) == 0 { made } else { NO_HP }) }
+            if at % 2 == 1 { between(time, made) } else { look(time, if at.is_multiple_of(2 * every) { made } else { NO_HP }) }
         };
         let shown: Vec<i64> = play((0..80).map(picture).collect())?.all("hp").into_iter().flatten().collect();
         assert_eq!(shown.len(), 80);
