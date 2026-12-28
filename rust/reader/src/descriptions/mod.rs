@@ -508,17 +508,37 @@ mod tests {
 
     use super::*;
 
-    /// What is found in a grey picture with the dot at each of these places, or with an even area of its colour, and what the reader says of the whole of it.
-    fn asked(dots: &[(usize, usize)], even: std::ops::Range<usize>) -> (Result<PanelPlace, NotFound>, Vec<Reading>) {
+    /// What is found in a grey picture with so many dots side by side, each with a box's left margin below it, or with an even area of their colour, and
+    /// what the reader says of the whole of it.
+    fn asked(dots: usize, even: std::ops::Range<usize>, browser: bool) -> (Result<PanelPlace, NotFound>, Vec<Reading>) {
         let picture = Pixels::by_rows(200, 300, |row, into| {
             for (column, pixel) in into.iter_mut().enumerate() {
-                let its = |(x, y): &(usize, usize)| row >= *y && column >= *x && in_dot(row - y, column - x);
-                *pixel = if dots.iter().any(its) || even.contains(&row) && even.contains(&column) { DOT } else { [130; 3] };
+                let (n, column_of_box) = (column / 30, column % 30);
+                *pixel = match (n < dots, column_of_box.checked_sub(10)) {
+                    (true, Some(right)) if (20..25).contains(&row) && right < DOT_SIDE && in_dot(row - 20, right) => DOT,
+                    (true, None) if row >= 25 && column_of_box >= 7 => [100, 45, 45],
+                    _ if even.contains(&row) && even.contains(&column) => DOT,
+                    _ => [130; 3],
+                };
             }
         });
         let (pointer, refused) = (Cell::new(None), Cell::new(None));
-        let context = Context { browser: false, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+        let start = browser.then_some((0, 0));
+        let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start, kept: None, pointer: &pointer, refused: &refused };
         (DescriptionPanel.locate(&context), DescriptionReader.read(picture.view(), &context).unwrap_or_default())
+    }
+
+    /// Python fails there.
+    #[test]
+    fn an_empty_picture_shows_no_description() {
+        for (height, width) in [(0, 0), (0, 300), (300, 0)] {
+            for browser in [false, true] {
+                let picture = Pixels::by_rows(height, width, |_, _| ());
+                let (pointer, refused) = (Cell::new(None), Cell::new(None));
+                let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+                assert!(DescriptionPanel.locate(&context).is_err_and(|why| why.reason == "not_open"), "{height} x {width}, browser: {browser}");
+            }
+        }
     }
 
     #[test]
@@ -527,9 +547,12 @@ mod tests {
             let told = [vec![GAVE_UP], vec![GAVE_UP]];
             (place.is_err_and(|why| why.reason == "gave_up" && why.unread == [GAVE_UP]), readings.iter().map(|one| one.unread.clone()).eq(told))
         };
-        let dots = |count: usize| (0..count).map(|n| (20 + 9 * n, 20 + 10 * n)).collect::<Vec<_>>();
-        assert_eq!(given_up(asked(&dots(MOST_BOXES), 0..0)), (false, false));
-        assert_eq!(given_up(asked(&dots(MOST_BOXES + 1), 0..0)), (true, true));
-        assert_eq!(given_up(asked(&[], 20..180)), (true, true)); // 24,336 places of the dot
+        for browser in [false, true] {
+            let (place, readings) = asked(MOST_BOXES, 0..0, browser);
+            assert_eq!(place.as_ref().ok().map(|place| (place.x, place.y)), Some((7, 18)), "browser: {browser}");
+            assert_eq!(given_up((place, readings)), (false, false), "browser: {browser}");
+            assert_eq!(given_up(asked(MOST_BOXES + 1, 0..0, browser)), (true, true), "browser: {browser}");
+        }
+        assert_eq!(given_up(asked(0, 20..180, false)), (true, true)); // 24,336 places of the dot
     }
 }
