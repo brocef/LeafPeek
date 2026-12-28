@@ -645,7 +645,7 @@ def together(number: int) -> tuple[Line, list[Line]]:
     return {"together": f"{NAME} {number}"}, steps
 
 
-NEEDED_TOGETHER: dict[int, int] = {12: 148, 20: 139}  # the number of each such evening, and how many steps of it
+NEEDED_TOGETHER: dict[int, int] = {12: 148, 20: 139, 55: 49, 90: 84, 123: 66}  # the number of each such evening, and how many steps of it
 
 
 def needed_together() -> list[tuple[Line, list[Line]]]:

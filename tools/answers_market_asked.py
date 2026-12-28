@@ -65,7 +65,7 @@ NEEDED_RUNS: dict[str, dict[int, int]] = {
 }  # of "listed" and "checks", and of "questions" (`answers_market_chance.questions`): the number of each run, and how many steps of it
 NEEDED_INSIDE: dict[tuple[int, int], int] = {
     (14, 1): 6, (20, 1): 15, (45, 1): 6, (90, 1): 7, (105, 1): 153, (10042, 1): 2, (20044, 1): 64, (20052, 1): 139, (20055, 1): 9, (30002, 1): 24, (30010, 1): 50,
-    (30039, 1): 346, (30045, 1): 49, (30059, 1): 266, (30062, 1): 68, (30105, 1): 71,
+    (30039, 1): 346, (30045, 1): 49, (30059, 1): 266, (30062, 1): 68, (30105, 1): 71, (30147, 1): 168, (30198, 1): 224, (30201, 1): 154,
 }  # an evening by chance and which of the runs in it, and how many steps of that
 PAGE = 6
 DAY = 86_400.0
