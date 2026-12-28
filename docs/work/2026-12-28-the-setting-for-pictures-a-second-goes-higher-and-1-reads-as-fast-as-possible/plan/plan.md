@@ -16,6 +16,8 @@ All paths are below the repository's top. No step touches Python code, `web/libr
 | 8. The proof | 2, 3, 5, 6 | 500 |
 | 9. The documents | 2 to 8 | |
 
+**All of it is built and tested on the Mac.** The Windows PC only builds the Windows program and measures, once step 8 has passed.
+
 **Steps 2 to 7 can be built at the same time** by six agents. No file is in two of them. A step that finds that it needs another's file asks, and does not change it.
 
 The owner can run the first measurement (`./leafpeek doctor`, five times) at any time. No step waits for it.
@@ -52,15 +54,15 @@ It fixes what the others build against. Nothing uses it yet, so all present test
 - `rust/engine/src/inputs.rs`, `LocalCapture`: uses it above 5.
 - `rust/windows/src/grab.rs`: `peek`, from the capture that runs.
 
-**Tests** in `rust/engine/tests/schedule.rs` (new) and `rust/windows/tests/grab.rs`: criteria 2 (the capture), 3 to 8. The Windows session runs its part there.
+**Tests** in `rust/engine/tests/schedule.rs` (new) and `rust/windows/tests/grab.rs`: criteria 2 (the capture), 3 to 8. `grab.rs` and its tests make no call to Windows, so they run on the Mac.
 
 ### 4. The Mac
 
 In three parts, each with its tests, and each of use without the next.
 
 - **4a. `peek` with today's way.** `rust/mac/src/capture.rs`, `grab.rs`: with the known window alone, and nothing forgotten. Criterion 7.
-- **4b. The lasting capture.** `rust/mac/src/stream.rs` (new): the calls to macOS, with the functions declared by hand. `rust/mac/src/lasting.rs` (new): its rules without a call to the system, as `rust/windows/src/grab.rs` has them. `rust/mac/src/lib.rs`. Criteria 20 and 21 with a made macOS.
-- **4c. The measurement.** `rust/dev/src/capture_times.rs` (new), `rust/dev/src/main.rs`: `cargo dev capture-times`. It never asks macOS for the permission: without it, it says so and ends. Test: its counting, with a made platform.
+- **4b. The lasting capture.** `rust/mac/src/stream.rs` (new): the calls to macOS, with the functions declared by hand. `rust/mac/src/lasting.rs` (new): its rules without a call to the system, as `rust/windows/src/grab.rs` has them, with the sign of life for each look. `rust/mac/src/lib.rs`. Criteria 20 and 21 with a made macOS.
+- **4c. The measurement.** `rust/dev/src/capture_times.rs` (new), `rust/dev/src/main.rs`: `cargo dev capture-times`. It also answers the spec's other questions for the trial: "idle", equal pictures, and a picture taken alone meanwhile. It never asks macOS for the permission: without it, it says so and ends. Test: its counting, with a made platform.
 
 **Until the owner has measured, the lasting capture is switched off** by one constant in `rust/mac/src/capture.rs`. An agent never runs 4c nor the live tests.
 
@@ -76,7 +78,7 @@ In three parts, each with its tests, and each of use without the next.
 ### 6. The kit and the plugins
 
 - `rust/plugin/src/lib.rs`, `runner.rs`, `drawing.rs`, `parts/shapes.rs`: `draw_now`, and `follows` on a shape.
-- `rust/debugger/src/lib.rs`, `leafpeek/plugins/debugger/plugin.yaml`: it takes the now. The line in the file is passed over by Python's LeafPeek; a test of Python's reads it once to see that.
+- `rust/debugger/src/lib.rs`, `leafpeek/plugins/debugger/plugin.yaml`: it takes the now, and remembers from looks alone. The line in the file is passed over by Python's LeafPeek; a test of Python's reads it once to see that.
 - `rust/market/src/analyzer/labels.rs`, `shop.rs`: say what each label and each line of the verdict follows.
 - `rust/dev/src/plugins/`: the comparisons with Python's drawings leave `follows` out.
 
@@ -123,9 +125,9 @@ In three parts, each with its tests, and each of use without the next.
 
 Move the limits and the text into `settings.yaml`, and take the override out of `declare.rs` and `evenings.rs`. When this branch merges after that, do it before the merge.
 
-## The Windows session's list of rules
+## The list of rules
 
-When it is in the item's `resources/`, the agent of step 8 goes through it: each rule on it must be fed by looks alone. A rule that is not is a mistake in this design, and goes back to the spec.
+The list of all rules that depend on the pace lies in the item's `resources/pace-rules.md`. The agent of step 8 goes through its class C: each must be fed by looks alone. One that is not is a mistake in this design, and goes back to the spec. Rows of class B are looked up in the spec's table "What follows what".
 
 ## Verification
 
