@@ -79,7 +79,7 @@ fn said(value: &Json) -> String {
 }
 
 /// A number with a comma before every three digits.
-fn grouped(number: i64) -> String {
+pub fn grouped(number: i64) -> String {
     let digits = number.unsigned_abs().to_string();
     let comma = |at: usize| if at > 0 && (digits.len() - at).is_multiple_of(3) { "," } else { "" };
     let grouped: String = digits.char_indices().map(|(at, digit)| format!("{}{digit}", comma(at))).collect();
