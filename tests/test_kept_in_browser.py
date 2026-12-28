@@ -65,7 +65,7 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
 
 
 def test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once(tmp_path):
-    """With a setting that was changed a moment before, when two ask at once, after a kill in the middle of a save, and from a reader that still loads."""
+    """With a setting that was changed a moment before, when two ask at once and in either order, after a kill in the middle of a save, and from a reader that still loads."""
     (version, reader), program = files_or_skip(), chromium_or_skip()
     if not (BUILT / "reader" / "store.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
@@ -74,12 +74,16 @@ def test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_onc
              **{f"reader/{version}/{name}": data for name, data in {**reader, "noting-worker.js": (HERE / "reader_page/noting-worker.js").read_bytes()}.items()}}
     told = played(program, files, tmp_path / "profile")
     seen, readers = told["seen"], {}
-    assert seen.pop("afterAKill") in (16, 17)  # the save that was cut short is there whole or not at all
-    assert seen == {"before": [False, "waiting"], "taken": [True, 15], "atOnce": 16, "whileLoading": [True, True]}
+    assert seen.pop("afterAKill") in (18, 19)  # the save that was cut short is there whole or not at all
+    order = seen["atOnce"][0]  # when two ask in the same moment, either order is right
+    assert order in ("stood in line", "gave them on")
+    # How the one that is not left with the data gave way, the setting, and how many hold the data
+    assert seen == {"before": [False, "waiting"], "taken": [True, 15], "atOnce": [order, 16, 1], "whileTheFirstWaits": ["stood in line", 17, 1], "onceTheFirstHasThem": ["gave them on", 18, 1],
+                    "whileLoading": [True, True]}
     for note in told["notes"]:
         readers.setdefault(note["who"], []).append(note)
     spans = [(notes[0]["at"], notes[-1]["at"], [note["what"] for note in notes]) for notes in readers.values()]
-    assert len(spans) == 6  # the seventh asked at the same moment as another, and never had the data
+    assert len(spans) == (9 if order == "stood in line" else 10)  # of eleven readers: one that only stood in line never had the data
     for _, _, whats in spans:
         assert whats[0] == "got" and set(whats[1:]) <= {"saves", "saved", "frees"} and "frees" not in whats[:-1]  # it saves only while it has the part
     clocks = 1  # millisecond: each worker's clock is rounded by itself

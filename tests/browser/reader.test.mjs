@@ -82,13 +82,16 @@ test("settings, a session and a shop are there after the browser was killed, and
 });
 
 test("one reader takes the data over from another, and no two have them at once", { skip }, async (t) => {
-  // With a setting that was changed a moment before, when two ask at once, after a kill in the middle of a save, and from a reader that still loads
+  // With a setting that was changed a moment before, when two ask at once and in either order, after a kill in the middle of a save, and from a reader that still loads
   const { seen: { afterAKill, ...seen }, notes } = await played(t, { "index.html": pageWith("/takeover.js"), ...scripts("takeover.js"), "visit.json": JSON.stringify({ version }), ...LIBRARY,
     ...under(version, scripts("noting-worker.js")) }, folderFor(t));
-  assert.ok([16, 17].includes(afterAKill), `${afterAKill}`); // the save that was cut short is there whole or not at all
-  assert.deepEqual(seen, { before: [false, "waiting"], taken: [true, 15], atOnce: 16, whileLoading: [true, true] });
+  assert.ok([18, 19].includes(afterAKill), `${afterAKill}`); // the save that was cut short is there whole or not at all
+  const [order] = seen.atOnce; // when two ask in the same moment, either order is right
+  assert.ok(["stood in line", "gave them on"].includes(order), order);
+  // How the one that is not left with the data gave way, the setting, and how many hold the data
+  assert.deepEqual(seen, { before: [false, "waiting"], taken: [true, 15], atOnce: [order, 16, 1], whileTheFirstWaits: ["stood in line", 17, 1], onceTheFirstHasThem: ["gave them on", 18, 1], whileLoading: [true, true] });
   const spans = Object.values(Object.groupBy(notes, ({ who }) => who)).map((its) => ({ begins: its[0].at, ends: its.at(-1).at, whats: its.map(({ what }) => what) }));
-  assert.equal(spans.length, 6); // the seventh asked at the same moment as another, and never had the data
+  assert.equal(spans.length, order === "stood in line" ? 9 : 10); // of eleven readers: one that only stood in line never had the data
   for (const { whats } of spans) assert.ok(whats[0] === "got" && whats.slice(1).every((what, n) => ["saves", "saved"].includes(what) || (what === "frees" && n === whats.length - 2)), `${whats}`); // it saves only while it has the part
   const clocks = 1; // millisecond: each worker's clock is rounded by itself
   spans.sort((one, other) => one.begins - other.begins);
