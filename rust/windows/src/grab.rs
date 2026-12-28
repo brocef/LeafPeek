@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use std::{io, thread};
 
 use picture::{Area, Pixels};
-use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Rect, Size};
+use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked, Rect, Size};
 
 use crate::choose::{Seen, reason, window_from};
 
@@ -193,6 +193,33 @@ impl WinFrameSource {
         state.given_at = state.given_at.max(arrived);
     }
 
+    /// What `peek` answers; None when it failed.
+    fn newer(&self, window: &GameWindow, until: Instant) -> Option<Peeked> {
+        let seen = self.windows.look(window.id).ok()?.filter(|seen| reason(Some(seen), &window.owner).is_none())?;
+        let (session, mut since) = {
+            let state = held(&self.state);
+            let session = state.session.clone().filter(|session| state.handle == Some(seen.handle) && !session.window_closed())?;
+            // Whether the window moved is no question here: whatever came before the last `grab` saw its place is no newer than what that one gave
+            (session, state.changed_at.max(state.given_at))
+        };
+        let frame = seen.frame.unwrap_or(seen.inside);
+        while !self.is_closed() && session.trouble().is_none() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Some(Peeked::Same);
+            }
+            let Some(picture) = session.newest_after(since, SLICE.min(left)) else { continue };
+            since = picture.arrived();
+            if size_problem(picture.size(), frame).is_some() {
+                continue; // a later one may have the right size
+            }
+            let pixels = picture.read(drawing_area(&seen, frame)?).ok()?;
+            self.gave(picture.arrived());
+            return Frame::new(pixels, picture.arrived(), window_from(&seen)).ok().map(Peeked::Picture);
+        }
+        None
+    }
+
     fn drop_session(&self, session: &Arc<dyn Session>) {
         {
             let mut state = held(&self.state);
@@ -250,30 +277,8 @@ impl FrameSource for WinFrameSource {
 
     /// Waits for a picture that is newer than the last one given. All that it finds out stays here: what went wrong, a window that is gone or has moved, is
     /// left for the next `grab` to find.
-    fn peek(&self, window: &GameWindow, until: Instant) -> Option<Frame> {
-        let seen = self.windows.look(window.id).ok()?.filter(|seen| reason(Some(seen), &window.owner).is_none())?;
-        let (session, mut since) = {
-            let state = held(&self.state);
-            let session = state.session.clone().filter(|session| state.handle == Some(seen.handle) && !session.window_closed())?;
-            // Whether the window moved is no question here: whatever came before the last `grab` saw its place is no newer than what that one gave
-            (session, state.changed_at.max(state.given_at))
-        };
-        let frame = seen.frame.unwrap_or(seen.inside);
-        while !self.is_closed() && session.trouble().is_none() {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return None;
-            }
-            let Some(picture) = session.newest_after(since, SLICE.min(left)) else { continue };
-            since = picture.arrived();
-            if size_problem(picture.size(), frame).is_some() {
-                continue; // a later one may have the right size
-            }
-            let pixels = picture.read(drawing_area(&seen, frame)?).ok()?;
-            self.gave(picture.arrived());
-            return Frame::new(pixels, picture.arrived(), window_from(&seen)).ok();
-        }
-        None
+    fn peek(&self, window: &GameWindow, until: Instant) -> Peeked {
+        self.newer(window, until).unwrap_or(Peeked::Failed)
     }
 
     fn close(&self) {

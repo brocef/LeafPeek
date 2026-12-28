@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use leafpeek_engine::GameWindow;
 use leafpeek_engine::inputs::{CHANNEL_RATE, FrameInput, LocalCapture, Stopped};
 use picture::Pixels;
-use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, Permissions, Platform, Rect, Size, WindowFinder};
+use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, Peeked, Permissions, Platform, Rect, Size, WindowFinder};
 
 type Done = Result<(), String>;
 
@@ -43,9 +43,11 @@ type Takes = fn(usize) -> f64;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Gives {
     New,
-    /// The picture of the look once more.
+    /// The picture of the look once more, and the system says so.
     Same,
-    Nothing,
+    /// The same, but the system does not notice.
+    Equal,
+    Failure,
     OtherSize,
 }
 
@@ -108,34 +110,38 @@ impl FrameSource for Made {
         if *held(&self.fails) {
             return Err(CaptureFailure::new(CaptureReason::TimedOut, ""));
         }
-        if *held(&self.gives) != Gives::Same {
+        if !matches!(*held(&self.gives), Gives::Same | Gives::Equal) {
             told.shown += 1;
         }
         frame(told.shown, SMALL, self.hands.now()).ok_or_else(|| CaptureFailure::new(CaptureReason::Failed, ""))
     }
 
-    fn peek(&self, _: &GameWindow, until: Instant) -> Option<Frame> {
+    fn peek(&self, _: &GameWindow, until: Instant) -> Peeked {
         let left = until.saturating_duration_since(Instant::now()).as_secs_f64();
         let mut told = held(&self.told);
         let (number, now) = (told.betweens.len(), self.hands.now());
         told.betweens.push(now);
         if now < told.busy {
-            return None;
+            return Peeked::Failed;
         }
         let takes = (self.between_takes)(number);
         if takes > left && !self.heedless {
             told.busy = now + takes;
             self.hands.pass(left);
-            return None;
+            return Peeked::TooLate;
         }
         self.hands.pass(takes);
-        match *held(&self.gives) {
-            Gives::Nothing => return None,
-            Gives::OtherSize => return frame(told.shown, Size { width: 3, height: 1 }, self.hands.now()),
-            Gives::Same => {}
-            Gives::New => told.shown += 1,
-        }
-        frame(told.shown, SMALL, self.hands.now())
+        let size = match *held(&self.gives) {
+            Gives::Failure => return Peeked::Failed,
+            Gives::Same => return Peeked::Same,
+            Gives::OtherSize => Size { width: 3, height: 1 },
+            Gives::Equal => SMALL,
+            Gives::New => {
+                told.shown += 1;
+                SMALL
+            }
+        };
+        frame(told.shown, size, self.hands.now()).map_or(Peeked::Failed, Peeked::Picture)
     }
 }
 
@@ -407,7 +413,7 @@ fn a_pace_without_a_limit_that_a_program_chose_never_runs_without_a_pause() -> D
 
 #[test]
 fn after_one_that_failed_there_is_none_until_the_next_look() -> Done {
-    for gives in [Gives::Nothing, Gives::OtherSize] {
+    for gives in [Gives::Failure, Gives::OtherSize] {
         let mut run = Run::new(-1.0, |_| 0.003, |_| 0.003);
         for look in 1..=5 {
             *held(&run.made.gives) = gives;
@@ -419,6 +425,26 @@ fn after_one_that_failed_there_is_none_until_the_next_look() -> Done {
         run.look(0.004)?;
         assert!(run.betweens(0.004)? > 5);
         assert!(run.looks().windows(2).all(|two| matches!(two, [one, next] if (next - one - 0.2).abs() < SAME)));
+    }
+    Ok(())
+}
+
+#[test]
+fn after_an_unchanged_one_a_change_is_seen_at_the_next_place() -> Done {
+    for gives in [Gives::Same, Gives::Equal] {
+        let mut run = Run::new(20.0, |_| 0.003, |_| 0.003);
+        run.look(0.004)?;
+        *held(&run.made.gives) = gives;
+        let (made, look) = (run.made.clone(), run.looks().first().copied().ok_or("no look")?);
+        run.stopped = Arc::new(Stopped::pausing(Arc::new(move |seconds| {
+            made.hands.pass(seconds);
+            if made.hands.now() > look + 0.075 {
+                *held(&made.gives) = Gives::New; // it changes after the first of the three was asked for
+            }
+        })));
+        assert_eq!(run.betweens(0.004)?, 2, "{gives:?}");
+        let expected = [0.05, 0.10, 0.15].map(|after| look + after);
+        assert!(run.asked_between().len() == 3 && same_moments(&run.asked_between(), &expected), "{gives:?}");
     }
     Ok(())
 }
@@ -460,9 +486,9 @@ fn a_wait_that_lasts_too_long_leaves_no_time_for_one() -> Done {
 
 #[test]
 fn a_window_that_never_changes_is_read_five_times_a_second() -> Done {
-    for rate in FASTER {
+    for (rate, gives) in FASTER.into_iter().flat_map(|rate| [(rate, Gives::Same), (rate, Gives::Equal)]) {
         let run = Run::new(rate, |_| 0.001, |_| 0.001);
-        *held(&run.made.gives) = Gives::Same;
+        *held(&run.made.gives) = gives;
         let run = run.lasts(10.0, 0.004)?;
         let (looks, betweens) = (run.looks(), run.asked_between());
         assert!(run.read == (looks.len(), 0) && !betweens.is_empty(), "{rate}");

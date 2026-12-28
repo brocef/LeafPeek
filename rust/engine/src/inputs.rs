@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use picture::Pixels;
 use reader::analysis::Parts;
-use system::{Clock, Frame, Platform, Rect, Size, System};
+use system::{Clock, Frame, Peeked, Platform, Rect, Size, System};
 
 use crate::now::Between;
 use crate::observation::{CaptureReason, GameWindow, Look, Observation, Picture};
@@ -239,22 +239,22 @@ impl FrameInput for LocalCapture {
             let until = Instant::now() + Duration::try_from_secs_f64(until - asked).unwrap_or_default();
             // One of another size belongs to a window that changed: the next look finds out
             let same_size = |frame: &Frame| (frame.pixels().height(), frame.pixels().width()) == (given.height(), given.width());
-            let frame = self.platform.frames.peek(&window, until).filter(same_size);
-            let again = frame.as_ref().is_some_and(|frame| *frame.pixels() == given);
+            let frame = match self.platform.frames.peek(&window, until) {
+                Peeked::Same => continue, // the next one at its place, since the change may come at once
+                Peeked::Picture(frame) if *frame.pixels() == given => continue,
+                Peeked::Picture(frame) if same_size(&frame) => frame,
+                Peeked::Picture(_) | Peeked::Failed | Peeked::TooLate => {
+                    locked(&self.pace).schedule.end();
+                    return None;
+                }
+            };
             let now = self.now();
             let mut pace = locked(&self.pace);
-            let Some(frame) = frame else {
-                pace.schedule.end();
-                return None;
-            };
             if !pace.schedule.came(now) {
                 return None;
             }
-            if !again {
-                pace.schedule.hand_over(now);
-                pace.given = Some(frame.pixels().clone());
-                return Some(Between { time: asked, window: frame.window().clone(), pixels: frame.pixels().clone() });
-            }
+            pace.given = Some(frame.pixels().clone());
+            return Some(Between { time: asked, window: frame.window().clone(), pixels: frame.pixels().clone() });
         }
     }
 

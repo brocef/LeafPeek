@@ -134,19 +134,17 @@ impl Schedule {
         Some(gap.due - reading)
     }
 
-    /// The picture asked for last is there. Whether it can still be read before the look; if not, there is none until then.
+    /// The picture asked for last is there, a new one. Whether it can still be read before the look, for which it is then handed over; if not, there is none
+    /// until that look.
     pub fn came(&mut self, now: f64) -> bool {
         self.taking.note(now - self.asked);
         let fits = self.gap.is_some_and(|gap| now + self.reading.get() <= gap.due + SAME);
-        if !fits {
+        if fits {
+            self.handed = Some(now);
+        } else {
             self.gap = None;
         }
         fits
-    }
-
-    /// The picture that came is handed over, to be read.
-    pub fn hand_over(&mut self, now: f64) {
-        self.handed = Some(now);
     }
 }
 
