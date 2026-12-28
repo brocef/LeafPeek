@@ -16,6 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import page_answers
 import pytest
 from chrome_like import SENDERS, moved
@@ -57,6 +58,7 @@ def pictures():
         "more.png": mac(WITH_A_PLAYER_SHOP, exp="245,013[75.56%]", messages=("You received EXP (+100)",)),
         "windows.png": png(SENDERS["windows"](doubled(scene(WITH_A_PLAYER_SHOP, exp="245,113[75.57%]")))),
         "nothing.png": png(doubled(scene(()))),
+        "huge.png": png(np.full((4001, 4001, 3), 90, np.uint8)),  # just above the most pixels that LeafPeek takes
         "small.png": png(scene(())[:20, :30]),
     }
 
@@ -86,7 +88,7 @@ FIRST = [
     send(type="turn", plugin="debugger", on=True), HANDLE, picture("more"), send(type="turn", plugin="market_analyzer", on=False), HANDLE, picture("shop"),
     send(type="turn", plugin="market_analyzer", on=True), HANDLE, *[picture("shop")] * 2, send(type="no such"), {"call": "send", "given": ["{"]},
     {"call": "hand", "given": ["market_analyzer", "[1]"]}, {"call": "hand", "given": ["nobody", "[1]"]}, {"call": "hand", "given": ["market_analyzer", "[" * 5000]}, HANDLE,
-    picture("small"), SHOWABLE, picture("nothing"), picture("nothing"), SHOWABLE, {"call": "step", "later": 7000}, {"call": "share_over"}, SHOWABLE, {"call": "again"}, {"call": "step", "later": 60_000},
+    picture("huge"), SHOWABLE, {"call": "again"}, picture("shop"), picture("small"), SHOWABLE, picture("nothing"), picture("nothing"), SHOWABLE, {"call": "step", "later": 7000}, {"call": "share_over"}, SHOWABLE, {"call": "again"}, {"call": "step", "later": 60_000},
     share(WINDOWS, "monitor"), *[picture("windows")] * 3, SHOWABLE, picture("shop", later=1), {"call": "again", "later": 30_000}, CLICK(id="End"), HANDLE,
     {"call": "step", "later": 11_000}, {"call": "close", "withBytes": True},
 ]
@@ -210,6 +212,8 @@ def test_both_say_and_keep_the_same(tmp_path, monkeypatch, kind):
         monkeypatch.setattr(page_answers.chromium, "start", start_firefox)
     python, rust = played(program, [({"who": who}, FIRST) for who in ("python", "rust")], tmp_path)
     assert python["start"]["format"] == rust["start"]["format"]
+    refused = [json.loads(step["answer"])["refused"] for what, step in zip(FIRST, rust["steps"]) if what.get("picture") == "/huge.png"]
+    assert len(refused) == 1 and refused[0].startswith("LeafPeek did not take a picture of 4001 × 4001: ")
     wrong = the_same(python, rust, FIRST, tmp_path)
     assert not wrong, told_shortly(wrong)
 
