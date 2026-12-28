@@ -64,7 +64,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
     }
     let whole = |name: &str| std::path::absolute(from_home(name, &around.home)).map_err(|error| Ended(files::reason(&error)));
     let folder = whole(given.text("folder").unwrap_or_default())?;
-    let plugins: Vec<PathBuf> = given.texts("plugins").unwrap_or_default().into_iter().map(|name| whole(name)).collect::<Result<_, _>>()?;
+    let plugins: Vec<PathBuf> = given.texts("plugins").unwrap_or_default().into_iter().map(whole).collect::<Result<_, _>>()?;
     let hide = Arc::new(hide(&folder, &plugins, around)?);
     let logs = making::logs_hiding(around, Some(Arc::new(Hides(hide.clone()))));
     let frames = Arc::new(PushInput::new(around.clock.clone(), MOST_WAITING, None));
@@ -91,13 +91,14 @@ pub fn run(given: &Given, around: &Around) -> Done {
         development: None,
         served: Some(served),
     };
-    let (host, _) = making::host(around, &logs, wants)?;
+    let (host, _, _held) = making::host(around, &logs, wants)?;
     let with = With { host: host.clone(), frames, asking, files: around.shelf.files.clone(), clock: around.clock.clone(), log: logs };
     let process = Process::new(with, (around.messages)());
     around.hear_stops(); // like closing the input: the plugins get their time to save
     host.start().map_err(Ended)?;
     let code = process.run((around.input)(), around.asked);
-    host.stop();
+    host.stop_all_but_the_log(around.stops.soon());
+    host.close_log();
     around.ignore_stops(); // nothing is left to save
     Ok(code)
 }

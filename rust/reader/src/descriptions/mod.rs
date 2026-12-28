@@ -28,7 +28,7 @@ use types::{Description, EquipmentNumbers, Fact, Place, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{self, with_curly};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
 use crate::tables::items::{self, Category};
 use name::Name;
 use stats::Lines;
@@ -42,6 +42,23 @@ pub use learning::{LabelledLine, ROW_DEPENDS_ON_OWNER, ValueBox, ValueLine, cand
 /// Steps from inside, for the comparison with Python only.
 pub mod proof {
     use picture::{Pixels, View};
+
+    use crate::panels::{Context, Fault};
+
+    /// `area` begins at the name's top and the box's left edge.
+    pub fn goes_on(area: View, end: usize, box_end: Option<usize>, browser: bool) -> bool {
+        super::name::goes_on(area, end, box_end, browser)
+    }
+
+    /// The number of one requirement, of which `row` is the place.
+    pub fn requirement(row: View, context: &Context) -> Option<i64> {
+        super::stats::requirement(row, context)
+    }
+
+    /// The base and the change of the stat line that is the whole of this area.
+    pub fn base_and_change(area: View, context: &Context) -> Result<Option<(i64, i64)>, Fault> {
+        super::stats::parts(area, context)?.map_or(Ok(None), |parts| super::stats::base_and_change(&parts, context))
+    }
 
     pub fn in_exact_colours(sent: View, off: usize) -> Pixels {
         super::browser::in_exact_colours(sent, off)
@@ -268,6 +285,21 @@ impl Panel for DescriptionPanel {
     fn values(&self) -> &'static [ValueDefinition] {
         const { &[ValueDefinition::quiet("descriptions"), ValueDefinition::quiet("equipment_numbers")] }
     }
+
+    /// What each word means is told beside `REASONS` in `leafpeek/builtin/descriptions.py`, and in `leafpeek/reasons.yaml`.
+    fn reasons(&self) -> Reasons {
+        Reasons {
+            parts: &[
+                ("box", &["covered", "no_dot", "gave_up", "normal_size"]),
+                ("name", &["covered", "no_ink", "letters_unread", "several_texts", "no_such_item", "wrong_colour", "end_hidden"]),
+                ("stat", &["label_unread", "no_value", "value_unread", "change_unread", "sum_differs", "word_unread"]),
+                ("stats", &["no_type", "no_last_line"]),
+                ("requirement", &["unread"]),
+                ("jobs", &["unread"]),
+            ],
+            facts: &[("box", None), ("line", None), ("lines", None), ("read", None), ("stat", Some(&stats::LABELS)), ("need", Some(&REQUIREMENTS))],
+        }
+    }
 }
 
 /// `descriptions` gives every description whole or not at all, apart from the stats of equipment. `equipment_numbers` gives beside it the stats and
@@ -380,7 +412,7 @@ fn numbers(picture: View, read: &Read, browser: bool) -> EquipmentNumbers {
         kind: kit.and_then(|lines| lines.kind.map(str::to_owned)),
         name: read.name.as_ref().map(shown),
         improved: read.name.as_ref().map(|name| name.improved),
-        gender: read.name.as_ref().and_then(|name| name.gender),
+        gender: read.name.as_ref().and_then(|name| name.gender).map(Into::into),
         place: (left, top, width as i64, kit.map_or(NOT_EQUIPMENT_HEIGHT, |lines| lines.end as i64)),
         at_edge,
         mouse: None,
@@ -402,7 +434,7 @@ fn description(read: &Read, at_edge: bool) -> Option<Description> {
     Some(Description {
         name: item.map_or_else(|| name.text.clone(), |item| item.name.to_owned()), // the table's spelling, which can have a curly apostrophe
         improved: name.improved,
-        gender: name.gender,
+        gender: name.gender.map(Into::into),
         id: id.map(i64::from),
         equipment: whole,
         place: Some((left, top, width as i64, height)),

@@ -65,8 +65,8 @@ fails, naming that command, when the build is older than its sources.
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
 - Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
 
-The reader for a web page is built and committed too, as `web/library/reader/worker.js`. `npm run build:app` builds it first, so that one
-command is enough; `npm run build:reader` builds it alone. `tests/test_built_worker.py` fails when it is older than its sources or its build's configuration.
+The reader for a web page is built and committed too: `web/library/reader/worker.js` for the one in Python, and `web/library/reader-rust/worker.js` for the one in Rust ([docs/browser-reader.md](docs/browser-reader.md#the-reader-in-rust)). `npm run build:app` builds them first, so that one
+command is enough; `npm run build:reader` builds them alone. `tests/test_built_worker.py` fails when one is older than its sources or its build's configuration.
 
 `tests/test_reader_page_in_browser.py` tries the reader in a real browser without a window. It is skipped, and says why, without a Chromium, the reader's downloads (`python tools/build_reader.py --download-only`) or the
 built page (`npm run build:reader-page`). A canvas stands in for the game's window: no test takes a picture of a screen.
@@ -268,6 +268,12 @@ settings window, and it stays on.
   in `tasks/` in the data folder ([docs/recordings.md, "Collection tasks"](docs/recordings.md#collection-tasks)).
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
+
+## Building LeafPeek in Rust as it is given out
+
+`python tools/build_program.py` builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
+program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
+code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
 
 ## Making a version
 

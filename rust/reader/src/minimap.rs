@@ -14,6 +14,7 @@
 //! sends for every pixel. At normal size nothing is read from them.
 
 mod frame;
+mod learning;
 mod title_font;
 
 use std::collections::BTreeMap;
@@ -31,6 +32,7 @@ use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reade
 use crate::tables::{maps, straight, templates};
 
 use frame::EDGE;
+pub use learning::full_title;
 use title_font::{Near, Read, TITLE_FONT};
 
 /// Columns left of the "WORLD" button that the area takes in: the longest title, "Street: Name", needs about 420.

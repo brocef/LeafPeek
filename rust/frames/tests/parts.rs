@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use leafpeek_frames::parts::{Head, Held, checksum, pixels_of};
+use leafpeek_frames::parts::{Head, Held, checksum, numbered, pixels_of};
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use picture::Pixels;
 
@@ -84,7 +84,7 @@ fn a_deeply_nested_head_is_refused_on_a_thread_with_a_small_stack() -> std::io::
 
 /// Python must do it in 20 ms. Here only that the work ends early: a hundred times what is allowed would take seconds.
 #[test]
-fn a_picture_made_to_take_long_is_refused_soon() {
+fn timing_a_picture_made_to_take_long_is_refused_soon() {
     let (width, height) = (1280, 720);
     let hidden = chunk(b"IDAT", &compress_to_vec_zlib(&vec![0; height * (1 + 3 * width) + 100_000_000], 9));
     for (chunks, wrong) in [(chunk(b"IDAT", b"").repeat(200_000), "chunks"), (hidden, "does not have the length")] {
@@ -97,7 +97,7 @@ fn a_picture_made_to_take_long_is_refused_soon() {
 
 /// Noise in four channels is the most that a picture can hold. Python must take one in 60 ms, of the half a second until the next.
 #[test]
-fn the_dearest_picture_is_taken_in_time() {
+fn timing_the_dearest_picture_is_taken_in_time() {
     let (width, height) = (1280, 720);
     let message = |on: Option<u32>, places: Option<u32>, seed: u32| {
         let null = |value: Option<u32>| value.map_or("null".to_owned(), |value| value.to_string());
@@ -122,4 +122,46 @@ fn the_dearest_picture_is_taken_in_time() {
     });
     println!("a first whole in {first:?}, a part with 16 places in {next:?}");
     assert!(first.max(next) < Duration::from_millis(500), "{first:?}, {next:?}");
+}
+
+fn message(head: &str, rest: &[u8]) -> Vec<u8> {
+    [&(head.len() as u32).to_be_bytes(), head.as_bytes(), rest].concat()
+}
+
+#[test]
+fn a_head_says_what_is_wrong_with_it() {
+    let read = |length: u32| {
+        let head = b"{\"picture\": 1}";
+        numbered(&[&length.to_be_bytes(), head.as_slice()].concat()).map_err(|why| why.to_string()).map(|(picture, rest)| (picture, rest.len()))
+    };
+    assert_eq!(read(14), Ok((1, 0)));
+    assert!(read(0x0100_0000 + 14).is_err_and(|why| why.starts_with("its head must have 1 to "))); // all four bytes of its length count
+    let other = numbered(&message("{\"other\": 1}", b"")).map(|(picture, _)| picture).map_err(|why| why.to_string());
+    assert_eq!(other, Err("its head must have exactly these keys: picture".to_owned()));
+
+    let head = |on: &str, places: &str| {
+        let text = format!("{{\"picture\": 1, \"on\": {on}, \"start\": null, \"exact\": false, \"places\": {places}, \"strip\": 0}}");
+        Head::read(&message(&text, b"")).map(|(head, ..)| (head.on, head.places)).map_err(|why| why.to_string())
+    };
+    assert_eq!(head("0", "1"), Ok((Some(0), Some(1))));
+    assert!(head("0", "0").is_err_and(|why| why.starts_with("its `places` must be")));
+}
+
+#[test]
+fn a_png_s_header_says_what_is_wrong_with_it() {
+    let data = chunk(b"IDAT", &compress_to_vec_zlib(&noise(20, 10, 3, 1), 6));
+    let right = png(20, 10, 3, &data);
+    let changed = |at: usize, value: u8| {
+        let mut png = right.clone();
+        png.get_mut(at).into_iter().for_each(|byte| *byte = value);
+        why(&png, 20, 10)
+    };
+    assert_eq!(why(&right, 20, 10), "taken");
+    let (kind, size) = ("its PNG must have 8 bits for each of three or four channels, and not be interlaced", "its PNG must have 20 x 10 pixels");
+    assert_eq!(changed(15, b'X'), kind); // the last letter of IHDR
+    assert_eq!(changed(16, 1), size); // the first byte of the width, and of the height
+    assert_eq!(changed(20, 1), size);
+    assert_eq!(why(right.get(..31).unwrap_or_default(), 20, 10), kind); // cut off within the header's checksum
+    assert_eq!(why(&png(20, 0, 3, &data), 20, 0), "its PNG must have 20 x 0 pixels");
+    assert_eq!(why(&png(0, 10, 3, &data), 0, 10), "its PNG must have 0 x 10 pixels");
 }

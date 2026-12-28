@@ -37,6 +37,11 @@ impl Problem {
         matches!(self, Self::Exists(_) | Self::File(..))
     }
 
+    /// There is no room left on the disk, or none for this user.
+    pub fn is_full(&self) -> bool {
+        matches!(self, Self::File(_, error) if matches!(error.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded))
+    }
+
     /// `error.strerror or error`: without the path.
     pub fn reason(&self) -> String {
         if let Self::File(_, error) = self { reason(error) } else { self.to_string() }

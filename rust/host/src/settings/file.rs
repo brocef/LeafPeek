@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use files::said;
+use files::{Files, said};
 use python::json::repr_text;
 use yaml::{Data, Id, Item, Kind};
 
@@ -168,7 +168,7 @@ impl File {
             Ok(Some(data)) => data,
         };
         self.known = Some(data.clone());
-        let mut found = match parse(&data) {
+        let mut found = match parse_kept(&data) {
             Ok(found) => found,
             Err(why) => {
                 self.broken = true;
@@ -252,7 +252,7 @@ impl File {
             problems = self.catch_up(data, 1, None);
         } else if let Some(data) = data {
             self.known = Some(data.clone());
-            let found = match parse(&data) {
+            let found = match parse_kept(&data) {
                 Ok(found) => found,
                 Err(why) => {
                     self.broken = true;
@@ -466,7 +466,7 @@ impl File {
 
     /// `_refresh`, before a write: takes in the player's edit, or keeps a file that cannot be read as a copy beside it. A file that is there but cannot be
     /// opened (`found` is None: no permission to read it, say) counts as damaged too: what it holds is not known, so it is never written over. The copy is made by
-    /// giving the file a new name first, so a file already at that name is never replaced, even one made at the same moment.
+    /// giving the file a new name first, so a file already at that name is never replaced, even one made at the same moment. The player is told its name.
     fn refresh(&mut self, found: Option<Content>) -> Vec<String> {
         self.seen = None;
         match found {
@@ -477,7 +477,7 @@ impl File {
             }
             // `broken` may be of an earlier look, which could not read the file at all
             Some(Some(data)) if self.known.as_ref() != Some(&data) || self.broken => {
-                let found = parse(&data);
+                let found = parse_kept(&data);
                 let changed = self.known.as_ref() != Some(&data);
                 (self.known, self.broken) = (Some(data), found.is_err());
                 if let Ok(found) = found {
@@ -490,7 +490,9 @@ impl File {
             return Vec::new();
         }
         let (stem, stamp) = (self.path.file_stem().unwrap_or_default().to_string_lossy().into_owned(), (self.shelf.stamp)());
-        for number in 1usize.. {
+        let mut number = 0usize;
+        loop {
+            number += 1;
             let more = if number == 1 { String::new() } else { format!("-{number}") };
             let name = format!("{stem}.broken-{stamp}{more}.yaml");
             let copy = self.path.with_file_name(&name);
@@ -498,7 +500,10 @@ impl File {
                 continue;
             }
             match self.shelf.files.move_new(&self.path, &copy) {
-                Ok(()) => break,
+                Ok(()) => {
+                    self.broken = false;
+                    return vec![format!("{} cannot be read, so it is kept as {name}", self.label)];
+                }
                 Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {} // another program made it meanwhile
                 Err(error) => {
                     self.why = format!("cannot be read, and could not be kept as {name} ({})", said_of_two(&error, &self.path, &copy));
@@ -506,8 +511,6 @@ impl File {
                 }
             }
         }
-        self.broken = false;
-        Vec::new()
     }
 
     fn save(&mut self, tries: usize, sleep: Wait) -> Vec<String> {
@@ -522,8 +525,9 @@ impl File {
         self.write(text.into_bytes(), tries, sleep)
     }
 
-    /// `_write`: through a temporary file that then replaces the old one, so that a crash never leaves half a file. The file is looked at again just before
-    /// each try: what another program has saved since it was last taken in is left there, for `check` to take in.
+    /// `_write`: through a temporary file that then replaces the old one, so that a crash never leaves half a file. It is brought to the disk itself first, or
+    /// a power cut could leave the new name with nothing in it. The file is looked at again just before each try: what another program has saved since it was
+    /// last taken in is left there, for `check` to take in.
     fn write(&mut self, data: Vec<u8>, tries: usize, sleep: Wait) -> Vec<String> {
         let files = self.shelf.files.clone();
         let name = self.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -543,7 +547,7 @@ impl File {
                                 (error, just_changed) = (JUST_CHANGED.to_string(), true);
                                 break;
                             }
-                            match files.replace(&temporary, &self.path) {
+                            match brought_to_disk(&*files, &temporary, left == 0).and_then(|()| files.replace(&temporary, &self.path)) {
                                 Ok(()) => {
                                     (self.known, self.seen) = (Some(data), None);
                                     self.unsaved.clear();
@@ -589,8 +593,23 @@ impl File {
     }
 }
 
+/// What the player's file holds, as `parse`. An empty one is damaged: LeafPeek never writes one, but a power cut can leave one, and to take it for a file without
+/// settings would send the player's records to another folder without a word.
+fn parse_kept(data: &[u8]) -> Result<Data, String> {
+    if data.is_empty() { Err("it is empty".to_string()) } else { parse(data) }
+}
+
 fn is_auto(item: &Item) -> bool {
     matches!(item, Item::Text(text) if text == AUTO)
+}
+
+/// Brings a new file to the disk itself. A disk that cannot do this is no reason not to save, and neither is another program that has the new file open for a
+/// moment (a virus scanner on Windows), at the `last` try.
+fn brought_to_disk(files: &dyn Files, path: &Path, last: bool) -> std::io::Result<()> {
+    files.sync(path).or_else(|error| {
+        let cannot = matches!(error.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) || matches!(files::windows_number(&error), Some(1 | 50));
+        if cannot || last && files::meant(&error) == ErrorKind::PermissionDenied { Ok(()) } else { Err(error) }
+    })
 }
 
 /// An error of giving a file another name, which Python tells with both names.

@@ -77,9 +77,12 @@ export type FromReader =
   /** Is the page's mark there? It waits 3 seconds for the answer. */
   | { type: "marked" }
   | { type: "ready" }
+  /** LeafPeek broke off, and goes on from what it had written (broke.ts). */
+  | { type: "restarted" }
   /** Another reader asks for the part. This one does what `finish` does, and says how it went in the same way. */
   | { type: "leaving" }
-  /** The answer to `finish`: null when all is saved and the lock is free, else why it could not be saved. LeafPeek has ended either way, and `finish` tries the saving once more. */
+  /** The answer to `finish`: null when all is saved and the lock is free, else why it could not be saved. LeafPeek has ended either way, and `finish` tries the saving once more.
+   * `BROKE_AT_ITS_END` (broke.ts) when LeafPeek broke while it closed: what could be saved is saved and the lock is free, and `finish` answers null then. */
   | { type: "finished"; why: string | null }
   /** The view as JSON text, only when it changed. */
   | { type: "view"; view: string }

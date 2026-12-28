@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The reader's loop with a made-up clock and a made-up Python: its pace, a slow computer, errors and the end. No test waits for real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Broke, RESTARTS } from "../../src/reader/broke.js";
 import { tellLines } from "../../src/reader/lines.js";
 import type { TakenPixels } from "../../src/reader/covering.js";
 import type { FromReader } from "../../src/reader/messages.js";
@@ -469,6 +470,122 @@ describe("errors and the end", () => {
   });
 });
 
+describe("a program that breaks off", () => {
+  const broke = () => new Broke("a.rs:1:2", "unreachable");
+  function breakable(checking = false) {
+    const said = quietConsole(), game = made();
+    const recovery = { rescue: vi.fn(), make: vi.fn((_checking: boolean): Core => game.core), last: vi.fn(async (): Promise<string | null> => null) };
+    game.reading.start(game.core, recovery, checking);
+    return { ...game, said, recovery };
+  }
+
+  it("is made anew over a picture, is told of the share and of what the page had handed over, and reads the next one", async () => {
+    const game = breakable(), order: string[] = [];
+    game.share("window");
+    game.reading.hand("party", "[1]");
+    game.reading.hand("party", "[2]");
+    await game.run(600);
+    game.recovery.rescue.mockImplementation(() => void order.push("rescue"));
+    game.recovery.make.mockImplementation(() => { order.push("make"); game.set.throws = null; return game.core; });
+    for (const call of ["sharedFrom", "step", "hand"] as const) game.core[call].mockClear();
+    game.set.throws = broke();
+    const before = game.looks.length;
+    await game.run(1200);
+    expect(order).toEqual(["rescue", "make"]);
+    expect(game.recovery.make).toHaveBeenCalledWith(false);
+    expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32", "window"]]);
+    expect(game.core.step).toHaveBeenCalled();
+    expect(game.core.hand.mock.calls).toEqual([["party", "[2]"]]);
+    expect(game.of("restarted")).toHaveLength(1);
+    expect(game.of("look").map(({ problem }) => problem)).toContain("LeafPeek broke at a.rs:1:2.");
+    expect(game.of("look").at(-1)!.problem).toBeNull();
+    expect(game.looks.length).toBeGreaterThan(before + 1);
+    expect([game.of("failed"), game.recovery.last.mock.calls]).toEqual([[], []]);
+  });
+
+  it("is made anew over a click, which is answered once and not given to it again", async () => {
+    const game = breakable();
+    game.core.send.mockImplementationOnce(() => { throw broke(); });
+    game.reading.send(7, { type: "click" });
+    expect(game.of("answer")).toEqual([{ type: "answer", ask: 7, reason: "LeafPeek broke at a.rs:1:2." }]);
+    expect([game.of("restarted").length, game.core.send.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("still checks when it checked, and no longer once the page let it begin", () => {
+    const game = breakable(true), breaks = () => {
+      game.core.send.mockImplementationOnce(() => { throw broke(); });
+      game.reading.send(1, {});
+    };
+    breaks();
+    game.reading.begin();
+    breaks();
+    expect(game.recovery.make.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("ends when it breaks for the fourth time within five minutes, and tells the page once the last save is made", async () => {
+    const game = breakable();
+    let made!: (why: string | null) => void;
+    game.recovery.last.mockImplementation(() => new Promise((settle) => (made = settle)));
+    game.set.throws = broke();
+    game.share();
+    await game.run(10_000);
+    expect([game.recovery.make.mock.calls.length, game.recovery.rescue.mock.calls.length, game.of("restarted").length]).toEqual([3, 4, 3]);
+    expect(game.of("failed")).toEqual([]);
+    made(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(game.of("failed")).toEqual([{ type: "failed", why: "LeafPeek broke at a.rs:1:2." }]);
+  });
+
+  it("goes on for as long as it breaks seldom", async () => {
+    const game = breakable();
+    for (let time = 0; time < 9; time += 1) {
+      game.core.send.mockImplementationOnce(() => { throw broke(); });
+      game.reading.send(time, {});
+      game.pass(RESTARTS.within / 3 + 1);
+    }
+    expect([game.of("restarted").length, game.of("failed")]).toEqual([9, []]);
+  });
+
+  it("ends when it breaks at each start too, also when the last save is refused or never ends", async () => {
+    for (const [last, why] of [[async () => "the disk is full", "the disk is full"], [() => new Promise<null>(() => undefined), "the browser has not finished it"]] as const) {
+      const game = breakable();
+      game.recovery.last.mockImplementation(last);
+      game.recovery.make.mockImplementation(() => { throw broke(); });
+      game.core.send.mockImplementationOnce(() => { throw broke(); });
+      game.reading.send(1, {});
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(game.recovery.make).toHaveBeenCalledTimes(3);
+      expect(game.of("failed")).toEqual([{ type: "failed", why: `LeafPeek broke at a.rs:1:2. The last save could not be made: ${why}.` }]);
+    }
+  });
+
+  it("has its files taken out also when it breaks at its end", () => {
+    const game = breakable();
+    game.core.close.mockImplementationOnce(() => { throw broke(); });
+    expect(game.reading.finish()).toBe("broke");
+    expect([game.recovery.rescue.mock.calls.length, game.recovery.make.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it.each(["step", "handle", "picture"] as const)("is made anew also when it breaks over the save that follows a %s", async (after) => {
+    const game = breakable();
+    game.share();
+    await game.run(100);
+    let when = 0;
+    game.core[after].mockImplementationOnce(() => {
+      when = 1;
+      return { view: null, refused: null, error: null, per_second: 2 };
+    });
+    game.stepped.mockImplementation(() => { if (when === 1) { when = 2; throw broke(); } });
+    if (after === "handle") game.reading.send(1, {});
+    if (after === "step") {
+      game.set.every = 0;
+      game.source().close();
+    }
+    await game.run(3000);
+    expect([when, game.recovery.rescue.mock.calls.length, game.recovery.make.mock.calls.length, game.of("restarted").length, game.of("failed")]).toEqual([2, 1, 1, 1, []]);
+  });
+});
+
 describe("a picture for somebody else", () => {
   /** A game that is read since a while, in a window that is shared alone. */
   async function read(how?: Parameters<typeof made>[0]) {
@@ -652,21 +769,27 @@ describe("keeping", () => {
     expect(game.core.handle).toHaveBeenCalled();
   });
 
+  it("finishing says that LeafPeek ended well", () => {
+    const game = made();
+    game.reading.start(game.core);
+    expect(game.reading.finish()).toBe("ended");
+  });
+
   it("finishing ends the share and LeafPeek, once, and nothing runs afterwards", async () => {
     quietConsole();
     const game = made();
-    expect(game.reading.finish()).toBe(false); // it still loads
+    expect(game.reading.finish()).toBe("did not run"); // it still loads
     game.reading.start(game.core);
     game.share();
     await game.run(1000);
     game.core.close.mockImplementation(() => { throw new Error("a plugin's error"); });
-    expect(game.reading.finish()).toBe(true);
+    expect(game.reading.finish()).toBe("broke");
     expect([game.cancelled.mock.calls.length, game.of("ended")]).toEqual([1, [{ type: "ended", error: null }]]);
     const looks = game.looks.length, steps = game.core.step.mock.calls.length;
     await game.run(5000);
     game.reading.send(1, {});
     game.reading.begin();
-    expect(game.reading.finish()).toBe(false);
+    expect(game.reading.finish()).toBe("did not run");
     expect([game.core.close.mock.calls.length, game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length, game.core.begin.mock.calls.length]).toEqual([1, looks, steps, 0, 0]);
   });
 });

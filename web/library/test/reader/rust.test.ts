@@ -1,12 +1,14 @@
 // How the worker talks to LeafPeek in Rust, with a made-up program in place of the real one: what happens when it breaks, when it refuses, and when its memory grows.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Broke } from "../../src/reader/broke.js";
 import { Running } from "../../src/reader/rust.js";
 
 type Asked = (...given: number[]) => number;
 type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Record<string, (...given: never[]) => unknown> };
 
 let given: Given, room: string, answers: (text: string) => string | Uint8Array, well: number, buffer: ArrayBuffer;
-const ROOM = 16, ANSWER = 5000;
+const ROOM = 16, ANSWER = 5000, TOP = 900;
+let stack: { value: number }, freed: number;
 const put = (what: string | Uint8Array, at = ANSWER) => {
   const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
   new Uint8Array(buffer, at, bytes.length).set(bytes);
@@ -15,7 +17,8 @@ const put = (what: string | Uint8Array, at = ANSWER) => {
 
 beforeEach(() => {
   buffer = new ArrayBuffer(10_000);
-  well = 1;
+  stack = { value: TOP };
+  [well, freed] = [1, 0];
   answers = () => "";
   let length = 0;
   const call: Asked = () => {
@@ -32,8 +35,8 @@ beforeEach(() => {
   vi.stubGlobal("WebAssembly", { Instance: class {
     exports = {
       memory: { get buffer() { return buffer; } },
-      page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
+      __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
+      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call, page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
   } });
@@ -58,20 +61,44 @@ test("a call that is refused says why, and the next one is made", () => {
   expect(running.call("step")).toBe("it is not checking");
 });
 
-test("after it broke nothing more is asked of it, and its files can still be had", () => {
+// tests/test_rust_reader_after_a_fault.py has the same with the real program
+test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["it says nothing", null, "LeafPeek broke (unreachable)."]])("after it broke and %s, nothing more is asked of it, the reason stays, and its files can still be had", (_, place, reason) => {
   const running = made();
   let asked = 0;
   answers = () => {
     asked += 1;
-    given.worker.broke!(ANSWER, put("LeafPeek broke: panicked at a.rs:1:2:\nthe reason"));
+    stack.value = 3;
+    if (place) given.worker.broke!(ANSWER, put(place));
     throw new Error("unreachable");
   };
-  expect(() => running.call("step")).toThrow("the reason");
-  expect(() => running.call("step")).toThrow("the reason");
-  expect(() => running.picture(new Uint8ClampedArray(4), 1, 1)).toThrow("the reason");
-  expect(asked).toBe(1);
+  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1)]) {
+    expect(again).toThrow(Broke);
+    expect(again).toThrow(reason);
+  }
+  expect([asked, stack.value, freed]).toEqual([1, TOP, 1]); // and what was held back for its files is there for them
   answers = () => '[{"path": "a", "size": 1, "changed": 2.0}]';
   expect(running.walk()).toEqual([{ path: "a", size: 1, changed: 2 }]);
+});
+
+test.each([["walk", (running: Running) => running.walk()], ["readFile", (running: Running) => running.readFile("a")], ["writeFile", (running: Running) => running.writeFile("a", new Uint8Array(1))]] as const)(
+  "a break in %s is one of the program, and its files can be asked for once more", (_, asks) => {
+    const running = made();
+    answers = () => { throw new Error("unreachable"); };
+    expect(() => asks(running)).toThrow(Broke);
+    answers = () => "[]";
+    expect(() => running.call("step")).toThrow("LeafPeek broke (unreachable).");
+    expect(running.walk()).toEqual([]);
+    expect(freed).toBe(1);
+  });
+
+test("a file that is not there is no break", () => {
+  const running = made();
+  answers = () => "no such file";
+  well = 0;
+  expect(() => running.readFile("a")).toThrow("no such file");
+  well = 1;
+  answers = () => "goes on";
+  expect(running.call("step")).toBe("goes on");
 });
 
 test("a file's bytes are a copy, and a written one goes with its path before it", () => {

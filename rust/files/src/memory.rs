@@ -7,7 +7,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::{About, Files};
+use crate::{About, Files, Open};
 
 /// A file below a folder, as the page that keeps it asks for it.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,6 +80,24 @@ fn in_a_folder(all: &All, path: &Path) -> io::Result<()> {
     }
 }
 
+/// Makes room for so many more bytes. An error when the computer has none left.
+fn with_room(data: &mut Vec<u8>, more: usize) -> io::Result<()> {
+    data.try_reserve(more).map_err(|_| ErrorKind::OutOfMemory.into())
+}
+
+/// Uses more of the stack than anything here that holds the lock.
+#[inline(never)]
+fn needs_stack() {
+    std::hint::black_box([0u8; 8192]);
+}
+
+/// Asks for more memory than anything here asks for while it holds the lock, and gives it back at once: paths, and the lists of them. A file's bytes are not
+/// in it. Nothing else runs in between, so what was there a moment ago is still there.
+fn needs_memory(entries: usize) {
+    let bytes = 65_536 + 1024 * entries;
+    std::hint::black_box(Vec::<u8>::with_capacity(bytes));
+}
+
 impl Memory {
     /// The clock gives milliseconds since 1970.
     pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
@@ -99,13 +117,31 @@ impl Memory {
         below(&all, &folder).filter_map(file).collect()
     }
 
-    /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind.
+    /// What `look` finds in the bytes of a file, where they lie: for a page that takes a file out when there may be no memory left for a copy.
+    pub fn look_at<T>(&self, path: &Path, look: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
+        let (path, all) = (plain(path), self.all());
+        match there(&all, &path) {
+            Some(Entry::File { data, .. }) => Ok(look(data)),
+            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
+            None => Err(missing(&all, &path)),
+        }
+    }
+
+    /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind. In a browser a fault does not even let go of the
+    /// lock, and the files must be readable after it. So a stack or a memory that is nearly full ends the program before the lock is taken. While it is
+    /// held, no file's bytes are copied but where the room for them is asked for in a way that gives an error (`with_room`).
     fn all(&self) -> MutexGuard<'_, All> {
-        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+        let lock = || self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if cfg!(target_arch = "wasm32") {
+            needs_stack();
+            let entries = lock().len();
+            needs_memory(entries);
+        }
+        lock()
     }
 
     /// Changes the bytes of a file, which is made when there is none. `new`: there must be none.
-    fn change(&self, path: &Path, new: bool, change: impl FnOnce(&mut Vec<u8>)) -> io::Result<()> {
+    fn change(&self, path: &Path, new: bool, change: impl FnOnce(&mut Vec<u8>) -> io::Result<()>) -> io::Result<()> {
         let (path, now) = (plain(path), (self.clock)());
         let mut all = self.all();
         in_a_folder(&all, &path)?;
@@ -115,7 +151,7 @@ impl Memory {
         match all.entry(path).or_insert(Entry::File { data: Vec::new(), changed: now }) {
             Entry::Folder => Err(ErrorKind::IsADirectory.into()),
             Entry::File { data, changed } => {
-                change(data);
+                change(data)?;
                 *changed = now;
                 Ok(())
             }
@@ -147,34 +183,83 @@ impl Memory {
     }
 }
 
+/// Knows its file by the path. Once that is gone, what is written is lost without an error, as on a Mac where an open file was deleted.
+#[derive(Debug)]
+struct InMemory {
+    files: Memory,
+    path: PathBuf,
+    size: u64,
+}
+
+impl Open for InMemory {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        if self.files.is_file(&self.path) {
+            self.files.append(&self.path, data)?;
+        }
+        self.size += data.len() as u64;
+        Ok(())
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Files for Memory {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let (path, all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::File { data, .. }) => Ok(data.clone()),
-            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
-            None => Err(missing(&all, &path)),
-        }
+        self.look_at(path, |data| {
+            let mut copy = Vec::new();
+            with_room(&mut copy, data.len())?;
+            copy.extend_from_slice(data);
+            Ok(copy)
+        })?
     }
 
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        self.change(path, false, |there| *there = data.to_vec())
+        let data = data.to_vec();
+        self.change(path, false, |there| {
+            *there = data;
+            Ok(())
+        })
     }
 
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        self.change(path, true, |there| *there = data.to_vec())
+        let data = data.to_vec();
+        self.change(path, true, |there| {
+            *there = data;
+            Ok(())
+        })
     }
 
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        self.change(path, false, |there| there.extend_from_slice(data))
+        self.change(path, false, |there| {
+            with_room(there, data.len())?;
+            there.extend_from_slice(data);
+            Ok(())
+        })
+    }
+
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        if anew {
+            self.write(path, b"")?
+        } else {
+            self.append(path, b"")?
+        }
+        Ok(Box::new(InMemory { files: self.clone(), path: plain(path), size: self.about(path)?.size }))
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
         self.change(path, false, |there| {
+            with_room(there, line.len() + 1)?;
             if there.last().is_some_and(|&last| last != b'\n') {
                 there.push(b'\n');
             }
             there.extend_from_slice(line);
+            Ok(())
         })
     }
 

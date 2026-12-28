@@ -1,6 +1,7 @@
 // @vitest-environment node
 // What of LeafPeek's folder is kept, and when (src/reader/keeping.ts), with a made-up folder, store and clock. tests/test_store_in_browser.py has the real store.
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { Broke } from "../../src/reader/broke.js";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Silent } from "../../src/reader/silent.js";
@@ -37,6 +38,18 @@ beforeEach(() => {
   [now, folder, store, told] = [1_000_000, new MadeUpFolder(), new MadeUpStore(), []];
   find = vi.fn(async () => null);
   keeping = make();
+});
+
+it("saves at once when it is asked to, although no save is due", async () => {
+  await keeping.load();
+  folder.put("a", "one");
+  await step(1000);
+  folder.put("a", "two");
+  await step(1);
+  expect(store.all()).toEqual({ a: "one" });
+  keeping.soon();
+  await settled();
+  expect(store.all()).toEqual({ a: "two" });
 });
 
 describe("loading", () => {
@@ -209,6 +222,20 @@ describe("saving", () => {
     expect([...store.save.mock.lastCall![0].keys()]).toEqual(["b", "c"]);
     expect([store.all(), state().savedAt]).toEqual([{ b: "TWO", c: "three" }, now]);
     expect(store.held).toEqual({ format: 1, savedAt: now, files: new Map([["b", 3], ["c", 5]]) });
+  });
+
+  it.each(["walk", "read"] as const)("lets whoever runs LeafPeek know when it breaks over a save, by its %s, and does not call the save a failed one", async (call) => {
+    folder.put("a", "one");
+    const broke = new Broke("a.rs:1:2", ""), told_before = told.length;
+    now += 1000;
+    for (const save of [() => keeping.look(), () => keeping.soon()]) {
+      vi.spyOn(folder, call).mockImplementationOnce(() => { throw broke; });
+      expect(save).toThrow(broke);
+    }
+    vi.spyOn(folder, call).mockImplementationOnce(() => { throw broke; });
+    await expect(keeping.last()).rejects.toBe(broke);
+    expect([told.length, keeping.on, store.save.mock.calls.length]).toEqual([told_before, true, 0]);
+    expect([await keeping.last(), store.all()]).toEqual([null, { a: "one" }]);
   });
 
   it("never the logs", async () => {

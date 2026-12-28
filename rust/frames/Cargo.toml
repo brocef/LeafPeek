@@ -17,5 +17,6 @@ picture.workspace = true
 python.workspace = true
 reader.workspace = true
 system.workspace = true
+telling.workspace = true
 types.workspace = true
 yaml.workspace = true

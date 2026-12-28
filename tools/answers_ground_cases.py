@@ -377,6 +377,23 @@ def values() -> Iterator[Case]:
             yield "value", f"{kind} {number}", {"kind": kind, "given": one}
 
 
+def unknown_words() -> Iterator[Case]:
+    """A word that this version of the kit does not know, in each place that has a set of them: a newer host can send one, and nothing else of the value may be lost for it."""
+    for kind, what, field in (("Inventory", 0, "tab"), ("Shop", 0, "own_tab"), ("ChannelWindow", 0, "server")):
+        given = [case for case in values() if case[2]["kind"] == kind][what][2]["given"]
+        yield "value", f"{kind} with another {field}", {"kind": kind, "given": given | {field: "new word é"}}
+    of = {name: arguments["given"] for _, name, arguments in values()}
+    shop = of["PlayerShop 0"]
+    yield "value", "PlayerShop with another category", {"kind": "PlayerShop", "given": shop | {"rows": [shop["rows"][0] | {"category": "Pets"}, *shop["rows"][1:]]}}
+    for name, field in (("Gains", "kind"), ("Descriptions", "gender"), ("EquipmentNumbers", "gender")):
+        lines = of[f"{name} 0"]
+        yield "value", f"{name} with another {field}", {"kind": name, "given": [lines[0] | {field: "new"}, *lines[1:]]}
+    area = {"x": 1, "y": 2, "width": 3, "height": 4, "reason": "a new reason", "scale": 3}
+    state = STATE | {"values": {"new value": {"value": {"new": ["word"]}, "read_at": 1.0, "visible": True}}, "areas": {"new panel": area}, "unread": [{**UNREAD, "part": "new part", "code": "new code", "facts": {"new": "word"}}]}
+    event = {"kind": "new_kind", "stint": 1, "time": 2.0, "sequence": 3, "data": {"new": "word"}}
+    yield "plugin", "words of a newer host", {"messages": [HELLO, {"type": "event", "event": event}, state], "draw": [make("Notice", text="x")]}
+
+
 def messages() -> Iterator[Case]:
     """What the host says to a plugin."""
     def one(name: str, kind: str, **given: Any) -> Case:
@@ -414,7 +431,8 @@ def at_bounds() -> Iterator[Case]:
 
     for length in (40, 41):
         text = "x" * length
-        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": {"id": "b", "text": text}}]})
+        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": text, "id": "b"}]})
+        yield panel(f"a cell's button of {length} letters", {"type": "stat", "label": "l", "value": {"button": {"id": "b", "text": text}}})
         yield panel(f"an input's button of {length} letters", {"type": "input", "id": "i", "button": text})
         yield panel(f"a range of {length} letters", {"type": "chart", "series": [], "ranges": [{"text": text, "seconds": 60}]})
     for length in (500, 501):
@@ -444,7 +462,9 @@ def at_bounds() -> Iterator[Case]:
         for name in ("web_panel", "overview"):
             yield "read", f"sections {depth} deep in {name}", {"plugin": {name: [part]}, "chosen": {}}
     yield "plugin", "a row with a mark alone", {"messages": [HELLO, STATE], "draw": [make("Row", parts=["a"], mark="up")]}
-    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16):  # where Python begins to write an exponent
+    for number in (float(BIGGEST), float(BIGGEST + 1)):
+        yield panel(f"the number {number}", {"type": "stat", "label": "l", "value": {"number": number}})
+    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16, float("inf"), float("-inf")):  # where Python begins to write an exponent
         yield "message", f"the number {number}", {"kind": "handed", "data": number}
     for month in range(1, 13):  # around the ends of the months, and of February in years of each kind
         first = datetime(2025, month, 1, tzinfo=timezone.utc)
@@ -466,6 +486,7 @@ def cases() -> Iterator[Case]:
     yield from kit_cases()
     yield from values()
     yield from messages()
+    yield from unknown_words()
     yield from at_bounds()
 
 

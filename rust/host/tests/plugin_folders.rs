@@ -1,0 +1,58 @@
+//! Folders of plugins that cannot be opened, or whose plugin.yaml cannot: the player reads in the log why a plugin is not there.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use files::{Files, Memory};
+use leafpeek_host::given::{CoreLog, Level, Line, Log};
+use leafpeek_host::plugins::find;
+
+mod hooked;
+use hooked::{Hook, Hooked};
+
+type Tried = Result<(), Box<dyn std::error::Error>>;
+/// The names of the plugins, and what the log says.
+type Found = (Vec<String>, Vec<(Level, String)>);
+
+#[derive(Default)]
+struct Told(Mutex<Vec<Line>>);
+
+impl CoreLog for Told {
+    fn take(&self, line: Line) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(line);
+    }
+}
+
+/// The names of the plugins found in `/first` and `/second`, with one in each, when this call for this path is refused; and what the log says.
+fn found(refused: (&'static str, &'static str)) -> Result<Found, Box<dyn std::error::Error>> {
+    let files = Arc::new(Memory::new(|| 0.0));
+    for folder in ["/first/one", "/second/two"] {
+        files.make_folders(Path::new(folder))?;
+        files.write(&Path::new(folder).join("plugin.yaml"), b"title: One\ncommand: [x]\n")?;
+    }
+    let hook: Hook = Box::new(move |what, path| if (what, path) == (refused.0, Path::new(refused.1)) { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) });
+    let told = Arc::new(Told::default());
+    let log: Log = told.clone();
+    let found = find(&Hooked { files, hook }, &[PathBuf::from("/first"), PathBuf::from("/second")], Path::new("python"), &log);
+    let told = std::mem::take(&mut *told.0.lock().unwrap_or_else(PoisonError::into_inner));
+    Ok((found.into_iter().map(|one| one.name).collect(), told.into_iter().map(|line| (line.level, line.text)).collect()))
+}
+
+#[test]
+fn a_plugin_yaml_that_cannot_be_opened_is_told() -> Tried {
+    let (names, told) = found(("read", "/first/one/plugin.yaml"))?;
+    assert_eq!(names, ["two"]);
+    let start = "the plugin in /first/one cannot be used: PermissionError: "; // on Windows with its own mark between folders
+    assert!(matches!(told.as_slice(), [(Level::Error, text)] if text.replace('\\', "/").starts_with(start)), "{told:?}");
+    Ok(())
+}
+
+/// Python ends there (the epic's `spec/wanted-differences.md`).
+#[test]
+fn a_folder_of_plugins_that_cannot_be_opened_is_told_and_the_others_are_found() -> Tried {
+    let (names, told) = found(("list", "/first"))?;
+    assert_eq!(names, ["two"]);
+    assert!(matches!(told.as_slice(), [(Level::Error, text)] if text.starts_with("the plugins in /first cannot be found: ")), "{told:?}");
+    Ok(())
+}

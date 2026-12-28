@@ -468,6 +468,9 @@ impl Files for Noted {
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         self.0.append(path, data)
     }
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>> {
+        self.0.open(path, anew)
+    }
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
         self.0.append_line(path, line)
     }

@@ -60,6 +60,18 @@ def test_a_package_that_nobody_approved_stops_the_build(tmp_path, monkeypatch, a
             rust_reader.crates(tmp_path)
 
 
+def test_what_sqlite_brings_with_it_has_its_licence(tmp_path):
+    crate = next(iter(Path.home().glob(".cargo/registry/src/*/sqlite-wasm-rs-*/Cargo.toml")), None)
+    text = rust_reader.musl_s(TREE)
+    assert text.startswith("musl as a whole is licensed under the following standard MIT license") and "Rich Felker" in text and "Valentin Ochs" in text and "-----  " not in text
+    if crate is None:
+        pytest.skip("cargo has not fetched sqlite-wasm-rs on this computer")
+    text = rust_reader.printf_s({"manifest_path": str(crate)})
+    assert "Marco Paland" in text and text.splitlines()[0].strip() and "THE SOFTWARE IS PROVIDED" in text and "//" not in text
+    with pytest.raises(build_reader.Stop, match="printf"):
+        rust_reader.printf_s({"manifest_path": str(tmp_path / "Cargo.toml")})
+
+
 def test_the_option_takes_no_other_but_the_folder(capsys):
     with pytest.raises(SystemExit):
         build_reader.main(["--rust", "--development"])

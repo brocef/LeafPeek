@@ -7,10 +7,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::{World, pixels, window};
+use engine::Picture;
 use files::Files;
 use leafpeek_frames::cutting::{Purpose, cut, listing};
 use leafpeek_frames::recording::{Folder, Writer};
-use leafpeek_frames::{Problem, Program, replay};
+use leafpeek_frames::sampling::bottom_eighth;
+use leafpeek_frames::{Problem, Program, debug, replay};
+use picture::Pixels;
 use system::{GameWindow, Rect};
 use types::Json;
 
@@ -44,7 +47,7 @@ fn a_part_is_never_built_in_a_folder_that_could_not_be_removed() -> Result<(), P
     world.put("/data/.part.unfinished/frames/000001.png", "a picture of another recording").map_err(Problem::with(Path::new("/data")))?;
     world.files.when(|_, what, path| if what == "remove" && path.ends_with(".part.unfinished") { Err(ErrorKind::PermissionDenied.into()) } else { Ok(()) });
     let done = cut(&*world.files, Path::new("/data/r"), Path::new("/data/part"), (0.0, 1.0), Purpose { category: "checking", notes: "" });
-    assert!(done.is_err_and(|why| why.is_exists()));
+    assert!(matches!(done, Ok(1)), "{done:?}"); // in a folder of its own
     let left = world.files.read(Path::new("/data/.part.unfinished/frames/000001.png"));
     assert_eq!(left.ok().as_deref(), Some(&b"a picture of another recording"[..]));
     Ok(())
@@ -76,12 +79,41 @@ fn a_recording_deleted_before_it_is_closed_is_no_error() -> Result<(), Problem> 
     writer.close()
 }
 
+/// The second has one pixel more than the most. That exactly the most is taken is not tried: it is 800 MB.
 #[test]
 fn cut_outs_for_a_picture_of_an_absurd_size_are_refused() {
     let world = World::new();
-    let entry = Json::parse("{\"type\": \"frame\", \"drawing\": {\"width\": 4000000000, \"height\": 4000000000}, \"crops\": []}");
-    let read = entry.map(|entry| replay::load_pixels(&*world.files, Path::new("/r"), &entry));
-    assert!(matches!(read, Ok(Err(Problem::Value(_)))));
+    for (width, height) in [(4_000_000_000_u32, 4_000_000_000_u32), (15_790_321, 17)] {
+        let entry = Json::parse(&format!("{{\"type\": \"frame\", \"drawing\": {{\"width\": {width}, \"height\": {height}}}, \"crops\": []}}"));
+        let read = entry.map(|entry| replay::load_pixels(&*world.files, Path::new("/r"), &entry));
+        assert!(matches!(read, Ok(Err(Problem::Value(_)))), "{width} x {height}");
+    }
+}
+
+#[test]
+fn a_part_directly_in_its_recording_is_refused() -> Result<(), Problem> {
+    let world = World::new();
+    recording(&world, "/data/r", 1)?;
+    for target in ["/data/r/part", "/data/r/frames/part"] {
+        let done = cut(&*world.files, Path::new("/data/r"), Path::new(target), (0.0, 1.0), Purpose { category: "checking", notes: "" });
+        assert!(done.is_err_and(|why| why.to_string().starts_with("a part cannot be inside the recording")), "{target}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_debug_picture_s_text_is_in_ascii() -> Result<(), Problem> {
+    let world = World::new();
+    let seen = Picture { window: window(), pixels: Arc::new(pixels(1)), again: false, parts: None, surface: None };
+    let path = debug::save(&world.tools, &seen, None, &[("item".to_owned(), "~\u{7f}\u{e9}\u{1f600}".to_owned())], Path::new("/data/debug"))?;
+    let text = world.files.read(&path.with_extension("json")).unwrap_or_default();
+    assert!(String::from_utf8_lossy(&text).contains("\"item\": \"~\\u007f\\u00e9\\ud83d\\ude00\""), "{}", String::from_utf8_lossy(&text));
+    Ok(())
+}
+
+#[test]
+fn a_low_picture_has_one_row_for_the_status_bar() {
+    assert_eq!([1, 8, 15, 16].map(|height| bottom_eighth(&Pixels::by_rows(height, 1, |_, _| ())).height()), [1, 1, 1, 2]);
 }
 
 /// Without `PermissionError` for all of the list, as in Python.

@@ -215,7 +215,7 @@ impl Reader for InventoryReader {
             let slot = whole_slot(area.cut(part), (x - left, y - top), chosen, hand, context)?;
             found.push(Slot { place: Some(place(x, y)), ..slot });
         }
-        Ok(vec![Reading::of(Value::Inventory(Inventory { tab: chosen, slots: found, mesos: mesos(area.cut(TOTAL), context) }))])
+        Ok(vec![Reading::of(Value::Inventory(Inventory { tab: chosen.map(Into::into), slots: found, mesos: mesos(area.cut(TOTAL), context) }))])
     }
 }
 

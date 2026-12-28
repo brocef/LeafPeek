@@ -3,12 +3,13 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use engine::inputs::{FrameInput, Stopped};
 use engine::log::{Level, Log};
 use engine::{Look, Observation, Picture};
-use files::{About, Files, Kind, Memory};
+use files::{About, Files, Hold, Kind, Memory, Open};
 use leafpeek_frames::{Local, Problem, Program, Tools};
 use picture::Pixels;
 use system::{GameWindow, Rect, Size};
@@ -17,27 +18,29 @@ pub fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-type Hook = Box<dyn Fn(&Memory, &str, &Path) -> io::Result<()> + Send + Sync>;
+type Hook<F> = Box<dyn Fn(&F, &str, &Path) -> io::Result<()> + Send + Sync>;
 
-/// Files in memory. Before each change a test's own function is asked, which can refuse it, or change something meanwhile as another program would.
-pub struct Watched {
-    pub files: Memory,
-    hook: Mutex<Option<Arc<Hook>>>,
-    pub done: Mutex<Vec<String>>,
+/// Files, in memory unless a test names others. Before each change a test's own function is asked, which can refuse it, or change something meanwhile as
+/// another program would. A copy is of the same files.
+#[derive(Clone)]
+pub struct Watched<F = Memory> {
+    pub files: F,
+    hook: Arc<Mutex<Option<Arc<Hook<F>>>>>,
+    pub done: Arc<Mutex<Vec<String>>>,
 }
 
-impl std::fmt::Debug for Watched {
+impl<F> std::fmt::Debug for Watched<F> {
     fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         to.write_str("Watched")
     }
 }
 
-impl Watched {
-    fn new() -> Self {
-        Self { files: Memory::new(|| 0.0), hook: Mutex::default(), done: Mutex::default() }
+impl<F: Files> Watched<F> {
+    pub fn of(files: F) -> Self {
+        Self { files, hook: Arc::default(), done: Arc::default() }
     }
 
-    pub fn when(&self, hook: impl Fn(&Memory, &str, &Path) -> io::Result<()> + Send + Sync + 'static) {
+    pub fn when(&self, hook: impl Fn(&F, &str, &Path) -> io::Result<()> + Send + Sync + 'static) {
         *locked(&self.hook) = Some(Arc::new(Box::new(hook)));
     }
 
@@ -48,7 +51,29 @@ impl Watched {
     }
 }
 
-impl Files for Watched {
+/// An open file, about which the test's function is asked too: "add" and "sync".
+#[derive(Debug)]
+struct Opened<F> {
+    file: Box<dyn Open>,
+    path: PathBuf,
+    files: Watched<F>,
+}
+
+impl<F: Files> Open for Opened<F> {
+    fn size(&self) -> u64 {
+        self.file.size()
+    }
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        self.files.ask("add", &self.path)?;
+        self.file.add(data)
+    }
+    fn sync(&mut self) -> io::Result<()> {
+        self.files.ask("sync", &self.path)?;
+        self.file.sync()
+    }
+}
+
+impl<F: Files + Clone + 'static> Files for Watched<F> {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         self.files.read(path)
     }
@@ -103,11 +128,64 @@ impl Files for Watched {
         self.ask("sync", path)?;
         self.files.sync(path)
     }
+    fn sync_folder(&self, path: &Path) -> io::Result<()> {
+        self.ask("sync", path)?;
+        self.files.sync_folder(path)
+    }
+    fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        let held = self.files.hold(path, new)?;
+        self.ask("held", path)?; // afterwards, since another program can only then be in the way
+        Ok(held)
+    }
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
     fn itself(&self, path: &Path) -> io::Result<Kind> {
         self.files.itself(path)
+    }
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        self.files.names(path)
+    }
+    fn resolved(&self, path: &Path) -> PathBuf {
+        self.files.resolved(path)
+    }
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.ask("link", to)?;
+        self.files.link(from, to)
+    }
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        self.ask("open", path)?;
+        Ok(Box::new(Opened { file: self.files.open(path, anew)?, path: path.to_path_buf(), files: self.clone() }))
+    }
+}
+
+/// Holds a thread until the test lets it go on.
+#[derive(Default)]
+pub struct Gate(Mutex<(bool, bool)>, Condvar);
+
+impl Gate {
+    pub fn come(&self) {
+        let mut state = locked(&self.0);
+        state.0 = true;
+        self.1.notify_all();
+        self.wait(state, "nobody opened the gate", |state| state.1);
+    }
+
+    pub fn wait_for_it(&self) {
+        self.wait(locked(&self.0), "nobody came to the gate", |state| state.0);
+    }
+
+    pub fn open(&self) {
+        locked(&self.0).1 = true;
+        self.1.notify_all();
+    }
+
+    /// The minute is no pause: without it a test with a fault would never end.
+    fn wait(&self, state: MutexGuard<'_, (bool, bool)>, why: &str, done: fn(&(bool, bool)) -> bool) {
+        let waited = self.1.wait_timeout_while(state, Duration::from_secs(60), |state| !done(state));
+        let (state, late) = waited.unwrap_or_else(PoisonError::into_inner);
+        drop(state);
+        assert!(!late.timed_out(), "{why}");
     }
 }
 
@@ -119,7 +197,7 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        let (files, lines) = (Arc::new(Watched::new()), Arc::new(Mutex::new(Vec::new())));
+        let (files, lines) = (Arc::new(Watched::of(Memory::new(|| 0.0))), Arc::new(Mutex::new(Vec::new())));
         let log = lines.clone();
         let write = move |level: Level, line: &str| locked(&log).push(format!("{level:?}: {line}"));
         let local = || Local { written: "2026-12-01T20:15:30+09:00".to_owned(), stamp: "20261201-201530".to_owned(), microsecond: 250 };

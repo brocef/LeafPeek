@@ -43,6 +43,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | macOS version | Mark | Note | Evidence |
 |---|---|---|---|
 | 26 | Supported | Measured on 26.6.2. | [findings-m0.md][m0] (question 2), [design.md][design] (5.3), [platform tests][contract] |
+| 27 | Untested | LeafPeek's own tests run on 27.3.1. Playing there is not recorded yet. | |
 | Earlier versions | Untested | | |
 
 ### Running the game
@@ -132,6 +133,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 |---|---|---|---|
 | 11 | Supported | Measured on build 26300; the whole test suite passes there. | [design.md][design] (5.3a), [tests pass on Windows][w-tests] |
 | 10, version 2004 or later | Untested | The oldest LeafPeek accepts. Before build 20348 Windows may draw a yellow border around the game. | [local capture][cap-local] |
+| 11 on an Arm processor | Untested | Windows would have to translate LeafPeek, which is built for Intel and AMD. | |
 | Earlier versions | Not supported | `leafpeek doctor` says so. | [design.md][design] (5.3a, Permissions) |
 
 ### Capture

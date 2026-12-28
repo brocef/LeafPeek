@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::words::OfWindows;
-use crate::{About, Files, Memory, in_small_letters};
+use crate::{About, Files, Memory, Open, in_small_letters};
 
 /// Why Windows refuses a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,45 @@ impl Refusal {
 pub struct AsWindows {
     files: Memory,
     refused: Arc<Mutex<BTreeMap<PathBuf, Refusal>>>,
+    /// Those that this program has open (`Files::open`), and how often.
+    open: Arc<Mutex<BTreeMap<PathBuf, usize>>>,
+}
+
+/// While it is there, its file is one of those that are open.
+#[derive(Debug)]
+struct Opened {
+    file: Box<dyn Open>,
+    path: PathBuf,
+    disk: AsWindows,
+}
+
+impl Open for Opened {
+    fn size(&self) -> u64 {
+        self.file.size()
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        // Whether it may be opened was asked when it was
+        if self.disk.refusals().get(&self.path) == Some(&Refusal::Locked) {
+            return Err(error(33));
+        }
+        self.file.add(data)
+    }
+
+    /// Never refused here. Whether Windows does it while another program has locked the content was not tried.
+    fn sync(&mut self) -> io::Result<()> {
+        self.file.sync()
+    }
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        let mut open = self.disk.open();
+        if let Some(often) = open.get_mut(&self.path) {
+            *often -= 1;
+        }
+        open.retain(|_, often| *often > 0);
+    }
 }
 
 fn error(number: i32) -> io::Error {
@@ -46,17 +85,26 @@ fn error(number: i32) -> io::Error {
 impl AsWindows {
     /// The clock gives milliseconds since 1970.
     pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
-        Self { files: Memory::new(clock), refused: Arc::default() }
+        Self { files: Memory::new(clock), refused: Arc::default(), open: Arc::default() }
     }
 
-    /// From now on the file is refused, or no longer with None.
-    pub fn refuse(&self, path: &Path, why: Option<Refusal>) {
+    /// From now on the file is refused, or no longer with None. False, and nothing changes, when another program would hold a file that this one has open:
+    /// Windows refuses the other then.
+    pub fn refuse(&self, path: &Path, why: Option<Refusal>) -> bool {
         let path = self.spelt(path);
+        if why == Some(Refusal::Held) && self.open().contains_key(&path) {
+            return false;
+        }
         let mut refused = self.refusals();
         match why {
             Some(why) => drop(refused.insert(path, why)),
             None => drop(refused.remove(&path)),
         }
+        true
+    }
+
+    fn open(&self) -> MutexGuard<'_, BTreeMap<PathBuf, usize>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn refusals(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Refusal>> {
@@ -108,7 +156,10 @@ impl AsWindows {
             Some(Refusal::Held | Refusal::Locked) => Err(error(32)),
             // For a folder Windows does not say that something in it is held
             None if refused.keys().any(|one| one.starts_with(path)) => Err(error(5)),
-            None => Ok(()),
+            None => match self.open().keys().find(|one| one.starts_with(path)) {
+                None => Ok(()),
+                Some(open) => Err(error(if open == path { 32 } else { 5 })),
+            },
         }
     }
 
@@ -160,6 +211,13 @@ impl Files for AsWindows {
         self.with(path, |files, path| files.append(path, data))
     }
 
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        let path = self.spelt(path);
+        let file = self.with(&path, |files, path| files.open(path, anew))?;
+        *self.open().entry(path.clone()).or_default() += 1;
+        Ok(Box::new(Opened { file, path, disk: self.clone() }))
+    }
+
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
         self.with(path, |files, path| files.append_line(path, line))
     }
@@ -197,6 +255,9 @@ impl Files for AsWindows {
         let refused = self.refusals().iter().find_map(|(one, why)| one.starts_with(&path).then_some(*why));
         if let Some(why) = refused {
             return Err(error(if why == Refusal::Denied { 5 } else { 32 }));
+        }
+        if self.open().keys().any(|one| one.starts_with(&path)) {
+            return Err(error(32));
         }
         self.files.remove_all(&path).map_err(|met| self.as_windows(&path, &met))
     }

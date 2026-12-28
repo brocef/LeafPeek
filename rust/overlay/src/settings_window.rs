@@ -71,21 +71,6 @@ pub struct Controls {
     pub drag: Option<Drag>,
 }
 
-impl Default for Controls {
-    fn default() -> Self {
-        Self {
-            text_size: 1.0,
-            delay: 0,
-            capture: false,
-            page: false,
-            capture_text: "Capture".to_string(),
-            shut_down_text: "Shut down".to_string(),
-            notice: String::new(),
-            drag: None,
-        }
-    }
-}
-
 /// The window's height in pixels of the interface: the title bar, "Plugins", the list, the problem, two rows of the plugin's buttons, a separator, "On this
 /// overlay", Show on game, the groups, the text size, Capture (only with pictures at hand), a separator, "LeafPeek", two rows of buttons and the notice.
 pub fn height(capture: bool) -> f64 {

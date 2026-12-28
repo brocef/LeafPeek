@@ -1,6 +1,7 @@
 //! Keeping the last seconds of pictures, so that a recording can start before the moment that caused it. Follows `leafpeek/frames/clips.py`.
 
 use std::collections::{HashSet, VecDeque};
+use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -8,10 +9,13 @@ use std::thread;
 use engine::inputs::{FrameInput, Stopped};
 use engine::{Look, Observation, Picture};
 use system::System;
+use telling::logs::without_home;
 
+use crate::failed::clear;
+use crate::gaps::{self, SLOW};
 use crate::keeping::{CAPTURE_NOTE, Keeper};
-use crate::recording::{Folder, Writer};
-use crate::waiting::Waiting;
+use crate::recording::{FRAMES_FOLDER, Folder, Writer};
+use crate::waiting::{Gap, Item, MOST, Room, Waiting};
 use crate::{Problem, Tools};
 
 /// Seconds before and after a moment that its recording holds.
@@ -19,7 +23,11 @@ pub const BEFORE: f64 = 10.0;
 pub const AFTER: f64 = 15.0;
 /// Seconds for which `close` waits for each picture and recording that is still being written.
 const PATIENCE: f64 = 10.0;
+/// So many pictures one after the other may be refused, 5 seconds of them, before the recording that the player asked for ends with an error. Else it would go
+/// on for hours without anything in it, and nobody would be told.
+const MOST_REFUSED: u64 = 20;
 const NO_PICTURE: &str = "there is no picture of the game to save";
+const ENDING: &str = "LeafPeek is ending, so nothing more is recorded";
 
 /// Hears how a task's picture or recording went: "started", "saved" or "failed", and a line of text.
 pub type Hears = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -45,6 +53,15 @@ pub struct Places {
     /// The setting `screenshots_kept`, asked after each capture (`keeping::current`).
     pub kept: Arc<dyn Fn() -> usize + Send + Sync>,
     pub keeper: Arc<Keeper>,
+    /// The player's home folder, which is `~` in what a display shows.
+    pub home: Option<PathBuf>,
+}
+
+impl Places {
+    /// That a recording or a capture could not be written, for the log and for a display.
+    fn not_written(&self, name: &str, why: &dyn Display) -> String {
+        without_home(&format!("{name} could not be written: {why}"), self.home.as_deref())
+    }
 }
 
 /// Another input, whose pictures can be saved after the fact: `save` writes those of the last `before` seconds and of the next `after` seconds.
@@ -54,6 +71,7 @@ pub struct Clips {
     after: f64,
     tools: Tools,
     places: Places,
+    room: Arc<Room>,
     inner: Arc<Mutex<Inner>>,
 }
 
@@ -79,6 +97,8 @@ struct Inner {
     captured: Captured,
     /// Recordings and captures that were begun, to tell one from another.
     begun: u64,
+    /// LeafPeek is ending: nothing begins any more, since nobody would end it or wait for it.
+    closed: bool,
 }
 
 /// The recording that is being written.
@@ -117,19 +137,24 @@ impl Inner {
         self.kept.back().map(|kept| kept.seen.time)
     }
 
-    fn newest_picture(&self) -> Option<Arc<Observation>> {
-        self.kept.iter().rev().find(|kept| kept.seen.picture().is_some()).map(|kept| kept.seen.clone())
+    /// The newest picture, or why none can be saved.
+    fn to_capture(&self) -> Result<Arc<Observation>, &'static str> {
+        if self.closed {
+            return Err(ENDING);
+        }
+        self.kept.iter().rev().find(|kept| kept.seen.picture().is_some()).map(|kept| kept.seen.clone()).ok_or(NO_PICTURE)
     }
 
-    /// Hands an observation to the recording being written, if there is one, and ends it when its time is over. Without one, only the time counts.
-    fn record(&mut self, seen: Option<&Arc<Observation>>, time: f64) {
-        let Some(writing) = &self.writing else { return };
-        if let Some(seen) = seen {
-            writing.waiting.put(Some(seen.clone()));
-        }
+    /// Hands an observation to the recording being written, if there is one, and ends it when its time is over. Without one, only the time counts. Gives
+    /// a line for the log when that is the first one for which there is no room.
+    #[must_use]
+    fn record(&mut self, seen: Option<&Arc<Observation>>, time: f64) -> Option<String> {
+        let writing = self.writing.as_ref()?;
+        let left_out = seen.and_then(|seen| writing.put(seen));
         if time >= writing.until {
             self.finish();
         }
+        left_out
     }
 
     /// All that write something.
@@ -137,10 +162,26 @@ impl Inner {
         self.writers.iter().map(|(thread, _)| thread).chain(&self.capturing).cloned().collect()
     }
 
+    /// From now on nothing begins, and what is being recorded ends here. Gives all that still write something.
+    fn close(&mut self) -> Vec<Arc<Stopped>> {
+        self.closed = true;
+        self.finish();
+        self.threads()
+    }
+
     fn finish(&mut self) {
         if let Some(writing) = self.writing.take() {
-            writing.waiting.put(None);
+            writing.waiting.finish();
         }
+    }
+}
+
+impl Writing {
+    /// Gives a line for the log when this is the first picture for which there is no room.
+    #[must_use]
+    fn put(&self, seen: &Arc<Observation>) -> Option<String> {
+        let name = &self.name;
+        self.waiting.put(seen.clone()).then(|| format!("the disk is too slow for the recording {name}: pictures are left out of it, and it says where"))
     }
 }
 
@@ -164,12 +205,12 @@ fn in_background(name: &str, work: impl FnOnce() + Send + 'static) -> Result<Arc
     thread::Builder::new().name(name.to_owned()).spawn(run).map(|_| ended).map_err(|error| error.to_string())
 }
 
-/// Fills a recording and closes it, also after an error.
-fn filled(mut writer: Writer, fill: impl FnOnce(&mut Writer) -> Result<(), Problem>) -> Result<usize, Problem> {
+/// Fills a recording and closes it, also after an error. Gives also how many pictures it holds, whatever went wrong.
+fn filled(mut writer: Writer, fill: impl FnOnce(&mut Writer) -> Result<(), Problem>) -> (usize, Result<(), Problem>) {
     let done = fill(&mut writer);
-    let count = writer.frame_count();
-    writer.close()?;
-    done.map(|()| count)
+    let saved = writer.saved();
+    let closed = writer.close();
+    (saved, done.and(closed))
 }
 
 fn picture_into(writer: &mut Writer, picture: &Picture, time: f64) -> Result<(), Problem> {
@@ -180,13 +221,35 @@ impl Clips {
     pub fn new(source: Arc<dyn FrameInput>, tools: Tools, places: Places) -> Self {
         let captured = Captured { number: 0, text: String::new(), at: f64::NEG_INFINITY };
         let (kept, capturing) = (VecDeque::new(), Vec::new());
-        let inner = Inner { in_play: None, kept, unread: None, writing: None, writers: Vec::new(), named: HashSet::new(), capturing, failed: String::new(), captured, begun: 0 };
-        Self { source, before: BEFORE, after: AFTER, tools, places, inner: Arc::new(Mutex::new(inner)) }
+        let inner = Inner {
+            in_play: None,
+            kept,
+            unread: None,
+            writing: None,
+            writers: Vec::new(),
+            named: HashSet::new(),
+            capturing,
+            failed: String::new(),
+            captured,
+            begun: 0,
+            closed: false,
+        };
+        Self { source, before: BEFORE, after: AFTER, tools, places, room: Arc::new(Room::new(MOST)), inner: Arc::new(Mutex::new(inner)) }
     }
 
     /// With other lengths than `BEFORE` and `AFTER`.
     pub fn lasting(self, before: f64, after: f64) -> Self {
         Self { before, after, ..self }
+    }
+
+    /// With another limit than `MOST` for the bytes of the pictures that wait for the disk.
+    pub fn with_room(self, most: u64) -> Self {
+        Self { room: Arc::new(Room::new(most)), ..self }
+    }
+
+    /// Says in the log what `Inner::record` gave, once nothing is locked: the disk that is too slow can be the log's too.
+    fn say(&self, left_out: Option<String>) {
+        left_out.iter().for_each(|line| self.tools.log.warning(line));
     }
 
     /// A recording that LeafPeek makes by itself holds only pictures of which this says that they show play, and the times without a picture, so that
@@ -227,9 +290,10 @@ impl Clips {
         if shows && let Some(kept) = inner.kept.iter_mut().rev().find(|kept| Arc::ptr_eq(&kept.seen, &seen)) {
             kept.left_out = false;
         }
-        if !inner.writing.as_ref().is_some_and(|writing| writing.whole) {
-            inner.record(shows.then_some(&seen), seen.time);
-        }
+        let whole = inner.writing.as_ref().is_some_and(|writing| writing.whole);
+        let left_out = if whole { None } else { inner.record(shows.then_some(&seen), seen.time) };
+        drop(inner);
+        self.say(left_out);
     }
 
     pub fn latest(&self) -> Option<Observation> {
@@ -248,6 +312,9 @@ impl Clips {
     pub fn save(&self, what: &str, until_closed: bool) {
         let mut held = locked(&self.inner);
         let inner = &mut *held;
+        if inner.closed {
+            return;
+        }
         let Some(newest) = inner.newest_time() else { return };
         let until = if until_closed { f64::INFINITY } else { newest + self.after };
         if let Some(writing) = &mut inner.writing {
@@ -258,9 +325,9 @@ impl Clips {
             if until_closed && !writing.whole {
                 writing.whole = true;
                 writing.waiting.ask_for();
-                if let Some(unread) = &inner.unread {
-                    writing.waiting.put(Some(unread.clone())); // it would only have come once it was read
-                }
+                let left_out = inner.unread.as_ref().and_then(|unread| writing.put(unread)); // it would only have come once it was read
+                drop(held);
+                self.say(left_out);
             }
             return;
         }
@@ -268,19 +335,29 @@ impl Clips {
         let (folder, stem) = ((self.places.recordings)(), format!("auto-{what}-{}", (self.tools.local)().stamp));
         let name = self.free_name(&folder, &stem, &inner.named);
         inner.named.insert(name.clone());
-        let (path, waiting) = (folder.join(&name), Arc::new(Waiting::default()));
+        let (path, waiting) = (folder.join(&name), Arc::new(Waiting::new(self.room.clone())));
+        let number = inner.begin();
+        let writing = Writing { number, name: name.clone(), waiting: waiting.clone(), until: until.max(0.0), whole: until_closed, task: false };
+        // The seconds before a moment are in memory anyway, but not for one moment after the other while the disk stands still
+        let alone = inner.writers.iter().all(|(thread, _)| thread.is_set());
+        let mut left_out = None;
         for kept in inner.kept.iter().filter(|kept| until_closed || !kept.left_out) {
-            waiting.put(Some(kept.seen.clone()));
+            if alone {
+                waiting.put_at_once(kept.seen.clone());
+            } else {
+                left_out = left_out.or(writing.put(&kept.seen));
+            }
         }
         if until_closed {
             waiting.ask_for();
         }
-        let number = inner.begin();
-        inner.writing = Some(Writing { number, name: name.clone(), waiting: waiting.clone(), until: until.max(0.0), whole: until_closed, task: false });
+        inner.writing = Some(writing);
         if let Err(why) = self.write(inner, number, Recording { path, notes: format!("saved by itself: {what}"), task: None }, waiting) {
             inner.named.remove(&name);
             inner.failed = format!("no recording could be started: {why}");
         }
+        drop(held);
+        self.say(left_out);
     }
 
     /// The first name of these that nothing has: the stem, then with -2, -3 and so on. Python gives such names to captures alone, and does not save the
@@ -293,11 +370,11 @@ impl Clips {
 
     /// Starts the thread that writes a recording. The error says why there can be none; then nothing is being written.
     fn write(&self, inner: &mut Inner, number: u64, recording: Recording, waiting: Arc<Waiting>) -> Result<(), String> {
-        let (tools, shared) = (self.tools.clone(), self.inner.clone());
+        let (tools, places, shared) = (self.tools.clone(), self.places.clone(), self.inner.clone());
         let to_write = waiting.clone();
         let name = name_of(&recording.path);
         let write = move || {
-            recording.written(&tools, &shared, number, &to_write);
+            recording.written(&tools, &places, &shared, number, &to_write);
             locked(&shared).named.remove(&name); // its folder is there now, or the name is free again
             to_write.end();
         };
@@ -319,9 +396,12 @@ impl Clips {
         let at = (self.tools.clock)();
         let mut inner = locked(&self.inner);
         let number = inner.begin();
-        let Some(seen) = inner.newest_picture() else {
-            inner.captured = Captured { number, text: NO_PICTURE.to_owned(), at };
-            return;
+        let seen = match inner.to_capture() {
+            Ok(seen) => seen,
+            Err(why) => {
+                inner.captured = Captured { number, text: why.to_owned(), at };
+                return;
+            }
         };
         let (folder, stem) = ((self.places.recordings)(), format!("capture-{}", (self.tools.local)().stamp));
         let name = self.free_name(&folder, &stem, &HashSet::new());
@@ -336,7 +416,7 @@ impl Clips {
         inner.captured = Captured { number, text: format!("saving {name}"), at };
         let (tools, places, shared) = (self.tools.clone(), self.places.clone(), self.inner.clone());
         let write = move || {
-            let text = match one_picture(&tools, writer, &seen, &name) {
+            let text = match one_picture(&tools, &places, writer, &seen, &name) {
                 Err(text) => text,
                 Ok(()) => {
                     // In the folder that was asked for with the capture, which a change of the data folder cannot move
@@ -367,13 +447,16 @@ impl Clips {
     /// applied, and `captured` does not change.
     pub fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> String {
         let mut inner = locked(&self.inner);
-        let Some(seen) = inner.newest_picture() else { return NO_PICTURE.to_owned() };
+        let seen = match inner.to_capture() {
+            Ok(seen) => seen,
+            Err(why) => return why.to_owned(),
+        };
         let writer = match self.writer_at(path, notes, seen.time) {
             Ok(writer) => writer,
             Err(why) => return why,
         };
-        let (tools, name) = (self.tools.clone(), name_of(path));
-        let write = move || match one_picture(&tools, writer, &seen, &name) {
+        let (tools, places, name) = (self.tools.clone(), self.places.clone(), name_of(path));
+        let write = move || match one_picture(&tools, &places, writer, &seen, &name) {
             Ok(()) => told("saved", &format!("saved {name}")),
             Err(why) => told("failed", &why),
         };
@@ -392,6 +475,9 @@ impl Clips {
     pub fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> String {
         let mut held = locked(&self.inner);
         let inner = &mut *held;
+        if inner.closed {
+            return ENDING.to_owned();
+        }
         let Some(first) = inner.kept.back().map(|kept| kept.seen.clone()) else { return NO_PICTURE.to_owned() };
         if let Some(writing) = &inner.writing {
             if writing.until == f64::INFINITY && !writing.task {
@@ -404,9 +490,9 @@ impl Clips {
             Ok(writer) => writer,
             Err(why) => return why,
         };
-        let waiting = Arc::new(Waiting::default());
+        let waiting = Arc::new(Waiting::new(self.room.clone()));
         let (number, until) = (inner.begin(), first.time + longest);
-        waiting.put(Some(first));
+        waiting.put_at_once(first);
         inner.writing = Some(Writing { number, name: name_of(path), waiting: waiting.clone(), until, whole: true, task: true });
         match self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), task: Some((told, writer)) }, waiting) {
             Ok(()) => String::new(),
@@ -437,17 +523,18 @@ impl Clips {
         writers.iter().for_each(|(_, waiting)| waiting.settle());
     }
 
-    /// Waits until every recording and picture is written, however long it takes: for whoever ends the program, since a thread ends with it. `close` waits
-    /// for some seconds only, as in Python, whose program then waits by itself.
+    /// Waits until every recording and picture is written, however long the disk takes: for whoever ends the program, since a thread ends with it. `close`
+    /// waits for some seconds only, as in Python, whose program then waits by itself. Nothing begins any more from here on, and what is still being recorded
+    /// ends, also when nobody has called `close`: else this could wait for ever.
     pub fn wait_until_written(&self) {
-        let threads = locked(&self.inner).threads();
+        let threads = locked(&self.inner).close();
         threads.iter().for_each(|thread| while !thread.wait(PATIENCE) {});
     }
 
     /// For a recording whose folder is made and whose thread could not be started: removes it, and says why there is none.
     fn not_begun(&self, path: &Path, why: &str) -> String {
         _ = self.tools.files.remove_all(path);
-        format!("{} could not be written: {why}", name_of(path))
+        self.places.not_written(&name_of(path), &why)
     }
 
     /// The writer of a new recording, or why there is none. What is half-made is removed, unless it is somebody else's.
@@ -456,7 +543,7 @@ impl Clips {
             if !why.is_exists() {
                 _ = self.tools.files.remove_all(path);
             }
-            format!("{} could not be written: {why}", name_of(path))
+            self.places.not_written(&name_of(path), &why)
         })
     }
 }
@@ -465,19 +552,21 @@ fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// Writes a recording of one picture. After an error nothing is left that looks like a recording; the error is the line of text for it.
-fn one_picture(tools: &Tools, writer: Writer, seen: &Observation, name: &str) -> Result<(), String> {
+/// Writes a recording of one picture. After an error nothing is left that looks like a recording, unless the picture is safely in it (`clear`); the error is
+/// the line of text for it.
+fn one_picture(tools: &Tools, places: &Places, writer: Writer, seen: &Observation, name: &str) -> Result<(), String> {
     let path = writer.path().to_path_buf();
-    let done = filled(writer, |writer| seen.picture().map_or(Ok(()), |picture| picture_into(writer, picture, seen.time)));
+    let (saved, done) = filled(writer, |writer| seen.picture().map_or(Ok(()), |picture| picture_into(writer, picture, seen.time)));
     match done {
-        Ok(_) => {
+        Ok(()) => {
             tools.log.info(&format!("the capture {name} was saved"));
             Ok(())
         }
         Err(why) => {
-            tools.log.error(&format!("the capture {name} could not be written: {why}"));
-            _ = tools.files.remove_all(&path);
-            Err(format!("{name} could not be written: {why}"))
+            let text = places.not_written(name, &why);
+            tools.log.error(&format!("the capture {text}"));
+            clear(&*tools.files, &tools.log, &path, saved, &why);
+            Err(text)
         }
     }
 }
@@ -493,7 +582,7 @@ struct Recording {
 impl Recording {
     /// Writes what waits until None. Who asked for a task's recording is told `started` first, from this thread, so that no `failed` can reach them
     /// before it. Its `failed` does not change what the overlay shows.
-    fn written(self, tools: &Tools, shared: &Mutex<Inner>, number: u64, waiting: &Waiting) {
+    fn written(self, tools: &Tools, places: &Places, shared: &Mutex<Inner>, number: u64, waiting: &Waiting) {
         let Self { path, notes, task } = self;
         let name = name_of(&path);
         let (told, writer) = task.map_or((None, None), |(told, writer)| (Some(told), Some(writer)));
@@ -503,27 +592,42 @@ impl Recording {
             tools.log.info(&format!("the recording {name} was not made: it would have held no picture of play"));
             return;
         };
-        let writer = writer.map_or_else(|| Writer::new(tools, &path, &notes, Some(first.time), Folder::New), Ok);
+        let writer = writer.map_or_else(|| Writer::new(tools, &path, &notes, Some(first.time()), Folder::New), Ok);
         let ours = !writer.as_ref().is_err_and(Problem::is_exists);
+        let mut refused = Refused { tools, name: &name, waiting, gap: None, told: false };
         let fill = |writer: &mut Writer| {
             let mut going = Some(first);
-            while let Some(seen) = going {
-                match &seen.look {
-                    Look::Picture(picture) => picture_into(writer, picture, seen.time)?,
-                    Look::Nothing { reason, .. } => writer.capture_failure(*reason, "", Some(seen.time))?,
+            let mut fill = || {
+                while let Some(item) = going.take() {
+                    match &item {
+                        Item::LeftOut(gap) => {
+                            refused.note(writer)?;
+                            gaps::note(writer, gap, SLOW)?;
+                        }
+                        Item::Seen(seen) => match &seen.look {
+                            Look::Picture(picture) => refused.picture_into(writer, picture, seen.time)?,
+                            Look::Nothing { reason, .. } => {
+                                refused.note(writer)?;
+                                writer.capture_failure(*reason, "", Some(seen.time))?;
+                            }
+                        },
+                    }
+                    going = waiting.take();
                 }
-                going = waiting.take();
-            }
-            Ok(())
+                Ok(())
+            };
+            let done = fill();
+            done.and(refused.note(writer))
         };
-        match writer.and_then(|writer| filled(writer, fill)) {
-            Ok(count) => {
+        let (count, done) = writer.map_or_else(|why| (0, Err(why)), |writer| filled(writer, fill));
+        match done {
+            Ok(()) => {
                 tools.log.info(&format!("the recording {name} was saved"));
                 tell("saved", format!("saved {name}: {count} pictures"));
             }
             Err(why) => {
-                tools.log.error(&format!("the recording {name} could not be written: {why}"));
-                let text = format!("{name} could not be written: {why}");
+                let text = places.not_written(&name, &why);
+                tools.log.error(&format!("the recording {text}"));
                 let asked_for = {
                     let mut inner = locked(shared);
                     if told.is_none() {
@@ -534,8 +638,8 @@ impl Recording {
                     waiting.is_asked_for() // from here on nobody can ask for it any more
                 };
                 if ours && why.is_file() && told.is_none() && !asked_for {
-                    // As a capture does it. Python leaves the half-made folder. What the player or a task asked for is kept, as far as it goes
-                    _ = tools.files.remove_all(&path);
+                    // As a capture does it. What the player or a task asked for is kept, as far as it goes
+                    clear(&*tools.files, &tools.log, &path, count, &why);
                 }
                 if told.is_some() {
                     // What was written before is kept, so its folder is named for whoever looks at the task's results
@@ -545,6 +649,56 @@ impl Recording {
                 tell("failed", text);
             }
         }
+    }
+}
+
+/// Pictures that the disk refused. A recording that the player asked for goes on without them, and says so where they are missing; every other one ends.
+struct Refused<'a> {
+    tools: &'a Tools,
+    name: &'a str,
+    waiting: &'a Waiting,
+    /// Those since the last picture that was written, and why the first of them was refused.
+    gap: Option<(Gap, String)>,
+    /// The log has a line on it.
+    told: bool,
+}
+
+impl Refused<'_> {
+    /// Writes a picture into the recording, or leaves it out.
+    fn picture_into(&mut self, writer: &mut Writer, picture: &Picture, time: f64) -> Result<(), Problem> {
+        let name = writer.next_name();
+        match writer.picture(&name, &picture.pixels, &picture.window) {
+            Ok(()) => {
+                self.note(writer)?; // before the picture that came after them
+                writer.framed(&name, time, &picture.window, None)
+            }
+            Err(why) if self.goes_on(writer, &why) => {
+                _ = self.tools.files.remove(&writer.path().join(&name)); // half of it can be there
+                self.leave_out(time, why)
+            }
+            Err(why) => Err(why),
+        }
+    }
+
+    fn goes_on(&self, writer: &Writer, why: &Problem) -> bool {
+        self.waiting.is_asked_for() && why.is_file() && !why.is_full() && self.tools.files.is_folder(&writer.path().join(FRAMES_FOLDER))
+    }
+
+    /// The error is `why` again, once there were too many.
+    fn leave_out(&mut self, time: f64, why: Problem) -> Result<(), Problem> {
+        let because = why.reason();
+        if !std::mem::replace(&mut self.told, true) {
+            let line = "it is left out, the recording goes on, and it says where pictures are missing";
+            self.tools.log.warning(&format!("a picture could not be written into the recording {} ({because}): {line}", self.name));
+        }
+        let (gap, _) = self.gap.get_or_insert((Gap { from: time, to: time, pictures: 0 }, because));
+        (gap.to, gap.pictures) = (time, gap.pictures + 1);
+        if gap.pictures < MOST_REFUSED { Ok(()) } else { Err(why) }
+    }
+
+    /// Says in the recording which pictures are missing since the last one, if any are.
+    fn note(&mut self, writer: &Writer) -> Result<(), Problem> {
+        self.gap.take().map_or(Ok(()), |(gap, because)| gaps::note(writer, &gap, &format!("writing was refused ({because})")))
     }
 }
 
@@ -590,23 +744,22 @@ impl FrameInput for Clips {
         if left_out {
             inner.unread = Some(seen.clone());
         }
+        let mut told = None;
         while inner.kept.front().is_some_and(|kept| kept.seen.time < seen.time - self.before) {
             inner.kept.pop_front();
         }
         if !left_out || inner.writing.as_ref().is_some_and(|writing| writing.whole) {
-            inner.record(Some(&seen), seen.time);
+            told = inner.record(Some(&seen), seen.time);
         }
+        drop(held);
+        self.say(told);
         Ok(Some(found))
     }
 
     /// What was asked for just before is still saved.
     fn close(&self) {
         self.ask();
-        let threads = {
-            let mut inner = locked(&self.inner);
-            inner.finish();
-            inner.threads()
-        };
+        let threads = locked(&self.inner).close();
         self.source.close();
         for thread in threads {
             thread.wait(PATIENCE);

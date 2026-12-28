@@ -6,12 +6,12 @@ mod common;
 
 use std::io::{BufReader, Write};
 use std::sync::atomic::Ordering;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 
-use common::{Folder, PATIENCE, Run, run_with};
+use common::{Folder, Given, PATIENCE, Run, run_on, run_with};
 use look::Face;
-use system::{Action, Button, Canvas, Event, GameWindow, Shape};
+use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, OpenError, Opener, Place, Shape, Started};
 
 /// What the only canvas shows, and the button that is to be pressed next. The tests take turns with it.
 struct Shown {
@@ -165,4 +165,83 @@ fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
         flat(&shown().shapes).iter().find_map(|shape| if let Shape::Button(button) = shape { button.text.starts_with("Click again").then(|| button.text.clone()) } else { None });
     shown().press = text;
     ended(run);
+}
+
+#[test]
+fn where_nothing_can_be_drawn_it_says_so_and_nothing_starts() {
+    for words in [&["run", "--overlay", "--port", "0"][..], &["overlay", "--page", "https://example.org", "--port", "0"]] {
+        let folder = Folder::new();
+        let run = run_with(&folder.0, words, Box::new(std::io::empty()), || Err("drawing over the game is not supported on this system yet".to_owned()));
+        assert_eq!(run.ended.join().unwrap(), 1);
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains("drawing over the game is not supported on this system yet") && errors.lines().count() == 1, "{errors}");
+        assert!(!folder.0.join("overlay-join.html").exists() && !folder.0.join("plugin-data").exists());
+    }
+}
+
+/// Opens nothing, and says what it was asked for.
+struct Asked(Mutex<mpsc::Sender<(Place, String)>>);
+
+impl Opener for Asked {
+    fn open(&self, place: Place, at: &str, _: &mut dyn FnMut(CommandLine) -> Result<Box<dyn Child>, OpenError>) -> Result<Option<Started>, OpenError> {
+        self.0.lock().unwrap().send((place, at.to_owned())).unwrap();
+        Ok(None)
+    }
+}
+
+#[test]
+fn open_web_ui_opens_the_very_page_that_is_served() {
+    let _turn = turn();
+    let (folder, (send, asked)) = (Folder::new(), mpsc::channel());
+    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), ..Given::default() };
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let served = run.lines.recv_timeout(PATIENCE).unwrap();
+    press("Settings");
+    press("Open web UI");
+    let (place, at) = asked.recv_timeout(PATIENCE).unwrap();
+    assert!(place == Place::Web && served.trim().ends_with(at.trim_end_matches('/')) && at.starts_with("http://127.0.0.1:"), "{at}, but {served}");
+    run.asked.store(true, Ordering::SeqCst);
+    ended(run);
+}
+
+const CLICKED: &str = "LeafPeek runs while this window is open. To end it, use Shut down in its settings, press Ctrl+C here, or close this window.\n";
+
+/// Without a word, with a canvas or none, alone in its window or not: what is printed first, and whether something is drawn.
+#[test]
+fn a_double_click_runs_leafpeek_over_the_game_or_without_an_overlay_and_a_terminal_gets_the_help() {
+    let _turn = turn();
+    let begun = |overlay, alone| {
+        let folder = Folder::new();
+        let run = run_on(&folder.0, &[], Given { overlay, alone, ..Given::default() });
+        (folder, run)
+    };
+    let line = |run: &Run| run.lines.recv_timeout(PATIENCE).unwrap();
+    let (_folder, run) = begun(|| Ok(Box::new(Noted)), true);
+    assert_eq!(line(&run), CLICKED);
+    assert!(line(&run).contains("in the settings window"));
+    sees("Settings");
+    run.asked.store(true, Ordering::SeqCst);
+    ended(run);
+
+    let (_folder, run) = begun(|| Err("drawing over the game is not supported on this system yet".to_owned()), true);
+    assert_eq!(line(&run), CLICKED);
+    assert_eq!(line(&run), "LeafPeek draws nothing over the game here, and shows everything on its page: drawing over the game is not supported on this system yet.\n");
+    assert!(line(&run).contains("on the page's Controls"));
+    assert!(line(&run).starts_with("The plugins are at http://127.0.0.1:"));
+    run.asked.store(true, Ordering::SeqCst);
+    ended(run);
+
+    let (folder, run) = begun(|| Ok(Box::new(Noted)), false);
+    assert!(line(&run).starts_with("usage: leafpeek"));
+    ended(run);
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0, "the help starts nothing");
+}
+
+#[test]
+fn only_no_word_in_a_window_of_its_own_is_a_double_click() {
+    let words = ["run".to_owned()];
+    for (words, alone, clicked) in [(&words[..0], true, true), (&words[..0], false, false), (&words[..], true, false), (&words[..], false, false)] {
+        assert_eq!(commands::program::is_clicked(words, alone), clicked, "{words:?} {alone}");
+    }
 }

@@ -4,10 +4,10 @@
 //! writes each PNG before its line, and each line at once, so a recording cut short by a crash is good up to its last whole line; the reader leaves out
 //! a last line that is not finished.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
-use files::{Files, as_text, read_text};
+use files::{Files, Open, as_text, read_text};
 use picture::Pixels;
 use system::{CaptureReason, GameWindow, WrongSize};
 use types::{Json, Object};
@@ -52,6 +52,10 @@ pub struct Writer {
     path: PathBuf,
     start: f64,
     frames: usize,
+    /// Those whose entry is written too.
+    saved: usize,
+    /// `recording.jsonl`, which stays open as in Python: opened anew for each line, another program could be in the way in between (Windows).
+    entries: Mutex<Box<dyn Open>>,
 }
 
 impl Writer {
@@ -75,7 +79,9 @@ impl Writer {
             // Another program can have begun one of the same name since: then this folder is there
             files.make_folder(&frames).map_err(Problem::with(&frames))?;
         }
-        let writer = Self { tools: tools.clone(), path: path.to_path_buf(), start: start.unwrap_or_else(|| (tools.clock)()), frames: 0 };
+        let file = path.join(ENTRIES_FILE);
+        let entries = Mutex::new(files.open(&file, false).map_err(Problem::with(&file))?);
+        let writer = Self { tools: tools.clone(), path: path.to_path_buf(), start: start.unwrap_or_else(|| (tools.clock)()), frames: 0, saved: 0, entries };
         let program = &tools.program;
         let header = Object::new().with("type", "header").with("format", FORMAT).with("created", (tools.local)().written).with("clock", "monotonic");
         let header = header.with("leafpeek", program.version.as_str()).with("platform", program.platform.as_str()).with("os", program.os.as_str());
@@ -96,6 +102,11 @@ impl Writer {
         self.frames
     }
 
+    /// How many pictures the recording holds with their entries: one that could not be written does not count.
+    pub fn saved(&self) -> usize {
+        self.saved
+    }
+
     pub fn now(&self) -> f64 {
         self.time(None)
     }
@@ -106,25 +117,41 @@ impl Writer {
     }
 
     fn write(&self, entry: Object) -> Result<(), Problem> {
-        let path = self.path.join(ENTRIES_FILE);
-        self.tools.files.append(&path, &as_text(&(Json::from(entry).written_in_letters() + "\n"))).map_err(Problem::with(&path))
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.add(&as_text(&(Json::from(entry).written_in_letters() + "\n"))).map_err(Problem::with(&self.path.join(ENTRIES_FILE)))
     }
 
     /// Saves a picture taken at this reading of the clock, then its entry. `took` is how many seconds the capture took, when it was timed. Gives the
     /// picture's name in the recording.
     pub fn frame(&mut self, pixels: &Pixels, time: f64, window: &GameWindow, took: Option<f64>) -> Result<String, Problem> {
+        let name = self.next_name();
+        self.picture(&name, pixels, window)?;
+        self.framed(&name, time, window, took)?;
+        Ok(name)
+    }
+
+    /// The first half of `frame`: the picture's file. Its name is used up by it, also when it fails.
+    pub(crate) fn picture(&mut self, name: &str, pixels: &Pixels, window: &GameWindow) -> Result<(), Problem> {
         let (height, width) = (pixels.height(), pixels.width());
         if (height, width) != (window.drawing.height as usize, window.drawing.width as usize) {
             return Err(Problem::Value(WrongSize { height, width, needed: window.drawing }.to_string()));
         }
         self.frames += 1;
-        let name = format!("{FRAMES_FOLDER}/{:06}.png", self.frames);
-        pictures::write(&*self.tools.files, &self.path.join(&name), pixels)?;
-        let entry = with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform)
-            .with("format", "png")
-            .with("file", name.as_str());
+        pictures::write(&*self.tools.files, &self.path.join(name), pixels)
+    }
+
+    /// What the next picture is called in the recording.
+    pub(crate) fn next_name(&self) -> String {
+        format!("{FRAMES_FOLDER}/{:06}.png", self.frames + 1)
+    }
+
+    /// The second half of `frame`: the entry of a picture that is written.
+    pub(crate) fn framed(&mut self, name: &str, time: f64, window: &GameWindow, took: Option<f64>) -> Result<(), Problem> {
+        let entry =
+            with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform).with("format", "png").with("file", name);
         self.write(if let Some(took) = took { entry.with("took", python::rounded(took, 4)) } else { entry })?;
-        Ok(name)
+        self.saved += 1;
+        Ok(())
     }
 
     /// `at` is a reading of the clock, None for now, as for all that follow.
@@ -153,11 +180,7 @@ impl Writer {
 
     /// Afterwards every entry is on the disk. A recording that was deleted meanwhile is no error, as in Python, which holds the file open.
     pub fn close(self) -> Result<(), Problem> {
-        let path = self.path.join(ENTRIES_FILE);
-        match self.tools.files.sync(&path) {
-            Err(why) if files::meant(&why) != ErrorKind::NotFound => Err(Problem::File(path, why)),
-            _ => Ok(()),
-        }
+        self.entries.into_inner().unwrap_or_else(PoisonError::into_inner).sync().map_err(Problem::with(&self.path.join(ENTRIES_FILE)))
     }
 }
 

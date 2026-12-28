@@ -22,7 +22,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
         return Ok(0);
     }
     summary(around);
-    let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
+    let (shelf, pause, now) = (around.shelf.clone(), around.sleep.clone(), around.now.clone());
     let read = move |path: &std::path::Path| {
         shelf.read(path, host::held::TRIES, &*pause).map_err(|problem| match problem {
             host::held::Problem::Other(error) => error,
@@ -34,7 +34,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
     let with = seen::Around { files: around.shelf.files.clone(), read: Arc::new(read), now: Arc::new(move || now().iso()), log };
     let seen = SeenItems::new(&around.data_folder(true)?.join("items"), with).map_err(|error| Ended(files::reason(&error)))?;
     let (out, waiting) = (&around.out, seen.waiting());
-    let what_to_do = if waiting.is_empty() { "" } else { " (run `leafpeek tables update`; if they stay, the source lacks them)" };
+    let what_to_do = if waiting.is_empty() { "" } else { " (a newer LeafPeek may have them)" };
     out.line(format!("\nnot in the tables: {}{what_to_do}", waiting.len()));
     for (shown, category, at) in &waiting {
         out.line(format!("        {category:8} {shown:20} first seen {}", python::start(at, 16).replace('T', " ")));
@@ -52,7 +52,7 @@ fn summary(around: &Around) {
     let shared = table.iter().filter(|item| item.id().is_none()).count();
     out.line(format!("Items: {ids} IDs under {} names; {shared} names are shared by several IDs. Maps: {}.", table.len(), maps::table().len()));
     out.line(format!("{}; {} stat names.", made::EQUIPMENT, equipment::stat_names().len()));
-    out.line("Bring the tables up to date with `leafpeek tables update`. Look one up with `leafpeek items --find <text>`.");
+    out.line("The tables come with LeafPeek: a newer one brings newer tables. Look one up with `leafpeek items --find <text>`.");
 }
 
 fn find(text: &str, around: &Around) {

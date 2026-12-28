@@ -2,6 +2,7 @@
 // the browser and of Python is given to it, so the tests run it in Node.
 import { NewestPicture } from "../share/newest.js";
 import type { Surface } from "../share/share.js";
+import { Broke, RESTARTS } from "./broke.js";
 import type { TakenPixels } from "./covering.js";
 import type { FromReader, NoPicture } from "./messages.js";
 import { median, Pace } from "./pace.js";
@@ -40,11 +41,22 @@ export interface Core {
   close(): void;
 }
 
+/** What is done once LeafPeek broke off in the middle of a call (broke.ts). */
+export interface Recovery {
+  /** Takes its files out of it, whole as they are, and has them saved. */
+  rescue(): void;
+  /** Makes LeafPeek anew with those files. */
+  make(checking: boolean): Core;
+  /** The last save, for when it is not made anew any more: null, or why it could not be made. */
+  last(): Promise<string | null>;
+}
+
 const QUIET = 1000; // milliseconds without a look after which the last picture is given again, or the host makes a step alone
 const LATE = 250; // more than a turn, before a picture that should have come counts as none
 const LOADED = 250; // milliseconds after Python's last long step of loading, in which the pictures of that time arrive
 const WINDOW = 10_000; // over which pictures a second are counted
 const MINUTE = 60_000;
+const LAST = 10_000; // milliseconds that the last save may take before the page is told that LeafPeek has failed
 const BROKEN = 5; // looks in a row that threw, after which Python itself is taken to be broken
 
 const words = (error: unknown): string => String((error as Error | null)?.message ?? error).trim().split("\n").at(-1) as string; // the last line of a Python error says what it was
@@ -69,21 +81,27 @@ interface Share {
 export class Reading {
   private core: Core | null = null;
   private share: Share | null = null;
+  private recovery: Recovery | undefined;
+  private checking = false;
+  private restarts: number[] = []; // when LeafPeek was made anew
+  private readonly handed = new Map<string, string>(); // the last thing that each plugin was handed, for one that is made anew
   private broken = 0;
   private failed = false; // or has ended: nothing runs any more
   private hidden = false;
-  private begins = false; // the page said so before Python was there
+  private begins = false; // the page has said so
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
   /** The picture that the page asked for, and when it is due. */
   private wanted: { ask: number; due: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
 
-  /** @param stepped is called after each step, when nothing of LeafPeek runs */
+  /** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
   constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
 
   /** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
-  start(core: Core): void {
+  start(core: Core, recovery?: Recovery, checking = false): void {
     this.core = core;
+    this.recovery = recovery;
+    this.checking = checking;
     this.tell({ type: "ready" });
     const share = this.share;
     if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
@@ -124,17 +142,17 @@ export class Reading {
   hand(plugin: string, data: string): void {
     if (!this.core || this.failed) return;
     this.try(() => {
-      if (this.core!.hand(plugin, data)) this.pass(this.core!.handle());
+      if (!this.core!.hand(plugin, data)) return;
+      this.pass(this.core!.handle());
+      if (this.recovery) this.handed.set(plugin, data);
     });
   }
 
   /** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
   begin(): void {
     if (this.failed) return;
-    if (!this.core) {
-      this.begins = true;
-      return;
-    }
+    this.begins = true;
+    if (!this.core) return;
     this.try(() => this.pass(this.core!.begin()));
     this.share?.pace.rest(LOADED, performance.now()); // the pictures of that time still wait, the oldest first
     this.sleep(QUIET);
@@ -192,18 +210,20 @@ export class Reading {
     if (hidden && this.share) this.share.minute.hidden = true;
   }
 
-  /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
-  finish(): boolean {
+  /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
+  finish(): "did not run" | "ended" | "broke" {
     const { core, share } = this;
-    if (!core || this.failed) return false;
+    if (!core || this.failed) return "did not run";
     this.halt();
     if (share) this.tell({ type: "ended", error: null });
     try {
       core.close();
     } catch (error) {
       console.error(error); // what it has written so far is saved all the same
+      if (error instanceof Broke) this.rescue();
+      return "broke";
     }
-    return true;
+    return "ended";
   }
 
   private halt(): void {
@@ -220,7 +240,46 @@ export class Reading {
     if (this.failed) return;
     this.halt();
     console.error("LeafPeek's reader has failed.", error);
-    this.tell({ type: "failed", why: words(error) });
+    const tell = (more = "") => this.tell({ type: "failed", why: words(error) + more });
+    if (error instanceof Broke && this.recovery) void this.last().then((why) => tell(why === null ? "" : ` The last save could not be made: ${why}.`));
+    else tell(); // the page ends the worker then
+  }
+
+  private last(): Promise<string | null> {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<string>((settle) => (late = setTimeout(() => settle("the browser has not finished it"), LAST)));
+    return Promise.race([this.recovery!.last().catch(words), waited]).finally(() => clearTimeout(late));
+  }
+
+  private rescue(): void {
+    try {
+      this.recovery?.rescue();
+    } catch (error) {
+      console.error(error); // the files are still in the program that broke
+    }
+  }
+
+  /** LeafPeek broke off. It goes on from what it had written, unless it broke too often. What broke it, such as a picture or a click, is not given to it again. */
+  private anew(broke: Broke): void {
+    for (let error = broke; ;) {
+      this.rescue();
+      const now = performance.now();
+      this.restarts = this.restarts.filter((at) => at > now - RESTARTS.within);
+      if (!this.recovery || this.restarts.length >= RESTARTS.most) return this.fail(error);
+      this.restarts.push(now);
+      try {
+        const core = this.core = this.recovery.make(this.checking && !this.begins);
+        if (this.share) core.sharedFrom(this.share.browser, this.share.surface);
+        this.pass(core.step()); // its plugins start
+        for (const [plugin, data] of this.handed) core.hand(plugin, data);
+        if (this.handed.size > 0) this.pass(core.handle());
+        return this.tell({ type: "restarted" });
+      } catch (again) {
+        if (!(again instanceof Broke)) return this.fail(again);
+        console.error(again);
+        error = again;
+      }
+    }
   }
 
   /** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
@@ -311,8 +370,8 @@ export class Reading {
   }
 
   private isBroken(error: unknown): boolean {
-    this.broken += 1;
-    if (this.broken >= BROKEN) this.fail(error);
+    if (error instanceof Broke) this.anew(error);
+    else if (++this.broken >= BROKEN) this.fail(error);
     return this.failed;
   }
 

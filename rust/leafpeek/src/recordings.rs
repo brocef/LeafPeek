@@ -164,6 +164,11 @@ impl<'a> Capturing<'a> {
         Ok(taken)
     }
 
+    /// Captures that gave no picture.
+    pub fn failures(&self) -> usize {
+        self.failures
+    }
+
     pub fn status(&self) -> String {
         let place = match (&self.window, self.reason) {
             (None, _) if self.seen => "the game window is gone; waiting for it".to_owned(),
@@ -178,7 +183,7 @@ impl<'a> Capturing<'a> {
 }
 
 /// Each line that is typed, read on a thread of its own, which goes on until the program ends.
-fn typed(around: &Around) -> Receiver<String> {
+pub fn typed(around: &Around) -> Receiver<String> {
     let (send, lines) = channel();
     let input = (around.input)();
     let read = move || {
@@ -221,7 +226,7 @@ pub fn record(given: &Given, around: &Around) -> Done {
             return Ok(1);
         }
     };
-    if let Some(missing) = platform.permissions.missing() {
+    if let Some(missing) = around.not_allowed(&platform) {
         around.out.line(missing);
         return Ok(1);
     }

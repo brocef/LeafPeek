@@ -52,6 +52,9 @@ pub fn run(given: &Given, around: &Around, show: &mut dyn Show) -> Done {
         Ok(platform) => platform,
         Err(why) => return Ok(said(around, &why)),
     };
+    if let Some(why) = around.not_allowed(&platform) {
+        return Ok(said(around, &why));
+    }
     let source = LocalCapture::new(platform, rate(around), around.clock.clone());
     Ok(follow(&source, around, given.number("duration"), &font_set, &mut |seen, letters| {
         show.show(seen, started, letters);

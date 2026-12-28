@@ -1,11 +1,12 @@
 // LeafPeek's reader as a worker of a page, whatever it is written in: what python.ts or rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
+import { Broke, BROKE_AT_ITS_END } from "./broke.js";
 import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
 import { type Folder, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
-import { type Core, Reading, type Step } from "./reading.js";
+import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
 /** `BrowserReader` of leafpeek/host/in_browser.py, and the same of rust/host/src/in_browser.rs. */
@@ -31,6 +32,8 @@ export interface Program {
   /** Its folder. What was kept is put there before `make`. */
   folder: Folder;
   make(checking: boolean): Called;
+  /** For a program that can break off (broke.ts): another one takes its place, with a copy of its files. Then `make` makes LeafPeek anew. */
+  anew?(): void;
 }
 
 const page = globalThis as unknown as { postMessage(message: FromReader, handedOver?: Transferable[]): void; onmessage: (event: MessageEvent<ToReader>) => void };
@@ -72,7 +75,7 @@ let marked: (is: boolean | undefined) => void = () => undefined;
  * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
  * One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
  * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking: boolean, keep?: string, waits = false): Promise<Core> {
+async function load(checking: boolean, keep?: string, waits = false): Promise<[Core, Recovery | undefined]> {
   const early = waits ? await program(loading) : null;
   if (waits) await asked;
   if (keep !== undefined) await taken(keep, waits);
@@ -81,14 +84,38 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<Co
     keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
-  return coreOf(loaded.make(checking));
+  anew = loaded.anew;
+  return [coreOf(loaded.make(checking)), loaded.anew && {
+    rescue() {
+      loaded.anew!();
+      keeping?.soon();
+    },
+    make: (checks) => coreOf(loaded.make(checks)),
+    async last() {
+      ended = true;
+      return keeping ? await saved(keeping) : null;
+    },
+  }];
 }
+
+let anew: Program["anew"];
+
+/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. When the program breaks over it, another one with its files takes its place, and it is tried once more. */
+function saved(keeping: Keeping): Promise<string | null> {
+  return (saving ??= keeping.last().catch((error: unknown) => {
+    if (!(error instanceof Broke) || !anew) throw error;
+    console.error(error);
+    anew();
+    return keeping.last();
+  }).finally(() => (saving = null)));
+}
+let saving: Promise<string | null> | null = null;
 
 /** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish(): Promise<void> {
   if (finishing) return;
   finishing = true;
-  const why = await lastSave().catch(String);
+  const why = await lastSave().catch((error: Error) => error.message);
   finishing = false;
   tell({ type: "finished", why });
   if (why === null) self.close(); // a reader that still loads holds the lock until its worker has ended, and a page that sleeps would not end it
@@ -97,16 +124,20 @@ let finishing = false;
 
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
-  const ran = reading.finish() || ended;
-  if (!ran || !keeping) return null;
+  const end = reading.finish();
+  brokeAtItsEnd ||= end === "broke";
+  if ((end === "did not run" && !ended) || !keeping) return null;
   ended = true;
-  const why = await keeping.last();
+  const why = await saved(keeping);
   if (why !== null) return why;
+  const tells = brokeAtItsEnd && keeping.on;
+  brokeAtItsEnd = false;
   keeping.close();
-  hold!.free();
-  return null;
+  hold!.free(); // also then: another tab can go on with what is saved
+  return tells ? BROKE_AT_ITS_END : null;
 }
 let ended = false;
+let brokeAtItsEnd = false; // and the page has not been told
 
 function coreOf(reader: Called): Core {
   const steps = (text: string): Step => JSON.parse(text);
@@ -158,7 +189,7 @@ function coreOf(reader: Called): Core {
 export function work(gets: typeof program): void {
   program = gets;
   page.onmessage = ({ data }) => {
-    if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+    if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error: unknown) => reading.fail(error));
     else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
     else if (data.type === "begin") reading.begin();
     else if (data.type === "marked") marked(data.is);

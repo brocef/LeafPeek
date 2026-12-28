@@ -247,8 +247,12 @@ impl Canvas for MacCanvas {
         autoreleasepool(|_| self.show_now(window, shapes));
     }
 
+    /// A drag that is under way ends, since its button goes: its windows get no more of the mouse that count.
     fn hide(&mut self) {
-        self.all().for_each(Pane::put_away);
+        for pane in self.all() {
+            pane.view.let_go();
+            pane.put_away();
+        }
     }
 
     fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event)) {
@@ -263,11 +267,15 @@ impl Canvas for MacCanvas {
                 Some(event.r#type())
             })
         };
-        while let Some(kind) = step() {
-            // Taken out one by one, so that nothing is borrowed while the host acts.
+        // Taken out one by one, so that nothing is borrowed while the host acts.
+        let mut tell_all = || {
             while let Some(event) = { self.events.borrow_mut().pop_front() } {
                 act(event);
             }
+        };
+        tell_all(); // that a drag ended by hiding, for which macOS sends nothing
+        while let Some(kind) = step() {
+            tell_all();
             if kind == NSEventType::LeftMouseDragged && begun.elapsed() > SMOOTH {
                 return;
             }

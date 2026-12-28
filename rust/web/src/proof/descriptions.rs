@@ -5,15 +5,15 @@
 
 use std::cell::Cell;
 
-use picture::{Area, LetterSet, Pixels, colours, colours::Ink};
+use picture::{Area, LetterSet, Mask, Pixels, colours, colours::Ink};
 use reader::analysis::{Asked, analyse_in_steps};
-use reader::descriptions::{self, DescriptionPanel, LabelledLine, ValueBox, proof};
+use reader::descriptions::{self, DescriptionPanel, LabelledLine, ValueBox, ValueLine, proof};
 use reader::inventory::InventoryWindow;
 use reader::panels::{Context, NotFound, Panel, PanelPlace};
 use reader::player_shop::PlayerShopWindow;
 use reader::shop::ShopWindow;
 use serde_json::{Value, json};
-use types::{Analysis, Reading, Unread};
+use types::{Analysis, Gender, Reading, Unread};
 
 use super::Arguments;
 use super::arrays::Array;
@@ -26,6 +26,10 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
         "dots" => Some(asked(given, |context| Ok(json!(descriptions::dots(context.whole, context.browser))))),
         "line_boxes" => Some(asked(given, |context| Ok(json!(proof::white_line_boxes(context.whole, context.browser))))),
         "in_inks" => Some(in_inks(given)),
+        "value_labels" => Some(value_labels(given)),
+        "goes_on" => Some(goes_on(given)),
+        "requirement" => Some(asked(given, |context| Ok(json!(proof::requirement(context.whole, context))))),
+        "base_and_change" => Some(asked(given, |context| Ok(json!(proof::base_and_change(context.whole, context).map_err(|fault| fault.0.to_owned())?)))),
         "box_touches_edge" => Some(edge(given)),
         "why_no_line" => Some(analysed(given, |pixels, analysis, letters| {
             let line = descriptions::why_no_line(pixels, &analysis.readings, &analysis.areas, letters).map_err(|fault| fault.0.to_owned())?;
@@ -48,6 +52,28 @@ fn in_inks(given: &Arguments) -> Result<Value, String> {
     let sender = given.get("sender", |sender| serde_json::from_value::<Option<String>>(sender.clone()).ok())?;
     let sender = sender.map(|system| if system == "mac" { colours::LIGHT_MAC } else { colours::LIGHT });
     Ok(Array::from_pixels(&colours::in_inks(own_picture(given)?.view(), &inks, sender)).written())
+}
+
+/// `lines`: for each its label, whether anything follows its value, the base, the change and the total.
+fn value_labels(given: &Arguments) -> Result<Value, String> {
+    type Line = (String, bool, Option<i64>, Option<i64>, Option<i64>);
+    let name = given.get("name", |name| serde_json::from_value::<Option<String>>(name.clone()).ok())?;
+    let shown = given.get("gender", |gender| serde_json::from_value::<Option<String>>(gender.clone()).ok())?;
+    let shown = shown.map(|gender| if gender == "F" { Gender::F } else { Gender::M });
+    let lines = given.get("lines", |lines| serde_json::from_value::<Vec<Line>>(lines.clone()).ok())?;
+    let line = |(label, changed, base, change, total)| ValueLine { label, ink: Mask::by_rows(1, 1, |_, _| ()), changed, base, change, at: (0, 0), total };
+    let lines: Vec<ValueLine> = lines.into_iter().map(line).collect();
+    let told = |labels| match labels {
+        Ok((texts, table)) => json!([texts, table, ""]),
+        Err(why) => json!([[], false, why]),
+    };
+    Ok(descriptions::value_labels(name.as_deref(), shown, &lines).into_iter().map(told).collect())
+}
+
+fn goes_on(given: &Arguments) -> Result<Value, String> {
+    let end = given.whole("end")?;
+    let box_end = given.get("box_end", |end| serde_json::from_value::<Option<usize>>(end.clone()).ok())?;
+    asked(given, |context| Ok(json!(proof::goes_on(context.whole, end, box_end, context.browser))))
 }
 
 fn edge(given: &Arguments) -> Result<Value, String> {
