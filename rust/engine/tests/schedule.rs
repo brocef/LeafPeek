@@ -355,13 +355,13 @@ fn one_slow_look_ends_the_pictures_between_only_for_a_second() -> Done {
 
 #[test]
 fn a_picture_that_does_not_fit_at_its_place_comes_sooner() -> Done {
-    let mut run = Run::new(10.0, |_| 0.070, |_| 0.095);
-    run.look(0.004)?;
-    run.betweens(0.004)?; // from here on it is known to take 95 ms
+    let mut run = Run::new(10.0, |number| if number == 0 { 0.095 } else { 0.060 }, |_| 0.060);
+    run.look(0.004)?; // from here on a picture is known to take up to 95 ms
+    assert_eq!(run.betweens(0.004)?, 0);
     run.look(0.004)?;
     assert_eq!(run.betweens(0.004)?, 1);
     let after = run.asked_between().last().zip(run.looks().last()).map(|(asked, look)| asked - look);
-    assert!(after.is_some_and(|after| (after - (0.2 - 0.095 - 0.004 - 0.010)).abs() < SAME), "{after:?}");
+    assert!(after.is_some_and(|after| (after - (0.2 - 0.095 - 0.004 - 0.010 - 0.002)).abs() < SAME), "{after:?}");
     Ok(())
 }
 
@@ -456,7 +456,7 @@ fn one_that_never_answers_ends_before_the_look_which_comes_on_time() -> Done {
         run.look(0.040)?;
         assert_eq!(run.betweens(0.040)?, 0);
         let look = run.looks().last().copied().ok_or("no look")?;
-        assert!(run.made.hands.now() <= look + 0.2 - 0.040 + SAME); // so long reading would have taken
+        assert!(run.made.hands.now() <= look + 0.2 - 0.040 - 0.010 + SAME); // reading would have taken 40 ms, and copying has 10
     }
     assert!(run.looks().windows(2).all(|two| matches!(two, [one, next] if (next - one - 0.2).abs() < SAME)));
     Ok(())
@@ -469,6 +469,69 @@ fn one_that_comes_too_late_to_be_read_is_dropped() -> Done {
     assert_eq!((run.betweens(0.040)?, run.asked_between().len()), (0, 1)); // it is there 30 ms before the look, and reading takes 40
     run.look(0.040)?;
     assert!(matches!(*run.looks(), [one, next] if (next - one - 0.2).abs() < SAME));
+    Ok(())
+}
+
+#[test]
+fn copying_a_picture_that_came_at_the_last_moment_delays_no_look() -> Done {
+    // Asked for in the middle, it may be waited for until 186 ms after the look; then it is copied
+    let cases: [(Takes, usize); 2] = [(|_| 0.086 + 0.009, 1), (|_| 0.086 + 0.013, 0)];
+    for (takes, expected) in cases {
+        let mut run = Run::of(10.0, |_| 0.020, takes, [false, true]);
+        run.look(0.004)?;
+        assert_eq!((run.betweens(0.004)?, run.asked_between().len()), (expected, 1));
+        run.look(0.004)?;
+        assert!(matches!(*run.looks(), [one, next] if (next - one - 0.2).abs() < SAME));
+    }
+    Ok(())
+}
+
+#[test]
+fn after_one_that_ran_out_of_its_time_five_looks_come_alone() -> Done {
+    // It never answers, or answers only after the look was due
+    for (heedless, takes) in [(false, (|number| if number == 1 { f64::INFINITY } else { 0.020 }) as Takes), (true, |number| if number == 1 { 0.150 } else { 0.020 })] {
+        let mut run = Run::of(10.0, |_| 0.020, takes, [false, heedless]);
+        let mut asked = Vec::new();
+        for _ in 0..9 {
+            let before = run.asked_between().len();
+            run.look(0.004)?;
+            run.betweens(0.004)?;
+            asked.push(run.asked_between().len() - before);
+        }
+        assert_eq!(asked, [1, 1, 0, 0, 0, 0, 1, 1, 1], "{heedless}"); // the second one is late, and the fifth look after it has one again
+    }
+    Ok(())
+}
+
+/// How many of these lie in each 10 seconds of a minute.
+fn in_each_ten_seconds(looks: &[f64]) -> [usize; 6] {
+    [0.0, 10.0, 20.0, 30.0, 40.0, 50.0].map(|from| looks.iter().filter(|look| (START + from - SAME..START + from + 10.0 - SAME).contains(look)).count())
+}
+
+#[test]
+fn on_a_slow_mac_ten_a_second_gives_no_fewer_looks_than_four_did() -> Done {
+    /// Every tenth picture between comes 0.2 seconds after the 86 ms for which it is waited.
+    fn some_late(number: usize) -> f64 {
+        if number % 10 == 9 { 0.286 } else { 0.060 }
+    }
+    let cases: [(Takes, Takes); 8] = [
+        (|_| 0.150, |_| 0.150),
+        (|_| 0.230, |_| 0.230),
+        (|_| 0.300, |_| 0.300),
+        (|_| 0.110, |_| 0.110),
+        (varying, varying_with_slow_ones),
+        (|_| 0.060, some_late),
+        (|_| 0.080, some_late),
+        (|_| 0.060, |_| 0.286), // each one
+    ];
+    for (case, (look, between)) in cases.into_iter().enumerate() {
+        for reading in [0.004, 0.020, 0.040] {
+            let before = Run::of(4.0, look, between, [true, false]).lasts(60.0, reading)?;
+            let run = Run::of(10.0, look, between, [true, false]).lasts(60.0, reading)?;
+            let (fewest, looks) = (in_each_ten_seconds(&before.looks()), in_each_ten_seconds(&run.looks()));
+            assert!(looks.iter().zip(fewest).all(|(now, then)| *now >= then), "times {case}, reading {reading}: {looks:?}, and {fewest:?} at 4");
+        }
+    }
     Ok(())
 }
 

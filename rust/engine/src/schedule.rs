@@ -6,8 +6,14 @@ use std::collections::VecDeque;
 pub const LOOKS: f64 = 5.0;
 /// Seconds from one asking to the next picture between, at least: a screen seldom shows more pictures.
 const APART: f64 = 1.0 / 60.0;
-/// Seconds that must be left before the next look when a picture between has been taken and read.
+/// Seconds that must be left before the next look when a picture between has been taken and read. The system is not waited for in them either, so that a
+/// picture which came at the last moment can still be copied.
 const RESERVE: f64 = 0.01;
+/// One that has to come sooner than its place is asked for so many seconds sooner still, since a wait may last a little longer than it should.
+const WAKING: f64 = 0.002;
+/// After a picture between that ran out of its time there is none until so many looks have come. The system may still be at work on it, and then the look has
+/// to wait: that must not happen look after look.
+const LOOKS_ALONE: usize = 5;
 /// The slowest of so many tells how long the next one may take.
 const REMEMBERED: usize = 5;
 /// Two sums of seconds that differ by less are the same.
@@ -28,6 +34,8 @@ pub struct Schedule {
     /// The part of a picture between that the gaps up to now still owe: at 6 a second each gap owes a fifth of one.
     owed: f64,
     gap: Option<Gap>,
+    /// So many looks have to come before there are pictures between again.
+    alone: usize,
     taking: Slowest,
     reading: Slowest,
     /// When a picture was last asked for.
@@ -82,7 +90,8 @@ impl Schedule {
     pub fn looked(&mut self, asked: f64, now: f64, due: f64) {
         self.taking.note(now - asked);
         (self.asked, self.handed, self.gap) = (asked, Some(now), None);
-        if !self.has_between() {
+        self.alone = self.alone.saturating_sub(1);
+        if !self.has_between() || self.alone > 0 {
             return;
         }
         let most = (self.rate > 0.0).then(|| {
@@ -107,6 +116,16 @@ impl Schedule {
         self.gap = None;
     }
 
+    /// The one asked for last ran out of its time.
+    pub fn too_late(&mut self) {
+        (self.gap, self.alone) = (None, LOOKS_ALONE);
+    }
+
+    /// How long before a look a picture between must be asked for.
+    fn needed(&self) -> f64 {
+        self.taking.get() + self.reading.get() + RESERVE
+    }
+
     /// When to ask for the next picture between; None when none fits any more before the next look. They lie evenly between the looks, but one that would
     /// not fit at its place comes sooner, and one whose place has passed comes at once.
     pub fn next(&self, now: f64) -> Option<f64> {
@@ -116,29 +135,35 @@ impl Schedule {
             Some(most) if gap.asked < most => gap.look + (gap.due - gap.look) * f64::from(gap.asked + 1) / f64::from(most + 1),
             Some(_) => return None,
         };
-        let needed = self.taking.get() + self.reading.get() + RESERVE;
-        let at = place.min(gap.due - needed).max(now).max(self.asked + APART).max(self.rested);
+        let needed = self.needed();
+        let at = place.min(gap.due - needed - WAKING).max(now).max(self.asked + APART).max(self.rested);
         (at + needed <= gap.due + SAME).then_some(at)
     }
 
-    /// Asks for it now: the moment at which it must be there, so that it can be read before the look. None when the wait before it lasted too long.
+    /// Asks for it now: the moment until which the system may be waited for, so that the picture can be copied and read before the look. None when the wait
+    /// before it lasted too long.
     pub fn ask(&mut self, now: f64) -> Option<f64> {
-        let reading = self.reading.get();
+        let (needed, reading) = (self.needed(), self.reading.get());
         let gap = self.gap.as_mut()?;
-        if now + self.taking.get() + reading > gap.due + SAME {
+        if now + needed > gap.due + SAME {
             self.gap = None;
             return None;
         }
         gap.asked += 1;
         self.asked = now;
-        Some(gap.due - reading)
+        Some(gap.due - reading - RESERVE)
     }
 
     /// The picture asked for last is there, a new one. Whether it can still be read before the look, for which it is then handed over; if not, there is none
     /// until that look.
     pub fn came(&mut self, now: f64) -> bool {
         self.taking.note(now - self.asked);
-        let fits = self.gap.is_some_and(|gap| now + self.reading.get() <= gap.due + SAME);
+        let Some(gap) = self.gap else { return false };
+        if now > gap.due + SAME {
+            self.too_late();
+            return false;
+        }
+        let fits = now + self.reading.get() <= gap.due + SAME;
         if fits {
             self.handed = Some(now);
         } else {

@@ -243,7 +243,11 @@ impl FrameInput for LocalCapture {
                 Peeked::Same => continue, // the next one at its place, since the change may come at once
                 Peeked::Picture(frame) if *frame.pixels() == given => continue,
                 Peeked::Picture(frame) if same_size(&frame) => frame,
-                Peeked::Picture(_) | Peeked::Failed | Peeked::TooLate => {
+                Peeked::TooLate => {
+                    locked(&self.pace).schedule.too_late();
+                    return None;
+                }
+                Peeked::Picture(_) | Peeked::Failed => {
                     locked(&self.pace).schedule.end();
                     return None;
                 }
