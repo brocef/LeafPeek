@@ -297,6 +297,15 @@ pub(crate) fn name_in_row(window: View, own: bool, row: usize, among: Option<Cat
     Ok(text.filter(|text| !text.is_empty()).and_then(|text| item_name(&text, among)))
 }
 
+/// What each row of a side shows, and its slot as a 32 x 32 picture, up to the end of the list, whatever its category. `window`: the shop's own part of the game's own
+/// picture; `over`: where the pointer's hand is over it. For the tool that learns the items' pictures. Follows `_rows` and `slot`.
+pub fn rows_with_slots<'a>(window: View<'a>, own: bool, over: Option<View<1>>, context: &Context) -> Result<Vec<(Option<ShopItem>, Area, View<'a>)>, Fault> {
+    let which = if own { Side::Own } else { Side::Stock };
+    let (rows, _) = side(window, which, None, over, context)?;
+    let slot = |row: usize| Area { top: SLOT_FIRST + row * PITCH + 2, left: which.left() + 2, height: 32, width: 32 };
+    Ok(rows.into_iter().enumerate().map(|(row, item)| (item, slot(row), window.cut(slot(row)))).collect())
+}
+
 /// Which row of this side holds this point, counted from the window's corner. As `name_in_row`.
 pub(crate) fn row_at((x, y): (i64, i64), own: bool) -> Option<usize> {
     let left = if own { Side::Own } else { Side::Stock }.left();

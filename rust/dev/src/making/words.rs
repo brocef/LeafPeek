@@ -1,8 +1,8 @@
 //! The words of these commands. Follows `_arguments` in each of Python's.
 
-use commands::arguments::{Act, Argument, Count, Kind, Parser};
+use commands::arguments::{Act, Argument, Count, Kind, Parser, Value};
 
-pub const NAMES: [&str; 6] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates"];
+pub const NAMES: [&str; 8] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand"];
 
 /// Python's commands work in the copy of LeafPeek whose code runs. A program that is built is in none.
 fn copy() -> Argument {
@@ -89,6 +89,24 @@ fn build_templates() -> Vec<Argument> {
     ]
 }
 
+fn learn_pictures() -> Vec<Argument> {
+    let recordings = "recordings that show an NPC shop, by name or path; pictures of the inventory in them that nothing names are told";
+    vec![Argument { metavar: Some("RECORDING"), ..Argument::place("recordings", Count::Any, recordings) }, copy()]
+}
+
+fn cut_pointer_hand() -> Vec<Argument> {
+    let whole = |name, dest, help: &str| Argument { default: Value::Whole(8), ..Argument::option(name, dest, Kind::Within(1, 256), help) };
+    vec![
+        Argument { metavar: Some("RECORDING"), ..Argument::place("recordings", Count::Any, "recordings, by name or path (default: every one in the data folder)") },
+        Argument { metavar: Some("FOLDER"), ..Argument::option("--out", "out", Kind::Path, "the pictures' folder (default: that of LeafPeek's own)") },
+        Argument::option("--names", "names", Kind::Text, "the names of the forms that are new, with commas between them, the most seen first"),
+        Argument::flag("--check", "check", "write nothing, and say which picture in the folder each form is; the exit code is 1 when one is new"),
+        Argument::flag("--any-height", "any_height", "read every picture that is not doubled, for a game known to be set to UI Size Ideal, which never smooths"),
+        whole("--jobs", "jobs", "how many pictures are read side by side (default: 8)"),
+        copy(),
+    ]
+}
+
 pub fn program() -> Parser {
     let command = |name: &'static str, help: &str, arguments| Parser::new(&format!("leafpeek-dev {name}"), name, help, arguments);
     let tables_help = "bring the tables of the game's items, maps, and equipment and scrolls, or the list of shared icons, up to date (docs/game-data.md)";
@@ -99,6 +117,8 @@ pub fn program() -> Parser {
         command("minimap-font", "learn the full minimap title's letters from recordings whose titles you name", minimap_font()),
         command("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item", description_font()),
         command("build-templates", "Build the status bar's templates from labelled frames", build_templates()),
+        command("learn-pictures", "add the pictures of items to the table of pictures, from the names beside them in recorded NPC shops (docs/items.md)", learn_pictures()),
+        command("cut-pointer-hand", "cut the pictures of the mouse pointer's hand from recordings, in every form the game draws it", cut_pointer_hand()),
     ];
     Parser::new("leafpeek-dev", "leafpeek-dev", "", vec![Argument::commands("command", "command", true, commands)])
 }

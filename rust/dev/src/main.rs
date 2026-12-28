@@ -8,6 +8,7 @@ mod development;
 mod drive;
 mod engine;
 mod evenings;
+mod faults;
 mod functions;
 mod guides;
 mod gzip;
@@ -31,6 +32,7 @@ mod rules;
 mod screens;
 mod server;
 mod showable;
+mod side_by_side;
 mod small_plugins;
 mod testing;
 mod time;
@@ -152,6 +154,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "test" {
         return testing::run(&words.collect::<Vec<_>>());
     }
+    if command == "faults" {
+        return faults::run(&words.collect::<Vec<_>>());
+    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -201,7 +206,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}\n{}\n{HELP}", testing::HELP, look_files::HELP)),
+        _ => Err(format!("{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, faults::HELP)),
     }
 }
 
