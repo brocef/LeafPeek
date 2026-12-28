@@ -746,10 +746,12 @@ fn an_overlay_whose_port_fails_says_so() {
     assert_eq!(*log.0.lock().unwrap(), ["the overlay takes no connections any more, since its port failed: it has to be started again"]);
 }
 
-/// Keeps a second hold on the port that it gives, by which a test lets it fail later.
+/// Keeps a second hold on the port that it gives, by which a test lets it fail later. On Windows each hold waits or not for itself, so there it cannot.
+#[cfg(not(windows))]
 #[derive(Default)]
 struct FailsLater(Mutex<Option<std::net::TcpListener>>);
 
+#[cfg(not(windows))]
 impl Ports for FailsLater {
     fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
         let listener = std::net::TcpListener::bind(address)?;
@@ -762,6 +764,7 @@ impl Ports for FailsLater {
     }
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_page_that_is_there_stays_when_the_port_fails() {
     let ports = FailsLater::default();
