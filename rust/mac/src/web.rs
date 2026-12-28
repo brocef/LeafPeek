@@ -277,6 +277,13 @@ mod tests {
         }
     }
 
+    /// The other tests hand in shorter ones.
+    #[test]
+    fn the_limits_are_those_that_are_written() {
+        let web = SystemWeb::new();
+        assert_eq!((web.site.as_str(), web.answer, web.whole, MOST), ("https://osmsdataexplorer.com/", 5.0, 10.0, 65_536));
+    }
+
     #[test]
     fn the_request_holds_nothing_of_the_player() -> Done {
         let (got, asked) = asked(&[b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nSet-Cookie: a=b\r\n\r\nabc"], false)?;

@@ -1,4 +1,5 @@
-// Builds LeafPeek's reader for a web page, web/library/src/reader/worker.ts, into the one file web/library/reader/worker.js. It is committed, since
+// Builds LeafPeek's reader for a web page, web/library/src/reader/worker.ts, into the one file web/library/reader/worker.js; and with `--mode rust`
+// the one in Rust, rust-worker.ts, into web/library/reader-rust/worker.js. Both are committed, since
 // the step that makes the reader's files (docs/browser-reader.md) needs no Node. The file begins with a checksum of this file, of each source in it and of the
 // rest of itself, by which tests/test_built_worker.py finds one that is older than its sources, or changed by hand.
 import { createHash } from "node:crypto";
@@ -25,15 +26,15 @@ function saysWhatItIsMadeOf(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
   publicDir: false,
   build: {
-    outDir: "../../library/reader",
+    outDir: mode === "rust" ? "../../library/reader-rust" : "../../library/reader",
     emptyOutDir: true,
     target: "es2022",
     minify: false, // so that a change can be read in Git
-    lib: { entry: fileURLToPath(new URL("../../library/src/reader/worker.ts", import.meta.url)), formats: ["es"], fileName: () => "worker.js" },
+    lib: { entry: fileURLToPath(new URL(`../../library/src/reader/${mode === "rust" ? "rust-worker" : "worker"}.ts`, import.meta.url)), formats: ["es"], fileName: () => "worker.js" },
   },
   plugins: [saysWhatItIsMadeOf()],
-});
+}));

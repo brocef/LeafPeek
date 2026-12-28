@@ -11,8 +11,9 @@ use commands::program;
 use files::Disk;
 use host::data_folder::from_home;
 use host::held::Shelf;
-use server::item_icons::{Answer, Web};
 use server::quiet_server::Shared;
+#[cfg(not(target_os = "macos"))]
+use system::web::{Answer, Web};
 use telling::logs::Moment;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
@@ -50,9 +51,11 @@ fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
 }
 
-/// Asks no web site: each question fails, and the displays show the items without icons. The systems' own https takes its place once it is written.
+/// Asks no web site: each question fails, and the displays show the items without icons. A Mac has its own https (`mac::web`).
+#[cfg(not(target_os = "macos"))]
 struct NoWeb;
 
+#[cfg(not(target_os = "macos"))]
 impl Web for NoWeb {
     fn get(&self, _: &str) -> Result<Answer, String> {
         Err("this version of LeafPeek cannot fetch icons yet".to_owned())
@@ -92,6 +95,9 @@ fn main() {
         processes: here::processes(),
         opener: here::opener(),
         ports: Arc::new(Shared),
+        #[cfg(target_os = "macos")]
+        web: Arc::new(mac::web::SystemWeb::new()),
+        #[cfg(not(target_os = "macos"))]
         web: Arc::new(NoWeb),
         program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
         environment: std::env::vars_os().collect(),
