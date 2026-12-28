@@ -14,7 +14,7 @@ use crate::arguments::Given;
 use crate::around::{Around, Done};
 use crate::events::{general, said};
 use crate::recordings::wrong;
-use crate::{moments, task_folders};
+use crate::{moments, showing, task_folders};
 
 /// `entry[name]`
 pub fn field<'a>(entry: &'a Json, name: &str) -> Result<&'a Json, Problem> {
@@ -133,7 +133,8 @@ fn list(around: &Around) -> Done {
     for one in &found.found {
         let category = if one.category.is_empty() { "-" } else { &one.category };
         let megabytes = one.bytes as f64 / 1e6;
-        around.out.line(format!("{category:14} {:38} {:6.0} s {:5} frames {megabytes:6.0} MB  {}", one.name, one.seconds, one.frames, one.notes));
+        let needed = if one.needed_by.is_empty() { String::new() } else { format!("  (needed by {})", one.needed_by.join(", ")) };
+        around.out.line(format!("{category:14} {:38} {:6.0} s {:5} frames {megabytes:6.0} MB  {}{needed}", one.name, one.seconds, one.frames, one.notes));
     }
     // Python stops at the first of these
     found.odd.iter().for_each(|(name, why)| around.errors.line(format!("{name} is left out, since it holds something that no LeafPeek writes: {why}")));
@@ -145,6 +146,8 @@ pub fn run(given: &Given, around: &Around) -> Done {
     match action {
         "task-folders" => return task_folders::run(given.text("task_files").map(Path::new), around),
         "list" => return list(around),
+        "shows" => return showing::shows(given, around),
+        "find" => return showing::find(given, around),
         _ => {}
     }
     let (files, path) = (&*around.shelf.files, around.recording_path(given.text("name").unwrap_or_default())?);
@@ -159,7 +162,15 @@ pub fn run(given: &Given, around: &Around) -> Done {
             let cut = cutting::cut(files, &path, &around.recording_path(new)?, (time("start"), time("end")), purpose);
             cut.map(|frames| around.out.line(format!("{new}: {frames} frames")))
         }
-        _ => cutting::describe(files, &path, category, notes),
+        _ => {
+            let needed_by = given.text("needed_by");
+            if given.text("category").is_none() && (needed_by.is_none() || notes.is_some()) {
+                around.errors.line("error: --category is required, except with --needed-by alone");
+                return Ok(2);
+            }
+            let described = given.text("category").map_or(Ok(()), |category| cutting::describe(files, &path, category, notes));
+            described.and_then(|()| needed_by.map_or(Ok(()), |by| cutting::needed(files, &path, by)))
+        }
     };
     done.map_or_else(|problem| wrong(problem, around), |()| Ok(0))
 }

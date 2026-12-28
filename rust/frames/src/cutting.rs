@@ -180,6 +180,7 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         return Err(Problem::Recording(format!("{from} has lost {} pictures of this part, such as {first}", missing.len())));
     }
     let cut_from = Object::new().with("recording", from).with("start", start).with("end", end);
+    header.remove(NEEDED_BY); // what rests on the whole recording may not rest on this part
     header.update(Object::new().with("category", purpose.category).with("notes", purpose.notes).with("cut_from", cut_from));
     if let Some(above) = target.parent() {
         files.make_folders(above).map_err(Problem::with(above))?;
@@ -236,13 +237,42 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
     Ok(frames)
 }
 
+/// What rests on a recording, in its `about.json`: references of work items, and paths of tests.
+const NEEDED_BY: &str = "needed_by";
+
+/// What rests on the recording with this header.
+pub fn needed_by(header: &Json) -> Vec<String> {
+    header.get(NEEDED_BY).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(str::to_owned).collect()
+}
+
+/// Notes that something rests on a recording, so that it is not deleted; with an empty text, that nothing does any more.
+pub fn needed(files: &dyn Files, path: &Path, by: &str) -> Result<(), Problem> {
+    change_about(files, path, |about| {
+        let mut all = needed_by(&Json::from(about.clone()));
+        if by.is_empty() {
+            all.clear();
+        } else if !all.iter().any(|one| one == by) {
+            all.push(by.to_owned());
+        }
+        about.set(NEEDED_BY, Json::List(all.into_iter().map(Json::from).collect()));
+    })
+}
+
 /// Changes what a recording is for. The recording itself is not touched, since it may still be being written.
 pub fn describe(files: &dyn Files, path: &Path, category: &str, notes: Option<&str>) -> Result<(), Problem> {
+    change_about(files, path, |about| {
+        about.set("category", category);
+        if let Some(notes) = notes {
+            about.set("notes", notes);
+        }
+    })
+}
+
+/// Changes what was said about a recording later, and leaves the rest of it as it is.
+pub(crate) fn change_about(files: &dyn Files, path: &Path, change: impl FnOnce(&mut Object)) -> Result<(), Problem> {
     read_entries(files, path).next().transpose()?.ok_or_else(|| Problem::Fault("the recording is empty".to_owned()))?;
-    let mut about = read_about(files, path)?.with("category", category);
-    if let Some(notes) = notes {
-        about.set("notes", notes);
-    }
+    let mut about = read_about(files, path)?;
+    change(&mut about);
     let (new, old) = (path.join(format!("{ABOUT_FILE}.new")), path.join(ABOUT_FILE));
     files.write(&new, Json::from(about).written_in_letters().as_bytes()).map_err(Problem::with(&new))?;
     files.replace(&new, &old).map_err(Problem::with(&new))
@@ -258,6 +288,8 @@ pub struct Listed {
     /// The bytes that deleting it alone would free.
     pub bytes: u64,
     pub notes: String,
+    /// What rests on it.
+    pub needed_by: Vec<String>,
 }
 
 /// The recordings of a folder.
@@ -298,7 +330,7 @@ fn listed(files: &dyn Files, path: &Path, name: &str) -> Result<Option<Listed>, 
         frames += usize::from(text(entry, "type")? == "frame");
     }
     let seconds = body.last().map_or(Ok(0.0), |last| number(last, "t"))?;
-    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path), notes: said("notes")? }))
+    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path), notes: said("notes")?, needed_by: needed_by(header) }))
 }
 
 /// The bytes of the files at any depth in the folder that have no other name. What cannot be looked at counts nothing.

@@ -29,6 +29,7 @@ mod run;
 mod served;
 pub mod share;
 mod shared_input;
+mod showing;
 mod sights;
 mod task_folders;
 mod watching;

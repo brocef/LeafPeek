@@ -19,6 +19,7 @@ pub mod problem;
 pub mod recording;
 pub mod replay;
 pub mod sampling;
+pub mod shown;
 mod waiting;
 
 pub use given::{Local, Program, Tools};

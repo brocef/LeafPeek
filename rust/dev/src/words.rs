@@ -8,6 +8,19 @@ use types::{Json, Object};
 
 use crate::json_book::told_here;
 
+/// Words that Rust is to answer otherwise since Python's last version: `leafpeek recording` has gained `shows`, `find` and `describe --needed-by`, without which
+/// `--category` is no longer required while the words are taken apart. `leafpeek/tests/showing.rs` tests what they do.
+const GROWN: [&[&str]; 8] = [
+    &["-h"],
+    &["--help"],
+    &["-hrun"],
+    &["recording", "-h"],
+    &["recording", "nothing"],
+    &["recording", "describe", "a"],
+    &["recording", "describe", "a", "--category", "x"],
+    &["recording", "describe", "-h"],
+];
+
 /// Prints how many rows of words are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
@@ -17,7 +30,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         return Err("this is no book \"words\" of format 1".to_string());
     }
     let program = words::program(head.get("leafpeek").and_then(Json::text).unwrap_or_default());
-    let (mut equal, mut different) = (0, Vec::new());
+    let (mut equal, mut grown, mut different) = (0, 0, Vec::new());
     for (number, line) in (1..).zip(lines) {
         let line = Json::parse(line).map_err(|why| format!("case {number}: {why}"))?;
         let words = line.get("words").and_then(Json::list).ok_or("a case has no words")?;
@@ -31,6 +44,10 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             equal += 1;
             continue;
         }
+        if GROWN.iter().any(|known| words == *known) {
+            grown += 1;
+            continue;
+        }
         different.push(number);
         if show {
             let python = line.get("answer").map(Json::written).unwrap_or_default();
@@ -40,7 +57,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             break;
         }
     }
-    println!("words: {equal} equal");
+    println!("words: {equal} equal, {grown} that are to differ from Python and do");
     if !different.is_empty() {
         println!("  DIFFERENT: {} of them, {}", different.len(), crate::book::first_ten(different.iter()));
     }

@@ -83,6 +83,11 @@ fn recording() -> Vec<Argument> {
     let time = |name, dest| Argument::option(name, dest, Kind::Number, "seconds");
     let task_files = "the repository's tasks folder (default: the one beside this leafpeek package)";
     let folders = "list the collection tasks' results folders in the data folder, with the space each uses, and those with no task file in this checkout";
+    let folder = || Argument::option("--task-files", "task_files", Kind::Path, task_files);
+    let words = |argument: Argument| Argument { metavar: Some("WORDS"), ..argument };
+    let shows = "read what its pictures show, by the words of tasks/words.txt, keep that with the recording, and name the open tasks it may answer; without a \
+                 name, read every recording that has a category";
+    let find = "name the recordings whose pictures show these words together, those where nobody has looked, and those not read yet; nothing is changed";
     let actions = vec![
         action("info", "summarise a recording", vec![Argument::place("name", Count::One, "a recording's name in the data folder, or a path to it")]),
         action("list", "list the recordings by category", Vec::new()),
@@ -99,8 +104,40 @@ fn recording() -> Vec<Argument> {
                 notes(Value::Text(String::new())),
             ],
         ),
-        action("describe", "change a recording's category and notes", vec![Argument::place("name", Count::One, ""), what_for(true), notes(Value::Missing)]),
-        action("task-folders", folders, vec![Argument::option("--task-files", "task_files", Kind::Path, task_files)]),
+        action(
+            "describe",
+            "change a recording's category and notes, and what rests on it",
+            vec![
+                Argument::place("name", Count::One, ""),
+                what_for(false),
+                notes(Value::Missing),
+                Argument {
+                    metavar: Some("REFERENCE"),
+                    ..Argument::option("--needed-by", "needed_by", Kind::Text, "a work item or test that rests on it, one more each time; empty: nothing does")
+                },
+            ],
+        ),
+        action(
+            "shows",
+            shows,
+            vec![
+                Argument::place("name", Count::Optional, "a recording's name in the data folder, or a path to it"),
+                words(Argument::option("--add", "add", Kind::Text, "words that you saw in the pictures of --pictures")),
+                Argument { metavar: Some("FROM-TO"), ..Argument::option("--pictures", "pictures", Kind::Text, "the pictures' numbers, for example 49-84") },
+                words(Argument::option("--not-seen", "not_seen", Kind::Text, "words that you looked for and that are in no picture")),
+                folder(),
+            ],
+        ),
+        action(
+            "find",
+            find,
+            vec![
+                Argument::place("words", Count::Any, "words of tasks/words.txt that one picture must show together"),
+                Argument { metavar: Some("ID"), ..Argument::option("--task", "task", Kind::Text, "search for what this open task needs instead") },
+                folder(),
+            ],
+        ),
+        action("task-folders", folders, vec![folder()]),
     ];
     vec![Argument::commands("action", "<action>", true, actions)]
 }
@@ -188,7 +225,7 @@ pub fn program(version: &str) -> Parser {
         command("read", "Show the level, EXP, HP, MP, name and job read from the game or a recording", following()),
         command("events", "Show what changes in the game, or in a recording, as it happens", following()),
         command("record", "record the game window to a recording", record()),
-        command("recording", "work with recordings (info, list, moments, cut, describe, task-folders)", recording()),
+        command("recording", "work with recordings (info, list, moments, cut, describe, shows, find, task-folders)", recording()),
         command("items", "the tables of the game's items and maps, and what was seen that they lack", items()),
         command("price", "what a scrolled piece of equipment costs to make from a clean one, from the Market Analyzer's scans", price()),
         command("doctor", "check permissions, the game window and capture", doctor()),
