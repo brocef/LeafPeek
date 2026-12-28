@@ -4,18 +4,23 @@
 //! key through to the game, except clicks on its own buttons and inside a `Dialog`, never takes the keyboard, and is not in LeafPeek's own pictures.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::Arc;
 use std::time::Duration;
 
 use look::{Face, Tone};
 use system::{Canvas, Event, GameWindow, Shape, Text, WindowFinder, canvas_scale};
+use types::broke::caught;
 
 use crate::Measure;
 use crate::ink::ink_of;
 
 /// Seconds between searches for the game's window.
 const SEARCH: f64 = 2.0;
+/// Seconds before the log tells again that LeafPeek's own code broke at a place where it also worked meanwhile.
+const TELL_AGAIN: f64 = 60.0;
 
 /// What a drawing function can ask of the canvas.
 pub struct Ask<'a> {
@@ -72,6 +77,31 @@ pub trait Program {
     fn log(&mut self, text: &str);
 }
 
+/// Where LeafPeek's own code broke, so that the log is not filled by what breaks at every drawing: a place is told once until the work went well again,
+/// and even then not twice within a minute, for work that goes well and breaks by turns.
+#[derive(Default)]
+struct Broken(BTreeMap<String, LastTold>);
+
+struct LastTold {
+    at: f64,
+    went_well: bool,
+}
+
+impl Broken {
+    /// Whether the log is to be told of this place now.
+    fn tells(&mut self, place: &str, now: f64) -> bool {
+        let tells = self.0.get(place).is_none_or(|last| last.went_well && now - last.at >= TELL_AGAIN);
+        if tells {
+            self.0.insert(place.to_owned(), LastTold { at: now, went_well: false });
+        }
+        tells
+    }
+
+    fn went_well(&mut self) {
+        self.0.values_mut().for_each(|last| last.went_well = true);
+    }
+}
+
 pub struct Overlay {
     windows: Arc<dyn WindowFinder>,
     canvas: RefCell<Box<dyn Canvas>>,
@@ -83,16 +113,21 @@ pub struct Overlay {
     search_at: f64,
     /// The last error that was logged.
     error: String,
+    /// In a drawing, and in what a button does.
+    broken_drawings: Broken,
+    broken_buttons: Broken,
 }
 
 impl Overlay {
     /// `canvas` is what the platform's `overlay` made, on the program's main thread, where everything here must be called.
     pub fn new(windows: Arc<dyn WindowFinder>, canvas: Box<dyn Canvas>, log_words: bool) -> Self {
-        Self { windows, canvas: RefCell::new(canvas), log_words, window: None, shown: None, search_at: 0.0, error: String::new() }
+        let (broken_drawings, broken_buttons) = Default::default();
+        Self { windows, canvas: RefCell::new(canvas), log_words, window: None, shown: None, search_at: 0.0, error: String::new(), broken_drawings, broken_buttons }
     }
 
     /// Finds or follows the game's window, and draws. Gives what is to be written in the log as an error: a mistake in the drawing, once until another one
-    /// comes or a drawing goes well. The error is the finder's, when the system refuses to measure windows.
+    /// comes or a drawing goes well. A drawing that breaks in LeafPeek's own code (a panic) is shown and told in the same way, by its place in the code: its own
+    /// words can hold what was being drawn. The error is the finder's, when the system refuses to measure windows.
     pub fn step(&mut self, now: f64, place: Option<Place>, draw: Draw) -> io::Result<Option<String>> {
         if let Some(window) = &self.window {
             self.window = self.windows.refresh(window)?;
@@ -112,27 +147,37 @@ impl Overlay {
             let (x, y) = self.canvas.borrow().pointer()?;
             Some(((x - shown.screen.x) / scale, (y - shown.screen.y) / scale))
         };
-        let made = draw(&Ask { measure: &measure, pointer: &pointer }).and_then(checked);
+        let made = caught(|| draw(&Ask { measure: &measure, pointer: &pointer }).and_then(checked));
         let (shapes, log) = match made {
-            Ok(shapes) => {
+            Ok(Ok(shapes)) => {
                 self.error.clear();
+                self.broken_drawings.went_well();
                 (shapes, None)
             }
-            Err(mistake) => self.told(&mistake),
+            Ok(Err(mistake)) => self.told(&mistake),
+            Err(broke) => {
+                let tells = self.broken_drawings.tells(&broke, now);
+                (in_red(format!("LeafPeek: {broke}")), tells.then(|| format!("{NOT_MADE}{broke}")))
+            }
         };
         self.canvas.borrow_mut().show(&shown, &shapes);
         self.shown = Some(shown);
         Ok(log)
     }
 
-    /// Shows the overlay until the program ends it, with a drawing each `interval`. The canvas is closed in any case. Before that it is hidden, which ends a
-    /// drag that is still under way, and the program is told so: a card would else not keep its place.
+    /// Shows the overlay until the program ends it, with a drawing each `interval`. The canvas is hidden and closed in any case, also when LeafPeek's own code
+    /// breaks outside a drawing or a button, which goes on to the caller after that. Hiding ends a drag that is still under way, and the program is told so: a
+    /// card would else not keep its place.
     pub fn run(&mut self, interval: Duration, program: &mut dyn Program) -> io::Result<()> {
-        let done = self.draw_until_it_ends(interval, program);
-        self.canvas.get_mut().hide();
-        self.wait(Duration::ZERO, &mut |event| program.act(event));
+        let done = catch_unwind(AssertUnwindSafe(|| self.draw_until_it_ends(interval, program)));
+        let hidden = catch_unwind(AssertUnwindSafe(|| {
+            self.canvas.get_mut().hide();
+            self.wait_and_act(Duration::ZERO, program);
+        }));
         self.close();
         self.tell_troubles(program);
+        let done = done.unwrap_or_else(|broke| resume_unwind(broke));
+        hidden.unwrap_or_else(|broke| resume_unwind(broke));
         done
     }
 
@@ -146,10 +191,23 @@ impl Overlay {
             if let Some(text) = log {
                 program.log(&text);
             }
-            self.wait(interval, &mut |event| program.act(event));
+            self.wait_and_act(interval, program);
             self.tell_troubles(program); // after the wait, in which a canvas can draw too
         }
         Ok(())
+    }
+
+    /// Waits while the system draws, and has the program do what the player asks. What breaks in that does not end the overlay. Follows `Button._safely`.
+    fn wait_and_act(&mut self, time: Duration, program: &mut dyn Program) {
+        let broken = &mut self.broken_buttons;
+        self.canvas.get_mut().wait(time, &mut |event| match caught(|| program.act(event)) {
+            Ok(()) => broken.went_well(),
+            Err(broke) => {
+                if broken.tells(&broke, program.now()) {
+                    program.log(&format!("a button of the overlay failed: {broke}"));
+                }
+            }
+        });
     }
 
     /// Hands what the canvas says of its own troubles to the log: on standard error nobody sees it after a double click.
@@ -177,10 +235,18 @@ impl Overlay {
     fn told(&mut self, mistake: &Mistake) -> (Vec<Shape>, Option<String>) {
         let text = format!("{}: {}", mistake.kind, mistake.text);
         let logged = if self.log_words { text.clone() } else { format!("{} at {}", mistake.kind, mistake.at) };
-        let log = (logged != self.error).then(|| format!("the overlay's shapes could not be made: {logged}"));
+        let log = (logged != self.error).then(|| format!("{NOT_MADE}{logged}"));
         self.error = logged;
-        (vec![Text { colour: ink_of(Tone::Bad), ..Text::new(8.0, 8.0, text) }.into()], log)
+        (in_red(text), log)
     }
+}
+
+/// What the log says before an error in the drawing.
+const NOT_MADE: &str = "the overlay's shapes could not be made: ";
+
+/// An error as the only shape of a drawing.
+fn in_red(text: String) -> Vec<Shape> {
+    vec![Text { colour: ink_of(Tone::Bad), ..Text::new(8.0, 8.0, text) }.into()]
 }
 
 /// The shapes, when all of them can be drawn. Python refuses a wrong shape where it is made.
@@ -202,7 +268,10 @@ mod tests {
 
     use super::*;
 
-    struct NoWindow;
+    /// Finds the game's window once. After that it refuses, or finds it for ever.
+    struct NoWindow {
+        stays: bool,
+    }
 
     impl WindowFinder for NoWindow {
         fn find_game_window(&self) -> io::Result<Option<GameWindow>> {
@@ -216,8 +285,8 @@ mod tests {
             }))
         }
 
-        fn refresh(&self, _: &GameWindow) -> io::Result<Option<GameWindow>> {
-            Err(io::Error::other("no measuring"))
+        fn refresh(&self, window: &GameWindow) -> io::Result<Option<GameWindow>> {
+            if self.stays { Ok(Some(window.clone())) } else { Err(io::Error::other("no measuring")) }
         }
     }
 
@@ -299,7 +368,7 @@ mod tests {
 
     fn run(drawings: u32) -> (io::Result<()>, Vec<&'static str>, Vec<String>) {
         let (canvas, mut program) = (Told::default(), Short(drawings + 1, Vec::new()));
-        let ended = Overlay::new(Arc::new(NoWindow), Box::new(canvas.clone()), false).run(Duration::ZERO, &mut program);
+        let ended = Overlay::new(Arc::new(NoWindow { stays: false }), Box::new(canvas.clone()), false).run(Duration::ZERO, &mut program);
         let told = canvas.0.lock().map(|told| told.clone()).unwrap_or_default();
         (ended, told, program.1)
     }
@@ -319,6 +388,124 @@ mod tests {
         assert!(ended.is_err());
         assert_eq!(told, ["show", "wait", "troubles", "hide", "wait", "close", "troubles"]);
         assert_eq!(log.last().map(String::as_str), Some("dragged by 1 and 2, done: true"));
+    }
+
+    /// What breaks in LeafPeek's own code, and when.
+    struct Breaks {
+        drawing: fn(u32) -> bool,
+        button: bool,
+        ends: bool,
+        drawings: u32,
+        log: Vec<String>,
+    }
+
+    impl Program for Breaks {
+        fn now(&self) -> f64 {
+            f64::from(self.drawings)
+        }
+
+        fn ends(&mut self) -> bool {
+            assert!(!self.ends, "a secret");
+            self.drawings += 1;
+            self.drawings > 200
+        }
+
+        fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
+            (ask.measure)("a", 1.0, Face::System, 500);
+            assert!(!(self.drawing)(self.drawings), "a secret");
+            Ok(Vec::new())
+        }
+
+        fn act(&mut self, _: Event) {
+            assert!(!self.button, "a secret");
+        }
+
+        fn log(&mut self, text: &str) {
+            self.log.push(format!("{}: {text}", self.drawings));
+        }
+    }
+
+    /// A canvas on which something is dragged in every wait. It keeps the texts that are shown, and the last things that it was asked.
+    #[derive(Clone, Default)]
+    struct Dragging(Arc<Mutex<(Vec<String>, Vec<&'static str>)>>);
+
+    impl Dragging {
+        fn keep(&self, what: &'static str, text: Option<String>) {
+            if let Ok(mut kept) = self.0.lock() {
+                kept.0.extend(text);
+                kept.1.push(what);
+            }
+        }
+    }
+
+    impl Canvas for Dragging {
+        fn show(&mut self, _: &GameWindow, shapes: &[Shape]) {
+            self.keep("show", shapes.iter().find_map(|shape| if let Shape::Text(text) = shape { Some(text.text.clone()) } else { None }));
+        }
+
+        fn hide(&mut self) {
+            self.keep("hide", None);
+        }
+
+        fn wait(&mut self, _: Duration, act: &mut dyn FnMut(Event)) {
+            self.keep("wait", None);
+            act(Event::Dragged { drag: Drag { what: Dragged::Dock, x: 0.0, y: 0.0, scale: 1.0 }, dx: 1.0, dy: 2.0, done: true });
+        }
+
+        fn close(&mut self) {
+            self.keep("close", None);
+        }
+
+        fn measure(&mut self, _: &str, _: f64, _: Face, _: u16, _: f64) -> f64 {
+            0.0
+        }
+
+        fn pointer(&self) -> Option<(f64, f64)> {
+            None
+        }
+    }
+
+    /// 200 drawings, one a second: whether it broke, the texts shown, the last three things that the canvas was asked, and the log.
+    fn breaking(drawing: fn(u32) -> bool, button: bool, ends: bool) -> (bool, Vec<String>, Vec<&'static str>, Vec<String>) {
+        let (canvas, mut program) = (Dragging::default(), Breaks { drawing, button, ends, drawings: 0, log: Vec::new() });
+        let mut overlay = Overlay::new(Arc::new(NoWindow { stays: true }), Box::new(canvas.clone()), true);
+        let broke = catch_unwind(AssertUnwindSafe(|| overlay.run(Duration::ZERO, &mut program))).is_err();
+        let (texts, asked) = canvas.0.lock().map(|kept| kept.clone()).unwrap_or_default();
+        (broke, texts, asked.into_iter().rev().take(3).rev().collect(), program.log)
+    }
+
+    #[test]
+    fn a_drawing_that_breaks_is_shown_and_told_once_without_its_words() {
+        let (broke, texts, last, log) = breaking(|_| true, false, false);
+        assert!(!broke);
+        assert_eq!(texts.len(), 200);
+        assert!(texts.iter().all(|text| text.starts_with("LeafPeek: it broke at ") && text.contains("over_the_game.rs:") && !text.contains("secret")));
+        assert_eq!(last, ["hide", "wait", "close"]);
+        assert!(matches!(log.as_slice(), [one] if one.starts_with("1: the overlay's shapes could not be made: it broke at ") && !one.contains("secret")), "{log:?}");
+    }
+
+    #[test]
+    fn drawings_that_break_by_turns_are_told_once_a_minute() {
+        let (broke, texts, _, log) = breaking(|drawing| drawing % 2 == 0, false, false);
+        assert!(!broke);
+        assert_eq!(texts.len(), 100);
+        let at: Vec<&str> = log.iter().filter_map(|line| line.split(':').next()).collect();
+        assert_eq!(at, ["2", "62", "122", "182"]);
+    }
+
+    #[test]
+    fn a_button_that_breaks_does_not_end_the_overlay() {
+        let (broke, texts, last, log) = breaking(|_| false, true, false);
+        assert!(!broke && texts.is_empty());
+        assert_eq!(last, ["hide", "wait", "close"]);
+        assert!(matches!(log.as_slice(), [one] if one.starts_with("1: a button of the overlay failed: it broke at ") && !one.contains("secret")), "{log:?}");
+    }
+
+    #[test]
+    fn whatever_else_breaks_the_canvas_is_hidden_and_closed() {
+        let (broke, _, last, _) = breaking(|_| false, true, true);
+        assert!(broke);
+        assert_eq!(last, ["hide", "wait", "close"]);
     }
 
     #[test]
