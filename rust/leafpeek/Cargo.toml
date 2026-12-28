@@ -1,0 +1,39 @@
+[package]
+name = "leafpeek"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "commands"
+
+[lints]
+workspace = true
+
+[dependencies]
+debugger.workspace = true
+engine.workspace = true
+files.workspace = true
+helpers.workspace = true
+host.workspace = true
+jiff.workspace = true
+market.workspace = true
+overlay.workspace = true
+look.workspace = true
+picture.workspace = true
+plugin.workspace = true
+python.workspace = true
+quester.workspace = true
+reader.workspace = true
+server.workspace = true
+system.workspace = true
+telling.workspace = true
+tracker.workspace = true
+types.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+mac.workspace = true
+
+[build-dependencies]
+python.workspace = true

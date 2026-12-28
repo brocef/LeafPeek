@@ -181,3 +181,121 @@ fn checked(shapes: Vec<Shape>) -> Result<Vec<Shape>, Mistake> {
     }
     Ok(shapes)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use system::{Dot, Rect, Size};
+
+    use super::*;
+
+    struct NoWindow;
+
+    impl WindowFinder for NoWindow {
+        fn find_game_window(&self) -> io::Result<Option<GameWindow>> {
+            Ok(Some(GameWindow {
+                id: 1,
+                owner: String::new(),
+                title: String::new(),
+                screen: Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 },
+                drawing: Size { width: 10, height: 10 },
+                frame: None,
+            }))
+        }
+
+        fn refresh(&self, _: &GameWindow) -> io::Result<Option<GameWindow>> {
+            Err(io::Error::other("no measuring"))
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Told(Arc<Mutex<Vec<&'static str>>>);
+
+    impl Told {
+        fn tell(&self, what: &'static str) {
+            if let Ok(mut told) = self.0.lock() {
+                told.push(what);
+            }
+        }
+    }
+
+    impl Canvas for Told {
+        fn show(&mut self, _: &GameWindow, _: &[Shape]) {
+            self.tell("show");
+        }
+
+        fn hide(&mut self) {
+            self.tell("hide");
+        }
+
+        fn wait(&mut self, _: Duration, _: &mut dyn FnMut(Event)) {
+            self.tell("wait");
+        }
+
+        fn close(&mut self) {
+            self.tell("close");
+        }
+
+        fn measure(&mut self, _: &str, _: f64, _: Face, _: u16, _: f64) -> f64 {
+            0.0
+        }
+
+        fn pointer(&self) -> Option<(f64, f64)> {
+            None
+        }
+    }
+
+    /// Ends after so many drawings.
+    struct Short(u32, Vec<String>);
+
+    impl Program for Short {
+        fn now(&self) -> f64 {
+            5.0
+        }
+
+        fn ends(&mut self) -> bool {
+            self.0 = self.0.saturating_sub(1);
+            self.0 == 0
+        }
+
+        fn shapes(&mut self, _: &Ask) -> Result<Vec<Shape>, Mistake> {
+            Err(Mistake { kind: "ValueError".to_string(), text: "a secret".to_string(), at: "here".to_string() })
+        }
+
+        fn act(&mut self, _: Event) {}
+
+        fn log(&mut self, text: &str) {
+            self.1.push(text.to_string());
+        }
+    }
+
+    fn run(drawings: u32) -> (io::Result<()>, Vec<&'static str>, Vec<String>) {
+        let (canvas, mut program) = (Told::default(), Short(drawings + 1, Vec::new()));
+        let ended = Overlay::new(Arc::new(NoWindow), Box::new(canvas.clone()), false).run(Duration::ZERO, &mut program);
+        let told = canvas.0.lock().map(|told| told.clone()).unwrap_or_default();
+        (ended, told, program.1)
+    }
+
+    #[test]
+    fn it_ends_and_closes_its_canvas() {
+        let (ended, told, log) = run(1);
+        assert!(ended.is_ok());
+        assert_eq!(told, ["show", "wait", "close"]);
+        // Without the words, which can hold what was to be drawn.
+        assert_eq!(log, ["the overlay's shapes could not be made: ValueError at here"]);
+    }
+
+    #[test]
+    fn a_system_that_does_not_measure_ends_it_and_the_canvas_is_closed() {
+        let (ended, told, _) = run(2);
+        assert!(ended.is_err());
+        assert_eq!(told, ["show", "wait", "close"]);
+    }
+
+    #[test]
+    fn a_shape_with_a_wrong_size_is_a_mistake() {
+        assert!(checked(vec![Dot::new(0.0, 0.0, -1.0).into()]).is_err());
+        assert!(checked(vec![Dot::new(0.0, 0.0, 1.0).into()]).is_ok());
+    }
+}

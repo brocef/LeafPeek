@@ -70,6 +70,14 @@ fn fill(db: &Connection, database: &Json) -> Result<(), Wrong> {
     Ok(())
 }
 
+/// Writes a book's database to a new file.
+pub fn make(path: &Path, database: &Json) -> Result<(), Wrong> {
+    let db = Connection::open(path).map_err(refused)?;
+    db.execute_batch("pragma foreign_keys = off").map_err(refused)?;
+    fill(&db, database)?;
+    db.close().map_err(|(_, error)| refused(error))
+}
+
 impl Run {
     /// `folder`: for the files of a store that is opened for reading alone.
     pub fn new(head: &Json, folder: &Path) -> Result<Self, Wrong> {
@@ -81,9 +89,7 @@ impl Run {
         let store = if read_only {
             let path = folder.join("only-read.sqlite3");
             let _ = std::fs::remove_file(&path); // of the run before
-            let db = Connection::open(&path).map_err(refused)?;
-            fill(&db, field(head, "database")?)?;
-            db.close().map_err(|(_, error)| refused(error))?;
+            make(&path, field(head, "database")?)?;
             Store::read_only(&path, outside).map_err(|error| format!("{error:?}"))?
         } else {
             let db = Connection::open_in_memory().map_err(refused)?;
