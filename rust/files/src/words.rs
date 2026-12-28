@@ -56,6 +56,27 @@ pub fn meant(error: &io::Error) -> ErrorKind {
     windows_number(error).and_then(|number| OfWindows(number).meant()).unwrap_or_else(|| error.kind())
 }
 
+/// The numbers by which a system says that a disk cannot do what was asked, such as holding a file for one program or bringing it to the disk itself: no locks
+/// available, not supported, no such call for this file.
+const CANNOT: &[i32] = if cfg!(target_os = "macos") {
+    &[25, 45, 77, 78, 102]
+} else if cfg!(windows) {
+    &[1, 50]
+} else {
+    &[25, 37, 38, 95]
+};
+
+/// Whether the error says that this disk can never do this, and not that it failed.
+pub(crate) fn cannot(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::Unsupported || error.raw_os_error().is_some_and(|number| CANNOT.contains(&number))
+}
+
+/// Whether `Files::hold` failed since this disk knows no locks, as some disks of a network do, and not since somebody else holds the file. Rust has no
+/// kind of error for some of their answers.
+pub fn knows_no_locks(error: &io::Error) -> bool {
+    cannot(error)
+}
+
 /// `str(error)` of Python's `OSError`: `[Errno 2] No such file or directory: '/a/b'`. Rust's error does not know its path, so it is given.
 pub fn said(error: &io::Error, path: &Path) -> String {
     let path = repr_text(&path.to_string_lossy());

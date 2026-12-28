@@ -5,7 +5,7 @@
 
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -307,6 +307,21 @@ impl StopRequests for PosixStopRequests {
 
     fn leave(&self) -> io::Result<()> {
         answer_with(libc::SIG_DFL)
+    }
+}
+
+/// `os.fsync` as Python calls it: what was written into the file goes to the disk. Rust's `sync_all` asks a Mac's disk for more, which some disks of a
+/// network refuse.
+pub fn plain_flush(file: &File) -> io::Result<()> {
+    loop {
+        // SAFETY: the call takes a number alone, that of a file which stays open until the call is over.
+        if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+            return Ok(());
+        }
+        let why = io::Error::last_os_error();
+        if why.kind() != io::ErrorKind::Interrupted {
+            return Err(why);
+        }
     }
 }
 
