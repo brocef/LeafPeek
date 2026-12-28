@@ -358,9 +358,13 @@ fn a_label_never_goes_over_to_another_shop() {
 fn a_label_of_a_look_that_is_no_longer_kept_is_hidden() {
     let first = Seen::shop("ABC", Some(0));
     let mut film = Film::new(&first);
-    (0..39).for_each(|_| drop(film.look(&first)));
+    for _ in 0..39 {
+        film.look(&first);
+    }
     assert_eq!(film.rows(3), [Some((0, 0)); 3]);
-    (0..2).for_each(|_| drop(film.look(&first)));
+    for _ in 0..2 {
+        film.look(&first);
+    }
     assert_eq!(film.rows(3), [None; 3]);
     // Nor is one drawn whose look, or whose row, was never there
     assert_eq!((film.row(0, 7.0), film.row(3, 102.05)), (None, None));
@@ -630,7 +634,7 @@ fn tries(seed: u64, how: &How) -> Wrong {
             let before = labels.last().filter(|before| sure && before.key == key);
             let known = |at: usize| before.and_then(|before| before.rows.get(at)).is_some_and(|(what, _)| what.is_some());
             let reads = |at: usize| read.as_ref().is_some_and(|shop| shop.rows.get(at).is_some_and(Option::is_some));
-            let rows = truth.in_sight().iter().enumerate().map(|(at, thing)| (Some(*thing).filter(|_| reads(at) || known(at)), [0; 2])).collect();
+            let rows = truth.in_sight().iter().enumerate().map(|(at, thing)| ((reads(at) || known(at)).then_some(*thing), [0; 2])).collect();
             labels.push(Labels { read_at: time, window: truth.window, key, rows });
             labels.retain(|one| time - one.read_at < 1.0);
         } else {
