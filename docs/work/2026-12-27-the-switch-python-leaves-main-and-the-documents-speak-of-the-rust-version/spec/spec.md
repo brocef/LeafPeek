@@ -218,7 +218,7 @@ The lists together leave these open. The first table is closed before part C, th
 | A5 | **A fresh review** of what lies outside `rust/`. The parts inside had theirs | Agent | Its report | |
 | A6 | **Merge into `main`** and push | Agent; the owner is told | A clone of v0.3.0 pulls, and `leafpeek --version` and a replayed recording answer as before | `git revert -m 1`. To join again, that revert is reverted first |
 
-**What a clone that pulls notices: nothing in play.** Of `leafpeek/` only `check-rules` changes, which now reads Rust too, and one file that records what the web app was built from. The one pull fetches about 50 MB, and `rust/` takes 64 MB on the disk (measured on 27 December).
+**What a clone that pulls notices: nothing in play.** Of `leafpeek/` `check-rules` changes, which now reads Rust too and one file that records what the web app was built from, and the built web app: what is typed into a field stays when something above it comes or goes. The one pull fetches about 50 MB, and `rust/` takes 64 MB on the disk (measured on 27 December).
 
 **Neither the share kit nor `leafpeek/host/page_link.py` changes,** so those two rules of the project ask for nothing else.
 

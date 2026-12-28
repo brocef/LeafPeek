@@ -11,5 +11,5 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_python_gives_the_messages_of_the_book():
     """In a program of its own, since the generator listens to every Analyzer from then on."""
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / "answers_hidden.py"), "check"], capture_output=True, text=True, cwd=ROOT)
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / "answers_hidden.py"), "check"], capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
     assert done.returncode == 0, done.stdout + done.stderr

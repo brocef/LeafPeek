@@ -81,10 +81,11 @@ export function shownByWindows(icon, version) {
 export function flagsFor(copy, target) {
   const flags = withoutFolders(copy);
   if (!target.includes("windows")) return flags;
-  // Microsoft's C library goes into the program, since not every computer has it; and the file for debuggers is named without its folder
+  // Microsoft's C library goes into the program, since not every computer has it. The file for debuggers is named without its folder. And with /Brepro the linker writes no
+  // time and no number made by chance, so that the same commit gives the same program and anybody can check a download
   const shown = join(copy, "shown.res");
   writeFileSync(shown, shownByWindows(readFileSync(join(copy, "docs", "brand", "leafpeek-icon-256.png")), versionOf(copy)));
-  return [...flags, "-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", `-Clink-arg=${shown}`];
+  return [...flags, "-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro", `-Clink-arg=${shown}`];
 }
 
 /** The program `leafpeek`, built with the profile `release`, without the names of its functions. */
@@ -167,13 +168,23 @@ export function put(folder, name, data, files, say = (line) => process.stdout.wr
   say(`It is in ${folder}, with ${SUMS}. Nothing was published.`);
 }
 
+/** Makes the folder where it is not there yet. */
+export function madeFolder(folder) {
+  try {
+    mkdirSync(folder, { recursive: true });
+  } catch (error) {
+    throw new Stop(`The folder ${folder}, in which the copy is to be built, cannot be made: ${error.message}`);
+  }
+  return folder;
+}
+
 function build(tree, to, workIn, jobs) {
   const system = SYSTEMS[`${process.platform} ${process.arch}`];
   if (!system) throw new Stop(`LeafPeek is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
   const commit = git(tree, ["rev-parse", "HEAD"]).toString().trim(), when = new Date(Number(git(tree, ["show", "-s", "--format=%ct", commit]).toString()) * 1000);
   if (git(tree, ["status", "--porcelain"]).length) process.stdout.write("There are changes here that are not committed. They are not in what is built.\n");
   // On a Mac the linker's mark in the program (LC_UUID) depends on how long this folder's name is. As long as Python's is, both forms make the same program, byte for byte
-  const work = mkdtempSync(join(workIn, "leafpeek-js"));
+  const work = mkdtempSync(join(madeFolder(workIn), "leafpeek-js"));
   try {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);
     process.stdout.write(`LeafPeek ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes several minutes.\n`);

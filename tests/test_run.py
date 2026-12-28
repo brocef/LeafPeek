@@ -104,7 +104,7 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
         assert host.lines[1] == f"settings in {leafpeek / 'settings'}, data in {tmp_path / 'data'}"
         assert problem == 2
         logging.getLogger("leafpeek").warning("a line after the start")
-        assert host.lines[-1] == "a line after the start"
+        assert host.lines[problem + 1:].count("a line after the start") == 1  # not always the last one: the plugins' threads tell there that they started
     finally:
         host.stop()
     assert "log_files_kept" not in capsys.readouterr().err  # printed once only

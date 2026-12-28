@@ -13,8 +13,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import answers_small_plugins as books  # noqa: E402
 
 
+@pytest.fixture
+def put_back():
+    """The check loads both plugins anew. The tests that run after it in the same process hold what was in them before."""
+    before = [(vars(module), dict(vars(module))) for module in books.BOOKS.values()]
+    yield
+    for now, then in before:
+        now.clear()
+        now.update(then)
+
+
 @pytest.mark.parametrize("which", books.BOOKS)
-def test_python_gives_the_books_answers(which):
+def test_python_gives_the_books_answers(which, put_back):
     assert books.check(which)
 
 

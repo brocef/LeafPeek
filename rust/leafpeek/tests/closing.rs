@@ -29,6 +29,7 @@ fn words(port: u16) -> Vec<String> {
 }
 
 /// A LeafPeek that serves its page.
+#[cfg_attr(windows, allow(dead_code))] // the tests that look at them ask by signals, which Windows has not
 struct Started {
     app: Ends,
     port: u16,

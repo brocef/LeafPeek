@@ -656,7 +656,7 @@ When its input closes, it stops (plugins have 2 seconds to save) and exits with 
 
 ### One process for each folder
 
-A player's folder belongs to one `host-process` at a time, since two would write into the same files. A second one is refused, also while the first one is still ending, which can take a few seconds after its input was closed: the plugins save.
+A player's folder belongs to one `host-process` at a time, since two would write into the same files. **LeafPeek 0.3 does not see to that,** so there your program alone has to. From 0.4.0 on a second one is refused, also while the first one is still ending, which can take a few seconds after its input was closed: the plugins save.
 The refused one writes no message. It says `LeafPeek already runs with the folder …` on standard error and exits with 1.
 
 - **When a player comes back,** wait until the old process has ended (its exit, not the end of its output), and only then start the new one with the same folder.

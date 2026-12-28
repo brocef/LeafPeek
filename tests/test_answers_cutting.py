@@ -20,6 +20,7 @@ def cases():
     return book.read()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
 @pytest.mark.parametrize("part", range(4))  # side by side
 def test_python_answers_as_the_book_says(cases, part):
     assert list(book.differences(cases[part::4])) == []
