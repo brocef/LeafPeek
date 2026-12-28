@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use files::{AsWindows, Files, Refusal};
 use leafpeek_host::held::{Problem, Shelf, TRIES};
 
-fn read(why: Refusal, freed_after: Option<usize>) -> Result<(Result<Vec<u8>, Problem>, Vec<f64>), Box<dyn std::error::Error>> {
+/// What was read, or why not, and how long each pause was.
+type Found = (Result<Vec<u8>, Problem>, Vec<f64>);
+
+fn read(why: Refusal, freed_after: Option<usize>) -> Result<Found, Box<dyn std::error::Error>> {
     let files = AsWindows::new(|| 0.0);
     let file = PathBuf::from("/settings/core.yaml");
     files.make_folders(Path::new("/settings"))?;
