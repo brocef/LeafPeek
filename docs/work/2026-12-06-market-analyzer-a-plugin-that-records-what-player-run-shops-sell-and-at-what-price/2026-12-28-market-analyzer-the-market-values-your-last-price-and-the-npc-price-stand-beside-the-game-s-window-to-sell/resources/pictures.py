@@ -8,6 +8,9 @@ It reads with LeafPeek 0.3 in Python, so it runs only on a tree that still has i
     ... pictures.py --write <the folder with the recordings>
         writes facts.jsonl beside this file, from the owner's three recordings
 """
+
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path

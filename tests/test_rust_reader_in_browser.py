@@ -117,7 +117,7 @@ FIRST = [
     *[picture("shop")] * 3, SHOWABLE, {"call": "again"}, SHOWABLE, picture("npc"), picture("npc"), SHOWABLE, picture("channels"), picture("channels"), SHOWABLE,
     CLICK(id="Start session"), HANDLE, picture("shop"), picture("shop"), picture("more"), picture("more"), picture("description"), picture("description"), SHOWABLE,
     send(type="setting", owner="market_analyzer", name="lookback_days", value=14), HANDLE,
-    send(type="setting", owner="core", name="pictures_per_second", value=9), send(type="setting", owner="core", name="pictures_per_second", value=5), HANDLE,
+    send(type="setting", owner="market_analyzer", name="lookback_days", value=99), send(type="setting", owner="core", name="pictures_per_second", value=5), HANDLE,
     send(type="turn", plugin="debugger", on=True), HANDLE, picture("more"), send(type="turn", plugin="market_analyzer", on=False), HANDLE, picture("shop"),
     send(type="turn", plugin="market_analyzer", on=True), HANDLE, *[picture("shop")] * 2, send(type="no such"), {"call": "send", "given": ["{"]},
     {"call": "hand", "given": ["market_analyzer", "[1]"]}, {"call": "hand", "given": ["nobody", "[1]"]}, {"call": "hand", "given": ["market_analyzer", "[" * 5000]}, HANDLE,
@@ -151,9 +151,23 @@ VERSION = re.compile(r"\bLeafPeek \d+\.\d+\.\d+(-dev)?")
 RUNS_ON = re.compile(r"(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$", re.MULTILINE)
 
 
+PANELS_OF_RUST = ("to_sell", "dragged_item")  # those that 0.4 reads and Python does not, in the order in which it names them
+ANOTHER_PACE = re.compile(r"^# The most pictures read each second.*\n", re.MULTILINE)  # what settings/core.yaml says above `pictures_per_second`
+
+
 def without_the_version(text):
-    """A log without LeafPeek's version and what it runs on, which the first line names."""
-    return RUNS_ON.sub(r"\1", VERSION.sub("LeafPeek", text))
+    """A log or a file without LeafPeek's version and what it runs on, which the first line names, and without what 0.4 has on purpose and Python has not."""
+    return ANOTHER_PACE.sub("", RUNS_ON.sub(r"\1", VERSION.sub("LeafPeek", text)).replace("".join(f", {panel}" for panel in PANELS_OF_RUST), ""))
+
+
+def without_what_is_new(view):
+    """The view without what 0.4 has on purpose and Python has not: the other range of `pictures_per_second`, the two panels, and the Debugger's drawing, which
+    shows every picture at once (`every_picture`), so that it is a picture ahead of Python's."""
+    core = view["declarations"]["core"]
+    assert any(one["name"] == "pictures_per_second" for one in core)
+    plugins = [{name: value for name, value in one.items() if one["name"] != "debugger" or name not in ("shapes", "panel")} for one in view["plugins"]]
+    return {**view, "plugins": plugins, "declarations": {**view["declarations"], "core": [one for one in core if one["name"] != "pictures_per_second"]},
+            "not_needed": [panel for panel in view["not_needed"] if panel not in PANELS_OF_RUST]}
 
 
 def plain(step):
@@ -164,8 +178,8 @@ def plain(step):
     if isinstance(answer, dict) and "failed" in answer:  # a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
         answer["failed"] = answer["failed"].removeprefix("ValueError: ")
     if isinstance(answer, dict) and isinstance(answer.get("view"), str):
-        answer["view"] = json.loads(answer["view"])
-    return {"answer": answer, "lines": [[how, without_the_version(line)] for how, line in step["lines"]], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3")) else 0 for path, file in step["files"].items()}}
+        answer["view"] = without_what_is_new(json.loads(answer["view"]))
+    return {"answer": answer, "lines": [[how, without_the_version(line)] for how, line in step["lines"]], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3", "core.yaml")) else 0 for path, file in step["files"].items()}}
 
 
 def is_number(value):

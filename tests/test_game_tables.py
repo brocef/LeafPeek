@@ -37,7 +37,10 @@ def test_the_tables_are_complete():
 
 def test_the_tables_hold_only_facts():
     facts = {"id", "name", "category", "sub_category", "cash"}
-    assert all(set(r) == facts or set(r) == facts | {"one_item"} and r["one_item"] is True for r in _items_doc()["items"])
+    records = _items_doc()["items"]
+    assert all(set(r) - {"one_item", "npc_price"} == facts and r.get("one_item", True) is True for r in records)
+    prices = [r["npc_price"] for r in records if "npc_price" in r]  # what an NPC shop pays, which only the Rust version shows
+    assert prices and all(type(price) is int and price > 0 for price in prices)
     assert all(set(r) == {"id", "name", "street", "region", "town"} for r in _doc("maps.json")["maps"])
 
 

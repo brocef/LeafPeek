@@ -1,4 +1,7 @@
 """The rule of the spec, played on facts.jsonl. Needs Python alone: python3 rule.py prints the counts of the spec, and fails if a sequence goes wrong."""
+
+from __future__ import annotations
+
 import copy
 import json
 import random
