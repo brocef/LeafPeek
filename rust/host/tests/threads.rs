@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use engine::subscriptions::Subscriptions;
 use engine::view::Shown;
-use files::{About, Files, Memory};
+use files::{Files, Memory};
 use leafpeek_host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
 use leafpeek_host::core::{Host, Icons, Options, Reads, Refused, Reporting, Subscribed, locked};
 use leafpeek_host::driven::{Driven, InProgram, Speaks};
@@ -20,6 +20,9 @@ use leafpeek_host::joining::{CoreLogs, Places, Prints, Sentences};
 use leafpeek_host::plugins::{Collector, find};
 use telling::logs::Moment;
 use types::{Json, Object};
+
+mod hooked;
+use hooked::{Hook, Hooked};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -62,52 +65,6 @@ impl Speaks for Tells {
 
     fn broke(&self) -> Vec<String> {
         Vec::new()
-    }
-}
-
-/// Hears of a call, and can refuse it, before it is done.
-type Hook = Box<dyn Fn(&'static str, &Path) -> io::Result<()> + Send + Sync>;
-
-/// Files in memory with a hook for the calls that these tests are about.
-struct Hooked {
-    files: Arc<Memory>,
-    hook: Hook,
-}
-
-impl std::fmt::Debug for Hooked {
-    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        to.write_str("Hooked")
-    }
-}
-
-/// Hands each of these on to the files in memory, after the hook has heard its name and its first path.
-macro_rules! hooked {
-    ($(fn $name:ident($path:ident: &Path $(, $argument:ident: $kind:ty)*) -> $gives:ty;)*) => {
-        $(fn $name(&self, $path: &Path $(, $argument: $kind)*) -> $gives {
-            (self.hook)(stringify!($name), $path)?;
-            self.files.$name($path $(, $argument)*)
-        })*
-    };
-}
-
-impl Files for Hooked {
-    hooked! {
-        fn read(path: &Path) -> io::Result<Vec<u8>>;
-        fn write(path: &Path, data: &[u8]) -> io::Result<()>;
-        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
-        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
-        fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
-        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
-        fn replace(from: &Path, to: &Path) -> io::Result<()>;
-        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
-        fn remove(path: &Path) -> io::Result<()>;
-        fn make_folders(path: &Path) -> io::Result<()>;
-        fn make_folder(path: &Path) -> io::Result<()>;
-        fn remove_folder(path: &Path) -> io::Result<()>;
-        fn remove_all(path: &Path) -> io::Result<()>;
-        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
-        fn sync(path: &Path) -> io::Result<()>;
-        fn about(path: &Path) -> io::Result<About>;
     }
 }
 
@@ -636,7 +593,9 @@ fn a_report_that_breaks_down_is_answered_and_leaves_no_folder() -> Tried {
     collector.read_from(Arc::new(Breaks));
     let (tell, answers) = channel();
     ask(&collector, Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()), &tell);
-    assert_eq!(status(&answers)?, ("failed".to_owned(), "report-unread-20261208-140312 could not be saved: the readings broke off".to_owned()));
+    // Where it broke, and not a word of its own, which could hold what was read
+    let (how, why) = status(&answers)?;
+    assert!(how == "failed" && why.starts_with("report-unread-20261208-140312 could not be saved: it broke at host/tests/threads.rs:"), "{why}");
     assert!(files.list(Path::new("/data/reports"))?.is_empty());
     Ok(())
 }

@@ -4,7 +4,6 @@
 //! `leafpeek/host/driven.py` does.
 
 use std::collections::BTreeSet;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
@@ -19,6 +18,7 @@ use reader::panels::{Fault, Panel};
 use reader::player_shop::{self, Refusals};
 use reader::{before_play, cash_shop, status_bar, world_channel};
 use system::System;
+use types::broke::caught;
 use types::{Accepted, Event, Reading, Snapshot, UnreadPart, Value};
 
 use crate::asking::{Asking, BADGE_READER};
@@ -318,14 +318,14 @@ fn run(shared: &Shared, core: &Mutex<Core>) {
 /// Follows `_take`.
 fn take(shared: &Shared, core: &Mutex<Core>, find: impl FnOnce() -> Result<Option<Observation>, String>) -> Option<bool> {
     // One bad picture must not end the engine, whatever broke.
-    let found = catch_unwind(AssertUnwindSafe(find)).unwrap_or_else(|broken| Err(said(&*broken)));
+    let found = caught(find).unwrap_or_else(Err);
     let done = match found {
         Err(why) => Err(why),
         Ok(seen) => {
             let seen = seen.filter(|_| !shared.stopped.is_set())?; // stopping ends a waiting capture with a failure that means nothing
             let mut core = locked(core);
             core.last_time = seen.time;
-            catch_unwind(AssertUnwindSafe(|| core.process(&seen, None))).map(drop).map_err(|broken| said(&*broken))
+            caught(|| core.process(&seen, None)).map(drop)
         }
     };
     let why = done.err().unwrap_or_default();
@@ -344,12 +344,6 @@ fn take(shared: &Shared, core: &Mutex<Core>, find: impl FnOnce() -> Result<Optio
     }
     *locked(&shared.error) = why;
     Some(handled)
-}
-
-/// What a panic said.
-fn said(broken: &(dyn std::any::Any + Send)) -> String {
-    let text = broken.downcast_ref::<String>().map(String::as_str).or_else(|| broken.downcast_ref::<&str>().copied());
-    text.filter(|text| !text.is_empty()).unwrap_or("it broke off").to_owned()
 }
 
 /// Which kinds of faults the log has told of.
@@ -740,14 +734,14 @@ impl Core {
         let (server, channel) = (self.whereabouts.server(), self.whereabouts.channel());
         if entered {
             let which = channel.map_or("chosen at login; which channel could not be told".to_owned(), |channel| format!("channel {channel} chosen at login"));
-            self.shared.log.info(&format!("world {}, {which}", server.unwrap_or("None")));
+            self.shared.log.info(&format!("world {}, {which}", server.as_deref().unwrap_or("None")));
         } else if self.whereabouts.in_window() && channel != self.logged {
             // Once for each time it is opened, also when the mouse on a button hides the channel meanwhile.
             self.logged = channel;
             let channel = channel.map_or("None".to_owned(), |channel| channel.to_string());
             self.shared.log.info(&format!("channel {channel}, from the change-channel window"));
         }
-        if (server, channel) == before {
+        if (&server, channel) == (&before.0, before.1) {
             return Vec::new();
         }
         let since = channel.and_then(|_| self.whereabouts.since());
@@ -772,7 +766,7 @@ impl Core {
     fn values(&self) -> Snapshot {
         let (mut values, its) = (self.game.snapshot(), &self.whereabouts);
         if let Some(server) = its.server() {
-            values.0.push(("server", Accepted { value: Some(Value::Text(server.to_owned())), read_at: its.read_at(), visible: false }));
+            values.0.push(("server", Accepted { value: Some(Value::Text(server.into_owned())), read_at: its.read_at(), visible: false }));
         }
         if let Some(channel) = its.channel() {
             values.0.push(("channel", Accepted { value: Some(Value::Whole(channel)), read_at: its.channel_at(), visible: its.in_window() }));
@@ -839,7 +833,7 @@ fn in_play(seen: &Observation, readings: &Readings) -> Option<InPlay> {
     let light = bright(&picture.pixels, picture.parts.as_deref())?;
     let value = |name| readings.get(name).and_then(|reading| reading.value.as_ref());
     let map = if let Some(Value::MapTitle(title)) = value("map") { Some((title.street.clone(), title.name.clone())) } else { None };
-    let window = if let Some(Value::ChannelWindow(window)) = value("channel_window") { Some(*window) } else { None };
+    let window = if let Some(Value::ChannelWindow(window)) = value("channel_window") { Some(window.clone()) } else { None };
     Some(InPlay { bright: light, map, window })
 }
 

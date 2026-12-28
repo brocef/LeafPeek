@@ -395,3 +395,17 @@ fn places(folder: &str, resolve: &dyn Fn(&str) -> Option<String>) -> Vec<String>
     }
     found
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The book cannot ask for this, since it is the same for every system.
+    #[test]
+    fn the_links_of_a_folder_on_a_disk_are_followed_only_on_windows() {
+        let real = |folder: &str| Some(format!("{folder} in truth"));
+        let there: &[&str] = if cfg!(windows) { &["C:\\lp", "C:\\lp in truth"] } else { &["C:\\lp"] };
+        assert_eq!(places("C:\\lp", &real), there);
+        assert_eq!(places("/srv/lp", &real), ["/srv/lp", "/srv/lp in truth"]);
+    }
+}

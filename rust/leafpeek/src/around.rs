@@ -1,13 +1,15 @@
 //! What a command is handed in place of asking for it: where it prints, the folders, the files, the clocks and the computer it runs on. A test hands in
 //! others.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt::Display;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
+use host::core::locked;
 use host::data_folder::{chosen, from_home};
 use host::given::{Clock, Pause};
 use host::held::{Problem, Shelf};
@@ -30,14 +32,21 @@ impl Print {
 pub struct Around {
     pub out: Print,
     pub errors: Print,
+    /// Whether the program ends without a word when nobody reads any more what it prints, as behind `| head`. It does until `goes_on_unheard`.
+    pub ends_unheard: &'static AtomicBool,
+    /// From now on this is given the place in the code at which LeafPeek breaks off, on any thread (`types::broke`).
+    pub hear_breaks: fn(types::broke::Say),
     /// The LeafPeek folder, with the settings: `leafpeek_folder` in `leafpeek/frames/data.py`.
     pub leafpeek: PathBuf,
     pub home: PathBuf,
     pub shelf: Shelf,
     /// Seconds that only go forward.
     pub clock: Clock,
-    /// Waits so many seconds, or until LeafPeek is asked to stop.
+    /// Waits so many seconds, or until LeafPeek is asked to stop: between two steps of a command.
     pub pause: Pause,
+    /// Waits so many seconds, whatever is asked meanwhile: between two tries at a file that another program holds. The last tries come after LeafPeek was asked
+    /// to stop.
+    pub sleep: Pause,
     /// The time of day where the player lives.
     pub now: Arc<dyn Fn() -> Moment + Send + Sync>,
     /// How many seconds this computer's clocks are ahead of UTC at a moment (seconds since 1970); None where the system cannot tell.
@@ -64,6 +73,8 @@ pub struct Around {
     /// The environment that LeafPeek was started with.
     pub environment: Vec<(OsString, OsString)>,
     pub stops: Arc<dyn StopRequests>,
+    /// Nobody else is in the console window, as after a double click on `leafpeek.exe`: it closes when LeafPeek ends. Never so on a Mac, whose Terminal stays open.
+    pub alone: bool,
     /// Set when the player asks LeafPeek to stop. It lives as long as the program, since the system sets it in the middle of anything.
     pub asked: &'static AtomicBool,
 }
@@ -87,7 +98,7 @@ pub type Done = Result<i32, Ended>;
 impl Around {
     /// The core's settings as they stand in the LeafPeek folder. The error: another program keeps the file open.
     fn core(&self) -> Result<Vec<(String, Value)>, Problem> {
-        settings::read_values(&self.leafpeek.join("settings").join("core.yaml"), &self.shelf, &self.pause)
+        settings::read_values(&self.leafpeek.join("settings").join("core.yaml"), &self.shelf, &self.sleep)
     }
 
     /// One of them, or None when it is not there, or when another program holds the file: for a value that is not worth ending a command for.
@@ -117,6 +128,22 @@ impl Around {
         self.environment.iter().find(|(own, _)| own == name).map(|(_, value)| value.to_string_lossy().into_owned()).unwrap_or_default()
     }
 
+    /// From now on the program goes on when nobody reads its output any more, as after the terminal was closed: it has to end in order, and its log has what it says.
+    pub fn goes_on_unheard(&self) {
+        self.ends_unheard.store(false, Ordering::SeqCst);
+    }
+
+    /// Gives each place at which LeafPeek breaks off to `say`, once: what breaks with every picture would else fill the log.
+    pub fn say_breaks(&self, say: impl Fn(&str) + Send + Sync + 'static) {
+        let told = Mutex::new(BTreeSet::new());
+        (self.hear_breaks)(Box::new(move |place| {
+            let new = locked(&told).insert(place.to_owned());
+            if new {
+                say(place);
+            }
+        }));
+    }
+
     /// Whether the player asked LeafPeek to stop.
     pub fn is_asked(&self) -> bool {
         self.asked.load(Ordering::SeqCst)
@@ -127,6 +154,18 @@ impl Around {
         if let Err(error) = self.stops.handle(self.asked) {
             self.errors.line(format!("LeafPeek cannot notice that it is asked to stop: {}", files::reason(&error)));
         }
+    }
+
+    /// From now on Ctrl+C, and on Windows a closed window, end the program at once, by the system's own way: nothing is left that has to be done in order.
+    pub fn leave_stops(&self) {
+        _ = self.stops.leave(); // where that is refused, stopping goes on as before
+    }
+
+    /// Leaves what was printed to be read, until the player presses Return or closes the window.
+    pub fn wait_for_return(&self) {
+        self.leave_stops(); // closing the window then ends the program at once
+        self.errors.line("Press Return to close this window.");
+        _ = (self.input)().read_line(&mut String::new());
     }
 
     /// Stopping is under way, or done: another request changes nothing.

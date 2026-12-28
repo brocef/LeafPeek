@@ -1094,7 +1094,7 @@ mod tests {
         for picture in 0..14_400 {
             hover.adds(without(picture % 7 / 6)); // something lies over another row in every seventh
         }
-        assert_eq!((hover.pairs.len(), hover.lately()), (2, without(14_399 % 7 / 6)));
+        assert_eq!((hover.pairs.len(), hover.lately()), (2, without(0)));
     }
 
     /// As `test_rows_between_the_description_and_the_hovered_row_may_be_covered_by_it`: row 0 is not read, and ends at 36. A box that reaches up to it can cover it.

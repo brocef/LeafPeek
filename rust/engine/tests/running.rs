@@ -307,7 +307,9 @@ fn what_breaks_off_is_told_and_does_not_end_the_engine() -> Done {
     let events = engine.subscribe(["problem"]);
     engine.start()?;
     assert!(engine.wait(Some(PATIENCE.as_secs_f64())));
-    assert_eq!(events.poll().first().and_then(|event| event.get("text")).and_then(Data::text), Some("on purpose"));
+    let events = events.poll();
+    let told = events.first().and_then(|event| event.get("text")).and_then(Data::text).unwrap_or_default();
+    assert!(told.starts_with("it broke at engine/tests/running.rs:"), "its own words can hold what was read: {told}");
     assert_eq!(engine.last_error(), "");
     Ok(())
 }
