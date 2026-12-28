@@ -101,6 +101,12 @@ def told(lines: list[str]) -> list[str]:
     return [line for line in found if " broke at " not in line]
 
 
+def with_its_reason(record: str) -> str:
+    """A record's first line, and after it the error's own words, which end Python's list of the places it came through. Rust has no such list and writes the words in the line, with the error's name alone."""
+    first, *rest = record.splitlines()
+    return first + ": " + re.sub(r"^(\w+\.)+(?=\w+: )", "", rest[-1]) if rest and rest[0].startswith("Traceback") else record
+
+
 def without_the_changing(outcome: Any, top: Path) -> Any:
     """Without what differs from run to run or from system to system: the folder, the version, the time in a name, and the numbers of errors."""
     text = json.dumps(outcome).replace(json.dumps(str(top))[1:-1], ROOT).replace(leafpeek.__version__, "VERSION")
@@ -175,6 +181,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
         clock[0] += seconds
 
     before = {name: getattr(time, name) for name in ("monotonic", "perf_counter", "sleep")}
+    home = os.environ.get("HOME", "")
     own, errors, host, outcome = leafpeek.plugins.__file__, io.StringIO(), None, []
     HEARD.clear()
     logger = logging.getLogger("leafpeek")
@@ -182,6 +189,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
     try:
         leafpeek.plugins.__file__ = str(top / "none" / "__init__.py")
         put(top, files)
+        os.environ["HOME"] = str(top / "home")  # a setting with "~" makes its folder
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], slept
         with contextlib.redirect_stderr(errors):
             try:
@@ -234,6 +242,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
                 for one in (HEARD, asked, rates, noted):
                     one.clear()
     finally:
+        os.environ["HOME"] = home
         with contextlib.redirect_stderr(errors):
             if host is not None and host._stage != "made":
                 host.stop()
@@ -375,7 +384,7 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
         put(top, files)
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], lambda seconds: None
         with contextlib.redirect_stderr(errors):
-            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([line])]), checking)
+            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([with_its_reason(line)])]), checking)
             reader._frames._clock = lambda: clock[0]
             for call, *given in steps:
                 clock[0] += 0.25
@@ -436,6 +445,7 @@ def cases() -> Iterator[tuple[str, str, dict[str, Any]]]:
         yield "evening", name, {"files": files, "options": options, "steps": steps}
     for name, (checking, calls) in PAGES.items():
         yield "page", name, {"files": ECHO, "checking": checking, "steps": calls}
+    yield "page", "a damaged list of items", {"files": {**ECHO, "host/items/seen.json": "{"}, "checking": False, "steps": [["step"], ["close"]]}
 
 
 def random_cases(count: int, seed: int = 3) -> Iterator[tuple[str, str, dict[str, Any]]]:
