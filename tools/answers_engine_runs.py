@@ -105,7 +105,7 @@ class Run:
         self.engine = Engine(frames=self.input, browser=browser, learn=None if browser else items, learned=items, asking=self.asking, helpers=helpers)
         self.values: dict[str, Any] = {}
         self.looked: dict[str, Any] = {}
-        self.time = 0.0
+        self.time = self.shown_at = 0.0  # now, and when the picture before was taken
         player_shop._refusals.__init__()
         player_shop._now = lambda: self.time
         analysis._told.clear()
@@ -145,7 +145,9 @@ class Run:
         now = {name: written(it) for name, it in now.items()} | {"areas": [[name, written(area)] for name, area in now["areas"].items()]}
         reading = [state.reading.state, state.reading.reason.value if state.reading.reason else None, state.reading.per_second]
         answer = {"events": events_of(events), "values": said, "looked": changes(self.looked, now), "reading": reading,
-                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "in_play": state._in_play(time), "hurry": self.input.asked, "log": [[level, part, text.replace(str(self.items), "/items")] for level, part, text in self.lines.said]}
+                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "in_play": [state._in_play(time), state._in_play(self.shown_at)], "hurry": self.input.asked, "log": [[level, part, text.replace(str(self.items), "/items")] for level, part, text in self.lines.said]}
+        if pixels is not None:
+            self.shown_at = time
         self.looked, self.input.asked, self.lines.said = now, [], []
         return answer
 
