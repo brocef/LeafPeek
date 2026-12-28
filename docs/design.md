@@ -3756,63 +3756,49 @@ What exists, folder by folder. Files that are planned are named by their milesto
 
 ```
 LeafPeek/
-  pyproject.toml           # extras: [mac] and [windows] capture, [dev] tests
-  package.json             # the npm workspace for web/
-  leafpeek/
-    __init__.py            # Engine, LocalCapture, Replay, PushInput, Host, Overlay: the public interface
-    extend.py              # the extension interface: Extension, PanelDefinition, Reader, GroupCheck, ValueDefinition
-    plugin.py  ui_parts.py # the Python plugin kit, and the parts a plugin's panel is made of
-    overlay.py             # drawing on top of the game (12.8)
-    cli.py  desktop.py  own_tree.py   # the commands; opening a file or folder; which copy of LeafPeek a command changes
-    platform/
-      base.py  posix.py    # the interfaces, GameWindow, Frame, CaptureResult; programs on Mac and Linux
-      mac/  win/           # finding the window, capture, the overlay, permissions
-    engine/
-      analysis.py          # everything that can be read from one frame, and the group checks
-      state.py             # accepted values, gaps, stints and events
-      inputs.py            # pictures from the running game, a recording or a program
-      asking.py            # what a program that sends only what changed is asked for
-      subscriptions.py     # how programs receive events
-      loop.py              # the engine
-      helping.py  learning.py  samples.py  reading_status.py   # running helpers; new items; samples of letters; how reading goes
-      glyphs.py  spacing.py  colours.py  find.py   # letters and their gaps, a browser's colours, finding a small picture
-    builtin/               # the built-in extensions: status bar, minimap, inventory, shops, descriptions, gain messages
-      templates/
+  rust/                    # LeafPeek itself: one folder for each package
+    types/                 # values, events, settings and the messages of all surfaces
+    picture/               # pixels, colours, search and letters, without any package from outside
+    reader/                # finds the panels and reads them; the tables of items, maps and equipment
+    engine/                # accepted values, stints, events, learned items, and the loop
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
-    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py); pictures sent as differences (parts.py)
-    tools/                 # the command-line tools (section 13), one file each
-    tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), pictures
-    host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
-      web/app/             # the built web app
-    look/                  # the shared look: look.json and what is made from it (12.8)
-    plugins/               # debugger, market_analyzer, party_quester, progression_tracker
-    devtools/              # development aids, left out of a release: the Development plugin (12.5)
+    plugin/                # what a plugin builds on
+    debugger/  market/  quester/  tracker/   # the bundled plugins
+    files/  yaml/          # files on the disk or, in a browser, in memory; settings files
+    look/                  # the look's values, made from leafpeek/look/look.json
+    telling/               # logs, what is being read now, and a report's readings
+    host/                  # settings, plugins and their programs, and what the displays are shown
+    server/                # the local page's server, the overlay's connection with a page, item icons
+    overlay/               # where everything on the overlay stands, without a call to the system
+    system/                # what LeafPeek asks of an operating system (section 5)
+    mac/  windows/         # how each system does it; the only places with system calls
+    frames/                # recordings, clips, labels, and pictures sent as differences
+    leafpeek/              # the program: its commands (section 13)
+    web/                   # the entry points for the worker of a web page
+    python/                # what Python does differently, where an answer of LeafPeek depends on it
+    dev/                   # the developers' commands and the comparison with the answer books
+    books/                 # the answer books and their pictures (section 14.4)
+    approved.toml          # the packages from outside that may be used, each with its reason
+  leafpeek/                # data that the program holds, no code: letters and small pictures (builtin/templates/), the tables (tables/),
+                           # the look, the plugins' manifests, the settings' list, the sentences for reasons, and the built web app (host/web/app/)
   web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)
-  examples/                # small programs that embed an engine, among them exp_tracker.py
-  tools/                   # measurements, and making templates and pictures
-                           # build_reader.py, reader-packages.json, reader-licences/: the files with which a web page runs the reader
-                           # browser_reading/, compare_reader.py: browser and desktop compared (14.4)
-  guides/                  # collection guides for `leafpeek collect`
+  tools/                   # lists and licences for what is given out
+  guides/                  # collection guides for `cargo dev collect`
   tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
-  tests/
+  tests/                   # pictures and shared cases that the tests in Rust and TypeScript read; no code
   docs/
 ```
 
-Dependencies: Python 3.13 or newer, numpy, OpenCV (headless build), PyYAML (settings, manifests, collection guides and
-`collection.yaml`), tzdata (Windows only: Windows has no time zone database of its own for named time zones), PyObjC (Mac capture
-only, with the ScreenCaptureKit and Quartz frameworks), and PyWinRT (Windows capture only). The label window and the
-EXP tracker example need a Python that includes Tk (section 13). An engine in a container needs no
-operating-system-specific dependency.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system.
 
-**In a browser** (decided 2026-12-22, the official web app's item) the reader runs on Pyodide, which is Python compiled for the browser, with Pyodide's own builds of NumPy, OpenCV and PyYAML. They are dependencies like the
-others, so a person reviews each new version. `tools/reader-packages.json` names them with their exact versions, checksums, licences and sources, and [docs/browser-reader.md](browser-reader.md) shows them in short.
+**Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
+`rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.
 
-- A build step, `tools/build_reader.py`, fetches them for a developer or a site's maker and packs them with LeafPeek. LeafPeek itself never does, so section 2 holds: it contacts no internet service on its own.
-- The texts of the licences go out with the files, in `licences.txt`. The build step stops when a part of the list has none.
-- What was downloaded is given out byte for byte as it was published. LeafPeek's own part is not compressed, since each compression library gives other bytes. So the same source gives the same version everywhere.
-- What is made is public. So of LeafPeek only files that Git tracks are packed, and where there is no Git, whoever starts the build step hands in Git's list.
+**In a browser** the same packages run as WebAssembly, in one file ([docs/browser-reader.md](browser-reader.md)). LeafPeek itself fetches nothing for it, so section 2 holds.
+
+- The texts of the licences go out with the files. The build stops when a part has none.
+- What is made is public. So only files that Git tracks go into it, and no folder of whoever built it.
 
 ## 16. Knowledge taken from the reference project
 
@@ -4040,6 +4026,8 @@ list; what else it named, except chat, is read by now (section 6.5).
     other players.
 
 ## 19. Review history
+
+Up to 27 December 2026 LeafPeek was written in Python, and the entries until then name its files. They are under the tag `last-python`.
 
 Section numbers in each entry refer to the document as it was at that time.
 
