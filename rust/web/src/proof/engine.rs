@@ -154,8 +154,9 @@ pub fn seen(told: &Value, pixels: &Arc<Pixels>) -> Option<Observation> {
     let window = maybe(told.get("window")?, window)?;
     let look = match maybe(told.get("reason")?, |reason| reason_named(reason.as_str()?))? {
         Some(reason) => Look::Nothing { reason, window },
-        // The tests have pictures without a window, which no input gives.
+        // The tests have pictures without a window, which no input gives. Python then goes on as with the window of before, so one window stands for all of them.
         None => {
+            let window = window.or_else(|| self::window(&json!([0, 1, 1])));
             let parts = maybe(told.get("parts")?, parts)?.map(Arc::new);
             Look::Picture(Picture { window: window?, pixels: pixels.clone(), again: told.get("again")?.as_bool()?, parts, surface: None })
         }

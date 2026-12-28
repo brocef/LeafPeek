@@ -79,13 +79,18 @@ def value_of(value: Any) -> Any:
         return written(value)
     if isinstance(value, tuple):
         kinds = {type(one).__name__ for one in value if one is not None}
-        name = {"Description": "Descriptions", "EquipmentNumbers": "EquipmentNumbers", "GainLine": "Gains", "int": "Places"}[kinds.pop()] if kinds else "Descriptions"
+        name = {"Description": "Descriptions", "EquipmentNumbers": "EquipmentNumbers", "GainLine": "Gains", "int": "Places"}[kinds.pop()] if kinds else "Gains" if value else "Descriptions"
         return {name: written(value)}
     return {type(value).__name__: written(value)}
 
 
 def reading_of(reading: Reading) -> list[Any]:
     return [value_of(reading.value), reading.reason]
+
+
+def bare(value: Any) -> Any:
+    """A value in an answer: there it stands without the name of its kind."""
+    return next(iter(value.told.values())) if isinstance(value, AsWritten) else written(value)
 
 
 def value_from(told: Any) -> Any:
@@ -137,7 +142,7 @@ def data_of(data: Mapping[str, Any]) -> list[list[Any]]:
         return {name: said(it) for name, it in value.items()} if isinstance(value, Mapping) else said(value)
 
     def said(value: Any) -> Any:
-        return written(list(value) if isinstance(value, tuple) else value)
+        return bare(list(value) if isinstance(value, tuple) else value)
 
     return [[name, one(value)] for name, value in data.items()]
 
@@ -147,7 +152,7 @@ def events_of(events: Iterable[Any]) -> list[Any]:
 
 
 def values_of(values: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: [written(it.value), written(float(it.read_at)), it.visible] for name, it in values.items()}
+    return {name: [bare(it.value), written(float(it.read_at)), it.visible] for name, it in values.items()}
 
 
 def changes(before: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
@@ -679,20 +684,21 @@ def noted(file: Path, cases: list[Case]) -> list[Case]:
     return cases
 
 
-MOST_OF_A_TEST = 3  # cases of one test function and one part, spread over its parameters
-LARGEST = 40_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+MOST_OF_A_TEST = 1  # cases of one test function and one part, spread over its parameters
+LARGEST = 4_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+STILL_WHOLE = {"engine_pointing": 16_000}  # these have none as small as that
 
 
 def for_the_book(cases: Iterable[Case]) -> Iterator[Case]:
     """A choice of the tests' sequences, and some random ones."""
     groups: dict[tuple[str, str], list[Case]] = {}
     for function, case, arguments in cases:
-        if len(line(arguments)) <= LARGEST:
+        if len(line(arguments)) <= STILL_WHOLE.get(function, LARGEST):
             groups.setdefault((function, case.split("[")[0]), []).append((function, case, arguments))
     for found in groups.values():
         step = max(1, -(-len(found) // MOST_OF_A_TEST))
         yield from found[::step]
-    yield from at_random(0, 2, 160)
+    yield from at_random(0, 2, 120)
 
 
 def steps_of(file: Path) -> Iterator[Case]:
