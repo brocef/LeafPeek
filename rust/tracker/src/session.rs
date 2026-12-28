@@ -234,8 +234,9 @@ impl Session {
                 self.fall = (None, 0);
             }
             "mesos_gained" => {
-                self.mesos += amount.unwrap_or(0);
-                self.meso_rate.add(event.time, amount.unwrap_or(0) as f64, &self.left_out);
+                let Some(amount) = amount else { return };
+                self.mesos += amount;
+                self.meso_rate.add(event.time, amount as f64, &self.left_out);
             }
             "item_gained" => {
                 let text = |name| event.data.get(name).and_then(Json::text);
@@ -272,7 +273,7 @@ impl Session {
         let kept = kept::check(saved)?;
         let mut session = Self::new(kept.started.to_owned());
         (session.seconds, session.mesos) = (kept.seconds.max(0.0), kept.mesos);
-        (session.net, session.lost) = (kept.exp - kept.exp_lost, kept.exp_lost);
+        (session.net, session.lost) = (kept.net, kept.exp_lost);
         session.things.keep(kept.items);
         Some(session)
     }

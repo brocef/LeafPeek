@@ -16,6 +16,7 @@ mod mac;
 mod market_store;
 mod overlay;
 mod pictures;
+mod plugin_program;
 mod plugins;
 mod process;
 mod reading;
@@ -80,6 +81,8 @@ leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
+leafpeek-dev plugin <name>
+    A plugin in Rust as a program of its own, as any host starts it: debugger, market_analyzer, party_quester or progression_tracker.
 leafpeek-dev host-process <folder> [the words of `leafpeek host-process`] [--steps]
     One player's host, for tools/answers_host_process.py, which runs Python's tests with it. With --steps, message by message.
 leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
@@ -129,6 +132,9 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
 fn run() -> Result<bool, String> {
     let mut words = std::env::args().skip(1);
     let command = words.next().unwrap_or_default();
+    if command == "plugin" {
+        return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
+    }
     if command == "host-process" {
         return process::run(&words.collect::<Vec<_>>()).map_err(|why| {
             eprintln!("{why}");
@@ -156,11 +162,11 @@ fn run() -> Result<bool, String> {
         "together-one" => together::beside(one_file()?),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
-        "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
+        "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
         "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
         "recordings" => recorded::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
-        "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
+        "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
