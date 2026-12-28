@@ -190,18 +190,17 @@ On 2026-12-27 its 69 tests also ran with Rust's host in place of Python's (`pyth
 
 ## Tools
 
+The tests of the tools that were written again last are in `tests-last-tools.md`.
+
 | File | Where |
 |---|---|
 | `tests/test_tools_test.py` | `rust/dev/src/testing.rs`, the command that takes the place of `tools/test.py` |
 | `tests/test_conftest.py` | `rust/dev/src/keeping_out.rs`, `rust/system/src/keep_out.rs` |
-| `tests/test_learn_pictures.py` | `rust/dev/src/making/learn_pictures.rs` and the book of `tools/answers_cutting.py` |
-| `tests/test_rust_faults.py` | `rust/dev/src/faults/tests.rs` |
 | `tests/test_build_program.py` | `tests/node/build-program.test.mjs` |
 | `tests/test_page_answers.py` | `tests/browser/driver.test.mjs` |
 | `tests/test_waiting.py`, `tests/test_system_help.py`, `tests/test_owner_pictures.py` | Not needed: helpers of Python's tests |
-| `tests/test_reader_page.py` | Not compared: it is about `tools/reader_page.py`, which gives out the page that `tests-browser.md` has. **Whoever deletes that tool says what gives out the page then** |
-| `tests/test_readme_pictures.py` | **Missing:** nothing in Rust or Node makes the README's pictures (`tools/readme_pictures.py`), covers the names and the chat in those of the game, or checks that each picture that the README names is there |
-| `tests/test_count_hovers.py`, `tests/test_count_remembered.py`, `tests/test_investigate.py`, `tests/test_measure_browser_picture.py`, `tests/test_measure_reasons.py` | Nothing in Rust: tools that measured something once for a work item. Their results are in those items |
+| `tests/test_reader_page.py` | **Not compared.** It is about `tools/reader_page.py`, which gives out the page that `tests-browser.md` has. The spec of the switch names `cargo dev reader-page` in its place; its tests belong here |
+| `tests/test_count_hovers.py`, `tests/test_count_remembered.py`, `tests/test_investigate.py`, `tests/test_measure_browser_picture.py`, `tests/test_measure_reasons.py` | Nothing in Rust. The spec of the switch says of each tool why it is not needed, and that of these `count_hovers.py` is missed first |
 
 ## The answer books' own tests
 
