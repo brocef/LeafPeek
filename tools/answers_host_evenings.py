@@ -32,7 +32,7 @@ from leafpeek.engine.reading_status import WAITING, ReadingStatus
 from leafpeek.engine.state import Accepted, Event
 from leafpeek.host import early, in_browser
 from leafpeek.host.driven import DrivenHost
-from leafpeek.host.host import PANEL
+from leafpeek.host.host import PANEL, Host
 
 ROOT = "/data"
 STAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4} (.*)$")
@@ -117,6 +117,56 @@ def put(top: Path, files: dict[str, str | None]) -> None:
             path.write_text(content, encoding="utf-8")
 
 
+class Whole(DrivenHost):
+    """Driven, and yet with icons, a collector and development mode, since the stand-ins here start no threads."""
+
+    def __init__(self, frames: PushInput, folder: Path, plugins: list[Path], browser: bool = False, **more: Any) -> None:
+        self._pictures, self._stage = frames, "made"
+        Host.__init__(self, frames, folder, plugins, browser, **more)
+
+
+class Icons:
+    """Has the icons of these items, and notes what it is asked."""
+
+    def __init__(self, there: list[int], noted: list[Any]) -> None:
+        self._there, self._noted, self._on = there, noted, False
+
+    def turn(self, on: bool) -> None:
+        self._on = on
+        self._noted.append(["turn", on])
+
+    def want(self, ids: Any) -> None:
+        self._noted.append(["want", list(ids)])
+
+    def versions(self, ids: Any) -> dict[str, str] | None:
+        return {str(one): "v" for one in sorted(ids) if one in self._there} if self._on else None
+
+    def close(self) -> None:
+        self._noted.append(["close"])
+
+
+class Collector:
+    """Answers at once, and notes what it is asked."""
+
+    pictures_from = None
+
+    def __init__(self, folder: Path, noted: list[Any]) -> None:
+        self.folder, self._noted = folder, noted
+
+    def ask(self, message: Any, answer: Any) -> None:
+        self._noted.append(["ask", message])
+        answer({"type": "collected", "task": message.get("task", ""), "kind": message.get("kind", ""), "status": "saved", "name": "", "text": "done"})
+
+    def end(self) -> None:
+        self._noted.append(["end"])
+
+    def close(self) -> None:
+        self._noted.append(["closing"])
+
+    def join(self, seconds: float) -> None:
+        self._noted.append(["join", seconds])
+
+
 def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[str, Any]]) -> Any:
     top = Path(tempfile.mkdtemp(prefix="", dir="/tmp" if os.name == "posix" else None)).resolve()
     clock = [1000.0]
@@ -136,7 +186,16 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
         with contextlib.redirect_stderr(errors):
             try:
                 early.hold(echo=False)
-                host = DrivenHost(PushInput(clock=lambda: clock[0]), top / "host", [top / "plugins"], **options)
+                noted: list[Any] = []
+                more = dict(options)
+                if "icons" in more:
+                    more["icons"] = Icons(more["icons"], noted)
+                if more.pop("collects", False):
+                    more["collector"] = Collector(top / "tasks", noted)
+                if "development" in more:
+                    more["development"] = top / more["development"]
+                whole = more.keys() & {"icons", "collector", "development"}
+                host = (Whole if whole else DrivenHost)(PushInput(clock=lambda: clock[0]), top / "host", [top / "plugins"], **more)
                 need, asked = host.engine._need, []
                 host.engine._need = lambda panels: (asked.append(None if panels is None else sorted(panels)), need(panels))
                 rates, host._frames = [], SimpleNamespace(set_rate=lambda rate: rates.append(rate))
@@ -170,9 +229,9 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
                 view = json.dumps(host.view())
                 settings = {str(path.relative_to(top)): path.read_text(encoding="utf-8", errors="replace") for path in sorted((top / "host" / "settings").rglob("*")) if path.is_file()}
                 outcome.append({"answers": answers, "view": json.loads(view) if view != seen else None, "heard": list(HEARD), "log": core.new(), "logs": {name: log.new() for name, log in others.items()},
-                                "asked": list(asked), "rates": list(rates), "settings": settings if settings != kept else None})
+                                "asked": list(asked), "rates": list(rates), "settings": settings if settings != kept else None, **({"noted": list(noted)} if noted else {})})
                 seen, kept = view, settings
-                for one in (HEARD, asked, rates):
+                for one in (HEARD, asked, rates, noted):
                     one.clear()
     finally:
         with contextlib.redirect_stderr(errors):
@@ -271,6 +330,16 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "no plugin needs all": ({**plugin("one", reads=[]), **plugin("two", reads=["none"]), **plugin("three", reads="shop")}, {"reads": ["inventory"]}, [{}, STOP]),
     "after the stop": (ECHO, {}, [{}, STOP, {**STOP, "do": [send(type="click", plugin="echo", id="go"), send(type="turn", plugin="echo", on=False), hand(say=[]), send(type="fly")]}]),
     "sizes and letters given": ({**ECHO, "host/settings/core.yaml": "log_file_kb: 1\nlog_files_kept: 0\nfont_set: windows\n"}, {}, [{"do": [hand(print="y" * 600)]}, *({"do": [hand(print="y" * 600)]} for _ in range(4)), STOP]),
+    "icons": (ECHO, {"icons": [2, 5, 1000]}, [{}, {"do": [hand(say=[{"type": "draw", "shapes": [], "panel": [{"type": "table", "columns": ["a"], "rows": [{"cells": [{"text": "x", "item": n}]} for n in (1000, 2, 5, 7)]}]}])]}, {"do": [send(type="icons", ids=[7, 8])]}, {"do": [setting("item_icons", False)]}, {"do": [send(type="icons", ids=[7])]},
+                                              {"do": [setting("item_icons", True)]}, STOP]),
+    "icons that are off": ({**ECHO, "host/settings/core.yaml": "item_icons: false\n"}, {"icons": [2]}, [{"do": [hand(say=[{"type": "draw", "shapes": [], "panel": [{"type": "table", "columns": ["a"], "rows": [{"cells": [{"text": "x", "item": 2}]}]}]}])]}, STOP]),
+    "no icons": (ECHO, {}, [{"do": [send(type="icons", ids=[7])]}, STOP]),
+    "development": ({**ECHO, **{name.replace("plugins/echo", "dev/collects"): text for name, text in plugin("echo").items()}}, {"development": "dev", "collects": True},
+                    [{}, {"do": [hand("collects", say=[{"type": "collect", "kind": "capture", "task": "t"}]), hand(say=[{"type": "collect", "kind": "capture"}])]}, {"do": [send(type="turn", plugin="collects", on=False)]}, {"do": [send(type="turn", plugin="collects", on=True)]}, {"do": [hand("collects", die="broken")]}, STOP]),
+    "development without a collector": ({name.replace("plugins/echo", "dev/collects"): text for name, text in ECHO.items()}, {"development": "dev"}, [{}, {"do": [hand("collects", say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
+    "development with a plugin found first": ({**ECHO, **{name.replace("plugins/", "dev/"): text for name, text in ECHO.items()}}, {"development": "dev", "collects": True}, [{}, {"do": [hand(say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
+    "development without a plugin": ({**ECHO, "dev/note.txt": ""}, {"development": "dev", "collects": True}, [{}, STOP]),
+    "development without a folder": (ECHO, {"development": "dev"}, [{}, STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 

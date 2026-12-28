@@ -1,0 +1,171 @@
+//! Puts a host together from LeafPeek's packages, for the commands that run one.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use engine::Engine;
+use engine::inputs::FrameInput;
+use host::core::{Host, Icons, Options, Refused, Wanted};
+use host::given::Log;
+use host::held::{Problem, TRIES};
+use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+use host::plugins::{Manifest, Programs, find};
+use server::item_icons::{self, ItemIcons, Time};
+use system::desktop::Desktop;
+use telling::logs::{Level, Record};
+
+use crate::around::{Around, Ended};
+use crate::controls::Controls;
+use crate::own_plugins::{self, WORD};
+use crate::program::VERSION;
+
+/// What the commands do not share.
+pub struct Wants<I> {
+    /// Everything collected goes here.
+    pub folder: PathBuf,
+    /// `folder / "settings"` when None.
+    pub settings: Option<PathBuf>,
+    pub input: Arc<I>,
+    /// The pictures come through a browser's screen sharing.
+    pub browser: bool,
+    /// The program runs where the player sits.
+    pub local: bool,
+    pub font_set: Option<String>,
+    /// Items that another command learned, which are only read.
+    pub learned: Option<PathBuf>,
+    pub icons: Arc<ItemIcons>,
+}
+
+/// The core's log: it exists before the host, since making a host already has things to say.
+pub fn logs(around: &Around) -> Arc<CoreLogs> {
+    let places = Places {
+        files: around.shelf.files.clone(),
+        now: around.now.clone(),
+        clock: around.clock.clone(),
+        home: Some(around.home.clone()),
+        version: VERSION.to_owned(),
+        system: around.details.clone(),
+        hiding: None,
+    };
+    let errors = around.errors.clone();
+    CoreLogs::new(places, Prints::OnError(Arc::new(move |line| errors.line(line))))
+}
+
+/// The player's own Python, by its usual name, for a plugin whose command begins with `python`.
+fn python(around: &Around) -> PathBuf {
+    let name = if around.system == system::System::Windows { "python.exe" } else { "python3" };
+    let path = around.variable("PATH");
+    let found = std::env::split_paths(&path).map(|folder| folder.join(name)).find(|path| path.is_file());
+    found.unwrap_or_else(|| PathBuf::from(name))
+}
+
+pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<Arc<Host>, Ended> {
+    let log: Log = logs.clone();
+    let others = find(&*around.shelf.files, &[around.leafpeek.join("plugins")], &python(around), &log);
+    let manifests = own_plugins::with(others, &around.program, &log)?;
+    let icons = wants.icons;
+    let program = around.program.clone();
+    let own = move |manifest: &Manifest| -> Option<Vec<OsString>> { manifest.own.then(|| vec![program.clone().into(), WORD.into(), manifest.name.clone().into()]) };
+    let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
+    let (plugin_logs, logs_folder) = (logs.clone(), wants.folder.join("logs"));
+    let rate = wants.input.usual_rate().map(|rate| rate as i64);
+    let (input, learned, browser, rate) = (wants.input, wants.learned, wants.browser, rate);
+    let seen = seen_around(around, logs);
+    let make = move |wanted: &Wanted| {
+        let options = engine::Options {
+            helpers: (helpers::BUILT_IN, &helpers::BUILT_IN.iter().map(|helper| helper.name).collect::<Vec<_>>()),
+            learn: Some(wanted.learn.clone()),
+            browser,
+            font_set: wanted.font_set.clone(),
+            keep_last_picture: wanted.samples.is_some(),
+            keep_samples: wanted.samples.clone(),
+            learned,
+            ..engine::Options::new(seen)
+        };
+        Ok(Arc::new(Reader { engine: Engine::new(input.clone(), options)?, input }) as Arc<_>)
+    };
+    let options = Options {
+        folder: wants.folder,
+        settings_folder: wants.settings,
+        home: around.home.clone(),
+        manifests,
+        development: None,
+        browser,
+        local: wants.local,
+        checking: false,
+        usual_rate: rate,
+        log_file_kb: None,
+        log_files_kept: None,
+        font_set: wants.font_set,
+        reads: Some(Vec::new()), // the displays of these commands need nothing beyond what the plugins need
+        hide: None,
+        collector: None,
+        icons: Some(icons as Arc<dyn Icons>),
+        starts: Arc::new(starts),
+        plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
+        saying: Arc::new(Sentences::new(reader::analysis::ALL)),
+        engine: Box::new(make),
+        shelf: around.shelf.clone(),
+        log,
+        logs: logs.clone(),
+        clock: around.clock.clone(),
+        pause: around.pause.clone(),
+        opening_pause: around.pause.clone(),
+    };
+    Host::new(options).map_err(|refused| match refused {
+        Refused::Wrong(why) | Refused::StillHeld(_, why) => Ended(why),
+    })
+}
+
+/// Stops what was begun, however the command ends: the page is told, then the host stops, and only then does the server give its port back, so that until then
+/// the page can say that LeafPeek is shutting down.
+pub struct Running<'a> {
+    pub around: &'a Around,
+    pub host: Arc<Host>,
+    pub controls: Arc<Controls>,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.controls.stop();
+        self.host.stop();
+        self.around.ignore_stops();
+    }
+}
+
+/// What opens a file, a folder or an address for the player.
+pub fn desktop(around: &Around, logs: &Arc<CoreLogs>) -> Desktop {
+    let warns = logs.clone();
+    Desktop {
+        opener: around.opener.clone(),
+        processes: around.processes.clone(),
+        home: Some(around.home.clone()),
+        wait: system::desktop::WAIT,
+        warn: Arc::new(move |line| warns.write(&Record::new(Level::Warning, "desktop", line))),
+    }
+}
+
+fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
+    let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
+    let read = move |path: &Path| {
+        shelf.read(path, TRIES, &*pause).map_err(|problem| match problem {
+            Problem::Other(error) => error,
+            Problem::StillHeld(_, why) => std::io::Error::other(why),
+        })
+    };
+    engine::seen::Around { files: around.shelf.files.clone(), read: Arc::new(read), now: Arc::new(move || now().iso()), log: for_engine(logs) }
+}
+
+/// The items' icons, which are kept in this folder.
+pub fn icons(around: &Around, logs: &Arc<CoreLogs>, folder: PathBuf) -> Arc<ItemIcons> {
+    let now = around.now.clone();
+    Arc::new(ItemIcons::new(item_icons::Given {
+        folder,
+        files: around.shelf.files.clone(),
+        known: Arc::new(|id| u32::try_from(id).is_ok_and(|id| reader::tables::items::by_id(id).is_some())),
+        web: around.web.clone(),
+        time: Time { now: around.clock.clone(), today: Arc::new(move || now().seconds), by_hand: false },
+        log: logs.clone(),
+    }))
+}

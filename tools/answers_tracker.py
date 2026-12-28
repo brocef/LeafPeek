@@ -2,7 +2,8 @@
 
     python tools/answers_tracker.py write              Python's answers in rust/books/tracker.jsonl anew, for the sequences that it has
     python tools/answers_tracker.py check              says whether Python still gives the answers of that book, and writes nothing
-    python tools/answers_tracker.py choose <files>     makes that book from the sequences of files that the next two wrote
+    python tools/answers_tracker.py keep <file> --lines 2 7    makes that book from these sequences (the first is 1) of a file that the next two wrote. Those in it were
+                                                       chosen so that each fault of tools/rust_faults.py that one of 3,000 sequences notices is noticed by the book
     python tools/answers_tracker.py tests <file>       all sequences of the tests
     python tools/answers_tracker.py many <file> [--first 0] [--seeds 200] [--steps 400]
                                                        evenings for a comparison that is too large to be kept. The same numbers give the same evenings
@@ -24,9 +25,7 @@ import io
 import json
 import sys
 import tempfile
-from collections import Counter
 from collections.abc import Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from itertools import chain
 from pathlib import Path
@@ -385,8 +384,10 @@ def from_the_tracker_tests(of: list[str]) -> Iterator[Case]:
 
     recorder, tests = PluginRecorder(), ROOT / "tests"
     with recorder.tracker(), contextlib.redirect_stdout(sys.stderr):
-        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
-                    plugins=[recorder])
+        failed = pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
+                             plugins=[recorder])
+    if failed:
+        raise SystemExit("a test failed while it was written down")
     said: set[str] = set()
     for test, given in recorder.found:
         if len(given["steps"]) == 1:  # only opened: so that it says what it found, it draws once and begins a session
@@ -433,62 +434,6 @@ def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
         yield "tracker", f"evening {seed}", as_changes(plugin_evening(seed, steps))
 
 
-class Ways:
-    """Which ways through the plugin's Python a sequence takes: each pair of lines that ran one after the other."""
-
-    OF = tuple(f"progression_tracker/{name}.py" for name in ("main", "bag", "looks"))
-
-    def __init__(self) -> None:
-        self.found: set[tuple[str, int, int]] = set()
-
-    def called(self, frame: Any, event: str, _: Any) -> Any:
-        file = frame.f_code.co_filename
-        if not file.endswith(self.OF):
-            return None
-        before = 0
-
-        def ran(frame: Any, event: str, _: Any) -> Any:
-            nonlocal before
-            line = -1 if event == "return" else frame.f_lineno
-            self.found.add((file, before, line))
-            before = line
-            return ran
-
-        return ran
-
-
-def ways_of(row: str) -> set[tuple[str, int, int]]:
-    given, seen = json.loads(row), Ways()
-    sys.settrace(seen.called)
-    try:
-        ASKED[given["function"]](**given["arguments"])
-    finally:
-        sys.settrace(None)
-    return seen.found
-
-
-def chosen(files: list[Path], room: int, times: int) -> Iterator[Case]:
-    """The sequences of these files that are worth their room in the book: each way through the plugin's Python shall be taken by `times` of them, if there
-    are so many, and the ones come first that take the most ways still wanted for their length. No more than `room` bytes."""
-    asked = list(dict.fromkeys(row for file in files for row in file.read_text(encoding="utf-8").splitlines()[1:]))
-    with ProcessPoolExecutor() as programs:
-        ways = dict(zip(asked, programs.map(ways_of, asked, chunksize=8), strict=True))
-    left = Counter({way: times for found in ways.values() for way in found})
-    while ways:
-        row = max(ways, key=lambda row: len(ways[row]) / len(row))
-        found = ways.pop(row)
-        if not found:
-            return
-        if len(row.encode()) > room:
-            continue
-        room -= len(row.encode())
-        left.subtract(found)
-        if enough := {way for way in found if left[way] <= 0}:
-            ways = {row: ways - enough for row, ways in ways.items()}
-        given = json.loads(row)
-        yield given["function"], given["case"], given["arguments"]
-
-
 def apart(every: int = 1) -> list[str]:
     """The cases of the book, or each so-many-th of them, to which Python now gives another answer."""
     asked = BOOK.read_text(encoding="utf-8").splitlines()[1:][::every]
@@ -497,13 +442,13 @@ def apart(every: int = 1) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["choose", "write", "check", "tests", "many"])
+    parser.add_argument("what", choices=["keep", "write", "check", "tests", "many"])
     parser.add_argument("files", nargs="*", type=Path)
     parser.add_argument("--every", type=int, default=1, help="check: only each so-many-th sequence")
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--seeds", type=int, default=200)
     parser.add_argument("--steps", type=int, default=400)
-    parser.add_argument("--times", type=int, default=3, help="choose: how many sequences shall take each way through the plugin")
+    parser.add_argument("--lines", nargs="+", type=int, default=[], help="keep: the sequences' places in the file")
     parser.add_argument("--only", nargs="+", choices=TESTS, default=TESTS, help="tests: only these files of tests/test_progression_….py")
     given = parser.parse_args()
     if given.what == "check":
@@ -515,8 +460,10 @@ def main() -> int:
         file, cases = BOOK, ((one["function"], one["case"], one["arguments"]) for one in kept)
     elif not given.files:
         parser.error("name a file")
-    elif given.what == "choose":
-        file, cases = BOOK, iter(list(chosen(given.files, 1_950_000, given.times)))
+    elif given.what == "keep":
+        rows = given.files[0].read_text(encoding="utf-8").splitlines()
+        kept = [json.loads(rows[place]) for place in given.lines]
+        file, cases = BOOK, ((one["function"], one["case"], one["arguments"]) for one in kept)
     else:
         file = given.files[0]
         cases = chain(from_the_tests() if "bag" in given.only else (), from_the_tracker_tests([name for name in given.only if name != "bag"])) if given.what == "tests" else many(given.first, given.seeds, given.steps)

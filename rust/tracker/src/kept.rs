@@ -1,16 +1,21 @@
 //! Whether a kept session holds only values of the right kind, so that one that cannot be used is refused when it is read rather than failing at a
 //! later drawing. Follows `_check` in `main.py`.
 //!
-//! Python also takes whole numbers beyond 64 bits. LeafPeek never wrote one, and here such a session is refused as a damaged one is: the file is kept.
+//! Python also takes whole numbers beyond 64 bits, a text with half a letter in it, and what is nested deeper than `types::Json` reads. LeafPeek never wrote one,
+//! and here such a session is refused as a damaged one is: the file is kept.
 
 use types::Json;
+
+/// The first number that 64 bits cannot hold.
+const BEYOND: f64 = 9_223_372_036_854_775_808.0;
 
 /// What a kept session holds.
 pub struct Kept<'a> {
     pub started: &'a str,
     /// Can be negative: sessions saved by older versions could have such a one.
     pub seconds: f64,
-    pub exp: i64,
+    /// EXP gained less lost.
+    pub net: i64,
     pub exp_lost: i64,
     pub mesos: i64,
     pub items: &'a [Json],
@@ -19,11 +24,12 @@ pub struct Kept<'a> {
 /// None unless every value is of the right kind.
 pub fn check(saved: &Json) -> Option<Kept<'_>> {
     let whole = |name| saved.get(name).and_then(Json::whole);
-    let seconds = saved.get("seconds").and_then(Json::number).filter(|seconds| seconds.is_finite())?;
+    let seconds = saved.get("seconds").and_then(Json::number).filter(|seconds| seconds.abs() < BEYOND)?;
+    let exp_lost = whole("exp_lost")?;
     let items = saved.get("items").and_then(Json::list)?;
     let right = saved.get("ended").is_none_or(|ended| ended.text().is_some()) && items.iter().all(is_item);
     let started = saved.get("started").and_then(Json::text).filter(|_| right)?;
-    Some(Kept { started, seconds, exp: whole("exp")?, exp_lost: whole("exp_lost")?, mesos: whole("mesos")?, items })
+    Some(Kept { started, seconds, net: whole("exp")?.checked_sub(exp_lost)?, exp_lost, mesos: whole("mesos")?, items })
 }
 
 fn is_whole(value: &Json) -> bool {

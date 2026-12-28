@@ -85,7 +85,7 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 | Test | Where |
 |---|---|
 | `test_each_recorded_picture_is_recognised` | Sent "shop-105", 118, 131; f:screen "the Cash Shop, faded", "a title bar", "doubled" |
-| `test_a_picture_that_was_sent_small_is_recognised` | To come with `frames/parts.py`, which makes the picture full size again. The limit of likeness: f:screen "the Cash Shop, mark 0 just alike enough" |
+| `test_a_picture_that_was_sent_small_is_recognised` | `rust/frames/tests/sent_small.rs`: the same name, from each start, averaged and by every other pixel. The limit of likeness: f:screen "the Cash Shop, mark 0 just alike enough" |
 | `test_one_mark_may_be_covered_and_not_two` | f:screen "the Cash Shop without mark …", "without marks …" |
 | `test_the_screens_before_play_are_not_the_cash_shop` | f:screen: every case answers `cash_shop` too |
 | `test_what_is_not_recognised` | f:screen "2560 x 1440, noise", "…, black", "…, one colour", "the Cash Shop, 8 rows lower", "…, 8 columns to the right", "…, another size", "…, drawn smaller inside". Made 1920 x 1080: only its size counts, f:measured has others that are not known. No grey picture or one of other numbers exists in Rust |

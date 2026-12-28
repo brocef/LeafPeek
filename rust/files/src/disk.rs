@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::words::{meant, reason};
-use crate::{About, Files, in_small_letters};
+use crate::{About, Files, Kind, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
@@ -107,5 +107,32 @@ impl Files for Disk {
         let found = fs::metadata(path)?;
         let changed = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |since| since.as_secs_f64() * 1000.0);
         Ok(About { folder: found.is_dir(), size: found.len(), changed })
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)
+    }
+
+    fn itself(&self, path: &Path) -> io::Result<Kind> {
+        let kind = fs::symlink_metadata(path)?.file_type();
+        Ok(if kind.is_dir() {
+            Kind::Folder
+        } else if kind.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        })
+    }
+
+    #[cfg(unix)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        fs::metadata(path).map(|found| std::os::unix::fs::MetadataExt::nlink(&found))
+    }
+
+    fn resolved(&self, path: &Path) -> PathBuf {
+        let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        // The nearest folder that is there, and after it the names that are not
+        let there = whole.ancestors().find_map(|folder| Some((fs::canonicalize(folder).ok()?, whole.strip_prefix(folder).ok()?)));
+        there.map_or_else(|| whole.clone(), |(folder, rest)| if rest.as_os_str().is_empty() { folder } else { folder.join(rest) })
     }
 }

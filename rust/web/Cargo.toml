@@ -11,6 +11,9 @@ workspace = true
 [dependencies]
 debugger = { workspace = true, optional = true }
 files = { workspace = true, optional = true }
+look = { workspace = true, optional = true }
+overlay = { workspace = true, optional = true }
+python = { workspace = true, optional = true }
 plugin = { workspace = true, optional = true }
 types.workspace = true
 picture.workspace = true
