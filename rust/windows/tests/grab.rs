@@ -431,3 +431,133 @@ fn closing_does_not_wait_long_for_a_session_that_does_not_stop() {
     assert!(began.elapsed() < LONG / 2 && !world.session(0).is_stopped());
     let_stop.send(()).unwrap();
 }
+
+/// The moment so long from now.
+fn within(wait: Duration) -> Instant {
+    Instant::now() + wait
+}
+
+#[test]
+fn a_peek_gives_each_picture_once_and_a_grab_still_takes_the_newest() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    assert!(source.peek(&game(), within(SHORT)).is_none()); // the grab gave it already
+    world.passes(0.05);
+    let other = world.clone();
+    world.session(0).told.lock().unwrap().during = Some(Box::new(move || other.session(0).sends(other.picture(2)))); // it comes while the peek waits
+    let frame = source.peek(&game(), within(LONG)).unwrap();
+    assert_eq!((blue(&frame), frame.time(), frame.window()), (2, 100.05, &game()));
+    assert_eq!(frame.pixels().view().pixel(0, 0), Some([2, 8, 31]));
+    assert!(source.peek(&game(), within(SHORT)).is_none());
+    assert_eq!(blue(&source.grab(&game(), LONG).unwrap()), 2); // a look goes by nothing that a peek noted
+}
+
+#[test]
+fn a_peek_starts_no_session_and_ends_none() {
+    let (world, source) = World::new();
+    assert!(source.peek(&game(), within(LONG)).is_none());
+    assert_eq!(world.sessions(), 0);
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    world.passes(1.0);
+    world.session(0).sends(Made { trouble: Some(Trouble { text: "the card was reset".to_owned(), refused: false }), ..world.picture(2) });
+    assert!(source.peek(&game(), within(LONG)).is_none()); // it cannot be copied
+    world.passes(1.0);
+    world.session(0).sends(world.picture(2));
+    world.session(0).told.lock().unwrap().trouble = Some(Trouble { text: "the card was reset".to_owned(), refused: false });
+    assert!(source.peek(&game(), within(LONG)).is_none());
+    assert!(world.sessions() == 1 && !world.session(0).is_stopped());
+    assert_eq!(why(&source), (CaptureReason::Failed, "the card was reset".to_owned())); // the look tells it
+    world.next(world.picture(3));
+    source.grab(&game(), LONG).unwrap();
+    world.passes(1.0);
+    world.session(1).sends(world.picture(4));
+    world.session(1).closed.store(true, Ordering::SeqCst);
+    assert!(source.peek(&game(), within(LONG)).is_none()); // the number may be another window's by now
+    world.passes(20.0);
+    assert!(source.peek(&game(), within(LONG)).is_none() && world.sessions() == 2 && !world.session(1).is_stopped());
+}
+
+#[test]
+fn a_window_that_a_peek_finds_gone_or_minimized_is_left_for_the_look() {
+    for state in [Seen { minimized: true, ..seen(1) }, Seen { on_screen: false, ..seen(1) }, seen(2)] {
+        let (world, source) = World::new();
+        world.next(world.picture(1));
+        source.grab(&game(), LONG).unwrap();
+        world.passes(1.0);
+        world.is(state);
+        assert!(source.peek(&game(), within(LONG)).is_none());
+        world.broken.store(true, Ordering::SeqCst);
+        assert!(source.peek(&game(), within(LONG)).is_none());
+        world.broken.store(false, Ordering::SeqCst);
+        world.is(seen(1));
+        assert!(!world.session(0).is_stopped());
+        assert_eq!(blue(&source.grab(&game(), LONG).unwrap()), 1); // nothing was noted, so the picture from before still counts, as without the peek
+    }
+}
+
+#[test]
+fn a_peek_takes_no_picture_from_before_a_minimize() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    world.passes(1.0);
+    world.session(0).sends(world.picture(2));
+    world.is(Seen { minimized: true, ..seen(1) });
+    assert_eq!(why(&source).0, CaptureReason::Minimized);
+    world.is(seen(1));
+    assert!(source.peek(&game(), within(SHORT)).is_none());
+}
+
+#[test]
+fn a_peek_at_a_moved_window_takes_no_picture_from_before_and_notes_no_place() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap(); // seen at the old place at 100
+    world.is(moved(100.0));
+    assert!(source.peek(&game(), within(SHORT)).is_none());
+    world.passes(1.0);
+    world.session(0).sends(world.picture(2));
+    let frame = source.peek(&game(), within(LONG)).unwrap();
+    assert_eq!((blue(&frame), frame.window().screen), (2, moved(100.0).inside));
+    // Had the peek noted the place at 101, the grab would take that picture for one from before the next move
+    world.is(moved(200.0));
+    assert_eq!(blue(&source.grab(&game(), LONG).unwrap()), 2);
+}
+
+#[test]
+fn a_peek_waits_a_picture_of_another_size_out() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    world.passes(1.0);
+    world.session(0).sends(Made { size: Size { width: 1270, height: 924 }, ..world.picture(2) });
+    assert!(source.peek(&game(), within(SHORT)).is_none());
+    let other = world.clone();
+    world.session(0).told.lock().unwrap().during = Some(Box::new(move || {
+        other.passes(1.0);
+        other.session(0).sends(other.picture(3));
+    }));
+    assert_eq!(blue(&source.peek(&game(), within(LONG)).unwrap()), 3);
+}
+
+#[test]
+fn a_peek_ends_at_its_moment_and_when_the_source_is_closed() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    let until = within(SHORT);
+    assert!(source.peek(&game(), until).is_none() && Instant::now() >= until); // it waited, and did not ask again and again
+    let (tell, waits) = channel();
+    world.session(0).told.lock().unwrap().during = Some(Box::new(move || tell.send(()).unwrap()));
+    let peeking = {
+        let source = source.clone();
+        std::thread::spawn(move || source.peek(&game(), within(LONG)))
+    };
+    waits.recv_timeout(LONG).unwrap();
+    let began = Instant::now();
+    source.close();
+    assert!(peeking.join().unwrap().is_none() && began.elapsed() < LONG / 2);
+    assert!(source.peek(&game(), within(LONG)).is_none());
+}
