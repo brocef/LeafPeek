@@ -73,9 +73,9 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## The switch to the reader in Rust, and the way back
 
-Players have LeafPeek's reader in Python. **Only the owner decides when they get the one in Rust.** Until then `shared/which-reader.ts` says `"python"`, also while LeafPeek in Rust is on `main` already, so a new version switches nobody.
+`shared/which-reader.ts` says `"rust"` since LeafPeek 0.4.0. **Players get that reader with the first deployment from a `main` that holds this word, and only the owner decides when that is.**
 
-**To switch:** run `npm run test:other-reader`, then write `"rust"` there in the place of `"python"`, in a commit of its own on `main`, and run `npm run site -- deploy`.
+**To switch:** run `npm run test:other-reader`, then `npm run site -- deploy`, after 0.4.0 was released: the page about the overlay tells players how to start the program that they download there.
 
 **Should the new one fail players:**
 

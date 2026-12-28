@@ -44,7 +44,7 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 (`web/library/src/reader/`), run `npm run build:reader` at the repository's root first. [The folder's page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
 of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them. `npm run test:full` compares them with the build of the official site (`rulesFor`, `proxy.ts`).
 
-**Which reader players get** is one word in `shared/which-reader.ts`, `rust` or `python`. The tools, the page's texts, the licences and the tests follow it. It says `python` until the owner decides the switch ([official-site.md](official-site.md), "The switch to the reader in Rust, and the way back"). Once nobody needs the way
+**Which reader players get** is one word in `shared/which-reader.ts`, `rust` or `python`. The tools, the page's texts, the licences and the tests follow it. It says `rust` since LeafPeek 0.4.0 ([official-site.md](official-site.md), "The switch to the reader in Rust, and the way back"). Once nobody needs the way
 back any more, the word goes, with all that asks for it. The tests of a player who comes from the reader in Python, and of one that breaks, run only with `rust`.
 
 ## What a player's browser loads
