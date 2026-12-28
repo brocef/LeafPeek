@@ -119,7 +119,7 @@ pub struct Run {
     pub lines: Receiver<String>,
     pub errors: Arc<Mutex<String>>,
     pub asked: &'static AtomicBool,
-    pub ended: JoinHandle<i32>,
+    pub ended: Ending,
 }
 
 /// How a test makes a canvas.
@@ -228,7 +228,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
         };
         program::main(&words, 80, &around)
     });
-    Run { lines, errors, asked, ended }
+    Run { lines, errors, asked, ended: Ending(ended) }
 }
 
 /// A port of this computer that nobody uses just now.
@@ -310,6 +310,17 @@ impl Files for HeldSettings {
         fn sync(path: &Path) -> std::io::Result<()>;
         fn hold(path: &Path, new: bool) -> std::io::Result<files::Hold>;
         fn about(path: &Path) -> std::io::Result<files::About>;
+    }
+}
+
+/// The thread that a command runs on.
+pub struct Ending(JoinHandle<i32>);
+
+impl Ending {
+    /// The command's exit code. One that does not end makes the test fail, and not wait for ever.
+    pub fn join(self) -> std::thread::Result<i32> {
+        when("the command does not end", || self.0.is_finished().then_some(()));
+        self.0.join()
     }
 }
 
