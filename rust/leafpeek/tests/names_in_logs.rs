@@ -1,17 +1,19 @@
 //! What other players are called, what they sell and what they say is in no log. LeafPeek's own plugins run as programs of their own, as in `leafpeek run`, and beside
 //! them plugins that draw a seller's name where it cannot be drawn. The engine is a stand-in, which shows what the test says. Follows
-//! `test_no_log_keeps_other_players_names_shop_titles_or_chat` in `tests/test_logs.py`.
+//! `test_no_log_keeps_other_players_names_shop_titles_or_chat` in `tests/test_logs.py`. The overlay, which has a log of its own, is given the same names with a made canvas.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
 use std::collections::BTreeSet;
+use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
-use common::{Folder, when};
+use common::{Folder, PATIENCE, run_with, when};
 use engine::reading_status::ReadingStatus;
 use engine::subscriptions::Subscriptions;
 use engine::view::{Looked, Shown};
@@ -22,6 +24,8 @@ use host::given::{Clock, Log};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
 use host::plugins::{Manifest, Programs, Run, Start, Starts, find};
+use look::Face;
+use system::{Action, Button, Canvas, GameWindow, Shape, Text};
 use telling::logs::Moment;
 use types::{Accepted, Data, Event, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, Value};
 
@@ -30,11 +34,12 @@ use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
 use mac::posix::PosixProcesses as OwnProcesses;
 
-const SELLER: &str = "Quarmby Vextrell";
-const BUYER: &str = "Dunstoke Okkavim";
-const TITLE: &str = "Zorblatt Trinkorium";
-const CHAT: &str = "Wuzzlefen frobnicates Hexagloom";
-const PARTY: [&str; 2] = ["Mirthagon", "Plinkettsby"];
+// No other text has the first four letters of any of these words, and in each of the five some of those letters are written otherwise where a text is escaped.
+const SELLER: &str = "Qwörmby Vexqrell";
+const BUYER: &str = "Dqünstoke Okkwavim";
+const TITLE: &str = "Zqörblatt Trjinkorium";
+const CHAT: &str = "Wjuzzlefen frqobnicates Hjéxagloom";
+const PARTY: [&str; 2] = ["Mjïrthagon", "Pljinkettsby"];
 
 /// Whom the events of the engine are about; each is one that a plugin of LeafPeek or the host itself hears.
 const EVENTS: [&str; 24] = [
@@ -193,11 +198,34 @@ fn below(folder: &Path) -> Vec<PathBuf> {
     there.flat_map(|path| if path.is_dir() { below(&path) } else { vec![path] }).collect()
 }
 
-/// The words of all that is told here that stand in this text, however they are written: a name can be cut, in capitals, or without its second word.
+/// The words of all that is told here that stand in this text, however they are written: a name can be cut to its first four letters, in capitals, without its second
+/// word, or with its letters beyond ASCII escaped, as in JSON, in Rust, as bytes or in an address.
 fn names_in(text: &str) -> Vec<&'static str> {
-    let text = text.to_lowercase();
+    let plain = |text: &str| text.to_lowercase().replace('\\', ""); // what is escaped twice has more of them
+    let text = plain(text);
     let words = [SELLER, BUYER, TITLE, CHAT].into_iter().chain(PARTY).flat_map(str::split_whitespace);
-    words.filter(|word| text.contains(&word.to_lowercase()[..6])).collect()
+    words.filter(|word| starts_of(word).iter().any(|start| text.contains(&plain(start)))).collect()
+}
+
+/// The first four letters of a word, in each way in which they can be written.
+fn starts_of(word: &str) -> [String; 5] {
+    let start: String = word.chars().take(4).collect();
+    let in_an_address = start.bytes().map(|byte| if byte.is_ascii() { char::from(byte).to_string() } else { format!("%{byte:02x}") }).collect();
+    [in_json(&start), start.escape_default().to_string(), start.as_bytes().escape_ascii().to_string(), in_an_address, start]
+}
+
+/// As it stands in JSON, without the quotes.
+fn in_json(text: &str) -> String {
+    Json::from(text).written().trim_matches('"').to_owned()
+}
+
+#[test]
+fn a_name_is_found_however_it_is_written() {
+    for written in ["Qwörmby", "QWÖRMBY", "qwör…", r"Qw\u00f6rmby", r"Qw\\u00f6r", r"Qw\u{f6}rmby", r"Qw\xc3\xb6rmby", "Qw%C3%B6rmby"] {
+        assert_eq!(names_in(&format!("the plugin {written}: it stopped")), ["Qwörmby"], "{written}");
+    }
+    let all = [SELLER, BUYER, TITLE, CHAT].join(" ") + " " + &PARTY.join(" ");
+    assert_eq!(names_in(&all).join(" "), all);
 }
 
 #[test]
@@ -278,8 +306,9 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     when("the plugins do not show what they were given", || {
         driven.step(false).unwrap();
         let refused = spills().iter().all(|(name, _)| core().contains(&format!("the plugin {name}: ")));
-        let given =
-            drawn(host, "debugger").contains(SELLER) && drawn(host, "market_analyzer").contains("Opal") && PARTY.iter().all(|name| drawn(host, "party_quester").contains(name));
+        let given = drawn(host, "debugger").contains(&in_json(SELLER))
+            && drawn(host, "market_analyzer").contains("Opal")
+            && PARTY.iter().all(|name| drawn(host, "party_quester").contains(&in_json(name)));
         (refused && given).then_some(())
     });
     driven.stop();
@@ -292,4 +321,108 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     }
     let printed = locked(&printed);
     assert!(names_in(&printed).is_empty(), "{printed}");
+}
+
+/// What the overlay's canvas shows, and what is to be pressed on it next.
+static SHOWN: Mutex<(Vec<Shape>, Option<Action>)> = Mutex::new((Vec::new(), None));
+static CHANGED: Condvar = Condvar::new();
+/// Whether the canvas breaks at a name, and says the name.
+static BREAKS: AtomicBool = AtomicBool::new(false);
+
+struct Made;
+
+impl Canvas for Made {
+    fn show(&mut self, _: &GameWindow, shapes: &[Shape]) {
+        locked(&SHOWN).0 = shapes.to_vec();
+        CHANGED.notify_all();
+    }
+    fn hide(&mut self) {}
+    fn wait(&mut self, _: Duration, act: &mut dyn FnMut(system::Event)) {
+        let (mut shown, _) = CHANGED.wait_timeout_while(locked(&SHOWN), Duration::from_millis(5), |shown| shown.1.is_none()).unwrap();
+        let pressed = shown.1.take();
+        drop(shown);
+        if let Some(action) = pressed {
+            act(system::Event::Pressed(action));
+        }
+    }
+    fn close(&mut self) {}
+    fn measure(&mut self, text: &str, size: f64, _: Face, _: u16, _: f64) -> f64 {
+        assert!(!BREAKS.load(Ordering::SeqCst) || names_in(text).is_empty(), "{text} cannot be measured");
+        text.chars().count() as f64 * size * 0.6
+    }
+    fn pointer(&self) -> Option<(f64, f64)> {
+        None
+    }
+}
+
+/// Waits until the overlay shows this, and gives what it shows.
+fn overlay_shows(what: &str, fits: impl Fn(&str) -> bool) -> Vec<Shape> {
+    let text = |shapes: &[Shape]| {
+        let texts = shapes.iter().filter_map(|shape| match shape {
+            Shape::Text(Text { text, .. }) | Shape::Button(Button { text, .. }) => Some(text.as_str()),
+            _ => None,
+        });
+        texts.collect::<Vec<_>>().join("\n")
+    };
+    let (shown, late) = CHANGED.wait_timeout_while(locked(&SHOWN), PATIENCE, |shown| !fits(&text(&shown.0))).unwrap();
+    let shapes = shown.0.clone();
+    drop(shown);
+    assert!(!late.timed_out(), "{what} is not shown, but:\n{}", text(&shapes));
+    shapes
+}
+
+/// A view with the names wherever a host can put them, also where they cannot be drawn. Without `title`, which every host sends, the overlay refuses it.
+fn view(title: &str) -> String {
+    let row = |piece: String| format!(r#"{{"type": "row", "pieces": [{piece}]}}"#);
+    let panel = [
+        row(format!(r#"{{"text": "{SELLER}"}}"#)),
+        row(format!(r#"{{"button": "{BUYER}", "id": "{BUYER}"}}"#)),
+        row(format!(r#"{{"text": "{TITLE}", "{SELLER}": 1}}"#)),
+        format!(r#"{{"type": "{SELLER}", "text": "{SELLER}"}}"#),
+        format!(r#"{{"type": "notice", "text": "{CHAT}", "tone": "{SELLER}"}}"#),
+    ];
+    let shapes = [
+        format!(r#"{{"shape": "label", "x": 9, "y": 9, "text": "{}", "colour": "{SELLER}"}}"#, PARTY[0]),
+        format!(r#"{{"shape": "{SELLER}", "x": 9}}"#),
+        format!(r#"{{"shape": "outline", "x": "{SELLER}", "y": 9, "width": 9, "height": 9}}"#),
+    ];
+    let (panel, shapes) = (panel.join(", "), shapes.join(", "));
+    let plugin = format!(r#"{{"name": "market_analyzer", "{title}": "Market Analyzer", "on": true, "problem": "", "panel": [{panel}], "shapes": [{shapes}]}}"#);
+    let notices = format!(r#"[{{"text": "{} left", "tone": "warning"}}]"#, PARTY[1]);
+    format!(r#"{{"scale": 1, "picture": [1366, 768], "text_size": 1.0, "notices": {notices}, "plugins": [{plugin}]}}"#)
+}
+
+/// `leafpeek overlay` is given drawings with the names: one that it draws, one that it refuses, one at which its canvas breaks, and a line that breaks off within a name.
+#[test]
+fn the_overlay_s_log_keeps_no_names_shop_titles_or_chat() {
+    let folder = Folder::new();
+    let (from, mut to) = std::io::pipe().unwrap();
+    let run = run_with(&folder.0, &["overlay"], Box::new(BufReader::new(from)), || Ok(Box::new(Made)));
+    let everything = |shown: &str| names_in(shown).len() == 11;
+    writeln!(to, "{}", view("title")).unwrap();
+    let shapes = overlay_shows("every name", everything);
+    let click = |shape: &Shape| if let Shape::Button(Button { action: action @ Action::Click { .. }, .. }) = shape { Some(action.clone()) } else { None };
+    locked(&SHOWN).1 = shapes.iter().find_map(click);
+    CHANGED.notify_all();
+    while !run.lines.recv_timeout(PATIENCE).unwrap().contains(&in_json(BUYER)) {} // the click reaches the host
+
+    writeln!(to, "{}", view("no title")).unwrap();
+    overlay_shows("the refused drawing", |shown| shown == "KeyError: 'title'");
+    writeln!(to, "{}", view("title")).unwrap();
+    overlay_shows("every name again", everything);
+    BREAKS.store(true, Ordering::SeqCst);
+    overlay_shows("the failure", |shown| shown.starts_with("LeafPeek: it broke at leafpeek/tests/names_in_logs.rs:"));
+    BREAKS.store(false, Ordering::SeqCst);
+    overlay_shows("every name after the failure", everything);
+    let whole = view("title");
+    writeln!(to, "{}", &whole[..whole.find("mby").unwrap()]).unwrap();
+    assert_eq!(run.ended.join().unwrap(), 0);
+
+    let (log, errors) = (std::fs::read_to_string(folder.0.join("logs/overlay.log")).unwrap(), run.errors.lock().unwrap().clone());
+    for told in ["could not be made: KeyError: 'title'", "could not be made: it broke at leafpeek/tests/names_in_logs.rs:", "the host's view cannot be read"] {
+        assert!(log.contains(told) && errors.contains(told), "{told:?} is not told:\n{log}\n{errors}");
+    }
+    assert_eq!(below(&folder.0.join("logs")).len(), 1);
+    assert!(names_in(&log).is_empty(), "overlay.log names {:?}:\n{log}", names_in(&log));
+    assert!(names_in(&errors).is_empty(), "{errors}");
 }

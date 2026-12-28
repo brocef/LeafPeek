@@ -204,7 +204,7 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_the_sizes_come_from_core_yaml_on_the_player_s_computer_and_from_the_arguments_elsewhere` | `rust/host/tests/threads.rs`: `the_logs_sizes_come_from_the_settings_here_and_from_the_program_elsewhere` |
 | `test_with_another_data_folder_the_logs_are_in_its_logs_folder` | `rust/leafpeek/tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
 | `test_an_error_nothing_caught_in_a_thread_or_the_main_program_reaches_the_core_s_log` | `rust/leafpeek/tests/breaks.rs`: `a_break_is_in_the_log_with_its_place_and_without_its_words_and_one_of_the_main_loop_ends_leafpeek_in_order` |
-| `test_no_log_keeps_other_players_names_shop_titles_or_chat` | `rust/leafpeek/tests/names_in_logs.rs`: `no_log_keeps_other_players_names_shop_titles_or_chat`. Its engine is a stand-in that gives the names out, so it does not ask what the real engine logs |
+| `test_no_log_keeps_other_players_names_shop_titles_or_chat` | `rust/leafpeek/tests/names_in_logs.rs`: `no_log_keeps_other_players_names_shop_titles_or_chat`. Its engine is a stand-in that gives the names out, so it does not ask what the real engine logs. `the_overlay_s_log_keeps_no_names_shop_titles_or_chat` there searches the overlay's own log |
 | `test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_line` | book host-loop, evenings "a plugin plays" (found, and the size) and "notices" (lost) |
 | `test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere` | book: place |
 | `test_a_name_that_is_not_a_plain_one_never_names_a_file` | book: place |
