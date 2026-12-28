@@ -114,7 +114,7 @@ pub fn value(told: &Value) -> Option<types::Value> {
 }
 
 fn channel_window(server: &Value, channel: &Value) -> Option<ChannelWindow> {
-    Some(ChannelWindow { server: word(server.as_str()?), channel: channel.as_i64()? })
+    Some(ChannelWindow { server: word(server.as_str()?).into(), channel: channel.as_i64()? })
 }
 
 /// A reading: its value and its reason.

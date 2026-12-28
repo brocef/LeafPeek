@@ -749,7 +749,7 @@ fn row(part: View, over: Option<View<1>>, texts: &Texts, context: &Context) -> F
     Found::Row(PlayerShopRow {
         name: name.to_owned(),
         id: item.and_then(Item::id).map(i64::from),
-        category: item.map(|item| item.category.name()),
+        category: item.map(|item| item.category.name().into()),
         count,
         per_bundle,
         price,

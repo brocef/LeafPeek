@@ -260,7 +260,7 @@ fn row_texts(context: &Context, readings: &BTreeMap<&'static str, Reading>, area
         for own in [false, true] {
             let Some(row) = shop::row_at(inside(area), own) else { continue };
             let read = shown.map(|shop| if own { &shop.own } else { &shop.stock }).and_then(|rows| rows.get(row)?.as_ref());
-            let among = items::in_tab(shown.and_then(|shop| shop.own_tab)).filter(|_| own);
+            let among = items::in_tab(shown.and_then(|shop| shop.own_tab.as_deref())).filter(|_| own);
             found.extend(match read {
                 Some(read) => Some(read.name.clone()),
                 None => shop::name_in_row(window(context.whole, area), own, row, among, context)?,

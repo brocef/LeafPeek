@@ -132,7 +132,7 @@ impl Reader for ShopReader {
         let (stock, mut covered) = side(area, Side::Stock, None, over, context)?;
         let (own, own_covered) = side(area, Side::Own, items::in_tab(own_tab), over, context)?;
         covered.extend(own_covered);
-        let shop = Shop { stock, own, own_tab, buy_back: tabs.buy_back(), mesos: mesos(area, context), covered };
+        let shop = Shop { stock, own, own_tab: own_tab.map(Into::into), buy_back: tabs.buy_back(), mesos: mesos(area, context), covered };
         Ok(vec![Reading::of(Value::Shop(shop))])
     }
 }

@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::Place;
-use crate::record::record;
+use crate::record::{Word, record};
 
 /// One row that was read. Two are equal wherever they stand (`place` does not count).
 #[derive(Debug, Clone, Serialize)]
@@ -13,7 +13,7 @@ pub struct PlayerShopRow {
     /// None when several items have the name.
     pub id: Option<i64>,
     /// "Equip", "Use", "Setup", "Etc" or "Cash".
-    pub category: Option<&'static str>,
+    pub category: Option<Word>,
     /// Bundles in stock; 0 when sold.
     pub count: i64,
     pub per_bundle: i64,
@@ -28,8 +28,8 @@ record!(PlayerShopRow { name, id, category, count, per_bundle, price, sold, plac
 
 impl PartialEq for PlayerShopRow {
     fn eq(&self, other: &Self) -> bool {
-        (&self.name, self.id, self.category, self.count, self.per_bundle, self.price, self.sold)
-            == (&other.name, other.id, other.category, other.count, other.per_bundle, other.price, other.sold)
+        (&self.name, self.id, &self.category, self.count, self.per_bundle, self.price, self.sold)
+            == (&other.name, other.id, &other.category, other.count, other.per_bundle, other.price, other.sold)
     }
 }
 

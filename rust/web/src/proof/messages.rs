@@ -98,7 +98,7 @@ fn is_alike(given: &Arguments) -> Result<Value, String> {
         given.get(name, |value: &Value| {
             let value: &Map<String, Value> = value.as_object()?;
             let text = |name| Some(value.get(name)?.as_str()?.to_owned());
-            Some(GainLine { kind: GainKind::Item, amount: 1, item: text("item")?, category: text("category")?, strength: 1.0, drawn: false })
+            Some(GainLine { kind: GainKind::Item.into(), amount: 1, item: text("item")?, category: text("category")?, strength: 1.0, drawn: false })
         })
     };
     Ok(json!(alike(&line("one")?, &line("other")?, letters(given)?)))

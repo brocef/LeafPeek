@@ -380,7 +380,7 @@ fn numbers(picture: View, read: &Read, browser: bool) -> EquipmentNumbers {
         kind: kit.and_then(|lines| lines.kind.map(str::to_owned)),
         name: read.name.as_ref().map(shown),
         improved: read.name.as_ref().map(|name| name.improved),
-        gender: read.name.as_ref().and_then(|name| name.gender),
+        gender: read.name.as_ref().and_then(|name| name.gender).map(Into::into),
         place: (left, top, width as i64, kit.map_or(NOT_EQUIPMENT_HEIGHT, |lines| lines.end as i64)),
         at_edge,
         mouse: None,
@@ -402,7 +402,7 @@ fn description(read: &Read, at_edge: bool) -> Option<Description> {
     Some(Description {
         name: item.map_or_else(|| name.text.clone(), |item| item.name.to_owned()), // the table's spelling, which can have a curly apostrophe
         improved: name.improved,
-        gender: name.gender,
+        gender: name.gender.map(Into::into),
         id: id.map(i64::from),
         equipment: whole,
         place: Some((left, top, width as i64, height)),
