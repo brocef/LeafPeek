@@ -5,6 +5,7 @@ What the program is made of is asked of cargo, and each package must stand in ru
 
 from __future__ import annotations
 
+import getpass
 import html
 import json
 import os
@@ -85,6 +86,27 @@ def without_folders(tree: Path) -> list[str]:
     return [f"--remap-path-prefix={folder}={name}" for folder, name in folders]
 
 
+def telling(home: Path, user: str, folders: Iterable[Path]) -> list[tuple[str, re.Pattern[bytes]]]:
+    """What would tell somebody of this computer, each with how it looks in a file: with either slash, once or twice, in UTF-8 and in Windows' UTF-16."""
+    found = []
+    for folder in dict.fromkeys([home, home.resolve(), *folders, *(folder.resolve() for folder in folders)]):
+        parts = [part for part in re.split(r"[\\/]+", str(folder)) if part]
+        for coding, slash in (("utf-8", rb"[\\/]{1,2}"), ("utf-16-le", rb"(?:[\\/]\0){1,2}")):
+            found.append((f"the folder {folder}", re.compile(slash.join(re.escape(part.encode(coding)) for part in parts), re.IGNORECASE)))
+    # Alone, as in a folder's name, and not within another word
+    name = re.escape(user.encode("utf-8"))
+    found.append((f"the user name {user}", re.compile(rb"(?<![A-Za-z0-9])" + name + rb"(?![A-Za-z0-9])")))
+    found.append((f"the user name {user}", re.compile(rb"(?<![A-Za-z0-9]\0)" + re.escape(user.encode("utf-16-le")) + rb"(?![A-Za-z0-9]\0)")))
+    return found
+
+
+def check(name: str, data: bytes, tells: Iterable[tuple[str, re.Pattern[bytes]]]) -> None:
+    for what, looks in tells:
+        if found := looks.search(data):
+            around = data[max(0, found.start() - 40):found.end() + 80].decode("utf-8", "replace")
+            raise Stop(f"{name} would tell everybody of {what} on this computer: {around!r}")
+
+
 def built(tree: Path) -> bytes:
     """The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder."""
     flags = json.dumps(without_folders(tree))
@@ -94,8 +116,7 @@ def built(tree: Path) -> bytes:
     if not made:
         raise Stop("cargo did not say where it put the program.")
     wasm = bare(Path(made[-1]).read_bytes())
-    if found := next((str(folder) for folder in (tree, Path.home()) if str(folder).encode() in wasm), None):
-        raise Stop(f"{FILE} would tell everybody of the folder {found} on this computer.")
+    check(FILE, wasm, telling(Path.home(), getpass.getuser(), [tree]))
     return wasm
 
 

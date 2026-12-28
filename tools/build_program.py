@@ -1,11 +1,9 @@
 """Builds what is given out of LeafPeek in Rust for the computer that this runs on, and says what it built.
 
-    python tools/build_program.py                    the program for this system, into build/release/<version>/
-    python tools/build_program.py --browser          the files for web pages too; needs a Clang that makes WebAssembly, as on a Mac
-    python tools/build_program.py --sums FOLDER      only writes SHA256SUMS.txt anew, once the other computer's files lie in that folder too
+    python tools/build_program.py        into build/release/<version>/
 
-It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In each zip lie the program, a file to
-double-click and LICENCES.txt. No built file may tell who built it or where: each is searched for this computer's folders and the user's name.
+It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for
+a Mac, a file to double-click. The file for web pages is made by build_reader.py --rust. No built file may tell who built it or where: each is searched for this computer's folders and the user's name.
 Nothing is published here. docs/work/2026-12-27-build-and-give-out-leafpeek-as-single-programs/spec/spec.md says why it is so.
 
 In Rust later: a command of leafpeek-dev, together with build_reader.py and rust_reader.py, whose parts it uses."""
@@ -34,13 +32,15 @@ from pathlib import Path, PurePosixPath
 import build_reader
 import rust_reader
 from build_reader import Stop
+from rust_reader import check, telling
 
 TREE = Path(__file__).resolve().parents[1]
-NEEDED = ("LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library", "web/local-app/package.json")  # of the repository. Its longest paths, which Windows refuses, are elsewhere
+NEEDED = ("LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library/package.json", "web/local-app/package.json")  # of the repository. Its longest paths, which Windows refuses, are elsewhere
 SYSTEMS = {("Darwin", "arm64"): "mac-arm64", ("Windows", "AMD64"): "windows-x64"}  # what is given out, by the names that Python has for a computer
 OLDEST_MAC = "14.0"  # the first with SCScreenshotManager, by which rust/mac takes its pictures
 SUMS = "SHA256SUMS.txt"
 LICENCES = "LICENCES.txt"
+START = "Start LeafPeek.command"
 IN_THE_PAGE = ("react", "react-dom", "scheduler")  # the packages from outside in the web page that is in the program
 REACT_S = "https://github.com/facebook/react"
 
@@ -58,27 +58,6 @@ def copy_of(tree: Path, commit: str, folder: Path) -> Path:
     with tarfile.open(fileobj=io.BytesIO(git(tree, "archive", "--format=tar", commit, "--", *NEEDED))) as archive:
         archive.extractall(folder, filter="data")
     return folder
-
-
-def telling(home: Path, user: str, folders: Iterable[Path]) -> list[tuple[str, re.Pattern[bytes]]]:
-    """What would tell somebody of this computer, each with how it looks in a file: with either slash, once or twice, in UTF-8 and in Windows' UTF-16."""
-    found = []
-    for folder in dict.fromkeys([home, home.resolve(), *folders, *(folder.resolve() for folder in folders)]):
-        parts = [part for part in re.split(r"[\\/]+", str(folder)) if part]
-        for coding, slash in (("utf-8", rb"[\\/]{1,2}"), ("utf-16-le", rb"(?:[\\/]\0){1,2}")):
-            found.append((f"the folder {folder}", re.compile(slash.join(re.escape(part.encode(coding)) for part in parts), re.IGNORECASE)))
-    # Alone, as in a folder's name, and not within another word
-    name = re.escape(user.encode("utf-8"))
-    found.append((f"the user name {user}", re.compile(rb"(?<![A-Za-z0-9])" + name + rb"(?![A-Za-z0-9])")))
-    found.append((f"the user name {user}", re.compile(rb"(?<![A-Za-z0-9]\0)" + re.escape(user.encode("utf-16-le")) + rb"(?![A-Za-z0-9]\0)")))
-    return found
-
-
-def check(name: str, data: bytes, tells: Iterable[tuple[str, re.Pattern[bytes]]]) -> None:
-    for what, looks in tells:
-        if found := looks.search(data):
-            around = data[max(0, found.start() - 40):found.end() + 80].decode("utf-8", "replace")
-            raise Stop(f"{name} would tell everybody of {what} on this computer: {around!r}")
 
 
 def _resource(kind: int, number: int, data: bytes) -> bytes:
@@ -162,19 +141,12 @@ def zipped(folder: str, files: Mapping[str, tuple[bytes, bool]], commit: str, wh
     """A zip with one folder in it. Each file is given with whether it can be started. The same files give the same bytes on one computer."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        archive.comment = commit.encode("ascii")  # so that `sums` can see that the files belong together
+        archive.comment = commit.encode("ascii")  # `unzip -z` shows it: the files of one release come from one commit
         for name, (data, starts) in files.items():
             entry = zipfile.ZipInfo(str(PurePosixPath(folder, name)), when.timetuple()[:6])
             entry.compress_type, entry.create_system, entry.external_attr = zipfile.ZIP_DEFLATED, 3, (0o100755 if starts else 0o100644) << 16
             archive.writestr(entry, data)
     return out.getvalue()
-
-
-def start_file(copy: Path, system: str) -> tuple[str, bytes]:
-    """The file to double-click. Windows' own needs Windows' line ends."""
-    name = "Start LeafPeek.cmd" if system.startswith("windows") else "Start LeafPeek.command"
-    data = (copy / rust_reader.PARTS / name).read_bytes().replace(b"\r\n", b"\n")
-    return name, data.replace(b"\n", b"\r\n") if name.endswith(".cmd") else data
 
 
 def says_its_version(data: bytes, name: str, version: str) -> None:
@@ -190,42 +162,20 @@ def says_its_version(data: bytes, name: str, version: str) -> None:
             raise Stop(f"The program was built, but `{name} --version` says {said!r} and not {version}.")
 
 
-def browser(copy: Path, work: Path) -> tuple[str, dict[str, bytes]]:
-    """The files for web pages: their version, and each by name."""
-    done = subprocess.run([sys.executable, str(copy / "tools" / "build_reader.py"), "--rust", "--to", str(work / "reader")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if done.returncode:
-        raise Stop(f"The files for web pages were not built:\n{done.stderr.decode('utf-8', 'replace').strip()}")
-    [folder] = (work / "reader").iterdir()
-    return folder.name, {file.name: file.read_bytes() for file in sorted(folder.iterdir())}
+def put(folder: Path, name: str, data: bytes) -> None:
+    """Writes the zip and its checksum, in the form that `shasum -c` reads, and says what they are."""
+    folder.mkdir(parents=True, exist_ok=True)
+    checksum = hashlib.sha256(data).hexdigest()
+    (folder / name).write_bytes(data)
+    (folder / SUMS).write_bytes(f"{checksum}  {name}\n".encode("ascii"))
+    print(f"{name}  {len(data) / 1e6:.1f} MB  sha256 {checksum}")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for entry in archive.infolist():
+            print(f"    {entry.filename}  {entry.file_size:,} bytes")
+    print(f"It is in {folder}, with {SUMS}. Nothing was published.")
 
 
-def sums(folder: Path) -> list[Path]:
-    """Writes the checksums of the zips in this folder, in the form that `shasum -c` reads, and gives the zips."""
-    files = sorted(folder.glob("leafpeek-*.zip"))
-    if not files:
-        raise Stop(f"There is no file of LeafPeek's in {folder}.")
-    commits = {}
-    for file in files:
-        with zipfile.ZipFile(file) as archive:
-            commits[file.name] = archive.comment.decode("ascii", "replace")
-    if len(set(commits.values())) > 1:
-        raise Stop("These files were built from different commits: " + ", ".join(f"{name} from {commit[:12] or 'an unknown one'}" for name, commit in commits.items()))
-    lines = "".join(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n" for file in files)
-    (folder / SUMS).write_bytes(lines.encode("ascii"))
-    return files
-
-
-def told(folder: Path, files: Iterable[Path]) -> None:
-    for file in files:
-        data = file.read_bytes()
-        print(f"{file.name}  {len(data) / 1e6:.1f} MB  sha256 {hashlib.sha256(data).hexdigest()}")
-        with zipfile.ZipFile(file) as archive:
-            for entry in archive.infolist():
-                print(f"    {entry.filename}  {entry.file_size:,} bytes")
-    print(f"All of it, with {SUMS}, is in {folder}. Nothing was published.")
-
-
-def build(tree: Path, to: Path, with_browser: bool, work_in: Path | None, jobs: int | None) -> tuple[Path, list[Path]]:
+def build(tree: Path, to: Path, work_in: Path | None, jobs: int | None) -> None:
     system = SYSTEMS.get((platform.system(), platform.machine()))
     if system is None:
         raise Stop(f"LeafPeek is given out for {' and '.join(SYSTEMS.values())}, and this computer is {platform.system()} {platform.machine()}.")
@@ -241,44 +191,31 @@ def build(tree: Path, to: Path, with_browser: bool, work_in: Path | None, jobs: 
         version = version_of(copy)
         print(f"LeafPeek {version} for {system}, from commit {commit}, with {compiler.splitlines()[0]}. This takes several minutes.", flush=True)
         name = "leafpeek.exe" if system.startswith("windows") else "leafpeek"
-        data = program(copy, target, jobs)
-        start, starts = start_file(copy, system)
-        files = {name: (data, True), start: (starts, True), LICENCES: (licences(copy, target), False)}
-        whole = {f"leafpeek-{version}-{system}": (f"leafpeek-{version}-{system}", files)}
-        if with_browser:
-            inside, others = browser(copy, work)
-            whole[f"leafpeek-{version}-browser"] = (inside, {name: (data, False) for name, data in others.items()})
+        files = {name: (program(copy, target, jobs), True), LICENCES: (licences(copy, target), False)}
+        if not system.startswith("windows"):  # there the program itself is double-clicked
+            files[START] = ((copy / rust_reader.PARTS / START).read_bytes().replace(b"\r\n", b"\n"), True)
         tells = telling(Path.home(), getpass.getuser(), [tree, work])
-        for _, held in whole.values():
-            for file, (content, _) in held.items():
-                # Licences name their authors, one of whom may be called as this computer's user
-                check(file, content, [(what, looks) for what, looks in tells if not (file.lower() in ("licences.txt", "packages.json") and what.startswith("the user name"))])
-        says_its_version(data, name, version)
-        folder = to / version
-        folder.mkdir(parents=True, exist_ok=True)
-        for old in (f"leafpeek-{version}-{system}.zip", f"leafpeek-{version}-browser.zip"):
-            (folder / old).unlink(missing_ok=True)  # made here before, perhaps from another commit
-        for file, (inside, held) in whole.items():
-            (folder / f"{file}.zip").write_bytes(zipped(inside, held, commit, when))
+        for file, (data, _) in files.items():
+            # Licences name their authors, one of whom may be called as this computer's user
+            check(file, data, [(what, looks) for what, looks in tells if not (file == LICENCES and what.startswith("the user name"))])
+        says_its_version(files[name][0], name, version)
+        whole = f"leafpeek-{version}-{system}"
+        put(to / version, f"{whole}.zip", zipped(whole, files, commit, when))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return folder, sums(folder)
 
 
 def main(arguments: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     p.add_argument("--to", type=Path, default=TREE / "build" / "release", metavar="FOLDER", help="where the version's folder is put (default: build/release)")
-    p.add_argument("--browser", action="store_true", help="the files for web pages too")
     p.add_argument("--work", type=Path, metavar="FOLDER", help="where the copy is built, about 2 GB (default: the system's folder for temporary files). On Windows a short path")
     p.add_argument("--jobs", type=int, metavar="N", help="how many things cargo does at once")
-    p.add_argument("--sums", type=Path, metavar="FOLDER", help="builds nothing: writes the checksums of the files in this folder")
     args = p.parse_args(arguments)
     try:
-        folder, files = (args.sums, sums(args.sums)) if args.sums else build(TREE, args.to, args.browser, args.work, args.jobs)
+        build(TREE, args.to, args.work, args.jobs)
     except Stop as error:
         print(error, file=sys.stderr)
         return 1
-    told(folder, files)
     return 0
 
 
