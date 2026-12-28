@@ -206,5 +206,5 @@ fn elsewhere_only_the_very_home_folder_is_left_out() {
     let home = Some(Path::new("/home/one"));
     assert_eq!(without_home("/home/one/a, /home/one2, /Home/One", home), "~/a, /home/one2, /Home/One");
     assert_eq!((without_home("/a", None), without_home("/a", Some(Path::new("/")))), ("/a".to_owned(), "/a".to_owned()));
-    assert_eq!((shown(Path::new("/home/one/a"), home), shown(Path::new("/mnt/home/one"), home)), ("~/a".to_owned(), "/mnt/home/one".to_owned()));
+    assert_eq!((shown(Path::new("/home/one/a"), home), shown(Path::new("/mnt/home/one"), home)), (format!("~{}a", std::path::MAIN_SEPARATOR), "/mnt/home/one".to_owned()));
 }
