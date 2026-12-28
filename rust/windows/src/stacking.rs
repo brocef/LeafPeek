@@ -69,7 +69,7 @@ pub fn walk(start: isize, step: impl Fn(isize) -> Option<isize>, exists: impl Fn
     let mut found = vec![start];
     let mut last = start;
     while let Some(next) = step(last) {
-        if found.len() > LONGEST || found.contains(&next) {
+        if found.len() >= LONGEST || found.contains(&next) {
             return None;
         }
         found.push(next);

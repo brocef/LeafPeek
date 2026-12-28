@@ -70,7 +70,7 @@ pub fn halves(word: u32) -> (i32, i32) {
 
 /// The steps that the wheel was turned, more than 0 towards the player, which shows later lines. A finer wheel gives parts of one.
 pub fn steps(word: u32) -> f64 {
-    -f64::from(halves(word).1) / NOTCH
+    f64::from(-halves(word).1) / NOTCH
 }
 
 /// A button that is held down. Its movement is counted on the screen, so a handle that moves what lies under the pointer is still told how far the pointer
