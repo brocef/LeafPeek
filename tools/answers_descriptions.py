@@ -40,7 +40,7 @@ from leafpeek.extend import PanelPlace, Reading  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
 from leafpeek.tables import items  # noqa: E402
 
-WORKERS = 4
+WORKERS = 3
 BOOK = BOOKS / "descriptions.jsonl"
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments; the picture is an array, or that and how it is sent
 
@@ -93,6 +93,11 @@ def value_boxes(pixels: np.ndarray) -> list[Any]:
     return [[box.at, box.name, box.read, [_labelled(one) for one in box.lines], box.skipped] for box in d.value_boxes(pixels, areas, letters)]
 
 
+def base_and_change(line: np.ndarray) -> tuple[int, int] | None:
+    parts = d._parts(line)
+    return None if parts is None else d._base_and_change(parts[1], *parts[3:])
+
+
 def _labelled(one: d.LabelledLine) -> list[Any]:
     line = one.line
     return [[line.label, line.ink, line.changed, line.base, line.change, line.at, line.total], one.texts, one.table, one.item, one.why]
@@ -106,6 +111,9 @@ ASKED: dict[str, Callable[..., Any]] = {
     "in_inks": lambda pixels, inks, sender: colours.in_inks(pixels, [colours.Ink(tuple(c), light, channel, redder) for c, light, channel, redder in inks],
                                                             None if sender is None else colours.LIGHT_MAC if sender == "mac" else colours.LIGHT),
     "line_boxes": lambda pixels: d._near_line_boxes(pixels) if extend.from_browser() else d._white_line_boxes(pixels),
+    "goes_on": d._goes_on,
+    "requirement": d._requirement,
+    "base_and_change": base_and_change,
     "box_touches_edge": lambda pixels, at, after, known: d._box_touches_edge(pixels, at[0], at[1], after, known),
     "why_no_line": why_no_line,
     "value_boxes": value_boxes,
@@ -408,7 +416,7 @@ def by_chance(n: int) -> Case:
 
 def wide(n: int) -> Case:
     """A case of any kind, for a comparison outside the repository."""
-    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked, far_hand, unseen, two, slotted)[n % 13](n)
+    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked, far_hand, unseen, two, slotted, exacted, lined, going_on, required, changed)[n % 18](n)
 
 
 def small(n: int) -> Case:
@@ -553,6 +561,8 @@ def edged(n: int) -> Case:
     left, above = (0, 0) if inside else (draw.choice((0, 1, 2, 3, 4, 6, 20)), draw.choice((0, 1, 2, 13)))
     after = draw.randint(60, 230) if inside or draw.random() < 0.2 else None
     x, y = left + (d.DOT_AT[0] if inside else 3 + draw.choice((0, 6))), above + d.DOT_AT[1]
+    if x < 4:  # Python raises where no margin of a box is in the picture, which cannot be in a real window
+        wide = max(wide, 230)
     beyond = draw.choice((*range(4, 14), *[60] * 10)), draw.choice((*range(4, 14), *[60] * 10))
     pixels = np.full((above + tall + beyond[1], left + wide + beyond[0], 3), behind, np.uint8)
     pixels[:above + tall, left:left + wide] = tint
@@ -579,14 +589,23 @@ def far_hand(n: int) -> Case:
     edge = draw.random() < 0.6
     ink = drawn("Leaf", d.WHITE, None, 225 if draw.random() < 0.7 else None, 75)
     x, y = draw.choice((0, 5, 39, 41, 60)), draw.choice((0, 1, 5, 79, 81, 90))
-    right, below = (draw.choice((8, 80, 130)), draw.choice((8, 330, 345))) if edge else (60, 60)
+    right, below = draw.choice(((8, 380), (130, 8), (150, 8), (140, 380), (8, 8))) if edge else (60, 60)
     pixels = np.full((y + ink.shape[0] + below, x + ink.shape[1] + right, 3), 130, np.uint8)
     put(pixels, ink, x, y, False)
     form, step = draw.choice(sorted(d.TIPS)), draw.choice((-2, -1, 0, 0, 1, 2))
     solid = np.argwhere(HANDS[form][..., 3] > 0)
     (up, before), (low, last) = solid.min(0).tolist(), solid.max(0).tolist()
-    place = draw.randrange(7)
-    if place == 0:  # as high as it is looked for
+    own = np.array([tuple(colour) in pointer.HAND_COLOURS for colour in HANDS[form][..., :3].reshape(-1, 3).tolist()]).reshape(HANDS[form].shape[:2])
+    own &= HANDS[form][..., 3] > 0
+    enough = own.sum(1).cumsum(), own.sum(1)[::-1].cumsum(), own.sum(0).cumsum(), own.sum(0)[::-1].cumsum()
+    above, foot, before_, behind = (int(np.argmax(each >= pointer.HAND_SEEN)) + 1 for each in enough)  # how many rows and columns of it are enough
+    place = draw.choice((0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 7, 7))
+    if place == 7:  # so far off that just enough of it, or one row or column less, is inside
+        step, side = draw.choice((-1, 0, 0, 1)), draw.randrange(4)
+        at = ((x + draw.randint(-10, 10), y - d.HAND_ABOVE - pointer.SIZE + foot + step), (x - d.HAND_LEFT - pointer.SIZE + behind + step, y - 60),
+              (x + (d.WIDEST if edge else 0) + d.HAND_LEFT - before_ + step, y + (draw.randint(-60, 40) if edge else -60)),
+              (x + draw.randint(-10, 10), y + (d.HAND_BELOW if edge else 0) - above + step))[side]
+    elif place == 0:  # as high as it is looked for
         at = x + draw.randint(-10, 10), y - d.HAND_ABOVE - draw.choice((0, up)) + step
     elif place == 1:  # as far left
         at = x - d.HAND_LEFT - draw.choice((0, before)) + step, y - 60
@@ -729,6 +748,136 @@ def inked(n: int) -> Case:
     pixels = np.clip(np.stack(rows), 0, 255).astype(np.uint8)
     return "in_inks", f"inked {n}", {"pixels": pixels, "letters": "crossover", "browser": True, "sender": (None, "mac", "windows")[n // len(INKS) % 3],
                                      "inks": [[list(ink.colour), ink.light, ink.channel, ink.redder] for ink in inks]}
+
+
+MARKS, TEXT = range(*d.MARK[1:]), 8  # the columns of the mark before each stat, and where a stat's text begins
+
+
+def exacted(n: int) -> Case:
+    """Specks of the inks' colours along the borders of every part that takes exact colours, on a browser's picture of a description from its name's top."""
+    draw, rng = random.Random(f"exacted {n}"), np.random.default_rng(n)
+    line = draw.choice((d.LINE.start, 120, 150, d.LINE.stop - 1, d.LINE.start - 1, d.LINE.stop))
+    height, width = draw.choice((line + 60, line + 60, line + 60, d.LINE.start, d.LINE.start + 1)), draw.choice((d.WIDTH, d.WIDTH + 3, d.WIDTH + 3, d.WIDTH - 1))
+    line = min(line, height - 1)
+    pixels = np.full((height, width, 3), 20, np.uint8)
+    inks = np.array([c for c in (d.WHITE, d.ORANGE, d.CREAM, d.MORE, d.LESS, d.NOT_NEEDED, d.NOT_MET, d.CAN, d.CANNOT, d.MET)])
+    requirements, jobs, stats = line - 96, line - 16, line + d.STATS
+    rows = [0, d.NAME_HEIGHT - 1, d.NAME_HEIGHT, requirements - 1, requirements, requirements + 12 * len(d.REQUIREMENTS) - 1,
+            requirements + 12 * len(d.REQUIREMENTS), jobs - 1, jobs, jobs + 7 - 1, jobs + 7, stats - 1, stats, stats + 20, height - 1]
+    columns = [0, 1, TEXT - 1, TEXT, d.NUMBER[0] - 1, d.NUMBER[0], d.NUMBER[1] - 1, d.NUMBER[1], d.WIDTH - 1, d.WIDTH, width - 1]
+    for row in rows:
+        for column in columns:
+            if 0 <= row < height and column < width and draw.random() < 0.6:
+                pixels[row, column] = np.clip(inks[draw.randrange(len(inks))] + rng.integers(-4, 5), 0, 255)
+    if draw.random() < 0.6:  # orange as one system sends it, for telling which it was
+        for column in range(20, 20 + draw.choice((1, 2, 9))):
+            pixels[jobs + draw.choice((0, 3, 7 - 1)), column] = [np.clip(c, 0, 255) for c in draw.choice(((0, 170, 255), (0, 153, 255), (40, 150, 240), (60, 150, 255), (0, 160, 240)))]
+    # The marks of the lines of stats, each with some inks along its borders
+    for k in range(3):
+        top = stats + k * d.PITCH
+        for row in (top + 4, top - 1, top, top + d.HEIGHT - 1, top + d.HEIGHT):
+            if row < height:
+                if row == top + 4:
+                    pixels[row, MARKS.start:MARKS.stop] = d.CAN
+                for column in (TEXT - 1, TEXT, 60, 90, 91, 92, 120, d.WIDTH - 1):
+                    if column < width and draw.random() < 0.6:
+                        pixels[row, column] = draw.choice((d.WHITE, d.CREAM, d.MORE, d.MORE, d.LESS, d.LESS))
+    pixels[line, :d.WIDTH] = draw.choice((d.WHITE, d.WHITE, d.WHITE, (252, 252, 252), (240, 240, 240)))
+    if draw.random() < 0.1:
+        pixels[line, draw.choice((0, min(width, d.WIDTH) - 1))] = 100
+    return "in_exact_colours", f"exacted {n}", {"pixels": pixels, "letters": "crossover", "browser": True, "start": [0, 0], "off": n % 3}
+
+
+def lined(n: int) -> Case:
+    """The white line of a box whose dot is not seen, with its first mark and its jobs, each at a limit: its width, its place, its brightness, what is above."""
+    draw = random.Random(f"lined {n}")
+
+    def at_times(*others: Any, own: Any) -> Any:
+        return draw.choice(others) if draw.random() < 0.08 else own
+
+    line, left = at_times(16 - 1, 16, own=20), at_times(0, 1, d.WIDTH // 2, own=7)
+    mark = line + d.STATS + 4
+    pixels = np.full((mark + at_times(0, 1, 2, own=6), left + d.WIDTH + at_times(0, 1, own=5), 3), 20, np.uint8)
+    height = pixels.shape[0]
+    white = at_times((254, 254, 254), (252, 252, 252), (250, 250, 250), (240, 240, 240), (239, 239, 239), (241, 241, 241), own=d.WHITE)
+    pixels[line, left:left + d.WIDTH + at_times(-1, 1, own=0)] = white
+    if left and draw.random() < 0.08:
+        pixels[line, left - 1] = d.WHITE
+    if draw.random() < 0.12:  # white above the line too: all of it, or a half
+        pixels[line - 1, left:left + draw.choice((d.WIDTH, d.WIDTH // 2, d.WIDTH + 1))] = d.WHITE
+    for column in (MARKS.start, MARKS.stop - 1):
+        if mark < height:
+            pixels[mark, left + column] = at_times((0, 0, 0), (0, 170, 255), own=d.CAN)
+    for column in range(MARKS.start + 1, MARKS.stop - 1):
+        if mark < height:
+            pixels[mark, left + column] = d.CAN
+    if draw.random() < 0.1:
+        pixels[mark - 1:mark, left + MARKS.start:left + MARKS.stop] = d.CAN
+        pixels[mark:mark + 1] = 20
+    missing = at_times(*range(len(d.JOBS)), own=None)
+    for k, columns in enumerate(range(*job) for job in d.JOBS.values()):
+        row = line - 16 + at_times(-1, 0, 7 - 1, 7, own=3)
+        if k != missing and row >= 0:
+            pixels[row, left + at_times(columns.start - 1, columns.start, columns.stop - 1, columns.stop, own=columns.start + 2)] = draw.choice((d.CAN, d.CANNOT))
+    browser = draw.random() < 0.7
+    return "line_boxes", f"lined {n}", {"pixels": pixels, "letters": "crossover", "browser": browser, "start": [0, 0] if browser else None}
+
+
+def going_on(n: int) -> Case:
+    """The columns after a name, round the places of a box's border: the box's own colour, others in some rows or in all, and the picture's end."""
+    draw = random.Random(f"going on {n}")
+    browser, box_end = draw.random() < 0.4, draw.choice((None, d.NARROWEST, d.NARROWEST, d.WIDEST))
+    border = draw.choice((d.BORDER_FROM - 1, d.BORDER_FROM, d.NARROWEST - 2, d.NARROWEST - 2, d.NARROWEST - 1, 240, d.WIDEST - 3, d.WIDEST - 2, d.WIDEST - 2, d.WIDEST - 1))
+    end = max(12, border - draw.choice((0, 1, 2, 3, d.GAP - 1, d.GAP, d.GAP + 1, 12)))
+    pixels = np.full((d.NAME_HEIGHT + 2, end + d.GAP + draw.choice((-3, 0, 1, 2, 3, 9)), 3), (90, 45, 45), np.uint8)
+    others = ((49, 45, 45), (44, 45, 45), (43, 45, 45), (200, 200, 200), (152, 110, 108), (153, 110, 108), (34, 0, 0), (33, 0, 0))
+    if border < pixels.shape[1] and draw.random() < 0.8:
+        rows = draw.choice(((0, 15), (0, 15), (0, d.NAME_HEIGHT), (0, 12), (3, 7), (11, 13), (13, 15)))
+        pixels[rows[0]:rows[1], border] = (200, 200, 200)
+    for _ in range(draw.choice((0, 1, 1, 2))):
+        column = min(end + draw.choice((0, 1, 2, d.GAP - 1, d.GAP, d.GAP + 1)), pixels.shape[1] - 1)
+        pixels[draw.choice((0, 5, 9, 10, 12, 13)), column] = draw.choice(others)
+    return "goes_on", f"going on {n}", {"pixels": pixels, "letters": "crossover", "browser": browser, "start": [0, 0] if browser else None, "end": end, "box_end": box_end}
+
+
+def required(n: int) -> Case:
+    """A requirement's digits, with more or less room before and between them, or a pixel too many."""
+    draw = random.Random(f"required {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        shapes = {digit: np.frombuffer(shape, bool) for shape, digit in d._digits().items()}
+    pixels = np.full((shapes["1"].size and 7, 23, 3), 60, np.uint8)
+    x, colour = draw.choice((0, 0, 1, 1, 2)), draw.choice((d.MET, d.NOT_NEEDED, d.NOT_MET))
+    for digit in str(draw.choice((0, 7, 10, 35, 48, 90, 100, 115, 999))):
+        shape = shapes[digit].reshape(7, -1)
+        if x + shape.shape[1] <= pixels.shape[1]:
+            pixels[:, x:x + shape.shape[1]][shape] = colour
+        x += shape.shape[1] + draw.choice((1, 1, 1, 2, 2, 3))
+    if draw.random() < 0.1:
+        pixels[draw.randrange(7), draw.randrange(23)] = draw.choice((colour, d.MET))
+    return "requirement", f"required {n}", {"pixels": pixels, "letters": letters, "browser": False, "start": None}
+
+
+def changed(n: int) -> Case:
+    """A changed stat's line cut out of a description, with the colours of single columns beside its value and its change changed."""
+    draw = random.Random(f"changed {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        ink = drawn("Leaf", d.WHITE, _kit(draw), 225)
+    white = np.flatnonzero((ink[:, :d.WIDTH] == d.WHITE).all((1, 2)))
+    pixels = np.full((d.HEIGHT, d.WIDTH - TEXT, 3), 60, np.uint8)
+    if len(white):
+        tops = [int(white[0]) + d.STATS + d.PITCH * k for k in range(12)]
+        parts = [ink[top:top + d.HEIGHT, TEXT:d.WIDTH] for top in tops]
+        some = [part for part in parts if ((part == d.MORE).all(-1) | (part == d.LESS).all(-1)).any()]  # the changed ones, if there are any
+        part = draw.choice(some or parts)
+        pixels[:part.shape[0]][part.any(-1)] = part[part.any(-1)]
+    for colour in (d.WHITE, d.MORE, d.LESS):
+        columns = np.flatnonzero((pixels == colour).all(-1).any(0))
+        if len(columns) and draw.random() < 0.3:  # a pixel in a colour of the line, right beside this part of it
+            column = int(columns[-1]) + draw.choice((0, 1, 2)) if draw.random() < 0.7 else int(columns[0]) - draw.choice((1, 2))
+            pixels[draw.randrange(d.HEIGHT), min(max(column, 0), pixels.shape[1] - 1)] = draw.choice((d.CREAM, d.CREAM, d.MORE, d.LESS))
+    return "base_and_change", f"changed {n}", {"pixels": pixels, "letters": letters, "browser": False, "start": None}
 
 
 def draw_share(n: int) -> int:

@@ -26,6 +26,9 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
         "dots" => Some(asked(given, |context| Ok(json!(descriptions::dots(context.whole, context.browser))))),
         "line_boxes" => Some(asked(given, |context| Ok(json!(proof::white_line_boxes(context.whole, context.browser))))),
         "in_inks" => Some(in_inks(given)),
+        "goes_on" => Some(goes_on(given)),
+        "requirement" => Some(asked(given, |context| Ok(json!(proof::requirement(context.whole, context))))),
+        "base_and_change" => Some(asked(given, |context| Ok(json!(proof::base_and_change(context.whole, context).map_err(|fault| fault.0.to_owned())?)))),
         "box_touches_edge" => Some(edge(given)),
         "why_no_line" => Some(analysed(given, |pixels, analysis, letters| {
             let line = descriptions::why_no_line(pixels, &analysis.readings, &analysis.areas, letters).map_err(|fault| fault.0.to_owned())?;
@@ -48,6 +51,12 @@ fn in_inks(given: &Arguments) -> Result<Value, String> {
     let sender = given.get("sender", |sender| serde_json::from_value::<Option<String>>(sender.clone()).ok())?;
     let sender = sender.map(|system| if system == "mac" { colours::LIGHT_MAC } else { colours::LIGHT });
     Ok(Array::from_pixels(&colours::in_inks(own_picture(given)?.view(), &inks, sender)).written())
+}
+
+fn goes_on(given: &Arguments) -> Result<Value, String> {
+    let end = given.whole("end")?;
+    let box_end = given.get("box_end", |end| serde_json::from_value::<Option<usize>>(end.clone()).ok())?;
+    asked(given, |context| Ok(json!(proof::goes_on(context.whole, end, box_end, context.browser))))
 }
 
 fn edge(given: &Arguments) -> Result<Value, String> {
