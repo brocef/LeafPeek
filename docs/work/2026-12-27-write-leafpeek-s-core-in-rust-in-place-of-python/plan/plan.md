@@ -2,7 +2,7 @@
 
 On 27 December 2026 the owner asked to start the migration without more testing of the trial, with no limit on agents at once.
 
-**All Rust work meets on the branch `rust-next`.** It goes into `main` when a step is whole: tests on both computers and a review passed. Players get nothing of it before 0.4.0.
+**All Rust work meets on the branch `rust-next`.** It goes into `main` beside Python before 0.4.0, once the tests on both computers and a review passed. Players get nothing of it before 0.4.0, and Python leaves `main` with 0.4.1.
 
 ## First wave, side by side (Mac)
 
@@ -18,4 +18,4 @@ Recordings and the developers' tools, the commands, the Development plugin, `web
 
 ## What each part must bring
 
-A book of answers, its faults planted and noticed, its list of the Python tests, a fresh review. The overlay link (`page_link`) is also reviewed by a person before the switch.
+A book of answers, its faults planted and noticed, its list of the Python tests, a fresh review. The overlay link (`page_link`) is also reviewed by a person before it goes into `main`.
