@@ -11,7 +11,8 @@ How a value from YAML stands in the book: null, true and a text as they are; `{"
 `{"list": <its number>, "of": […]}` and a mapping as `{"map": <its number>, "of": [[name, value], …]}`, numbered as they are met, and `{"again": <number>}`
 for one that was met before. Half a letter, which Rust's texts cannot hold, becomes U+FFFD.
 A file's content is a text, or `{"hex": …}` when it is no UTF-8.
-What PyYAML reads and Rust refuses on purpose (rust/yaml/src/lib.rs) stands as an error named NotRead."""
+What PyYAML reads and Rust refuses on purpose (rust/yaml/src/lib.rs) stands as an error named NotRead, and what it does
+otherwise with an empty or damaged settings file as Rust does it (answers_host_wanted.py)."""
 
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]  # this tree's 
 import yaml  # noqa: E402
 
 import answers_host_running as plugins  # noqa: E402
+from answers_host_wanted import as_in_rust  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek import platform  # noqa: E402
 from leafpeek.host import settings  # noqa: E402
@@ -248,7 +250,7 @@ def file_steps(arguments: dict[str, Any]) -> Any:
 
         moved = settings._move
         with plugins.put_in(Path, "read_bytes", read), plugins.put_in(Path, "write_bytes", write), plugins.put_in(settings, "_move", move), plugins.put_in(settings, "datetime", At), plugins.put_in(settings.time, "sleep", pause), \
-                plugins.put_in(platform, "may_not_read", lambda path, last: state["refused"]):
+                plugins.put_in(platform, "may_not_read", lambda path, last: state["refused"]), as_in_rust():
             file = settings.File(path, "settings/one.yaml", "one", declared, replace, pause, turned_off_once=arguments["turned_off_once"])
             for step in arguments["steps"]:
                 what, given = step[0], step[1:]

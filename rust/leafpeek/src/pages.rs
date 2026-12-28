@@ -27,9 +27,13 @@ fn peers(given: &Given, what: &str, share: Option<&str>) -> Result<Vec<Ipv4Addr>
     network_list(&named, what, share).map_err(Ended)
 }
 
-pub fn run(given: &Given, around: &Around) -> Done {
+/// `clicked`: by a double click, so whoever started it may know nothing of commands and Ctrl+C.
+pub fn run(given: &Given, around: &Around, clicked: bool) -> Done {
     let server = listen(given, around, "LeafPeek cannot show its page", PAGE_PORT, Vec::new())?; // first: a port in use stops LeafPeek before any plugin starts
-    crate::run::run(given, around, server)
+    if clicked {
+        around.out.line("LeafPeek runs while this window is open. To end it, use Shut down in its settings, press Ctrl+C here, or close this window.");
+    }
+    crate::run::run(given, around, server, clicked)
 }
 
 pub fn browser_share(given: &Given, around: &Around) -> Done {

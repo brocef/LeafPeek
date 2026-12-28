@@ -75,26 +75,59 @@ impl Moment {
 
 /// A path as a log writes it, with the home folder as `~`.
 pub fn shown(path: &Path, home: Option<&Path>) -> String {
-    let inside = home.and_then(|home| path.strip_prefix(home).ok());
-    inside.map_or_else(|| path.to_path_buf(), |rest| if rest.as_os_str().is_empty() { "~".into() } else { Path::new("~").join(rest) }).display().to_string()
-}
-
-/// A text for a display, with the home folder in it as `~`, also where an error of Python's form has a path of Windows with each stroke doubled.
-pub fn without_home(text: &str, home: Option<&Path>) -> String {
-    let doubled = home.map(|home| home.display().to_string()).filter(|home| home.contains('\\')).map(|home| home.replace('\\', r"\\"));
-    home_as_tilde(&home_as_tilde(text, doubled.as_deref().map(Path::new)), home)
-}
-
-fn home_as_tilde(text: &str, home: Option<&Path>) -> String {
-    let Some(home) = home.map(|home| home.display().to_string()).filter(|home| home.chars().count() > 1) else { return text.to_string() };
-    let (mut made, mut rest) = (String::new(), text);
-    while let Some((before, after)) = rest.split_once(&home) {
-        made.push_str(before);
-        let goes_on = after.chars().next().is_some_and(|next| next.is_alphanumeric() || matches!(next, '_' | '.' | '-')); // the name of another folder
-        made.push_str(if goes_on { &home } else { "~" });
-        rest = after;
+    let Some(home) = home else { return path.display().to_string() };
+    if let Ok(rest) = path.strip_prefix(home) {
+        return if rest.as_os_str().is_empty() { "~".into() } else { Path::new("~").join(rest) }.display().to_string();
     }
-    made + rest
+    let whole = path.display().to_string();
+    if as_windows(&home.display().to_string()) { without_home(&whole, Some(home)) } else { whole } // the same folder in other letters
+}
+
+/// Whether a home folder is one of Windows, for which `C:\Users\One`, `c:\users\one` and `C:/Users/One` are the same.
+fn as_windows(home: &str) -> bool {
+    home.contains('\\') || home.chars().nth(1) == Some(':')
+}
+
+/// The length of the home folder's name at the very start of this text, 0 when it does not stand there. For one of Windows its strokes may lean either way and be
+/// doubled any number of times, as in JSON or in the words of an error, and its letters be capitals or small.
+fn home_at(text: &str, home: &str) -> usize {
+    if !as_windows(home) {
+        return if text.starts_with(home) { home.len() } else { 0 };
+    }
+    let (stroke, mut rest, mut left) = (['\\', '/'], text, home);
+    while let Some(wanted) = left.chars().next() {
+        let Some(found) = rest.chars().next() else { return 0 };
+        if stroke.contains(&wanted) && stroke.contains(&found) {
+            (left, rest) = (left.trim_start_matches(stroke), rest.trim_start_matches(stroke));
+        } else if wanted == found || wanted.to_lowercase().eq(found.to_lowercase()) {
+            (left, rest) = (left.get(wanted.len_utf8()..).unwrap_or_default(), rest.get(found.len_utf8()..).unwrap_or_default());
+        } else {
+            return 0;
+        }
+    }
+    text.len() - rest.len()
+}
+
+/// A text with the home folder in it as `~`, however a home folder of Windows is written there.
+pub fn without_home(text: &str, home: Option<&Path>) -> String {
+    let home = home.map(|home| home.display().to_string()).unwrap_or_default();
+    let home = if as_windows(&home) { home.trim_end_matches(['\\', '/']) } else { &home };
+    if home.chars().count() < 2 {
+        return text.to_owned();
+    }
+    let (mut made, mut rest) = (String::new(), text);
+    while let Some(first) = rest.chars().next() {
+        let (name, after) = rest.split_at(home_at(rest, home));
+        let goes_on = after.chars().next().is_some_and(|next| next.is_alphanumeric() || matches!(next, '_' | '.' | '-')); // the name of another folder
+        if name.is_empty() || goes_on {
+            made.push(first);
+            rest = rest.get(first.len_utf8()..).unwrap_or_default();
+        } else {
+            made.push('~');
+            rest = after;
+        }
+    }
+    made
 }
 
 /// The first line of a run: LeafPeek's version and the operating system, as `system` describes it; None for a player who is not at this computer.
@@ -151,10 +184,10 @@ impl Record {
         Self { theirs, cut, ..Self::new(Level::Info, "", text) }
     }
 
-    /// An error that nothing caught, in a thread with this name, or in the main program.
-    pub fn uncaught(thread: Option<&str>, trace: impl Into<String>) -> Self {
-        let text = thread.map_or_else(|| "an error was not caught".to_string(), |name| format!("an error was not caught in {name}"));
-        Self { trace: Some(trace.into()), ..Self::new(Level::Critical, "host.logs", text) }
+    /// LeafPeek itself broke off at this place in the code, in a thread with this name. A web page says it in the same words.
+    pub fn broke(place: &str, thread: Option<&str>) -> Self {
+        let text = thread.map_or_else(|| format!("LeafPeek broke at {place}."), |name| format!("LeafPeek broke at {place}. (Thread: {name})"));
+        Self::new(Level::Critical, "host.logs", text)
     }
 }
 
@@ -191,7 +224,7 @@ impl Lines {
         let trace = record.trace.as_deref().filter(|trace| !trace.is_empty());
         match &self.hide {
             Some(hide) => text + &trace.map(|trace| format!("\n{}", hide.whole(trace, TRACE))).unwrap_or_default(),
-            None => home_as_tilde(&(text + &trace.map(|trace| format!("\n{trace}")).unwrap_or_default()), self.home.as_deref()),
+            None => without_home(&(text + &trace.map(|trace| format!("\n{trace}")).unwrap_or_default()), self.home.as_deref()),
         }
     }
 }

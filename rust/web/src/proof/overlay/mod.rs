@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use types::{Json, Object};
 
 /// The book's functions.
-pub const FUNCTIONS: [&str; 25] = [
+pub const FUNCTIONS: [&str; 26] = [
     "hide",
     "hide_patterns",
     "hide_for_host",
@@ -30,6 +30,7 @@ pub const FUNCTIONS: [&str; 25] = [
     "layout",
     "placements",
     "shared_place",
+    "holds",
     "overlay_settings",
     "look_file",
     "look_tables",
@@ -67,6 +68,7 @@ pub fn answer(function: &str, given: &Json, made: &mut Made) -> Result<Json, Str
         "layout" => places::layout(given),
         "placements" => places::placements(given),
         "shared_place" => places::shared_place(given),
+        "holds" => places::holds(given),
         "overlay_settings" => choices::overlay_settings(given),
         "look_file" => looks::file(given),
         "look_tables" => looks::tables(given),

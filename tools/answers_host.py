@@ -38,6 +38,8 @@ start. No step after it is answered. LeafPeek in another language takes such a f
 What PyYAML says of a file that is no YAML stands in the book in its words. What Python itself says (of the 30th of February, or of JSON that is none) does not, since it
 differs between versions of Python: {Python's words} stands there, in all three books.
 
+What Rust does otherwise on purpose with an empty or damaged settings file stands in the book as Rust does it (tools/answers_host_wanted.py).
+
 2. plugin-protocol
   draw      given: `message`, a plugin's `draw`, and `groups`, the names that its plugin.yaml declares. answer: `view` (what the view holds), `told` (what its `explains` says,
             by the number of the part) and `items`, where there are any; or `refused`, the reason.
@@ -99,6 +101,8 @@ from leafpeek.host import host as host_module  # noqa: E402
 from leafpeek.host import plugins as bridge  # noqa: E402
 from leafpeek.host import process as host_process  # noqa: E402
 from leafpeek.host import settings as declared  # noqa: E402
+
+from answers_host_wanted import as_in_rust  # noqa: E402
 
 FORMAT = 1
 BOOKS = {name: ROOT / "rust/books" / f"{name}.jsonl.gz" for name in ("settings", "plugin-protocol", "host-process")}
@@ -286,7 +290,7 @@ def _file(given: Mapping[str, Any]) -> Any:
             raise PermissionError(13, "refused")
         os.replace(old, new)
 
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as place, mock.patch.object(held, "read", read):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as place, mock.patch.object(held, "read", read), as_in_rust():
         path = Path(place) / "tester.yaml"
         file = declared.File(path, given["label"], given["title"], settings, move, lambda seconds: None, turned_off_once=turned_off_once)
         if given["file"] is not None:
@@ -324,7 +328,7 @@ def _file(given: Mapping[str, Any]) -> Any:
             else:
                 raise ValueError(do)
             after = now()
-            answers.append(({"changed": {name: typed(value) for name, value in changed.items()}} if changed else {}) | ({"problems": [_words(one) for one in problems]} if problems else {})
+            answers.append(({"changed": {name: typed(value) for name, value in changed.items()}} if changed else {}) | ({"problems": [STAMP.sub(".broken-{time}", _words(one)) for one in problems]} if problems else {})
                            | {name: value for name, value in after.items() if value != before[name]})
             before = after
     return {"declared": [_declared(one) | {"comment": one.comment()} for one in settings], "steps": answers}
@@ -548,7 +552,8 @@ def _written(data: bytes, pages: Mapping[str, str]) -> list[list[Any]]:
 def _session(given: Mapping[str, Any]) -> Any:
     now, options, pages, answers = 0.0, given["options"], _pages(), []
     clock = SimpleNamespace(monotonic=lambda: now, sleep=lambda seconds: None)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as place, _no_programs(), _log(), mock.patch.object(host_module, "time", clock):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as place, _no_programs(), _log(), as_in_rust(), mock.patch.object(host_module, "time", clock), \
+            mock.patch.object(declared, "datetime", SimpleNamespace(now=lambda: datetime.datetime(2026, 1, 2, 3, 4, 5))):
         folder = Path(place) / "player"
         for name, file in given.get("settings", {}).items():
             path = folder / "settings" / name

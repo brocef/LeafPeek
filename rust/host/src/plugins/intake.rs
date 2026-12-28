@@ -68,6 +68,11 @@ impl Shared {
         self.lines_left > 0 && self.bytes_left > 0
     }
 
+    #[cfg(test)]
+    pub fn spent(&self) -> f64 {
+        self.work
+    }
+
     fn can_check(&self) -> bool {
         self.newest.is_some() && self.checks_left > 0
     }
@@ -132,11 +137,6 @@ impl Intake {
     /// too long or not readable is refused at once and leaves the box alone; a message of a type the host does not know is ignored (a later plugin may
     /// send more).
     pub fn read_line(&self, line: &[u8]) {
-        self.read_long_line(line, 0.0, 0);
-    }
-
-    /// `dropping` is the time spent reading the rest of a line that is too long, and `dropped` its bytes: both count like the line's own.
-    pub(super) fn read_long_line(&self, line: &[u8], dropping: f64, dropped: usize) {
         let start = (self.clock)();
         let message = if line.len() == LONGEST && !line.ends_with(b"\n") {
             Err("the drawing was too long")
@@ -152,10 +152,10 @@ impl Intake {
         let why = message.as_ref().err().copied();
         {
             let mut shared = locked(&self.shared);
-            shared.work += spent + dropping;
+            shared.work += spent;
             shared.lines_left -= 1;
             shared.lines_read += 1;
-            shared.bytes_left -= (line.len() + dropped) as i64;
+            shared.bytes_left -= line.len() as i64;
             if let (true, Ok(message)) = (draws, message) {
                 if shared.newest.replace(message).is_some() {
                     shared.dropped += 1;
@@ -168,6 +168,13 @@ impl Intake {
             let news = self.refusal(&mut locked(&self.shared), why);
             self.tell(news);
         }
+    }
+
+    /// A piece of the rest of a line that is too long was read and dropped: its time and its bytes count like a line's own.
+    pub(super) fn dropped_rest(&self, seconds: f64, bytes: usize) {
+        let mut shared = locked(&self.shared);
+        shared.work += seconds;
+        shared.bytes_left -= bytes as i64;
     }
 
     /// For a thread of its own: checks the drawing in the box whenever there is one and a check is left. Once the output has ended, a drawing still in the
@@ -251,6 +258,10 @@ mod tests {
 
     /// An intake for whose clock each look at it takes so many seconds. So each line that is read costs that much, and each check too.
     fn intake(costs: f64) -> Intake {
+        intake_hiding(costs, None)
+    }
+
+    fn intake_hiding(costs: f64, hide: Option<Hide>) -> Intake {
         let manifest = Manifest {
             name: "one".to_owned(),
             title: "One".to_owned(),
@@ -273,7 +284,7 @@ mod tests {
             *time += costs;
             *time
         };
-        Intake::new(&manifest, Arc::new(|_| ()), None, Arc::new(Quiet), Arc::new(clock))
+        Intake::new(&manifest, Arc::new(|_| ()), hide, Arc::new(Quiet), Arc::new(clock))
     }
 
     fn room(intake: &Intake) -> bool {
@@ -296,6 +307,21 @@ mod tests {
         assert!(room(&intake) && can_check(&intake));
     }
 
+    /// Other people can see the panels, on a stream or a shared page.
+    #[test]
+    fn what_a_plugin_draws_shows_no_folder_of_this_computer() {
+        let hide: Hide = Arc::new(|text, theirs| if theirs { text.replace("/Users/somebody", "~") } else { text.to_owned() });
+        let intake = intake_hiding(0.0, Some(hide));
+        intake.stepped(0.0);
+        intake.read_line(
+            br#"{"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "/Users/somebody/a"}], "web_panel": [{"type": "notice", "text": "/Users/somebody/b"}], "overview": [{"type": "notice", "text": "/Users/somebody/c"}]}"#,
+        );
+        assert!(intake.check_once(false));
+        assert_eq!(intake.refused(), "");
+        let shown = format!("{:?}", intake.drawing());
+        assert!(!shown.contains("somebody") && ["~/a", "~/b", "~/c"].iter().all(|path| shown.contains(path)), "{shown}");
+    }
+
     #[test]
     fn a_thousand_lines_are_read_between_two_steps() {
         let intake = intake(0.0);
@@ -313,7 +339,8 @@ mod tests {
     fn as_many_bytes_are_read_as_the_longest_line_has_and_the_rest_of_a_cut_line_counts() {
         let intake = intake(0.0);
         intake.stepped(1.0);
-        intake.read_long_line(b"{}\n", 0.0, LONGEST - 4);
+        intake.read_line(b"{}\n");
+        intake.dropped_rest(0.0, LONGEST - 4);
         assert!(room(&intake));
         intake.read_line(b"\n");
         assert!(!room(&intake));
@@ -363,7 +390,8 @@ mod tests {
         // The time that a cut line's rest took counts too
         let intake = intake(0.0);
         intake.stepped(0.0);
-        intake.read_long_line(b"x", 1.0, 0);
+        intake.read_line(b"x");
+        intake.dropped_rest(1.0, 0);
         intake.stepped(4.99);
         assert_eq!(intake.shared().lines_left, MOST_LINES - 1);
         intake.stepped(5.0);

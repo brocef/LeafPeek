@@ -241,13 +241,13 @@ fn show(around: &Around, logs: &Arc<CoreLogs>, mut overlay: Overlay, screen: Scr
     let mut drawing = Drawing { around, logs: logs.clone(), screen, views, drawn: None, whole: None, kept: None, notice: None, settling: None, logged: false };
     drawing.write(Level::Info, started_line("LeafPeek's overlay", VERSION, Some(&around.details)));
     around.hear_stops();
-    let done = match drawing.views.begin() {
+    let done = making::to_its_end(logs, || match drawing.views.begin() {
         Ok(()) => overlay.run(PACE, &mut drawing).map_err(|error| Ended(files::reason(&error))),
         Err(ended) => {
             overlay.close();
             Err(ended)
         }
-    };
+    });
     // Else the program at the other end stopped, and nobody reads what is written
     if done.is_ok() && !drawing.views.over((around.clock)()) {
         drawing.screen.leave();
