@@ -6,10 +6,28 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::words::{meant, reason};
-use crate::{About, Files, Kind, in_small_letters};
+use crate::{About, Files, Kind, Open, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
+
+#[derive(Debug)]
+struct OnDisk {
+    file: fs::File,
+    size: u64,
+}
+
+impl Open for OnDisk {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        self.file.write_all(data)?;
+        self.size = self.file.seek(SeekFrom::End(0))?; // asked for, since another program can have written too
+        Ok(())
+    }
+}
 
 impl Files for Disk {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
@@ -40,6 +58,18 @@ impl Files for Disk {
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         let written = fs::OpenOptions::new().append(true).create(true).open(path)?.write(data)?;
         if written == data.len() { Ok(()) } else { Err(io::Error::other(format!("only {written} of {} bytes were written", data.len()))) }
+    }
+
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        let mut how = fs::OpenOptions::new();
+        // Rust does not empty a file that it opens in the system's way of adding
+        if anew { how.write(true).truncate(true) } else { how.append(true) }.create(true);
+        // As Python opens it: others may read and write it, and not delete it, which Rust would allow. FILE_SHARE_READ and FILE_SHARE_WRITE
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut how, 1 | 2);
+        let mut file = how.open(path)?;
+        let size = file.seek(SeekFrom::End(0))?;
+        Ok(Box::new(OnDisk { file, size }))
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
