@@ -265,7 +265,7 @@ pub fn raised(why: &Problem) -> Object {
         Problem::Value(_) => "ValueError",
         Problem::Exists(_) => "FileExistsError",
         Problem::File(..) => "OSError",
-        Problem::Fault(_) => "Fault",
+        Problem::Fault(_) | Problem::Broke(_) => "Fault",
     };
     Object::new().with("raises", kind).with("words", why.to_string())
 }

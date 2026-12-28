@@ -778,11 +778,12 @@ impl AtWork<'_> {
             }
             Done::Failed { pictures, why, ours } => {
                 let text = self.places.not_written(&name, &why);
-                tools.log.error(&format!("the recording {text}"));
+                // Before the log, which can be slow too: else its pictures would pile up in memory, and no moment could be recorded again
                 if self.told.is_none() {
                     locked(self.shared).failed.clone_from(&text);
                 }
-                let asked_for = self.over(); // else its pictures would pile up in memory, and no moment could be recorded again
+                let asked_for = self.over();
+                tools.log.error(&format!("the recording {text}"));
                 if ours && (why.is_file() || why.is_broke()) && self.told.is_none() && !asked_for {
                     // As a capture does it. What the player or a task asked for is kept, as far as it goes
                     clear(&*tools.files, &tools.log, path, pictures, &why);
