@@ -1,10 +1,20 @@
 # The switch: spec
 
-What becomes of each Python file, what takes the place of the tools and checks, and in which order the switch goes. Nothing is deleted by this item's preparation.
+What becomes of each Python file, what takes the place of the tools and checks, and in which order Rust comes and Python goes.
+
+**Decided on 27 December 2026, after the first review:** in three parts, each a merge of its own.
+
+| Part | What happens | What a player sees |
+|---|---|---|
+| **A** | The Rust code comes to `main`, beside Python | Nothing |
+| **B** | 0.4.0 is released, in Rust. Python stays on `main`, frozen | A program to download; the site with the reader in Rust |
+| **C** | 0.4.1, some weeks later: Python is deleted from `main` | Nothing with 0.4. Whoever still runs 0.3 may no longer run `git pull` |
+
+So a player switches once, with 0.4.0. An old folder with 0.3 goes on working all the while, as long as nobody runs `git pull` in it after part C.
 
 ## Capability changes
 
-None for a player. The epic's `capabilities.yaml` names what the whole rewrite changes. Three records name Python files and are reworded with the switch: `tools/browser-reader-files`, `tools/check-rules` and
+None for a player. The epic's `capabilities.yaml` names what the whole rewrite changes. Three records name Python files and are reworded with part C: `tools/browser-reader-files`, `tools/check-rules` and
 `tools/writes-stay-in-own-tree`.
 
 ## What was tried
@@ -22,17 +32,19 @@ Not tried: Windows.
 
 ## The biggest gaps
 
-1. **The browser's reader cannot be built without Python:** `wasm_archive.py`, `build_reader.py` and `rust_reader.py`. The site's own scripts call `build_reader.py` too (`official-web-app/scripts/reader.ts`, `scripts/site/deploy.ts`).
-2. **The tests in a real browser are in Python:** 11 files with about 1,800 lines, among them those of the player's files in the browser (`test_store_in_browser.py`, `test_hold_in_browser.py`). Their pages, in `tests/reader_page/`, are
-   JavaScript already. Only what starts the browser and asks the pages is Python (`tools/browser_reading/chromium.py`).
-3. **No list accounts for the status bar and the NPC shop,** the two readers of the trial: about 105 test functions. Their made pictures are read alike (2,999 of 2,999), but nothing asks that again. See "Tests without a counterpart".
-4. **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python. The network is half guarded: `check-rules` fails on any file, tests too, that uses it and is not named in `approved.toml`.
-5. **The scripts that wrote the books are not under the tag v0.3.0.** They came later. So the switch needs a tag of its own, `last-python`, on the last commit that has both.
-6. **`tools/learn_pictures.py` has no successor,** and is needed after a patch of the game that brings new items.
+| | Gap | Closed before |
+|---|---|---|
+| 1 | **The browser's reader cannot be built without Python:** `wasm_archive.py`, `build_reader.py`, `rust_reader.py`, which the site's own scripts call too | C |
+| 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust |
+| 3 | **No list accounts for the status bar and the NPC shop,** about 105 test functions. See "Tests without a counterpart" | C, since it needs Python to ask |
+| 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B** |
+| 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B** |
+| 6 | **0.3 opening a folder that 0.4 used** is tested for the browser alone, not for a computer | **B** |
+| 7 | **`tools/learn_pictures.py` has no successor.** It is needed after a patch of the game that brings new items | C |
 
 ## Every group of Python files
 
-740 files at the time of writing. "Goes" means: deleted at the switch, and still under the tag `last-python`.
+740 files at the time of writing. "Goes" means: deleted in part C, and still under the tag `last-python`.
 
 ### `leafpeek/` (198 files)
 
@@ -49,10 +61,10 @@ The folder stays, for its data: letters, tables, `look.json`, manifests, `settin
 | `look/__init__.py`, `look/build.py` | `rust/look/`; `cargo dev look` | Goes |
 | `platform/base.py`, `desktop.py`, `overlay.py` | `rust/system/` | Goes |
 | `platform/mac/`, `platform/posix.py` | `rust/mac/` | Goes |
-| `platform/win/` | `rust/windows/`. The overlay's part (`overlay`, `drawing`, `controls`, `stacking`, `_own_windows`) is on `rust-windows-canvas` and waits for its trial with real windows | **Needed until** that is joined |
+| `platform/win/` | `rust/windows/`. The overlay's part (`overlay`, `drawing`, `controls`, `stacking`, `_own_windows`) is on `rust-windows-canvas` and waits for its trial with real windows | Goes. That branch is joined before B |
 | `plugins/` | `rust/debugger/`, `rust/market/`, `rust/quester/`, `rust/tracker/` | Goes |
-| `plugin.py`, `ui_parts.py` | `rust/plugin/`, for our own plugins | **The owner decides** (the epic's decision 2): stays as a small kit for plugins that others write in Python, or goes |
-| `extend.py` | `rust/reader/src/panels.rs` | Goes, and with it extensions in Python (decision 2) |
+| `plugin.py`, `ui_parts.py` | `rust/plugin/`, for our own plugins | **The owner decides** ("Other people's plugins in Python") |
+| `extend.py` | `rust/reader/src/panels.rs` | Goes, and with it extensions in Python (the epic's decision 2) |
 | `tools/`, `cli.py`, `__main__.py` | `rust/leafpeek/`; `tables`, `collect`, `label`, `build_templates`, `minimap_font`, `description_font` in `rust/dev/src/making/` | Goes |
 | `devtools/development/` | `rust/leafpeek/src/development/` | Goes |
 | `devtools/canvas_sample.py` | Nothing. It drew every shape with a system's canvas, to be compared by eye | Goes. Drawings are compared by the books `mac` and `windows` |
@@ -81,86 +93,92 @@ See "Tools". `tools/reader-packages.json`, `reader-licences/` and `program-parts
 | `examples/*.py` (7) | Go, since they run an engine inside a Python program (decision 2). In their place: one small plugin, and a program that drives `leafpeek host-process`. The second is written in `docs/for-developers.md` already, in JavaScript |
 | `conftest.py` at the top | Goes. A worktree's cargo builds that worktree |
 | `rust/web/measure/*.py` (3) | Go. They compared Rust with Python in the browser. The numbers are in the epic |
-| `docs/work/**/*.py` (36) | **Stay, as records** of finished work that nothing runs. Criterion 1 of the epic has to say so |
+| `docs/work/**/*.py` (36) | **Stay, as records** of finished work that nothing runs |
 | `guides/` | Holds no Python |
+
+### Files that are not Python and name it
+
+Found by the review and by a search after it. All change in part C, but for what "Part B" names.
+
+| File | What changes |
+|---|---|
+| `.tcw/tcw-config.yaml` | The implement stage's prompt (`tools/test.py`, `.venv`); the triggers for the Python names, `examples/web_page.py` and `tools/readme_pictures.py` |
+| `tasks/shop-hovers-browser-windows.yaml`, `shop-selected-row-browser.yaml` | Commands with `.venv` |
+| `package.json`, `web/local-app/package.json` | Their descriptions; the script `build:reader`, which builds both workers |
+| `web/library/src/reader/python.ts`, `web/library/reader/`, `web/local-app/reader/worker.config.ts` | The worker for the reader in Python goes |
+| Comments under `web/` and `official-web-app/` | Most of about 50 files name a `.py` file as the other half: the Rust file in its place |
+| `official-web-app/scripts/reader.ts`, `scripts/site/deploy.ts`, `shared/which-reader.ts`, `test/real-reader.ts` | They look for a Python and call `tools/build_reader.py`; the choice between two readers goes |
+| `official-web-app/test/plain/feedback.test.ts`, `firewall.test.ts` | They **read** `.py` files (`status_bar.py`, `driven.py`, `base.py`, `glyphs.py`, `reading_status.py`, `build_reader.py`, `rust_reader.py`) and fail without them: the same facts from Rust |
+| `official-web-app/README.md`, `reader/README.md`, `docs/design.md`, `docs/development.md`, `docs/official-site.md` | What is needed to build; "Going back to the reader in Python" |
+| `docs/taxonomy/` (`app-connection`, `embedding-application`, `engine-embedding`), `docs/capabilities/apps/` (`connect`, `drive-host`), `host/isolation` | Their words on Python. **Part B,** since 0.4.0 changes what they promise |
+| `.github/dependabot.yml` | Could watch the packages of Rust. Not part of the switch |
 
 ## Adding a case to a book
 
-**The books are closed, and a new case is a test in Rust.** Without Python nobody can say what Python would have answered, so a new line in a book would be Rust's own answer under Python's name.
+**Until part C** the books change only for a mend of 0.3: Python gets the mend, and its script writes the new case.
 
-- **A change that is wanted** makes some cases differ. Each is named with its reason in the comparison's list, as `OTHERWISE` in `rust/dev/src/evenings.rs` does today, and the new answer gets a test. A list in the code is
-  reviewed with the change. A packed book that was rewritten cannot be read in a review.
-- **Not every comparison has such a list yet.** It is added where the first wanted change needs it.
+**After it they are closed, and a new case is a test in Rust.** Without Python a new line would be Rust's own answer under Python's name.
+
+- **A change that is wanted** makes some cases differ. Each is named with its reason in the comparison's list, as `OTHERWISE` in `rust/dev/src/evenings.rs` does, and the new answer gets a test. A comparison without such a list gets one when it first needs it.
 - **When most of a book is on such a list,** what still matters becomes tests, and the book is deleted.
-- **A book can still be made again** for a mend of 0.3 itself, from the tag `last-python`.
-- **Turned down:** that `leafpeek-dev` writes Rust's new answer into a book. It is quick, and that is the fault: a hundred changed answers would be accepted by one command.
+- **Turned down:** that `leafpeek-dev` writes Rust's new answer into a book. One command would then accept a hundred changed answers.
 
 ## Tools
 
-| Tool | What becomes of it |
-|---|---|
-| `test.py` | **Done:** `cargo dev test` |
-| `leafpeek.look.build` | **Done:** `cargo dev look`, with `--check` |
-| `build_program.py` | `cargo dev build-program`. Belongs to `release-build` |
-| `build_reader.py`, `rust_reader.py` | `cargo dev build-reader`. Belongs to `release-build`. The site's scripts and `web/local-app` then call it |
-| `wasm_archive.py` | A Node script of about 70 lines, since web work needs Node anyway and it cannot be a program that cargo builds first. With `build-reader` |
-| `reader_page.py` | `cargo dev reader-page`, which gives the built page out with the server of `rust/server/` |
-| `learn_pictures.py` | `cargo dev learn-pictures`. **Before the switch, or before the next patch of the game** |
-| `cut_pointer_hand.py` | `cargo dev cut-pointer-hand`, when the game draws its pointer otherwise. Until then the tag |
-| `readme_pictures.py`, `readme_game.py` | A Node script, `npm run pictures`: it starts `leafpeek` with made-up pictures and takes pictures of the page. The overlay's pictures need a command that draws a view into a PNG. **Before the README's pictures change next** |
-| `browser_reading/` | A Node module that starts a Chromium and waits for a page's answers, for gap 2. The site's tests use Playwright; for the library it would be a new package, which the owner approves |
-| `compare_reader.py` | `cargo dev books` over the kept pictures, with the browser started by the Node module |
-| `rust_faults.py` | `cargo dev faults`. It works on text and starts cargo; useful as long as books are the proof. After the switch, not before |
-| `unicode_tables.py` | Not needed. It wrote down what Python 3.14 knows, and that stays as it is |
-| `build_letters.py` | Not needed. The shared letters are drawn; new ones are learned from pictures by `cargo dev minimap-font` and `description-font` |
-| `check_share_page.py` | Not needed as a tool. What it asks of a page in a browser goes to the browser tests (gap 2) |
-| `count_hovers.py`, `count_remembered.py`, `read_equipment_numbers.py` | Not needed. They measured finished work. For a report from a player, `count_hovers.py` is missed first: then a command of `cargo dev` |
-| `measure_*.py` (10), `investigate/` | Not needed. Their numbers are in the documents |
-| `answers*.py`, `answer_*.py`, `answers_overlay_parts/` | Go, under the tag `last-python` |
+Since Python stays through 0.4.0, its tools go on doing their work until part C. **None of the new ones holds up 0.4.0.**
 
-### What was written
+| Tool | What becomes of it | By |
+|---|---|---|
+| `test.py` | `cargo dev test` | Done |
+| `leafpeek.look.build` | `cargo dev look`, with `--check` | Done |
+| `build_program.py` | `cargo dev build-program` | C |
+| `build_reader.py`, `rust_reader.py` | `cargo dev build-reader`, which the site's scripts and `web/local-app` then call | C |
+| `wasm_archive.py` | A Node script of about 70 lines. It cannot be a program that cargo builds first | C |
+| `reader_page.py` | `cargo dev reader-page`, with the server of `rust/server/` | C |
+| `browser_reading/` | A Node module that starts a Chromium and waits for a page's answers (gap 2). For the library Playwright would be a new package, which the owner approves | C |
+| `check_share_page.py` | What it asks of a page goes to those browser tests | C |
+| `compare_reader.py` | `cargo dev books` over the kept pictures, with the browser started by the Node module | C |
+| `readme_pictures.py`, `readme_game.py` | `npm run pictures`, a Node script that starts `leafpeek` with made-up pictures. The overlay's pictures need a command that draws a view into a PNG | C |
+| `learn_pictures.py` | `cargo dev learn-pictures` | C |
+| `cut_pointer_hand.py` | `cargo dev cut-pointer-hand` | When the game draws its pointer otherwise; until then the tag |
+| `rust_faults.py` | `cargo dev faults`, useful as long as books are the proof | When it is missed; until then the tag |
+| `count_hovers.py`, `count_remembered.py`, `read_equipment_numbers.py` | Nothing. `count_hovers.py` is missed first, for a player's report: then a command of `cargo dev` | |
+| `unicode_tables.py`, `build_letters.py`, `measure_*.py` (10), `investigate/` | Nothing. What they found is written down or drawn; new letters come from `cargo dev minimap-font` and `description-font` | |
+| `answers*.py`, `answer_*.py`, `answers_overlay_parts/` | Go, under the tag | |
 
-- **`cargo dev`**, in `rust/`, runs `leafpeek-dev`, built with the profile `books`. It has a build folder of its own, so the tests' build never replaces a running program, which Windows refuses.
-- **`cargo dev test`** runs the test programs side by side, with the books beside them, then alone the tests with `timing_` in their names. It stops when a book is in the folder and not on its list, or the other way round. With
-  packages named it runs theirs alone. Shown: a failing test, a changed book, a book that is not listed and a failing timing test each end it with an error.
-- **`cargo dev look`** writes the six files that `leafpeek/look/build.py` writes, and the same bytes.
+**A patch of the game between B and C** that brings new items: `tools/learn_pictures.py` still works, and both versions read the table that it writes.
+
+**`cargo dev`**, in `rust/`, runs `leafpeek-dev`, built with the profile `books` in a build folder of its own, so that the tests' build never replaces a running program, which Windows refuses. `cargo dev test` runs the test programs side by side with the books, then alone the tests with `timing_` in
+their names. It was shown to fail for a failing test, a changed book, a book that is not listed and a failing timing test.
 
 ## Checks without Python
 
 All are tests in `rust/dev/tests/repository/`, run by `cargo test` and `cargo dev test`. Each also has to find a planted fault, but for the two marked with *.
 
+**Written:** `check-rules rust/`; `unsafe` only in `mac`, `windows` and the two files that a web page calls *; no tracked `.untracked.png`; every value of a reader sorted into own and withheld; the site's app apart from the library and `rust/`;
+no fixed wait in a test (three usual forms); the built web app, the worker and the look's files as their sources are now; readable texts on the overlay; `panels.json`, colours and npm files; one version everywhere (only without `-dev`); every table names its source *.
+
+**Not written, or only in part:**
+
 | Rule | State |
 |---|---|
-| `leafpeek check-rules rust/` finds nothing; a forbidden call and a package that is not approved are found | Written |
-| `unsafe` only in `mac`, `windows` and the two files that a web page calls * | Written |
-| No tracked `.untracked.png`, and `.gitignore` leaves them out | Written |
-| Every value and field of a reader is sorted into own and withheld; a report withholds the seller and the title. A new field does not compile until it is sorted | Written |
-| The site's app is apart from the library, which now includes `rust/` | Written |
-| No test in Rust waits for a fixed time | Written. It reads lines, and sees three usual forms |
-| The built web app and the worker are as their sources are now, asked without Node | Written |
-| The look's files are current, and its texts can be read on what lies behind them | Written |
-| `panels.json` names every reader; no colour in hex under `web/`; the npm files | Written |
-| One version everywhere | Written. It asks only of a version without `-dev` |
-| Every table names its source, and nothing given out names the site whose data was removed * | Written |
 | Windows' window-changing calls only in one place | On `rust-windows-canvas` (`own_only.rs`) |
 | System calls only in `mac` and `windows` | **Half:** `unsafe` is asked. `cfg(windows)` outside them stands in several files, some rightly. Each needs a look before there is a list |
 | Only the files named in `approved.toml` use the network, tests too | Written, as part of `check-rules`. Python also stopped a test at the connection itself |
-| No test writes into the home folder or the data folder | **Missing** (gap 4). Proposed: `cargo dev test` gives every test program a home folder and `LEAFPEEK_DATA` of its own, and fails when something was written there |
+| No test writes into the home folder or the data folder | **Missing** (gap 4), needed before B. Proposed: `cargo dev test` gives every test program a home folder and `LEAFPEEK_DATA` of its own, and fails when something was written there |
 | Every capture that the repository names has a category | Goes: it needs the owner's data folder |
 
 ## Tests without a counterpart
 
-The lists together leave these open. Tests of Python's own surface (its kit, its guards, its tools) are left out.
+The lists together leave these open. The first table is closed before part C, the second before part B. Tests of Python's own surface (its kit, its guards, its tools) are left out.
 
 **Whole files on no list.** That a list is missing does not say that the behaviour is.
 
 | Files | What is known |
 |---|---|
-| `test_status_bar.py`, `test_shop.py`, `test_shop_capital_i.py`, `test_shop_in_stock_rows.py`, `test_shop_selected_row.py`, `test_shop_recording.py`, `test_status_bar_recordings.py`, `test_sizes_recording.py`, `test_browser_names.py`, `test_browser_gains.py`, `test_browser_recordings.py`, `test_windows_fonts.py` | **Tried on 27 December:** the 2,999 different pictures that these tests, and five other files of this table, draw and hand to the readers as a whole were read by both. **Rust answers every one as Python does.** (One differed at first: the test had put another item table in place, and Python without the test answers as Rust.) Left out: tests of recordings, and those that call a part of a reader alone. To do: write their list, and keep a small choice of these pictures as a book, since otherwise nothing asks this again |
+| `test_status_bar.py`, `test_shop.py`, `test_shop_capital_i.py`, `test_shop_in_stock_rows.py`, `test_shop_selected_row.py`, `test_shop_recording.py`, `test_status_bar_recordings.py`, `test_sizes_recording.py`, `test_browser_names.py`, `test_browser_gains.py`, `test_browser_recordings.py`, `test_windows_fonts.py` | **Tried on 27 December:** the 2,999 different pictures that these tests, and five other files of this table, draw and hand to the readers as a whole were read by both. **Rust answers every one as Python does.** (One differed at first: the test had put another item table in place, and Python without the test answers as Rust.) Left out: tests of recordings, and those that call a part of a reader alone. **Before part C,** since it needs Python: write their list, and keep a small choice of these pictures as a book. The full trial is done once more on the commit that gets the tag, and its count written here |
 | `test_glyphs.py`, `test_find.py`, `test_halved_pieces.py`, `test_panel_search_speed.py`, `test_colours.py` (67) | Steps inside the reader. Rust has tests and cases of its own for each (`functions.jsonl`, `rust/picture/`) |
-| `test_web_panel.py`, `test_overview_parts.py`, `test_groups.py`, `test_handed.py` (50) | The books `ground`, `host-plugins` and `host-loop` have such cases; nobody compared them test by test |
-| `test_needed.py`, `test_start_set.py` (49) | The books `engine`, `host-loop` and `commands` have cases of both; not compared test by test |
-| `test_ports.py`, `test_settings_window_tools.py`, `test_hidden_drawings.py` | Small; not compared test by test |
+| `test_web_panel.py`, `test_overview_parts.py`, `test_groups.py`, `test_handed.py` (50), `test_needed.py`, `test_start_set.py` (49), `test_ports.py`, `test_settings_window_tools.py`, `test_hidden_drawings.py` | The books `ground`, `engine`, `commands`, `host-plugins` and `host-loop` have such cases; not compared test by test |
 | `test_check_strip.py` (23) | `tools/answers_engine_runs.py` plays its strips; not on a list |
 | `test_overview_in_browser.py`, `test_opened_row_in_browser.py`, `test_share_page_in_browser.py`, `test_overlay_page_in_browser.py`, `test_store_in_browser.py`, `test_hold_in_browser.py`, `test_deleting_in_browser.py` (23) | They try pages, not Python: gap 2 |
 
@@ -174,42 +192,119 @@ The lists together leave these open. Tests of Python's own surface (its kit, its
 | A plugin whose folder cannot be opened is left out, and the log says why | tests-host-plugins.md |
 | The time zone that `host-process` is given for a player, and one that is not known | tests-host-plugins.md |
 | Windows: the overlay finds the game's window class exactly; its walk past windows that go away; `WM_QUIT` is put back; the words for a Windows that is too old; 31 in all | tests-windows.md, on its branch |
-| Limits of time: about 30 Python tests, 2 in Rust | Measured once for each part and never asked again. Proposed: `timing_` tests for one whole picture, one step of the host, and the overlay's layout |
+| Limits of time: about 30 Python tests, 2 in Rust | Measured once for each part and never asked again. Proposed: `timing_` tests for one whole picture, one step of the host, and the overlay's layout. May wait until C |
 
-## The order of the switch
+## The order of the steps
 
-Before it, the epic's criteria 2 to 11 hold and the owner has tried both programs.
+**Owner** marks what waits for the owner's own yes or hand. "Agent" is whoever `main` gives it to; "PC" is the Windows session.
 
-| | Step | Its check |
+### Part A: Rust joins `main`, beside Python
+
+| | Step | Who | Its check | Way back |
+|---|---|---|---|---|
+| A1 | **The site keeps the reader in Python:** `"python"` in `official-web-app/shared/which-reader.ts`. `rust-next` has `"rust"` there, so any deployment from `main` would switch the players | Agent | The site's `npm test` and `test:full` with that word | |
+| A2 | **A person reads `rust/server/src/page_link.rs` and `page_link/`,** the overlay's connection with a page. The review of 27 December names ten places | **Owner** | Their word, in the epic | |
+| A3 | **The packages:** `rust/approved.toml` names each with its reason. The owner approved them by name; what they bring is listed under them | Agent; **Owner** for one that is new | `check-rules rust/` | |
+| A4 | **All tests** on the commit to be merged: `tools/test.py`, `cargo dev test`, `npm test`, `check-rules` for `leafpeek/` and `rust/`, `tcw validate`. The site's tests on the Mac | Agent, PC | Both reports | |
+| A5 | **A fresh review** of what lies outside `rust/`. The parts inside had theirs | Agent | Its report | |
+| A6 | **Merge into `main`** and push | Agent; the owner is told | A clone of v0.3.0 pulls, and `leafpeek --version` and a replayed recording answer as before | `git revert -m 1`. To join again, that revert is reverted first |
+
+**What a clone that pulls notices: nothing in play.** Of `leafpeek/` only `check-rules` changes, which now reads Rust too, and one file that records what the web app was built from. The one pull fetches about 50 MB, and `rust/` takes 64 MB on the disk (measured on 27 December).
+
+**Neither the share kit nor `leafpeek/host/page_link.py` changes,** so those two rules of the project ask for nothing else.
+
+### Part B: 0.4.0
+
+| | Step | Who | Its check | Way back |
+|---|---|---|---|---|
+| B1 | **Join `rust-windows-canvas`,** the overlay's drawing on Windows. **Close the gaps 4, 5 and 6** and the tests that a player would feel | Agent, PC | `cargo dev test` on both; each new check finds a planted fault | |
+| B2 | **0.3 opens what 0.4 used,** on both computers, with a copy of a real data folder: settings, sessions, prices | Agent, PC | Counts only, written into the epic | |
+| B3 | **The trial:** programs of `-dev` on a draft of the release, downloaded with a browser, tried with a copy of the data, then with the real one after a backup | **Owner**, on both systems | The QA plan of the item "Build and give out" | Start 0.3 again |
+| B4 | **Two decisions:** signing, and plugins in Python. And the list of wanted differences (the epic's `wanted-differences.md`) is shown to the owner | **Owner** | All three stand in the epic | |
+| B5 | **On a branch:** version 0.4.0 in `rust/Cargo.toml`; its notes; the README; `rust-next-switch-docs-b`; the site's words on starting and updating the overlay (`overlay-words.ts`); `"rust"` in `which-reader.ts`; the owner's lines for AGENTS.md and CLAUDE.md. `tests/test_version.py` asks the README no longer, since Python stays at 0.3.0 | Agent; **Owner** for the two files | All tests on both computers, the site's too, and a fresh review | Nothing is public yet |
+| B6 | **Merge into `main`, and build** both programs from that commit (`tools/build_program.py`) | Agent, PC | The files, with `SHA256SUMS.txt`, on the draft; a download runs on a computer without Python, Rust and Git | `git revert -m 1`; Python and Rust both stay |
+| B7 | **The tag and the release:** `git tag -a v0.4.0 -m "LeafPeek 0.4.0" <commit>`, `git push origin v0.4.0`, then publish the draft | **Owner** says yes | The links of the README work | **A published download cannot be called back.** A bad one is taken off the page, 0.3.0 is marked as the latest again, and 0.4.1 mends it. The tag is never moved |
+| B8 | **The site,** after the release, since its words name the download. It takes all that `main` holds: look first what else would go online | **Owner** says yes | A picture is read in a browser that has data from before, and nothing of it is lost | The two ways below |
+| B9 | **Friends are told:** 0.4.0 is out, and what `git pull` will do after 0.4.1 | **Owner** | | |
+
+Between B6 and B7 the README names a download that is not public yet. So both happen on one day, and the trial of B3 comes before.
+
+**The site's two ways back,** both in `official-web-app/docs/official-site.md` and both kept until part C:
+
+1. **At once:** the line with `vercel rollback` that the deployment printed. It holds back every other mend of the site too.
+2. **To stay on the reader in Python and go on with the site:** `"python"` in `which-reader.ts`, a commit on `main`, and a new deployment.
+
+What a browser kept stays readable by both, as long as `KEPT_FORMAT` is the same (1 in both). **No version before part C raises it.**
+
+### Part C: 0.4.1, Python goes
+
+**It begins when all of this is true:**
+
+- 0.4.0 has been out for four weeks, and for the last two nobody met a fault that loses records or keeps LeafPeek from starting.
+- The owner has played with it on both systems, and the site has not gone back to the reader in Python.
+- The friends who still run 0.3 are known, and were told what comes.
+- The owner says yes.
+
+| | Step | Who | Its check | Way back |
+|---|---|---|---|---|
+| C1 | **Close the gaps 1, 2, 3 and 7,** and the lists of tests. Repeat what only Python can answer: the 2,999 pictures, and step B2 | Agent, PC | A copy without any `.py` builds and tests everything, the web page's reader too, on both computers, and nobody calls Python | |
+| C2 | **Write down what Python needs:** for each computer a file with every package and its exact version and checksum (NumPy, OpenCV, PyYAML, PyObjC and pytest are not pinned today), the version of Python and of the system. The packages' own files, and the browser's 20 MB, are kept outside the repository on both | Agent, PC | A new environment made from them alone passes `tools/test.py` and `tools/answers.py check` | |
+| C3 | **Tag that commit `last-python`** and push the tag by name | **Owner** says yes | A fresh clone of the tag passes the same | The tag stays, whatever comes |
+| C4 | **On a branch,** in commits of their own: the `.py` files, `pyproject.toml` and what only they read; the files of the table "that are not Python and name it"; the manifests' `command`; the exception for Python in `apart.rs`; the new command's name in `rust/look/src/source.rs` and `docs/look.md`, then `cargo dev look` (the book `overlay` holds the old words: listed as wanted) | Agent | `git ls-files '*.py'` shows only `docs/work/`, and the kit if it stays; `cargo dev test`, `npm run build:app`, `npm test`, **and the site's `npm test` and `test:full`** | |
+| C5 | **The documents:** `rust-next-switch-docs-c`, and the lines about Python out of AGENTS.md and CLAUDE.md | Agent; **Owner** for the two files | No document outside `docs/work/`, the findings, the release notes and the review history names a `.py` file, `pytest` or `.venv`, but for links to the tag | |
+| C6 | **All tests on both computers, and a fresh review** | Agent, PC | Both reports | |
+| C7 | **Merge, tag v0.4.1, release, site,** as B6 to B8 | **Owner** says yes to release and site | As there | `git revert -m 1` brings back Python alone, since Rust came with another merge. The site: `vercel rollback` only |
+
+### What `git pull` does to somebody who still runs 0.3
+
+- **Until C7:** nothing bad. It brings the frozen 0.3, with its mends.
+- **After C7:** the program is gone from their folder. `leafpeek` stops with `ModuleNotFoundError`, and `pip install` finds nothing to install. **The way out:** `git checkout v0.3.0` in that folder, then the `pip install` line again if it still does not start. Settings, sessions and prices lie in another folder and are not touched.
+- **To stay on 0.3 on purpose:** `git fetch --tags` and `git checkout v0.3.0` once. From then on `git pull` changes nothing and says that one is on no branch.
+- **Turned down:** a small `leafpeek/cli.py` that stays behind and explains it. It would be the one Python program left, for the few who read none of the words below.
+
+**The words that say it beforehand,** in 0.4.0's release notes, near the top, and in the README under "If you come from 0.3". They take the place of the first paragraph there in the spec of "Build and give out", which was written for a `main` without Python:
+
+> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** With the next version, 0.4.1, the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run these two lines there once:
+>
+> ```sh
+> git fetch --tags
+> git checkout v0.3.0
+> ```
+>
+> If LeafPeek is already gone from that folder, the same two lines bring it back. Your settings, sessions and prices are in another folder and stay.
+
+The words need no change if there is a v0.3.1, but for the number.
+
+## A mend of 0.3
+
+**Only for a fault that loses or falsifies records, or a change of the game that stops LeafPeek** (the epic, "Python is frozen"). Each goes into Rust as well, with its case in the book.
+
+| When | Where it is made | How it reaches a player |
 |---|---|---|
-| 1 | Close the gaps 1 to 4 and 6. Join `rust-windows-canvas` | A copy without any `.py` builds and tests everything, the web page's reader too, on both computers, and nobody calls Python |
-| 2 | The owner decides on Python plugins (decision 2) and on signing | Both answers stand in the epic |
-| 3 | Tag the last commit with both, `last-python`, and push the tag. The owner is asked first, as for every tag | A fresh clone of the tag passes `tools/test.py`, and `tools/answers.py check` |
-| 4 | On a branch: delete the `.py` files, `pyproject.toml` and what only they read. Leave `docs/work/` | `git ls-files '*.py'` shows only `docs/work/`, and the kit if it stays |
-| 5 | The generated files name the new command: `COMMAND` in `rust/look/src/source.rs`, the marker line in `docs/look.md`, then `cargo dev look`. The book `overlay` has the old words in its cases, which are listed as wanted changes | `cargo dev look --check`, and `git diff` shows only those words |
-| 6 | The manifests' commands. Take the exception for the Python test's own file out of `apart.rs`, and Python's worker out of `web/library/reader/` | `cargo dev test`, `npm run build:app`, `npm test` |
-| 7 | Join `rust-next-switch-docs`, `release-build`'s README, and the owner's changes to AGENTS.md and CLAUDE.md | No document outside `docs/work/`, the findings and the review history names a `.py` file, `pytest` or `.venv`, but for links to the tag |
-| 8 | Version 0.4.0 in `rust/Cargo.toml`, its notes | `cargo dev test`: the version's test asks README and notes from now on |
-| 9 | All tests on both computers, and a fresh review of the whole branch | Both reports |
-| 10 | Merge into `main`, release and site in one go | A download on a computer without Python, Rust and Git runs; the site reads a picture |
+| **Until B** | On `main`; Python and Rust in one change | As always: v0.3.1, `git pull` and the `pip install` line. The site by a deployment, with the reader in Python |
+| **B to C** | On `main`, in both | A player of 0.4 gets 0.4.1, and the switch's part C becomes 0.4.2. One who stays on 0.3 gets the tag v0.3.1: `git fetch --tags`, `git checkout v0.3.1`. Its release is not marked as the latest (`--latest=false`), or the page would offer 0.3 to everybody |
+| **After C** | On a branch from `last-python`, or from the last v0.3 tag. Only if the owner knows somebody who cannot use 0.4 | The same two lines, with the new number |
 
-Between the steps 4 and 10 nothing reaches `main`, so players never see half of it.
+The owner tells the friends each time; the release page alone reaches nobody who does not look.
 
-### What somebody notices who pulls
+## Other people's plugins in Python
 
-A clone of 0.3 with its `.venv` that runs `git pull` after step 10 has no program any more: `leafpeek` in `.venv/bin` stops with `ModuleNotFoundError`. The release notes and the README say so in their first lines: download the program,
-or stay on 0.3 with `git checkout v0.3.0`. The data folder needs nothing.
+**What is lost, and when:** with the step from 0.3 to 0.4.0, not with 0.4.1.
 
-### The way back
+- **A plugin that somebody wrote in Python with our kit** (`from leafpeek.plugin import …`) **stops working in 0.4.** The kit was a part of LeafPeek's Python program, and that is not there any more. LeafPeek tries it five times, turns it off, and the plugin's log says `No module named 'leafpeek'`.
+- **What it had saved stays** in its folder. In 0.3 it goes on working.
+- **A plugin that speaks the protocol itself,** in any language, goes on. One in Python then needs a Python of the player's own.
+- **A program that uses LeafPeek as a Python package,** and a reader added in Python, have no successor.
 
-- **A player:** starts 0.3 again from its old folder, or `git checkout v0.3.0`. 0.3 opens a data folder that 0.4 used (the epic's criterion 6).
-- **The site:** `vercel rollback` to the deployment before. What a browser kept stays readable by both.
-- **`main`:** `git revert -m 1 <the merge>` brings every file back in one commit. Nothing is rewritten, and the tags stay.
-- **Until when:** 0.4.1. A mend of 0.3 meanwhile is made on a branch from `last-python`.
+**A bridge that costs nothing,** for whoever keeps the old folder: in the plugin's `plugin.yaml`, the full path of that folder's Python in place of the word `python` (`command: [/Users/me/LeafPeek/.venv/bin/python, main.py]`). The kit is then found there. Not tried yet; B1 tries it, and the notes name it only if it works.
+
+**The question for the owner:** may plugins that use our Python kit stop with 0.4.0?
+
+**Recommended: yes,** with the bridge and plain words in the notes, and without a new kit. Ask the friends once whether anybody has such a plugin. If somebody does, `plugin.py`, `ui_parts.py` and the little that they need stay as a small kit of their own, made before part C deletes them. If nobody does, they go.
 
 ## Proposed lines for AGENTS.md and CLAUDE.md
 
-Both files are the owner's, and hold the same text. Everything that is not named here stays.
+Both files are the owner's, and hold the same text. Everything that is not named here stays. **Part B** adds the lines about Rust and says that `leafpeek/*.py` is version 0.3, frozen; the lines about Python stay beside them, since its tools and browser tests are still used. **Part C** takes out what is listed under "Gone", and the README's pictures get their new tool.
 
 - **First paragraph:** "LeafPeek is an open-source framework, written in Rust, for building read-only analysis tools for MapleStory Classic World."
 - **Pictures with names:** in place of "A test that uses one gets it through `untracked_picture` …": "A test that uses one says that it was left out where the picture is absent."
@@ -225,34 +320,49 @@ Both files are the owner's, and hold the same text. Everything that is not named
 - `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac` and `rust/windows`, where each use says why it is sound.
 - Clock, time zone, disk and network are handed in, never asked for in the middle.
 - Never add a fixed wait to a test: wait for a channel, a condition or a program's end (`rust/dev/tests/repository/waits.rs` looks for it). Mark a test of a time with `timing_` in its name.
-- A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder. Nothing guards this: look for it in every review. It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
+- A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder (how that is guarded, once gap 4 is closed). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
 - The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test in Rust; a wanted change is named in the comparison with its reason (CONTRIBUTING.md, "Answer books").
 - A package from outside needs the owner's approval before it goes into `rust/Cargo.toml` and `rust/approved.toml`.
 - Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). Only run them when the project owner says the game is open.
 ```
 
-- **Gone from "Development":** the lines about `.venv`, `tools/test.py`, worktrees and `conftest.py`, the main tree's Python, the tests' temporary folder on Windows and `CTRL_C_EVENT`, `tests/conftest.py`'s guards (two),
+- **Gone from "Development", with part C:** the lines about `.venv`, `tools/test.py`, worktrees and `conftest.py`, the main tree's Python, the tests' temporary folder on Windows and `CTRL_C_EVENT`, `tests/conftest.py`'s guards (two),
   `tests/test_reader_in_browser.py`, and `check-rules leafpeek/`.
 - **`leafpeek/host/web/app/`:** "a test of `leafpeek-dev` fails until then" in place of `tests/test_built_app.py`. **The site's app:** `rust/` joins the list of folders that may not name it.
 - **Development mode:** `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`.
 
 ## The documents
 
-On the branch `rust-next-switch-docs`, not to be joined before the owner's trials: CONTRIBUTING.md, docs/look.md, docs/recordings.md, docs/items.md, docs/game-data.md, docs/screenshots/README.md, the links of docs/compatibility.md, and of
-docs/design.md the sections 1, 2 (checks), 4, 5, 14.4 and 15, with the file names everywhere.
+`rust-next-switch-docs` is split in two, neither joined yet. The second stands on the first. **The rule:** what is true of 0.4.0 belongs to B; what is only true once the Python files are gone, or names a tool that does not exist yet, belongs to C.
 
-**Still to write there,** each waiting for something:
+| Document | `rust-next-switch-docs-b` | `rust-next-switch-docs-c` |
+|---|---|---|
+| CONTRIBUTING.md | Setting up, tests, answer books and versions in Rust, and a short part on the Python that stays | That part goes; the books are closed |
+| docs/design.md | Sections 1, 2, 4, 5 and 14.4, and file names everywhere | Section 15 (the repository's folders, packages from outside, the browser), and the line that Python was there |
+| docs/recordings.md, docs/items.md, docs/game-data.md | The commands of the program and of `cargo dev` | `cargo dev learn-pictures`, and where a Python test or tool is named |
+| docs/look.md, docs/displays.md, docs/plugins.md | All of it | |
+| docs/compatibility.md | What a link to a Python test is worth | Those links lead to the tag |
+| docs/screenshots/README.md | | `npm run pictures` |
 
-- **docs/design.md 12.2, 12.3, 12.6 and 13, docs/plugins.md and docs/for-developers.md:** decision 2. About 100 lines of the design still name Python.
-- **docs/browser-reader.md, docs/displays.md ("in a page of your own"), docs/privacy.md:** the commands of `build-reader`.
-- **README.md:** the part for players is `release-build`'s; "Using LeafPeek from Python" goes with decision 2.
-- They already name `cargo dev learn-pictures` and `npm run pictures`, which do not exist yet.
+**Still to write:**
+
+- **For B:** README.md and the notes (with "Build and give out"); docs/design.md 12.2, 12.3, 12.6 and 13, docs/plugins.md and docs/for-developers.md, which wait for the decision on plugins; docs/browser-reader.md and docs/privacy.md for the reader in Rust. The branch put Rust file names into some sentences of 12 and 13 that
+  still speak of Python, such as "The Python kit (`rust/plugin/src/lib.rs`)": they are written anew with these.
+- **For C:** the commands of `build-reader` in docs/browser-reader.md and docs/displays.md ("in a page of your own").
 
 ## Acceptance criteria
 
-1. Every group of Python files has its fate above, and no tool that is still used needs Python.
-2. `cargo dev test` passes on the Mac and on Windows in a copy without any `.py` file, and nobody calls Python there.
-3. The reader for web pages is built in such a copy, on the Mac.
-4. Each check in "Checks without Python" is written, or its row says why it goes.
-5. Every Python test function is on a list in `rust/books/`.
-6. The documents pass the check of step 7.
+**Before 0.4.0 (part B):**
+
+1. `main` holds both versions, and a clone of 0.3 that pulls it plays as before.
+2. The gaps 4, 5 and 6 are closed, and every row of "Named as open by the lists" has a test or a reason.
+3. The release notes and the README tell a player of 0.3 what `git pull` will do, and what happens to plugins in Python.
+4. The site was built and tried once with each of the two readers from the commit that goes online.
+
+**Before 0.4.1 (part C):**
+
+5. Every group of Python files has its fate above, and no tool that is still used needs Python.
+6. `cargo dev test` passes on the Mac and on Windows in a copy without any `.py` file, the reader for web pages is built there on the Mac, and nobody calls Python.
+7. Each check in "Checks without Python" is written, or its row says why it goes. Every Python test function is on a list in `rust/books/`.
+8. The tag `last-python` can be set up from its own lists and passes its tests.
+9. The site's `npm test` and `test:full` pass without a `.py` file, and the documents pass the check of C5.
