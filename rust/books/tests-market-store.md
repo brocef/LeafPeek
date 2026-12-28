@@ -2,11 +2,47 @@
 
 Where each test function of this part is covered. The other tests of the Market Analyzer are in `tests-market.md`.
 
-- "Asked" means that `tools/answers_market_store.py all <file>` writes down everything that the test asks of the store, the prices and the page, with the database as it is then and Python's answers, and Rust gives the same. That file stays outside the repository. `market-store.jsonl.gz` has as few of these runs as together take every branch that all of them take.
+- "Asked" means that `tools/answers_market_store.py all <file>` writes down everything that the test asks of the store, the prices and the page, with the database as it is then and Python's answers, and Rust gives the same. That file stays outside the repository (177,000 answers on 2026-12-27, equal but for two, see "What is known to differ"). `market-store.jsonl.gz` has as few of these runs as together take every branch that all of them take.
 - "Case" means a line of `market-store.jsonl.gz` that comes from no test; `f:` names its function.
 - "Evening" means that the test's pictures are played whole, by `market.jsonl.gz` or, on a real file that is held, by `market-held.jsonl.gz`.
 - "Together" means `market-together.jsonl.gz`: several LeafPeeks and other programs on one file (`tools/answers_market_together.py`). The same evenings also give the same database where one LeafPeek is Python's and the other Rust's (`mixed`).
 - "Unit" means a test in Rust with the name that follows: in `rust/market/tests/opening.rs` and `reading.rs`, or beside the function.
+
+## How a case is made
+
+**In `market-store.jsonl.gz`** (`leafpeek-dev market-store <book> --show` compares it; the head of `tools/answers_market_store.py` says what a line holds). There are three kinds:
+
+- *A run*: a database, then what is asked of it. It comes from a Python test. Write a test in a `tests/test_market_*.py` that fills a `Store` through its own functions and asks it, `prices` or a `Page`. Then `tools/answers_market_store.py all <file> <the test's file> -k <its name>` writes its runs into a file, and `leafpeek-dev market-store <file> --show` compares them. A run is left out from the moment when the test replaces something of the store, the prices, the page or the tables, or sets a page's state by hand, since Rust cannot know of that.
+- *A function*: a line with its arguments, made in `cases()`. A function that is new there needs a line in `FUNCTIONS`, and one in `answer` in `rust/market/src/proof/store.rs`.
+- *An opening*: a file as an older LeafPeek or a power cut left it, made in `files()`.
+
+`tools/answers_market_store.py write` makes the book anew. It runs all of the plugin's tests (6 minutes with four processes) and keeps as few runs as take every branch of Python's files. So a new test comes into the book only when it takes a new branch.
+
+**In `market-together.jsonl.gz`** (`leafpeek-dev together <book>`): write a test in `tests/test_market_two_writers.py` or `tests/test_market_locked_start.py` with several stores or games on one file. `tools/answers_market_together.py all <file> <the test's file> -k <its name>` writes it down, `write` makes the book anew, and `mixed <book> <leafpeek-dev>` plays it with every second LeafPeek in Rust.
+
+## What is known to differ
+
+- A text in `visits.pages`, a column of whole numbers, which only another program can write: Python hands `"x"` on, Rust gives 0. `test_market_sales_by_place.py::test_a_damaged_record_stops_nothing` does this.
+- An infinite price or a text for a price, where Python works on with it in `sold` or in a visit's record: Rust ends that question with an error.
+
+## Planted faults
+
+On 2026-12-27 `tools/rust_faults.py` planted 1,748 faults in the files of this part and `analyzer/shop.rs`, asked with `market-store.jsonl.gz` and `market.jsonl.gz`. 961 were noticed, 700 were not, and 87 stood in places that neither book comes to. The 300 sums and the limits in `cases()` were added after that and are not counted.
+
+These were read and judged harmless, since no answer can change:
+
+- The room that a list is given at its start (`with_capacity`), and how many prepared questions are kept (`READY`).
+- The number of rounds, how close is close enough, and the order of equal ways in `scrolling.rs`: the search has ended before, or goes on to the same way.
+- The limits of the exact division in `field.rs` and of the exact mean in `prices.rs`, one step further: both ways of working it out give the same there.
+- Whole days: `days >= 1.0` and `days - whole > 0.5` stand on numbers that are whole.
+- A comparison with 0 where the two sides give the same at 0.
+
+These are not harmless. They need cases, or a run of a test that is recorded but not chosen for the book:
+
+- `sold.rs` (88) and `dates.rs` (40): which places were read, and a clock that was set back. The tests of sales by place ask for them, and all their recorded runs are equal, but the book has few of them.
+- `page/cells.rs` (70) and `page/items.rs` (65): the lengths where names are cut, and colours at the very limit.
+- `store/writing.rs` (49) and `store/earlier.rs` (35): `market.jsonl.gz` notices only a part.
+- `prices.rs`: the 150 points of a curve and the 30 listings of an item.
 
 ## tests/test_market_page.py
 
