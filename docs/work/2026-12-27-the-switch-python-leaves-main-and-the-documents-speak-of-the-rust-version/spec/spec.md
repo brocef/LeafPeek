@@ -37,9 +37,9 @@ Not tried: Windows.
 | 1 | **The browser's reader cannot be built without Python:** `wasm_archive.py`, `build_reader.py`, `rust_reader.py`, which the site's own scripts call too | C |
 | 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust |
 | 3 | **No list accounts for the status bar and the NPC shop,** about 105 test functions. See "Tests without a counterpart" | C, since it needs Python to ask |
-| 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B** |
-| 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B** |
-| 6 | **0.3 opening a folder that 0.4 used** is tested for the browser alone, not for a computer | **B** |
+| 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B.** Done on `rust-next-last-gaps`, not joined yet |
+| 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B.** Done on `rust-next-last-gaps`, not joined yet |
+| 6 | **0.3 opening a folder that 0.4 used** is tested for the browser alone, not for a computer | **B.** Done on `rust-next-last-gaps`, not joined yet, with made-up data (`tests/test_answers_way_back.py`). A copy of a real folder: step B2 |
 | 7 | **`tools/learn_pictures.py` has no successor.** It is needed after a patch of the game that brings new items | C |
 
 ## Every group of Python files
@@ -165,7 +165,7 @@ no fixed wait in a test (three usual forms); the built web app, the worker and t
 | Windows' window-changing calls only in one place | On `rust-windows-canvas` (`own_only.rs`) |
 | System calls only in `mac` and `windows` | **Half:** `unsafe` is asked. `cfg(windows)` outside them stands in several files, some rightly. Each needs a look before there is a list |
 | Only the files named in `approved.toml` use the network, tests too | Written, as part of `check-rules`. Python also stopped a test at the connection itself |
-| No test writes into the home folder or the data folder | **Missing** (gap 4), needed before B. Proposed: `cargo dev test` gives every test program a home folder and `LEAFPEEK_DATA` of its own, and fails when something was written there |
+| No test writes into the home folder or the data folder | **Written on `rust-next-last-gaps`** (gap 4). Not covered: `std::fs` in a test itself under plain `cargo test`, or on Windows with a path that is not asked from the home folder; tests built with `--release` |
 | Every capture that the repository names has a category | Goes: it needs the owner's data folder |
 
 ## Tests without a counterpart
@@ -182,7 +182,7 @@ The lists together leave these open. The first table is closed before part C, th
 | `test_check_strip.py` (23) | `tools/answers_engine_runs.py` plays its strips; not on a list |
 | `test_overview_in_browser.py`, `test_opened_row_in_browser.py`, `test_share_page_in_browser.py`, `test_overlay_page_in_browser.py`, `test_store_in_browser.py`, `test_hold_in_browser.py`, `test_deleting_in_browser.py` (23) | They try pages, not Python: gap 2 |
 
-**Named as open by the lists, and a player could meet them:**
+**Named as open by the lists, and a player could meet them.** Those of the server and of `host-process` and plugins are written or found on `rust-next-last-gaps`; Windows' and the limits of time are open:
 
 | What | Where |
 |---|---|
@@ -217,7 +217,7 @@ The lists together leave these open. The first table is closed before part C, th
 
 | | Step | Who | Its check | Way back |
 |---|---|---|---|---|
-| B1 | **Join `rust-windows-canvas`,** the overlay's drawing on Windows. **Close the gaps 4, 5 and 6** and the tests that a player would feel | Agent, PC | `cargo dev test` on both; each new check finds a planted fault | |
+| B1 | **Join `rust-windows-canvas`,** the overlay's drawing on Windows. **Join `rust-next-last-gaps`,** which closes the gaps 4, 5 and 6 and the tests that a player would feel, but for those of Windows | Agent, PC | `cargo dev test` on both; each new check finds a planted fault | |
 | B2 | **0.3 opens what 0.4 used,** on both computers, with a copy of a real data folder: settings, sessions, prices | Agent, PC | Counts only, written into the epic | |
 | B3 | **The trial:** programs of `-dev` on a draft of the release, downloaded with a browser, tried with a copy of the data, then with the real one after a backup | **Owner**, on both systems | The QA plan of the item "Build and give out" | Start 0.3 again |
 | B4 | **Two decisions:** signing, and plugins in Python. And the list of wanted differences (the epic's `wanted-differences.md`) is shown to the owner | **Owner** | All three stand in the epic | |
@@ -320,7 +320,7 @@ Both files are the owner's, and hold the same text. Everything that is not named
 - `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac` and `rust/windows`, where each use says why it is sound.
 - Clock, time zone, disk and network are handed in, never asked for in the middle.
 - Never add a fixed wait to a test: wait for a channel, a condition or a program's end (`rust/dev/tests/repository/waits.rs` looks for it). Mark a test of a time with `timing_` in its name.
-- A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder (how that is guarded, once gap 4 is closed). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
+- A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder (LeafPeek's own code refuses it in a test, and `cargo dev test` more; CONTRIBUTING.md, "Rules for tests", says what is not covered). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
 - The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test in Rust; a wanted change is named in the comparison with its reason (CONTRIBUTING.md, "Answer books").
 - A package from outside needs the owner's approval before it goes into `rust/Cargo.toml` and `rust/approved.toml`.
 - Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). Only run them when the project owner says the game is open.
