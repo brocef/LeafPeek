@@ -130,6 +130,31 @@ fn drop_rest(from: &mut impl BufRead, longest: usize) -> std::io::Result<()> {
     }
 }
 
+/// `_read`: each line as it arrives, within the limits of the last renewal; past them it waits for the next, and the plugin on its full pipe. Once the run is
+/// ending, what it still writes is read and dropped, so that it can read its goodbye.
+fn read(intake: &Intake, clock: &Clock, mut output: impl BufRead) -> std::io::Result<()> {
+    loop {
+        drop(intake.wait_until(|shared| shared.ending || shared.room()));
+        let line = read_line(&mut output, LONGEST)?;
+        if line.is_empty() {
+            return Ok(());
+        }
+        if intake.shared().ending {
+            continue;
+        }
+        intake.read_line(&line);
+        // Reading the rest of a line that is too long is work like any other, piece by piece, so that also one that never ends stays within its share
+        let mut goes_on = is_cut(&line, LONGEST);
+        while goes_on {
+            drop(intake.wait_until(|shared| shared.ending || shared.room()));
+            let start = clock();
+            let rest = read_line(&mut output, LONGEST)?;
+            goes_on = is_cut(&rest, LONGEST);
+            intake.dropped_rest(clock() - start, rest.len());
+        }
+    }
+}
+
 impl Running {
     fn start_threads(self: &Arc<Self>) -> std::io::Result<()> {
         let (input, output, errors) = (self.child.take_input(), self.child.take_output(), self.child.take_errors());
@@ -140,7 +165,7 @@ impl Running {
         start(Box::new(|run| run.write(input)))?;
         start(Box::new(|run| {
             if let Some(output) = output {
-                let _ = run.read(BufReader::with_capacity(65_536, output)); // a pipe that breaks is one that has ended
+                let _ = read(&run.intake, &run.clock, BufReader::with_capacity(65_536, output)); // a pipe that breaks is one that has ended
             }
             run.intake.change(|shared| shared.reading_done = true);
         }))?;
@@ -175,31 +200,6 @@ impl Running {
                 return; // it has ended. `writing_since` stays, as in Python; whether it runs is asked too
             }
             *locked(&self.writing_since) = None;
-        }
-    }
-
-    /// `_read`: each line as it arrives, within the limits of the last renewal; past them it waits for the next, and the plugin on its full pipe. Once the run is
-    /// ending, what it still writes is read and dropped, so that it can read its goodbye.
-    fn read(&self, mut output: impl BufRead) -> std::io::Result<()> {
-        loop {
-            drop(self.intake.wait_until(|shared| shared.ending || shared.room()));
-            let line = read_line(&mut output, LONGEST)?;
-            if line.is_empty() {
-                return Ok(());
-            }
-            if self.intake.shared().ending {
-                continue;
-            }
-            self.intake.read_line(&line);
-            // Reading the rest of a line that is too long is work like any other, piece by piece, so that also one that never ends stays within its share
-            let mut goes_on = is_cut(&line, LONGEST);
-            while goes_on {
-                drop(self.intake.wait_until(|shared| shared.ending || shared.room()));
-                let start = (self.clock)();
-                let rest = read_line(&mut output, LONGEST)?;
-                goes_on = is_cut(&rest, LONGEST);
-                self.intake.dropped_rest((self.clock)() - start, rest.len());
-            }
         }
     }
 
@@ -569,6 +569,54 @@ mod tests {
         assert!(!tried.run().intake().shared().room(), "a second is more than a fifth of 4.9");
         tried.run().stepped(205.0);
         assert!(tried.run().intake().shared().room());
+    }
+
+    /// One line of so many bytes, which notes how often it is read while the plugin's share is used up.
+    struct OneLine<'a> {
+        intake: &'a Intake,
+        left: usize,
+        greedy: usize,
+    }
+
+    impl Read for OneLine<'_> {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::Unsupported.into()) // a line is read by `fill_buf`
+        }
+    }
+
+    impl BufRead for OneLine<'_> {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            static LETTERS: [u8; 50_000] = [b'a'; 50_000];
+            self.greedy += usize::from(self.left > 0 && !self.intake.shared().room());
+            Ok(LETTERS.get(..self.left.min(LETTERS.len())).unwrap_or_default())
+        }
+        fn consume(&mut self, amount: usize) {
+            self.left -= amount;
+        }
+    }
+
+    #[test]
+    fn each_piece_of_a_long_line_waits_until_the_plugin_may_be_read_again() -> Result<(), &'static str> {
+        let log: Log = Arc::new(Told::default());
+        let manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/one"), Path::new("python"), &log).map_err(|(kind, _)| kind)?;
+        let clock: Clock = Arc::new(|| 0.0);
+        let intake = Intake::new(&manifest, Arc::new(|_| ()), None, log, clock.clone());
+        let mut line = OneLine { intake: &intake, left: 20 * LONGEST, greedy: 0 };
+        let begun = std::time::Instant::now();
+        thread::scope(|scope| {
+            let reading = scope.spawn(|| read(&intake, &clock, &mut line));
+            let mut now = 0.0;
+            while !reading.is_finished() && begun.elapsed().as_secs_f64() < PATIENCE {
+                if !intake.shared().room() {
+                    now += 1.0;
+                    intake.stepped(now);
+                }
+                thread::yield_now();
+            }
+            intake.change(|shared| shared.ending = true);
+        });
+        assert_eq!((line.left, line.greedy), (0, 0));
+        Ok(())
     }
 
     #[test]
