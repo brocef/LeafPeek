@@ -85,9 +85,12 @@ impl Finder {
     /// Python misses places where there are exactly four to try, one below the other: OpenCV then takes the number that it compares with for four
     /// numbers, one for each place. No picture of the game is so little larger than what is looked for, and that fault is not repeated here.
     pub fn places(&self, pixels: View<'_>) -> Vec<Place> {
-        let mut places = self.candidates(pixels, [0; 3], usize::MAX).unwrap_or_default();
-        places.retain(|&place| self.off(pixels, place).all(|off| off == 0));
-        places
+        self.at_most(pixels, usize::MAX).unwrap_or_default()
+    }
+
+    /// `places`, or None as soon as there are more than `most`: a picture can be full of what is looked for.
+    pub fn at_most(&self, pixels: View<'_>, most: usize) -> Option<Vec<Place>> {
+        self.gathered(pixels, [0; 3], most, |place| self.off(pixels, place).all(|off| off == 0))
     }
 
     /// The one place where the picture appears nearly, or None. This is for a browser's pictures, whose colours are near the game's but never exact.
@@ -113,7 +116,7 @@ impl Finder {
         let values = (self.counted * 3) as f64;
         // The best place so far, by its sum of squared differences: a smaller sum is a smaller score.
         let mut best: Option<(u64, Place)> = None;
-        for place in self.candidates(pixels, rough, MOST)? {
+        for place in self.gathered(pixels, rough, MOST, |_| true)? {
             // The sum only grows, so a place is left as soon as it is worse than the best one, or not near.
             let most = best.map_or(u64::MAX, |(sum, _)| sum);
             let mut sum = 0;
@@ -128,8 +131,8 @@ impl Finder {
         Some(best.map(|(_, place)| place))
     }
 
-    /// The places where each of the first pixels is at most `rough` off, or None when there are more than `most`.
-    fn candidates(&self, pixels: View<'_>, rough: [u8; 3], most: usize) -> Option<Vec<Place>> {
+    /// The places where each of the first pixels is at most `rough` off and that are `wanted`, or None as soon as there are more than `most`.
+    fn gathered(&self, pixels: View<'_>, rough: [u8; 3], most: usize, wanted: impl Fn(Place) -> bool) -> Option<Vec<Place>> {
         let mut places = Vec::new();
         let (Some(rows), Some(columns)) = ((pixels.height() + 1).checked_sub(self.picture.height()), (pixels.width() + 1).checked_sub(self.picture.width())) else {
             return Some(places);
@@ -144,7 +147,7 @@ impl Finder {
                 }
                 for left in piece.iter().enumerate().filter(|&(_, &seen)| alike(first.colour, seen, rough)).map(|(column, _)| n * PIECE + column) {
                     let fits = |point: &Point| pixels.row(top + point.row).get(left + point.column).is_some_and(|&seen| alike(point.colour, seen, rough));
-                    if others.iter().all(fits) {
+                    if others.iter().all(fits) && wanted(Place { left, top }) {
                         if places.len() == most {
                             return None;
                         }
@@ -225,6 +228,13 @@ mod tests {
         let (finder, full) = (Finder::new(plain(2, 2), None), plain(60, 60));
         assert_eq!(finder.as_ref().and_then(|finder| finder.near(full.view(), 400.0, ROUGH)), None);
         assert_eq!(finder.map(|finder| finder.places_or_near(full.view(), 400.0, ROUGH).len()), Some(59 * 59));
+    }
+
+    #[test]
+    fn more_exact_places_than_wanted_are_not_given() {
+        let finder = Finder::new(small(), None);
+        let of_three = |most| finder.as_ref().and_then(|finder| finder.at_most(scene(&[(0, 0, 0), (20, 9, 0), (4, 9, 0), (12, 12, 1)]).view(), most));
+        assert_eq!((of_three(3), of_three(2)), (Some(at(&[(0, 0), (4, 9), (20, 9)])), None));
     }
 
     #[test]

@@ -30,6 +30,7 @@ use crate::kept;
 use crate::names::{self, with_curly};
 use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
 use crate::tables::items::{self, Category};
+use boxes::few_dots;
 use name::Name;
 use stats::Lines;
 
@@ -134,8 +135,10 @@ const MARK: std::ops::Range<usize> = 4..7;
 const TEXT: usize = 8;
 /// Places that look like a box's line and mark, at most, whose jobs rows are looked at; with more, the search gives up.
 const MOST_PLACES: usize = 64;
-/// A picture with more boxes than this is not one the game drew (it draws two at most); the search gives up.
+/// A picture with more boxes or dots than this is not one the game drew (it draws two at most); the search gives up.
 const MOST_BOXES: usize = 8;
+/// What is told where a search gave up.
+const GAVE_UP: Unread = Unread { part: "box", code: "gave_up", facts: Vec::new(), place: None };
 
 /// More ways than this to read one text are not looked for.
 const MOST_TEXTS: usize = 40;
@@ -259,10 +262,9 @@ impl Panel for DescriptionPanel {
 
     fn locate(&self, context: &Context) -> Result<PanelPlace, NotFound> {
         let pixels = context.whole;
-        let found = dots(pixels, context.browser);
-        let boxes = if context.browser { near_line_boxes(pixels) } else { boxes::white_line_boxes(pixels) };
-        let Some(boxes) = boxes else {
-            return Err(NotFound { reason: "gave_up", unread: vec![Unread { part: "box", code: "gave_up", facts: vec![], place: None }] });
+        let lines = || if context.browser { near_line_boxes(pixels) } else { boxes::white_line_boxes(pixels) };
+        let Some((found, boxes)) = few_dots(pixels, context.browser).and_then(|found| Some((found, lines()?))) else {
+            return Err(NotFound { reason: "gave_up", unread: vec![GAVE_UP] });
         };
         // The hovered item's first, which is what a player asks about.
         let beside = |x: usize| boxes.iter().any(|(other, _)| other + BESIDE == x) || found.iter().any(|(other, _)| other + BESIDE == x + DOT_AT.0);
@@ -348,8 +350,10 @@ impl Reader for DescriptionReader {
             (true, Some((down, across))) => Some(down + across),
             (false, _) => None,
         };
+        // `locate` has given up already where the whole picture has too many; a part of it can only have more where its edge cuts something.
+        let Some(found) = few_dots(area, context.browser) else { return Ok(vec![Reading::none("unreadable").with_unread(vec![GAVE_UP]); 2]) };
         let (mut boxes, mut unread) = (Vec::new(), Vec::new());
-        for (n, (x, y)) in dots(area, context.browser).into_iter().enumerate() {
+        for (n, (x, y)) in found.into_iter().enumerate() {
             let sent = from_corner(area, y.saturating_sub(DOT_AT.1), x.saturating_sub(DOT_AT.0));
             let exact = off.map(|off| browser::in_exact_colours(sent, off));
             let one = exact.as_ref().map_or(sent, |exact| exact.view());
@@ -494,4 +498,38 @@ crate::constants::constants! {
 /// The numbers of all files here, for the comparison with Python only.
 pub(crate) fn every_constant() -> Vec<crate::constants::Constant> {
     [constants(), browser::constants(), edge::constants(), learning::constants(), name::constants(), stats::constants()].concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use picture::{LetterSet, Pixels};
+
+    use super::*;
+
+    /// What is found in a grey picture with the dot at each of these places, or with an even area of its colour, and what the reader says of the whole of it.
+    fn asked(dots: &[(usize, usize)], even: std::ops::Range<usize>) -> (Result<PanelPlace, NotFound>, Vec<Reading>) {
+        let picture = Pixels::by_rows(200, 300, |row, into| {
+            for (column, pixel) in into.iter_mut().enumerate() {
+                let its = |(x, y): &(usize, usize)| row >= *y && column >= *x && in_dot(row - y, column - x);
+                *pixel = if dots.iter().any(its) || even.contains(&row) && even.contains(&column) { DOT } else { [130; 3] };
+            }
+        });
+        let (pointer, refused) = (Cell::new(None), Cell::new(None));
+        let context = Context { browser: false, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+        (DescriptionPanel.locate(&context), DescriptionReader.read(picture.view(), &context).unwrap_or_default())
+    }
+
+    #[test]
+    fn a_picture_with_more_dots_than_the_game_draws_is_given_up() {
+        let given_up = |(place, readings): (Result<PanelPlace, NotFound>, Vec<Reading>)| {
+            let told = [vec![GAVE_UP], vec![GAVE_UP]];
+            (place.is_err_and(|why| why.reason == "gave_up" && why.unread == [GAVE_UP]), readings.iter().map(|one| one.unread.clone()).eq(told))
+        };
+        let dots = |count: usize| (0..count).map(|n| (20 + 9 * n, 20 + 10 * n)).collect::<Vec<_>>();
+        assert_eq!(given_up(asked(&dots(MOST_BOXES), 0..0)), (false, false));
+        assert_eq!(given_up(asked(&dots(MOST_BOXES + 1), 0..0)), (true, true));
+        assert_eq!(given_up(asked(&[], 20..180)), (true, true)); // 24,336 places of the dot
+    }
 }
