@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::home::shown;
 use crate::programs::reason;
 use crate::{CommandLine, Input, OpenError, Opener, Output, Place, Processes, Program, Started};
 
@@ -100,17 +101,6 @@ impl Desktop {
 /// Without a shell, with nothing to read, and with its output kept from the overlay's own. It is the player's, so ending LeafPeek does not close it.
 fn program(command: CommandLine) -> Program {
     Program { input: Input::Nothing, output: Output::Pipe, errors: Output::WithOutput, detached: true, ..Program::new(command) }
-}
-
-/// A path as LeafPeek's log writes it, with the home folder as `~`. Follows `shown` in `leafpeek/host/logs.py`.
-fn shown(path: &Path, home: Option<&Path>) -> String {
-    let short = |path: &Path| path.components().collect::<PathBuf>(); // as Python does: without what says nothing, such as "a//b" and "a/./b"
-    let path = short(path);
-    let found = match home.and_then(|home| path.strip_prefix(short(home)).ok()) {
-        Some(rest) => short(&Path::new("~").join(rest)),
-        None => path,
-    };
-    if found.as_os_str().is_empty() { ".".to_owned() } else { found.to_string_lossy().into_owned() }
 }
 
 fn tell(text: &str, warn: &Tell, report: &Tell) {

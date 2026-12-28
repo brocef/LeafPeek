@@ -36,12 +36,43 @@ LIMIT = 300  # seconds for one browser, which loads Python several times
 MAC, WINDOWS = "Google Chrome 159 on MacIntel", "Microsoft Edge 159 on Win32"
 
 
+# In cargo's words, when it may not ask the internet and a package is not on the disk.
+NOT_FETCHED = re.compile(r"no matching package named|--offline was specified|you may (be in|wish to retry without) (offline|`--offline`)|unable to update registry", re.IGNORECASE)
+
+
 @functools.cache
-def rust_or_skip():
-    """The files of the reader in Rust, built once for each run of the tests."""
+def rust_built(tree=TREE):
+    """The files of the reader in Rust, built once for each run of the tests; or why they cannot be, for a reason that is no fault of LeafPeek."""
     if not (shutil.which("cargo") or (Path.home() / ".cargo" / "bin" / "cargo").is_file()):
-        pytest.skip("there is no cargo on this computer, which builds the reader in Rust (docs/browser-reader.md)")
-    return rust_reader.make(TREE, build_reader.the_list())
+        return None, "there is no cargo on this computer, which builds the reader in Rust (docs/browser-reader.md)"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("CARGO_NET_OFFLINE", "true")  # no test reaches the internet, and cargo would ask again and again for minutes
+        try:
+            return rust_reader.make(tree, build_reader.the_list()), ""
+        except build_reader.Stop as stop:
+            if not NOT_FETCHED.search(str(stop)):
+                raise
+            return None, "cargo's packages are not on this computer: run `cargo fetch` in rust/ once (docs/browser-reader.md)"
+
+
+def rust_or_skip():
+    files, why = rust_built()
+    if files is None:
+        pytest.skip(why)
+    return files
+
+
+@pytest.mark.skipif(not (shutil.which("cargo") or (Path.home() / ".cargo" / "bin" / "cargo").is_file()), reason="there is no cargo on this computer")
+def test_without_cargos_packages_the_browser_tests_are_skipped_and_say_what_to_do(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(Path(rust_reader._tool("cargo")).parent), prepend=os.pathsep)  # where rustc is too, which rustup looks for in CARGO_HOME
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "cargo"))
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
+    rust_built.cache_clear()
+    try:
+        with pytest.raises(pytest.skip.Exception, match="cargo fetch"):
+            rust_or_skip()
+    finally:
+        rust_built.cache_clear()
 
 
 def doubled(pixels):

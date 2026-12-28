@@ -19,6 +19,8 @@ pub enum Problem {
     File(PathBuf, io::Error),
     /// What Python stops with and nobody expects, such as a recording's entry without its time (`KeyError`).
     Fault(String),
+    /// LeafPeek itself broke off (`types::broke`), and where.
+    Broke(String),
 }
 
 impl Problem {
@@ -37,6 +39,10 @@ impl Problem {
         matches!(self, Self::Exists(_) | Self::File(..))
     }
 
+    pub fn is_broke(&self) -> bool {
+        matches!(self, Self::Broke(_))
+    }
+
     /// There is no room left on the disk, or none for this user.
     pub fn is_full(&self) -> bool {
         matches!(self, Self::File(_, error) if matches!(error.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded))
@@ -51,7 +57,7 @@ impl Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Recording(text) | Self::Value(text) | Self::Exists(text) | Self::Fault(text) => to.write_str(text),
+            Self::Recording(text) | Self::Value(text) | Self::Exists(text) | Self::Fault(text) | Self::Broke(text) => to.write_str(text),
             // Writing into an open file knows no path in Python, and a full disk is met there
             Self::File(_, error) if error.kind() == ErrorKind::StorageFull => match error.raw_os_error() {
                 Some(number) => write!(to, "[Errno {number}] {}", reason(error)),

@@ -4,9 +4,9 @@
 use types::{Json, Object};
 
 /// The case, the way to the place in its answer (names and numbers with `|` between), what Rust answers there, and why.
-type Difference = (&'static str, &'static str, Rust, &'static str);
+pub type Difference = (&'static str, &'static str, Rust, &'static str);
 
-enum Rust {
+pub enum Rust {
     /// This, in place of Python's.
     Is(&'static str),
     /// Python's text with this second text for the first.
@@ -178,8 +178,13 @@ const WANTED: &[Difference] = &[
 /// Puts what Rust is to answer in the place of Python's answer. Gives how many places there were; an error for one that is not there any more, or in which
 /// Python answers the same.
 pub fn put_into(case: &str, given: &Json, answer: &mut Json) -> Result<usize, String> {
+    put_from(WANTED, case, given, answer)
+}
+
+/// The same with the differences of another book.
+pub fn put_from(wanted: &[Difference], case: &str, given: &Json, answer: &mut Json) -> Result<usize, String> {
     let mut count = 0;
-    for (_, place, rust, why) in WANTED.iter().filter(|(name, ..)| *name == case) {
+    for (_, place, rust, why) in wanted.iter().filter(|(name, ..)| *name == case) {
         let mut at = &mut *answer;
         for part in place.split('|') {
             at = match at {

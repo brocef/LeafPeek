@@ -9,6 +9,16 @@ mod screen;
 
 use types::{Json, Object};
 
+use crate::recorded::differences::{Difference, Rust};
+
+const STOPPING: &str = "A display sends something once the host has begun to stop: it is refused";
+
+/// Where Rust answers otherwise than Python on purpose. The reasons quote the epic's `spec/wanted-differences.md`.
+pub const WANTED: &[Difference] = &[
+    ("evening: after the stop", "2|answers|0", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
+    ("evening: after the stop", "2|answers|1", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
+];
+
 pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
     match function {
         "read_json" => read_json(given),
