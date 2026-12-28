@@ -27,6 +27,8 @@ Where each test function of this part is covered. The other tests of the Market 
 
 ## Planted faults
 
+The later run with all five books, the cases made for it, and what is still open: [faults-market.md](faults-market.md). What follows is the first run; the last list here has its cases now.
+
 On 2026-12-27 `tools/rust_faults.py` planted 1,748 faults in the files of this part and `analyzer/shop.rs`, asked with `market-store.jsonl.gz` and `market.jsonl.gz`. 961 were noticed, 700 were not, and 87 stood in places that neither book comes to. The 300 sums and the limits in `cases()` were added after that and are not counted.
 
 These were read and judged harmless, since no answer can change:

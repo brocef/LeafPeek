@@ -18,6 +18,11 @@ def test_the_book_has_runs_of_every_kind_and_every_function():
     assert {line["function"] for line in lines if "function" in line} == {*book.FUNCTIONS, *book.MADE, "needing_a_hover", "deal_colours", "widths"}
 
 
+def test_python_answers_the_made_questions_as_the_book_says():
+    made = {name: lines for name, lines in book.read().items() if json.loads(lines[0]).get("test") == "made"}
+    assert made == book.questions()
+
+
 def test_no_name_in_it_is_a_player_s():
     assert book.strange(line for lines in book.read().values() for line in lines) == 0
 
