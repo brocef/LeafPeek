@@ -85,6 +85,7 @@ fn main() {
         now: Arc::new(now),
         ahead: Arc::new(|time| zone::ahead(&TimeZone::system(), time)),
         input: Box::new(|| Box::new(BufReader::new(std::io::stdin()))),
+        messages: Box::new(|| Box::new(std::io::stdout())),
         system: system::System::HERE,
         platform: Box::new(move || here::platform(platform.clone())),
         details: here::details(),
@@ -97,7 +98,12 @@ fn main() {
         stops: here::stops(),
         asked: &ASKED,
     };
-    let words: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
+    // A changed name would lead to another folder, and one that is no text could not be hidden where LeafPeek hides folders from the player
+    let words: Result<Vec<String>, _> = std::env::args_os().skip(1).map(std::ffi::OsString::into_string).collect();
+    let Ok(words) = words else {
+        around.errors.line("leafpeek: error: one of the words is not valid Unicode");
+        std::process::exit(2);
+    };
     std::process::exit(program::main(&words, width(), &around));
 }
 

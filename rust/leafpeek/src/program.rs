@@ -1,7 +1,7 @@
 //! From the words behind `leafpeek` to the command that they name. Follows `main` in `leafpeek/cli.py`.
 
 use crate::around::{Around, Ended};
-use crate::{doctor, elsewhere, events, items, own_plugins, pages, price, read, recording, recordings, rules, words};
+use crate::{doctor, elsewhere, events, items, own_plugins, pages, price, read, recording, recordings, rules, served, words};
 
 /// The version that is printed and written into recordings.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -41,6 +41,7 @@ pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
         Some("recording") => recording::run(&given, around),
         Some("read") => read::run(&given, around),
         Some("events") => events::run(&given, around),
+        Some("host-process") => served::run(&given, around),
         Some(other) => Err(Ended(format!("leafpeek {other}: this version of LeafPeek cannot do this yet"))),
     };
     done.unwrap_or_else(|Ended(why)| {

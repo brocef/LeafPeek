@@ -122,6 +122,7 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
             now: Arc::new(now),
             ahead: Arc::new(|_| Some(3600)),
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
+            messages: Box::new(|| Box::new(std::io::sink())),
             system: System::HERE,
             platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
             details: "a test".to_owned(),

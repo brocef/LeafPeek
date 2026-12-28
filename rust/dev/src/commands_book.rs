@@ -286,6 +286,7 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
             *held(&typing.0) = false;
             Box::new(io::BufReader::new(Typed { text: io::Cursor::new(typed.clone().into_bytes()), read: typing.clone() }))
         }),
+        messages: Box::new(|| Box::new(io::sink())),
         system: System::Windows, // the book's computer
         platform: Box::new(platform),
         details: "a book".to_owned(),

@@ -169,14 +169,16 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     let collector = development.as_ref().map(|development| development.collector.clone());
     let wants = Wants {
         settings: Some(around.leafpeek.join("settings")),
+        plugins: vec![around.leafpeek.join("plugins")],
         input: clips.clone(),
         browser: false,
         local: true,
         font_set: given.text("font_set").map(str::to_owned),
         learned: None,
-        icons: icons.clone(),
+        icons: Some(icons.clone()),
         folder,
         development,
+        served: None,
     };
     let (host, reader) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);

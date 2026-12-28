@@ -23,15 +23,17 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
     let wants = Wants {
+        plugins: vec![around.leafpeek.join("plugins")],
         settings: None, // its own, as a server's player would have
         input: Arc::new(SharedInput::new(share, around.clock.clone(), around.out.clone())),
         browser: true,
         local: false,
         font_set: None,
         learned: Some(folder.join("items")),
-        icons: making::icons(around, &logs, folder.join("item-icons")), // the same for everyone, so `leafpeek run` uses them too
+        icons: Some(making::icons(around, &logs, folder.join("item-icons"))), // the same for everyone, so `leafpeek run` uses them too
         folder: folder.join("browser-app"),
         development: None,
+        served: None,
     };
     let (host, _) = making::host(around, &logs, wants)?;
     let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);

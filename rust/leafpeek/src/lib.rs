@@ -24,6 +24,7 @@ mod recording;
 mod recordings;
 pub mod rules;
 mod run;
+mod served;
 mod share;
 mod shared_input;
 mod task_folders;
