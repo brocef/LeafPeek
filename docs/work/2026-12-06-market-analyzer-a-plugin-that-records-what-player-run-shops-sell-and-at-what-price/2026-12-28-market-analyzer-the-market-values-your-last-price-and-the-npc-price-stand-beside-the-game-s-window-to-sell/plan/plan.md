@@ -25,7 +25,7 @@ The riskiest step, and nothing uses it yet.
 
 ## 3. The recordings
 
-- Create `market/tests/to_sell_recordings.rs`: the three recordings through the reader and the rule, at every picture, every second, third and fourth one, and with each picture left out in turn. Expected are the counts of the spec. It is skipped, and says so, where the recordings are absent.
+- Create `market/tests/to_sell_recordings.rs`: the three recordings through the reader and the rule, at every picture, every second, third and fourth one, and with each picture left out in turn. Expected are the counts of the spec, and for each picture the slots in `resources/facts.jsonl` of this item (`resources/rule.py` plays them). It is skipped, and says so, where the recordings are absent.
 - On the Windows PC the same with its eight cuts, with the right items written down by hand first (criterion 11).
 - Measure criterion 12.
 

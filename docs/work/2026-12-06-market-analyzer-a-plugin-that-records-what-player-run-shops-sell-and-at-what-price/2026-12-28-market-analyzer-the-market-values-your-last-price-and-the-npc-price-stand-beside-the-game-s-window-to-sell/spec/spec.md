@@ -115,7 +115,7 @@ The Market Analyzer goes from picture to picture:
 
 ### What it did on the recordings
 
-A trial script with this rule, on what LeafPeek 0.3 reads. "Openings" counts how often the window opened; each rate was tried from every first picture.
+A trial script with this rule, on what LeafPeek 0.3 reads: `resources/rule.py`, which plays `resources/facts.jsonl`; `resources/pictures.py` made that file. "Openings" counts how often the window opened; each rate was tried from every first picture.
 
 | Pictures a second | Openings: right | none | wrong | Pictures: right | none | wrong |
 |---|---|---|---|---|---|---|

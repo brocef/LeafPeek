@@ -1,0 +1,436 @@
+{"recording": "to-sell-items", "picture": 1, "time": 0.0, "window": null, "bundle": null, "hand": ["pointing", 135, 1084], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 2, "time": 0.2551, "window": null, "bundle": null, "hand": ["pointing", 135, 1084], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 3, "time": 0.5056, "window": null, "bundle": null, "hand": ["pointing", 135, 1084], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 4, "time": 0.7582, "window": null, "bundle": null, "hand": ["pointing", 370, 985], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 5, "time": 1.0087, "window": null, "bundle": null, "hand": ["closed-thumb-out", 480, 937], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 6, "time": 1.2591, "window": null, "bundle": null, "hand": ["open", 465, 908], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 7, "time": 1.5141, "window": null, "bundle": null, "hand": ["open", 465, 907], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 8, "time": 1.765, "window": null, "bundle": null, "hand": ["closed", 462, 903], "description": null, "fits": [], "covered": [5, 6, 10, 11, 15, 16]}
+{"recording": "to-sell-items", "picture": 9, "time": 2.02, "window": null, "bundle": null, "hand": ["closed", 401, 375], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 10, "time": 2.2738, "window": null, "bundle": null, "hand": ["closed", 399, 280], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 11, "time": 2.5242, "window": null, "bundle": null, "hand": ["closed", 401, 340], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 12, "time": 2.7792, "window": null, "bundle": null, "hand": ["closed", 413, 367], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 13, "time": 3.0342, "window": [567, 313], "bundle": true, "hand": ["pointing", 423, 374], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 14, "time": 3.2862, "window": [567, 313], "bundle": true, "hand": ["pointing", 381, 551], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 15, "time": 3.5411, "window": [567, 313], "bundle": true, "hand": ["pointing", 367, 708], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 16, "time": 3.7947, "window": [567, 313], "bundle": true, "hand": ["pointing", 406, 758], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 17, "time": 4.0498, "window": [567, 313], "bundle": true, "hand": ["pointing", 405, 758], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 18, "time": 4.2998, "window": [567, 313], "bundle": true, "hand": ["pointing", 393, 763], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 19, "time": 4.5548, "window": [567, 313], "bundle": true, "hand": ["pointing", 369, 766], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 20, "time": 4.8099, "window": [567, 313], "bundle": true, "hand": ["pointing", 369, 766], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 21, "time": 5.0619, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 426, 768], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 22, "time": 5.317, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 436, 770], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 23, "time": 5.572, "window": [567, 313], "bundle": true, "hand": ["leaning-far", 433, 769], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 24, "time": 5.824, "window": null, "bundle": null, "hand": ["pointing", 436, 772], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 25, "time": 6.0785, "window": null, "bundle": null, "hand": ["pointing", 433, 824], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 26, "time": 6.3321, "window": null, "bundle": null, "hand": ["open", 441, 961], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 27, "time": 6.587, "window": null, "bundle": null, "hand": ["open", 439, 976], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 28, "time": 6.8404, "window": null, "bundle": null, "hand": ["open", 376, 992], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 29, "time": 7.0954, "window": null, "bundle": null, "hand": ["closed-thumb-out", 371, 996], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 30, "time": 7.3505, "window": null, "bundle": null, "hand": ["pointing", 374, 1004], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 31, "time": 7.6018, "window": null, "bundle": null, "hand": ["pointing", 374, 1004], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 32, "time": 7.8568, "window": null, "bundle": null, "hand": ["open", 457, 994], "description": {"name": "Animal Fur Bundle", "improved": 0, "slot": 13}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 33, "time": 8.1119, "window": null, "bundle": null, "hand": ["open", 475, 938], "description": {"name": "Leather", "improved": 0, "slot": 11}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 34, "time": 8.3669, "window": null, "bundle": null, "hand": ["open", 466, 904], "description": {"name": "Lupin Doll", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 35, "time": 8.622, "window": null, "bundle": null, "hand": ["closed-thumb-out", 479, 936], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 36, "time": 8.8748, "window": null, "bundle": null, "hand": ["pointing", 485, 875], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 37, "time": 9.1299, "window": null, "bundle": null, "hand": ["pointing", 473, 866], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 38, "time": 9.382, "window": null, "bundle": null, "hand": ["open", 468, 885], "description": {"name": "Lupin Doll", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 39, "time": 9.6371, "window": null, "bundle": null, "hand": ["closed", 465, 603], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 40, "time": 9.8876, "window": null, "bundle": null, "hand": ["closed", 454, 502], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 41, "time": 10.1427, "window": null, "bundle": null, "hand": ["closed", 437, 483], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 42, "time": 10.3972, "window": null, "bundle": null, "hand": ["closed", 437, 485], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 43, "time": 10.6486, "window": null, "bundle": null, "hand": ["closed", 428, 468], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 44, "time": 10.9036, "window": null, "bundle": null, "hand": ["closed", 423, 461], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 45, "time": 11.1577, "window": null, "bundle": null, "hand": ["closed", 423, 461], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 46, "time": 11.4092, "window": null, "bundle": null, "hand": ["closed", 423, 461], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 47, "time": 11.6643, "window": [567, 313], "bundle": false, "hand": ["pointing", 429, 468], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 48, "time": 11.9146, "window": [567, 313], "bundle": false, "hand": ["pointing", 423, 494], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 49, "time": 12.1696, "window": [567, 313], "bundle": false, "hand": ["pointing", 356, 706], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 50, "time": 12.4246, "window": [567, 313], "bundle": false, "hand": ["pointing", 398, 658], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 51, "time": 12.6796, "window": [567, 313], "bundle": false, "hand": ["pointing", 360, 691], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 52, "time": 12.9347, "window": [567, 313], "bundle": false, "hand": ["pointing", 355, 708], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 53, "time": 13.1885, "window": [567, 313], "bundle": false, "hand": ["pointing", 348, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 54, "time": 13.4435, "window": [567, 313], "bundle": false, "hand": ["pointing", 348, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 55, "time": 13.6986, "window": [567, 313], "bundle": false, "hand": ["pointing", 347, 740], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 56, "time": 13.9536, "window": [567, 313], "bundle": false, "hand": ["pointing", 315, 735], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 57, "time": 14.205, "window": [567, 342], "bundle": false, "hand": ["leaning-far", 341, 732], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 58, "time": 14.4587, "window": [567, 412], "bundle": false, "hand": ["leaning-far", 411, 732], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 59, "time": 14.7122, "window": [567, 412], "bundle": false, "hand": ["pointing", 415, 735], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 60, "time": 14.9653, "window": [567, 412], "bundle": false, "hand": ["pointing", 448, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 61, "time": 15.2197, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 62, "time": 15.4704, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 63, "time": 15.7219, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 64, "time": 15.9757, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 65, "time": 16.2308, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 66, "time": 16.4852, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 67, "time": 16.7402, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 68, "time": 16.9917, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 69, "time": 17.245, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 70, "time": 17.4986, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 71, "time": 17.7537, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 72, "time": 18.0074, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 73, "time": 18.2624, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 74, "time": 18.5175, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 75, "time": 18.7721, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 76, "time": 19.0252, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 77, "time": 19.28, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 78, "time": 19.5325, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 79, "time": 19.7866, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 80, "time": 20.0417, "window": [567, 412], "bundle": false, "hand": ["pointing", 449, 713], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 81, "time": 20.2973, "window": [567, 412], "bundle": false, "hand": ["pointing-thumb-mouse", 531, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 82, "time": 20.5524, "window": [567, 412], "bundle": false, "hand": ["pointing", 543, 719], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 83, "time": 20.8074, "window": [567, 412], "bundle": false, "hand": ["pointing-thumb-mouse", 532, 719], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 84, "time": 21.0625, "window": null, "bundle": null, "hand": ["pointing", 534, 720], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 85, "time": 21.3141, "window": null, "bundle": null, "hand": ["pointing", 534, 720], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 86, "time": 21.5689, "window": null, "bundle": null, "hand": ["pointing", 534, 720], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 87, "time": 21.8229, "window": null, "bundle": null, "hand": ["pointing", 473, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 88, "time": 22.0778, "window": null, "bundle": null, "hand": ["pointing", 259, 997], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 89, "time": 22.3319, "window": null, "bundle": null, "hand": ["pointing", 262, 1012], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 90, "time": 22.5869, "window": null, "bundle": null, "hand": ["pointing", 273, 1100], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 91, "time": 22.842, "window": null, "bundle": null, "hand": ["pointing", 303, 1090], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 92, "time": 23.097, "window": null, "bundle": null, "hand": ["pointing", 328, 1064], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 93, "time": 23.352, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 94, "time": 23.6035, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 95, "time": 23.8543, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 96, "time": 24.1094, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 97, "time": 24.3622, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 98, "time": 24.6151, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 99, "time": 24.8686, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 100, "time": 25.1218, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 101, "time": 25.3726, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 102, "time": 25.6233, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 103, "time": 25.8784, "window": null, "bundle": null, "hand": ["pointing", 338, 1040], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 104, "time": 26.1334, "window": null, "bundle": null, "hand": ["pointing", 287, 1041], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 105, "time": 26.3851, "window": null, "bundle": null, "hand": ["pointing", 288, 1041], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 106, "time": 26.6401, "window": null, "bundle": null, "hand": ["pointing", 288, 1041], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 107, "time": 26.8951, "window": null, "bundle": null, "hand": ["pointing", 288, 1041], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 108, "time": 27.1501, "window": null, "bundle": null, "hand": ["pointing", 179, 727], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 109, "time": 27.4012, "window": null, "bundle": null, "hand": ["pointing", 159, 693], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 110, "time": 27.6532, "window": null, "bundle": null, "hand": ["pointing", 111, 647], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 111, "time": 27.9043, "window": null, "bundle": null, "hand": ["leaning-far", 108, 638], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 112, "time": 28.1593, "window": null, "bundle": null, "hand": ["leaning-far", 161, 572], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 113, "time": 28.4143, "window": null, "bundle": null, "hand": ["leaning-far", 199, 526], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 114, "time": 28.6694, "window": null, "bundle": null, "hand": ["pointing", 202, 527], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 115, "time": 28.9235, "window": null, "bundle": null, "hand": ["open", 398, 989], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 116, "time": 29.1785, "window": null, "bundle": null, "hand": ["open", 388, 965], "description": {"name": "Gold Ingot", "improved": 0, "slot": 2}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 117, "time": 29.4336, "window": null, "bundle": null, "hand": ["pointing", 366, 896], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 118, "time": 29.688, "window": null, "bundle": null, "hand": ["pointing", 366, 896], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 119, "time": 29.9431, "window": null, "bundle": null, "hand": ["pointing", 352, 949], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 120, "time": 30.1985, "window": null, "bundle": null, "hand": ["leaning-far", 347, 954], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 121, "time": 30.451, "window": null, "bundle": null, "hand": ["leaning-far", 208, 849], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 122, "time": 30.7021, "window": null, "bundle": null, "hand": ["leaning-far", 179, 826], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 123, "time": 30.9527, "window": null, "bundle": null, "hand": ["pointing", 179, 826], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 124, "time": 31.2082, "window": null, "bundle": null, "hand": ["pointing", 185, 863], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 125, "time": 31.4605, "window": null, "bundle": null, "hand": ["open", 278, 845], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 126, "time": 31.7108, "window": null, "bundle": null, "hand": ["closed", 281, 779], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 127, "time": 31.964, "window": null, "bundle": null, "hand": ["open", 291, 778], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 128, "time": 32.2191, "window": null, "bundle": null, "hand": ["closed", 297, 769], "description": null, "fits": [], "covered": [10, 11, 15, 16]}
+{"recording": "to-sell-items", "picture": 129, "time": 32.4741, "window": null, "bundle": null, "hand": ["closed", 485, 323], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 130, "time": 32.7254, "window": null, "bundle": null, "hand": ["closed", 535, 296], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 131, "time": 32.9782, "window": null, "bundle": null, "hand": ["closed", 544, 293], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-items", "picture": 132, "time": 33.2304, "window": [567, 313], "bundle": true, "hand": ["open", 562, 297], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 133, "time": 33.4854, "window": [567, 313], "bundle": true, "hand": ["pointing", 551, 335], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 134, "time": 33.7355, "window": [567, 313], "bundle": true, "hand": ["pointing", 354, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 135, "time": 33.9883, "window": [567, 313], "bundle": true, "hand": ["pointing", 362, 718], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 136, "time": 34.2433, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 716], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 137, "time": 34.4938, "window": [567, 313], "bundle": true, "hand": ["pointing", 333, 715], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 138, "time": 34.7489, "window": [567, 313], "bundle": true, "hand": ["pointing", 321, 711], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 139, "time": 35.0039, "window": [409, 292], "bundle": true, "hand": ["leaning-far", 287, 550], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 140, "time": 35.2589, "window": [280, 248], "bundle": true, "hand": ["leaning-far", 243, 421], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 141, "time": 35.5115, "window": [278, 207], "bundle": true, "hand": ["leaning-far", 202, 419], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 142, "time": 35.7631, "window": [386, 164], "bundle": true, "hand": ["leaning-far", 159, 527], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 143, "time": 36.0182, "window": [517, 143], "bundle": true, "hand": ["pointing", 141, 669], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 144, "time": 36.2717, "window": [517, 143], "bundle": true, "hand": ["pointing", 141, 669], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 145, "time": 36.5247, "window": [517, 143], "bundle": true, "hand": ["pointing", 203, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 146, "time": 36.7759, "window": [517, 143], "bundle": true, "hand": ["pointing", 203, 654], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 147, "time": 37.0268, "window": [517, 143], "bundle": true, "hand": ["pointing", 203, 654], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 148, "time": 37.2776, "window": [517, 143], "bundle": true, "hand": ["pointing", 203, 654], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 149, "time": 37.5324, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 150, "time": 37.7874, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 151, "time": 38.0411, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 152, "time": 38.2936, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 153, "time": 38.5486, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 154, "time": 38.7987, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 155, "time": 39.0538, "window": [517, 143], "bundle": true, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 156, "time": 39.3057, "window": null, "bundle": null, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 157, "time": 39.5608, "window": null, "bundle": null, "hand": ["pointing", 202, 655], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 158, "time": 39.8156, "window": null, "bundle": null, "hand": ["open", 281, 769], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 159, "time": 40.0706, "window": null, "bundle": null, "hand": ["open", 263, 847], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 160, "time": 40.3257, "window": null, "bundle": null, "hand": ["pointing", 259, 936], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 161, "time": 40.5759, "window": null, "bundle": null, "hand": ["pointing", 247, 1055], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 162, "time": 40.8298, "window": null, "bundle": null, "hand": ["pointing", 250, 1098], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 163, "time": 41.0808, "window": null, "bundle": null, "hand": ["pointing", 261, 1134], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 164, "time": 41.3316, "window": null, "bundle": null, "hand": ["pointing", 108, 1129], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 165, "time": 41.5866, "window": null, "bundle": null, "hand": ["pointing", 162, 1100], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 166, "time": 41.8405, "window": null, "bundle": null, "hand": ["pointing", 192, 1102], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 167, "time": 42.0942, "window": null, "bundle": null, "hand": ["pointing", 192, 1102], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 168, "time": 42.3484, "window": null, "bundle": null, "hand": ["pointing", 192, 1102], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 169, "time": 42.5989, "window": null, "bundle": null, "hand": ["pointing", 156, 1112], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-items", "picture": 170, "time": 42.8539, "window": null, "bundle": null, "hand": ["pointing", 142, 1136], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 1, "time": 0.0, "window": null, "bundle": null, "hand": ["pointing", 157, 1078], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 2, "time": 0.255, "window": null, "bundle": null, "hand": ["pointing", 157, 1078], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 3, "time": 0.5101, "window": null, "bundle": null, "hand": ["pointing", 157, 1078], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 4, "time": 0.7651, "window": null, "bundle": null, "hand": ["open", 470, 979], "description": {"name": "Giant Tree's Bough", "improved": 0, "slot": 12}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 5, "time": 1.0202, "window": null, "bundle": null, "hand": ["closed-thumb-out", 477, 971], "description": {"name": "Giant Tree's Bough", "improved": 0, "slot": 12}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 6, "time": 1.2742, "window": null, "bundle": null, "hand": ["open", 492, 945], "description": {"name": "Processed Leather", "improved": 0, "slot": 16}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 7, "time": 1.5272, "window": null, "bundle": null, "hand": ["open", 473, 919], "description": {"name": "Leather", "improved": 0, "slot": 11}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 8, "time": 1.782, "window": null, "bundle": null, "hand": ["closed", 463, 899], "description": {"name": "Lupin Doll", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 9, "time": 2.0321, "window": null, "bundle": null, "hand": ["open", 466, 903], "description": {"name": "Lupin Doll", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 10, "time": 2.2824, "window": null, "bundle": null, "hand": ["closed", 463, 898], "description": null, "fits": [], "covered": [5, 6, 10, 11, 15, 16]}
+{"recording": "to-sell-bundle", "picture": 11, "time": 2.5374, "window": null, "bundle": null, "hand": ["closed", 465, 881], "description": null, "fits": [], "covered": [10, 15]}
+{"recording": "to-sell-bundle", "picture": 12, "time": 2.7925, "window": null, "bundle": null, "hand": ["closed", 362, 531], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-bundle", "picture": 13, "time": 3.0447, "window": null, "bundle": null, "hand": ["closed", 341, 485], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-bundle", "picture": 14, "time": 3.2953, "window": null, "bundle": null, "hand": ["closed", 312, 431], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-bundle", "picture": 15, "time": 3.5503, "window": null, "bundle": null, "hand": ["closed", 302, 432], "description": null, "fits": [10], "covered": []}
+{"recording": "to-sell-bundle", "picture": 16, "time": 3.8052, "window": [567, 313], "bundle": false, "hand": ["pointing", 308, 439], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 17, "time": 4.0585, "window": [567, 313], "bundle": false, "hand": ["pointing", 352, 659], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 18, "time": 4.3135, "window": [567, 313], "bundle": false, "hand": ["pointing", 353, 665], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 19, "time": 4.5637, "window": [567, 313], "bundle": false, "hand": ["pointing", 415, 582], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 20, "time": 4.8149, "window": [567, 313], "bundle": false, "hand": ["pointing", 409, 580], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 21, "time": 5.0679, "window": [567, 313], "bundle": false, "hand": ["pointing", 409, 580], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 22, "time": 5.319, "window": [567, 313], "bundle": false, "hand": ["pointing", 409, 582], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 23, "time": 5.5741, "window": [567, 313], "bundle": false, "hand": ["pointing", 408, 581], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 24, "time": 5.8275, "window": [567, 313], "bundle": false, "hand": ["pointing", 408, 581], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 25, "time": 6.0784, "window": [567, 313], "bundle": false, "hand": ["pointing", 408, 581], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 26, "time": 6.3334, "window": [567, 313], "bundle": false, "hand": ["pointing", 408, 581], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 27, "time": 6.5866, "window": [567, 313], "bundle": true, "hand": ["pointing", 408, 581], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 28, "time": 6.8416, "window": [567, 313], "bundle": true, "hand": ["pointing", 408, 587], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 29, "time": 7.0966, "window": [567, 313], "bundle": true, "hand": ["pointing", 392, 671], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 30, "time": 7.3517, "window": [567, 313], "bundle": true, "hand": ["pointing", 369, 704], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 31, "time": 7.6028, "window": [567, 313], "bundle": true, "hand": ["pointing", 351, 717], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 32, "time": 7.8579, "window": [567, 313], "bundle": true, "hand": ["pointing", 344, 725], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 33, "time": 8.1129, "window": [567, 313], "bundle": true, "hand": ["leaning-far", 341, 722], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 34, "time": 8.3637, "window": [567, 313], "bundle": true, "hand": ["pointing", 344, 725], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 35, "time": 8.6158, "window": [567, 313], "bundle": true, "hand": ["pointing", 344, 755], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 36, "time": 8.8707, "window": [567, 313], "bundle": true, "hand": ["pointing", 344, 755], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 37, "time": 9.1257, "window": [567, 313], "bundle": true, "hand": ["pointing", 344, 755], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 38, "time": 9.3765, "window": [567, 313], "bundle": true, "hand": ["pointing", 357, 754], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 39, "time": 9.6269, "window": [567, 313], "bundle": true, "hand": ["pointing", 361, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 40, "time": 9.8818, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 41, "time": 10.1367, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 42, "time": 10.3917, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 43, "time": 10.6465, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 44, "time": 10.898, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 45, "time": 11.1492, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 46, "time": 11.4001, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 47, "time": 11.6555, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 48, "time": 11.9083, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 49, "time": 12.1633, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 50, "time": 12.4145, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 51, "time": 12.6696, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 52, "time": 12.9215, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 53, "time": 13.1765, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 54, "time": 13.4298, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 55, "time": 13.6849, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 56, "time": 13.9394, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 57, "time": 14.1905, "window": [567, 313], "bundle": true, "hand": ["pointing", 368, 753], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 58, "time": 14.4415, "window": [567, 313], "bundle": true, "hand": ["pointing", 390, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 59, "time": 14.6944, "window": [567, 313], "bundle": true, "hand": ["pointing", 390, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 60, "time": 14.9465, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 61, "time": 15.1966, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 62, "time": 15.4508, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 63, "time": 15.7056, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 64, "time": 15.9606, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 65, "time": 16.2109, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 66, "time": 16.4617, "window": [567, 313], "bundle": true, "hand": ["pointing", 385, 745], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 67, "time": 16.7136, "window": [567, 313], "bundle": true, "hand": ["pointing", 384, 746], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 68, "time": 16.9658, "window": [567, 313], "bundle": true, "hand": ["pointing", 384, 746], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 69, "time": 17.2202, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 747], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 70, "time": 17.4747, "window": [567, 313], "bundle": true, "hand": ["pointing", 386, 747], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 71, "time": 17.7297, "window": [567, 313], "bundle": true, "hand": ["pointing", 391, 746], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 72, "time": 17.9821, "window": [567, 313], "bundle": true, "hand": ["pointing", 401, 741], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 73, "time": 18.233, "window": [567, 313], "bundle": true, "hand": ["pointing", 416, 730], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 74, "time": 18.4876, "window": [567, 313], "bundle": true, "hand": ["pointing", 418, 728], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 75, "time": 18.7405, "window": [567, 313], "bundle": true, "hand": ["pointing", 421, 727], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 76, "time": 18.991, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 426, 722], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 77, "time": 19.2444, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 431, 721], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 78, "time": 19.4995, "window": [567, 313], "bundle": true, "hand": ["leaning-mouse-red", 435, 721], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 79, "time": 19.7495, "window": [567, 313], "bundle": true, "hand": ["leaning-mouse-red", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 80, "time": 20.0046, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 81, "time": 20.2559, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 82, "time": 20.5091, "window": [567, 313], "bundle": true, "hand": ["leaning-mouse-red", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 83, "time": 20.7641, "window": [567, 313], "bundle": true, "hand": ["leaning-mouse-red", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 84, "time": 21.0161, "window": [567, 313], "bundle": true, "hand": ["pointing-thumb-mouse", 435, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 85, "time": 21.2684, "window": [567, 313], "bundle": true, "hand": ["leaning-far", 434, 721], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 86, "time": 21.5211, "window": null, "bundle": null, "hand": ["pointing", 437, 724], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 87, "time": 21.7719, "window": null, "bundle": null, "hand": ["pointing", 436, 723], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 88, "time": 22.0256, "window": null, "bundle": null, "hand": ["pointing", 155, 977], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 89, "time": 22.2757, "window": null, "bundle": null, "hand": ["pointing", 154, 981], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 90, "time": 22.5279, "window": null, "bundle": null, "hand": ["pointing", 138, 1054], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 91, "time": 22.7816, "window": null, "bundle": null, "hand": ["pointing", 122, 1094], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 92, "time": 23.0366, "window": null, "bundle": null, "hand": ["pointing", 117, 1130], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 93, "time": 23.2869, "window": null, "bundle": null, "hand": ["pointing", 117, 1132], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 94, "time": 23.542, "window": null, "bundle": null, "hand": ["pointing", 129, 1163], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 95, "time": 23.7932, "window": null, "bundle": null, "hand": ["pointing", 129, 1164], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 96, "time": 24.0435, "window": null, "bundle": null, "hand": ["pointing", 129, 1164], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 97, "time": 24.2967, "window": null, "bundle": null, "hand": ["pointing", 129, 1164], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-bundle", "picture": 98, "time": 24.5518, "window": null, "bundle": null, "hand": ["pointing", 129, 1164], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 1, "time": 0.0, "window": null, "bundle": null, "hand": ["pointing", 170, 1085], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 2, "time": 0.255, "window": null, "bundle": null, "hand": ["pointing", 170, 1085], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 3, "time": 0.5056, "window": null, "bundle": null, "hand": ["pointing", 170, 1085], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 4, "time": 0.7601, "window": null, "bundle": null, "hand": ["pointing", 170, 1085], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 5, "time": 1.0141, "window": null, "bundle": null, "hand": ["pointing", 180, 1054], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 6, "time": 1.2691, "window": null, "bundle": null, "hand": ["pointing", 222, 992], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 7, "time": 1.5239, "window": null, "bundle": null, "hand": ["pointing", 261, 983], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 8, "time": 1.779, "window": null, "bundle": null, "hand": ["pointing", 322, 1080], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 9, "time": 2.034, "window": null, "bundle": null, "hand": ["pointing", 325, 1086], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 10, "time": 2.2891, "window": null, "bundle": null, "hand": ["pointing", 389, 1070], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 11, "time": 2.5442, "window": null, "bundle": null, "hand": ["open", 414, 1048], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 12, "time": 2.7975, "window": null, "bundle": null, "hand": ["open", 421, 1043], "description": {"name": "Bazlud", "improved": 0, "slot": 9}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 13, "time": 3.0502, "window": null, "bundle": null, "hand": ["open", 423, 1042], "description": {"name": "Bazlud", "improved": 0, "slot": 9}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 14, "time": 3.3052, "window": null, "bundle": null, "hand": ["open", 423, 1041], "description": {"name": "Bazlud", "improved": 0, "slot": 9}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 15, "time": 3.5556, "window": null, "bundle": null, "hand": ["open", 423, 1016], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 16, "time": 3.8105, "window": null, "bundle": null, "hand": ["open", 423, 1010], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 17, "time": 4.0655, "window": null, "bundle": null, "hand": ["closed", 421, 1004], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 18, "time": 4.3206, "window": null, "bundle": null, "hand": ["closed-thumb-out", 422, 1006], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 19, "time": 4.5756, "window": null, "bundle": null, "hand": ["open", 424, 1008], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 20, "time": 4.8306, "window": null, "bundle": null, "hand": ["closed", 421, 1004], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 21, "time": 5.0851, "window": null, "bundle": null, "hand": ["open", 424, 1008], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 22, "time": 5.3376, "window": null, "bundle": null, "hand": ["closed", 421, 1004], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 23, "time": 5.5901, "window": null, "bundle": null, "hand": ["closed-thumb-out", 422, 1006], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 24, "time": 5.8428, "window": null, "bundle": null, "hand": ["open", 424, 1008], "description": {"name": "Bazlud", "improved": 7, "slot": 8}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 25, "time": 6.0978, "window": null, "bundle": null, "hand": ["closed", 421, 1004], "description": null, "fits": [], "covered": [3, 4, 8, 9]}
+{"recording": "to-sell-equipment", "picture": 26, "time": 6.3517, "window": null, "bundle": null, "hand": ["closed", 421, 1004], "description": null, "fits": [], "covered": [3, 4, 8, 9]}
+{"recording": "to-sell-equipment", "picture": 27, "time": 6.6064, "window": null, "bundle": null, "hand": ["closed", 402, 962], "description": null, "fits": [8, 9], "covered": [1, 2, 6, 7]}
+{"recording": "to-sell-equipment", "picture": 28, "time": 6.8611, "window": null, "bundle": null, "hand": ["closed", 375, 865], "description": null, "fits": [8, 9], "covered": [0]}
+{"recording": "to-sell-equipment", "picture": 29, "time": 7.1162, "window": null, "bundle": null, "hand": ["closed", 360, 790], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 30, "time": 7.3705, "window": null, "bundle": null, "hand": ["closed", 342, 689], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 31, "time": 7.6249, "window": null, "bundle": null, "hand": ["closed", 345, 687], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 32, "time": 7.8788, "window": null, "bundle": null, "hand": ["closed", 353, 687], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 33, "time": 8.1339, "window": null, "bundle": null, "hand": ["closed", 359, 662], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 34, "time": 8.3889, "window": null, "bundle": null, "hand": ["closed", 361, 652], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 35, "time": 8.644, "window": null, "bundle": null, "hand": ["closed", 313, 561], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 36, "time": 8.8987, "window": null, "bundle": null, "hand": ["closed", 313, 339], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 37, "time": 9.1504, "window": null, "bundle": null, "hand": ["closed", 316, 344], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 38, "time": 9.4044, "window": null, "bundle": null, "hand": ["closed", 329, 349], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 39, "time": 9.6556, "window": null, "bundle": null, "hand": ["closed", 332, 331], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 40, "time": 9.9107, "window": null, "bundle": null, "hand": ["closed", 331, 329], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 41, "time": 10.1657, "window": null, "bundle": null, "hand": ["closed", 331, 329], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 42, "time": 10.4207, "window": null, "bundle": null, "hand": ["closed", 349, 367], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 43, "time": 10.6758, "window": null, "bundle": null, "hand": ["closed", 342, 378], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 44, "time": 10.9308, "window": null, "bundle": null, "hand": ["closed", 339, 380], "description": null, "fits": [8, 9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 45, "time": 11.1814, "window": [567, 313], "bundle": true, "hand": ["open", 342, 384], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 46, "time": 11.4364, "window": [567, 313], "bundle": true, "hand": ["pointing", 345, 387], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 47, "time": 11.6914, "window": [567, 313], "bundle": true, "hand": ["pointing", 324, 505], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 48, "time": 11.9447, "window": [567, 313], "bundle": true, "hand": ["pointing", 362, 666], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 49, "time": 12.198, "window": [567, 313], "bundle": true, "hand": ["pointing", 362, 692], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 50, "time": 12.4526, "window": [567, 313], "bundle": true, "hand": ["pointing", 363, 714], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 51, "time": 12.704, "window": [567, 313], "bundle": true, "hand": ["pointing", 367, 714], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 52, "time": 12.959, "window": [567, 313], "bundle": true, "hand": ["pointing", 367, 715], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 53, "time": 13.21, "window": [567, 313], "bundle": true, "hand": ["pointing", 367, 715], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 54, "time": 13.465, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 55, "time": 13.72, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 56, "time": 13.9714, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 57, "time": 14.2264, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 58, "time": 14.4797, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 59, "time": 14.7347, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 60, "time": 14.9848, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 61, "time": 15.2362, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 62, "time": 15.4912, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 63, "time": 15.7437, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 64, "time": 15.9972, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 65, "time": 16.2517, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 66, "time": 16.5061, "window": [567, 313], "bundle": true, "hand": ["pointing", 377, 731], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 67, "time": 16.7572, "window": [567, 313], "bundle": true, "hand": ["pointing", 403, 736], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 68, "time": 17.0087, "window": [567, 313], "bundle": true, "hand": ["pointing", 324, 711], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 69, "time": 17.2624, "window": [567, 313], "bundle": true, "hand": ["pointing", 298, 706], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 70, "time": 17.5131, "window": [567, 313], "bundle": true, "hand": ["pointing", 318, 703], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 71, "time": 17.7681, "window": [567, 315], "bundle": true, "hand": ["leaning-far", 317, 700], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 72, "time": 18.0196, "window": [559, 335], "bundle": true, "hand": ["leaning-far", 337, 692], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 73, "time": 18.2739, "window": [481, 331], "bundle": true, "hand": ["leaning-far", 333, 614], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 74, "time": 18.5289, "window": [558, 418], "bundle": true, "hand": ["leaning-far", 420, 691], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 75, "time": 18.7798, "window": [648, 292], "bundle": true, "hand": ["leaning-far", 294, 781], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 76, "time": 19.0315, "window": [520, 257], "bundle": true, "hand": ["leaning-far", 259, 653], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 77, "time": 19.285, "window": [501, 350], "bundle": true, "hand": ["leaning-far", 352, 634], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 78, "time": 19.5379, "window": [536, 351], "bundle": true, "hand": ["leaning-far", 353, 669], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 79, "time": 19.793, "window": [537, 350], "bundle": true, "hand": ["pointing", 355, 673], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 80, "time": 20.048, "window": [537, 350], "bundle": true, "hand": ["pointing", 355, 673], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 81, "time": 20.3007, "window": [537, 350], "bundle": true, "hand": ["leaning-far", 352, 670], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 82, "time": 20.5557, "window": [546, 343], "bundle": true, "hand": ["leaning-far", 345, 679], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 83, "time": 20.8101, "window": [556, 333], "bundle": true, "hand": ["leaning-far", 335, 689], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 84, "time": 21.0634, "window": [556, 333], "bundle": true, "hand": ["pointing", 338, 692], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 85, "time": 21.3144, "window": [556, 333], "bundle": true, "hand": ["pointing", 429, 710], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 86, "time": 21.5683, "window": [556, 333], "bundle": true, "hand": ["pointing-thumb-mouse", 454, 707], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 87, "time": 21.8231, "window": [556, 333], "bundle": true, "hand": ["pointing-thumb-mouse", 454, 707], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 88, "time": 22.0743, "window": [556, 333], "bundle": true, "hand": ["leaning-far", 452, 705], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 89, "time": 22.3267, "window": null, "bundle": null, "hand": ["pointing", 455, 708], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 90, "time": 22.5818, "window": null, "bundle": null, "hand": ["pointing", 455, 708], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 91, "time": 22.8327, "window": null, "bundle": null, "hand": ["pointing", 368, 826], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 92, "time": 23.0878, "window": null, "bundle": null, "hand": ["pointing", 178, 1044], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 93, "time": 23.3423, "window": null, "bundle": null, "hand": ["pointing", 178, 1066], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 94, "time": 23.5955, "window": null, "bundle": null, "hand": ["pointing", 193, 1108], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 95, "time": 23.8498, "window": null, "bundle": null, "hand": ["pointing", 209, 1106], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 96, "time": 24.1, "window": null, "bundle": null, "hand": ["pointing", 244, 1084], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 97, "time": 24.355, "window": null, "bundle": null, "hand": ["pointing", 388, 875], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 98, "time": 24.6056, "window": null, "bundle": null, "hand": ["pointing", 390, 884], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 99, "time": 24.8582, "window": null, "bundle": null, "hand": ["closed-thumb-out", 381, 915], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 100, "time": 25.1133, "window": null, "bundle": null, "hand": ["open", 378, 926], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 101, "time": 25.3683, "window": null, "bundle": null, "hand": ["pointing", 373, 939], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 102, "time": 25.6233, "window": null, "bundle": null, "hand": ["pointing", 363, 945], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 103, "time": 25.8734, "window": null, "bundle": null, "hand": ["pointing", 363, 945], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 104, "time": 26.1266, "window": null, "bundle": null, "hand": ["pointing", 368, 945], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 105, "time": 26.3816, "window": null, "bundle": null, "hand": ["open", 478, 979], "description": {"name": "Speed Potion", "improved": 0, "slot": 12}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 106, "time": 26.633, "window": null, "bundle": null, "hand": ["closed", 475, 975], "description": {"name": "Speed Potion", "improved": 0, "slot": 12}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 107, "time": 26.8881, "window": null, "bundle": null, "hand": ["open", 478, 979], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 108, "time": 27.1431, "window": null, "bundle": null, "hand": ["closed-thumb-out", 476, 977], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 109, "time": 27.3934, "window": null, "bundle": null, "hand": ["closed", 475, 975], "description": null, "fits": [], "covered": [12, 13, 17, 18]}
+{"recording": "to-sell-equipment", "picture": 110, "time": 27.6441, "window": null, "bundle": null, "hand": ["open", 441, 958], "description": {"name": "White Potion", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 111, "time": 27.8991, "window": null, "bundle": null, "hand": ["closed", 377, 913], "description": null, "fits": [], "covered": [0, 1]}
+{"recording": "to-sell-equipment", "picture": 112, "time": 28.1508, "window": null, "bundle": null, "hand": ["pointing", 365, 902], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 113, "time": 28.4044, "window": null, "bundle": null, "hand": ["pointing", 365, 902], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 114, "time": 28.6568, "window": null, "bundle": null, "hand": ["pointing", 365, 902], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 115, "time": 28.9118, "window": null, "bundle": null, "hand": ["pointing", 379, 918], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 116, "time": 29.1627, "window": null, "bundle": null, "hand": ["open", 418, 961], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 117, "time": 29.4178, "window": null, "bundle": null, "hand": ["open", 455, 951], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 118, "time": 29.6694, "window": null, "bundle": null, "hand": ["open", 468, 925], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 119, "time": 29.924, "window": null, "bundle": null, "hand": ["open", 467, 911], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 120, "time": 30.1791, "window": null, "bundle": null, "hand": ["closed-thumb-out", 462, 909], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 121, "time": 30.431, "window": null, "bundle": null, "hand": ["open", 464, 911], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 122, "time": 30.6827, "window": null, "bundle": null, "hand": ["open", 457, 912], "description": {"name": "Scimitar", "improved": 0, "slot": 10}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 123, "time": 30.9329, "window": null, "bundle": null, "hand": ["open", 431, 943], "description": {"name": "Battle Shield", "improved": 0, "slot": 6}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 124, "time": 31.1856, "window": null, "bundle": null, "hand": ["pointing", 220, 1082], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 125, "time": 31.4406, "window": null, "bundle": null, "hand": ["pointing", 213, 1086], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 126, "time": 31.6956, "window": null, "bundle": null, "hand": ["pointing", 125, 1184], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 127, "time": 31.9506, "window": null, "bundle": null, "hand": ["pointing", 206, 1111], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 128, "time": 32.2011, "window": null, "bundle": null, "hand": ["open", 456, 952], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 129, "time": 32.4531, "window": null, "bundle": null, "hand": ["closed", 449, 948], "description": null, "fits": [], "covered": [6, 7, 11, 12]}
+{"recording": "to-sell-equipment", "picture": 130, "time": 32.7042, "window": null, "bundle": null, "hand": ["open", 433, 957], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 131, "time": 32.9592, "window": null, "bundle": null, "hand": ["closed-thumb-out", 429, 960], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 132, "time": 33.2143, "window": null, "bundle": null, "hand": ["closed", 428, 958], "description": {"name": "Forked Dagger", "improved": 0, "slot": 7}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 133, "time": 33.4691, "window": null, "bundle": null, "hand": ["open", 436, 1054], "description": {"name": "Bazlud", "improved": 0, "slot": 9}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 134, "time": 33.7211, "window": null, "bundle": null, "hand": ["open", 431, 1044], "description": {"name": "Bazlud", "improved": 0, "slot": 9}, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 135, "time": 33.9762, "window": null, "bundle": null, "hand": ["closed", 428, 1038], "description": null, "fits": [], "covered": [3, 4, 8, 9, 13, 14]}
+{"recording": "to-sell-equipment", "picture": 136, "time": 34.2311, "window": null, "bundle": null, "hand": ["closed", 388, 799], "description": null, "fits": [9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 137, "time": 34.4829, "window": null, "bundle": null, "hand": ["closed", 322, 364], "description": null, "fits": [9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 138, "time": 34.7362, "window": null, "bundle": null, "hand": ["closed", 380, 353], "description": null, "fits": [9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 139, "time": 34.9895, "window": null, "bundle": null, "hand": ["closed", 395, 353], "description": null, "fits": [9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 140, "time": 35.2431, "window": null, "bundle": null, "hand": ["closed", 380, 353], "description": null, "fits": [9], "covered": []}
+{"recording": "to-sell-equipment", "picture": 141, "time": 35.4982, "window": [567, 313], "bundle": true, "hand": ["pointing", 385, 360], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 142, "time": 35.7495, "window": [567, 313], "bundle": true, "hand": ["pointing", 358, 672], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 143, "time": 36.0012, "window": [567, 313], "bundle": true, "hand": ["pointing", 347, 704], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 144, "time": 36.2563, "window": [567, 313], "bundle": true, "hand": ["pointing", 359, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 145, "time": 36.5071, "window": [567, 313], "bundle": true, "hand": ["pointing", 359, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 146, "time": 36.7627, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 147, "time": 37.0145, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 148, "time": 37.2687, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 149, "time": 37.5238, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 150, "time": 37.7781, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 151, "time": 38.0332, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 152, "time": 38.2882, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 153, "time": 38.5399, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 154, "time": 38.7943, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 155, "time": 39.0444, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 156, "time": 39.2995, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 157, "time": 39.5545, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 158, "time": 39.8049, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 159, "time": 40.06, "window": [567, 313], "bundle": true, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 160, "time": 40.315, "window": null, "bundle": null, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 161, "time": 40.57, "window": null, "bundle": null, "hand": ["pointing", 366, 709], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 162, "time": 40.8251, "window": null, "bundle": null, "hand": ["pointing", 365, 710], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 163, "time": 41.0777, "window": null, "bundle": null, "hand": ["pointing", 278, 881], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 164, "time": 41.3304, "window": null, "bundle": null, "hand": ["pointing", 129, 1050], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 165, "time": 41.5854, "window": null, "bundle": null, "hand": ["pointing", 137, 1136], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 166, "time": 41.8398, "window": null, "bundle": null, "hand": ["pointing", 144, 1148], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 167, "time": 42.0945, "window": null, "bundle": null, "hand": ["pointing", 144, 1149], "description": null, "fits": null, "covered": []}
+{"recording": "to-sell-equipment", "picture": 168, "time": 42.3487, "window": null, "bundle": null, "hand": ["pointing", 144, 1149], "description": null, "fits": null, "covered": []}
