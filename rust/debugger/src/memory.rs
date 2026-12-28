@@ -24,7 +24,7 @@ pub struct Picture {
 
 /// The memories of the lists, one for each (`shop.stock`, `shop.own`, `inventory`). A player's shop has a helper of its own, which knows that its bar turns
 /// whole pages, and says by itself when the shop is closed.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Remembered {
     memories: Vec<(&'static str, Memory<Json, Json, Json>)>,
     pub player_shop: RememberedShop,

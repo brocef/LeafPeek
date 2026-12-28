@@ -3,7 +3,10 @@
 //! hide; the Debugger always draws all of them. A place that something covers is drawn as it was read before (`memory`), in violet with its age, never as
 //! if read now. A part that does not read has an outline, and a line that says which part, why and how far the reading came (`unread`). Follows
 //! `leafpeek/plugins/debugger/main.py`.
+//!
+//! It asks for every picture. From one between two looks it takes the outlines and labels alone (`between`).
 
+mod between;
 mod geometry;
 mod items;
 mod memory;
@@ -14,10 +17,11 @@ mod words;
 
 use std::collections::VecDeque;
 
-use plugin::protocol::{Area, Event, State};
+use plugin::protocol::{Area, Event, Now, State};
 use plugin::{About, Drawn, Failure, Frame, Kit, Plugin, Row};
 use types::Json;
 
+use between::Look;
 use items::{GREEN, ITEMS, RED, REMEMBERED, current, field, group_of, stat_line, whose};
 use memory::{Remembered, truthy};
 use rows::{placed, texts_of};
@@ -211,6 +215,10 @@ pub struct Debugger {
     seen: Remembered,
     /// The world that the last event `whereabouts_changed` named.
     world: Option<String>,
+    /// The last look, for the pictures between it and the next.
+    look: Option<Look>,
+    /// What the last message showed, a look or not.
+    newest: Option<State>,
 }
 
 /// An event's kind and data. What is unknown, no, or 0 is left out. Follows `noticed`.
@@ -226,6 +234,18 @@ impl Debugger {
     fn noticed(&self, now: f64) -> Vec<Item> {
         let line = |(time, words): &(f64, String)| python::start(&format!("{:4.0} s ago  {words}", (now - time).max(0.0)), LONGEST).to_owned();
         self.last.iter().rev().map(|event| Item::Row { text: line(event), colour: GREEN }).collect()
+    }
+
+    /// All that is drawn from a look: the boxes around the areas, and the rest. What is remembered goes by it.
+    fn looked(&mut self, state: &State) -> (Vec<Group>, Vec<Group>) {
+        let around = boxes(state);
+        let taken = if state.unread.is_empty() { Vec::new() } else { texts_of(&around) };
+        let (items, others) = placed(state, &mut self.seen, &taken);
+        let mut found = vec![Group { items: self.noticed(state.time), name: "recent_events" }];
+        found.extend(items);
+        found.push(Group { items: numbers(state), name: "descriptions" });
+        found.extend(others);
+        (around, found)
     }
 }
 
@@ -252,13 +272,25 @@ impl Plugin for Debugger {
     }
 
     fn draw(&mut self, state: &State, _: &mut Kit) -> Result<Vec<Drawn<()>>, Failure> {
-        let mut found = boxes(state);
-        let taken = if state.unread.is_empty() { Vec::new() } else { texts_of(&found) };
-        let (items, others) = placed(state, &mut self.seen, &taken);
-        found.push(Group { items: self.noticed(state.time), name: "recent_events" });
-        found.extend(items);
-        found.push(Group { items: numbers(state), name: "descriptions" });
-        found.extend(others);
+        let (around, found) = self.looked(state);
+        Ok(around.into_iter().chain(found).map(Drawn::from).collect())
+    }
+
+    fn draw_now(&mut self, now: &Now, _: &mut Kit) -> Result<Vec<Drawn<()>>, Failure> {
+        let state = now.to_show();
+        let before = self.newest.replace(state.clone());
+        let mut laid_over = None;
+        if now.is_look() {
+            let (around, found) = self.looked(state);
+            self.look = Some(Look { state: state.clone(), drawn: found.clone() });
+            laid_over = before.and_then(|before| between::laid_over(state, &before));
+            if laid_over.is_none() {
+                return Ok(around.into_iter().chain(found).map(Drawn::from).collect());
+            }
+        }
+        let shown = laid_over.as_ref().unwrap_or(state);
+        // Nothing is drawn before the first look
+        let found = self.look.as_ref().map(|look| between::groups(shown, look, self.seen.clone())).unwrap_or_default();
         Ok(found.into_iter().map(Drawn::from).collect())
     }
 }

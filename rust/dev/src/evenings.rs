@@ -30,7 +30,7 @@ impl Playing {
     fn step(&mut self, line: &Json) -> Result<Vec<(String, String)>, String> {
         let at = line.get("at").and_then(Json::number).ok_or("no time")?;
         self.evening.hold(line.get("held").and_then(Json::text))?;
-        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?;
+        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?.map(crate::plugins::without_follows);
         let mut found = Vec::new();
         match (line.get("draw").and_then(Json::object), &gave) {
             (None, None) => {}

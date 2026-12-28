@@ -123,6 +123,25 @@ pub trait Plugin {
     /// Everything that the plugin shows now, several times a second. Follows `draw`.
     fn draw(&mut self, state: &protocol::State, kit: &mut Kit) -> Result<Vec<Drawn<Self::Action>>, Failure>;
 
+    /// Everything that the plugin shows now, for one that only shows something and has `every_picture: true` in plugin.yaml. It is then given what every
+    /// picture shows, in place of every state, and is drawn by this alone: it has no `web_panel` and no `overview`. Only LeafPeek's own plugins can ask for it
+    /// in this version.
+    ///
+    /// Nothing may be counted, recorded or decided by a `Now`, so a function that takes a `State` refuses it:
+    ///
+    /// ```compile_fail,E0308
+    /// use leafpeek_plugin::protocol::{Now, State};
+    /// fn records(_: &State) {}
+    /// fn draws(now: &Now) {
+    ///     records(now);
+    /// }
+    /// ```
+    ///
+    /// What the plugin remembers from one drawing to the next goes by those that are a look (`Now::is_look`).
+    fn draw_now(&mut self, _now: &protocol::Now, _kit: &mut Kit) -> Result<Vec<Drawn<Self::Action>>, Failure> {
+        Err(Failure::new("NotImplementedError", "a plugin with every_picture draws in draw_now, which this one does not have"))
+    }
+
     /// What web pages draw in place of the panel; None to have them draw the panel. Asked right after `draw`, with the same state. No id may be in both.
     /// Follows `web_panel`.
     fn web_panel(&mut self, _state: &protocol::State, _kit: &mut Kit) -> Result<Option<Vec<Part<Self::Action>>>, Failure> {
