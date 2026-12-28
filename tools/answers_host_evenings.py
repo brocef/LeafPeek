@@ -53,7 +53,7 @@ class Echo:
             self.each = told.get("each", self.each)
             said = told.get("say", [])
             if "print" in told:
-                print(told["print"])
+                print(told["print"] * told.get("times", 1))
             if "die" in told:
                 raise SystemExit(told["die"])
         for one in said:
@@ -329,7 +329,7 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "settings of before": ({**ECHO, "host/settings/core.yaml": "text_size: 1.25\ncapture_delay: .nan\nfont_set: 7\n", "host/settings/plugins/echo.yaml": "shown: true\ncount: 4\nstarted: false\n"}, {}, [{}, {"do": [send(type="turn", plugin="echo", on=True)]}, STOP]),
     "it crashes": (ECHO, {}, [{"do": [hand(say=[panel("a")])]}, {"do": [hand(die="it is broken")]}, {}, {"later": 2}, {"later": 5}, {"do": [hand(die="again")]}, {"later": 1}, {"later": 6}, {"do": [hand(die="third")]}, {"later": 10}, {"later": 60},
                               {"do": [send(type="turn", plugin="echo", on=True)]}, {"later": 5}, {}, STOP]),
-    "it prints": (ECHO, {}, [{}, {"do": [hand(print="one\ntwo"), hand(print=""), hand(print="x" * 9000)]}, STOP]),
+    "it prints": (ECHO, {}, [{}, {"do": [hand(print="one\ntwo"), hand(print=""), *(hand(print=letter, times=times) for letter, times in (("x", 7999), ("x", 8000), ("x", 8001), ("é", 4000), ("aé", 2667), ("x", 9000)))]}, STOP]),
     "it draws nonsense": (ECHO, {}, [{"do": [hand(say=[say])]} for say in ({}, panel("a"), {"type": "draw"}, {"type": "draw", "shapes": [], "panel": 7}, {"type": "collect", "kind": "capture"}, panel("w", web_panel=[{"parts": [{"text": "web"}], "colour": "#ffffff"}], explains=[{"at": 0, "of": [["exp_text", "exp", "covered"]]}]), panel("i", shapes=[{"type": "text", "x": 1, "y": 2, "text": "s"}]), {"type": "fly"}, {}, 7, None, [], panel("b", extra=1), {"type": "notice", "text": "n"}, panel(*["c"] * 300))]),
     "handed": (ECHO, {}, [{}, {"do": [["hand", ["echo", text]] for text in ("1", "{", "", '"' + "x" * 3998 + '"', '"' + "x" * 3999 + '"', '"' + "é" * 1999 + '"', '"' + "é" * 2000 + '"', "NaN", "[" * 2000)] + [["hand", ["none", "1"]]]}, STOP]),
     "checking": (ECHO, {"checking": True}, [{}, {"do": [send(type="turn", plugin="echo", on=True)]}, {"do": [["begin", None], ["begin", None]]}, {}, STOP]),
