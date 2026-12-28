@@ -11,6 +11,8 @@ import { inflateRawSync } from "node:zlib";
 import { NEEDED, copyOf, flagsFor, licences, needsNothing, pageS, put, saysItsVersion, shownByWindows, zipped } from "../../tools/build-program.mjs";
 import { Stop, TREE, askedWith, check, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
 
+process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
+
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
 const DAY = new Date(Date.UTC(2027, 0, 2, 3, 4, 6));
 const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].some((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
@@ -166,15 +168,22 @@ test("what the web page holds has its licence", (t) => {
   assert.throws(() => pageS(folder), says("another"));
 });
 
+const NOT_FETCHED = "cargo has not fetched every package on this computer: cargo fetch, in rust/";
+
+/** Undefined where cargo would have to fetch a package first. */
+function licencesHere(target) {
+  try {
+    return licences(TREE, target);
+  } catch (error) {
+    if (error instanceof Stop && /offline|download/.test(error.message)) return undefined;
+    throw error;
+  }
+}
+
 for (const target of ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]) {
   test(`every part of the program for ${target} has its licence`, { skip: noCargo }, (t) => {
-    let text;
-    try {
-      text = licences(TREE, target).toString("utf8");
-    } catch (error) {
-      if (error instanceof Stop && /--offline|download/.test(error.message)) return t.skip("cargo has not fetched every package on this computer");
-      throw error;
-    }
+    const text = licencesHere(target)?.toString("utf8");
+    if (text === undefined) return t.skip(NOT_FETCHED);
     for (const part of ["LeafPeek 0.4", "PyYAML 6", "Unicode's data on letters 16", "Rust's standard library", "SQLite 3.", "react-dom 19", "serde_json 1", target.includes("windows") ? "windows 0" : "objc2-app-kit 0"]) assert.ok(text.includes(`\n${part}`), part);
     assert.ok(text.includes("Ingy döt Net") && text.includes("UNICODE LICENSE V3"));
     assert.equal(text.includes("Mads Marquart"), target.includes("apple"));
@@ -187,6 +196,7 @@ const OLD = join(TREE, "tools", "build_program.py"); // it goes with LeafPeek's 
 
 test("both forms make the same for Windows' linker, the same licences and the same zip", { skip: noCargo || (python && existsSync(OLD) ? false : "there is no Python form to compare with") }, (t) => {
   const folder = folderFor(t), icon = join(TREE, "docs/brand/leafpeek-icon-256.png"), TARGETS = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
+  if (TARGETS.some((target) => licencesHere(target) === undefined)) return t.skip(NOT_FETCHED);
   writeFileSync(join(folder, "ask.py"), `
 import sys
 from datetime import UTC, datetime

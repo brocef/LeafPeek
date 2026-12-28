@@ -9,6 +9,8 @@ import { test } from "node:test";
 import { bare, put, versionOf } from "../../tools/build-reader.mjs";
 import { Stop, TREE, approvedIn, check, crates, muslS, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
+process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
+
 const HEAD = Buffer.from("\0asm\x01\0\0\0", "latin1");
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
 
@@ -142,6 +144,7 @@ test("both forms make the same files, byte for byte", { skip: why, timeout: 900_
   const folder = folderFor(t);
   for (const [program, words, to] of [[process.execPath, [join(TREE, "tools", "build-reader.mjs")], "node"], [python, [OLD.build, "--rust"], "python"]]) {
     const done = spawnSync(program, [...words, "--to", join(folder, to)], { encoding: "utf8" });
+    if (done.status !== 0 && /offline mode|offline was specified/.test(done.stderr)) return t.skip("cargo has not fetched every package on this computer: cargo fetch, in rust/");
     assert.equal(done.status, 0, done.stderr);
   }
   const [version, ...others] = readdirSync(join(folder, "node"));
