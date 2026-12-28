@@ -12,7 +12,7 @@ import type { Sender } from "./send.js";
 
 /** The rules of the field, in the form that `check` takes for a setting's. */
 function rules(most: number): Declaration {
-  return { name: "wait", type: "integer", default: 0, description: "", minimum: 0, maximum: most, choices: null, restart: false };
+  return { name: "wait", type: "integer", default: 0, description: "", minimum: 0, maximum: most, no_limit: null, choices: null, restart: false };
 }
 
 /** The field's text, which follows the wait last asked for until something is typed. */

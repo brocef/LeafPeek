@@ -16,6 +16,7 @@ use host::given::Clock;
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
 use host::plugins::{Collector, find};
+use host::settings::{AUTO, Setting, core_declarations, declared_in_the_file};
 use telling::logs::Moment;
 use types::{Accepted, Data, Event, Fact, Json, MapTitle, Object, ReadArea, Snapshot, UnreadPart, Value};
 
@@ -303,7 +304,7 @@ pub fn put(files: &Memory, top: &Path, given: Option<&Json>) -> Result<(), Strin
         let done = match content.text() {
             None if files.is_folder(&path) => files.remove_all(&path),
             None => files.remove(&path),
-            Some(content) => files.make_folders(path.parent().unwrap_or(top)).and_then(|()| files.write(&path, content.as_bytes())),
+            Some(content) => files.make_folders(path.parent().unwrap_or(top)).and_then(|()| files.write(&path, refused_by_both_in(content).as_bytes())),
         };
         done.map_err(|error| format!("a step cannot be prepared: {}", files::said(&error, &path)))?;
     }
@@ -315,10 +316,65 @@ pub fn without_the_rest(line: &str) -> String {
     line.split_once(" started, on ").map_or_else(|| line.to_owned(), |(what, _)| format!("{what} started"))
 }
 
-/// Without what differs from system to system and from version to version.
+/// Without what differs from system to system and from version to version, and with Python's limits of the pace.
 pub fn without_the_changing(outcome: Vec<Json>) -> Result<Json, String> {
     let outcome = super::collecting::without_numbers(&Json::List(outcome))?;
-    Json::parse(&outcome.written().replace(VERSION, "VERSION"))
+    Json::parse(&with_python_s_pace(outcome.written().replace(VERSION, "VERSION"))?)
+}
+
+const PACE: &str = "pictures_per_second";
+/// The most pictures a second that Python takes.
+const PYTHON_S_MOST: i64 = 5;
+const RUST_S_MOST: i64 = 20;
+/// What is asked in place of a larger number is so many times as large, since Rust takes some that Python refuses.
+const FAR_BEYOND: i64 = 1000;
+/// Before the size of the core's settings file.
+const SIZE: &str = "[\"settings/core.yaml\", ";
+
+/// Rust takes up to 20 pictures a second and -1, and says so in the setting's words. Python stays at 5 (`host::settings::declared_in_the_file`). This one
+/// declaration, wherever it is shown, written or told, gets Python's words and limits back, so that everything round it is still compared.
+fn with_python_s_pace(written: String) -> Result<String, String> {
+    let of = |(found, _): (Vec<Setting>, Vec<String>)| found.into_iter().find(|one| one.name == PACE).ok_or("no pace is declared");
+    let (rust, python) = (of(core_declarations())?, of(declared_in_the_file())?);
+    let limits = |most: i64| format!("\"minimum\": 1, \"maximum\": {most}");
+    let mut written = written.replace(&rust.description, &python.description).replace(&rust.allowed(), &python.allowed());
+    written = written.replace(&limits(RUST_S_MOST), &limits(PYTHON_S_MOST)).replace(", \"no_limit\": -1", "");
+    for number in PYTHON_S_MOST + 1..=RUST_S_MOST {
+        let told = |number: i64| {
+            [format!("{PACE}: {number}\\n"), format!("{PACE} must be {}, not {number}", python.allowed()), format!("{PACE} must be {}, or {AUTO}, not {number}", python.allowed())]
+        };
+        for (ours, theirs) in told(number * FAR_BEYOND).iter().zip(&told(number)) {
+            written = written.replace(ours, theirs);
+        }
+    }
+    // The browser's steps tell only how many bytes the file has
+    let longer = rust.comment().len() as i64 - python.comment().len() as i64;
+    let mut parts = written.split(SIZE);
+    let mut found = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (size, rest) = part.split_at(part.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(part.len()));
+        let size: i64 = size.parse().map_err(|_| "a file's size is no number")?;
+        found += &format!("{SIZE}{}{rest}", size - longer);
+    }
+    Ok(found)
+}
+
+/// The same in a settings file that a step writes.
+fn refused_by_both_in(file: &str) -> String {
+    let line = |line: &str| {
+        let number: Option<i64> = line.strip_prefix(PACE).and_then(|rest| rest.strip_prefix(": ")?.trim_end().parse().ok());
+        number.filter(|number| *number > PYTHON_S_MOST).map_or_else(|| line.to_owned(), |number| format!("{PACE}: {}\n", number * FAR_BEYOND))
+    };
+    file.split_inclusive('\n').map(line).collect()
+}
+
+/// What a display sends, with a number of pictures a second that Python alone refuses made one that both refuse.
+fn refused_by_both(message: &Json) -> Json {
+    let sets = message.get("name").and_then(Json::text) == Some(PACE);
+    match (message.object(), message.get("value").and_then(Json::whole)) {
+        (Some(message), Some(value)) if sets && value > PYTHON_S_MOST => Json::Object(message.clone().with("value", value * FAR_BEYOND)),
+        _ => message.clone(),
+    }
 }
 
 /// The new lines of a log, without their times.
@@ -348,7 +404,7 @@ fn settings(files: &Memory, top: &Path) -> Object {
 fn asked(host: &Driven, call: &str, given: &Json) -> Json {
     let refused = |why: String| Json::from(format!("ValueError: {why}"));
     match call {
-        "send" => host.host().send(given).map_or_else(refused, |()| Json::Null),
+        "send" => host.host().send(&refused_by_both(given)).map_or_else(refused, |()| Json::Null),
         "begin" => host.host().begin().map_or_else(refused, |()| Json::Null),
         "hand" => {
             let Some([name, what]) = given.list() else { return Json::Null };

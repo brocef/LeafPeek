@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use engine::engine::{Engine, Options as Reading};
 use engine::inputs::{Given, PushInput, system_of};
+use engine::schedule::LOOKS;
 use engine::seen::Around as Seen;
 use files::{Files, Found, Memory, said};
 use picture::{LetterSet, Pixels};
@@ -41,6 +42,12 @@ pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Result<Option<Showable>, Stri
 /// What of a picture may be shown to somebody else, for `Within::showable`. The error is for a panel whose pieces cannot be told.
 pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Result<Option<Showable>, String> {
     shown_with(pixels, letters, &plain_view::pieces)
+}
+
+/// The pictures a second that the page is told of, for the number that the player chose: here every picture is a look, so more than 5 or no limit gives 5.
+fn in_a_browser(chosen: i64) -> i64 {
+    let most = LOOKS as i64;
+    if chosen < 0 { most } else { chosen.min(most) }
 }
 
 /// The pieces of a panel in plain view: `plain_view::pieces`, but in tests.
@@ -270,7 +277,7 @@ impl BrowserReader {
         let mut state = locked(&self.state);
         let new = (view != state.told).then(|| view.clone());
         state.told = view;
-        Json::from(Object::new().with("view", new).with("refused", refused).with("error", error).with("per_second", self.host.host().rate())).written()
+        Json::from(Object::new().with("view", new).with("refused", refused).with("error", error).with("per_second", self.host.host().rate().map(in_a_browser))).written()
     }
 
     /// What was clicked or typed on the page. The answer as JSON text: null, or why the host refused it. What it does shows after `handle`, or the next
@@ -322,6 +329,31 @@ mod tests {
     fn pixels() -> Result<Pixels, String> {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../books/showable/games-windows.png");
         engine::png_files::decoded(&std::fs::read(path).map_err(|error| error.to_string())?).ok_or_else(|| "it is no picture".to_owned())
+    }
+
+    #[test]
+    fn a_page_in_a_browser_reads_5_a_second_at_most() -> Result<(), String> {
+        let reader = BrowserReader::new(Within {
+            folder: PathBuf::from("/data"),
+            files: Arc::new(Memory::new(|| 0.0)),
+            manifests: Vec::new(),
+            makes: Box::new(|_, _| None),
+            console: Arc::new(|_, _| ()),
+            showable: Box::new(|_, _| Ok(None)),
+            clock: Arc::new(|| 1000.0),
+            now: Arc::new(|| Moment { seconds: 1.8e9, offset: 0 }),
+            version: "0".to_owned(),
+            system: "a test".to_owned(),
+            checking: false,
+        })?;
+        let told = |told: String| Ok::<_, String>(Json::parse(&told)?.get("per_second").and_then(Json::whole));
+        assert_eq!(told(reader.step()?)?, Some(2), "until the player chooses");
+        for (chosen, reads) in [(20, 5), (-1, 5), (6, 5), (5, 5), (4, 4), (1, 1)] {
+            let message = format!(r#"{{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": {chosen}}}"#);
+            assert_eq!(reader.send(&message), "null", "{chosen}");
+            assert_eq!(told(reader.handle()?)?, Some(reads), "{chosen}");
+        }
+        Ok(())
     }
 
     #[test]

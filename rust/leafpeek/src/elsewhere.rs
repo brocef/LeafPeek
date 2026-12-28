@@ -34,8 +34,8 @@ use crate::events::general;
 use crate::program::VERSION;
 use crate::{making, ports};
 
-/// The time between two drawings.
-pub const PACE: Duration = Duration::from_millis(100);
+/// The time from one drawing to the next, at every setting. A page in a browser and a server's host never read more than 5 pictures a second.
+pub const PACE: Duration = Duration::from_millis(50);
 /// Seconds in which a picture of another size than the window's may still come to fit, before the player is told.
 const SETTLES: f64 = 2.0;
 /// Seconds after a page's last word until its drawings go.
@@ -195,6 +195,10 @@ impl<V: Views> Program for Drawing<'_, V> {
         self.views.over((self.around.clock)()) || self.screen.shut_down() || self.around.is_asked()
     }
 
+    fn pace(&self) -> Duration {
+        PACE
+    }
+
     fn place(&mut self, window: &GameWindow, scale: Option<f64>) -> GameWindow {
         self.whole = None;
         let notice = match self.views.newest((self.around.clock)()) {
@@ -243,7 +247,7 @@ fn show(around: &Around, logs: &Arc<CoreLogs>, mut overlay: Overlay, screen: Scr
     drawing.write(Level::Info, started_line("LeafPeek's overlay", VERSION, Some(&around.details)));
     around.hear_stops();
     let done = making::to_its_end(logs, || match drawing.views.begin() {
-        Ok(()) => overlay.run(PACE, &mut drawing).map_err(|error| Ended(files::reason(&error))),
+        Ok(()) => overlay.run(&mut drawing).map_err(|error| Ended(files::reason(&error))),
         Err(ended) => {
             overlay.close();
             Err(ended)
