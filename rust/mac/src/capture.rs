@@ -4,7 +4,7 @@
 //! ScreenCaptureKit gives its answer later, on a thread of its own, to a "completion handler". `wait_for` waits for that answer, up to a limit.
 //!
 //! A look, which LeafPeek counts and records by, is taken by `grab`. A picture between two looks is for showing alone, and has a way of its own, `peek`: it
-//! leaves the list of windows as the looks left it, and says of no failure. `Kit` is all that is asked of macOS, so that the tests can answer in its place.
+//! leaves the list of windows as the looks left it, and does not tell what went wrong. `Kit` is all that is asked of macOS, so that the tests can answer in its place.
 
 use std::collections::HashMap;
 use std::ptr::NonNull;
@@ -21,10 +21,10 @@ use objc2_core_graphics::{CGDataProvider, CGImage, CGPreflightScreenCaptureAcces
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
 use picture::Pixels;
-use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow};
+use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked};
 
 use crate::choose::WindowInfo;
-use crate::grab::{self, Asks, Screen, Shot};
+use crate::grab::{self, Asks, Missed, Screen, Shot};
 use crate::list;
 
 /// How often `wait_for` looks whether the source was closed.
@@ -122,12 +122,15 @@ impl<K: Kit> MacFrameSource<K> {
     }
 
     /// A picture between two looks, of a window that the looks know, before the moment `until`. It gets no least time as a look does.
-    fn shot_between(&self, id: u64, width: usize, height: usize, until: Instant) -> Option<Shot> {
-        let window = locked(&self.known).get(&u32::try_from(id).ok()?).cloned()?;
+    fn shot_between(&self, id: u64, width: usize, height: usize, until: Instant) -> Result<Shot, Missed> {
+        let window = u32::try_from(id).ok().and_then(|id| locked(&self.known).get(&id).cloned()).ok_or(Missed::Failed)?;
         let left = || until.saturating_duration_since(Instant::now());
         let mut between = locked(&self.between);
-        if left().is_zero() || between.as_ref().is_some_and(|done| !done.load(Ordering::SeqCst)) {
-            return None;
+        if between.as_ref().is_some_and(|done| !done.load(Ordering::SeqCst)) {
+            return Err(Missed::Failed); // not `TooLate`, which was said of that one already
+        }
+        if left().is_zero() {
+            return Err(Missed::TooLate);
         }
         let done = Done(Arc::default());
         *between = Some(done.0.clone());
@@ -139,9 +142,12 @@ impl<K: Kit> MacFrameSource<K> {
         });
         loop {
             match answer.recv_timeout(LOOK.min(left())) {
-                Ok(image) => return Some(K::shot(&image.ok()?, (self.clock)())),
-                Err(RecvTimeoutError::Timeout) if !left().is_zero() && !self.closed.load(Ordering::SeqCst) => {}
-                Err(_) => return None,
+                Ok(image) => return image.map(|image| K::shot(&image, (self.clock)())).map_err(|_| Missed::Failed),
+                Err(RecvTimeoutError::Timeout) if self.closed.load(Ordering::SeqCst) => return Err(Missed::Failed),
+                Err(RecvTimeoutError::Timeout) if left().is_zero() => return Err(Missed::TooLate),
+                Err(RecvTimeoutError::Timeout) => {}
+                // macOS let go of the handler without calling it, so no answer will come.
+                Err(RecvTimeoutError::Disconnected) => return Err(Missed::Failed),
             }
         }
     }
@@ -285,17 +291,21 @@ impl<K: Kit> FrameSource for MacFrameSource<K> {
     }
 
     /// macOS does not say whether a picture is new, so it is compared with the last one.
-    fn peek(&self, window: &GameWindow, until: Instant) -> Option<Frame> {
+    fn peek(&self, window: &GameWindow, until: Instant) -> Peeked {
         if self.closed.load(Ordering::SeqCst) {
-            return None;
+            return Peeked::Failed;
         }
-        let frame = autoreleasepool(|_| grab::peek(self, window, |width, height| self.shot_between(window.id, width, height, until)))?;
+        let frame = match autoreleasepool(|_| grab::peek(self, window, |width, height| self.shot_between(window.id, width, height, until))) {
+            Ok(frame) => frame,
+            Err(Missed::Failed) => return Peeked::Failed,
+            Err(Missed::TooLate) => return Peeked::TooLate,
+        };
         let mut given = locked(&self.given);
         if given.as_ref() == Some(frame.pixels()) {
-            return None;
+            return Peeked::Same;
         }
         *given = Some(frame.pixels().clone());
-        Some(frame)
+        Peeked::Picture(frame)
     }
 
     fn close(&self) {
@@ -317,6 +327,8 @@ mod tests {
         Grey(u8),
         Fails,
         Late,
+        /// It lets go of the request.
+        Never,
     }
 
     type Handler = Box<dyn Fn(Result<(u8, usize, usize), String>) + Send>;
@@ -359,6 +371,7 @@ mod tests {
             match *locked(&self.answers) {
                 Answers::Grey(grey) => answer(Ok((grey, width, height))),
                 Answers::Fails => answer(Err("made to fail".to_owned())),
+                Answers::Never => {}
                 Answers::Late => {
                     locked(&self.late).push(Box::new(answer));
                     let _ = locked(&self.waits).as_ref().map(|waits| waits.send(()));
@@ -368,6 +381,24 @@ mod tests {
 
         fn shot(&(grey, width, height): &Self::Image, time: f64) -> Shot {
             Shot { bytes: vec![grey; 4 * width * height], height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time }
+        }
+    }
+
+    /// What `peek` answered, with a picture's grey alone.
+    #[derive(Debug, PartialEq)]
+    enum Told {
+        New(Option<u8>),
+        Same,
+        Failed,
+        TooLate,
+    }
+
+    fn told(answer: Peeked) -> Told {
+        match answer {
+            Peeked::Picture(frame) => Told::New(grey(&frame)),
+            Peeked::Same => Told::Same,
+            Peeked::Failed => Told::Failed,
+            Peeked::TooLate => Told::TooLate,
         }
     }
 
@@ -385,15 +416,15 @@ mod tests {
             locked(&self.known).keys().copied().collect()
         }
 
-        /// The grey of a picture between, for which there is plenty of time.
-        fn between(&self) -> Option<u8> {
-            grey(&self.peek(&game(), Instant::now() + PLENTY)?)
+        /// A picture between, for which there is plenty of time.
+        fn between(&self) -> Told {
+            told(self.peek(&game(), Instant::now() + PLENTY))
         }
 
         /// One that macOS does not answer in time.
-        fn too_late(&self) -> Option<Frame> {
+        fn too_late(&self) -> Told {
             self.answers(Answers::Late);
-            self.peek(&game(), Instant::now() + SHORT)
+            told(self.peek(&game(), Instant::now() + SHORT))
         }
 
         fn look(&self) -> Result<Option<u8>, CaptureReason> {
@@ -445,9 +476,9 @@ mod tests {
         let source = source();
         source.answers(Answers::Grey(2));
         *locked(&source.kit.info) = Some(info(50.0, 800.0, 600.0));
-        let frame = source.peek(&game(), Instant::now() + PLENTY);
-        let seen = frame.as_ref().map(|frame| (grey(frame), frame.time(), frame.window().screen.x, frame.window().drawing));
-        assert_eq!(seen, Some((Some(2), 5.0, 50.0, Size { width: 800, height: 600 })));
+        let Peeked::Picture(frame) = source.peek(&game(), Instant::now() + PLENTY) else { unreachable!("macOS gave one") };
+        let seen = (grey(&frame), frame.time(), frame.window().screen.x, frame.window().drawing);
+        assert_eq!(seen, (Some(2), 5.0, 50.0, Size { width: 800, height: 600 }));
         assert_eq!((source.asked(), source.knows()), ((1, 2), vec![7]));
     }
 
@@ -455,7 +486,7 @@ mod tests {
     fn one_that_fails_leaves_the_list_of_windows_to_the_looks() {
         let source = source();
         source.answers(Answers::Fails);
-        assert_eq!((source.between(), source.knows()), (None, vec![7]));
+        assert_eq!((source.between(), source.knows()), (Told::Failed, vec![7]));
         source.answers(Answers::Grey(2));
         assert_eq!((source.look(), source.asked()), (Ok(Some(2)), (1, 3))); // the next look need not search
         source.answers(Answers::Fails);
@@ -465,7 +496,7 @@ mod tests {
     #[test]
     fn a_window_that_the_looks_do_not_know_is_not_searched_for() {
         let source = unasked();
-        assert_eq!((source.between(), source.asked(), source.knows()), (None, (0, 0), vec![]));
+        assert_eq!((source.between(), source.asked(), source.knows()), (Told::Failed, (0, 0), vec![]));
     }
 
     #[test]
@@ -475,59 +506,68 @@ mod tests {
         let minimised = WindowInfo { on_screen: false, ..info(0.0, 800.0, 600.0) };
         for now in [None, Some(minimised), Some(info(5000.0, 800.0, 600.0)), Some(info(0.0, 1024.0, 768.0))] {
             *locked(&source.kit.info) = now.clone();
-            assert_eq!((source.between(), source.asked(), source.knows()), (None, (1, 1), vec![7]), "{now:?}");
+            assert_eq!((source.between(), source.asked(), source.knows()), (Told::Failed, (1, 1), vec![7]), "{now:?}");
         }
         *locked(&source.kit.info) = Some(info(0.0, 800.0, 600.0));
         source.kit.permitted.store(false, Ordering::SeqCst);
-        assert_eq!((source.between(), source.asked()), (None, (1, 1)));
+        assert_eq!((source.between(), source.asked()), (Told::Failed, (1, 1)));
         source.kit.permitted.store(true, Ordering::SeqCst);
-        assert_eq!(source.between(), Some(2));
+        assert_eq!(source.between(), Told::New(Some(2)));
     }
 
     #[test]
     fn nothing_is_asked_for_once_the_moment_has_come() {
         let source = source();
         source.answers(Answers::Grey(2));
-        assert_eq!((source.peek(&game(), Instant::now()), source.asked()), (None, (1, 1)));
+        assert_eq!((told(source.peek(&game(), Instant::now())), source.asked()), (Told::TooLate, (1, 1)));
     }
 
     #[test]
     fn while_one_that_came_too_late_is_under_way_only_looks_are_asked_for() {
         let source = source();
         let begun = Instant::now();
-        assert_eq!(source.too_late(), None);
+        assert_eq!(source.too_late(), Told::TooLate);
         assert!((SHORT..Duration::from_secs(5)).contains(&begun.elapsed()));
         source.answers(Answers::Grey(3));
-        assert_eq!((source.between(), source.asked(), source.knows()), (None, (1, 2), vec![7]));
+        assert_eq!((source.between(), source.asked(), source.knows()), (Told::Failed, (1, 2), vec![7]));
         assert_eq!((source.look(), source.asked()), (Ok(Some(3)), (1, 3)));
+        assert_eq!(told(source.peek(&game(), Instant::now())), Told::Failed); // it is still that one, whatever time is left
         source.answers(Answers::Grey(4));
-        assert_eq!((source.between(), source.asked()), (None, (1, 3))); // the look's answer is not that of the other one
+        assert_eq!((source.between(), source.asked()), (Told::Failed, (1, 3))); // the look's answer is not that of the other one
         let late = std::mem::take(&mut *locked(&source.kit.late));
         late.iter().for_each(|answer| answer(Ok((9, 800, 628))));
-        assert_eq!(source.between(), Some(4)); // and not 9, which came too late
+        assert_eq!(source.between(), Told::New(Some(4))); // and not 9, which came too late
         drop(late);
         source.answers(Answers::Grey(5));
-        assert_eq!(source.between(), Some(5));
+        assert_eq!(source.between(), Told::New(Some(5)));
     }
 
     #[test]
     fn the_next_one_is_asked_for_when_macos_lets_go_of_the_last_without_an_answer() {
         let source = source();
-        assert_eq!(source.too_late(), None);
+        assert_eq!(source.too_late(), Told::TooLate);
         source.answers(Answers::Grey(2));
-        assert_eq!(source.between(), None);
+        assert_eq!(source.between(), Told::Failed);
         locked(&source.kit.late).clear();
-        assert_eq!(source.between(), Some(2));
+        assert_eq!(source.between(), Told::New(Some(2)));
     }
 
     #[test]
-    fn a_picture_that_was_given_already_is_none() {
+    fn a_request_that_macos_drops_at_once_has_failed() {
         let source = source();
-        assert_eq!((source.between(), source.asked()), (None, (1, 2))); // the look gave it
+        source.answers(Answers::Never);
+        assert_eq!([source.between(), source.between()], [Told::Failed, Told::Failed]);
+        assert_eq!(source.asked(), (1, 3));
+    }
+
+    #[test]
+    fn a_picture_that_was_given_already_is_the_same() {
+        let source = source();
+        assert_eq!((source.between(), source.asked()), (Told::Same, (1, 2))); // the look gave it
         source.answers(Answers::Grey(2));
-        assert_eq!([source.between(), source.between()], [Some(2), None]);
+        assert_eq!([source.between(), source.between()], [Told::New(Some(2)), Told::Same]);
         source.answers(Answers::Grey(1));
-        assert_eq!([source.between(), source.between()], [Some(1), None]);
+        assert_eq!([source.between(), source.between()], [Told::New(Some(1)), Told::Same]);
         assert_eq!(source.look(), Ok(Some(1))); // a look is given whatever it shows
     }
 
@@ -544,7 +584,7 @@ mod tests {
             source.close();
             waiting.join()
         });
-        assert_eq!(closed.ok(), Some(None));
+        assert_eq!(closed.ok(), Some(Told::Failed));
         assert!(begun.elapsed() < Duration::from_secs(5));
     }
 
@@ -553,7 +593,7 @@ mod tests {
         let source = source();
         source.answers(Answers::Grey(2));
         source.close();
-        assert_eq!((source.between(), source.asked()), (None, (1, 1)));
+        assert_eq!((source.between(), source.asked()), (Told::Failed, (1, 1)));
     }
 
     #[test]

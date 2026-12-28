@@ -80,12 +80,19 @@ pub fn grab(macos: &impl Asks, window: &GameWindow, timeout: Duration) -> Result
     placed.frame(&shot)
 }
 
-/// One more picture of `window`, which the last look showed, or None. `shot` takes it, so many pixels wide and high: `Asks::shot`, the looks' own way, is
-/// not used. None also when the game draws at another size by now, since what is read of such a picture does not belong to that look.
-pub fn peek(macos: &impl Asks, window: &GameWindow, shot: impl FnOnce(usize, usize) -> Option<Shot>) -> Option<Frame> {
-    let placed = Placed::of(macos, window).ok().filter(|placed| placed.current.drawing == window.drawing)?;
+/// Why macOS gave no picture between two looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missed {
+    Failed,
+    TooLate,
+}
+
+/// One more picture of `window`, which the last look showed. `shot` takes it, so many pixels wide and high: `Asks::shot`, the looks' own way, is not used.
+/// It has failed also when the game draws at another size by now, since what is read of such a picture does not belong to that look.
+pub fn peek(macos: &impl Asks, window: &GameWindow, shot: impl FnOnce(usize, usize) -> Result<Shot, Missed>) -> Result<Frame, Missed> {
+    let placed = Placed::of(macos, window).ok().filter(|placed| placed.current.drawing == window.drawing).ok_or(Missed::Failed)?;
     let (width, height) = placed.size();
-    placed.frame(&shot(width, height)?).ok()
+    placed.frame(&shot(width, height)?).map_err(|_| Missed::Failed)
 }
 
 /// A screen: its place in points from the top left corner of the main one, and how many of its pixels make a point (2 on a Retina screen).
