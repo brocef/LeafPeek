@@ -148,3 +148,35 @@ fn what_cannot_start_is_one_line() {
     }
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
+
+#[test]
+fn a_share_that_refuses_the_check_ends_it() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let answers = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        _ = stream.read(&mut [0; 4096]).unwrap();
+        stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
+    });
+    let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "5"]);
+    assert_eq!(check.ended.join().unwrap(), 1);
+    answers.join().unwrap();
+    let told: String = check.lines.iter().collect();
+    assert!(told.contains(&format!("Reading the share at {address}: it refused this reader (403).")) && !told.contains("Nothing answers"), "{told}");
+}
+
+#[test]
+fn the_apps_page_shuts_it_down() {
+    let folder = Folder::new();
+    let app = run(&folder.0, &["browser-app", "--port", "0", "--share", "127.0.0.1:9"]);
+    let port: u16 = loop {
+        let line = line(&app);
+        if let Some((_, rest)) = line.split_once("http://127.0.0.1:") {
+            break rest.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
+        }
+    };
+    assert_eq!(status(&asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0), 204);
+    assert_eq!(app.ended.join().unwrap(), 0);
+}
