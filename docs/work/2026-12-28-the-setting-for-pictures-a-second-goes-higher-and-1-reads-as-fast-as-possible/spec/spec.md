@@ -104,7 +104,11 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 
 - `FrameInput::between` gives the next picture between, or none when the next look is due. It gives a type of its own, `Between`, which `Engine::process` and the recordings do not take.
 - `FrameSource::peek` takes it from the system: the window that the last look found, and nothing noted, forgotten, started or searched for. A system without it gives none.
-- **It is taken only when it fits:** the slowest of the last 5, taking and reading together, and a reserve of 0.01 seconds must be shorter than what is left until the next look. It is given the moment at which that look is due, and ends then.
+- **It answers one of four:** `Picture`, a new one. `Same`, when the window still shows what the last picture showed; the next one comes at its place. `Failed`, when there is none. `TooLate`, when the system did not answer before the moment given.
+- **It is taken only when it fits:** the system's answer, reading, and a reserve together must be shorter than what is left until the next look. Of each the longest of the last 5 counts.
+- **The reserve is for what comes after the system's answer:** copying the picture, cutting it and comparing it. It is as long as that was measured, and never less than 0.01 seconds.
+- **It is known before the first picture between,** since each look tells it too: a frame's time is the moment of the system's answer. So a window made larger is known with its first look, and a single slow copy is forgotten after five others.
+- **The system is waited for until the next look is due, less reading and the reserve.** A picture that came at that moment can still be copied before the look.
 - **On a Mac it has a path of its own** in `capture.rs`, which neither refreshes nor clears the list of windows. While a request that came too late is still under way at macOS, no other picture between is asked for.
 - **It is dropped** when it fails, when it has another size than the look, or when it is the last picture once more. After a failure there is none until the next look, and after one that ran out of its time none for 5 looks.
 - **It goes a way of its own beside `take`** (`rust/engine/src/engine.rs`). It gives no error, notice, wait or hurry, and clears no error that a look left. The next look tells what is wrong, as today.
@@ -196,7 +200,26 @@ Windows hands over each new picture by itself (`rust/windows/src/capture.rs`). S
 ### The Mac's limit, and what lifts it
 
 - **Today each picture is asked for alone** (`captureImageWithFilter`, `rust/mac/src/capture.rs:159`). Apple describes it as "a single frame from a stream". That each one pays for starting a stream is our explanation, not measured.
-- **With Python it took 60 to 110 ms** (`docs/findings-m0.md`, question 8). So about 15 a second fit at 60 ms, 10 at 80 ms, and **only the 5 looks from about 85 to 90 ms on.** Whether a Mac reaches the usual 10 is open until it is measured.
+- **With Python it took 60 to 110 ms** (`docs/findings-m0.md`, question 8). So 10 a second fit up to about 90 ms, also with no limit, and **only the 5 looks from about 90 to 95 ms on.** With 4 ms of reading, the rest after it and the reserve, a second picture between does not fit at 60 ms. Whether a Mac reaches the usual 10 is open until it is measured.
+- **After macOS' answer comes LeafPeek's own work:** copying, cutting and comparing. Measured, the middle and the longest: 1.5 and 4.2 ms at 1366 x 768, and on a Retina screen 5.5 and 8.2 ms for the same window, 10.4 and 12.8 ms at 1920 x 1080, 17.9 and 22.4 ms at 2560 x 1440.
+
+**Pictures a second on a Mac at the setting 10,** worked out on the made clock over 600 seconds, with 4 ms of reading. The time for a picture is the whole of it, as `doctor` tells it, with the copying in it. Changing times are spread evenly and without an order. No look came late.
+
+| Time for a picture | Copying 1.5 ms | 5.5 ms | 10.4 ms | 17.9 ms |
+|---|---|---|---|---|
+| 60 to 89 ms, always the same | 10 | 10 | 10 | 10 |
+| 90 or 91 ms, always the same | 5 | 10 | 10 | 10 |
+| 92 or 93 ms, always the same | 5 | 5 | 10 | 10 |
+| 95 ms and more, always the same | 5 | 5 | 5 | 5 |
+| Changing, 60 to 80 ms | 10 | 10 | 10 | 10 |
+| Changing, 60 to 90 ms | 9.2 | 10 | 10 | 10 |
+| Changing, 80 to 90 ms | 9.6 | 10 | 10 | 10 |
+| Changing, 60 to 100 ms | 7.1 | 7.6 | 8.6 | 8.7 |
+| Changing, 80 to 100 ms | 5.6 | 6.5 | 7.5 | 7.5 |
+| Changing, 60 to 110 ms | 6.2 | 6.6 | 7.1 | 7.2 |
+| Changing, 90 to 110 ms | 5 | 5 | 5 | 5 |
+
+- **More copying gives more here** only because the whole time stays the same: the reserve covers that part already, so less of it is left to macOS. In truth a larger window takes longer as a whole.
 - **Another faster way with single pictures was not found.** `captureSampleBuffer` is the same request with another answer.
 
 **A lasting capture (`SCStream`) is the only way we know to more than about 10 a second.** macOS then hands over each new picture, as Windows does. Facts from Apple's documents and header:
@@ -323,9 +346,9 @@ At the usual value looks now come every 0.2 seconds, and came every 0.25. A play
 
 **Looks**
 
-3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 3, 60, 80, 110 and 60 to 110 ms for taking a picture, and 4, 20 and 40 ms for reading it: no two looks are asked for less than 0.2 seconds apart, but in the channel window (criterion 6). Over each 10 seconds there are no fewer looks than at 5 a second with the same times. At 10 there are also no fewer than today's capture gives at 4, with 150, 230 and 300 ms for a picture too, and when macOS answers every tenth picture between 0.2 seconds too late. No notice comes and nothing is logged about the pace.
+3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 3, 60, 80, 110 and 60 to 110 ms for taking a picture, and 4, 20 and 40 ms for reading it: no two looks are asked for less than 0.2 seconds apart, but in the channel window (criterion 6). Over each 10 seconds there are no fewer looks than at 5 a second with the same times. At 10 there are also no fewer than today's capture gives at 4, with 150, 230 and 300 ms for a picture too, and when macOS answers every tenth picture between 0.2 seconds too late. No notice comes and nothing is logged about the pace. With 2, 13 and 23 ms for copying no look comes late. Where the window grows between two looks, so that a picture between is the first of the new size, that one look comes at most 0.013 seconds late.
 4. With 1 ms a picture each number from 6 to 20 gives as many pictures a second as it says, within 2%.
-5. With no limit there are 14 to 15 pictures a second at 60 ms each, 9 to 10 at 80 ms, and 5 at 110 ms.
+5. With no limit and 4 ms of reading there are 9 to 10 pictures a second at 60 and at 80 ms each, and 5 at 110 ms. With 3.2 ms each, as on Windows, there are at least 55. At 10, 15 and 20 Windows gives as many as the number says.
 6. At "Select a world/channel" looks come every 0.125 seconds at each setting, with none between. That is the only exception to 0.2 seconds.
 7. After a picture between that succeeds, fails, takes too long or finds the window gone, the capture's noted window, time and list of windows are as before. One that never answers ends when the next look is due, and that look comes at most 0.02 seconds late. Until macOS has answered it, no other one is asked for.
 8. With no limit and a picture that never changes, 5 pictures a second are read, and the capture asks at most 60 times a second. A stop ends each wait at once.
@@ -368,7 +391,7 @@ A made platform gives pictures. They go through the final wiring of `leafpeek ru
 
 ## Risks
 
-- **A Mac may gain little,** and not reach the usual 10. From about 85 to 90 ms a picture on, today's way gives nothing between. Then all depends on the lasting capture, which nobody has tried with the game.
+- **A Mac may gain little,** and not reach the usual 10. From about 90 to 95 ms a picture on, today's way gives nothing between. Then all depends on the lasting capture, which nobody has tried with the game.
 - **A picture that a Mac did not answer in time** may still be under way when the look asks, so that the look takes longer. It then comes later, never sooner.
 - **A label can stand wrong** for one picture more than it must, since one picture alone does not hide it.
 - **The overlay's drawing at 20 and 30 a second** may cost more than reading, and 20 hold at every setting. On both systems each drawing places every window anew.
