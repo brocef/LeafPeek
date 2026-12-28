@@ -1,9 +1,8 @@
 //! Helpers: analyses that many programs need, built on the events and values. They run after each observation's events. Follows
 //! `leafpeek/engine/helping.py` and the class `Helper` of `leafpeek/helpers/__init__.py`.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use picture::LetterSet;
+use types::broke::caught;
 use types::{Data, Event, Snapshot};
 
 use crate::log::Log;
@@ -76,8 +75,7 @@ impl Running {
                 Some((_, frequent)) => own.push(game.make(its, time, *frequent, data)),
                 None => unknown = Some(its),
             };
-            let done = catch_unwind(AssertUnwindSafe(|| helper.on_observation(&Now { events: &seen, state: &state, letters, browser }, &mut emit)))
-                .unwrap_or_else(|_| Err("it broke off".to_owned()));
+            let done = caught(|| helper.on_observation(&Now { events: &seen, state: &state, letters, browser }, &mut emit)).unwrap_or_else(Err);
             let done = done.and_then(|()| unknown.map_or(Ok(()), |its| Err(format!("it does not say that it makes events of the kind {its}"))));
             if let Err(why) = done
                 && !self.failed.contains(&kind.name)
