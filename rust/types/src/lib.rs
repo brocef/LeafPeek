@@ -5,6 +5,7 @@
 //! so that "equal" in a book means equal to the last bit.
 
 mod bits;
+pub mod broke;
 mod channel;
 mod descriptions;
 mod events;

@@ -189,6 +189,11 @@ pub struct CoreLogs {
     silent: AtomicBool,
 }
 
+thread_local! {
+    /// This thread is writing a line of the core's log.
+    static WRITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Lines that are kept at most before the log opens; later ones are only printed.
 const KEPT: usize = 1000;
 
@@ -231,7 +236,20 @@ impl CoreLogs {
         })
     }
 
+    /// Says where LeafPeek broke off. It can be called on the thread that broke, wherever that was: also in the middle of writing a line, whose locks that thread
+    /// still holds, so that then the place is only printed.
+    pub fn broke(&self, place: &str) {
+        let record = Record::broke(place, std::thread::current().name());
+        if WRITING.get() { self.prints.at_once(&record.text) } else { self.write(&record) }
+    }
+
     pub fn write(&self, record: &Record) {
+        let outer = WRITING.replace(true); // a log that cannot be written says so in here
+        self.write_all(record);
+        WRITING.set(outer);
+    }
+
+    fn write_all(&self, record: &Record) {
         if let Prints::Console(say) = &self.prints
             && record.level >= logs::Level::Info
             && !record.printed

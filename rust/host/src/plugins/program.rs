@@ -28,8 +28,8 @@ const LINE_BYTES: usize = 8_000;
 /// Seconds for which a run that was ended is waited for, before LeafPeek goes on without it.
 const ENDED_WAIT: f64 = 5.0;
 
-/// The words that start a plugin.
-pub type OwnCommand = Arc<dyn Fn(&Manifest) -> Option<Vec<OsString>> + Send + Sync>;
+/// The words that start a plugin. The error says why it cannot be started.
+pub type OwnCommand = Arc<dyn Fn(&Manifest) -> Result<Option<Vec<OsString>>, String> + Send + Sync>;
 
 /// Starts each plugin as a program of its own.
 pub struct Programs {
@@ -45,7 +45,7 @@ impl Starts for Programs {
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let manifest = start.manifest;
         self.files.make_folders(start.data_folder).map_err(|error| said(&error, start.data_folder))?;
-        let own = (self.own)(manifest);
+        let own = (self.own)(manifest)?;
         let folder = if own.is_some() { None } else { Some(manifest.folder.clone()) };
         let command = CommandLine::words(own.unwrap_or_else(|| manifest.command.iter().map(OsString::from).collect()));
         let program = command.program();
@@ -375,7 +375,7 @@ mod tests {
                 manifest.command = command.iter().map(|&word| word.to_string()).collect();
             }
             let programs =
-                Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) };
+                Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)) };
             let data = folder.join("data").join("one");
             let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
                 programs.start(Start {

@@ -636,7 +636,9 @@ fn a_report_that_breaks_down_is_answered_and_leaves_no_folder() -> Tried {
     collector.read_from(Arc::new(Breaks));
     let (tell, answers) = channel();
     ask(&collector, Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()), &tell);
-    assert_eq!(status(&answers)?, ("failed".to_owned(), "report-unread-20261208-140312 could not be saved: the readings broke off".to_owned()));
+    // Where it broke, and not a word of its own, which could hold what was read
+    let (how, why) = status(&answers)?;
+    assert!(how == "failed" && why.starts_with("report-unread-20261208-140312 could not be saved: it broke at host/tests/threads.rs:"), "{why}");
     assert!(files.list(Path::new("/data/reports"))?.is_empty());
     Ok(())
 }
