@@ -28,7 +28,7 @@ use crate::around::{Around, Done, Ended};
 use crate::collecting::{self, Development};
 use crate::controls::Controls;
 use crate::elsewhere::{self, PACE};
-use crate::making::{self, Running, Wants};
+use crate::making::{self, LogOpen, Running, Wants};
 use crate::watching::{Recorder, Watching};
 use crate::web_app;
 
@@ -191,6 +191,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     host.start().map_err(Ended)?;
     let how = if drawn.is_some() { "in the settings window (the Settings button at the top of the game)" } else { "on the page's Controls" };
     around.out.line(format!("{} Ctrl+C, or Shut down {how}, stops it.", plugins(&host)));
+    let _log = LogOpen(host.clone());
     let running = Running { around, host: host.clone(), controls: controls.clone() };
     recorder.tidy(); // before the loop, which saves captures and debug pictures
     let peers = server.peers().to_vec();

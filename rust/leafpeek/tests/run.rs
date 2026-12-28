@@ -185,6 +185,9 @@ fn it_ends_only_when_every_recording_is_written() {
     let recording = names(&recordings).into_iter().find(|name| name.starts_with("auto-run-")).unwrap();
     let entries = std::fs::read_to_string(recordings.join(&recording).join("recording.jsonl")).unwrap();
     assert_eq!((entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len()), (written, written));
+    // What became of it was known only after everything else had stopped, and is in the log all the same
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.ends_with(&format!(" INFO frames.clips: the recording {recording} was saved\n")), "{log}");
 }
 
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.

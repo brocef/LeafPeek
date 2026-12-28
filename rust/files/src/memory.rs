@@ -167,6 +167,10 @@ impl Open for InMemory {
         self.size += data.len() as u64;
         Ok(())
     }
+
+    fn sync(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Files for Memory {

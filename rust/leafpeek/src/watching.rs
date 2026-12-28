@@ -63,7 +63,12 @@ impl Recorder {
         let tools = recordings::tools(around, making::log_of(logs, "frames.clips"));
         let keeper = Arc::new(Keeper::new(files, making::log_of(logs, "frames.keeping")));
         let (recordings, asked) = (folder.join("recordings"), settings.clone());
-        let places = Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(move || asked.kept("screenshots_kept")), keeper: keeper.clone() };
+        let places = Places {
+            recordings: Arc::new(move || recordings.clone()),
+            kept: Arc::new(move || asked.kept("screenshots_kept")),
+            keeper: keeper.clone(),
+            home: Some(around.home.clone()),
+        };
         Self { clips: Arc::new(Clips::new(source, tools.clone(), places)), tools, keeper, settings, folder: folder.to_path_buf() }
     }
 

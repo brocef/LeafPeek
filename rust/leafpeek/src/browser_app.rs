@@ -11,7 +11,7 @@ use server::web_page::{WebPage, address, started};
 
 use crate::around::{Around, Done, Ended};
 use crate::controls::Controls;
-use crate::making::{self, Running, Wants};
+use crate::making::{self, LogOpen, Running, Wants};
 use crate::shared_input::SharedInput;
 use crate::web_app;
 
@@ -39,6 +39,7 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
     let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
+    let _log = LogOpen(host.clone());
     let running = Running { around, host: host.clone(), controls: controls.clone() };
     let site = WebPage { host, controls: Some(controls.clone()), app: web_app::app(around.variable("LEAFPEEK_DEVELOPMENT") == "1") };
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;
