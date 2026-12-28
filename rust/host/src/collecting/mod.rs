@@ -602,7 +602,8 @@ mod tests {
         let collector = collector(&files, true);
         NO_THREADS.set(true);
         let (answer, line) = asked(&collector, &files, Object::new().with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()))?;
-        assert_eq!((text(&answer, "status"), text(&line, "status"), text(&line, "folder")), ("failed", "failed", REPORT));
+        let folder = text(&line, "folder").replace(std::path::MAIN_SEPARATOR, "/"); // on Windows its own mark stands between folders
+        assert_eq!((text(&answer, "status"), text(&line, "status"), folder.as_str()), ("failed", "failed", REPORT));
         Ok(())
     }
 
