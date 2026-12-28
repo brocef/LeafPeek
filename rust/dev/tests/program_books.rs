@@ -31,3 +31,8 @@ fn the_rules_find_what_python_finds() -> std::io::Result<()> {
 fn the_development_plugin_answers_as_python_s() -> std::io::Result<()> {
     compared("development", "development.jsonl.gz")
 }
+
+#[test]
+fn the_commands_that_make_tables_and_letters_answer_as_python_s() -> std::io::Result<()> {
+    compared("making", "making.jsonl.gz")
+}

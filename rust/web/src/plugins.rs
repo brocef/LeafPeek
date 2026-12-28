@@ -34,11 +34,16 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
 /// A plugin that stays on its thread: unlike `Speaks`, it need not be `Send`.
 trait Answers {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
+    fn broke(&self) -> Vec<String>;
 }
 
 impl<P: plugin::Plugin> Answers for Runner<P> {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
         Self::receive(self, message)
+    }
+
+    fn broke(&self) -> Vec<String> {
+        Self::broke(self).to_vec()
     }
 }
 
@@ -64,6 +69,10 @@ impl Speaks for Here {
         let sent = plugin.receive(message);
         RUNNING.with_borrow_mut(|running| running.plugins.insert(self.0, plugin));
         sent
+    }
+
+    fn broke(&self) -> Vec<String> {
+        RUNNING.with_borrow(|running| running.plugins.get(&self.0).map(|plugin| plugin.broke()).unwrap_or_default())
     }
 }
 
@@ -103,4 +112,17 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
         "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: true }), around))),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_a_plugin_broke_reaches_the_host() {
+        let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0) };
+        let mut plugin = made("debugger", Around::for_tests(), &clocks);
+        let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
+        assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");
+    }
 }

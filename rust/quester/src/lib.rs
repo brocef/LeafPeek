@@ -379,3 +379,36 @@ impl Plugin for PartyQuester {
         self.told()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use plugin::{Around, Runner};
+    use types::Json;
+
+    use super::PartyQuester;
+
+    /// Players with LeafPeek 0.3 and 0.4 are in one party, so the text itself is held: its fields in this order, and whole numbers without a point.
+    #[test]
+    fn what_is_shared_has_exactly_the_text_that_python_sends() -> Result<(), String> {
+        let mut runner = Runner::new(PartyQuester::new(true), Around::for_tests());
+        let mut sent = |message: &str| -> Result<String, String> {
+            let answers = runner.receive(&Json::parse(message)?)?;
+            Ok(answers.last().and_then(|answer| answer.get("data")).map_or(String::new(), Json::written))
+        };
+        let state = |time: &str| {
+            format!(
+                r#"{{"type": "state", "time": {time}, "values": {{"map": {{"value": {{"id": 80004400}}, "read_at": 1.0, "visible": true}}}}, "areas": {{}}, "scale": 1, "text_size": 1.0}}"#
+            )
+        };
+        let none = |item: i64, name: &str| format!(r#"{{"item": {item}, "name": "{name}", "count": null, "age": null, "how": null, "at_least": false}}"#);
+        let others = format!("{}, {}", none(4_001_001, "Coupon"), none(4_001_002, "Pass"));
+        let told = |dust: &str| format!(r#"{{"party_quest": {{"asked": [4001024], "counts": [{dust}, {others}]}}}}"#);
+        assert_eq!(sent(&state("1.0"))?, told(&none(4_001_024, "Glowing Dust")));
+        assert_eq!(
+            sent(r#"{"type": "input", "id": "typed 4001024", "text": "1,200"}"#)?,
+            told(r#"{"item": 4001024, "name": "Glowing Dust", "count": 1200, "age": 0, "how": "typed", "at_least": false}"#)
+        );
+        assert_eq!(sent(&state("6.75"))?, told(r#"{"item": 4001024, "name": "Glowing Dust", "count": 1200, "age": 5, "how": "typed", "at_least": false}"#));
+        Ok(())
+    }
+}

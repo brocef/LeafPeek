@@ -38,7 +38,7 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
             for event in python.get("events").and_then(Value::as_array).into_iter().flatten() {
                 *said.entry(event.get(0).and_then(Value::as_str).unwrap_or_default().to_owned()).or_default() += 1;
             }
-            for part in ["events", "values", "looked", "reading", "times", "asks", "hurry", "log"] {
+            for part in ["events", "values", "looked", "reading", "times", "asks", "in_play", "hurry", "log", "strip"] {
                 let (one, other) = (python.get(part), rust.get(part));
                 if one == other {
                     continue;
