@@ -166,7 +166,7 @@ def run_remembered(rows: list[dict[str, Any]], steps: Steps) -> list[Any]:
             now = {"places": len(shop.rows), "page": shop.page, "pages": shop.pages, "under": shop.under_mouse, "moved": shop.moved_from}
             for k, one in enumerate(shop.rows):
                 now[str(k)] = None if one.entry is None else [rows.index(one.entry), "now" if one.read_at == looked else written(float(one.read_at)),
-                                                             None if one.covered_since is None else written(float(one.covered_since)), one.left, one.by_bar]
+                                                             None if one.covered_since is None else written(float(one.covered_since)), one.left, one.by_bar, one.remembered]
             yield now
     return differences(told())
 
@@ -189,8 +189,8 @@ def run_slots(rows: list[dict[str, Any]], steps: Steps) -> list[Any]:
     return differences(told())
 
 
-def run_presence(time: float, away_after: float, steps: Steps) -> list[Any]:
-    there, held, found = helpers.Presence(read_back(time), read_back(away_after)), Held([]), []
+def run_presence(time: float, away_after: float | None, steps: Steps) -> list[Any]:
+    there, held, found = helpers.Presence(read_back(time), *(() if away_after is None else (read_back(away_after),))), Held([]), []
     for what, *given in steps:
         ended = None
         if what == "anew":
@@ -216,10 +216,11 @@ def run_stretches(steps: Steps) -> list[Any]:
     return found
 
 
-def run_rate(window: float, own: bool, steps: Steps) -> list[Any]:
+def run_rate(window: float | None, own: bool, steps: Steps) -> list[Any]:
     """`own`: whether the rate keeps the stretches itself. `leave_out` adds one to those that it is given."""
     left_out = helpers.Stretches()
-    rate, found = helpers.RateTracker(window) if own else helpers.RateTracker(window, left_out), []
+    given_window = {} if window is None else {"window_minutes": window}  # without it, the helper's own
+    rate, found = helpers.RateTracker(**given_window) if own else helpers.RateTracker(**given_window, left_out=left_out), []
     for what, *given in steps:
         given = [float(one) if isinstance(one, (int, float)) else one for one in map(read_back, given)]
         answer = left_out.add(*given) if what == "leave_out" else getattr(rate if what in ("add", "per_hour", "skip") else left_out, what)(*given)
@@ -291,9 +292,9 @@ def shared_names() -> list[Any]:
 
 
 def same_builds() -> list[list[int]]:
-    """The pieces of one name that are the same build, as pairs of IDs."""
+    """All pieces that are the same build, whatever their names, as pairs of IDs."""
     every = equipment.every()
-    return [[one.id, other.id] for one in every for other in equipment.of(one.name) if one.id < other.id and one.same_build(other)]
+    return [[one.id, other.id] for one in every for other in every if one.id < other.id and one.same_build(other)]
 
 
 ASKED: dict[str, Callable[..., Any]] = {
@@ -353,14 +354,16 @@ def table_cases() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    from answers_helpers_made import bars, evenings, older_hosts
+    from answers_helpers_made import bars, evenings, limits, older_hosts, short_evenings
     from answers_helpers_tests import from_tests
 
     yield from table_cases()
     yield from bars()
     yield from older_hosts()
+    yield from limits()
+    yield from short_evenings()
     yield from from_tests(most=2)
-    yield from evenings(range(3), 40)
+    yield from evenings(range(1), 30)
 
 
 def lines(all_cases: Iterable[Case]) -> Iterator[str]:
