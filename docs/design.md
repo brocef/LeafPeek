@@ -2889,7 +2889,7 @@ value on the game by the same rules, with these differences:
     4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
     5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
   - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
-  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, tried as a script on eight cuts, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, in eight cuts and before the rule was made stricter for the picture's edge and for scrolling, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
   - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
   - **The lines never lie on the window.** They stand above it or else below, and only once it was at the same place in two pictures.
   - **`each`** stands also where the box does not read, since every value is for one.

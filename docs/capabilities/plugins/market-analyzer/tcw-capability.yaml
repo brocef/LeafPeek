@@ -101,6 +101,6 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.
   On the web page a covered row says "Not read" where it is not certain that it still stands there: after I turned back to a page, until a row below it, or itself, reads; with the scroll bar covered
   too, where two pages fit or only alike rows read; and while the seller''s name is covered, unless the title and a row read. A row that changes while it is covered shows its old value, marked, until it reads.
-  Beside the window "To sell" the prices stand only when LeafPeek sees my drag from the item''s description to the window, at 2 pictures a second or more. An item that looks like another one in my inventory needs a picture of the hand closed on its slot. This was tried on the Mac, and not on Windows yet; from a browser it does not work.'
+  Beside the window "To sell" the prices stand only when LeafPeek sees my drag from the item''s description to the window, at 2 pictures a second or more. An item that looks like another one in my inventory needs a picture of the hand closed on its slot. On Windows it was tried at 2560 × 1440 only; from a browser it does not work.'
 Subject:
 - leafpeek.taxonomy/app

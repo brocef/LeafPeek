@@ -44,10 +44,10 @@ fn opened(path: &Path) -> Pixels {
 }
 
 /// The state that the plugin gets after this picture. `times` gets how long the dragged item took to read, by the hand's form.
-fn state(pixels: &Pixels, time: f64, times: &mut BTreeMap<String, Vec<f64>>) -> State {
+fn state(pixels: &Pixels, letters: LetterSet, time: f64, times: &mut BTreeMap<String, Vec<f64>>) -> State {
     let needed: BTreeSet<&'static str> = NEEDED.into();
     let (mut last, mut took) = (Instant::now(), 0.0);
-    let asked = Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels: ALL };
+    let asked = Asked { browser: false, letters, kept: None, panels: ALL };
     let found = analyse_wanted(pixels, &asked, Wanted { parts: None, needed: Some(&needed) }, &mut |step| {
         if step == "dragged_item" {
             took = last.elapsed().as_secs_f64() * 1000.0;
@@ -69,14 +69,20 @@ fn state(pixels: &Pixels, time: f64, times: &mut BTreeMap<String, Vec<f64>>) -> 
     state
 }
 
+/// The letters of the computer that a recording was made on, by its first line. With the other ones no description reads, and no item is known.
+fn letters_of(first: &Json) -> LetterSet {
+    if first.get("platform").and_then(Json::text) == Some("windows") { LetterSet::Windows } else { LetterSet::Crossover }
+}
+
 fn read(name: &str, times: &mut BTreeMap<String, Vec<f64>>) -> Vec<Seen> {
     let folder = recording(name);
     let lines = std::fs::read_to_string(folder.join("recording.jsonl")).unwrap_or_else(|why| panic!("{name}: {why}"));
+    let letters = letters_of(&Json::parse(lines.lines().next().unwrap()).unwrap());
     let mut found = Vec::new();
     for line in lines.lines().map(|line| Json::parse(line).unwrap()) {
         let (Some(file), Some(time)) = (line.get("file").and_then(Json::text), line.get("t").and_then(Json::number)) else { continue };
         let file = folder.join("frames").join(Path::new(file).file_name().unwrap());
-        let state = state(&opened(&file), time, times);
+        let state = state(&opened(&file), letters, time, times);
         let rows = state.value("player_shop").and_then(|shop| shop.get("rows")).and_then(Json::list);
         let rows = rows.and_then(|rows| rows.iter().map(|row| Some(row.get("name")?.text()?.to_owned())).collect());
         found.push(Seen {
@@ -128,6 +134,13 @@ impl Known {
 
 fn add(sum: &mut [[usize; 3]; 2], more: [[usize; 3]; 2]) {
     sum.iter_mut().flatten().zip(more.into_iter().flatten()).for_each(|(sum, more)| *sum += more);
+}
+
+#[test]
+fn a_recording_is_read_with_the_letters_of_its_own_computer() {
+    let of = |line: &str| letters_of(&Json::parse(line).unwrap());
+    assert_eq!(of(r#"{"type": "about", "platform": "windows"}"#), LetterSet::Windows);
+    assert_eq!([of(r#"{"type": "about", "platform": "mac"}"#), of("{}")], [LetterSet::Crossover; 2]);
 }
 
 #[test]
@@ -269,7 +282,8 @@ fn tell(times: BTreeMap<String, Vec<f64>>) {
 
 /// Counts for other recordings of the window, whose names stand in `LEAFPEEK_TO_SELL` with commas between. Nobody wrote down what was dragged in them, so an item
 /// is compared with the row that the shop has more once the window is gone, where exactly one was added at the list's end:
-/// `cargo test --release -p leafpeek-market --test to_sell_recordings -- --ignored --nocapture these_recordings`.
+/// `cargo test --release -p leafpeek-market --test to_sell_recordings -- --ignored --nocapture these_recordings`. It fails where fewer items are known than the work
+/// item asks for: 7 of the 12 openings in the eight cuts from Windows, whose other five have no picture from before.
 #[test]
 #[ignore = "it needs recordings, named in LEAFPEEK_TO_SELL"]
 fn these_recordings_name_the_item_that_the_shop_has_more_afterwards() {
@@ -295,4 +309,5 @@ fn these_recordings_name_the_item_that_the_shop_has_more_afterwards() {
     println!("{openings} openings, the item known in {known}; a row was added after {added}: {same} have the item's name, {other} ANOTHER NAME");
     tell(times);
     assert_eq!(other, 0);
+    assert!(openings > 0 && 12 * known >= 7 * openings, "only {known} of {openings} are known");
 }
