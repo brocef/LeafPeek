@@ -9,7 +9,12 @@
 
 pub mod choose;
 pub mod grab;
+pub mod mouse;
+pub mod paint;
+pub mod stacking;
 
+#[cfg(windows)]
+mod canvas;
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
@@ -19,9 +24,13 @@ pub mod disk;
 #[cfg(windows)]
 mod jobs;
 #[cfg(windows)]
+pub mod letters;
+#[cfg(windows)]
 mod look;
 #[cfg(windows)]
 pub mod opener;
+#[cfg(windows)]
+mod own;
 #[cfg(windows)]
 pub mod permissions;
 #[cfg(windows)]
@@ -34,13 +43,15 @@ pub mod scaling;
 pub mod web;
 
 #[cfg(windows)]
-pub use here::{WinWindowFinder, frame_source, platform};
+pub use here::{WinCanvas, WinWindowFinder, frame_source, platform};
 
 #[cfg(windows)]
 mod here {
     use std::sync::Arc;
 
-    use system::{Clock, Platform};
+    use system::{Canvas, Clock, Platform};
+
+    pub use crate::canvas::WinCanvas;
 
     use crate::capture::WgcSession;
     use crate::grab::{Asks, Session, Trouble, WinFrameSource};
@@ -65,7 +76,7 @@ mod here {
             windows: Arc::new(WinWindowFinder::default()),
             frames: Arc::new(frame_source(clock)),
             permissions: Arc::new(crate::permissions::WinPermissions),
-            overlay: || Err("this version of LeafPeek cannot show its overlay on Windows yet".to_owned()),
+            overlay: || WinCanvas::new().map(|canvas| Box::new(canvas) as Box<dyn Canvas>),
         }
     }
 
