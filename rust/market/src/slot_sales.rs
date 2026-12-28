@@ -13,8 +13,29 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const PAGE: usize = 6;
 /// A themed shop has 18 places, a plain one 12.
 const MOST_PAGES: usize = 3;
+/// A stored slot with a higher number is damaged: it counts as one that was not in sight, and so do more pages than these fill as a number that is not
+/// known. Lists as long as the numbers say are made here and in `later`, so one damaged number could take all the memory there is and end LeafPeek. No shop
+/// comes near it.
+pub const MOST_SLOTS: i64 = 60;
+/// The same for how many alike rows one record can have. A damaged record that says more has none.
+pub const MOST_ROWS: i64 = 1000;
 /// Ways with so many rows more taken out than the fewest needed count too: taking out one is ordinary. With 2, fewer true sales were found.
 const MORE_OUT: usize = 1;
+
+/// Whether a slot, by its stored number, can be one of a shop.
+pub fn can_be_slot(number: i64) -> bool {
+    (1..=MOST_SLOTS).contains(&number)
+}
+
+/// How many pages a shop had by what is stored, where a shop can have as many.
+pub fn stored_pages(pages: Option<i64>) -> Option<i64> {
+    pages.filter(|pages| (0..=MOST_SLOTS / PAGE as i64).contains(pages))
+}
+
+/// Whether a record can have so many alike rows.
+pub fn can_be_rows(times: i64) -> bool {
+    (0..=MOST_ROWS).contains(&times)
+}
 
 /// An item, its price and its bundle: rows alike in these are not told apart.
 pub type Kind = (String, i64, i64);

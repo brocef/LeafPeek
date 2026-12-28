@@ -1,6 +1,8 @@
 //! What the visits of a shop before this one saw: the one it is compared with to find what sold, and all of them for the checks of equipment.
 //! Follows `Store.previous`, `earlier` and what they call.
 
+use std::collections::BTreeMap;
+
 use python::Json;
 use rusqlite::ToSql;
 
@@ -11,7 +13,7 @@ use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Line;
 use crate::later::{Earlier, NOT_STORED, Name, Shown};
 use crate::rows::Row;
-use crate::slot_sales::{PAGE, Place, Sight};
+use crate::slot_sales::{PAGE, Place, Sight, can_be_rows, can_be_slot, stored_pages};
 use crate::small::Counted;
 use crate::stacks::whole_stack;
 use crate::visit::Visit;
@@ -44,7 +46,8 @@ fn sight(pages: Option<i64>, shown: &str) -> Sight {
         Some((whole(number)?, place))
     };
     let places = Json::parse(shown).ok().and_then(|shown| shown.list()?.iter().map(place).collect());
-    places.map_or_else(Sight::default, |places| Sight { places, pages })
+    let kept = |places: BTreeMap<i64, Option<Place>>| places.into_iter().filter(|(number, _)| can_be_slot(*number)).collect();
+    places.map_or_else(Sight::default, |places| Sight { places: kept(places), pages: stored_pages(pages) })
 }
 
 fn is_text(text: Option<&str>) -> bool {
@@ -141,7 +144,7 @@ impl Store {
             Ok((row, line.whole(7)?))
         })?;
         let mut rows = Counted::default();
-        for (row, times) in listed.into_iter().filter_map(|(row, times)| Some((row?, times))) {
+        for (row, times) in listed.into_iter().filter_map(|(row, times)| Some((row?, times))).filter(|(_, times)| can_be_rows(*times)) {
             rows.set(row, times);
         }
         let places = self.ask_one("select pages, shown from places where visit = ?", &[&number], |line| Ok(sight(line.field(0)?.whole(), &line.name(1)?)))?;
@@ -157,7 +160,7 @@ impl Store {
             Ok((line.whole(0)?, Some(Place { kind: row.kind(), count: line.field(5)?.whole(), sold, whole: whole_stack(id) })))
         })?;
         let pages = self.ask_one("select pages from visits where id = ?", &[&number], |line| Ok(line.field(0)?.whole()))?.ok_or(GONE)?;
-        Ok(Record { rows, sight: Sight { places: slots.into_iter().collect(), pages }, by_places: false })
+        Ok(Record { rows, sight: Sight { places: slots.into_iter().filter(|(number, _)| can_be_slot(*number)).collect(), pages: stored_pages(pages) }, by_places: false })
     }
 
     /// What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers, the
@@ -222,7 +225,7 @@ impl Store {
                 found.loose.push(check);
             }
         }
-        for (slot, certain, kind, sold, read) in rows {
+        for (slot, certain, kind, sold, read) in rows.into_iter().filter(|(slot, ..)| can_be_slot(*slot)) {
             let its = |(at, _): &&(At, Check)| kind.as_ref().zip(read).is_some_and(|(kind, read)| (&at.0, at.1, at.2, at.3) == (&kind.0, kind.1, kind.2, read));
             let check = held.iter().find(its).map(|(_, check)| check.clone());
             found.slots.insert(slot, Shown { what: kind.map(|kind| (kind, sold)), certain, check });
