@@ -185,6 +185,12 @@ def parties() -> Iterator[Run]:
     for note in ("", "A note", " " * 3 + "x" * 300, "y" * 200, "z" * 201, "line\nbreak", 5, None, True, ["x"]):
         world.message(handed(member("Ann", you=True), note=note)).message({"type": "handed", "data": {"party": None, "note": note}})
     yield "made: names and notes that a page hands over", False, world.sent
+    # Letters of two, three and four bytes, at the length where a name is cut on the card (12 and "…", from 14 on) and everywhere (20)
+    world = dust_known(quester_world())
+    for letter in ("\u00e9", "\u4e2d", "\U0001f341"):
+        for few, more in ((12, 13), (14, 19), (20, 21)):
+            world.message(handed(member(letter * few, [count(DUST, 1)]), member(letter * more), member("x" + letter * (more - 1))))
+    yield "made: names of letters with several bytes", False, world.sent
 
     good = count(DUST, 9)
     world = dust_known(quester_world())
@@ -285,11 +291,43 @@ def quest_evening(seed: int, steps: int) -> Run:
     return f"made: evening {seed}", seed % 11 == 0, world.sent
 
 
+def edges() -> Iterator[Run]:
+    """The first and the last map of each quest, and those beside them: outside, the number is forgotten."""
+    for name, inside, outside in (("Kerning City", (80000000, 80000001, 80000400, 80000401, 80000599, 80000600), (79999999, 80000601)),
+                                  ("Forgotten Hollow", (80004000, 80004001, 80004400, 80004500, 80004501, 80004899, 80004900), (80003999, 80004901))):
+        for end in outside:
+            world = dust_known(quester_world())
+            for place in (*inside, end, inside[-1]):
+                world.later().give("map", {"id": place, "street": "Street", "name": "Map"}).state()
+            yield f"made: the edges of a quest, {name}, {end}", False, world.sent
+    for size in (0, 24, 29, 30, 31):  # only a whole tab without the dust says that there is none
+        world = tab(quester_world(), {0: looks("Leaf", 3)}, size=size).state()
+        yield f"made: a tab of {size} slots without the dust", False, tab(world.later(), {0: looks("Leaf", 3)}, size=size).state().sent
+    world = dust_known(quester_world())  # a clock that goes back makes no number younger than it was handed over
+    for age in (59, 60, 61, 62, 65, 121):
+        world.later().state().message(handed(member("Ann", you=True), member("Ben", [count(DUST, 9, age)])))
+        for seconds in (0.0, -0.5, -1.5, -4.0, -30.0):
+            world.state(seconds)
+    yield "made: a clock that goes back", False, world.sent
+    world = dust_known(quester_world())
+    world.message({"type": "input", "id": f"typed {DUST}", "text": "7"})
+    for after in (0.95, 0.99, 1.02, 1.04, 1.06):  # typed at 0.05
+        world.state(after)
+    world = dust_known(world)
+    world.later(0.25).hide("inventory", "inventory_part")
+    for after in (0.70, 0.72, 0.74, 0.76):  # last seen 0.25 before
+        world.state(after)
+    tab(world.later(), {4: looks("Glowing Dust", 40)}).give("inventory_part", "whole", visible=False).state()  # its bar does not read
+    world.message(handed(member("\ud800" * 78 + "abcd", [count(DUST, 1)]), member("\ud83c" + "x" * 90)))
+    yield "made: just below a second, and half letters", False, world.sent
+
+
 def quester_runs() -> Iterator[Run]:
     yield from ages()
+    yield from edges()
     yield from typing()
     yield from parties()
-    for seed in range(1, 43):
+    for seed in range(1, 39):
         yield quest_evening(seed, 40)
 
 
@@ -547,7 +585,22 @@ def odd_parts() -> Iterator[Run]:
         world.later()
         for world.scale, world.text_size in ((1, 1.0), (2, 1.0), (1, 2.0), (1, 0.6)):
             world.state()
+    long = "a_reader_with_a_very_long_name_" * 5
+    more = {
+        "a row of another reader": [part("somebodys_shop", "row", "covered", (900, 200, 199, 36), row=1), row(2)],
+        "one text and two codes": [row(1, "newer"), row(2, "newest"), row(3, "newer")],
+        "a long row": [row(1, "newer", **{f"fact_{k}": "word " * 7 for k in range(12)})], "a long name": [part(long, "step", "torn", None, **{f"fact_{k}": "word " * 7 for k in range(12)})],
+        "at the edges": [part(place=place) for place in ((5, -5, 5, 5), (5, -5.02, 5, 5), (5, -4.98, 5, 5), (-5.02, 5, 5, 5), (-4.98, 5, 5, 5), (1280, 5, 5, 5), (1279.98, 5, 5, 5), (5, 720, 5, 5), (5, 719.98, 5, 5))],
+        "equipment in the other box": [part("descriptions", "name", "covered", (408, 200, 60, 14), box=1), stat(3, box=2)],
+        "a row at the very bottom": [row(1, place=(0, 714, 1280, 6), name="read"), row(2, place=(0, 0, 1280, 3), name="read")],
+    }
+    for world.unread in more.values():
+        world.later()
+        for world.scale, world.text_size in ((1, 1.0), (2, 1.0)):
+            world.state()
     world.areas = {}
+    world.unread = [part(place=place) for place in ((19500, 5, 5, 5), (19999, 19500, 0.5, 5), (5, 19999, 5, 0.5), (19990, 300, 5, 5))]
+    world.later().state()
     for name in ("rows", "needs", "7 lines"):
         world.unread = states[name]
         world.later().state()
@@ -575,6 +628,12 @@ def debugger_runs() -> Iterator[Run]:
     yield from events()
     yield from odd_parts()
     yield from limits()
+    for period in (5, 10, 15, 20):  # rows that repeat: the picture agrees in place, and as well some rows further, so nobody knows whether it scrolled
+        world, names = World(scale=1).area("inventory", 600, 0, 174, 276), [name for name, _ in GOODS] + [f"Item {n}" for n in range(20)]
+        bag = [plain(Slot(names[n % period], 1, None)) | {"place": [10 + 36 * (n % 5), 50 + 34 * (n // 5), 32, 32]} for n in range(30)]
+        for gone in (None, 7):
+            world.later().give("inventory", {"tab": "etc", "mesos": 5, "slots": [one | {"name": None, "count": None, "covered": True} if n == gone else one for n, one in enumerate(bag)]}).give("inventory_part", "whole").state()
+        yield f"made: an inventory that repeats after {period}", False, world.sent
     for seed in range(1, 21):
         yield windows_evening(seed, 24)
     for seed in range(1, 13):

@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import astuple
@@ -157,6 +158,15 @@ def cases() -> Iterator[Case]:
         yield "look_file", name, {"content": json.dumps(data)}
     for name, content in (("no object", "[1]"), ("a key twice", '{"a": {"b": 1, "c": 2, "b": 3}}'), ("a key twice in a list", '{"a": [1, {"b": 1, "b": 3}], "a2": 1}')):
         yield "look_file", name, {"content": content}
+    # At the limits of what a number or a colour may be.
+    for old, news in (('"#17211E"', ['"#17211"', '"#17211E0"', '"x17211E"', '"#17211G"', '"#G7211E"']), ('"opacity": 0.9', [f'"opacity": {value}' for value in (0, -0.02, -0.0, 1, 0.98, 1.02)]),
+                      ('"small": ', ['"small": 0, "not used": ', '"small": -0.02, "not used": '])):
+        for new in news:
+            assert old in WHOLE
+            content = WHOLE.replace(old, new, 1)
+            if "not used" in new:
+                content = re.sub(r', "not used": [0-9.]+', "", content)
+            yield "look_file", new[:24], {"content": content}
     for number in range(60):
         yield "look_file", f"changed {number}", {"content": _changed(chance)}
     begin, end = build.BEGIN, build.END

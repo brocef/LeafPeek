@@ -1,7 +1,7 @@
 // What goes along with a reported problem: only fields of the list, and no character's name.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { detailsOf, FONT_SETS, JOBS, LIMITS, PARTS, readDetails, REASONS, readWords, type Source } from "../../shared/feedback.ts";
+import { detailsOf, FONT_SETS, JOBS, LIMITS, PACKAGES, PARTS, readDetails, REASONS, readWords, type Source } from "../../shared/feedback.ts";
 
 const REPOSITORY = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, REPOSITORY), "utf8");
@@ -152,6 +152,50 @@ describe("the details of a problem", () => {
   });
 });
 
+describe("the places of the reader in Rust", () => {
+  const placesOf = (...lines: string[]) => detailsOf({ ...SOURCE, lines }).places;
+  /** An error as the worker writes it into its console: its first line, and then where in the worker's own file it came from. */
+  const broke = (place: string) => [`Error: LeafPeek broke at ${place}.`, "    at Running.asked (https://leafpeek.app/reader/0.4.0-a6256a30318b/worker.js:12:3456)"];
+
+  it("a break of the program and one of a plugin give file and line, and no column", () => {
+    expect(placesOf(...broke("market/src/store.rs:184:9"))).toEqual(["market/src/store.rs:184"]);
+    const line = `${TIME} WARNING host.driven: the plugin market_analyzer broke at plugin/src/runner.rs:63 market/src/analyzer/mod.rs:88`;
+    expect(detailsOf({ ...SOURCE, lines: [line, ...broke("reader/src/descriptions/learning.rs:7:1")] })).toMatchObject({
+      errors: [["WARNING", "host.driven", 1]], places: ["plugin/src/runner.rs:63", "market/src/analyzer/mod.rs:88", "reader/src/descriptions/learning.rs:7"],
+    });
+  });
+
+  it("the sentence of the library's own error is the one that is known here", () => {
+    const [, sentence] = read("web/library/src/reader/broke.ts").match(/super\(place \? `([^`]+)` :/)!;
+    expect(placesOf(`Error: ${sentence!.replace("${place}", "host/src/core/mod.rs:408:17")}`)).toEqual(["host/src/core/mod.rs:408"]);
+  });
+
+  it.each([
+    // Other words in the place of the place, or beside it.
+    `Error: LeafPeek broke at ${MARKER}.`, `Error: LeafPeek broke at ${MARKER}.rs:1:2.`, `Error: LeafPeek broke at ${MARKER}/src/store.rs:1:2.`, `Error: LeafPeek broke at market/${MARKER}.rs:1:2.`, `Error: LeafPeek broke at market/${MARKER}/store.rs:1:2.`,
+    `Error: LeafPeek broke at market/src/store.rs:1:2. ${MARKER}`, `Error: LeafPeek broke at market/src/store.rs:1:2.${MARKER}`, `Error: LeafPeek broke at market/src/store.rs:1:2: ${MARKER}.`, `${MARKER} Error: LeafPeek broke at market/src/store.rs:1:2.`,
+    `Error: LeafPeek broke at market/src/store.rs:1:2 ${MARKER}/src/a.rs:1:2.`, `Error: LeafPeek broke at market/src/Quarmby7.rs:1:2.`, `Error: LeafPeek broke at market/src/quarmby 7.rs:1:2.`, `Error: LeafPeek broke at market/src/quarmby-7.rs:1:2.`,
+    `Error: LeafPeek broke (${MARKER}).`, "Error: LeafPeek broke (unreachable).", `LeafPeek's reader has failed. Error: LeafPeek broke at market/src/store.rs:1:2.`,
+    // Lines that only look like one: another beginning, an end of a line that is none for the page, a letter that looks like another, digits of another script.
+    " Error: LeafPeek broke at market/src/store.rs:1:2.", "error: LeafPeek broke at market/src/store.rs:1:2.", `x\u2028Error: LeafPeek broke at market/src/store.rs:1:2.`, "Error: LeafPeek broke at market/src/store.rs:1:2.\u2028x", "Error: LeafPeek broke at m\u0430rket/src/store.rs:1:2.",
+    "Error: LeafPeek broke at market/src/store.rs:\u0661:2.", "Error: LeafPeek broke at market/src/store.rs:12345678:2.", "Error: LeafPeek broke at market/src/store.rs:1.", "Error: LeafPeek broke at market/src/store.py:1:2.",
+    // Files that are not LeafPeek's, and ways out of its folders.
+    "Error: LeafPeek broke at packages/index.crates.io-1949cf8c6b5b557f/png-0.18.1/src/lib.rs:1:2.", "Error: LeafPeek broke at /rustc/0123/library/core/src/option.rs:1:2.", "Error: LeafPeek broke at home/src/a.rs:1:2.", "Error: LeafPeek broke at books/src/a.rs:1:2.",
+    "Error: LeafPeek broke at market/../src/store.rs:1:2.", "Error: LeafPeek broke at /market/src/store.rs:1:2.", "Error: LeafPeek broke at market\\src\\store.rs:1:2.", "Error: LeafPeek broke at market/src.rs:1:2.", `Error: LeafPeek broke at market/src/${"a".repeat(80)}.rs:1:2.`,
+    `${TIME} WARNING host.driven: the plugin x broke at ${MARKER}/src/store.rs:3 ../${MARKER}.rs:4 market/${MARKER}.rs:5 market/src:6`,
+  ])("nothing of %j", (line) => {
+    const details = detailsOf({ ...SOURCE, lines: [line] });
+    expect(details).not.toHaveProperty("places");
+    expect(JSON.stringify(details).toLowerCase()).not.toContain(MARKER);
+  });
+
+  it("the server takes none that the page would not have sent", () => {
+    const good = ["market/src/store.rs:184", "web/src/page_exports.rs:9999999"];
+    const bad = [`${MARKER}/src/a.rs:1`, `market/${MARKER}.rs:1`, `${MARKER}.rs:1`, "market.rs:1", "market/src/.rs:x", "market/src/store.rs", "market/src/store.rs:1:2", "market/src/store.rs:1\n", "builtin/shop.rs:1", "market/src/store.py:1", "Market/src/store.rs:1", "books/src/a.rs:1", { place: MARKER }, 7];
+    expect(json(readDetails({ places: [...bad, ...good] }))).toEqual({ format: 1, places: good });
+  });
+});
+
 describe("the lists are those of LeafPeek", () => {
   const words = (text: string | undefined) => [...(text ?? "").matchAll(/"([^"]+)"/g)].map(([, word]) => word);
   it("the jobs", () => expect(words(read("leafpeek/builtin/status_bar.py").match(/^JOBS = \(([^)]*)\)/m)?.[1])).toEqual([...JOBS]));
@@ -163,6 +207,15 @@ describe("the lists are those of LeafPeek", () => {
   it("the reasons without a picture", () => expect(words(read("leafpeek/platform/base.py").match(/^class CaptureReason[\s\S]*?\n\n\n/m)?.[0].replace(/""".*"""/, "").replace(/#.*/g, ""))).toEqual([...REASONS]));
   it("the sets of letters", () => expect(read("leafpeek/engine/glyphs.py").match(/^FONT_SETS\b.*/m)?.[0]).toMatch(new RegExp(FONT_SETS.slice(1).map((name) => `"${name}"`).join(".*"))));
   it("the reading's states", () => expect(read("leafpeek/engine/reading_status.py")).toContain("`state` is `waiting` (nothing yet), `reading` (pictures arrive) or `no_picture`"));
+  it("the packages in Rust", () => {
+    const packages = readdirSync(new URL("rust/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(new URL(`rust/${entry.name}/Cargo.toml`, REPOSITORY)));
+    expect(packages.map(({ name }) => name).sort()).toEqual([...PACKAGES].sort());
+  });
+  it("each file in Rust can be named as a place", () => {
+    const files = PACKAGES.flatMap((name) => readdirSync(new URL(`rust/${name}/src/`, REPOSITORY), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".rs")).map((file) => `${name}/src/${file.replaceAll("\\", "/")}`));
+    expect(files.length).toBeGreaterThan(100);
+    expect(files.filter((file) => readDetails({ places: [`${file}:1`] }).places?.length !== 1)).toEqual([]);
+  });
   it("the parts", () => {
     const found = readdirSync(new URL("leafpeek/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() ? /^[a-z]/.test(entry.name) : entry.name.endsWith(".py")).map(({ name }) => name.replace(/\.py$/, ""));
     expect(found.sort()).toEqual([...PARTS].sort());

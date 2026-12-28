@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, Run, TAKEN, asked, run, sent};
+use common::{Folder, Given, PATIENCE, Run, TAKEN, asked, run, run_on, sent, when};
 use types::Json;
 
 fn line(run: &Run) -> String {
@@ -16,7 +16,11 @@ fn line(run: &Run) -> String {
 }
 
 fn begun(folder: &Folder) -> (Run, u16) {
-    let share = run(&folder.0, &["browser-share", "--port", "0"]);
+    begun_at(folder, 0, Given::default())
+}
+
+fn begun_at(folder: &Folder, port: u16, given: Given) -> (Run, u16) {
+    let share = run_on(&folder.0, &["browser-share", "--port", &port.to_string()], given);
     let first = line(&share);
     let port = first.strip_prefix("Open http://127.0.0.1:").unwrap().split_once('/').unwrap().0.parse().unwrap();
     assert_eq!(first, format!("Open http://127.0.0.1:{port}/ in the browser, if it did not open by itself, press the button there and choose the game's window.\n"));
@@ -147,4 +151,137 @@ fn what_cannot_start_is_one_line() {
         assert!(errors.starts_with(&says) && errors.lines().count() == 1, "{errors}");
     }
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
+fn a_share_that_refuses_the_check_ends_it() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let answers = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // All of it: closing with a part unread would take the answer back on Windows
+        let (mut asked, mut byte) = (Vec::new(), [0]);
+        while !asked.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            asked.push(byte[0]);
+        }
+        stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
+    });
+    let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "5"]);
+    assert_eq!(check.ended.join().unwrap(), 1);
+    answers.join().unwrap();
+    let told: String = check.lines.iter().collect();
+    assert!(told.contains(&format!("Reading the share at {address}: it refused this reader (403).")) && !told.contains("Nothing answers"), "{told}");
+}
+
+#[test]
+fn the_apps_page_shuts_it_down() {
+    let folder = Folder::new();
+    let app = run(&folder.0, &["browser-app", "--port", "0", "--share", "127.0.0.1:9"]);
+    let port: u16 = loop {
+        let line = line(&app);
+        if let Some((_, rest)) = line.split_once("http://127.0.0.1:") {
+            break rest.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
+        }
+    };
+    assert_eq!(status(&asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0), 204);
+    assert_eq!(app.ended.join().unwrap(), 0);
+}
+
+/// The app, and the port of its page.
+fn following(folder: &Folder, address: &str) -> (Run, u16) {
+    let app = run(&folder.0, &["browser-app", "--port", "0", "--share", address]);
+    let (page, reading) = (line(&app), line(&app));
+    // The share's thread can say that nothing answers before the page is there
+    let page = [page, reading].iter().find_map(|line| line.trim().strip_prefix("The plugins are at http://127.0.0.1:")?.parse().ok());
+    (app, page.unwrap())
+}
+
+/// Sends a grey picture of this width as the page does.
+fn shown(port: u16, width: usize) {
+    let picture = engine::png_files::encoded(&picture::Pixels::by_rows(48, width, |_, row| row.fill([90; 3]))).unwrap();
+    assert_eq!(status(&sent(port, "POST /picture", "X-About: {\"browser\": \"Chrome on MacIntel\"}\r\n", &picture).0), 204);
+}
+
+/// Waits until the app has read a picture of this width.
+fn read(page: u16, width: i64) {
+    when("the picture is not read", || {
+        let view = Json::parse(&asked(page, "GET /view", "").1).unwrap();
+        (view.get("picture").and_then(Json::list)?.first()?.whole() == Some(width)).then_some(())
+    });
+}
+
+#[test]
+fn the_app_follows_a_share_that_is_stopped_and_started_again() {
+    let (folder, elsewhere) = (Folder::new(), Folder::new());
+    let (share, port) = begun(&elsewhere);
+    let address = format!("127.0.0.1:{port}");
+    let (app, page) = following(&folder, &address);
+    for width in [64, 66, 68] {
+        shown(port, width);
+    }
+    read(page, 68);
+    let mut told = vec![line(&app)];
+    stop(share);
+    told.push(line(&app));
+    let (share, _) = begun_at(&elsewhere, port, Given { now: 1_800_000_100.0, ..Given::default() }); // a later one, by which a reader knows it
+    shown(port, 72); // number 1 again, below the last one read
+    read(page, 72);
+    told.push(line(&app));
+    assert!(told[0].starts_with("The shared pictures come from a browser on a Mac"), "{told:?}");
+    assert_eq!(
+        told[1..],
+        [
+            format!("Reading the share at {address}: nothing answers on that port. Is leafpeek browser-share running?\n"),
+            format!("Reading the share at {address}: it answers again.\n")
+        ]
+    );
+    stop(share);
+    stop(app);
+}
+
+#[test]
+fn an_app_that_the_share_refuses_says_so_once_and_asks_no_more() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let app = run(&folder.0, &["browser-app", "--port", "0", "--share", &address]);
+    let (mut stream, _) = listener.accept().unwrap();
+    _ = stream.read(&mut [0; 4096]).unwrap();
+    stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
+    drop(stream);
+    let said = when("the refusal is not told", || Some(line(&app)).filter(|line| line.contains("403")));
+    assert_eq!(
+        said,
+        format!(
+            "Reading the share at {address}: it refused this reader (403). Give --share the number address that browser-share printed, not a name. It is not asked again until this program is started again.\n"
+        )
+    );
+    app.asked.store(true, Ordering::SeqCst);
+    assert_eq!(app.ended.join().unwrap(), 0);
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    assert!(!app.lines.iter().any(|line| line.contains("403")));
+}
+
+#[test]
+fn a_picture_that_is_cut_off_on_its_way_is_not_kept() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let (share, port) = begun(&folder);
+    assert_eq!(post(port, "{}"), 204);
+    let png = png();
+    let mut page = std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    write!(page, "POST /picture HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nContent-Length: {}\r\n\r\n", png.len()).unwrap();
+    page.write_all(&png[..png.len() / 2]).unwrap();
+    page.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut answer = Vec::new();
+    page.read_to_end(&mut answer).unwrap();
+    assert!(answer.is_empty());
+    let (head, body) = sent(port, "GET /latest?after=0", "X-LeafPeek: reader\r\n", b"");
+    assert!(head.contains("\r\nX-Number: 1\r\n") && body == png, "{head}");
+    stop(share);
 }

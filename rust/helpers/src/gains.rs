@@ -129,10 +129,10 @@ impl Gains {
 fn tell(line: &GainLine, item: &mut Option<Unknown>, emit: &mut Emit) -> bool {
     let category = Category::named(&line.category);
     let amount = Data::from(line.amount);
-    match line.kind {
+    match line.kind.known() {
         // One message in six is read in one picture only, so a name the table has is told at its first reading. A name the table lacks is often a
         // misreading, such as the end of a name whose beginning was not found, and is told when it is read twice.
-        GainKind::Item if !category.is_some_and(|category| items::known(&line.item, Some(category))) => {
+        Some(GainKind::Item) if !category.is_some_and(|category| items::known(&line.item, Some(category))) => {
             let name = (line.item.clone(), line.amount, line.category.clone());
             if item.as_ref() != Some(&name) {
                 *item = Some(name);
@@ -140,7 +140,7 @@ fn tell(line: &GainLine, item: &mut Option<Unknown>, emit: &mut Emit) -> bool {
             }
             emit("item_not_in_table", vec![("item", line.item.as_str().into()), ("count", amount), ("category", line.category.as_str().into())]);
         }
-        GainKind::Item => {
+        Some(GainKind::Item) => {
             let found = category.and_then(|category| items::identify(&line.item, category));
             let ids: Vec<i64> = found.map(|found| found.ids.iter().copied().map(i64::from).collect()).unwrap_or_default();
             let data = vec![
@@ -152,8 +152,8 @@ fn tell(line: &GainLine, item: &mut Option<Unknown>, emit: &mut Emit) -> bool {
             ];
             emit("item_gained", data);
         }
-        GainKind::Mesos => emit("mesos_gained", vec![("amount", amount)]),
-        GainKind::Exp | GainKind::PartyExp => emit("exp_received", vec![("amount", amount), ("party_bonus", (line.kind == GainKind::PartyExp).into())]),
+        Some(GainKind::Mesos) => emit("mesos_gained", vec![("amount", amount)]),
+        _ => emit("exp_received", vec![("amount", amount), ("party_bonus", (line.kind == GainKind::PartyExp).into())]),
     }
     true
 }
@@ -165,7 +165,7 @@ fn is_kept((line, read_at): &(GainLine, f64), time: f64) -> bool {
 
 /// Whether two lines can be one message. Two items with the same count are two messages, unless their names are alike. Follows `_same`.
 fn same(old: &GainLine, new: &GainLine, letters: LetterSet) -> bool {
-    (old.kind, old.amount) == (new.kind, new.amount) && (old.kind != GainKind::Item || alike(old, new, letters))
+    (&old.kind, old.amount) == (&new.kind, new.amount) && (old.kind != GainKind::Item || alike(old, new, letters))
 }
 
 /// A line that stayed: what it lost, in how many seconds, and its strength now.

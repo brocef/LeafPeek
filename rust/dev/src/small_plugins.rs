@@ -69,6 +69,13 @@ fn plain(value: &Json, bits: bool) -> Json {
     }
 }
 
+/// An answer as it is compared: its numbers plain, but its data as the exact text that is sent, with 5.0 told from 5 and the fields in their order, since
+/// pages pass Party Quester's on to players who can have another LeafPeek.
+fn compared(answer: &Json) -> Json {
+    let Some(fields) = answer.object() else { return answer.clone() };
+    Json::Object(fields.iter().map(|(name, value)| (name, if name == "data" { value.written().into() } else { plain(value, false) })).collect())
+}
+
 /// The book's numbers by their bits as numbers again.
 fn unpacked(value: &Json) -> Json {
     let bits = value.object().filter(|fields| fields.len() == 1).and_then(|fields| fields.get("f64")?.text()).and_then(|bits| u64::from_str_radix(bits, 16).ok());
@@ -141,14 +148,14 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             state = given.clone();
         }
         given = unpacked(&given);
-        let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, |rust| plain(rust, false)));
+        let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
             rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))
         } else {
             if !python.is_null() {
                 answer = changed(&answer, python)?;
             }
-            let python = if python.is_null() { Json::Null } else { plain(&unpacked(&answer), false) };
+            let python = if python.is_null() { Json::Null } else { compared(&unpacked(&answer)) };
             rust.map(|rust| difference(&python, &rust, ""))
         };
         let why = why.unwrap_or_else(|why| Some(format!("could not be asked: {why}")));

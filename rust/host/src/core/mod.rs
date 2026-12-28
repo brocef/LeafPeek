@@ -55,6 +55,8 @@ pub const FONT_SETS: [&str; 3] = ["auto", "crossover", "windows"];
 pub const FONT_SET_CHOICES: &str = "auto, crossover or windows";
 /// How long `stop` waits for a report that is being saved: `leafpeek.host.collecting.REPORT_WAIT`.
 pub const REPORT_WAIT: f64 = 5.0;
+/// Both of these when the system ends the program soon. With a second for the settings and two for the plugins they stay below 5.
+const SOON: (f64, f64) = (1.0, 0.5);
 const PART: &str = "host.host";
 
 /// For a player who is not at this computer: what cleans a text of where things are on it, and the line with which the operator can read it back.
@@ -434,29 +436,52 @@ impl Host {
     /// Handles the messages that still wait, so that a setting clicked just before is kept. Then the plugins have 2 seconds to save, and changes that
     /// waited for a held file get their last try. Waits at most `STOP_WAIT` seconds for the host's own thread to finish its step.
     pub fn stop(&self) {
+        self.stop_all_but_the_log(false);
+        self.close_log();
+    }
+
+    /// The end of `stop`: nothing more is written into the core's log.
+    pub fn close_log(&self) {
+        self.logs.close();
+    }
+
+    /// `stop` for a program that still writes recordings then, which can fail and must be able to say so in the log: it calls `close_log` after them.
+    ///
+    /// `soon`: the system ends the program in about 5 seconds, as after its window on Windows was closed. Then nothing is waited for as long, and what the player
+    /// chose is written before the plugins save, which can take all the time that is left.
+    pub fn stop_all_but_the_log(&self, soon: bool) {
+        let (stop_wait, report_wait) = if soon { SOON } else { (STOP_WAIT, REPORT_WAIT) };
         if let Some(icons) = &self.icons {
             icons.close();
         }
         self.stopped.set();
         self.changed.set();
-        let settled = !*locked(&self.running) || self.ended.wait(STOP_WAIT);
+        let settled = !*locked(&self.running) || self.ended.wait(stop_wait);
         if settled {
             self.handle_messages();
         } else {
             // A step is stuck, on a plugin that cannot be written to, say: the messages are left to it
-            self.say(Level::Warning, format!("the host's own thread was still busy {STOP_WAIT} seconds after it was asked to stop; stopping anyway"));
+            self.say(Level::Warning, format!("the host's own thread was still busy {stop_wait} seconds after it was asked to stop; stopping anyway"));
+        }
+        if settled && soon {
+            self.finish_settings();
         }
         if let Some(collector) = &self.collector {
             collector.close();
-            collector.join(REPORT_WAIT);
+            collector.join(report_wait);
         }
         self.plugins.close();
         if settled {
             self.finish_settings(); // after the plugins, which must have saved by then
         }
+        let done = || self.say(Level::Info, "LeafPeek shut down");
+        if soon {
+            done(); // the engine may wait for pictures that are being written, and a program that is ended meanwhile says nothing
+        }
         self.engine.stop();
-        self.say(Level::Info, "LeafPeek shut down");
-        self.logs.close();
+        if !soon {
+            done();
+        }
     }
 
     /// Writes the changes that are not written yet, within one second for all files together.

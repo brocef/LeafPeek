@@ -71,7 +71,12 @@ def _shared_place(window: dict[str, Any], scale: float | None, view: dict[str, A
             "bare": placing.bare(view, whole, scale)}
 
 
-ASKED = {"layout": _layout, "shared_place": _shared_place}
+def _holds(area: list[float], points: list[list[float] | None]) -> list[bool]:
+    """Whether the mouse is in the area, at each of these points."""
+    return [layout.Rect(*area).holds(None if point is None else (point[0], point[1])) for point in points]
+
+
+ASKED = {"layout": _layout, "shared_place": _shared_place, "holds": _holds}
 
 # ---------------------------------------------------------------------------------------------------------------------------- the cases
 

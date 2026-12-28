@@ -372,6 +372,7 @@ dependencies = [
 name = "leafpeek-files"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-mac",
  "leafpeek-python",
  "leafpeek-windows",
 ]
@@ -387,6 +388,7 @@ dependencies = [
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-system",
+ "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-yaml",
  "miniz_oxide 0.9.1",

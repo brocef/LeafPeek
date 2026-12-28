@@ -17,8 +17,12 @@ pub fn measure(text: &str, size: f64, face: Face, weight: u16) -> f64 {
 
 /// A made picture of an item; none for each fifth.
 pub fn icon(item: i64) -> Option<Arc<Pixels<4>>> {
-    let (height, width) = (usize::try_from(10 + item % 31).ok()?, usize::try_from(12 + item % 23).ok()?);
-    let value = u8::try_from(item % 256).ok()?;
+    let (height, width) = match item {
+        9001 => (100, 1),
+        9002 => (1, 100),
+        _ => (usize::try_from(10 + item % 31).ok()?, usize::try_from(12 + item % 23).ok()?),
+    };
+    let value = if height.min(width) == 1 { 7 } else { u8::try_from(item % 256).ok()? };
     (item % 5 != 0).then(|| Arc::new(Pixels::by_rows(height, width, |_, row| row.fill([value; 4]))))
 }
 

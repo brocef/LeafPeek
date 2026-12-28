@@ -11,7 +11,7 @@ use server::web_page::{WebPage, address, started};
 
 use crate::around::{Around, Done, Ended};
 use crate::controls::Controls;
-use crate::making::{self, Running, Wants};
+use crate::making::{self, LogOpen, Running, Wants};
 use crate::shared_input::SharedInput;
 use crate::web_app;
 
@@ -39,16 +39,20 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
     let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
+    let _log = LogOpen(host.clone());
     let running = Running { around, host: host.clone(), controls: controls.clone() };
     let site = WebPage { host, controls: Some(controls.clone()), app: web_app::app(around.variable("LEAFPEEK_DEVELOPMENT") == "1") };
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;
     started(port, &peers, if peers.is_empty() { None } else { network_address() }).iter().for_each(|line| around.out.line(line));
     around.out.line(format!("Reading the game from leafpeek browser-share at {share}. Ctrl+C stops; start it again at any time."));
-    while !(around.is_asked() || controls.stopping()) {
-        (around.pause)(STEP);
-        controls.step();
-    }
+    let done = making::to_its_end(&logs, || {
+        while !(around.is_asked() || controls.stopping()) {
+            (around.pause)(STEP);
+            controls.step();
+        }
+        Ok(())
+    });
     drop(running);
     serving.stop();
-    Ok(0)
+    done.map(|()| 0)
 }

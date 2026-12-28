@@ -2,23 +2,27 @@
 //! answer whatever the order; here is what only threads can do wrong.
 
 use std::collections::BTreeSet;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use engine::subscriptions::Subscriptions;
 use engine::view::Shown;
 use files::{Files, Memory};
 use leafpeek_host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
-use leafpeek_host::core::{Host, Options, Reads, Reporting, Subscribed, locked};
-use leafpeek_host::driven::{InProgram, Speaks};
+use leafpeek_host::core::{Host, Icons, Options, Reads, Refused, Reporting, Subscribed, locked};
+use leafpeek_host::driven::{Driven, InProgram, Speaks};
 use leafpeek_host::given::{Clock, CoreLog, Line};
 use leafpeek_host::held::Shelf;
 use leafpeek_host::joining::{CoreLogs, Places, Prints, Sentences};
 use leafpeek_host::plugins::{Collector, find};
 use telling::logs::Moment;
 use types::{Json, Object};
+
+mod hooked;
+use hooked::{Hook, Hooked};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -58,6 +62,10 @@ impl Speaks for Tells {
         }
         Ok(Vec::new())
     }
+
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 struct Running {
@@ -94,7 +102,14 @@ fn started() -> Result<Running, Box<dyn std::error::Error>> {
     let files = Arc::new(Memory::new(|| 1.8e12));
     files.make_folders(Path::new("/data/plugins/tells"))?;
     files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\n")?;
-    let shared: Arc<dyn Files> = files.clone();
+    let (options, heard, go) = options(files.clone());
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.start()?;
+    Ok(Running { host, files, heard, go })
+}
+
+/// What a host is made with whose plugins are those in `/data/plugins`; what they hear; and what lets go of a busy one.
+fn options(shared: Arc<dyn Files>) -> (Options, Receiver<Json>, Sender<()>) {
     let now = Arc::new(|| Moment { seconds: 1.8e9, offset: 0 });
     let places = Places { files: shared.clone(), now, clock: clock(), home: None, version: "0".to_owned(), system: "a test".to_owned(), hiding: None };
     let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|_| ())));
@@ -103,10 +118,10 @@ fn started() -> Result<Running, Box<dyn std::error::Error>> {
     let waits = Arc::new(Mutex::new(waits));
     let (folder, plugin_logs, core) = (PathBuf::from("/data/host"), logs.clone(), logs.clone() as Arc<dyn CoreLog>);
     let own = folder.join("logs");
-    let host = Host::new(Options {
+    let options = Options {
         settings_folder: None,
         home: PathBuf::from("/home"),
-        manifests: find(files.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core),
+        manifests: find(shared.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core),
         development: None,
         browser: false,
         local: false,
@@ -135,10 +150,8 @@ fn started() -> Result<Running, Box<dyn std::error::Error>> {
         pause: Arc::new(|_| ()),
         opening_pause: Arc::new(|_| ()),
         folder,
-    })
-    .map_err(|why| format!("{why:?}"))?;
-    host.start()?;
-    Ok(Running { host, files, heard: hears, go })
+    };
+    (options, hears, go)
 }
 
 fn turn(on: bool) -> Json {
@@ -236,6 +249,87 @@ fn the_view_can_be_asked_for_and_the_stop_waits_only_so_long_while_a_step_is_stu
     Ok(())
 }
 
+/// Python's `test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views`.
+#[test]
+fn a_web_folder_that_cannot_be_opened_does_not_stop_the_views_and_is_told_once() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    for name in ["charts", "maps"] {
+        let folder = Path::new("/data/plugins").join(name);
+        files.make_folders(&folder.join("web"))?;
+        files.write(&folder.join("plugin.yaml"), b"title: Pages\ncommand: [python, main.py]\n")?;
+        files.write(&folder.join("web/index.html"), b"hello")?;
+    }
+    let hook: Hook = Box::new(|_, path| if path.starts_with("/data/plugins/charts/web") { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) });
+    let (options, _heard, _go) = options(Arc::new(Hooked { files: files.clone(), hook }));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.start()?;
+    for _ in 0..3 {
+        let view = host.view();
+        let pages = |plugin: &Json| Some((plugin.get("name")?.text()?.to_owned(), plugin.get("own_page")?.truth()?));
+        let found: Vec<_> = view.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(pages).collect();
+        assert_eq!(found, [("charts".to_owned(), false), ("maps".to_owned(), true)]);
+    }
+    host.stop();
+    let log = String::from_utf8(files.read(Path::new("/data/host/logs/core.log"))?)?;
+    let told: Vec<_> = log.lines().filter(|line| line.contains(" WARNING ")).collect();
+    let [told] = told.as_slice() else { return Err(format!("{told:?}").into()) };
+    assert!(told.contains("the plugin charts") && told.contains("PermissionError: ") && told.contains("index.html"), "{told}");
+    Ok(())
+}
+
+/// The host is not started, so nothing but the view itself can take the notice away: a step throws old ones out first.
+#[test]
+fn a_notice_ends_after_exactly_ten_seconds() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins/tells"))?;
+    let setting = r#"{"title": "Tells", "command": ["python", "tells.py"], "settings": {"kind": {"type": "text", "default": "x", "choices": ["x"], "description": "Which"}}}"#;
+    files.write(Path::new("/data/plugins/tells/plugin.yaml"), setting.as_bytes())?;
+    let (mut options, _heard, _go) = options(files);
+    let time = Arc::new(Mutex::new(1000.0));
+    let ticks = time.clone();
+    options.clock = Arc::new(move || *locked(&ticks));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    for (now, shown) in [(1000.0, 1), (1009.875, 1), (1010.0, 0)] {
+        *locked(&time) = now;
+        let view = host.view();
+        let notices = view.get("notices").and_then(Json::list).ok_or("no notices")?;
+        assert_eq!(notices.len(), shown, "at {now}: {notices:?}");
+    }
+    Ok(())
+}
+
+struct NoIcons;
+
+impl Icons for NoIcons {
+    fn turn(&self, _: bool) {}
+    fn want(&self, _: &[i64]) {}
+    fn versions(&self, _: &BTreeSet<i64>) -> Option<Vec<(i64, String)>> {
+        None
+    }
+    fn png(&self, _: i64, _: &str) -> Option<Arc<[u8]>> {
+        None
+    }
+    fn close(&self) {}
+}
+
+/// Python's `test_what_needs_threads_or_waits_is_refused`.
+#[test]
+fn a_host_without_threads_refuses_what_would_start_one() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    for name in ["icons", "collector", "development"] {
+        let (mut options, _heard, _go) = options(files.clone());
+        match name {
+            "icons" => options.icons = Some(Arc::new(NoIcons)),
+            "collector" => options.collector = Some(Arc::new(collector().0)),
+            _ => options.development = Some(PathBuf::from("/data/development")),
+        }
+        let refused = Driven::new(options, Box::new(|_| Err("no engine is asked for".to_owned())));
+        assert!(matches!(&refused, Err(Refused::Wrong(why)) if why.contains(name)), "{name}");
+    }
+    assert!(!files.exists(Path::new("/data/host")), "nothing was made");
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------------------------- the collector
 
 struct Quiet;
@@ -306,10 +400,14 @@ impl Pictures for Keeps {
 type Collects = (TaskCollector, Arc<Recorder>, Arc<Memory>);
 
 fn collector() -> Collects {
+    collector_with(Box::new(|_, _| Ok(())))
+}
+
+fn collector_with(hook: Hook) -> Collects {
     let files = Arc::new(Memory::new(|| 0.0));
     let clips = Arc::new(Recorder { files: files.clone(), told: Mutex::default() });
     let local = Arc::new(|| Local { written: "2026-12-08T14:03:12-05:00".to_owned(), stamp: "20261208-140312".to_owned() });
-    let tools = Tools { clips: clips.clone(), files: files.clone(), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()) };
+    let tools = Tools { clips: clips.clone(), files: Arc::new(Hooked { files: files.clone(), hook }), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()) };
     (TaskCollector::new(Path::new("/data/tasks"), tools), clips, files)
 }
 
@@ -378,5 +476,126 @@ fn a_slow_report_holds_nobody_up_and_the_stop_waits_for_it() -> Tried {
     assert!(files.is_file(Path::new("/data/reports/report-unread-20261208-140312/readings.json")));
     ask(&collector, report(), &tell);
     assert_eq!(status(&answers)?, ("refused".to_owned(), "LeafPeek is shutting down, so no report can be saved".to_owned()));
+    Ok(())
+}
+
+/// A saved picture for each of these tasks, in `/data/tasks`.
+fn saved(collector: &TaskCollector, clips: &Recorder, answers: (&Sender<Json>, &Receiver<Json>), amount: i64) -> Tried {
+    for _ in 0..amount {
+        ask(collector, capture(amount), answers.0);
+        let told = std::mem::take(&mut *locked(&clips.told));
+        told.iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(status(answers.1)?.0, "saved");
+    }
+    Ok(())
+}
+
+fn discard(name: &str) -> Object {
+    Object::new().with("type", "collect").with("kind", "discard").with("task", "shops").with("name", name).with("amount", 2)
+}
+
+/// Python's `test_a_second_discard_while_one_runs_is_refused`, `test_a_capture_of_a_task_being_discarded_is_refused` and
+/// `test_a_slow_move_does_not_hold_the_lock`: the move is held until the test lets it go.
+#[test]
+fn while_a_discard_moves_its_result_only_other_tasks_go_on() -> Tried {
+    let ((begun, begins), (go, waits)) = (channel(), channel::<()>());
+    let waits = Mutex::new(waits);
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "replace" && path.ends_with("shops-2") {
+            _ = begun.send(());
+            // Not let go in time, the discard fails, and with it the test
+            locked(&waits).recv_timeout(LONGEST).map_err(|_| io::ErrorKind::TimedOut)?;
+        }
+        Ok(())
+    });
+    let (collector, clips, files) = collector_with(hook);
+    let (tell, answers) = channel();
+    saved(&collector, &clips, (&tell, &answers), 2)?;
+    ask(&collector, discard("shops-2"), &tell);
+    begins.recv_timeout(LONGEST)?; // it is being moved
+    let last = |files: &Memory| -> Result<Json, Box<dyn std::error::Error>> {
+        Ok(Json::parse(String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?.lines().last().ok_or("no line")?)?)
+    };
+    let is = |line: &Json, event: &str, status: &str| {
+        let text = |name: &str| line.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+        assert_eq!((text("event"), text("task"), text("status")), (event.to_owned(), "shops".to_owned(), status.to_owned()));
+    };
+    ask(&collector, discard("shops-2"), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "a discard is still being done".to_owned()));
+    is(&last(&files)?, "discard", "refused");
+    ask(&collector, capture(2), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "a discard of shops is being done; try again when it ends".to_owned()));
+    is(&last(&files)?, "result", "refused");
+    assert!(!files.exists(Path::new("/data/tasks/shops/shops-3")));
+    assert_eq!(files.read(Path::new("/data/tasks/shops/.last"))?, if cfg!(windows) { &b"2\r\n"[..] } else { b"2\n" });
+    ask(&collector, Object::new().with("type", "collect").with("kind", "capture").with("task", "other").with("amount", 1), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved", "another task is not held up");
+    go.send(())?;
+    assert_eq!(status(&answers)?, ("discarded".to_owned(), "discarded shops-2: 1 of 2 now".to_owned()));
+    ask(&collector, capture(2), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved");
+    Ok(())
+}
+
+/// Python catches every error there. Else each later picture of the task would be refused until LeafPeek is started again.
+#[test]
+#[allow(clippy::panic, reason = "the test is about a panic")]
+fn a_discard_that_breaks_down_is_answered_and_its_task_goes_on() -> Tried {
+    let broken = OnceLock::new();
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "replace" && path.ends_with("shops-1") && broken.set(()).is_ok() {
+            panic!("the move broke off");
+        }
+        Ok(())
+    });
+    let (collector, clips, files) = collector_with(hook);
+    let (tell, answers) = channel();
+    saved(&collector, &clips, (&tell, &answers), 1)?;
+    ask(&collector, discard("shops-1"), &tell);
+    assert_eq!(status(&answers)?, ("failed".to_owned(), "shops-1 could not be moved: an error in LeafPeek".to_owned()));
+    let events = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+    assert!(events.lines().last().is_some_and(|line| line.contains(r#""event": "discard""#) && line.contains(r#""status": "failed""#)), "{events}");
+    collector.join(LONGEST.as_secs_f64());
+    ask(&collector, capture(2), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved");
+    ask(&collector, discard("shops-2"), &tell);
+    assert_eq!(status(&answers)?.0, "discarded");
+    Ok(())
+}
+
+struct Breaks;
+
+impl Kept for Breaks {
+    fn write(&self, _: &Path, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    #[allow(clippy::panic, reason = "the test is about a panic")]
+    fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+        panic!("the readings broke off")
+    }
+}
+
+impl Pictures for Breaks {
+    fn kept(&self) -> Option<Box<dyn Kept>> {
+        Some(Box::new(Breaks))
+    }
+    fn newest_age(&self) -> Option<f64> {
+        Some(0.1)
+    }
+}
+
+#[test]
+fn a_report_that_breaks_down_is_answered_and_leaves_no_folder() -> Tried {
+    let (collector, _, files) = collector();
+    collector.read_from(Arc::new(Breaks));
+    let (tell, answers) = channel();
+    ask(&collector, Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()), &tell);
+    // Where it broke, and not a word of its own, which could hold what was read
+    let (how, why) = status(&answers)?;
+    assert!(how == "failed" && why.starts_with("report-unread-20261208-140312 could not be saved: it broke at host/tests/threads.rs:"), "{why}");
+    assert!(files.list(Path::new("/data/reports"))?.is_empty());
     Ok(())
 }

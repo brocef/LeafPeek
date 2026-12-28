@@ -30,12 +30,19 @@ pub trait Canvas {
     /// Lays itself over the area where the game draws and shows these shapes. It hides when the game is not on the screen.
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
 
+    /// A drag that is under way ends with it: the next `wait` tells of it as `done`.
     fn hide(&mut self);
 
     /// Waits while the system draws. `act` is called for each thing that the player does, directly after the system told it.
     fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event));
 
     fn close(&mut self);
+
+    /// What went wrong in the canvas since this was last asked, for the log. The canvas itself says each trouble once: again only after another one came, or
+    /// after a drawing went well. One that ends at a mistake has nothing to say here.
+    fn troubles(&mut self) -> Vec<String> {
+        Vec::new()
+    }
 
     /// How wide this canvas draws `text`, in pixels of the game's picture. `size` is in such pixels too, and `scale` is `canvas_scale`.
     fn measure(&mut self, text: &str, size: f64, face: Face, weight: u16, scale: f64) -> f64;

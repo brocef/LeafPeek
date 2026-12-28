@@ -20,6 +20,8 @@ struct Failing {
     ended: usize,
 }
 
+/// The line at which `failing` makes its errors.
+const MADE_AT: u32 = line!() + 2;
 fn failing(why: Option<&'static str>) -> Result<(), Failure> {
     why.map_or(Ok(()), |why| Err(Failure::new("ValueError", why)))
 }
@@ -124,6 +126,35 @@ fn the_same_error_again_is_counted_and_told_once_a_minute_and_at_the_end() {
     assert_eq!(run.log(), ["the same error again, 1 times"]);
 }
 
+/// LeafPeek's own log gets the places, and nothing of what the plugin read.
+#[test]
+fn the_places_of_the_last_message_s_new_errors_are_told() {
+    let mut run = Run::new(Failing { settings: Some("no"), draw: Some("panel"), web_panel: Some("web"), ..Failing::default() });
+    let places = |run: &Run, at: &[u32]| assert_eq!(run.runner.broke(), at.iter().map(|line| format!("plugin/tests/runner.rs:{line}")).collect::<Vec<_>>());
+    run.receive(SETTINGS);
+    places(&run, &[MADE_AT]);
+    run.receive(SETTINGS);
+    places(&run, &[]); // it is only counted
+    run.receive(STATE);
+    places(&run, &[MADE_AT, MADE_AT]);
+    run.receive(HELLO);
+    places(&run, &[]);
+    assert_eq!(run.receive("{}"), ["the host sent a message that cannot be read"]);
+    assert!(matches!(run.runner.broke(), [one] if one.starts_with("plugin/src/runner.rs:")), "{:?}", run.runner.broke());
+}
+
+#[test]
+fn an_error_of_a_wrong_part_has_the_place_where_the_plugin_met_it() {
+    fn meets() -> Result<(), Failure> {
+        Err(types::ui::check::Wrong::new("ValueError", "a part"))?;
+        Ok(())
+    }
+    let shown = format!("{:?}", meets());
+    let file = if cfg!(windows) { r"plugin\\tests\\runner.rs" } else { "plugin/tests/runner.rs" }; // as it stands within quotes
+    assert!(shown.contains(file), "{shown}");
+    assert_eq!(meets(), Err(Failure::new("ValueError", "a part")), "the place does not count");
+}
+
 #[test]
 fn errors_of_the_panel_the_web_panel_and_the_card_are_counted_apart() {
     let mut run = Run::new(Failing { web_panel: Some("web"), overview: Some("card"), ..Failing::default() });
@@ -145,7 +176,8 @@ fn a_panic_ends_neither_the_plugin_nor_its_drawing() {
     run.receive(STATE);
     let sent = run.receive(r#"{"type": "click", "id": "x"}"#);
     assert_eq!(sent, [r##"{"type": "draw", "shapes": [], "panel": [{"parts": [{"text": "x"}], "colour": "#ffe060"}], "data": null}"##]);
-    assert_eq!(run.log(), ["Panic: broke off"]);
+    let log = run.log();
+    assert!(matches!(log.as_slice(), [one] if one.starts_with("Panic: it broke at plugin/tests/runner.rs:")), "its own words can hold what was read: {log:?}");
 }
 
 #[test]

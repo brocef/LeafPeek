@@ -108,3 +108,48 @@ Where each test function of this part is covered. "f:" names a function of `over
 - `overlay.json` with places whose numbers are texts, with half a letter, or with lists more than 900 deep: Python reads some of these, Rust takes the file for damaged or leaves the entry out. LeafPeek never writes such a file.
 - A `look.json` with `NaN`, `Infinity` or a number past any float is refused in other words.
 - A folder on Linux whose name is no text cannot be given to `Hide`; the program has to refuse it.
+
+## How a case is made and played
+
+- `tools/answers_overlay_parts/` has one file for each part: `hiding` (hide.py and its patterns), `drawing` (cards, dock, notices, settings window), `places` (the layout, and `placing.py`), `choices` (`overlay.json`), `program` (the class `Overlay` and own_controls.py), `pieces` (plain_view.py), `looks` (`leafpeek/look/`, letters, writing of numbers). In each, `ASKED` names the functions that ask Python, `cases()` gives the book's cases and `random_cases()` any number of others.
+- A new case is one more `yield "<function>", "<name>", {arguments}` in `cases()`. Then, from the top folder: `<the environment's Python> tools/answers_overlay.py write`. It needs a Python with Unicode 16 (3.14). `check` says whether Python still gives the book's answers.
+- To play the book: `cargo build --profile books --manifest-path rust/Cargo.toml -p leafpeek-dev`, then `rust/target/books/leafpeek-dev overlay rust/books/overlay.jsonl.gz --show`. The Rust side of each function is in `rust/web/src/proof/overlay/`, so that a browser plays it too.
+- More cases that are not kept: `tools/answers_overlay.py random <part> <number> <file> [seed]`, and play that file in the same way.
+- What Python's own tests give to the layout or to the plain view: `LEAFPEEK_PLACEMENTS=<file> LEAFPEEK_PIECES=<file> PYTHONPATH=.:tools pytest -n 0 -p answers_overlay_parts.recorded <tests>`; both files are played like a book.
+- Faults: `python tools/rust_faults.py --package overlay --book overlay:overlay.jsonl.gz --jobs 4`. For the plain view: `plain_view --package reader`; for the matcher: `pattern --package python`; both with the same book. For `--package look` the copy that is run needs `#[path = "src/faults.rs"] mod faults;` in `look/build.rs`, since the build itself uses `source.rs`; without it every fault is dropped.
+
+## Planted faults
+
+Those of `rust/overlay` itself are still to be read. A fault that is not noticed is harmless only when no input can show it; else it needs a case, or a word here on what stands in for one. Lines are those of 27 December 2026.
+
+### `rust/reader/src/plain_view.rs`: 616 of 680 noticed
+
+Harmless, since no input shows them:
+
+- 83 (`<=`): no line asked for is as wide as it is high.
+- 112 (`*broken &&` left out): a pixel that light is always counted as broken.
+- 118 (the sizes compared): the part is cut in the size of the picture that it is compared with.
+- 235 (0 for no area): there is always an area.
+- 214 and 266 with a line one pixel longer or shorter, where the pixel left out or added is also asked for by the line beside it. This was judged by reading, not proven for each.
+
+Not harmless, and shown by no case. A second reader compared every one of these numbers with Python's, and Python's own tests replayed (5,797 pictures) and 1,600 random pictures with some 40 changes each are equal:
+
+- Limits moved by the smallest step, where no drawn pixel lies just at the limit: 106, 108, 182, 215, 239, 240, 241, 258, 268, 273, 278, 324, 325, 326, 403, 460, 470. Three of them were also not noticed at three times their size, 268 (the box's corners), 278 (its white) and 324 (the gap of a sold row): the limit of brightness beside them stops nearly every colour first.
+- 95 (one of the slot's two line colours, which are nearly the same), 108 (from which row on the count may stand over a slot's line).
+- 272 (the number's place in its box, moved by one row), 316, 321, 322 and 326 (a line round a row, one pixel shorter or moved), 378 (the scroll bar's thumb at its very last place).
+
+### `rust/python/src/pattern.rs`: 123 of 157 noticed
+
+- Numbers written as 0 and filled in later (505, 530, 535, 560, 570, 578, 596, 603, 606), values for what cannot be missing (150, 154), and more room than is needed (195): harmless.
+- 656 (tries the same place once more) and 693 (asks for the start of a group in place of its end; outside the group both are there): the same answer.
+- What refuses or reads a pattern (270 to 464, 518, 591, 592): the patterns stand in `hide.rs` and are compared letter by letter with Python's (f:hide_patterns). A wrong pattern cannot come from outside.
+
+### The rest of `rust/python` (json, letters, sums), planted with the book before the last cases: 28 not noticed or not asked for in the overlay's book
+
+- `json.rs` 35, `letters.rs` 34 to 36 (equality of objects, the value of a digit): used by other parts, whose books ask for them.
+- `json.rs` 160, 191, 211, 223, 299, `letters.rs` 9, 46, 119, 124, 146: a shorter way for the usual letters, or a value for what cannot be missing. The letters are compared for all of Unicode, and the numbers for 300,000 random ones and all powers of two.
+- `sums.rs` 6 and 9: only sums with infinity, or two numbers of one size, could show it. Sizes on the screen are finite.
+
+### `rust/look/src/source.rs`: 38 of 50 noticed
+
+The 12 others were limits of numbers and forms of colours. The book has cases for them since (from `"#17211"` to `"small": -0.02`); they were not planted again. 282 is a value for what cannot be missing.

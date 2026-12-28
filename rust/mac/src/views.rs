@@ -31,10 +31,11 @@ pub enum Content {
     Scroll(Wheel),
 }
 
-/// A button on which the mouse was pressed, and where on the screen, with y counted upwards.
+/// A button on which the mouse was pressed, and where on the screen the mouse was then and was last, with y counted upwards.
 struct Held {
     button: Button,
     from: NSPoint,
+    last: NSPoint,
 }
 
 pub struct State {
@@ -124,17 +125,28 @@ impl View {
             _ => return,
         };
         self.tell(Event::Pressed(button.action.clone()));
-        self.ivars().held.replace(Some(Held { button, from }));
+        self.ivars().held.replace(Some(Held { button, from, last: from }));
     }
 
     /// The pressed mouse is now at this place, or was let go there. Places are the screen's, since the view may move along with the mouse.
     pub fn dragged(&self, to: NSPoint, done: bool) {
         let scale = self.ivars().scale.get();
-        if let Some(Held { button: Button { drag: Some(drag), .. }, from }) = &*self.ivars().held.borrow() {
-            self.tell(Event::Dragged { drag: drag.clone(), dx: (to.x - from.x) / scale, dy: (from.y - to.y) / scale, done });
+        if let Some(Held { button, from, last }) = &mut *self.ivars().held.borrow_mut() {
+            *last = to;
+            if let Some(drag) = &button.drag {
+                self.tell(Event::Dragged { drag: drag.clone(), dx: (to.x - from.x) / scale, dy: (from.y - to.y) / scale, done });
+            }
         }
         if done {
             self.ivars().held.replace(None);
+        }
+    }
+
+    /// Ends a press or a drag that is still under way, where the mouse was last seen, as if the mouse was let go there.
+    pub fn let_go(&self) {
+        let last = self.ivars().held.borrow().as_ref().map(|held| held.last);
+        if let Some(last) = last {
+            self.dragged(last, true);
         }
     }
 

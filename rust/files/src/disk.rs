@@ -5,11 +5,58 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::words::{meant, reason};
-use crate::{About, Files, Kind, in_small_letters};
+use crate::words::{cannot, meant, reason};
+use crate::{About, Files, Hold, Kind, Open, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
+
+/// Returns once the file is on the disk itself.
+fn flush(file: &fs::File) -> io::Result<()> {
+    flushed(|| file.sync_all(), || plain_flush(file))
+}
+
+/// On a Mac `whole` also asks the disk to empty its own memory, which some disks of a network refuse. There `plain` has to do, which is all that Python's
+/// `os.fsync` ever asks for. A disk that is full or cannot be written is not asked again: it could forget the failure, and then say that all is well.
+fn flushed(whole: impl FnOnce() -> io::Result<()>, plain: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    match whole() {
+        Err(why) if why.kind() == io::ErrorKind::InvalidInput || cannot(&why) => plain(),
+        done => done,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn plain_flush(file: &fs::File) -> io::Result<()> {
+    mac::posix::plain_flush(file)
+}
+
+/// Elsewhere there is one way alone.
+#[cfg(not(target_os = "macos"))]
+fn plain_flush(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+}
+
+#[derive(Debug)]
+struct OnDisk {
+    file: fs::File,
+    size: u64,
+}
+
+impl Open for OnDisk {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        self.file.write_all(data)?;
+        self.size = self.file.seek(SeekFrom::End(0))?; // asked for, since another program can have written too
+        Ok(())
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        flush(&self.file)
+    }
+}
 
 impl Files for Disk {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
@@ -40,6 +87,18 @@ impl Files for Disk {
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         let written = fs::OpenOptions::new().append(true).create(true).open(path)?.write(data)?;
         if written == data.len() { Ok(()) } else { Err(io::Error::other(format!("only {written} of {} bytes were written", data.len()))) }
+    }
+
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        let mut how = fs::OpenOptions::new();
+        // Rust does not empty a file that it opens in the system's way of adding
+        if anew { how.write(true).truncate(true) } else { how.append(true) }.create(true);
+        // As Python opens it: others may read and write it, and not delete it, which Rust would allow. FILE_SHARE_READ and FILE_SHARE_WRITE
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut how, 1 | 2);
+        let mut file = how.open(path)?;
+        let size = file.seek(SeekFrom::End(0))?;
+        Ok(Box::new(OnDisk { file, size }))
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
@@ -108,8 +167,26 @@ impl Files for Disk {
     }
 
     fn sync(&self, path: &Path) -> io::Result<()> {
-        // Windows does it only for a file that may be written
-        fs::OpenOptions::new().write(true).open(path)?.sync_all()
+        // Windows does it only for a file that may be written; elsewhere one that may only be read is no less safe
+        flush(&fs::OpenOptions::new().read(true).write(cfg!(windows)).open(path)?)
+    }
+
+    #[cfg(unix)]
+    fn sync_folder(&self, folder: &Path) -> io::Result<()> {
+        match flush(&fs::File::open(folder)?) {
+            // Some disks of a network know this for files alone
+            Err(why) if why.kind() == io::ErrorKind::InvalidInput || cannot(&why) => Ok(()),
+            done => done,
+        }
+    }
+
+    fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        let file = fs::OpenOptions::new().read(true).write(true).create_new(new).open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Hold { _file: Some(file) }),
+            Err(fs::TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
+            Err(fs::TryLockError::Error(why)) => Err(why),
+        }
     }
 
     fn about(&self, path: &Path) -> io::Result<About> {
@@ -161,4 +238,51 @@ fn as_python(path: PathBuf) -> PathBuf {
         None => name.strip_prefix(r"\\?\").map(str::to_owned),
     });
     plain.map_or(path, PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No such disk is at hand, so these stand for what it answers: "not supported", "wrong call for this file" and "wrong value".
+    #[test]
+    fn a_disk_that_refuses_the_whole_flush_gets_the_ordinary_one() {
+        let answers = |number: i32, plain: fn() -> io::Result<()>| flushed(|| Err(io::Error::from_raw_os_error(number)), plain).map_err(|why| why.raw_os_error());
+        let refusals: &[i32] = if cfg!(target_os = "macos") {
+            &[45, 25, 22, 102]
+        } else if cfg!(windows) {
+            &[1, 50]
+        } else {
+            &[95, 25, 22]
+        };
+        for &number in refusals {
+            assert_eq!(answers(number, || Ok(())), Ok(()), "{number}");
+            assert_eq!(answers(number, || Err(io::Error::from_raw_os_error(5))), Err(Some(5)), "{number}");
+        }
+        // The disk failed: nobody is asked again
+        assert_eq!(answers(5, || Ok(())), Err(Some(5)));
+        assert!(flushed(|| Err(io::ErrorKind::StorageFull.into()), || Ok(())).is_err());
+        assert!(flushed(|| Ok(()), || Err(io::ErrorKind::Other.into())).is_ok());
+    }
+
+    #[test]
+    fn a_file_of_this_disk_takes_the_ordinary_flush_too() -> io::Result<()> {
+        let path = std::env::temp_dir().join(format!("leafpeek-flush-{}", std::process::id()));
+        let done = fs::File::create(&path).and_then(|mut file| file.write_all(b"a").and_then(|()| plain_flush(&file)));
+        fs::remove_file(&path)?;
+        done
+    }
+
+    #[test]
+    fn a_disk_without_locks_is_told_from_a_file_that_is_held() {
+        let numbers: &[i32] = if cfg!(target_os = "macos") {
+            &[77, 45, 102]
+        } else if cfg!(windows) {
+            &[1, 50]
+        } else {
+            &[37, 95]
+        };
+        assert!(numbers.iter().all(|&number| crate::knows_no_locks(&io::Error::from_raw_os_error(number))));
+        assert!(![io::ErrorKind::WouldBlock, io::ErrorKind::PermissionDenied].iter().any(|&kind| crate::knows_no_locks(&kind.into())));
+    }
 }

@@ -120,7 +120,7 @@ def cases() -> Iterator[dict[str, Any]]:
     yield case("a low threshold", [first], (1, ""), guide={"threshold": 0})
     yield case("a high threshold", [first], (1, ""), guide={"threshold": 200})
     for own in ({}, {"window": None}, {"full_screen": True}, {"settings": {"ui_size": "default", "filter": None}}, {"duration": 2.5, "rate": 0.5}, {"duration": 0.1, "rate": 10}, {"duration": 12.25, "rate": 3.3},
-                {"rate": 11}, {"rate": 0}, {"duration": 0}, {"sample": "some"}, {"settings": {}}, {"window": {"width": 0, "height": 5}}, {"instructions": ""}, {"id": ""}):
+                {"duration": 0.00001234}, {"duration": 1234567}, {"duration": 999999.6}, {"duration": 99999.96}, {"duration": 1234.5678}, {"duration": 1e+16}, {"rate": 9.9999999}, {"rate": 11}, {"rate": 0}, {"duration": 0}, {"sample": "some"}, {"settings": {}}, {"window": {"width": 0, "height": 5}}, {"instructions": ""}, {"id": ""}):
         yield case(f"a step with {json.dumps(own)}", [{key: value for key, value in step("first", **own).items() if value is not None}], (1, ""), (30, {"stop": True}))
     yield case("two steps of one name", [first, first], *all_of_it)
     yield case("a guide that is no YAML", [], guide="steps: [")

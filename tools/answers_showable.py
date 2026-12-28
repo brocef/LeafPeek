@@ -4,6 +4,7 @@ them. Rust has to give the same (`leafpeek-dev showable rust/books/showable.json
     python tools/answers_showable.py write            rust/books/showable.jsonl, and its pictures in rust/books/showable
     python tools/answers_showable.py check            whether Python still gives the answers of the book; writes nothing
     python tools/answers_showable.py more N FOLDER    N more pictures made by chance, and their book, into a folder that is not kept
+    python tools/answers_showable.py limits N FOLDER  the same with coins, arrows, tabs and boxes that are about as far from the right ones as they may be
     python tools/answers_showable.py kept FOLDER      the owner's pictures of browsers' shares, as a book with their paths, into a folder outside the repository.
                                                       Pictures and book may hold other players' names: nothing of them is printed
 
@@ -29,7 +30,7 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT)]  # its tests' pictures, whose `c
 import test_showable as pictures_of  # noqa: E402
 
 import leafpeek  # noqa: E402
-from leafpeek.builtin import status_bar  # noqa: E402
+from leafpeek.builtin import player_shop, shop, status_bar  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
 from leafpeek.host import plain_view, showable  # noqa: E402
 
@@ -63,16 +64,16 @@ def without_its_marks(window: np.ndarray, *parts: tuple[int, int, int, int]) -> 
 def made() -> Iterator[tuple[str, np.ndarray]]:
     """Each decision once, in small pictures, by turns in each way in which a picture comes; the doubled ones are larger, so there are fewer."""
     game, described, sent = pictures_of.game, pictures_of.described, pictures_of.sent
-    shop, games, inventory = WINDOWS.values()
+    players, games, inventory = WINDOWS.values()
     coin, arrow = showable.SHOP_COIN, (204, 154, 25, 13)
     tabs = (0, 92, 461, 11)
     cases = {
-        "nothing": game(size=SMALL), "shop": game((shop(), (20, 20)), size=SMALL), "shop-cut": game((shop(), (-60, 30)), size=SMALL), "shop-top": game((shop(), (30, -14)), size=SMALL),
+        "nothing": game(size=SMALL), "shop": game((players(), (20, 20)), size=SMALL), "shop-cut": game((players(), (-60, 30)), size=SMALL), "shop-top": game((players(), (30, -14)), size=SMALL),
         "games": game((games(), (20, 20)), size=SMALL), "inventory": game((inventory(), (200, 60)), size=SMALL),
-        "no-coin": game((without_its_marks(shop(), coin), (20, 20)), size=SMALL), "no-arrow": game((without_its_marks(shop(), arrow), (20, 20)), size=SMALL),
-        "no-arrows": game((without_its_marks(shop(), arrow, (204, 380, 25, 13)), (20, 20)), size=SMALL), "no-tabs": game((without_its_marks(games(), tabs), (20, 20)), size=SMALL),
+        "no-coin": game((without_its_marks(players(), coin), (20, 20)), size=SMALL), "no-arrow": game((without_its_marks(players(), arrow), (20, 20)), size=SMALL),
+        "no-arrows": game((without_its_marks(players(), arrow, (204, 380, 25, 13)), (20, 20)), size=SMALL), "no-tabs": game((without_its_marks(games(), tabs), (20, 20)), size=SMALL),
         "maker": described(game((games(), (20, 20)), size=SMALL), (60, 150)), "no-maker": described(game((inventory(), (200, 60)), size=SMALL), (150, 150), None),
-        "no-dot": described(game((games(), (20, 20)), size=SMALL), (80, 110)), "no-bar": without_the_bar(game((shop(), (20, 20)), size=SMALL)),
+        "no-dot": described(game((games(), (20, 20)), size=SMALL), (80, 110)), "no-bar": without_the_bar(game((players(), (20, 20)), size=SMALL)),
     }
     cases["no-dot"][110:119, 80:92] = (200, 200, 200)
     for number, (name, pixels) in enumerate(cases.items()):
@@ -82,7 +83,7 @@ def made() -> Iterator[tuple[str, np.ndarray]]:
             other = (list(pictures_of.SENDERS)[(number + 1) % 2], "normal")
             yield f"{name}-{other[0]}", sent(pixels, other)
     for name, way in (("shop", ("windows", "double")), ("no-bar", ("mac", "double, a row off"))):  # only a picture of 1440 rows or more is looked at as a doubled one
-        high = game((shop(), (10, 200)), size=(800, 720))
+        high = game((players(), (10, 200)), size=(800, 720))
         yield f"{name}-double-{way[0]}", sent(without_the_bar(high) if name == "no-bar" else high, way)
     for size in ((1, 1), (4, 4), (48, 64)):
         yield f"noise-{size[0]}", np.random.default_rng(1).integers(0, 255, (*size, 3), np.uint8)
@@ -102,6 +103,56 @@ def by_chance(count: int) -> Iterator[tuple[str, np.ndarray]]:
         if chance.random() < 0.2:
             without_the_bar(pixels)
         yield f"{number:04}", pictures_of.sent(pixels, chance.choice(WAYS))
+
+
+def near_limits(count: int) -> Iterator[tuple[str, np.ndarray]]:
+    """Coins, arrows, tabs and descriptions' boxes that are about as far from the right ones as they may be: each is mixed with noise of a strength around the limit."""
+    chance, noise = random.Random(2), np.random.default_rng(2)
+    coin, other = showable._coin_pictures()
+    arrows = player_shop._arrows()
+
+    def rough(piece: np.ndarray, squared: float) -> np.ndarray:
+        return np.clip(np.rint(piece + noise.normal(0, squared ** 0.5, piece.shape)), 0, 255).astype(np.uint8)
+
+    def put(pixels: np.ndarray, piece: np.ndarray, x: int, y: int) -> None:
+        room = pixels[y:y + piece.shape[0], x:x + piece.shape[1]]
+        room[:] = piece[:room.shape[0], :room.shape[1]]
+
+    for number in range(count):
+        if number % 2:  # small: a coin and arrows by themselves
+            pixels = np.full((chance.randrange(12, 420), chance.randrange(12, 340), 3), 90, np.uint8)
+            high, wide = pixels.shape[:2]
+            x, y = chance.randrange(max(1, wide - 14)), chance.randrange(max(1, high - 18))
+            for _ in range(chance.randrange(1, 4)):
+                rows, columns = min(coin.shape[0], other.shape[0]), min(coin.shape[1], other.shape[1])
+                share = chance.choice((0, 0.3, 0.45, 0.5, 0.55, 1))
+                mixed = coin.astype(float)
+                mixed[:rows, :columns] = (1 - share) * mixed[:rows, :columns] + share * other[:rows, :columns]
+                put(pixels, rough(mixed, chance.choice((0, 400, 900, 1000, 1100, 1300))), min(wide - 1, x + chance.randrange(6)), min(high - 1, y + chance.randrange(6)))
+            if high > 250 and wide > 30:
+                x, y, pair = chance.randrange(wide - 25), chance.randrange(high - 239), chance.choice(arrows)
+                for which, top in enumerate((y, y + player_shop.ARROWS[1] - player_shop.ARROWS[0])):
+                    put(pixels, rough(pair[which], chance.choice((200, 380, 400, 420, 460))), x, top)
+        else:  # a window whose second mark is rough, and a box of which a part is missing
+            players = chance.random() < 0.5
+            window = WINDOWS["shop" if players else "games"]()
+            if players:
+                for top in player_shop.ARROWS:
+                    place = np.s_[top:top + 13, 204:229]
+                    window[place] = rough(window[place], chance.choice((380, 400, 420, 460, 600)))
+            else:
+                for x in (*shop.TABS.values(), shop.ALL, shop.BUY_BACK):
+                    if chance.random() < 0.7:
+                        window[shop.TAB_ROW, x] = np.clip(window[shop.TAB_ROW, x].astype(int) + chance.choice((-41, -40, -39, 39, 40, 41)), 0, 255)
+            pixels = pictures_of.game((window, (20, 20)), size=SMALL)
+            if chance.random() < 0.6:
+                at = chance.randrange(40, 500), chance.randrange(60, 250)
+                pictures_of.described(pixels, at, chance.choice((None, pictures_of.ONE)))
+                left, top, width, height = showable.MAKER_LOOK
+                shown = round(width * chance.choice((0.1, 0.14, 0.15, 0.16, 0.2, 1)))
+                row = at[1] + chance.choice((0, 10, 20, 30, 40)) + top
+                pixels[max(0, row):max(0, row + height), at[0] + left + shown:at[0] + left + width] = 90
+        yield f"limit-{number:04}", pixels
 
 
 def line(what: Any) -> str:
@@ -137,7 +188,7 @@ def kept() -> Iterator[tuple[str, np.ndarray, str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("write", "check", "more", "kept"))
+    parser.add_argument("what", choices=("write", "check", "more", "limits", "kept"))
     parser.add_argument("rest", nargs="*")
     given = parser.parse_args()
     if given.what == "write":
@@ -151,7 +202,8 @@ def main() -> int:
         if ROOT in folder.parents:
             parser.error("the folder must be outside the repository")
         folder.mkdir(parents=True, exist_ok=True)
-        cases = written(by_chance(int(given.rest[0])), folder) if given.what == "more" else kept()
+        makers = {"more": by_chance, "limits": near_limits}
+        cases = written(makers[given.what](int(given.rest[0])), folder) if given.what in makers else kept()
         (folder / "showable.jsonl").write_text("".join(lines(cases)), encoding="ascii", newline="\n")
         print(f"{sum(1 for _ in (folder / 'showable.jsonl').open()) - 1} pictures")
     return 0

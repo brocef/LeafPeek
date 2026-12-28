@@ -65,7 +65,9 @@ pub fn latest(address: &str, after: i64, patience: f64) -> Result<Found, Failure
     let mut stream = TcpStream::connect_timeout(&place, patience)?;
     stream.set_read_timeout(Some(patience))?;
     stream.set_write_timeout(Some(patience))?;
-    write!(stream, "GET /latest?after={after} HTTP/1.1\r\nHost: {address}\r\nAccept-Encoding: identity\r\nX-LeafPeek: {READER}\r\n\r\n")?;
+    // In one piece: a share that answers and closes after the first of several would, on Windows, take its answer back
+    let asked = format!("GET /latest?after={after} HTTP/1.1\r\nHost: {address}\r\nAccept-Encoding: identity\r\nX-LeafPeek: {READER}\r\n\r\n");
+    stream.write_all(asked.as_bytes())?;
     let mut from = BufReader::new(stream);
     let mut head = Vec::new();
     loop {
@@ -266,7 +268,11 @@ impl FrameInput for SharedInput {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use picture::LetterSet;
+    use server::quiet_server::QuietServer;
+
     use super::*;
 
     const THERE: &str = "192.168.1.20:8772";
@@ -291,6 +297,43 @@ mod tests {
         ] {
             let line = why(&failure, address);
             assert!(line.starts_with(&format!("Reading the share at {address}: ")) && line.contains(part), "{line}");
+        }
+    }
+
+    /// Which letters a picture is read with. What the letters themselves read is in the readers' books.
+    #[test]
+    fn a_shared_picture_from_windows_is_read_with_windows_letters_unless_the_player_chose_others() {
+        use std::sync::mpsc::channel;
+
+        use crate::share::Share;
+
+        let clock: Clock = Arc::new(|| 1.0);
+        for (setting, letters) in [("auto", LetterSet::Windows), ("crossover", LetterSet::Crossover)] {
+            let share = Arc::new(Share::new(1.0, clock.clone()));
+            let server = QuietServer::bound(&crate::ports::Own, 0, Vec::new()).unwrap();
+            let address = format!("127.0.0.1:{}", server.port());
+            let serving = server.start(share.clone()).unwrap();
+            let picture = picture::Pixels::by_rows(48, 64, |_, row| row.fill([90; 3]));
+            let told = Json::parse(r#"{"browser": "Google Chrome 159 on Win32"}"#).unwrap();
+            share.put(engine::png_files::encoded(&picture).unwrap(), told.object().unwrap());
+            let (send, tells) = channel();
+            let input = Arc::new(SharedInput::new(&address, clock.clone(), Print(Arc::new(move |line| _ = send.send(line.to_owned())))));
+            let around = engine::seen::Around {
+                files: Arc::new(files::Memory::new(|| 0.0)),
+                read: Arc::new(|_| Err(ErrorKind::NotFound.into())),
+                now: Arc::new(String::new),
+                log: engine::Log::default(),
+            };
+            let options = engine::Options { browser: true, font_set: setting.to_owned(), keep_last_picture: true, ..engine::Options::new(around) };
+            let engine = engine::Engine::new(input.clone(), options).unwrap();
+            input.open().unwrap();
+            let line = tells.recv_timeout(Duration::from_secs(60)).unwrap(); // once a picture was handed on
+            assert_eq!(line, "The shared pictures come from a browser on Windows (Google Chrome 159 on Win32).\n");
+            engine.take(|| input.next(&Stopped::default()));
+            let kept = engine.kept_picture().unwrap();
+            assert_eq!((kept.letters, kept.pictures_from), (letters, Some(System::Windows)));
+            input.close();
+            serving.stop();
         }
     }
 }

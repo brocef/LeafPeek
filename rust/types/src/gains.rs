@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::bits::f64_as_bits;
-use crate::record::{record, words};
+use crate::record::{Known, record, words};
 
 /// What a line tells of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -18,7 +18,7 @@ words!(GainKind { Exp = "exp", PartyExp = "party_exp", Mesos = "mesos", Item = "
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GainLine {
-    pub kind: GainKind,
+    pub kind: Known<GainKind>,
     /// Or how many of the item.
     pub amount: i64,
     /// Empty for what is no item. The game shortens long names.

@@ -7,6 +7,11 @@
 //!
 //! The room and the answer belong to this program all the time. Rust follows no address that JavaScript gave, and nothing has to be freed by it.
 //!
+//! **When the program breaks in the middle of a call,** WebAssembly ends the call at once and cleans nothing up: `catch_unwind` catches nothing here, and
+//! whatever was borrowed stays borrowed. Afterwards the worker asks only for the files (`page_files`, `page_file`), and then begins anew with another copy
+//! of the program. So what those two need is never borrowed while LeafPeek works: the room is taken out for a call, and the files are apart from the page.
+//! JavaScript also puts the program's stack back to its beginning, which is why `build.rs` has `__stack_pointer` given out.
+//!
 //! **Why `unsafe` stands here** is said in `exports.rs`: for the names alone. No address is followed.
 #![allow(unsafe_code)]
 
@@ -30,7 +35,7 @@ unsafe extern "C" {
     /// Writes a line into the worker's console: 0 for `log`, 1 for `warn`, 2 for `error`. The text is so many bytes of UTF-8 at this address. JavaScript
     /// copies it before it returns.
     safe fn say(how: u32, at: *const u8, bytes: usize);
-    /// Why the program broke, given in the same way. The call that it broke in ends with it.
+    /// Where in the code the program broke, given in the same way: file, line and column. The call that it broke in ends with it.
     safe fn broke(at: *const u8, bytes: usize);
 }
 
@@ -62,11 +67,9 @@ fn told(how: &str, line: &str) {
 }
 
 fn page() -> Page {
-    // A program for the web says nothing of a fault but "unreachable"; this gives JavaScript its words and its place first
-    std::panic::set_hook(Box::new(|fault| {
-        let why = format!("LeafPeek broke: {fault}");
-        broke(why.as_ptr(), why.len());
-    }));
+    // A program for the web says nothing of a fault but "unreachable"; this gives JavaScript its place first. Its words stay here: they can hold a piece
+    // of what was read from the game, such as a name, and what JavaScript gets reaches the page's log
+    types::broke::hear(|place| broke(place.as_ptr(), place.len()));
     let around = Surroundings { steady: Arc::new(|| now() / 1000.0), date: Arc::new(date), ahead: Arc::new(ahead), console: Arc::new(told) };
     Page::new(FILES.with(Arc::clone), around)
 }
@@ -88,6 +91,14 @@ fn answered(answer: Result<Vec<u8>, String>) -> usize {
     let length = bytes.len();
     ANSWER.set(bytes);
     length
+}
+
+/// Does something with what stands in the room. Meanwhile the room is empty and free, so that a call that breaks leaves it so.
+fn with_the_room<T>(work: impl FnOnce(&[u8]) -> T) -> T {
+    let given = ROOM.take();
+    let done = work(&given);
+    ROOM.set(given); // the next picture needs as much
+    done
 }
 
 /// Room for so many bytes, and where it is. Any call can move the memory as a whole, so the worker looks at `memory.buffer` anew after each one.
@@ -114,13 +125,13 @@ pub extern "C" fn page_went_well() -> u32 {
 /// The call that stands in the room (`Page::call`).
 #[unsafe(no_mangle)]
 pub extern "C" fn page_call() -> usize {
-    answered(PAGE.with_borrow_mut(|page| ROOM.with_borrow(|room| page.call(room))).map(String::into_bytes))
+    answered(with_the_room(|room| PAGE.with(|page| page.borrow_mut().call(room))).map(String::into_bytes))
 }
 
 /// A step with the picture that stands in the room.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_picture(width: usize, height: usize) -> usize {
-    answered(PAGE.with_borrow(|page| ROOM.with_borrow(|room| page.picture(room, width, height))).map(String::into_bytes))
+    answered(with_the_room(|room| PAGE.with(|page| page.borrow().picture(room, width, height))).map(String::into_bytes))
 }
 
 /// The number of what LeafPeek keeps in a browser (`KEPT_FORMAT`).
@@ -138,12 +149,11 @@ pub extern "C" fn page_files() -> usize {
 /// What the file holds whose path stands in the room.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_file() -> usize {
-    let path = ROOM.with_borrow(|room| String::from_utf8_lossy(room).into_owned());
-    answered(FILES.with(|files| read_file(files, &path)))
+    answered(with_the_room(|path| FILES.with(|files| read_file(files, &String::from_utf8_lossy(path)))))
 }
 
 /// Puts back a file: in the room stands its path, `length` bytes long, and then what it holds.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_put_back(length: usize) -> usize {
-    answered(FILES.with(|files| ROOM.with_borrow(|room| file_back(files, room, length))).map(|()| Vec::new()))
+    answered(with_the_room(|room| FILES.with(|files| file_back(files, room, length))).map(|()| Vec::new()))
 }

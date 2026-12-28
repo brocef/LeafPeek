@@ -13,6 +13,8 @@ pub mod grab;
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
+pub mod console;
+#[cfg(windows)]
 pub mod details;
 #[cfg(windows)]
 pub mod disk;
