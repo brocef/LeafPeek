@@ -176,7 +176,8 @@ fn a_panic_ends_neither_the_plugin_nor_its_drawing() {
     run.receive(STATE);
     let sent = run.receive(r#"{"type": "click", "id": "x"}"#);
     assert_eq!(sent, [r##"{"type": "draw", "shapes": [], "panel": [{"parts": [{"text": "x"}], "colour": "#ffe060"}], "data": null}"##]);
-    assert_eq!(run.log(), ["Panic: broke off"]);
+    let log = run.log();
+    assert!(matches!(log.as_slice(), [one] if one.starts_with("Panic: it broke at plugin/tests/runner.rs:")), "its own words can hold what was read: {log:?}");
 }
 
 #[test]
