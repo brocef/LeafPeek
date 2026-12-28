@@ -562,8 +562,27 @@ describe("a program that breaks off", () => {
   it("has its files taken out also when it breaks at its end", () => {
     const game = breakable();
     game.core.close.mockImplementationOnce(() => { throw broke(); });
-    expect(game.reading.finish()).toBe(true);
+    expect(game.reading.finish()).toBe("broke");
     expect([game.recovery.rescue.mock.calls.length, game.recovery.make.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it.each(["step", "handle", "picture"] as const)("is made anew also when it breaks over the save that follows a %s", async (after) => {
+    const game = breakable();
+    game.share();
+    await game.run(100);
+    let when = 0;
+    game.core[after].mockImplementationOnce(() => {
+      when = 1;
+      return { view: null, refused: null, error: null, per_second: 2 };
+    });
+    game.stepped.mockImplementation(() => { if (when === 1) { when = 2; throw broke(); } });
+    if (after === "handle") game.reading.send(1, {});
+    if (after === "step") {
+      game.set.every = 0;
+      game.source().close();
+    }
+    await game.run(3000);
+    expect([when, game.recovery.rescue.mock.calls.length, game.recovery.make.mock.calls.length, game.of("restarted").length, game.of("failed")]).toEqual([2, 1, 1, 1, []]);
   });
 });
 
@@ -750,21 +769,27 @@ describe("keeping", () => {
     expect(game.core.handle).toHaveBeenCalled();
   });
 
+  it("finishing says that LeafPeek ended well", () => {
+    const game = made();
+    game.reading.start(game.core);
+    expect(game.reading.finish()).toBe("ended");
+  });
+
   it("finishing ends the share and LeafPeek, once, and nothing runs afterwards", async () => {
     quietConsole();
     const game = made();
-    expect(game.reading.finish()).toBe(false); // it still loads
+    expect(game.reading.finish()).toBe("did not run"); // it still loads
     game.reading.start(game.core);
     game.share();
     await game.run(1000);
     game.core.close.mockImplementation(() => { throw new Error("a plugin's error"); });
-    expect(game.reading.finish()).toBe(true);
+    expect(game.reading.finish()).toBe("broke");
     expect([game.cancelled.mock.calls.length, game.of("ended")]).toEqual([1, [{ type: "ended", error: null }]]);
     const looks = game.looks.length, steps = game.core.step.mock.calls.length;
     await game.run(5000);
     game.reading.send(1, {});
     game.reading.begin();
-    expect(game.reading.finish()).toBe(false);
+    expect(game.reading.finish()).toBe("did not run");
     expect([game.core.close.mock.calls.length, game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length, game.core.begin.mock.calls.length]).toEqual([1, looks, steps, 0, 0]);
   });
 });

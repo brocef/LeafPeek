@@ -46,11 +46,11 @@ it("the first Python that is there and new enough runs the repository's own tool
   expect(said).toBe("");
 });
 
-it("the tool is asked for the reader in Rust, and it is said that this takes long at first", () => {
+it("the tool is asked for the reader in Rust, and it is said that this can take long", () => {
   const told = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   makeReader(folder, [python("good", true, "v1")], "rust");
   expect(calls()).toEqual([["good", "-c"], ["good", TOOL, "--rust", "--to", folder]]);
-  expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("The first time this takes some minutes."));
+  expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("This can take some minutes."));
   expect(latestIn(folder)).toBe("v1");
 });
 

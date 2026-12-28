@@ -1,6 +1,6 @@
 // Every text about sharing the game that a player reads, apart from the parts that draw them.
 import { numberText, type Sentence } from "@leafpeek/web";
-import { MOST_KEPT } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, MOST_KEPT } from "@leafpeek/web/reader";
 import { FACTS, READER, type Which } from "../../shared/which-reader.ts";
 import type { Loading, Seen, SharingState, Trouble } from "./sharing.ts";
 
@@ -81,8 +81,12 @@ export const GO_ON_WITHOUT = "Go on without them";
 export const SEEN = "OK";
 export const DELETED = "This browser has deleted what LeafPeek kept here. It begins with nothing.";
 
-/** Before the page is left, when the last save did not work. */
-export const notSaved = (why: string | null): string => (why === null ? "LeafPeek has not finished saving. A plugin may be stuck." : `LeafPeek could not save what is new: ${withStop(why)}`);
+/** Before the page is left, when the last save did not work. The library's own sentence about a fault while LeafPeek closed stands as it is: then all is saved that can be. */
+export function notSaved(why: string | null): string {
+  if (why === null) return "LeafPeek has not finished saving. A plugin may be stuck.";
+  return why === BROKE_AT_ITS_END ? why : `LeafPeek could not save what is new: ${withStop(why)}`;
+}
+export const GO_ON = "Go on";
 
 /** What the player has to decide about what is kept, before LeafPeek runs; null when there is nothing to. */
 export function keptQuestion(keeping: SharingState["keeping"]): string | null {

@@ -1,20 +1,20 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 98b4549b95dfe461135df2104ebf8e16f5c17370b5155c9965969a0ad6f6ff90 web/library/src/reader/broke.ts
+// 2d80ac665e04b2c13130cdd489949b56660b1241c2cd370812fdda0c1d2765e9 web/library/src/reader/broke.ts
 // 0c91d025bdbb905b9a99fea552a1f4694739c8fe245c2f64a90ff8b595f7855e web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 35b226128326a4dea9793ef9a73631659b1c74cd21ab2d70e50d0e127b66cf12 web/library/src/reader/keeping.ts
+// 5a659192d533a80ba424defd74ef5c7a45f939a4d641c430ad18b7c656c0419d web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // 1551ca9593ec24fa0c1807f7078ffb8c642d00f8007ac940632422146b9d91a8 web/library/src/reader/python.ts
-// ad24dc514c1344455ae11aa041b611cb163ffdf1985f17bf1d36479a2e28a0c5 web/library/src/reader/reading.ts
+// e6395e1d74e40967084f78618bb4a14c1ff775749549debff7c27cf05086ed14 web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// e71cb644fab472113b57b391139a1f93c0b45de2c10e507ebcc4ec1631b90c75 web/library/src/reader/work.ts
+// 25c4af0cc1aaf5ba63a20114f48998b382f88302e8866c3837f7fb1a6c880317 web/library/src/reader/work.ts
 // b13fc6b0ec6d545b27673d41eacd92e9d43f338625f43b1e49004e68cba37560 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
-// 4179188d55d0306699bf9c7ab9a6317d3666cbed40650d5cc5c715c7f2673b93 the rest of this file
+// a0e7bf223f0be859c3e256323a520277a2b8b9dd7ad640724d780153ba3e218e the rest of this file
 // ../library/src/reader/python.ts
 var FOLDER = "/leafpeek-data";
 /** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
@@ -105,6 +105,22 @@ function made(python, checking) {
 		close: () => reader.close()
 	};
 }
+// ../library/src/reader/broke.ts
+/** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
+var Broke = class extends Error {
+	/** @param place a file of the code, with line and column; "" when the program could not say it
+	* @param browser what the browser said, such as "unreachable" */
+	constructor(place, browser) {
+		super(place ? `LeafPeek broke at ${place}.` : `LeafPeek broke (${browser}).`);
+	}
+};
+/** So many times LeafPeek is started again within so many milliseconds. A fault after that ends it: the same thing seems to break it each time. */
+var RESTARTS = {
+	most: 3,
+	within: 3e5
+};
+/** What `finish()` answers once when LeafPeek broke while it closed: all that it had written is saved then. */
+var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.";
 // ../library/src/reader/covering.ts
 /** Makes both pictures. `pixels` becomes the nearly whole one. */
 function cover(pixels, width, height, { shown, hidden, cover: colour }) {
@@ -366,7 +382,12 @@ var Keeping = class {
 		this.answer?.(answer);
 		this.answer = null;
 	}
-	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
+	/** Whether the last save was made, and LeafPeek's files are kept. */
+	get on() {
+		return this.told.state === "on";
+	}
+	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it.
+	* When LeafPeek breaks over its files (`Broke`), this fails with it and nothing is saved. `soon` and `last` do the same. */
 	look() {
 		if (!this.saves) return;
 		if (this.saving) {
@@ -459,6 +480,7 @@ var Keeping = class {
 				});
 			}).catch((error) => this.failed(error)).then(() => void (this.saving = null));
 		} catch (error) {
+			if (error instanceof Broke) throw error;
 			this.failed(error);
 		}
 	}
@@ -930,20 +952,6 @@ var NewestPicture = class {
 		}
 	}
 };
-// ../library/src/reader/broke.ts
-/** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
-var Broke = class extends Error {
-	/** @param place a file of the code, with line and column; "" when the program could not say it
-	* @param browser what the browser said, such as "unreachable" */
-	constructor(place, browser) {
-		super(place ? `LeafPeek broke at ${place}.` : `LeafPeek broke (${browser}).`);
-	}
-};
-/** So many times LeafPeek is started again within so many milliseconds. A fault after that ends it: the same thing seems to break it each time. */
-var RESTARTS = {
-	most: 3,
-	within: 3e5
-};
 // ../library/src/reader/pace.ts
 var REST = .5;
 var MINUTE$1 = 6e4;
@@ -1025,7 +1033,7 @@ var Reading = class {
 	quiet;
 	/** The picture that the page asked for, and when it is due. */
 	wanted = null;
-	/** @param stepped is called after each step, when nothing of LeafPeek runs */
+	/** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
 	constructor(tell, stepped = () => void 0) {
 		this.tell = tell;
 		this.stepped = stepped;
@@ -1174,10 +1182,10 @@ var Reading = class {
 		this.hidden = hidden;
 		if (hidden && this.share) this.share.minute.hidden = true;
 	}
-	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
+	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
 	finish() {
 		const { core, share } = this;
-		if (!core || this.failed) return false;
+		if (!core || this.failed) return "did not run";
 		this.halt();
 		if (share) this.tell({
 			type: "ended",
@@ -1188,8 +1196,9 @@ var Reading = class {
 		} catch (error) {
 			console.error(error);
 			if (error instanceof Broke) this.rescue();
+			return "broke";
 		}
-		return true;
+		return "ended";
 	}
 	halt() {
 		this.unwanted("share over");
@@ -1433,6 +1442,7 @@ async function load(checking, keep, waits = false) {
 		}));
 		await keeping.load();
 	}
+	anew = loaded.anew;
 	return [coreOf(loaded.make(checking)), loaded.anew && {
 		rescue() {
 			loaded.anew();
@@ -1445,16 +1455,22 @@ async function load(checking, keep, waits = false) {
 		}
 	}];
 }
-/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. */
+var anew;
+/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. When the program breaks over it, another one with its files takes its place, and it is tried once more. */
 function saved(keeping) {
-	return saving ??= keeping.last().finally(() => saving = null);
+	return saving ??= keeping.last().catch((error) => {
+		if (!(error instanceof Broke) || !anew) throw error;
+		console.error(error);
+		anew();
+		return keeping.last();
+	}).finally(() => saving = null);
 }
 var saving = null;
 /** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
 	if (finishing) return;
 	finishing = true;
-	const why = await lastSave().catch(String);
+	const why = await lastSave().catch((error) => error.message);
 	finishing = false;
 	tell({
 		type: "finished",
@@ -1465,15 +1481,20 @@ async function finish() {
 var finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
-	if (!(reading.finish() || ended) || !keeping) return null;
+	const end = reading.finish();
+	brokeAtItsEnd ||= end === "broke";
+	if (end === "did not run" && !ended || !keeping) return null;
 	ended = true;
 	const why = await saved(keeping);
 	if (why !== null) return why;
+	const tells = brokeAtItsEnd && keeping.on;
+	brokeAtItsEnd = false;
 	keeping.close();
 	hold.free();
-	return null;
+	return tells ? BROKE_AT_ITS_END : null;
 }
 var ended = false;
+var brokeAtItsEnd = false;
 function coreOf(reader) {
 	const steps = (text) => JSON.parse(text);
 	let canvas = new OffscreenCanvas(1, 1), pen = null;

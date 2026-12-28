@@ -225,7 +225,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     });
     drop(running);
     serving.stop();
-    watching.finish();
+    watching.finish(around);
     done.map(|()| 0)
 }
 

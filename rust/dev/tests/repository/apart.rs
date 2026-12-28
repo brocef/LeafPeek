@@ -57,3 +57,30 @@ fn the_roots_npm_files_hold_nothing_of_the_app() {
     let lock = Json::parse(&format!(r#"{{"packages": {{"": {{"name": "{APP}"}}, "{APP}": {{}}, "x": {{"resolved": "{APP}"}}, "y": {{"name": "z"}}}}}}"#)).unwrap();
     assert_eq!(held(&package, &lock), [APP, APP, "x"]);
 }
+
+/// The owner's decision of 2026-12-26 (docs/game-data.md): nothing from that site is given out. A link to a page of it would be allowed, but none is used.
+#[test]
+fn nothing_that_leafpeek_gives_out_names_the_site_whose_data_was_removed() {
+    let names = [["meow", "db"], ["nia", "db"], ["nia", "meow"]].map(|parts| parts.concat());
+    let given_out = crate::tracked(&top(), &["leafpeek", "rust", "web"]).into_iter().filter(|name| !name.starts_with("rust/books/"));
+    let naming = |name: &String| {
+        let text = String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_default()).to_lowercase();
+        names.iter().any(|site| text.contains(site))
+    };
+    assert_eq!(given_out.filter(naming).collect::<Vec<_>>(), Vec::<String>::new());
+}
+
+/// Each table of the game says in docs/game-data.md where its content comes from.
+#[test]
+fn every_table_of_the_game_has_its_source() {
+    let told = read(&top().join("docs/game-data.md"));
+    let told = told.split_once("## Where each table's content comes from").map(|(_, rest)| rest.split("\n## ").next().unwrap_or_default().to_owned()).unwrap();
+    let tables: Vec<String> = crate::tracked(&top(), &["leafpeek/tables"])
+        .iter()
+        .filter_map(|name| name.strip_prefix("leafpeek/tables/"))
+        .filter(|name| name.ends_with(".json"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(tables, ["equipment.json", "items.json", "maps.json", "pictures.json", "shared-icons.json", "tier-icons.json"]);
+    assert_eq!(tables.iter().filter(|name| !told.contains(&format!("`{name}`"))).collect::<Vec<_>>(), Vec::<&String>::new());
+}

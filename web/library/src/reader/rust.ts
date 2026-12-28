@@ -17,6 +17,7 @@ interface Offered {
   page_files(): number;
   page_file(): number;
   page_put_back(length: number): number;
+  page_free_spare(): void;
   /** Where its stack stands. */
   __stack_pointer: WebAssembly.Global<"i32">;
 }
@@ -60,20 +61,18 @@ export class Running {
 
   /** LeafPeek's files. They can also be had after the program broke. */
   walk(): Found[] {
-    return JSON.parse(decoded(this.answer(this.offered.page_files())));
+    return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
   }
 
   readFile(path: string): Uint8Array {
-    this.give(new TextEncoder().encode(path));
-    return this.answer(this.offered.page_file()).slice();
+    return this.answer(this.given(new TextEncoder().encode(path), () => this.offered.page_file())).slice();
   }
 
   writeFile(path: string, bytes: Uint8Array): void {
     const name = new TextEncoder().encode(path), both = new Uint8Array(name.length + bytes.length);
     both.set(name);
     both.set(bytes, name.length);
-    this.give(both);
-    this.answer(this.offered.page_put_back(name.length));
+    this.answer(this.given(both, () => this.offered.page_put_back(name.length)));
   }
 
   /** The memory can grow with each call, and its buffer is another one then. So it is asked for anew each time. */
@@ -85,9 +84,13 @@ export class Running {
     return decoded(this.at(address, bytes));
   }
 
-  private give(bytes: Uint8Array | Uint8ClampedArray): void {
-    const room = this.offered.page_room(bytes.length);
-    this.at(room, bytes.length).set(bytes);
+  /** Puts something into the program's room and makes a call. */
+  private given(bytes: Uint8Array | Uint8ClampedArray, call: () => number): number {
+    return this.unlessItBreaks(() => {
+      const room = this.offered.page_room(bytes.length);
+      this.at(room, bytes.length).set(bytes);
+      return call();
+    });
   }
 
   /** What the program answered, where it stands. It holds until the next call. */
@@ -100,16 +103,21 @@ export class Running {
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
   private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
     if (this.broken) throw this.broken;
-    let length: number;
+    return decoded(this.answer(this.given(given, call)));
+  }
+
+  /** Every call that can break goes through this, also those for the files. */
+  private unlessItBreaks(call: () => number): number {
     try {
-      this.give(given);
-      length = call();
+      return call();
     } catch (error) {
-      this.broken = new Broke(this.place, (error as Error).message);
       this.offered.__stack_pointer.value = this.stack; // the call left it where it was, which can be the very end of the stack
+      if (!this.broken) {
+        this.broken = new Broke(this.place, (error as Error).message);
+        this.offered.page_free_spare();
+      }
       throw this.broken;
     }
-    return decoded(this.answer(length));
   }
 }
 

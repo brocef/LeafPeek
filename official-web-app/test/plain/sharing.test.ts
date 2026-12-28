@@ -1,5 +1,5 @@
 // The way of the player from "Share the game" to reading (app/(player)/sharing.ts), with a made-up reader and chooser and a clock that the test moves.
-import { MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mustBeSeen, Sharing, type Loading } from "../../app/(player)/sharing.ts";
@@ -949,6 +949,7 @@ describe("leaving the page", () => {
     expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });
     expect([mustBeSeen(sharing.current()), sharing.connection.current().view]).toEqual([true, null]);
     expect(notSaved("The disk is full.")).toBe("LeafPeek could not save what is new: The disk is full.");
+    expect(notSaved(BROKE_AT_ITS_END)).toBe(BROKE_AT_ITS_END);
     await pass(60);
     expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });
     sharing.save();
@@ -960,6 +961,21 @@ describe("leaving the page", () => {
     await settled();
     expect(gone).toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a fault while it closed is told and leaves nothing to save: the player goes on, and the browser does not ask as well", async () => {
+    await start();
+    reader().keeps({ state: "failing", why: "the disk is full" });
+    expect(asks()).toBe(true);
+    reader().saves = async () => BROKE_AT_ITS_END;
+    const gone = vi.fn();
+    void sharing.leave().then(gone);
+    await settled();
+    expect(sharing.current().leaving).toEqual({ asks: true, why: BROKE_AT_ITS_END });
+    expect([asks(), gone.mock.calls.length]).toEqual([false, 0]);
+    sharing.leaveNow();
+    await settled();
+    expect(gone).toHaveBeenCalled();
   });
 
   it("a reader that is silent is asked about after 10 seconds, and ended only by the player", async () => {
