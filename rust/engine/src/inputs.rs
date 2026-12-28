@@ -65,7 +65,7 @@ impl Stopped {
         if *set || seconds <= 0.0 {
             return *set; // without asking for the time, which a browser's WebAssembly does not have
         }
-        *self.changed.wait_timeout_while(set, Duration::from_secs_f64(seconds), |set| !*set).unwrap_or_else(PoisonError::into_inner).0
+        *self.changed.wait_timeout_while(set, Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX), |set| !*set).unwrap_or_else(PoisonError::into_inner).0
     }
 }
 
@@ -202,6 +202,9 @@ impl FrameInput for LocalCapture {
 /// The observations of a recording, one after the other. The package that reads recordings gives them.
 pub type Recorded = Box<dyn Iterator<Item = Result<Observation, String>> + Send>;
 
+/// The longest that Python can wait, in seconds: what fits into 64 bits as billionths of a second.
+const LONGEST: f64 = 9_223_372_036.0;
+
 /// A recording: as fast as it can be read, or paced as it was recorded.
 pub struct Replay {
     from: Option<System>,
@@ -243,6 +246,9 @@ impl FrameInput for Replay {
             });
             (seen, wait)
         };
+        if wait.is_some_and(|wait| wait > LONGEST) {
+            return Err("OverflowError: timestamp out of range for C PyTime_t".to_owned()); // a time that a damaged recording has: Python's words for it
+        }
         if wait.is_some_and(|wait| stopped.wait(wait)) {
             return Ok(None);
         }
@@ -603,7 +609,7 @@ mod tests {
             moved.0.put((moved.0.clock())() + seconds);
         }));
         let nothing = |time| Ok(Observation { time, look: Look::Nothing { reason: CaptureReason::Minimized, window: None } });
-        let all = [nothing(5.0), nothing(5.25), nothing(7.0), Err("the file is cut off".to_owned())];
+        let all = [nothing(5.0), nothing(5.25), nothing(7.0), Err("the file is cut off".to_owned()), nothing(1e300), nothing(f64::INFINITY)];
         hands.put(100.0);
         let replay = Replay::new(Box::new(all.into_iter()), Some(System::Mac), Some(hands.clock()));
         for time in [5.0, 5.25, 7.0] {
@@ -611,6 +617,9 @@ mod tests {
         }
         assert_eq!(*locked(&waits), [0.25, 1.75]);
         assert_eq!(replay.next(&stopped).err().as_deref(), Some("the file is cut off"));
+        for _ in 0..2 {
+            assert_eq!(replay.next(&stopped).err().as_deref(), Some("OverflowError: timestamp out of range for C PyTime_t"));
+        }
         assert!(replay.next(&stopped)?.is_none());
         Ok(())
     }
