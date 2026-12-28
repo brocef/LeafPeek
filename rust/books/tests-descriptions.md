@@ -124,4 +124,23 @@ They ask the tools that learn letters, the samples' files, the committed files o
 - `box_touches_edge` for a picture that is narrower than a box and shows none of its margins: Python raises there, Rust says that the box touches the edge. No window of the game is that small, and the cases leave it out.
 - A Mac's OpenCV multiplies and adds in one step, a PC's in two. The whole numbers of brightness can then be 1 apart; that decides otherwise for 4 colours of the dot and 1 of the line, none near enough to be either.
 
-@FAULTS@
+## Planted faults that nothing notices, and why
+
+`python tools/rust_faults.py --book descriptions descriptions/mod descriptions/name descriptions/stats descriptions/boxes descriptions/browser descriptions/edge descriptions/learning`: 984 faults planted, 715 noticed. A pool of 15,617 cases noticed none of the rest either.
+
+- **They change no answer.** A mask's 254 for 255, what stands under a mask; what is given for an empty list; how many texts are remembered; a part cut larger than what is looked at; a column or row beside a part where the game draws nothing (after a value's last column, at the right end of the jobs row and of a stat's line, in the rows above and below the letters).
+- **A first, quicker test whose places are all tested in full afterwards**: `may_have_dots` and the white columns in `browser.rs`, the first tests of a row in `boxes.rs`, and in `name.rs` whether anything is below the letters. Whether a name is `sure` is of this kind too: it only spares the further looks, except where `more_ink` tells of a longer name, and that is noticed (`glowing`).
+- **The same test stands a second time behind it**: `fits` in `browser.rs` is asked only about white, about the mark's orange and never about an ink with `redder`; the sender's pixels near the orange, by their brightness; the dot's blue beside red.
+- **Limits that no whole-numbered colour or no letter meets**: a brightness of exactly the limit, a share of exactly 0.3, a letter that begins exactly `GAP` columns in.
+- **The memory of answers** (`RIM`, `STILL`, 4 and 256): a case reads one picture. The engine's runs have it.
+- **Where the hand is looked for** (`SIZE` round a place, `HAND_LEFT` and `HAND_ABOVE` a step off): a hand that lies on the place is inside in any case, and one that is so far off is not at one of the two points where the mouse can be.
+- **How high a box is above its white line** (`box_top`): the two columns looked at are of the same margin, and the higher one counts, so a column beside them says the same; a height that is wrong gives a place of the dot where no hand lies. In a browser's picture (`NEAR_TINT`) the cases have the box's colours well inside their limits.
+- **The other box's own dot** (`beside` in `mod.rs`): when the first box lacks its dot too, it is told itself.
+- **The reader's area** (480 by 380): the pictures of the data folder have it in their answers, not this book.
+- **`MOST_TEXTS`** (40): one name of the tables has more texts than that, a scroll's in the letters of Windows (64), and all of them begin with the same letter, so the limit cuts none that is a name.
+- **A gender that makes the name one of equipment** (`item_of`): no name of the tables is both equipment for one gender and something else.
+- **One table's test covers the other's** (`value_labels`): "Blue Moon" is the only name whose two genders have other stats, and they are of two kinds as well; no label that has none (`UNLABELLED`) is a stat of the tables.
+- **A value at the picture's last column or row** (`ink_touches_edge`): with the last line showing, a value lies well inside. Python's own words say that this guard is not expected to act.
+- **The width given for a box whose stats read** (`NARROWEST`): after a name that reads whole, the box's border is found before it counts; `goes_on` has the width itself.
+- **Tested in Rust instead**: a text taken apart, a number's digits, the slot under the mouse (`name.rs`, `stats.rs`, `learning.rs`).
+- **An area that begins off the picture** (`window` in `learning.rs`), and a scale of 1: the drawn frames of `test_bold_edge.py` have it.
