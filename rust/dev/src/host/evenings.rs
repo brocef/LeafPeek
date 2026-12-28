@@ -52,7 +52,8 @@ impl Speaks for Echo {
                     self.each = each;
                 }
                 if let Some(text) = told.get("print").and_then(Json::text) {
-                    text.split('\n').for_each(|line| (self.around.log)(line));
+                    let times = told.get("times").and_then(Json::whole).and_then(|times| usize::try_from(times).ok()).unwrap_or(1);
+                    text.repeat(times).split('\n').for_each(|line| (self.around.log)(line));
                 }
                 match told.get("die").and_then(Json::text) {
                     Some(why) => Err(why.to_owned()),
@@ -251,6 +252,9 @@ fn shown(given: &Json) -> Result<Shown, String> {
         _ => None,
     };
     looked.surface = look.and_then(|look| look.get("surface")).and_then(Json::text).map(Arc::from);
+    let whether = |name: &str| look.and_then(|look| look.get(name)).and_then(Json::truth);
+    looked.taken = whether("taken").unwrap_or(true);
+    looked.over = whether("over").unwrap_or(false);
     looked.time = look.and_then(|look| look.get("time")).and_then(Json::number);
     looked.before_play = look.and_then(|look| look.get("before_play")) == Some(&Json::Bool(true));
     let mut values = Vec::new();

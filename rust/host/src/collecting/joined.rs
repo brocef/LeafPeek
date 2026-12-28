@@ -129,9 +129,9 @@ mod tests {
 
     #[test]
     fn a_file_for_people_to_read_is_written_as_python_writes_it() {
-        let names: Json = vec![Json::from("é"), Json::List(Vec::new()), Object::new().into()].into();
+        let names: Json = vec![Json::from("é"), Json::List(Vec::new()), Object::new().into(), vec![Json::from(1)].into()].into();
         let json = Json::from(Object::new().with("a", 1).with("b", Object::new().with("c", names).with("d", 0.5)));
-        // json.dumps({"a": 1, "b": {"c": ["é", [], {}], "d": 0.5}}, ensure_ascii=False, indent=1)
-        assert_eq!(indented(&json, 0), "{\n \"a\": 1,\n \"b\": {\n  \"c\": [\n   \"é\",\n   [],\n   {}\n  ],\n  \"d\": 0.5\n }\n}");
+        // json.dumps({"a": 1, "b": {"c": ["é", [], {}, [1]], "d": 0.5}}, ensure_ascii=False, indent=1)
+        assert_eq!(indented(&json, 0), "{\n \"a\": 1,\n \"b\": {\n  \"c\": [\n   \"é\",\n   [],\n   {},\n   [\n    1\n   ]\n  ],\n  \"d\": 0.5\n }\n}");
     }
 }
