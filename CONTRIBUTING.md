@@ -55,7 +55,7 @@ one that may go out with LeafPeek.
 
 ### Building the reader for web pages
 
-`python tools/build_reader.py --rust --to FOLDER`, at the repository's top, makes its files ([docs/browser-reader.md](docs/browser-reader.md)). It needs Python 3.13 or newer, and cargo.
+`node tools/build-reader.mjs --to FOLDER`, at the repository's top, makes its files ([docs/browser-reader.md](docs/browser-reader.md)). It needs Node and cargo.
 
 SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
 
