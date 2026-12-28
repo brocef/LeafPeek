@@ -109,7 +109,7 @@ An app of its own would look nicer. But macOS gives the permission to see the sc
 
 ### From 0.3, and back
 
-- **Never run `git pull` in the old folder after 0.4.0 is out.** Python leaves `main` with that version, so the command would remove the old LeafPeek, which is the way back. Whoever did it runs `git checkout v0.3.0` there, and then the `pip install` line for their system again.
+- **Do not run `git pull` in the old folder any more.** Python leaves `main` with 0.4.1, some weeks after 0.4.0, and the command would then remove the old LeafPeek, which is the way back. `git checkout v0.3.0` keeps it, and also brings it back (the spec of "The switch").
 - **Nothing is moved.** 0.4 uses the same `LeafPeekData`, or the folder that `LEAFPEEK_DATA` names, and the same `data_folder` setting.
 - **A copy first.** The README advises to copy everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again. If the setting `data_folder` in `settings/core.yaml` names another folder, that one is copied in the same way.
 - **To go back,** shut 0.4 down and start 0.3 from its old folder. That 0.3 opens a folder that 0.4 used is criterion 6 of the epic.
@@ -160,7 +160,7 @@ The checksums show a damaged download. They do not show who made it, since whoev
 
 **Signing** comes between building and packing. The tool gets that step once the owner has decided.
 
-**In Rust later:** it becomes a command of `leafpeek-dev`, together with `build_reader.py`, whose parts it uses. The epic's first criterion asks for that before the switch is complete.
+**In Rust later:** it becomes a command of `leafpeek-dev`, together with `build_reader.py`, whose parts it uses. That may wait until Python leaves `main`, with 0.4.1.
 
 ### Texts that change with the release
 
@@ -278,7 +278,7 @@ This takes the place of "Install", from "You need git" to the end of "Updating".
 >
 > ### If you come from 0.3
 >
-> **Do not run `git pull` in the old LeafPeek folder any more.** It would remove the old version, which is your way back. If you did, run `git checkout v0.3.0` there and then the `pip install` line that you used before.
+> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** In some weeks the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run `git fetch --tags` and then `git checkout v0.3.0` there once. If it is already gone, the same two lines bring it back.
 >
 > 1. Shut the old LeafPeek down. Never run the old and the new one at the same time.
 > 2. In your home folder, copy everything in `LeafPeekData` but `recordings`, `debug` and `item-icons` to a safe place. If you chose another folder for the data (`data_folder` in `settings/core.yaml`), copy that one in the same way.
