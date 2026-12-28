@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn its_folder_is_named_as_cargo_names_it() {
-        let own = Repository::own().unwrap_or_else(|refusal| panic!("{refusal}"));
+        let own = Repository::own().unwrap();
         assert!(!own.top().to_string_lossy().starts_with(r"\\?\"), "{}", own.top().display());
         assert!(own.top().join("rust/dev/Cargo.toml").is_file());
     }
