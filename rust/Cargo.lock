@@ -523,6 +523,7 @@ dependencies = [
  "getrandom",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-system",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
  "png",
