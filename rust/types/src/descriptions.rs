@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::Place;
-use crate::record::{record, words};
+use crate::record::{Known, record, words};
 
 /// Who can wear a piece of equipment that not everybody can.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -53,7 +53,7 @@ pub struct Description {
     /// The N of (+N), or 0.
     pub improved: i64,
     /// Which gender alone can wear it.
-    pub gender: Option<Gender>,
+    pub gender: Option<Known<Gender>>,
     /// The game's ID; None when several items have the name and the gender shown does not pick one.
     pub id: Option<i64>,
     /// None for other items, and when a part of it could not be read.
@@ -81,7 +81,7 @@ pub struct EquipmentNumbers {
     /// None when it does not read, and `improved` and `gender` with it; otherwise all three as in `Description`.
     pub name: Option<String>,
     pub improved: Option<i64>,
-    pub gender: Option<Gender>,
+    pub gender: Option<Known<Gender>>,
     /// As `Description::place`; as narrow as what was read.
     pub place: Place,
     /// As `Description::at_edge`; also true when neither the name nor the stats say where the box ends.

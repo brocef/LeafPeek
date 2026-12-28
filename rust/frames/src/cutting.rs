@@ -31,11 +31,10 @@ fn link(files: &dyn Files, from: &Path, to: &Path) -> Result<(), Problem> {
     if let Some(folder) = to.parent() {
         files.make_folders(folder).map_err(Problem::with(folder))?;
     }
-    match files.link(from, to) {
-        Ok(()) => Ok(()),
-        Err(why) if files::meant(&why) == ErrorKind::AlreadyExists => Err(Problem::File(to.to_path_buf(), why)),
-        Err(_) => files.write_new_private(to, &files.read(from).map_err(Problem::with(from))?).map_err(Problem::with(to)),
+    if files.link(from, to).is_ok() {
+        return Ok(());
     }
+    files.write_new_private(to, &files.read(from).map_err(Problem::with(from))?).map_err(Problem::with(to))
 }
 
 /// Between a part's name and the digits of its own that the folder has in which it is built.

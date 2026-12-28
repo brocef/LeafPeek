@@ -119,7 +119,7 @@ struct Play {
 /// What is forgotten with the game's window, or with the login.
 #[derive(Default)]
 struct Known {
-    server: Option<&'static str>,
+    server: Option<types::Word>,
     channel: Option<i64>,
     read_at: f64,
     channel_at: f64,
@@ -163,8 +163,8 @@ impl Whereabouts {
         Self { twice, ..Self::default() }
     }
 
-    pub fn server(&self) -> Option<&'static str> {
-        self.now.server
+    pub fn server(&self) -> Option<types::Word> {
+        self.now.server.clone()
     }
 
     pub fn channel(&self) -> Option<i64> {
@@ -276,7 +276,7 @@ impl Whereabouts {
             play.since = Some(time);
         }
         play.looked_at = Some(time);
-        let read = std::mem::replace(&mut play.in_window, look.window);
+        let read = std::mem::replace(&mut play.in_window, look.window.clone());
         play.read_map = look.map.clone().filter(|_| look.bright); // never handed on further: a whole portal can hide between two looks
         if !look.bright {
             play.dark = true;
@@ -289,8 +289,8 @@ impl Whereabouts {
                 (now.channel, play.since) = (None, Some(time)); // a change of channel comes back to the same map
             }
             (play.bright_at, play.dark, play.map) = (time, false, name);
-            if let Some(window) = look.window.filter(|_| !self.twice || look.window == read) {
-                if now.server.is_some_and(|server| server != window.server) || now.channel.is_some_and(|channel| channel != window.channel) {
+            if let Some(window) = look.window.clone().filter(|_| !self.twice || look.window == read) {
+                if now.server.as_ref().is_some_and(|server| *server != window.server) || now.channel.is_some_and(|channel| channel != window.channel) {
                     play.since = Some(time); // what was known was wrong, so nobody knows when it changed
                 }
                 (now.server, now.channel, now.in_window) = (Some(window.server), Some(window.channel), true);
@@ -397,7 +397,7 @@ impl Known {
         let Choice { world, ring, last, .. } = self.choice;
         *self = Self { at_characters: true, ..Self::default() };
         if world.is_some() {
-            (self.server, self.channel, self.read_at, self.channel_at) = (world, ring, last, last);
+            (self.server, self.channel, self.read_at, self.channel_at) = (world.map(Into::into), ring, last, last);
         }
         world.is_some()
     }

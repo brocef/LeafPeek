@@ -3,6 +3,8 @@
 //! The books of answers write a number with a fraction by its bits (`Serialize`). A plugin, a view and a file have it in digits (`ToJson`). Python
 //! does the latter in `leafpeek.host.plugins.plain`.
 
+use std::borrow::Cow;
+
 use crate::{Json, Object};
 
 /// How a value is written for a plugin, a view or a file.
@@ -15,12 +17,76 @@ pub trait FromJson: Sized {
     fn from_json(json: &Json) -> Option<Self>;
 }
 
-/// The words of LeafPeek's own that stand in a value as fixed text. Reading back gives only these.
-const WORDS: [&str; 13] = ["", "equip", "use", "setup", "etc", "cash", "deco", "Equip", "Use", "Setup", "Etc", "Cash", "Windia"];
+/// A word of LeafPeek's own. The readers give fixed ones, which cost nothing to copy. A plugin keeps any word that it is sent, as Python's plugins do: a
+/// newer host may know more of them than the plugin's kit.
+pub type Word = Cow<'static, str>;
 
-/// The fixed word that is the same as this text.
-pub fn word(text: &str) -> Option<&'static str> {
-    WORDS.into_iter().find(|word| *word == text)
+/// One of the words that this version knows, or another one, which a newer host sent.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Known<T> {
+    One(T),
+    Other(String),
+}
+
+impl<T: Copy> Known<T> {
+    /// None for a word that this version does not know.
+    pub fn known(&self) -> Option<T> {
+        if let Self::One(one) = self { Some(*one) } else { None }
+    }
+}
+
+impl<T> From<T> for Known<T> {
+    fn from(one: T) -> Self {
+        Self::One(one)
+    }
+}
+
+impl<T: PartialEq> PartialEq<T> for Known<T> {
+    fn eq(&self, other: &T) -> bool {
+        matches!(self, Self::One(one) if one == other)
+    }
+}
+
+impl<T: serde::Serialize> serde::Serialize for Known<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::One(one) => one.serialize(serializer),
+            Self::Other(word) => serializer.serialize_str(word),
+        }
+    }
+}
+
+impl<T: ToJson> ToJson for Known<T> {
+    fn to_json(&self) -> Json {
+        match self {
+            Self::One(one) => one.to_json(),
+            Self::Other(word) => word.to_json(),
+        }
+    }
+}
+
+impl<T: FromJson> FromJson for Known<T> {
+    fn from_json(json: &Json) -> Option<Self> {
+        T::from_json(json).map(Self::One).or_else(|| String::from_json(json).map(Self::Other))
+    }
+}
+
+impl ToJson for &'static str {
+    fn to_json(&self) -> Json {
+        Json::from(*self)
+    }
+}
+
+impl ToJson for Word {
+    fn to_json(&self) -> Json {
+        self.as_ref().into()
+    }
+}
+
+impl FromJson for Word {
+    fn from_json(json: &Json) -> Option<Self> {
+        String::from_json(json).map(Self::Owned)
+    }
 }
 
 macro_rules! simple {
@@ -43,7 +109,6 @@ simple! {
     i64: Json::whole;
     f64: Json::number;
     String: |json: &Json| json.text().map(str::to_owned);
-    &'static str: |json: &Json| json.text().and_then(word);
 }
 
 impl ToJson for Json {

@@ -396,6 +396,8 @@ fn a_moment_that_somebody_described_is_never_removed() -> Result<(), String> {
         assert_eq!(clips.failed(), "auto-item-20261201-201530 could not be written: the disk is full");
         assert_eq!(world.names("/data/recordings"), ["auto-item-20261201-201530"], "{described_at}");
         assert_eq!(world.names(FIRST), ["about.json", "frames", "recording.jsonl"]);
+        // One that is described already is not moved aside even for a moment
+        assert_eq!(locked(&world.files.done).iter().any(|done| done.starts_with("rename ")), described_at == "rename");
         assert_eq!(world.names(&format!("{FIRST}/frames")), ["000001.png", "000002.png"]);
         clips.close();
     }

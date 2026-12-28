@@ -150,7 +150,8 @@ fn an_error_of_a_wrong_part_has_the_place_where_the_plugin_met_it() {
         Ok(())
     }
     let shown = format!("{:?}", meets());
-    assert!(shown.contains("plugin/tests/runner.rs"), "{shown}");
+    let file = if cfg!(windows) { r"plugin\\tests\\runner.rs" } else { "plugin/tests/runner.rs" }; // as it stands within quotes
+    assert!(shown.contains(file), "{shown}");
     assert_eq!(meets(), Err(Failure::new("ValueError", "a part")), "the place does not count");
 }
 

@@ -4,6 +4,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use engine::inputs::{FrameInput, Stopped};
 use engine::log::{Level, Log};
@@ -167,16 +168,24 @@ impl Gate {
         let mut state = locked(&self.0);
         state.0 = true;
         self.1.notify_all();
-        drop(self.1.wait_while(state, |state| !state.1));
+        self.wait(state, "nobody opened the gate", |state| state.1);
     }
 
     pub fn wait_for_it(&self) {
-        drop(self.1.wait_while(locked(&self.0), |state| !state.0));
+        self.wait(locked(&self.0), "nobody came to the gate", |state| state.0);
     }
 
     pub fn open(&self) {
         locked(&self.0).1 = true;
         self.1.notify_all();
+    }
+
+    /// The minute is no pause: without it a test with a fault would never end.
+    fn wait(&self, state: MutexGuard<'_, (bool, bool)>, why: &str, done: fn(&(bool, bool)) -> bool) {
+        let waited = self.1.wait_timeout_while(state, Duration::from_secs(60), |state| !done(state));
+        let (state, late) = waited.unwrap_or_else(PoisonError::into_inner);
+        drop(state);
+        assert!(!late.timed_out(), "{why}");
     }
 }
 
