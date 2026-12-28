@@ -62,7 +62,7 @@ An agent may add any other `read` word too, where LeafPeek misses it.
 
 ### What rests on a recording
 
-`about.json` also gets `needed_by`: the work items and tests that rest on the recording. `leafpeek recording describe NAME --needed-by REFERENCE` adds one, and an empty text removes all; `--category` may then be left out. A cut part starts without any.
+`about.json` also gets `needed_by`: the work items and tests that rest on the recording. `leafpeek recording describe NAME --needed-by REFERENCE` adds one, and `--not-needed` removes all and prints them; `--category` may then be left out. A cut part starts without any.
 
 `list` and `find` show it. The check before deleting in docs/recordings.md asks for it: **a recording with such a line is not deleted.** So what a closed task rests on stays.
 
@@ -90,7 +90,7 @@ Every task in the repository has one or both; a test checks that and refuses an 
 **`leafpeek recording find "own-shop to-sell"`**, or **`find --task ID`**, changes nothing and prints three lists:
 
 1. **Shows it:** the recording, the pictures, their size, the computer, and what rests on it. It says when a newer LeafPeek than the one that read it is running, since that one may see more.
-2. **Nobody has looked:** an asked word was not looked for, and the others are there. `equipment` is not required beside `to-sell`.
+2. **Nobody has looked:** an asked word was not looked for, and the others are there. `equipment` beside `to-sell` counts as not looked for until somebody says it.
 3. **Not read yet:** recordings, captures and results of tasks without words.
 
 **The other computer:** each session searches its own. One asks the other to run `find`, in a comment on the work item.
@@ -98,8 +98,10 @@ Every task in the repository has one or both; a test checks that and refuses an 
 ### In the panel
 
 - **Order:** a task whose result answers more of the others comes first; equal ones by name.
-- **On a task that another one's result answers:** `A result of "Any item put up" answers this too`, from the start. If one word more is needed: `A result of "Any item put up" answers this too, if it shows equipment`.
-- **On the wider task**, for that one word: `With equipment it answers "Price window with equipment" too`.
+- **On a task that another one's result answers:** `A result of "Any item put up" answers this too`, from the start. If one word more is needed: `A result of "Any item put up" answers this too, if equipment is in the same picture`.
+- **On the wider task**, for that one word: `With equipment in the same picture it answers "Price window with equipment" too`.
+
+With several lines in `shows`, it is said only where each line of the wider task has what the other one asks for.
 
 A task with `besides`, or for another computer, is never said to be answered by another.
 
@@ -133,8 +135,8 @@ Tried by hand on the recording `to-sell-equipment`, with the readers of version 
 | B, Items in your shop | capture | `own-shop` |
 | C, Price window with equipment | capture | `own-shop to-sell equipment` |
 
-1. The panel opens on A, the first of the three, though its name may come last. It says: `With equipment it answers "Price window with equipment" too`.
-2. The owner looks at B and C with Next. B says `A result of "Any item put up" answers this too`; C says the same, `if it shows equipment`. So the owner makes neither.
+1. The panel opens on A, the first of the three, though its name may come last. It says: `With equipment in the same picture it answers "Price window with equipment" too`.
+2. The owner looks at B and C with Next. B says `A result of "Any item put up" answers this too`; C says the same, `if equipment is in the same picture`. So the owner makes neither.
 3. They record themself putting up a piece of equipment. A says `1 of 1`. B and C still say `0 of 1`, with their rows.
 4. The agent looks at the recording, keeps it, runs `shows` and adds `to-sell equipment` for the pictures with the window. Picture 49, at 12.2 seconds, shows all three words. `shows` names A, B and C.
 5. The agent writes the three work items on the recording's `needed_by` line and deletes the three task files.
