@@ -21,6 +21,7 @@ import os
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -80,12 +81,46 @@ def check(name: str, data: bytes, tells: Iterable[tuple[str, re.Pattern[bytes]]]
             raise Stop(f"{name} would tell everybody of {what} on this computer: {around!r}")
 
 
+def _resource(kind: int, number: int, data: bytes) -> bytes:
+    """One entry of a .res file, which Microsoft's linker takes: https://learn.microsoft.com/en-us/windows/win32/menurc/resourceheader."""
+    return struct.pack("<IIHHHHIHHII", len(data), 32, 0xFFFF, kind, 0xFFFF, number, 0, 0x30, 0x409 if kind else 0, 0, 0) + data + bytes(-len(data) % 4)
+
+
+def _named(key: str, value: bytes, words: int, text: bool, inside: bytes = b"") -> bytes:
+    """A block of a version's information: https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo. Each part begins at a whole 4 bytes."""
+    head = key.encode("utf-16-le") + b"\0\0"
+    head += bytes(-(6 + len(head)) % 4)
+    if inside:
+        value += bytes(-len(value) % 4)
+    return struct.pack("<HHH", 6 + len(head) + len(value) + len(inside), words, text) + head + value + inside
+
+
+def shown_by_windows(icon: bytes, version: str) -> bytes:
+    """What Windows shows of the program: its icon, name and version. Virus scanners look at them too."""
+    numbers = [int(part) for part in re.findall(r"\d+", version.partition("-")[0])] + [0] * 4
+    high, low = numbers[0] << 16 | numbers[1], numbers[2] << 16 | numbers[3]
+    fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, high, low, high, low, 0x3F, 0, 0x40004, 1, 0, 0, 0)
+    texts = {"FileDescription": "LeafPeek", "FileVersion": version, "InternalName": "leafpeek", "LegalCopyright": "MIT licence, see LICENCES.txt", "OriginalFilename": "leafpeek.exe",
+             "ProductName": "LeafPeek", "ProductVersion": version}
+    lines = b""
+    for key, text in texts.items():
+        line = _named(key, text.encode("utf-16-le") + b"\0\0", len(text) + 1, True)
+        lines += line + bytes(-len(line) % 4)
+    strings = _named("StringFileInfo", b"", 0, True, _named("040904B0", b"", 0, True, lines))
+    languages = _named("VarFileInfo", b"", 0, True, _named("Translation", struct.pack("<HH", 0x409, 0x4B0), 4, False))
+    information = _named("VS_VERSION_INFO", fixed, len(fixed), False, strings + bytes(-len(strings) % 4) + languages)
+    sizes = struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHIH", 0, 0, 0, 0, 1, 32, len(icon), 1)  # 0 means 256 pixels
+    return _resource(0, 0, b"") + _resource(3, 1, icon) + _resource(14, 1, sizes) + _resource(16, 1, information)
+
+
 def program(copy: Path, target: str, jobs: int | None) -> bytes:
     """The program `leafpeek`, built with the profile `release`, without the names of its functions."""
     flags = rust_reader.without_folders(copy)
     if "windows" in target:
         # Microsoft's C library goes into the program, since not every computer has it; and the file for debuggers is named without its folder
-        flags += ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%"]
+        shown = copy / "shown.res"
+        shown.write_bytes(shown_by_windows((copy / "docs" / "brand" / "leafpeek-icon-256.png").read_bytes(), version_of(copy)))
+        flags += ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", f"-Clink-arg={shown}"]
     said = rust_reader._asked(copy, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", "leafpeek", *(["--jobs", str(jobs)] if jobs else []),
                               "--config", f"target.{target}.rustflags={json.dumps(flags)}", "--config", 'profile.release.strip="symbols"',
                               more={"MACOSX_DEPLOYMENT_TARGET": OLDEST_MAC, "CARGO_TARGET_DIR": str(copy / "rust" / "target")})

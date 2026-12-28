@@ -40,7 +40,7 @@ What LeafPeek does stays as it is. A player no longer needs Python, Git or `pip`
 | Windows | `leafpeek-0.4.0-windows-x64.zip` | `leafpeek.exe`, `Start LeafPeek.cmd`, `LICENCES.txt` |
 | Web pages that read in the browser | `leafpeek-0.4.0-browser.zip` | What `tools/build_reader.py --rust` makes; for developers, not for players |
 
-Each holds one folder of the same name, so unpacking never scatters files.
+Each holds one folder, so unpacking never scatters files. For players it has the file's name. For web pages it is the reader's version, such as `0.4.0-3f2a91c07b4e`, since a page's address names it (`docs/browser-reader.md`).
 
 ### Processors and versions
 
@@ -57,11 +57,11 @@ An app of its own would look nicer, but would lose that permission. macOS ties i
 
 **On Windows: `Start LeafPeek.cmd`.** A console window opens, says that LeafPeek runs and how to stop it, and stays open while it runs. If LeafPeek ends by itself, the window waits for a key, so that the reason can be read.
 
-- **Closing that window ends LeafPeek at once,** without its usual tidy end. So the window's first line says to use Shut down.
+- **Closing that window by its X** leaves LeafPeek [about 5 seconds](https://learn.microsoft.com/en-us/windows/console/handlerroutine) to end. Today it uses none of them (`rust/windows/src/processes.rs:253`); the item for the program mends that. The window's first line says to use Shut down.
 - **After Ctrl+C** Windows itself asks "Terminate batch job (Y/N)?". LeafPeek has ended properly by then, and either answer is right.
 - **Whoever double-clicks `leafpeek.exe` itself** sees a window that closes at once, since the program prints its help and ends.
 - **Why not a program without a console:** Ctrl+Break, by which LeafPeek ends its own plugins, needs one (`rust/windows/src/processes.rs:4`).
-- **Why not let the program notice the double click:** it would need new code on Windows and change what `leafpeek` without a word does. It can follow later, if players stumble over it.
+- **Why not let the program notice the double click:** it can, by asking whether it is alone in its console window (`GetConsoleProcessList`), and then wait for a key. But that is new code, [Microsoft advises against that question](https://learn.microsoft.com/en-us/windows/console/getconsoleprocesslist), and a double click would still show only the help. The start file does the same and starts the right command. It can follow later, if players open the wrong file.
 
 ### What the system says when the program is not signed
 
@@ -90,7 +90,7 @@ An app of its own would look nicer, but would lose that permission. macOS ties i
 
 ### Updating and removing
 
-- **To update:** shut LeafPeek down, also an overlay that runs by itself, download the new file and unpack it. The old folder can then be deleted. On Windows a running program cannot be replaced; since each version has a folder of its own, nobody needs to.
+- **To update:** shut LeafPeek down, also an overlay that runs by itself, download the new file and unpack it. The old folder can then be deleted. On Windows a running program can be neither overwritten nor deleted. Since each version has a folder of its own, nothing has to be replaced.
 - **To remove:** delete the folder. Settings, sessions and recordings are in `LeafPeekData` in the player's home folder, and go only when the player deletes that too. On a Mac, Screen Recording can be taken from the Terminal again.
 
 ### From 0.3, and back
@@ -121,8 +121,9 @@ The page on GitHub holds the three files above and `SHA256SUMS.txt`, with one ch
 
 1. **It takes a clean copy** of the commit that is checked out, by `git archive`, into a new folder. So neither files that Git does not track nor changes that are not committed can get in.
 2. **It builds the program** there with the profile `release`, and with the option `--browser` the browser's file, through that copy's `tools/build_reader.py --rust`. That option works only on a computer whose Clang can make WebAssembly, which is the Mac.
-3. **It searches each built file** for the home folder, the user name and the folder of the copy, and stops if it finds one. The compiler's option `--remap-path-prefix` puts plain names in their place. A panic still names its place, such as `host/src/core.rs`, which is below `rust/`.
-4. **It packs the files, writes `SHA256SUMS.txt`** and prints each file with its size, the commit and the compiler. The checksums of the other computer's files are joined with `--sums`.
+3. **On Windows it gives the program an icon, a name and a version,** which Explorer shows, and which virus scanners look at too. The program is never packed to make it smaller, for the same reason.
+4. **It searches each built file** for the home folder, the user name and the folder of the copy, and stops if it finds one. The compiler's option `--remap-path-prefix` puts plain names in their place. A panic still names its place, such as `host/src/core.rs`, which is below `rust/`.
+5. **It packs the files, writes `SHA256SUMS.txt`** and prints each file with its size, the commit and the compiler. The checksums of the other computer's files are joined with `--sums`.
 
 **Signing** comes between building and packing. The tool gets that step once the owner has decided.
 
@@ -149,8 +150,10 @@ The page on GitHub holds the three files above and `SHA256SUMS.txt`, with one ch
 
 ## Risks
 
+- **The licence of the objc2 packages** is in none of them. Its text was taken from [their source](https://github.com/madsmtm/objc2), as were React's and Unicode's from theirs. These three are in `tools/program-parts/` and have to be looked at when a version changes.
 - **Not tried yet: how macOS 27 and Windows 11 treat the files as downloaded,** above all the two start files. Both must be tried with a real download, from a draft of the release, before the README is changed.
-- **A virus scanner can dislike an unsigned program** that takes pictures of a window and draws over it.
+- **A virus scanner can dislike an unsigned program** that takes pictures of a window and draws over it. The README never tells a player to switch a scanner off or to make an exception.
+- **The overlay's place at a scaling such as 125 %** hangs on a setting that the program makes itself at its start (`rust/windows/src/lib.rs:63`), as Python's did. Microsoft [rather recommends a manifest](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process), a description inside the program, but supports both. The trial on Windows looks at it.
 - **The build for Windows was written on a Mac.** The Windows session has to run it.
 - **The licence of a package can change** with its version. The build names each licence anew every time, but whether it fits is for a person to see.
 

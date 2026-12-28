@@ -7,6 +7,7 @@ import getpass
 import hashlib
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import zipfile
@@ -118,6 +119,34 @@ def test_the_start_files_have_their_system_s_line_ends():
     assert name.endswith(".cmd") and data.count(b"\r\n") == data.count(b"\n") > 3 and b"leafpeek.exe" in data
     name, data = build_program.start_file(TREE, "mac-arm64")
     assert name.endswith(".command") and data.startswith(b"#!/bin/sh\n") and b"\r" not in data
+
+
+def test_what_windows_shows_of_the_program_is_in_the_form_that_its_linker_takes():
+    """The linker itself is only on Windows. Here every length must lead to the next part, as Windows walks them."""
+    icon = b"\x89PNG and more"
+    data, at, found = build_program.shown_by_windows(icon, "0.4.0-dev"), 0, {}
+    while at < len(data):
+        size, head, _, kind = struct.unpack_from("<IIHH", data, at)
+        found[kind] = data[at + head:at + head + size]
+        at += head + size + -size % 4
+    assert at == len(data) and list(found) == [0, 3, 14, 16] and found[3] == icon
+
+    def blocks(data):
+        at, found = 0, {}
+        while at < len(data):
+            length, words, text = struct.unpack_from("<HHH", data, at)
+            end = next(place for place in range(at + 6, at + length, 2) if data[place:place + 2] == b"\0\0")
+            begin = end + 2 + -(end + 2) % 4
+            after = begin + words * (2 if text else 1)
+            inside = data[after + -after % 4:at + length]
+            found[data[at + 6:end].decode("utf-16-le")] = blocks(inside) if inside else data[begin:after]
+            at += length + -length % 4
+        return found
+
+    held = blocks(found[16])["VS_VERSION_INFO"]
+    assert struct.unpack_from("<II", found[16], 40 + 8) == (4, 0)  # 0.4 and 0.0
+    assert held["StringFileInfo"]["040904B0"]["ProductVersion"].decode("utf-16-le") == "0.4.0-dev\0"
+    assert held["VarFileInfo"]["Translation"] == b"\x09\x04\xb0\x04"
 
 
 def test_what_the_web_page_holds_has_its_licence(tmp_path):
