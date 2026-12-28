@@ -6,12 +6,12 @@ Paths are in `rust/` unless they begin with `docs/` or `leafpeek/`. Start when t
 
 The riskiest step, and nothing uses it yet.
 
-- `reader/src/pointer.rs`: the place of the dragged item from the hand's, 4 rows above and 5 columns left, as a constant of its own. `DRAGGED` with its margin stays, since it tells what may be covered.
+- `reader/src/pointer.rs`: the place of the dragged item from the hand's, 4 rows above and 5 columns left, as a constant of its own. At double size (`Context.start`) also one row more, one column more, and both (four places). `DRAGGED` with its margin stays, since it tells what may be covered.
 - Create `types/src/dragged_item.rs`: `DraggedItem { hand, mouse, tab, part, fits, unknown }`: the hand's form, the slot under the mouse's point, the tab and its part, each slot that fits with its item's picture as text, and each slot of which it is not known. `types/src/lib.rs`, `types/src/readings.rs`.
 - `reader/src/descriptions/mod.rs`: a second reader, `described_picture`: 64 × 64 pixels from 20 rows below the area's corner, every other one taken. They begin 5 columns in for equipment and 4 for other items; the right one is where each pixel stands twice.
 - Create `reader/src/dragged_item.rs`: the panel, found by the inventory's title as `inventory.rs` does, and the reader. In a browser's pictures it answers `not_open`. For a slot's own pixels it uses rows 2 to 19 and columns 2 to 29, without the empty colour and without `slots::is_shadow`.
 - `reader/src/analysis.rs`: at the end of `ALL`. `dev/tests/repository/private.rs`: the value, as one without a player's words. `web/src/proof/`: taken out of Rust's answers before the comparison, as `to_sell` is.
-- Tests beside the code, with made slots and the hand's template blended as the game does: the right slot; two alike; a Red Potion beside an Orange one; another item; a slot under the hand; one under another window; an item with fewer than 30 pixels; one step of rounding; a closed hand with nothing.
+- Tests beside the code, with made slots and the hand's template blended as the game does: the right slot; two alike; a Red Potion beside an Orange one; another item; a slot under the hand; one under another window; an item with fewer than 30 pixels; one step of rounding; at double size each of the four places, and at normal size only the one; a closed hand with nothing.
 
 **Done when** these tests pass and the books are equal.
 
@@ -21,7 +21,7 @@ The riskiest step, and nothing uses it yet.
 - `market/src/lib.rs`: its name.
 - Whether the box must be on: for equipment, and for what `stacks::whole_stack` names.
 - `same_item(described, slot)`: whether the slot shows the described picture, at each pixel that is the slot's own.
-- Tests beside the code: one for each line of "The rule" and of "The cases asked about", the sixteen sequences of `resources/rule.py`, the two potions, and criterion 10.
+- Tests beside the code: one for each line of "The rule" and of "The cases asked about", the seventeen sequences of `resources/rule.py`, the two potions, and criterion 10.
 
 **Done when** these tests pass.
 

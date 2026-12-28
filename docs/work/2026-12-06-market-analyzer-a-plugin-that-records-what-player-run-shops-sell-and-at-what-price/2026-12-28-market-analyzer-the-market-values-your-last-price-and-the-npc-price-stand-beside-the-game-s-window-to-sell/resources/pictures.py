@@ -4,6 +4,7 @@ It reads with LeafPeek 0.3 in Python, so it runs only on a tree that still has i
 
     PYTHONPATH=<tree> <Python with LeafPeek's packages> pictures.py <the folder with the recordings> <a recording's name> ...
         prints counts only, of any recordings, and writes nothing: rule.counts_only says what they mean
+        On Windows copy this file and rule.py into a folder with a short path first: from a path of some 300 letters Python does not find rule.py.
     ... pictures.py --write <the folder with the recordings>
         writes facts.jsonl beside this file, from the owner's three recordings
 """
@@ -24,7 +25,9 @@ from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 import rule
 
 EMPTY = np.array([213, 223, 225])  # an empty slot, as blue, green, red
-ITEM = (-4, -5)  # where the dragged item is drawn: rows and columns from the closed hand's picture
+# Where the dragged item is drawn: rows and columns from the closed hand's picture. Where the game draws its interface doubled, the hand and the item are
+# rounded apart, each by one pixel at most, when the mouse stands on an odd pixel
+ITEM = {1: [(-4, -5)], 2: [(-4, -5), (-5, -5), (-4, -6), (-5, -6)]}
 LEAST = 30  # pixels to compare
 HAND = np.argwhere(pointer.solid("closed"))
 SHOWN = 20, (4, 5)  # where a description draws its item, doubled: rows, and columns, from the reader's corner
@@ -51,13 +54,19 @@ def own(slot):
     return mask
 
 
-def fits(picture, top, left, slot):
+def fits(picture, top, left, slot, places):
+    """Whether the slot's item fits at one of the places; None where that is not known for one of them and it fits at no other."""
+    found = [fits_at(picture, top, left, slot, place) for place in places]
+    return True if True in found else None if None in found else False
+
+
+def fits_at(picture, top, left, slot, place):
     """Whether every one of the item's pixels can be half this item over something, with the closed hand at this place; None with too few pixels."""
-    y, x = top + ITEM[0], left + ITEM[1]
+    y, x = top + place[0], left + place[1]
     if min(y, x) < 0 or y + 32 > picture.shape[0] or x + 32 > picture.shape[1]:
         return None
     mask = own(slot)
-    for row, column in HAND - ITEM:
+    for row, column in HAND - place:
         if 0 <= row < 32 and 0 <= column < 32:
             mask[row, column] = False
     if mask.sum() < LEAST:
@@ -147,7 +156,7 @@ def facts(given, pieces, looks, letters):
             under = x + 34 >= left - 6 and x <= left + 34 and y + 34 >= top - 6 and y <= top + 34
             if not under and slot.shape == (32, 32, 3) and slots.is_empty(slot):
                 continue
-            fit = None if under or not in_sight(picture, x, y) else fits(picture, top, left, slot)
+            fit = None if under or not in_sight(picture, x, y) else fits(picture, top, left, slot, ITEM[some.scale])
             if fit is not False:
                 fact["slots"][number] = "covered" if fit is None else looks.number(slot)
     return fact, icons

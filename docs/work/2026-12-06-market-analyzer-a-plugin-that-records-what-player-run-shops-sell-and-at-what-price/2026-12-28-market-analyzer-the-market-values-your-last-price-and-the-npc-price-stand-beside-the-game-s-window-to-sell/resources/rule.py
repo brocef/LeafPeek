@@ -111,6 +111,10 @@ def sequences(items, pieces):
     def also_fits(one):
         one["slots"] = one["slots"] and {**one["slots"], "11": next((look for look in one["slots"].values() if look != "covered"), "covered")}
 
+    def twin_covered(one):
+        assert one["mouse"] != 9
+        one["slots"] = {**one["slots"], "8": "covered"}
+
     scimitar, plus, clean = ("Scimitar", 0), ("Bazlud", 7), ("Bazlud", 0)
     unread = {"name": None, "improved": 0, "boxed": None, "slot": None, "shows": []}
     return {
@@ -125,6 +129,7 @@ def sequences(items, pieces):
         "another item fits, the hand was seen on the slot": (joined(changed(of("items", 126, 135), also_fits)), scimitar),
         "another item fits, the hand was not seen on the slot": (joined(of("items", 126, 127), changed(of("items", 129, 135), also_fits)), None),
         "twins, the clean one pointed at, the other dragged": (joined(of("equipment", 12, 14), of("equipment", 25, 50)), None),
+        "twins, one drag picture, and the hand's item covers the other": (joined(of("equipment", 12, 14), changed(of("equipment", 27, 27), twin_covered), of("equipment", 45, 50)), None),
         "twins, dragged as it was": (joined(of("equipment", 24, 50)), plus),
         "the last piece": (joined(of("equipment", 133, 145)), clean),
         "the box is off for a piece": (joined(changed(of("items", 126, 135), lambda one: one.update(bundle=one["window"] and False))), None),

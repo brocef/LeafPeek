@@ -61,7 +61,7 @@ If the item is certain and its stats did not read, only the name and the NPC pri
 
 ### Where it stands
 
-- **Above the window,** its left edge at the window's. Else below, else to its right, else to its left: the first place where all lines fit inside the game's picture. If none has room, nothing is drawn.
+- **Above the window,** its left edge at the window's. Else below it. If all lines have room in neither place, nothing is drawn. In a picture 768 pixels high one of the two always has 313 pixels, more than the lines need.
 - **Never on the window.** The place is counted from the window's edges, with 2 pixels between.
 - **A line wider than the window** goes on to the right. Where the picture ends, all lines move left.
 - **Only while the window stands still:** once it was at the same place in two pictures. So the lines go while the player moves it.
@@ -80,7 +80,7 @@ None are drawn while the window is open. The item that brings `to_sell` does tha
 |---|---|---|
 | The description before the drag | In all six drags the last picture before the drag shows it, over the slot the item came from | Yes: it gives the name and the stats |
 | The item's picture in the description | The slot's own picture, exactly doubled, always at one place | Yes: it says whether the slot still holds the item that was described |
-| The item drawn at the closed hand | Half item, half background, exactly; without its count and its shadow; always 4 pixels above and 5 left of the hand's picture | Yes: it says which slots it can come from |
+| The item drawn at the closed hand | Half item, half background, exactly; without its count and its shadow; 4 pixels above and 5 left of the hand's picture, and at double size sometimes one more | Yes: it says which slots it can come from |
 | The hand on the slot | In 5 of 6 drags one picture shows the closed hand still over the slot | Yes, where more than one slot is possible |
 | The box "SELL IN A BUNDLE" | On when the window opens for equipment and throwing stars, off for all else | Yes: if it disagrees, nothing is shown |
 | A closed hand alone | The hand also opens and closes while it only points at an item | No |
@@ -92,9 +92,11 @@ Each pixel in the game's picture is the middle between the item's pixel and what
 
 **An item fits when that is a possible colour at every pixel,** from 0 to 255, give or take one step for rounding. The hand, the slot's shadow and the rows of the count are left out. At least 30 pixels must be left.
 
-**The item that is dragged always fits:** in all 42 pictures with one away from its slot.
+**Where it is drawn:** 4 pixels above and 5 left of the closed hand's picture, in all 42 pictures of the Mac with an item away from its slot. Where the game draws its interface at double size, each of the two numbers can be one more. The hand and the item are rounded apart there when the mouse stands on an odd pixel. So at double size four places are tried, and at normal size only the one.
 
-**Others can fit too.** The 42 pictures hold only three different items, and among the 53 item pictures of the recordings no wrong one fitted. But of the 101 pictures that come with LeafPeek, a dragged Red Potion would fit Orange Potion in 37 of the 42 places, and Garnet Ore would fit Amethyst Ore in 36. In all 43 such pairs were found. So a fit alone never says which slot it was.
+**The item that is dragged always fits:** in those 42 pictures at its one place. On Windows at double size, the one place fitted in 8 pictures only, and the noted slot did not fit in 15; with the four places it fitted in all 23.
+
+**Others can fit too.** The 42 pictures hold only three different items, and among the 53 item pictures of the recordings no wrong one fitted. But of the 101 pictures that come with LeafPeek, a dragged Red Potion would fit Orange Potion in 37 of the 42 places, and Garnet Ore would fit Amethyst Ore in 36. In all 43 such pairs were found. With four places tried there are 62, and the potions and the two ores fit as often as before. So a fit alone never says which slot it was.
 
 The slot itself still shows the item while it is dragged. So this is compared within one picture.
 
@@ -131,8 +133,9 @@ The Market Analyzer goes from picture to picture.
 - **One picture missed,** each of the 436 in turn: in 435 cases nothing changed. In one, the only picture of an item's description was gone, and that opening had no item.
 - **Any one stretch of pictures missed:** 32,713 stretches, none wrong. The rule before this one was wrong in 2,227.
 - **A quarter, half and three quarters missed** at random, 27,000 runs: none wrong.
+- **The same with four places** tried on the Mac's pictures: every number above is the same, and none is wrong.
 
-**Sixteen made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the box off for a piece, a window without a drag.
+**Seventeen made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the same with the other Bazlud covered in the only picture of the drag, the box off for a piece, a window without a drag.
 
 ### The cases asked about
 
@@ -160,15 +163,15 @@ The Market Analyzer goes from picture to picture.
 
 1. The three recordings, played through the released reader and the rule: at every picture 6 of 6 openings are known, at every second picture at least 11 of 12, and nothing is wrong at any rate, with one picture missed, or with any one stretch missed.
 2. `dragged_item` agrees with `resources/facts.jsonl` in each of the 436 pictures.
-3. Each of the sixteen made sequences names its item, or none, as written there. So do sequences with a Red and an Orange Potion side by side, dragged with and without the hand seen on the slot.
+3. Each of the seventeen made sequences names its item, or none, as written there. So do sequences with a Red and an Orange Potion side by side, dragged with and without the hand seen on the slot.
 4. An item with NPC price 60, sold value 130, listed value 150 and a last own price of 124 three days ago gives the four lines above, in this order, above the window.
 5. The same with the box on: every price says "each". A throwing star and a piece of equipment do not. Where the box does not read, nothing says it.
 6. A piece with a price group, a group with too few sales and one whose stats did not read give the lines of the spec. None has `yours`. Leaf has neither market values nor `yours`. In an open shop, and where no shop reads, nothing has `yours`.
 7. With "Values" hidden only the name and `yours` are left. With "Own prices" hidden `yours` is gone and the rest stays. With both hidden there is nothing.
-8. A window at the picture's top has the lines below it; one with no room above and below has them to its right, then to its left; one with no room at all has none. In no case does a line's box touch the window. Tried at text sizes 1 and 2, and at the doubled interface.
+8. A window at the picture's top has the lines below it; one with no room above and below has none. In no case does a line's box touch the window. Tried at text sizes 1 and 2, and at the doubled interface.
 9. In the picture in which the window has moved no line is drawn.
 10. After the window closes, the lines are gone in the next picture, and a window that opens without a new drag has none.
-11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. If less than half of the openings are known, the rule goes back to the spec.
+11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for.
 12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program.
 
 ## Risks
