@@ -1,4 +1,5 @@
-//! Values by their names, in the order in which the names came, as in a Python dictionary: `overlay.json` is written in that order.
+//! Values by their names, in the order in which the names came, as in a Python dictionary: `overlay.json` is written in that order, and what is
+//! kept clear is looked at in it.
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ordered<V>(Vec<(String, V)>);
@@ -24,6 +25,15 @@ impl<V> Ordered<V> {
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &V)> {
         self.0.iter().map(|(name, value)| (name.as_str(), value))
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&str, &mut V)> {
+        self.0.iter_mut().map(|(name, value)| (name.as_str(), value))
+    }
+
+    /// Takes out what is not wanted. A name that comes again later stands at the end then.
+    pub(crate) fn retain(&mut self, mut wanted: impl FnMut(&V) -> bool) {
+        self.0.retain(|(_, value)| wanted(value));
     }
 
     pub fn len(&self) -> usize {
