@@ -59,7 +59,7 @@ Your own shop shows the percent and the price too, and below them both market va
 - **Throwing stars** have a plus, `NPC 1,500+`: that is for the stack, and the shop pays a little more for each star in it.
 - **On the web page,** "Shop open now" has a column "NPC".
 
-Stats and scrolls do not change it. Nothing is shown for a sold row, in other players' shops, and where the price is not known: for items without a price or not meant for sale, such as plain Arrows for Bows and quest items, and for a name whose items have different prices, such as Leaf. The prices come from OSMS Data Explorer ([game-data.md](game-data.md)), so one can be out of date after a patch. It is hidden together with the other Values.
+Stats and scrolls do not change it. Nothing is shown for a sold row, in other players' shops, and where the price is not known: for items without a price or not meant for sale, such as plain Arrows for Bows and quest items, and for a name whose items have different prices, such as Leaf. The prices come from OSMS Data Explorer ([game-data.md](game-data.md)), so one can be out of date after a patch. On the game it is hidden together with the other Values; the web page keeps it.
 
 While you stock your shop, the panel says "Your shop, not open yet" and nothing of it is recorded. The record begins when you press "Open Store", and putting up fewer of an item than your last shop had left counts as no sale. Stats that you check while you stock are lost if the shop's window is closed for more than a minute before you open.
 While something covers that button, nothing of your shop is recorded for up to a minute; then LeafPeek takes the shop to be open.
