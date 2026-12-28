@@ -285,14 +285,35 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from that commit on each computer ("Building LeafPeek in Rust as it is given out", above). Both zips go into one folder, where `shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt` makes the common file.
-8. **The tag and the GitHub release**, with these files, on the commit of `main` that was checked:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek in Rust as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
-   git tag -a v<version> -m "LeafPeek <version>" <commit>
-   git push origin v<version>
-   gh release create v<version> --verify-tag --title "LeafPeek <version>" --notes-file docs/release-notes/v<version>.md
+   shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt
    ```
+8. **A draft of the release** with these three files. Only those who can write to the repository see a draft. In the folder of the files, with the commit's full number:
+
+   ```sh
+   gh release create v<version> --draft --target <commit> --title "LeafPeek <version>" --notes-file <repository>/docs/release-notes/v<version>.md leafpeek-<version>-mac-arm64.zip leafpeek-<version>-windows-x64.zip SHA256SUMS.txt
+   ```
+
+   If there is a draft already, as from a trial, delete that one first. A second one would stand beside it.
+9. **Check the draft.** Its page names all three files. Download them into a new folder, and compare the checksums there:
+
+   ```sh
+   gh release download v<version>
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+   Then download each zip with a browser too, and start the program on a computer without Python, Rust and Git.
+10. **The tag, and then the release,** on the same day as step 5, since the README on `main` names the download already:
+
+    ```sh
+    git tag -a v<version> -m "LeafPeek <version>" <commit>
+    git push origin v<version>
+    gh release edit v<version> --draft=false --verify-tag
+    ```
+
+    Then open the README's links to the download. **A published download cannot be called back.** Take a bad one off the page, mark the version before it as the latest again, and make another version.
 
 Nothing is published to a package registry such as PyPI or npm. Never move a tag that was pushed: make another version.
 

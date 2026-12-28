@@ -5,7 +5,7 @@ About an evening on both computers. [On Windows](#on-windows) and [On the Mac](#
 **What has to be ready:**
 
 - A draft of the release with the two files `leafpeek-0.4.0-windows-x64.zip` and `leafpeek-0.4.0-mac-arm64.zip`.
-- For step 14 the site's test copy, on at least one of the two computers. In a clone of this branch, `LEAFPEEK_NAME_SIGN_IN=yes npm run dev` in `official-web-app/` starts it. It needs Docker.
+- For step 14 the site's test copy, on the Mac alone. In a clone of this branch, `LEAFPEEK_NAME_SIGN_IN=yes npm run dev` in `official-web-app/` starts it. What it needs is in `official-web-app/README.md`, "For developers".
 
 # On Windows
 
@@ -14,20 +14,28 @@ All commands are for PowerShell.
 ## Before you start
 
 1. **Shut the old LeafPeek down,** also a development one and an overlay that runs by itself. *You see:* http://127.0.0.1:8770 no longer answers in the browser.
-2. **Copy your data.** Open PowerShell from the Start menu, and run:
+2. **Copy your data twice.** Open PowerShell from the Start menu, and run:
 
    ```powershell
    robocopy $HOME\LeafPeekData $HOME\LeafPeekData-trial /E /XD recordings debug item-icons
+   robocopy $HOME\LeafPeekData $HOME\LeafPeekData-backup /E /XD recordings debug item-icons
    ```
 
-   *You see:* a new folder `LeafPeekData-trial` in your home folder. Open `settings\core.yaml` in it. If `data_folder` names a folder there, copy that one too, and write the copy's path in its place. Otherwise the trial writes into your real records.
+   *You see:* two new folders in your home folder.
+   - **`LeafPeekData-trial`** is for the trial, which writes into it.
+   - **`LeafPeekData-backup`** is for the case that your real data is damaged. Nobody opens it: start no LeafPeek with it, and change nothing in it.
+   - Your recordings, debug pictures and item icons are in neither.
+
+   **Open `settings\core.yaml` in `LeafPeekData-trial`.** If `data_folder` names a folder there, your records are in that folder. Copy it twice too, and write the path of the first copy in its place, with `/` between the folders, as in `D:/MyRecords-trial`. Otherwise the trial writes into your real records.
 
 ## Getting it to run
 
 3. **Download `leafpeek-0.4.0-windows-x64.zip` with your browser,** right-click it and choose **Extract All**. *You see:* one folder with `leafpeek` and `LICENCES.txt`.
 4. **Double-click `leafpeek`,** before the game is open. *You see:* "Windows protected your PC". Press **More info**, then **Run anyway**. Then a window says how LeafPeek is ended.
    - Note it if Windows speaks of Smart App Control, or if your virus scanner says something.
-   - **Close this window again** once LeafPeek runs. A double click opens your real data; without the game nothing is counted or recorded. All steps below use the copy.
+   - **Close this window again** once LeafPeek runs. All steps below use the copy.
+
+   **A double click opens your real data.** Without the game nothing is counted or recorded, but LeafPeek does write there: into its logs, two small files `running.lock` and `settings.lock`, and perhaps a settings file that was not there yet. Like 0.3 at each start, it also deletes the oldest captures and debug pictures when there are more than your settings keep.
 5. **Start it with the copy.** Open the game. In File Explorer right-click an empty place in the folder with `leafpeek`, and choose **Open in Terminal**. Keep this window for all steps, and run:
 
    ```powershell
@@ -65,7 +73,8 @@ All commands are for PowerShell.
 ## With the browser
 
 13. **The page and the overlay joined to it.** With LeafPeek shut down, sign in at https://leafpeek.app and share the game there. In PowerShell run `.\leafpeek overlay --page https://leafpeek.app --join`, and press **Connect the overlay** in the browser. The site still shows the old line of 0.3; do not use that one. *You see:* "Joined", and the page's cards on the game. When you stop sharing, they go. End the overlay with Ctrl+C.
-14. **The site's new reader, in Chrome and then in Edge.** Only if the test copy runs on this computer; else leave this step out here. Open `http://localhost:3000`, sign in with any name, and share the game. *You see:* "about 3 MB" above the button, the first values after a moment, and the plugins as in steps 7 to 9, as far as a browser's pictures allow. Load the page again: settings and sessions are still there.
+
+Step 14 is for the Mac alone.
 
 ## Logging off
 
@@ -84,8 +93,10 @@ All commands are for PowerShell.
 
 ## Afterwards
 
-16. **Say what you decide,** once both computers are done: whether 0.4.0 may be released, and whether you want it signed.
-17. **Delete** `LeafPeekData-trial`, the recording, and the copy of another data folder if you made one in step 2. Nothing else has to be cleaned up.
+16. **Say what you decide,** once both computers are done: whether 0.4.0 may be released, and whether you want it signed. After a yes the release comes first, and https://leafpeek.app is updated right after it, on the same day: the release notes speak of the site as already changed.
+17. **Clean up.**
+    - Delete `LeafPeekData-trial`, with the recording in it. If you copied another data folder in step 2, delete its first copy, which then has the recording.
+    - Keep `LeafPeekData-backup`, and the second copy of another data folder, until you have started 0.4.0 with your real data and seen your sessions and prices there. Then delete them too. If something is missing, shut LeafPeek down, keep the backup, and say so.
 
 # On the Mac
 
@@ -94,20 +105,29 @@ All commands are for Terminal.
 ## Before you start
 
 1. **Shut the old LeafPeek down,** also a development one and an overlay that runs by itself. *You see:* http://127.0.0.1:8770 no longer answers in the browser.
-2. **Copy your data:**
+2. **Copy your data twice:**
 
    ```sh
    rsync -a --exclude recordings --exclude debug --exclude item-icons ~/LeafPeekData/ ~/LeafPeekData-trial/
+   rsync -a --exclude recordings --exclude debug --exclude item-icons ~/LeafPeekData/ ~/LeafPeekData-backup/
    ```
 
-   *You see:* a new folder `LeafPeekData-trial`. Open `settings/core.yaml` in it. If `data_folder` names a folder there, copy that one too, and write the copy's path in its place. Otherwise the trial writes into your real records.
+   *You see:* two new folders in your home folder.
+   - **`LeafPeekData-trial`** is for the trial, which writes into it.
+   - **`LeafPeekData-backup`** is for the case that your real data is damaged. Nobody opens it: start no LeafPeek with it, and change nothing in it.
+   - Your recordings, debug pictures and item icons are in neither.
+
+   **Open `settings/core.yaml` in `LeafPeekData-trial`.** If `data_folder` names a folder there, your records are in that folder. Copy it twice too, and write the path of the first copy in its place. Otherwise the trial writes into your real records.
 
 ## Getting it to run
 
 3. **Download `leafpeek-0.4.0-mac-arm64.zip` with your browser** and open it. *You see:* one folder with `leafpeek`, `Start LeafPeek` and `LICENCES.txt`.
 4. **Double-click `Start LeafPeek`,** before the game is open. macOS refuses. System Settings > Privacy & Security has **Open Anyway**. It may be needed a second time, for the program. **Note the exact words, and whether the button works:** the decision about signing depends on it.
-   - *You see:* a window that says how LeafPeek is ended. macOS asks for the permission to record the screen, unless Terminal has it already.
-   - **Close this window again** once LeafPeek runs. A double click opens your real data; without the game nothing is counted or recorded. All steps below use the copy.
+   - *You see:* a Terminal window that says how LeafPeek is ended.
+   - **If Terminal may not record the screen yet,** macOS asks you, and LeafPeek says what is missing and ends at once. Allow it for Terminal in System Settings > Privacy & Security > **Screen & System Audio Recording**. Quit Terminal, and double-click `Start LeafPeek` again. *You see:* now LeafPeek goes on running.
+   - **Close this window again** once LeafPeek runs. All steps below use the copy.
+
+   **A double click opens your real data.** Without the game nothing is counted or recorded, but LeafPeek does write there: into its logs, two small files `running.lock` and `settings.lock`, and perhaps a settings file that was not there yet. Like 0.3 at each start, it also deletes the oldest captures and debug pictures when there are more than your settings keep.
 5. **Start it with the copy.** Open the game. In LeafPeek's folder, in one Terminal window that you keep for all steps:
 
    ```sh
@@ -133,12 +153,14 @@ All commands are for Terminal.
 
 ## With the browser
 
-13. **The page and the overlay joined to it.** With LeafPeek shut down, sign in at https://leafpeek.app and share the game there. In Terminal run `./leafpeek overlay --page https://leafpeek.app --join`, and press **Connect the overlay** in the browser. The site still shows the old line of 0.3; do not use that one. *You see:* "Joined", and the page's cards on the game. When you stop sharing, they go.
+13. **The page and the overlay joined to it.** With LeafPeek shut down, sign in at https://leafpeek.app and share the game there. In Terminal run `./leafpeek overlay --page https://leafpeek.app --join`, and press **Connect the overlay** in the browser. The site still shows the old line of 0.3; do not use that one. *You see:* "Joined", and the page's cards on the game. When you stop sharing, they go. End the overlay with Ctrl+C.
 14. **The site's new reader, in Chrome and then in Edge.** Open the test copy of the site at `http://localhost:3000`, sign in with any name, and share the game. *You see:* "about 3 MB" above the button, the first values after a moment, and the plugins as in steps 7 to 9, as far as a browser's pictures allow. Load the page again: settings and sessions are still there.
 
 ## Afterwards
 
 Step 15 is for Windows alone.
 
-16. **Say what you decide,** once both computers are done: whether 0.4.0 may be released, and whether you want it signed.
-17. **Delete** `LeafPeekData-trial`, the recording, and the copy of another data folder if you made one in step 2. Nothing else has to be cleaned up.
+16. **Say what you decide,** once both computers are done: whether 0.4.0 may be released, and whether you want it signed. After a yes the release comes first, and https://leafpeek.app is updated right after it, on the same day: the release notes speak of the site as already changed.
+17. **Clean up.**
+    - Delete `LeafPeekData-trial`, with the recording in it. If you copied another data folder in step 2, delete its first copy, which then has the recording.
+    - Keep `LeafPeekData-backup`, and the second copy of another data folder, until you have started 0.4.0 with your real data and seen your sessions and prices there. Then delete them too. If something is missing, shut LeafPeek down, keep the backup, and say so.

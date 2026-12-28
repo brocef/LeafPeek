@@ -232,7 +232,7 @@ reviewed by a person like the platform layer. How the two know each other is in 
 - **Program**: anything built on LeafPeek: a plugin or an embedding application.
 - **Host**: a program that runs an engine and manages plugins (section 12.5).
 - **Platform layer**: the code that differs between operating systems, hidden behind interfaces.
-- **Collection guide**: a YAML file that guides `leafpeek collect` through the steps of a recording (section 13).
+- **Collection guide**: a YAML file that guides `cargo dev collect` through the steps of a recording (section 13).
 
 ## 4. Overview
 
@@ -2065,12 +2065,12 @@ from artwork alone, so it never depends on the font set.
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
   shared letter so reaches every set. A letter may be marked `predicted` when its spacing comes from a prediction rather than
-  a picture; `leafpeek description-font` marks each entry with a side no gap set, and the space when no word gap settled its
+  a picture; `cargo dev description-font` marks each entry with a side no gap set, and the space when no word gap settled its
   width, and a later run that measures them writes them without it. Reading never looks at the mark. Every cache of letters is kept per set, and `analyse(..., font_set=...)` says which set a picture is read with
   (`leafpeek.extend.font_set()`).
 - **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
-- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek description-font`) take
+- **The tools that learn letters** (`tools/build_letters.py`, `cargo dev minimap-font`, `cargo dev description-font`) take
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
   The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
   its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
@@ -2079,7 +2079,7 @@ from artwork alone, so it never depends on the font set.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
   works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
-  undo the shared J's correction by hand. `leafpeek build-templates` writes only artwork,
+  undo the shared J's correction by hand. `cargo dev build-templates` writes only artwork,
   shared by every set, so it takes none; a change to a shared artwork file made from Windows pictures must pass the Mac
   identity check before it is merged (docs/recordings.md).
 - **What Windows draws** (2026-12-12): Windows' own GDI, asked for Arial at the game's size without smoothing, draws the
@@ -2094,7 +2094,7 @@ from artwork alone, so it never depends on the font set.
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
-  `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
+  `cargo dev minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
   piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "Wi", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
@@ -2104,7 +2104,7 @@ from artwork alone, so it never depends on the font set.
   is then the second witness.** A sign no capture shows is never learned from GDI ("[" is left out for that), and GDI never outvotes a
   capture: it is wrong for the f's ink and for the j's place (work item
   2026-12-19-windows-letters-the-j-stands-one-column-off-and-are-missing-so-some-item-names-sellers-and-shop-titles-are).
-  Then `bold14` (2026-12-13), the bold letters of descriptions' names, learned by `leafpeek description-font` from pictures
+  Then `bold14` (2026-12-13), the bold letters of descriptions' names, learned by `cargo dev description-font` from pictures
   that label themselves (below); every shared letter not learned is left out, so a name with one reads as no name, never as
   a Mac letter.
 - **The bold name letters on Windows label themselves** (2026-12-13, at the owner's request for a way that needs no
@@ -2181,7 +2181,7 @@ font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, 
 (2026-12-06) is in smoothed white letters with a shadow, on a light blue panel. Each pixel is taken as ink when it is at least
 half way from the panel's colour to white, which gives the same letters on any panel. At that level a letter can fall into
 several pieces, such as the two strokes of an H, so its letters (`builtin/templates/minimap.json`) are learned with
-`leafpeek minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
+`cargo dev minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
 
 **Where the full title begins** is measured from the right edge of the map's icon: the last column in which at least 20 of the
 icon's rows are near black (25 until 2026-12-26). Most icons have 33 there, but the wreath of Forgotten Hollow's stage 4 has white
@@ -2196,7 +2196,7 @@ colour mixes into it.
 **Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
 something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
 column apart and the 4 columns left were a gap the digit 1 also has. The letters file keeps the gap measured for each pair of letters,
-inside words and across a space, and `leafpeek minimap-font` adds to them.
+inside words and across a space, and `cargo dev minimap-font` adds to them.
 
 Most titles hold a pair no picture showed. Its gap is worked out from the others, as the bold letters' spacing is
 (`rust/picture/src/spacing.rs`, which both use). On the Mac this gave the right gap for each of the 136 pairs it could be checked on. A
@@ -2226,7 +2226,7 @@ look wider.
   A display mode that drawn templates do not match makes the affected readers return `None` with the reason
   `unsupported_display_mode`, and the engine's `problem` event says so (6.2, "As built"). The doctor tool does not report it
   yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
-- **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
+- **Built from lossless frames** by a tool (`cargo dev build-templates`) from labelled frames. The game's own
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
   they are **never** used to build templates or in tests (section 14.1).
 - **Extensions ship their own templates** inside their own package, in the same format. Referring to built-in templates (digits,
@@ -2255,7 +2255,7 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
 - `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
   keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
-- `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
+- `cargo dev tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
   first shown. The rule against tables that grow as things are seen holds: no name, reading or price depends on an icon, and an item
@@ -3129,7 +3129,7 @@ read is skipped and logged; its description is written under another name and re
 When a sample cannot be written (an OSError: the data folder is full or cannot be written), it is said once in the log and no
 more samples of that size are tried until LeafPeek starts again, so a broken folder does not start a writing thread every
 frame; any other error is a defect, logged, and samples go on being kept.
-The owner does nothing for it; an agent runs `leafpeek description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
+The owner does nothing for it; an agent runs `cargo dev description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
 developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
 were needed.
 The panel waits for each `collected` only for a time (decided 2026-12-14; docs/recordings.md, "Collection tasks"): 30 seconds
@@ -3549,7 +3549,7 @@ a view, or the connection ends, all drawings go and the dock stays, with one lin
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
-overlay reads it through `leafpeek.look`; the web pages through `look.css`, which `python -m leafpeek.look.build`
+overlay reads it through `leafpeek.look`; the web pages through `look.css`, which `cargo dev look`
 writes from it, with the plain mark `mark.svg`, `docs/look.md`'s tables, and the web library's copies of `look.css`,
 `look.json` and `mark.svg` in `web/library/look/`. Tests fail when anything written from it is
 out of date or when text falls below its contrast floor. Sizes are interface pixels; the host applies the interface
@@ -3557,7 +3557,7 @@ scale and text size, the canvas its own scale, and only the canvas rounds (`docs
 dock, cards and notices are drawn with it (`leafpeek/host/overlay_layout.py`), the canvases take their faces, weights and their
 own default colours from it (a backing and a framed window on glass, a plain button on Understory with a Bark border and Vellum
 text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
-`python -m leafpeek.look.build`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
+`cargo dev look`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
 **The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
 
@@ -3675,11 +3675,11 @@ time order:
 - **capture failure**: time and reason (section 5.2);
 - **window found / lost**: time, window identifier and geometry;
 - **note**: time and text typed while recording;
-- **step / step end** (written by `leafpeek collect`): a guided step's start, with its identifier, attempt
+- **step / step end** (written by `cargo dev collect`): a guided step's start, with its identifier, attempt
   number, declared settings and instructions, and its end, saying how it ended (time, early, redo, skip or
   interrupted) and whether that attempt's frames are discarded.
 
-Beside the log file, a recording may hold `samples.jsonl` (the frames `leafpeek collect` sampled for
+Beside the log file, a recording may hold `samples.jsonl` (the frames `cargo dev collect` sampled for
 labelling, one per line with its step) and `labels.jsonl` (one label per frame: its display settings, the
 correct values, the values covered or not readable with certainty, who drafted it and who checked it).
 Recordings live in a data folder outside the repository (`~/LeafPeekData`, or the folder named by
@@ -3815,7 +3815,7 @@ LeafPeek/
   tools/                   # measurements, and making templates and pictures
                            # build_reader.py, reader-packages.json, reader-licences/: the files with which a web page runs the reader
                            # browser_reading/, compare_reader.py: browser and desktop compared (14.4)
-  guides/                  # collection guides for `leafpeek collect`
+  guides/                  # collection guides for `cargo dev collect`
   tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
   tests/
   docs/
@@ -3909,7 +3909,7 @@ One exception: on 2026-12-12 the owner put Windows (milestone 6) ahead of milest
 ### Milestone 0 — Investigation and recording tools
 
 Builds `leafpeek record` (with the recording format of section 14.2), `leafpeek doctor` (without readers),
-`leafpeek label`, the replay source, and a findings note (`docs/findings-m0.md`) that answers each question
+`cargo dev label`, the replay source, and a findings note (`docs/findings-m0.md`) that answers each question
 below. **Every answer points to its evidence**: saved frames or recordings for questions about what the game
 draws, and logs, timings or written notes for the others.
 
