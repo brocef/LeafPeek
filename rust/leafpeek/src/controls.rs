@@ -4,10 +4,12 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 
+use frames::clips::Clips;
+use frames::keeping::PAGE_CAPTURE_NOTE;
 use host::core::{Host, locked};
 use host::joining::CoreLogs;
 use host::targets::{Answer, Targets};
-use overlay::own_controls::{Around as Now, Opened, OwnControls};
+use overlay::own_controls::{Around as Now, Captured, Opened, OwnControls};
 use server::web_page::{self, Refused};
 use system::desktop::Desktop;
 use telling::logs::{Level, Record, shown};
@@ -29,12 +31,14 @@ pub struct Controls {
     logs: Arc<CoreLogs>,
     desktop: Desktop,
     shelf: host::held::Shelf,
+    /// Where the pictures are at hand, so that one can be saved.
+    clips: Option<Arc<Clips>>,
     own: Weak<Self>,
 }
 
 impl Controls {
     /// `started_with`: the command that the page names when it says how LeafPeek is started again.
-    pub fn new(started_with: &str, page: String, host: &Arc<Host>, logs: &Arc<CoreLogs>, around: &Around) -> Arc<Self> {
+    pub fn new(started_with: &str, page: String, host: &Arc<Host>, clips: Option<Arc<Clips>>, logs: &Arc<CoreLogs>, around: &Around) -> Arc<Self> {
         let mut noted = OwnControls::new(started_with, VERSION);
         noted.attach();
         let desktop = making::desktop(around, logs);
@@ -47,13 +51,20 @@ impl Controls {
             logs: logs.clone(),
             desktop,
             shelf: around.shelf.clone(),
+            clips,
             own: own.clone(),
         })
     }
 
+    /// What the last capture did, the overlay's own included.
+    fn captured(&self) -> Option<Captured> {
+        self.clips.as_ref().map(|clips| clips.captured()).map(|(text, asked)| Captured { text, asked })
+    }
+
     fn with<T>(&self, work: impl FnOnce(&mut OwnControls, &Now) -> T) -> T {
         let has_settings = |owner: &str| self.host.settings_file(owner).is_some();
-        let now = Now { now: (self.clock)(), captured: None, has_settings: &has_settings };
+        let captured = self.captured();
+        let now = Now { now: (self.clock)(), captured: captured.as_ref(), has_settings: &has_settings };
         work(&mut locked(&self.noted), &now)
     }
 
@@ -70,6 +81,10 @@ impl Controls {
     /// Does what was asked since the last step.
     pub fn step(&self) {
         let to_do = locked(&self.noted).step((self.clock)());
+        if let Some(clips) = self.clips.as_ref().filter(|_| to_do.capture) {
+            clips.capture(PAGE_CAPTURE_NOTE);
+            self.with(|noted, now| noted.captured(false, now.captured));
+        }
         for (what, owner) in to_do.open {
             self.open(what, &owner);
         }

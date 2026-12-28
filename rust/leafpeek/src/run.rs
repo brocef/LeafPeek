@@ -6,10 +6,13 @@ use std::sync::Arc;
 
 use engine::inputs::LocalCapture;
 use files::Files;
+use frames::clips::Clips;
+use host::collecting::OfEngine;
 use host::core::Host;
 use host::joining::CoreLogs;
 use host::screen::{self, IconPixels, Opens, Screen, Tells};
 use host::targets::{Answer, Targets};
+use look::Tone;
 use overlay::{Ask, Mistake, Overlay, Program};
 use picture::Pixels;
 use server::item_icons::{Decoded, ItemIcons};
@@ -22,20 +25,12 @@ use types::Json;
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
+use crate::collecting::{self, Development};
 use crate::controls::Controls;
 use crate::elsewhere::{self, PACE};
 use crate::making::{self, Running, Wants};
+use crate::watching::{Recorder, Watching};
 use crate::web_app;
-
-/// Whether development mode is asked for. Another value than 1 is told in the log.
-fn development(around: &Around, logs: &CoreLogs) -> bool {
-    let value = around.variable("LEAFPEEK_DEVELOPMENT");
-    if !matches!(value.as_str(), "" | "1") {
-        let quoted = python::json::repr_text(&value);
-        logs.write(&Record::new(Level::Warning, "tools.run", format!("LEAFPEEK_DEVELOPMENT is {quoted}; only 1 turns development mode on")));
-    }
-    value == "1"
-}
 
 /// What the console says of the plugins at the start: those that run, and those that are off.
 fn plugins(host: &Host) -> String {
@@ -51,7 +46,8 @@ fn plugins(host: &Host) -> String {
 }
 
 /// One step of either loop; whether LeafPeek was asked to stop.
-fn step(around: &Around, controls: &Controls) -> bool {
+fn step(around: &Around, watching: &mut Watching, controls: &Controls) -> bool {
+    watching.step();
     controls.step();
     around.is_asked() || controls.stopping()
 }
@@ -88,6 +84,7 @@ impl Opens for Here {
 /// What the overlay's loop calls.
 struct OverTheGame<'a> {
     around: &'a Around,
+    watching: &'a mut Watching,
     host: Arc<Host>,
     controls: Arc<Controls>,
     logs: Arc<CoreLogs>,
@@ -100,11 +97,11 @@ impl Program for OverTheGame<'_> {
     }
 
     fn ends(&mut self) -> bool {
-        step(self.around, &self.controls) || self.screen.shut_down()
+        step(self.around, self.watching, &self.controls) || self.screen.shut_down()
     }
 
     fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
-        self.screen.shapes(&self.host.view().into(), &[], ask)
+        self.screen.shapes(&self.host.view().into(), &[self.watching.notice()], ask)
     }
 
     fn act(&mut self, event: Event) {
@@ -122,53 +119,92 @@ fn pixels(icon: &Decoded) -> Option<Pixels<4>> {
 }
 
 /// Draws on top of the game what the plugins draw, until LeafPeek is to stop.
-fn over_the_game(around: &Around, mut drawn: Overlay, host: &Arc<Host>, controls: &Arc<Controls>, logs: &Arc<CoreLogs>, icons: Arc<ItemIcons>, page: String) -> Result<(), Ended> {
-    let sends = host.clone();
+#[allow(clippy::too_many_arguments)] // each is a part of the program that the drawing needs, and it is called once
+fn over_the_game(
+    around: &Around,
+    mut drawn: Overlay,
+    host: &Arc<Host>,
+    controls: &Arc<Controls>,
+    logs: &Arc<CoreLogs>,
+    icons: Arc<ItemIcons>,
+    page: String,
+    clips: &Arc<Clips>,
+    watching: &mut Watching,
+) -> Result<(), Ended> {
+    let (sends, captures) = (host.clone(), clips.clone());
     let opens = Here { host: host.clone(), page, files: around.shelf.files.clone(), home: around.home.clone(), desktop: making::desktop(around, logs) };
     let drawn_icons: IconPixels = Box::new(move |item| pixels(&*icons.pixels(item)?).map(Arc::new));
     let send = Box::new(move |message: Json| _ = sends.send(&message));
-    let with = screen::Around { pixels: Some(drawn_icons), ..elsewhere::screen_around(around, logs, send, Box::new(opens)) };
+    let with = screen::Around {
+        pixels: Some(drawn_icons),
+        capture: Some(Box::new(move || captures.capture_from_overlay())),
+        ..elsewhere::screen_around(around, logs, send, Box::new(opens))
+    };
     let screen = Screen::new(with, elsewhere::settings(around)?);
-    let mut program = OverTheGame { around, host: host.clone(), controls: controls.clone(), logs: logs.clone(), screen };
+    let mut program = OverTheGame { around, watching, host: host.clone(), controls: controls.clone(), logs: logs.clone(), screen };
     drawn.run(PACE, &mut program).map_err(|error| Ended(files::reason(&error)))
 }
 
-pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
-    if given.is("record") {
-        return Err(Ended("this version of LeafPeek cannot read or write recordings yet".to_owned()));
+/// Prints a save that failed once on the console, where there is no overlay to show it. Gives what is now told.
+fn tell((text, tone): (String, Tone), told: String, around: &Around) -> String {
+    if tone != Tone::Bad {
+        return String::new();
     }
+    if text != told {
+        around.errors.line(format!("LeafPeek: {text}"));
+    }
+    text
+}
+
+pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     let (page, port) = (address(server.port()), server.port());
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
     let platform = (around.platform)().map_err(Ended)?;
     let icons = making::icons(around, &logs, folder.join("item-icons"));
     let drawn = given.is("overlay").then(|| elsewhere::over_the_game(&platform, true)).transpose()?;
+    let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
+    let clips = recorder.clips.clone();
+    let tasks = collecting::asked(around, &logs);
+    let development = tasks.as_deref().map(|tasks| Development::new(tasks, &folder, &clips, around, &logs));
+    let collector = development.as_ref().map(|development| development.collector.clone());
     let wants = Wants {
         settings: Some(around.leafpeek.join("settings")),
-        input: Arc::new(LocalCapture::new(platform, None, around.clock.clone())),
+        plugins: vec![around.leafpeek.join("plugins")],
+        input: clips.clone(),
         browser: false,
         local: true,
         font_set: given.text("font_set").map(str::to_owned),
         learned: None,
-        icons: icons.clone(),
+        icons: Some(icons.clone()),
         folder,
+        development,
+        served: None,
     };
-    let development = development(around, &logs);
-    let host = making::host(around, &logs, wants)?;
-    let controls = Controls::new("leafpeek run", page.clone(), &host, &logs, around);
+    let (host, reader) = making::host(around, &logs, wants)?;
+    recorder.joined(&host, &reader);
+    if let Some(collector) = &collector {
+        collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone() }));
+    }
+    let mut watching = Watching::new(recorder.clone(), reader, given.is("record"), around, &logs);
+    let controls = Controls::new("leafpeek run", page.clone(), &host, Some(clips.clone()), &logs, around);
     host.start().map_err(Ended)?;
     let how = if drawn.is_some() { "in the settings window (the Settings button at the top of the game)" } else { "on the page's Controls" };
     around.out.line(format!("{} Ctrl+C, or Shut down {how}, stops it.", plugins(&host)));
     let running = Running { around, host: host.clone(), controls: controls.clone() };
+    recorder.tidy(); // before the loop, which saves captures and debug pictures
     let peers = server.peers().to_vec();
-    let site = WebPage { host: host.clone(), controls: Some(controls.clone()), app: web_app::app(development) };
+    let app = web_app::app(around.variable("LEAFPEEK_DEVELOPMENT") == "1");
+    let site = WebPage { host: host.clone(), controls: Some(controls.clone()), app };
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;
     started(port, &peers, if peers.is_empty() { None } else { network_address() }).iter().for_each(|line| around.out.line(line));
     around.hear_stops();
     let done = match drawn {
-        Some(drawn) => over_the_game(around, drawn, &host, &controls, &logs, icons, page),
+        Some(drawn) => over_the_game(around, drawn, &host, &controls, &logs, icons, page, &clips, &mut watching),
         None => {
-            while !step(around, &controls) {
+            let mut told = String::new();
+            while !step(around, &mut watching, &controls) {
+                told = tell(watching.notice(), told, around);
                 (around.pause)(PACE.as_secs_f64());
             }
             Ok(())
@@ -176,5 +212,6 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     };
     drop(running);
     serving.stop();
+    watching.finish();
     done.map(|()| 0)
 }

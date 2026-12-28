@@ -25,7 +25,8 @@ def test_python_answers_the_made_cases_as_the_book_says(lines):
 
 
 def test_every_question_and_every_function_is_in_the_book(lines):
-    assert {line["ask"] for line in lines if "ask" in line} == set(book.ASKED)
+    # the store's own listings are asked only by `own_last`; its worlds only by the page, and by a test with a text in the database that no book can hold
+    assert {line["ask"] for line in lines if "ask" in line} == set(book.ASKED) - {"own_listings", "worlds"}
     assert {line["do"] for line in lines if "do" in line} == set(book.PAGE)
     assert {line["function"] for line in lines if "function" in line} == set(book.FUNCTIONS)
 

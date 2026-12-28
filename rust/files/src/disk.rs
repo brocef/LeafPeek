@@ -138,6 +138,11 @@ impl Files for Disk {
         fs::metadata(path).map(|found| std::os::unix::fs::MetadataExt::nlink(&found))
     }
 
+    #[cfg(windows)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        leafpeek_windows::disk::names(path)
+    }
+
     fn resolved(&self, path: &Path) -> PathBuf {
         let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         // The nearest folder that is there, and after it the names that are not

@@ -12,7 +12,7 @@ fn compared(command: &str, book: &str) -> std::io::Result<()> {
 
 #[test]
 fn settings_and_plugins_give_python_s_answers() -> std::io::Result<()> {
-    compared("plugins", "host-plugins.jsonl")
+    compared("plugins", "host-plugins.jsonl.gz")
 }
 
 #[test]

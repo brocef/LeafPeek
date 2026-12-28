@@ -2,7 +2,7 @@
 
 Where each test function of this part is covered:
 
-- **book:** `host-plugins.jsonl` (`tools/answers_host_plugins.py`), with the functions that its cases ask. "From the test" means that cases were taken from what that test itself asks (`tools/answers_host_harvest.py`).
+- **book:** `host-plugins.jsonl.gz` (`tools/answers_host_plugins.py`), with the functions that its cases ask. "From the test" means that cases were taken from what that test itself asks (`tools/answers_host_harvest.py`).
 - **`settings.jsonl.gz`, `plugin-protocol.jsonl.gz`, `host-process.jsonl.gz`:** the books of `tools/answers_host.py`, compared by `leafpeek-dev host-books`.
 - **`program.rs`:** Rust's own tests with real programs, in `rust/host/src/plugins/`.
 

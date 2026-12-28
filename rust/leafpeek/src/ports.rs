@@ -2,6 +2,25 @@
 
 use std::io;
 
+/// How the servers take their ports on this system.
+#[cfg(not(windows))]
+pub use server::quiet_server::Shared as Own;
+
+/// How the servers take their ports on Windows: each alone, so that no other program can take the same port as well.
+#[cfg(windows)]
+pub struct Own;
+
+#[cfg(windows)]
+impl server::quiet_server::Ports for Own {
+    fn listen(&self, address: std::net::SocketAddrV4) -> io::Result<std::net::TcpListener> {
+        leafpeek_windows::ports::listen_alone(address)
+    }
+
+    fn can_be_shared(&self) -> bool {
+        false
+    }
+}
+
 /// The port, or the line to print for a number that no port has.
 pub fn checked(port: i128, what: &str, default: u16) -> Result<u16, String> {
     u16::try_from(port)
