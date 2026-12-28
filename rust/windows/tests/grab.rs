@@ -551,6 +551,30 @@ fn a_peek_waits_a_picture_of_another_size_out() {
 }
 
 #[test]
+fn a_peek_at_a_window_of_another_size_than_the_last_look_s_has_failed() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    world.passes(1.0);
+    let larger = |rect: Rect| Rect { width: rect.width + 100.0, ..rect };
+    world.is(Seen { inside: larger(INSIDE), frame: Some(larger(FRAME)), ..seen(1) });
+    world.session(0).sends(Made { size: Size { width: WHOLE.width + 100, ..WHOLE }, ..world.picture(2) });
+    assert!(source.peek(&game(), within(LONG)) == Peeked::Failed);
+    assert_eq!(source.grab(&game(), LONG).unwrap().pixels().width(), 1100); // which the look finds out
+}
+
+#[test]
+fn a_window_that_closes_while_a_peek_waits_shows_nothing_more() {
+    let (world, source) = World::new();
+    world.next(world.picture(1));
+    source.grab(&game(), LONG).unwrap();
+    let other = world.clone();
+    world.session(0).told.lock().unwrap().during = Some(Box::new(move || other.session(0).closed.store(true, Ordering::SeqCst)));
+    assert!(source.peek(&game(), within(SHORT)) == Peeked::Failed);
+    assert!(!world.session(0).is_stopped()); // that is for the look
+}
+
+#[test]
 fn a_peek_ends_at_its_moment_and_when_the_source_is_closed() {
     let (world, source) = World::new();
     world.next(world.picture(1));

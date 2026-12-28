@@ -341,6 +341,8 @@ mod tests {
         late: Mutex<Vec<Handler>>,
         lists: Mutex<usize>,
         pictures: Mutex<usize>,
+        /// What the window is once the next picture was asked for.
+        becomes: Mutex<Option<Option<WindowInfo>>>,
         /// Told of each request that is not answered yet.
         waits: Mutex<Option<Sender<()>>>,
     }
@@ -368,6 +370,9 @@ mod tests {
 
         fn picture(&self, _window: &u32, width: usize, height: usize, answer: impl Fn(Result<Self::Image, String>) + Send + 'static) {
             *locked(&self.pictures) += 1;
+            if let Some(info) = locked(&self.becomes).take() {
+                *locked(&self.info) = info;
+            }
             match *locked(&self.answers) {
                 Answers::Grey(grey) => answer(Ok((grey, width, height))),
                 Answers::Fails => answer(Err("made to fail".to_owned())),
@@ -458,6 +463,7 @@ mod tests {
             late: Mutex::default(),
             lists: Mutex::default(),
             pictures: Mutex::default(),
+            becomes: Mutex::default(),
             waits: Mutex::default(),
         };
         MacFrameSource::with(made, Arc::new(|| 5.0))
@@ -513,6 +519,19 @@ mod tests {
         assert_eq!((source.between(), source.asked()), (Told::Failed, (1, 1)));
         source.kit.permitted.store(true, Ordering::SeqCst);
         assert_eq!(source.between(), Told::New(Some(2)));
+    }
+
+    /// macOS scales what the window shows by then into the size that was asked for.
+    #[test]
+    fn a_picture_during_which_the_window_changed_its_size_has_failed() {
+        let source = source();
+        source.answers(Answers::Grey(2));
+        for (now, expected) in [(Some(info(0.0, 1024.0, 768.0)), Told::Failed), (None, Told::Failed), (Some(info(50.0, 800.0, 600.0)), Told::New(Some(2)))] {
+            *locked(&source.kit.info) = Some(info(0.0, 800.0, 600.0));
+            *locked(&source.kit.becomes) = Some(now.clone());
+            assert_eq!(source.between(), expected, "{now:?}");
+        }
+        assert_eq!((source.asked(), source.knows()), ((1, 4), vec![7]));
     }
 
     #[test]

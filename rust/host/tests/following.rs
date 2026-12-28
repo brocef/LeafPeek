@@ -281,6 +281,51 @@ fn one_misread_row_does_not_blink_and_two_go_at_once() {
 }
 
 #[test]
+fn a_row_that_was_replaced_takes_its_label_away_also_where_it_does_not_read_in_every_other_picture() {
+    let first = Seen::shop("ABCDEF", Some(40));
+    let (other, unread) = (Seen::shop("XBCDEF", Some(40)), Seen::shop("?BCDEF", Some(40)));
+    let gone = [HIDDEN, STAYS, STAYS, STAYS, STAYS, STAYS];
+    // That the list stands is no sign that the row is the old one again
+    assert_eq!(after(&first, std::slice::from_ref(&other)), [STAYS; 6]);
+    assert_eq!(after(&first, &[other.clone(), unread.clone()]), gone);
+    for pictures in 2..8 {
+        let turns: Vec<Seen> = [&other, &unread].into_iter().cycle().take(pictures).cloned().collect();
+        assert_eq!(after(&first, &turns), gone, "{pictures}");
+    }
+    // Only the row itself is, read there once more
+    assert_eq!(after(&first, &[other.clone(), unread.clone(), first.clone()]), [STAYS; 6]);
+    assert_eq!(after(&first, &[other.clone(), first.clone(), unread.clone(), other.clone()]), [STAYS; 6]);
+    // While it only does not read it stays, as ever
+    assert_eq!(after(&first, &vec![unread; 5]), [STAYS; 6]);
+}
+
+/// A plugin draws a label beside a covered row by what it remembers of the looks, and never learns what the pictures between them read there.
+#[test]
+fn a_row_that_was_replaced_has_no_label_from_a_later_look_that_does_not_read_it() {
+    let first = Seen::shop("ABCDEF", Some(40));
+    let unread = Seen::shop("?BCDEF", Some(40));
+    // Alone, or with another one at once
+    for other in ["XBCDEF", "XBYDEF"].map(|rows| Seen::shop(rows, Some(40))) {
+        let mut film = Film::new(&first);
+        for _ in 0..5 {
+            film.between(&other);
+            let read_at = film.look(&unread);
+            assert_eq!((film.row(0, read_at), film.row(1, read_at)), (None, Some((0, 0))));
+            film.between(&unread);
+            assert_eq!(film.row(0, read_at), None);
+        }
+        // It is the old one after all, or a look reads what stands there now
+        let read_at = film.look(&unread);
+        film.between(&first);
+        assert_eq!(film.row(0, read_at), Some((0, 0)));
+        let read_at = film.look(&other);
+        assert_eq!(film.row(0, read_at), Some((0, 0)));
+        let read_at = film.look(&unread);
+        assert_eq!(film.row(0, read_at), Some((0, 0)));
+    }
+}
+
+#[test]
 fn an_item_for_another_number_of_pieces_is_another_one() {
     let first = Seen::shop("ABC", Some(0));
     let mut other = shop("ABC", Some(0));
@@ -447,6 +492,38 @@ fn the_lines_beside_a_description_go_with_its_box() {
 }
 
 #[test]
+fn the_lines_do_not_go_over_to_an_equal_piece_at_another_price() {
+    // The mouse is on the first row. The shop has a piece that reads just the same in the third one
+    let seen = |rows: &str, prices: [i64; 2], bar: i64, window: (i64, i64), at: (i64, i64)| {
+        let mut shop = shop(rows, Some(bar));
+        shop.rows.iter_mut().flatten().filter(|row| row.name == "Item H").zip(prices).for_each(|(row, price)| row.price = price);
+        Seen { shop: Some((shop, area(window.0, window.1, 1))), described: Some((piece("Item H", 5, at), area(0, 0, 1))) }
+    };
+    let (dear, at) = ([1_000_000, 3_000_000], (300, 200));
+    let first = seen("HBHD", dear, 0, (0, 0), at);
+    let lines = |between: &[Seen]| {
+        let mut film = Film::new(&first);
+        between.iter().for_each(|seen| film.between(seen));
+        film.lines()
+    };
+    assert_eq!(lines(std::slice::from_ref(&first)), Some((0, 0)));
+    let moved = seen("HBHD", dear, 0, (0, 0), (300, 280));
+    assert_eq!(lines(std::slice::from_ref(&moved)), None);
+    assert_eq!(lines(&[moved, first.clone()]), Some((0, 0)));
+    // Also where the shop does not read now, and where the list moves under the mouse
+    assert_eq!(lines(&[Seen::piece(piece("Item H", 5, (300, 280)))]), None);
+    assert_eq!(lines(&[seen("HDEF", [3_000_000, 0], 80, (0, 0), at)]), None);
+    // With its window the box is dragged along, and the mouse stays on its row
+    assert_eq!(lines(&[seen("HBHD", dear, 0, (30, -10), (330, 190))]), Some((30, -10)));
+    // At one price it does not matter which of the two it is, nor where there is no other
+    for (rows, prices) in [("HBHD", [1_000_000; 2]), ("HBCD", dear)] {
+        let mut film = Film::new(&seen(rows, prices, 0, (0, 0), at));
+        film.between(&seen(rows, prices, 0, (0, 0), (300, 220)));
+        assert_eq!(film.lines(), Some((0, 20)), "{rows}");
+    }
+}
+
+#[test]
 fn without_a_description_the_lines_go_with_the_second_picture() {
     let first = Seen::piece(piece("Hat", 5, (300, 200)));
     // One that did not read in full tells no more than none
@@ -531,6 +608,11 @@ impl Truth {
                 self.list.remove(chance.below(self.list.len()));
                 self.first = self.first.min(self.last_first());
             }
+            11 if how.replaces && chance.in_a_hundred(60) => {
+                *number += 1;
+                let (at, new) = (chance.below(self.list.len()), (*number, char::from(b'A' + chance.below(how.kinds) as u8)));
+                self.list.iter_mut().skip(at).take(1).for_each(|one| *one = new);
+            }
             _ => {}
         }
     }
@@ -580,6 +662,8 @@ struct How {
     covers: bool,
     /// Rows are sold and taken off the list.
     sells: bool,
+    /// Another item comes to stand in a row's place, and the scroll bar does not move.
+    replaces: bool,
 }
 
 /// What came of it.
@@ -632,9 +716,9 @@ fn tries(seed: u64, how: &How) -> Wrong {
             let key = read.as_ref().map_or((None, None), |shop| (shop.seller.clone(), shop.scroll_position));
             let sure = key.0.is_some() && key.1.is_some();
             let before = labels.last().filter(|before| sure && before.key == key);
-            let known = |at: usize| before.and_then(|before| before.rows.get(at)).is_some_and(|(what, _)| what.is_some());
+            let known = |at: usize| before.and_then(|before| before.rows.get(at)).and_then(|(what, _)| *what);
             let reads = |at: usize| read.as_ref().is_some_and(|shop| shop.rows.get(at).is_some_and(Option::is_some));
-            let rows = truth.in_sight().iter().enumerate().map(|(at, thing)| ((reads(at) || known(at)).then_some(*thing), [0; 2])).collect();
+            let rows = truth.in_sight().iter().enumerate().map(|(at, thing)| (if reads(at) { Some(*thing) } else { known(at) }, [0; 2])).collect();
             labels.push(Labels { read_at: time, window: truth.window, key, rows });
             labels.retain(|one| time - one.read_at < 1.0);
         } else {
@@ -673,8 +757,8 @@ fn tries(seed: u64, how: &How) -> Wrong {
 /// that is far worse than in the game.
 #[test]
 fn no_label_stands_at_a_wrong_item_for_more_than_one_picture() {
-    let usual = How { kinds: 12, misread: 0, covers: false, sells: false };
-    for how in [How { misread: 5, ..usual }, How { covers: true, ..usual }, How { sells: true, ..usual }, usual] {
+    let usual = How { kinds: 12, misread: 0, covers: false, sells: false, replaces: false };
+    for how in [How { misread: 5, ..usual }, How { covers: true, ..usual }, How { sells: true, ..usual }, How { replaces: true, ..usual }, usual] {
         let (mut shown, mut twice, mut other_item) = (0, Vec::new(), Vec::new());
         for seed in 1..=20 {
             let one = tries(seed * 7919, &how);
@@ -686,7 +770,8 @@ fn no_label_stands_at_a_wrong_item_for_more_than_one_picture() {
         assert_eq!(other_item, Vec::<String>::new(), "{how:?}");
         // While the scroll bar is covered an equal row can take a row's place unseen, and so can the next row when a covered one is sold: a few in 10,000
         let unseen = how.covers || how.sells;
-        assert!(if unseen { twice.len() * 1000 < shown } else { twice.is_empty() }, "{how:?}: {twice:?}");
+        // What replaces a covered row is unseen for as long as it stays covered, however long that is
+        assert!(how.replaces || if unseen { twice.len() * 1000 < shown } else { twice.is_empty() }, "{how:?}: {twice:?}");
     }
 }
 

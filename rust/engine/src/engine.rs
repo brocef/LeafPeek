@@ -366,6 +366,7 @@ fn take(shared: &Shared, core: &Mutex<Core>, find: impl FnOnce() -> Result<Optio
         let mut core = locked(core);
         core.at_channels = false;
         core.hurry(false); // one that fails each time must not be tried twice as often
+        core.without_a_look();
         if why != *locked(&shared.error) {
             // say it once, not four times a second
             shared.log.error(&format!("the engine could not handle a picture: {why}"));
@@ -508,6 +509,14 @@ impl Core {
         Ok(())
     }
 
+    /// A look broke off. The state stays as it was, and nothing from between the looks may outlast its time meanwhile.
+    fn without_a_look(&mut self) {
+        let (look, showing) = self.shared.state.both();
+        if let Some(showing) = self.glances.without_a_look(&look, &showing, self.shared.frames.now()) {
+            self.shared.state.show(showing);
+        }
+    }
+
     /// The names of the readers, each with its panel's, in the order in which they run.
     fn readers(&self) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
         self.panels.iter().flat_map(|panel| panel.readers().iter().map(|reader| (reader.name(), panel.name())))
@@ -567,7 +576,7 @@ impl Core {
         } else if matches!(reading, ReadingStatus::NoPicture { .. }) {
             shown.picture_time = None; // not at a brief failure, which leaves `reading` as it was too
         }
-        let showing = self.glances.look(seen, &shown, &self.game);
+        let showing = self.glances.look(seen, &shown, &self.game, self.shared.frames.now());
         self.shared.state.replace(shown, showing);
         if self.keep {
             self.keep_picture(seen, handled, values);

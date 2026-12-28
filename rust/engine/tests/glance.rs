@@ -243,6 +243,8 @@ enum Step {
     /// The look fails, with this error.
     Fails,
     Between(Between),
+    /// It is so late by now, before the next look is given or fails.
+    Clock(f64),
     /// The input itself breaks off while it is asked for a picture between two looks.
     Breaks,
 }
@@ -278,11 +280,12 @@ struct Steps {
     left: Mutex<VecDeque<Step>>,
     /// How often a picture between two looks was asked for.
     asked: AtomicUsize,
+    now: Mutex<f64>,
 }
 
 impl FrameInput for Steps {
     fn now(&self) -> f64 {
-        0.0
+        *self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn next(&self, _stopped: &Stopped) -> Result<Option<Observation>, String> {
@@ -292,6 +295,7 @@ impl FrameInput for Steps {
                 None => return Ok(None),
                 Some(Step::Look(seen)) => return Ok(Some(seen)),
                 Some(Step::Fails) => return Err("the picture was lost".to_owned()),
+                Some(Step::Clock(now)) => *self.now.lock().unwrap_or_else(PoisonError::into_inner) = now,
                 Some(Step::Between(_) | Step::Breaks) => {} // nobody asked for it in time
             }
         }
@@ -332,7 +336,7 @@ impl Setting {
 
     fn play(&self, steps: Vec<Step>) -> Result<Played, String> {
         let (log, shown) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
-        let input = Arc::new(Steps { left: Mutex::new(steps.into()), asked: AtomicUsize::new(0) });
+        let input = Arc::new(Steps { left: Mutex::new(steps.into()), asked: AtomicUsize::new(0), now: Mutex::default() });
         let around = around(&self.files, log.clone());
         let options = Options { panels: self.panels, learn: Some(PathBuf::from("/learned")), keep_last_picture: true, showing: self.showing, ..Options::new(around) };
         let engine = Arc::new(Engine::new(input.clone(), options)?);
@@ -426,10 +430,10 @@ fn a_value_follows_each_picture_and_starts_anew_with_a_look_that_reads_it() -> D
 fn a_value_does_not_jump_back_when_the_next_look_does_not_read_it() -> Done {
     let steps = vec![look(0.0, hp(800)), between(0.125, hp(500)), look(0.25, NO_HP), look(1.0, NO_HP), look(1.125, NO_HP), look(1.25, hp(490))];
     let played = play(steps)?;
-    // From 1 second after it was read the look's value stands again.
-    assert_eq!(played.all("hp"), [800, 500, 500, 500, 800, 490].map(Some));
+    // From 1 second after the look whose value it replaced, that look's value stands again.
+    assert_eq!(played.all("hp"), [800, 500, 500, 800, 800, 490].map(Some));
     let last: Vec<_> = played.shown.iter().filter_map(|(_, showing)| Some((showing.values.get("hp")?.read_at, showing.values.get("hp")?.visible, showing.look))).collect();
-    assert_eq!(last, [(0.0, true, true), (0.125, true, false), (0.125, false, false), (0.125, false, false), (0.0, false, true), (1.25, true, true)]);
+    assert_eq!(last, [(0.0, true, true), (0.125, true, false), (0.125, false, false), (0.0, false, true), (0.0, false, true), (1.25, true, true)]);
     // What the looks gave stays the looks'.
     assert!(played.shown.iter().all(|(look, _)| look.values.get("hp").is_some_and(|hp| hp.value != Some(Value::Whole(500)))));
     Ok(())
@@ -439,7 +443,68 @@ fn a_value_does_not_jump_back_when_the_next_look_does_not_read_it() -> Done {
 fn a_value_that_the_next_picture_between_does_not_read_stays_for_a_second() -> Done {
     let unread = [0.25, 0.5, 1.0, 1.0625, 1.125].map(|time| between(time, NO_HP));
     let played = play([look(0.0, hp(800)), between(0.0625, hp(3))].into_iter().chain(unread).collect())?;
-    assert_eq!(played.all("hp"), [800, 3, 3, 3, 3, 800, 800].map(Some)); // a wrong reading that nothing corrects
+    assert_eq!(played.all("hp"), [800, 3, 3, 3, 800, 800, 800].map(Some)); // a wrong reading that nothing corrects
+    Ok(())
+}
+
+#[test]
+fn a_wrong_number_that_only_pictures_between_read_ends_however_often_they_read_it() -> Done {
+    // A look every 0.25 seconds that does not read it, and a picture between that misreads it
+    let misread = (0..12).flat_map(|at| [between(f64::from(at) * 0.25 + 0.125, hp(3)), look(f64::from(at) * 0.25 + 0.25, NO_HP)]);
+    // A look that reads it starts anew
+    let after = [look(3.25, hp(790)), between(3.375, hp(3)), look(3.5, hp(780))];
+    let played = play([look(0.0, hp(800))].into_iter().chain(misread).chain(after).collect())?;
+    let shown = played.all("hp");
+    assert_eq!(shown, [vec![800], vec![3; 7], vec![800; 17], vec![790, 3, 780]].concat().into_iter().map(Some).collect::<Vec<_>>());
+    // A value that is shown again says how old it is, whatever the picture read
+    let again: Vec<_> = played.shown.iter().skip(8).take(17).filter_map(|(_, showing)| showing.values.get("hp")).map(|hp| (hp.read_at, hp.visible)).collect();
+    assert_eq!(again, [(0.0, false); 17]);
+    Ok(())
+}
+
+#[test]
+fn a_value_that_looks_read_now_and_then_never_goes_back() -> Done {
+    for every in [2, 3, 4] {
+        // It falls by 1 with each picture, eight a second for 10 seconds
+        let picture = |at: u32| {
+            let (time, made) = (f64::from(at) * 0.125, hp(800 - at));
+            if at % 2 == 1 { between(time, made) } else { look(time, if at.is_multiple_of(2 * every) { made } else { NO_HP }) }
+        };
+        let shown: Vec<i64> = play((0..80).map(picture).collect())?.all("hp").into_iter().flatten().collect();
+        assert_eq!(shown.len(), 80);
+        // A look without it leaves the number of the picture before
+        assert!(shown.iter().zip(0..).all(|(hp, at)| (800 - at..=801 - at).contains(hp)), "{every}: {shown:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_window_that_opens_after_long_shows_its_contents_at_once() -> Done {
+    let open = |held| Made { window: Some((4, Some(held))), ..USUAL };
+    let closed = (1..=12).map(|at| look(f64::from(at) * 0.25, USUAL));
+    let played = play([look(0.0, open(1))].into_iter().chain(closed).chain([between(3.125, open(5)), look(3.25, open(5))]).collect())?;
+    assert_eq!(played.all("held").into_iter().skip(12).collect::<Vec<_>>(), [1, 5, 5].map(Some));
+    Ok(())
+}
+
+#[test]
+fn while_no_picture_comes_what_is_shown_is_the_state_itself() -> Done {
+    // The next search for the window is 2 seconds away
+    for reason in [CaptureReason::WindowGone, CaptureReason::Minimized] {
+        let played = play(vec![look(0.0, hp(800)), between(0.125, hp(500)), nothing(0.25, reason)])?;
+        assert_eq!(played.all("hp"), [800, 500, 800].map(Some));
+        assert!(played.shown.last().is_some_and(|(look, showing)| showing.look && showing.values == look.values));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_value_from_between_ends_also_while_looks_break_off_or_wait_long() -> Done {
+    let played = play(vec![look(0.0, hp(800)), between(0.125, hp(500)), Step::Clock(0.5), Step::Fails, Step::Clock(1.0), Step::Fails, Step::Clock(1.5), Step::Fails])?;
+    assert_eq!(played.all("hp"), [800, 500, 800].map(Some)); // told once, and not before its time
+    // A look that was asked for in time, but waited in vain until its time was over
+    let played = play(vec![look(0.0, hp(800)), between(0.125, hp(500)), Step::Clock(1.25), nothing(0.25, CaptureReason::TimedOut)])?;
+    assert_eq!(played.all("hp"), [800, 500, 800].map(Some));
     Ok(())
 }
 

@@ -85,8 +85,9 @@ A second game state that runs beside the first was weighed too. It would have to
 
 - **It is the state of the last look, with what the newest pictures read laid over it.**
 - **At each look every value that the look reads starts anew** from it. So a wrong reading that the next pictures correct is gone with the next one.
-- **A value that the look does not read** keeps the newer reading from between, for at most 1 second since that was read. Else HP would jump back: 800 in a look, 500 between, nothing read in the next look.
-- So a wrong reading that is followed by pictures without one lasts 1 second at most.
+- **A value that the look does not read** keeps the newer reading from between, until 1 second after the look whose value that one replaced first. Else HP would jump back: 800 in a look, 500 between, nothing read in the next look.
+- **It does not begin anew when pictures between read it again.** Only a look that reads the value begins it anew. So a wrong reading ends within 1 second, also when it comes again and again.
+- **While LeafPeek says that no picture comes** (the window is gone or minimised, or taking pictures failed for some seconds) the now is the last look's state itself.
 - **An unusual change is not shown before the looks have confirmed it.** It asks the same rules as today (`is_unusual`, `rust/reader/src/level_and_exp.rs:88`), but never confirms anything itself.
 - **The function that makes it can only read** the state: it takes `&GameState`, so the compiler refuses a change. It is given no events, no learner that can learn, no files and no log.
 
@@ -111,10 +112,12 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 - **The system is waited for until the next look is due, less reading and the reserve.** A picture that came at that moment can still be copied before the look.
 - **On a Mac it has a path of its own** in `capture.rs`, which neither refreshes nor clears the list of windows. While a request that came too late is still under way at macOS, no other picture between is asked for.
 - **It is dropped** when it fails, when it has another size than the look, or when it is the last picture once more. After a failure there is none until the next look, and after one that ran out of its time none for 5 looks.
+- **One that was still being read when the look was due** counts as one that ran out of its time.
+- **A window that changes its size or closes while the system works** gives a failure. On a Mac the size is asked for once more after the picture.
 - **It goes a way of its own beside `take`** (`rust/engine/src/engine.rs`). It gives no error, notice, wait or hurry, and clears no error that a look left. The next look tells what is wrong, as today.
 - **A reader that breaks down in it** is caught there. From then on no picture between is read until LeafPeek starts anew, and looks go on. The log says so once.
 - **One slow picture can still delay a look on a Mac,** since nobody can call back what macOS has begun. That look comes later, never sooner.
-- **Never sooner than 1/60 of a second** after the last asking, and after a rest as long as the last reading took. So reading takes at most half of one processor core.
+- **Never sooner than 1/60 of a second** after the last asking, and after a rest as long as the last reading took. So reading takes at most half of one processor core. After a picture that is the last one once more, the rest is as long as copying takes.
 
 ### Reading a picture between
 
@@ -125,13 +128,13 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 
 | Shown | Follows | Guard against flicker |
 |---|---|---|
-| HP, MP | Every picture | None. A wrong one lasts until the next that reads, and 1 second at most |
+| HP, MP | Every picture | None. A wrong one lasts until the next that reads, or until 1 second after the last look that read the value |
 | EXP, percent, level | Every picture | An unusual change (a level-up, a fall, a rise of more than 15 points) waits for the looks |
 | Map, job, name | Every picture | Another name than the known one changes nothing: none of that picture's values are shown |
-| A value that did not read | Stays as last shown, for at most 1 second | It never falls back to an older number meanwhile |
+| A value that did not read | Stays as last shown, until 1 second after the look whose value it replaced | It never falls back to an older number meanwhile |
 | The Debugger's outlines and labels: inventory, shops, descriptions, areas | Every picture | None: it is there to show what is read |
 | The Debugger's marks for what does not read | Looks | A part that reads in every other picture would flicker 10 times a second |
-| The Debugger's card | Looks | Its rows would jump. Of its drawing only the shapes on the game follow every picture |
+| The Debugger's card | Looks, but for the recent events, which are listed anew with every picture | Its rows would jump. Of its drawing only the shapes on the game follow every picture |
 | What the Debugger remembers of covered places | Looks | One wrong picture makes it forget. For a picture between it uses a copy, which is thrown away |
 | Labels beside a shop's rows | Every picture: they move or go | See "Shapes that follow" |
 | Lines beside an item's description | Every picture: they move or go | The same |
@@ -166,7 +169,9 @@ For a row the host compares that look with the now:
 
 - **"The same"** is the item, its price and whether it is sold.
 - **What shows that the list has not moved:** another row that reads the same at its place, or the scroll bar where it stood. Unread is no evidence.
+- **An unread row takes no doubt away.** Once a row read something else, only the row itself, read there again, brings its label back. Until then a picture that does not read it counts as the second one, also in later looks: the plugin does not know what the pictures between them read.
 - **For a description,** "the same" is all that was read in it but its place, since two pieces of one name can have other stats. The same one moves the lines with its box. Another one hides them at once. No description hides them with the second such picture.
+- **Two rows can have pieces that read just the same at different prices.** Where the look's shop has such rows, the lines are hidden at once when the box moves against the shop's window, or the list is scrolled under it: the mouse can be on the other row. The next look then says which it is.
 - **A hidden shape comes back** as soon as its row reads the same again. The host keeps it meanwhile, so the plugin need not draw anew.
 - **A shape whose look is no longer kept** is hidden, never drawn at its old place.
 - **It holds at every setting.** At 5 and below the now is the last look, so a label of an older look goes at once, and not only with the plugin's next drawing.
@@ -362,12 +367,12 @@ At the usual value looks now come every 0.2 seconds, and came every 0.25. A play
 
 **What is shown**
 
-13. A change of HP that only a picture between shows is in the next view, and is gone with the next look that reads another. After 800 in a look, 500 between and an unread look, 500 is shown, and 1 second after it was read the look's value again.
+13. A change of HP that only a picture between shows is in the next view, and is gone with the next look that reads another. After 800 in a look, 500 between and an unread look, 500 is shown, and 1 second after the look with 800 its value again, also when pictures between go on reading 500.
 14. A level-up, a fall of the EXP, another character's name, or a first level that only pictures between show is never in a view.
-15. A value that one picture between reads and the next does not stays in the view until a look reads it, for at most 1 second.
+15. A value that one picture between reads and the next does not stays in the view until a look reads it, or until 1 second after the look whose value it replaced. A value that looks read only now and then, but at least once a second, never goes back to an older number.
 16. Each row of the two tables of "Shapes that follow", for a scroll, a dragged window, two equal rows, a row under the mouse, a list of which no row reads, one row misread once and twice, a look that is no longer kept, and a closed shop. A shape that comes back does so without a new drawing.
 17. The dock, the cards, the sentences, the world and the channel are the same with and without pictures between.
-18. The Debugger's outline of an inventory slot follows a picture between, with the item's name. A part that reads in every other picture changes its mark at most 5 times a second. A wrong picture between leaves what it remembers, and the rows of its card, as they were.
+18. The Debugger's outline of an inventory slot follows a picture between, with the item's name. A part that reads in every other picture changes its mark at most 5 times a second. A wrong picture between leaves what it remembers, and the rows of its card but for the recent events, as they were.
 19. A new now reaches a plugin that asked within 0.02 seconds on a computer that is not busy. The other plugins are stepped as often with pictures between as without. The overlay draws 20 times a second at 4 and at 20, and 30 times with no limit. The page asks again after 0.05 seconds.
 
 **The Mac's lasting capture (stage 2)**

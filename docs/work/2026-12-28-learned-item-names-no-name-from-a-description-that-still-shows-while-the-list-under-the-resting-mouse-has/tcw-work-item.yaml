@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Learned item names: no name from a description that still shows while the
+  list under the resting mouse has changed'
+stage: request
+priority: medium

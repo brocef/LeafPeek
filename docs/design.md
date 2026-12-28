@@ -657,9 +657,10 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 - **A look** is what all of this document's rules mean by a picture. The game state, the events, the recordings and reports, and the plugins that count go by looks alone. Two are never less than 0.2 seconds apart, but for the window
   "Select a world/channel" (6.5).
 - **A picture between two looks** is for showing alone. It has a type of its own (`Between`, `rust/engine/src/now.rs`), which the engine's rules and the recordings do not take. At 10 a second there is one between two looks, at 20 there are three.
-- **The "now"** is what the newest picture shows (`Showing`, there): the state of the last look with the newer readings laid over it. It is made afresh from each look, so it cannot go its own way. A newer reading of something that the looks do not read lasts 1 second at most.
+- **The "now"** is what the newest picture shows (`Showing`, there): the state of the last look with the newer readings laid over it. It is made afresh from each look, so it cannot go its own way. A newer reading of something that the looks do not read ends 1 second after the look whose value it replaced, however often pictures between read it again.
+  While LeafPeek says that no picture comes, the now is the last look's state itself.
   An unusual change, such as a level-up, and another character's values are not shown before the looks have confirmed them (`rust/engine/src/glance.rs`).
-- **When there is time** (`rust/engine/src/schedule.rs`): a picture between is left out before a look is. It is asked for only when taking and reading it fit before the next look, by the slowest of the last five. After one that ran out of its time none comes until five more looks have.
+- **When there is time** (`rust/engine/src/schedule.rs`): a picture between is left out before a look is. It is asked for only when taking and reading it fit before the next look, by the slowest of the last five. After one that ran out of its time, or was still being read when the look was due, none comes until five more looks have.
 - **Not taken:** turning each rule that counts pictures into one that goes by time. The code has 113 rules that depend on the pace, and 44 of them decide what is counted or recorded. One forgotten there would put a wrong number into the records without anybody noticing.
   One forgotten here only follows 5 pictures a second.
 
@@ -667,7 +668,7 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 |---|---|
 | HP, MP, EXP, level, job, name and map on the web page | World and channel |
 | The pictures a second on the dock and the page | The dock, the cards and where they stand; the sentences on what does not read |
-| The Debugger's outlines and labels | Its card, and its marks for what does not read, which would flicker |
+| The Debugger's outlines and labels, and its list of recent events | The rest of its card, and its marks for what does not read, which would flicker |
 | Where the labels beside a shop's rows and the lines beside a description stand (12.5) | What they say |
 | | The lines beside the window "To sell", also where they stand and when they go (12.5) |
 | | The Progression Tracker, Party Quester and the Market Analyzer's record; recordings, reports and captures |
@@ -676,7 +677,7 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits. No notice says that the number is not reached; how many are read stands on the dock and the page.
-- **No limit** still has two ends: 1/60 of a second from one asking to the next, and after reading a rest as long as reading took. A picture that is the last one once more is not read again between two looks, so while nothing in the game moves about 5 a second are read.
+- **No limit** still has two ends: 1/60 of a second from one asking to the next, and after reading a rest as long as reading took. A picture that is the last one once more is not read again between two looks, and the rest after it is as long as copying took, so while nothing in the game moves about 5 a second are read.
 - **On a Mac the number may not be reached.** Version 0.3, in Python, waited 60 to 110 ms for a picture there. Worked out from that, one picture fits between two looks up to about 85 to 90 ms, which gives 10 a second also without a limit, and from there on only the 5 looks are left. How long it takes in Rust is not measured yet.
 - **In a browser every picture is a look,** so a page is told 5 at most, also for a higher number or no limit (`rust/host/src/in_browser.rs`).
 - **A change holds from the next picture on,** without a restart.
@@ -2839,8 +2840,17 @@ prices only and always shown with its word. Before, there was one: what shops as
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
-- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
+  Since 2026-12-28 both numbers count the rows on **all pages** of a visit, by the places in the list that are stored with it (the table `slots`, `Store::in_places`). A listing alone says how many such rows one
+  picture showed, so the shop recorded on 2026-12-21, whose last two pages are the same, had 12 rows and not its 24. The larger of the two counts. The player's own shop is counted as before: its visit is cut into parts, and a part can have
+  one row at two places after another was taken out. What is stored did not change, nor do the sales, the prices and "listings kept" on
+  the panel. A visit from before the places were stored keeps its old number. In another player's shop the numbers can still be wrong:
+  - **Too high** where the list changes while the visitor does not see it: on another page, or while the shop is closed for less than a minute, which is still the same visit. A row that moved to a page seen later
+    then counts at both places. Where rows are only taken out, tests found at most a page (6 rows) too many. Where the seller puts up other rows meanwhile, there is no such bound.
+  - **Too low** where full pages show the same wares and each ware stands once on a page (`ShopSlots`).
+  - **"Seen listed" falls** when a row sells during the visit, where the places tell of more rows than any one picture showed: of 12 alike rows on two pages, 11 are left. With one page it stays, since the picture from
+    before the sale counts. A place is stored as it was seen last, and nothing stored tells a row that sold during the visit from one that was sold before it, so to mend this the database would have to change.
 - **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
   percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.
   The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.
@@ -3289,9 +3299,9 @@ folder's. The host starts the command in that folder.
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
 - **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
-  Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again.
+  Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.
-- **The lines beside a description** go with its box, and are hidden once another item's description stands there.
+- **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
 
 Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
 user adds. A web application that embeds engines (12.2) does not need the host at all.

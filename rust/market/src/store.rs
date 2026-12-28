@@ -23,7 +23,7 @@ pub use crate::db::{Answer, Trouble};
 use files::Files;
 pub use opening::{Closed, OpenError};
 pub(crate) use reading::each;
-pub use reading::{CheckedListing, Item, Listing, Noticed, OwnRow, SoldPiece};
+pub use reading::{CheckedListing, InPlaces, Item, Listing, Noticed, OwnRow, SoldPiece};
 
 use crate::db::{Db, Given, Line};
 use crate::names::{APART, ByName, Name, Names};

@@ -209,6 +209,21 @@ fn outlines_and_labels_follow_a_picture_between_and_the_panel_does_not() {
 }
 
 #[test]
+fn an_event_is_listed_with_the_next_picture_and_its_age_goes_on() {
+    let mut run = Run::new();
+    let picture = Picture::default().hp(800, "");
+    run.look(&picture);
+    let event = Object::new().with("kind", "level_up").with("stint", 1).with("time", run.time).with("sequence", 1).with("data", Object::new().with("level", 41));
+    run.runner.receive(&Object::new().with("type", "event").with("event", event).into()).unwrap();
+    let listed = |drawn: Drawn, words: &str| drawn.card().0.matches(words).count();
+    assert_eq!(listed(run.between(&picture), "0 s ago  level_up"), 1);
+    run.time += 3.0;
+    assert_eq!(listed(run.between(&picture), "3 s ago  level_up"), 1);
+    run.time += 2.0;
+    assert_eq!(listed(run.look(&picture), "5 s ago  level_up"), 1);
+}
+
+#[test]
 fn a_window_that_opens_or_closes_between_two_looks_is_drawn_or_gone_at_once() {
     let mut run = Run::new();
     let (closed, open) = (Picture::default().hp(800, ""), Picture::default().hp(800, "").with("inventory", &inventory(&["Leaf", "?"])));
@@ -280,8 +295,8 @@ fn a_look_and_what_is_shown_after_it_are_drawn_the_same() {
     assert!(run.between(&windows().hp(500, "")).says("500/1000", GREEN));
     for number in 1..=12 {
         let time = read_at + 0.1 * f64::from(number);
-        let held = time - read_at < 1.0;
-        // The look has the number that a look read last. What is shown has the newer one for a second
+        let held = time - first < 1.0; // counted from the look whose number it replaced
+        // The look has the number that a look read last. What is shown has the newer one until a second after that look
         let look = Picture { hp_read_at: Some(first), ..windows().hp(800, "covered") };
         let shown = if held { Picture { hp_read_at: Some(read_at), ..windows().hp(500, "covered") } } else { look.clone() };
         let mut send = |picture: &Picture, look| Drawn(run.runner.receive(&picture.message(time, Some(look))).unwrap().remove(0));

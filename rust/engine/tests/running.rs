@@ -498,7 +498,7 @@ fn the_capture_keeps_the_pace_that_holds_and_searches_every_two_seconds() -> Don
 #[test]
 fn pictures_come_twice_as_often_while_the_channels_are_shown() -> Done {
     let [login, channels, characters] = entering()?;
-    for (rate, before, during) in [(None, 0.25, 0.125), (Some(1.0), 1.0, 0.125), (Some(5.0), 0.2, 0.125), (Some(10.0), 0.1, 0.1)] {
+    for (rate, before, during) in [(None, 0.25, 0.125), (Some(1.0), 1.0, 0.125), (Some(5.0), 0.2, 0.125), (Some(10.0), 0.2, 0.125)] {
         let capture = Capture::new(rate)?;
         let waits = capture.show(&[&login, &channels, &channels, &characters, &characters]);
         assert_eq!(waits, [before, during, during, before]);
