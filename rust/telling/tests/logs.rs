@@ -3,10 +3,10 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use files::{Files, Memory};
+use files::{AsWindows, Disk, Files, Memory, Refusal};
 use leafpeek_telling::logs::{Around, Core, Failures, Level, Lines, LogFile, Moment, Record, SIZES};
 
 struct Test {
@@ -52,4 +52,126 @@ fn a_record_goes_to_each_attached_log_from_information_on_and_warnings_are_print
     assert_eq!(test.lines("/logs/one.log"), ["info", "warning", "printed", "error", "where"]);
     assert_eq!(test.lines("/logs/two.log"), ["info", "warning", "printed", "error", "where", "later"]);
     assert_eq!(*test.printed.lock().unwrap(), ["warning", "error\nwhere", "later"]);
+}
+
+/// A log of 1 kB with two older files, whose clock the test sets.
+struct Turning {
+    files: Arc<dyn Files>,
+    clock: Arc<Mutex<f64>>,
+    said: Arc<Mutex<Vec<String>>>,
+    path: PathBuf,
+    log: LogFile,
+}
+
+impl Turning {
+    fn new(files: Arc<dyn Files>, folder: &Path) -> Self {
+        let (clock, said, path) = (Arc::new(Mutex::new(0.0)), Arc::new(Mutex::new(Vec::new())), folder.join("core.log"));
+        let (ticks, says) = (Arc::clone(&clock), Arc::clone(&said));
+        let failures = Arc::new(Failures::new(Box::new(move |text| says.lock().unwrap().push(text.to_string()))));
+        let around = Around { files: Arc::clone(&files), now: Arc::new(|| Moment { seconds: 0.0, offset: 0 }), clock: Arc::new(move || *ticks.lock().unwrap()), failures };
+        let log = LogFile::new(around, &path, (1, 2), None, Lines { plain: true, hide: None, home: None });
+        Self { files, clock, said, path, log }
+    }
+
+    /// Of these letters each file holds one line, and not two.
+    fn long(&self, letter: &str) {
+        self.log.write(&Record::plain(letter.repeat(600), false, false));
+    }
+
+    fn line(&self, text: &str) {
+        self.log.write(&Record::plain(text, false, false));
+    }
+
+    /// The first letters of each line in the file with this ending.
+    fn there(&self, end: &str) -> Vec<String> {
+        let data = self.files.read(&self.path.with_extension(format!("log{end}"))).unwrap_or_default();
+        String::from_utf8(data).unwrap().lines().map(|line| line.rsplit(' ').next().unwrap().chars().take(5).collect()).collect()
+    }
+
+    fn said(&self) -> usize {
+        self.said.lock().unwrap().len()
+    }
+}
+
+#[test]
+fn a_full_log_moves_on_where_no_open_file_can_be_moved() {
+    let folder = std::env::temp_dir().join(format!("leafpeek-logs-{}", std::process::id()));
+    let on: [(Arc<dyn Files>, &Path); 3] = [(Arc::new(AsWindows::new(|| 0.0)), Path::new("/logs")), (Arc::new(Memory::new(|| 0.0)), Path::new("/logs")), (Arc::new(Disk), &folder)];
+    for (files, folder) in on {
+        let test = Turning::new(files, folder);
+        for letter in ["a", "b", "c", "d"] {
+            test.long(letter);
+        }
+        assert_eq!([test.there(""), test.there(".1"), test.there(".2"), test.there(".3")], [vec!["ddddd"], vec!["ccccc"], vec!["bbbbb"], vec![]], "{:?}", test.files);
+        assert_eq!(test.said(), 0);
+        test.log.close();
+        test.files.remove_all(folder).unwrap(); // where a file were still open, Windows would refuse
+    }
+}
+
+/// Before, the file was opened for each line, and one that met it held was lost with all of the next minute.
+#[test]
+fn another_program_that_wants_a_log_for_itself_costs_no_line() {
+    let files = AsWindows::new(|| 0.0);
+    let test = Turning::new(Arc::new(files.clone()), Path::new("/logs"));
+    test.line("one");
+    assert!(!files.refuse(&test.path, Some(Refusal::Held)), "Windows refuses the other program");
+    test.line("two");
+    assert_eq!(test.there(""), ["one", "two"]);
+    test.log.close();
+    assert!(files.refuse(&test.path, Some(Refusal::Held)), "a closed log is free");
+    assert_eq!(test.said(), 0);
+}
+
+#[test]
+fn a_log_that_failed_is_opened_again_a_minute_later() {
+    let files = AsWindows::new(|| 0.0);
+    let test = Turning::new(Arc::new(files.clone()), Path::new("/logs"));
+    test.line("one");
+    files.refuse(&test.path, Some(Refusal::Locked));
+    test.line("two");
+    assert!(files.refuse(&test.path, Some(Refusal::Held)), "after the failure it is closed");
+    assert_eq!(test.said(), 1);
+    files.refuse(&test.path, None);
+    *test.clock.lock().unwrap() = 59.75;
+    test.line("three");
+    *test.clock.lock().unwrap() = 60.0;
+    test.line("four");
+    assert_eq!(test.there(""), ["one", "four"]);
+}
+
+/// Python too writes on in the full file, up to twice its size, and tries again after a minute.
+#[test]
+fn a_log_whose_older_file_is_held_writes_on_in_the_full_one() {
+    let files = AsWindows::new(|| 0.0);
+    let test = Turning::new(Arc::new(files.clone()), Path::new("/logs"));
+    test.long("a");
+    test.long("b");
+    files.refuse(Path::new("/logs/core.log.1"), Some(Refusal::Held));
+    for letter in ["c", "d", "e"] {
+        test.long(letter);
+    }
+    assert_eq!((test.there(""), test.said()), (["bbbbb", "ccccc", "ddddd", "can"].map(String::from).to_vec(), 1), "e is past twice the size");
+    files.refuse(Path::new("/logs/core.log.1"), None);
+    *test.clock.lock().unwrap() = 60.0;
+    test.long("f");
+    assert_eq!([test.there(""), test.there(".1").into_iter().take(1).collect(), test.there(".2")], [["fffff"], ["bbbbb"], ["aaaaa"]]);
+}
+
+/// The same on the disk of a real Windows: another program is refused, and can read the log meanwhile.
+#[test]
+#[cfg(windows)]
+fn on_windows_no_line_is_lost_to_another_program() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let folder = std::env::temp_dir().join(format!("leafpeek-log-open-{}", std::process::id()));
+    let test = Turning::new(Arc::new(Disk), &folder);
+    test.line("one");
+    let alone = std::fs::OpenOptions::new().read(true).share_mode(0).open(&test.path).map(drop);
+    assert_eq!(alone.unwrap_err().raw_os_error(), Some(32));
+    test.line("two");
+    assert_eq!((test.there(""), test.said()), (vec!["one".to_string(), "two".to_string()], 0));
+    test.log.close();
+    std::fs::OpenOptions::new().read(true).share_mode(0).open(&test.path).map(drop).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }

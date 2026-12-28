@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use files::{Files, kind, said};
+use files::{Files, Open, kind, said};
 use python::json::repr_text;
 
 /// Letters in one line of a log; the rest is cut.
@@ -239,10 +239,13 @@ pub struct Around {
 
 /// One log, written through one lock, so that two threads never write into each other's lines and only one begins a new file.
 ///
+/// Its file is opened at the first line and stays open, so that on Windows another program that wants it for itself alone is refused, and no line is lost.
+/// Others can read it meanwhile.
+///
 /// When renaming the full file or an older one fails (on Windows, while another program has it open), it keeps writing to the current file, tries
 /// again at most once a minute, and past twice the size drops lines, with one line saying so. Any other failure to write is said once, and the lines
-/// are dropped; opening is tried again at most once a minute. Once closed it writes nothing more, so a thread that outlives what it was writing for
-/// cannot.
+/// are dropped; opening is tried again at most once a minute. Once closed it writes nothing more and never opens its file again, so a thread that
+/// outlives what it was writing for cannot.
 pub struct LogFile {
     around: Around,
     path: PathBuf,
@@ -255,8 +258,8 @@ pub struct LogFile {
 }
 
 struct State {
-    /// The file's size, while it can be written.
-    size: Option<u64>,
+    /// The file, from the first line on; None also after it could not be written.
+    file: Option<Box<dyn Open>>,
     /// When opening, or beginning a new file, may be tried again.
     next_try: f64,
     /// Beginning a new file failed: the current file grows on, up to twice the size.
@@ -285,7 +288,7 @@ impl LogFile {
     /// `file_kb` and `files_kept` are the settings of these names. `group`: the logs folder it is in, or None for the one that it lies in.
     pub fn new(around: Around, path: &Path, (file_kb, files_kept): (u64, usize), group: Option<&Path>, lines: Lines) -> Self {
         let group = group.or(path.parent()).unwrap_or(path).to_path_buf();
-        let state = State { size: None, next_try: f64::NEG_INFINITY, stuck: false, dropping: false, shut: false, failed: None };
+        let state = State { file: None, next_try: f64::NEG_INFINITY, stuck: false, dropping: false, shut: false, failed: None };
         Self { around, path: path.to_path_buf(), group, most: file_kb * 1024, kept: files_kept, lines, state: Mutex::new(state) }
     }
 
@@ -293,9 +296,11 @@ impl LogFile {
         &self.path
     }
 
-    /// Writes nothing more from now on.
+    /// Writes nothing more from now on, and lets go of the file.
     pub fn close(&self) {
-        held(&self.state).shut = true;
+        let mut state = held(&self.state);
+        state.shut = true;
+        state.file = None;
     }
 
     pub fn write(&self, record: &Record) {
@@ -306,8 +311,7 @@ impl LogFile {
         let text = self.lines.format(record, (self.around.now)()) + "\n";
         let now = (self.around.clock)();
         if let Err(error) = self.put(&mut state, &text, now) {
-            state.size = None;
-            state.next_try = now + RETRY;
+            state.next_try = now + RETRY; // the file is closed already
             let text = self.failed("be written", &error, "its lines are dropped until it can");
             state.failed.get_or_insert(text);
         }
@@ -323,51 +327,49 @@ impl LogFile {
     }
 
     fn put(&self, state: &mut State, text: &str, now: f64) -> Result<(), Wrong> {
-        let files = &*self.around.files;
         let here = |error| Wrong::at(&error, &self.path);
         let length = text.len() as u64;
-        let mut size = match state.size {
-            Some(size) => size,
+        // Taken out, and put back only at the end: whatever fails before closes it
+        let mut file = match state.file.take() {
+            Some(file) => file,
             None if now < state.next_try => return Ok(()),
             None => {
                 if let Some(folder) = self.path.parent() {
-                    files.make_folders(folder).map_err(|error| Wrong::at(&error, folder))?;
+                    self.around.files.make_folders(folder).map_err(|error| Wrong::at(&error, folder))?;
                 }
-                files.about(&self.path).map_or(0, |about| about.size)
+                self.open(false)?
             }
         };
-        if size > 0 && size + length > self.most && (!state.stuck || now >= state.next_try) {
-            size = self.begin(state, size, now)?;
+        if file.size() > 0 && file.size() + length > self.most && (!state.stuck || now >= state.next_try) {
+            file = self.begin(state, file, now)?;
         }
-        state.size = Some(size);
-        if state.stuck && size + length > 2 * self.most {
-            if !state.dropping {
-                state.dropping = true;
-                let line = format!("{} LeafPeek: this log cannot begin a new file, so its lines are dropped until it can\n", (self.around.now)().stamp());
-                files.append(&self.path, line.as_bytes()).map_err(here)?;
-                state.size = Some(size + line.len() as u64);
-            }
-            return Ok(());
+        if !(state.stuck && file.size() + length > 2 * self.most) {
+            file.add(text.as_bytes()).map_err(here)?;
+        } else if !std::mem::replace(&mut state.dropping, true) {
+            let line = format!("{} LeafPeek: this log cannot begin a new file, so its lines are dropped until it can\n", (self.around.now)().stamp());
+            file.add(line.as_bytes()).map_err(here)?;
         }
-        files.append(&self.path, text.as_bytes()).map_err(here)?;
-        state.size = Some(size + length);
+        state.file = Some(file);
         Ok(())
     }
 
-    /// The current file becomes `.1`, and a new one is begun; or, with no older files kept, the current one is emptied. Gives the size of the file that
-    /// is written on.
-    fn begin(&self, state: &mut State, size: u64, now: f64) -> Result<u64, Wrong> {
-        if self.kept > 0 {
-            if let Err(error) = self.move_along() {
-                (state.stuck, state.next_try) = (true, now + RETRY);
-                state.failed = Some(self.failed("begin a new file", &error, "it grows to twice its size, then its lines are dropped until it can"));
-                return Ok(size);
-            }
-        } else {
-            self.around.files.write(&self.path, b"").map_err(|error| Wrong::at(&error, &self.path))?;
+    fn open(&self, anew: bool) -> Result<Box<dyn Open>, Wrong> {
+        self.around.files.open(&self.path, anew).map_err(|error| Wrong::at(&error, &self.path))
+    }
+
+    /// The current file becomes `.1`, and a new one is begun; or, with no older files kept, the current one is emptied. Gives the file that is written on.
+    fn begin(&self, state: &mut State, current: Box<dyn Open>, now: f64) -> Result<Box<dyn Open>, Wrong> {
+        drop(current); // Windows moves no file that is open
+        if self.kept > 0
+            && let Err(error) = self.move_along()
+        {
+            (state.stuck, state.next_try) = (true, now + RETRY);
+            let file = self.open(false)?;
+            state.failed = Some(self.failed("begin a new file", &error, "it grows to twice its size, then its lines are dropped until it can"));
+            return Ok(file);
         }
         (state.stuck, state.dropping) = (false, false);
-        Ok(0)
+        self.open(self.kept == 0)
     }
 
     fn beside(&self, end: &str) -> PathBuf {
