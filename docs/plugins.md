@@ -337,6 +337,12 @@ A plugin without one has its panel drawn everywhere. An older LeafPeek ignores t
 
 A web page keeps what the player typed, opened or sorted while it finds the part again in the next drawing: a field or a table by its id, another part by its buttons' ids or its title, and one
 without any of them by its kind and order. So parts may come and go above a field. Give a field the same id each time, and leave it in its section: one that goes, or moves to another section, is made anew.
+
+**A field's id names what the field is for:** `price ann` for the price of Ann's shop, not `price`. The page takes a field with the same id for the same field. If `price` stands for Ann's shop in one drawing
+and for Bob's in the next, what the player typed for Ann can stand in Bob's field, and be sent for Bob. The page prevents that only where the title of the section around the field has other words now, or the title
+of the table without an id whose row holds it: then it makes the field anew, and what was typed is lost. It cannot tell while the title stays the same, while only a number in it changes (`Shop 1`, `Shop 2`), or where the field stands in no section.
+So a section with a field keeps the words of its title too. A number that stands by itself may change: a text typed under `Ann (1)` stays when the title becomes `Ann (2)`.
+
 Nothing jumps under the player's mouse if you always give the same parts in the same order, and an empty one rather than none.
 
 **The plugin's card on the Overview.** The web page's Overview has a card for each plugin, which the player looks at for a second while playing. Without more it draws the
