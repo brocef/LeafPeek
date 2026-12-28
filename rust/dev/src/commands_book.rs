@@ -265,7 +265,7 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
         details: "a book".to_owned(),
         processes: Arc::new(Nobody),
         opener: None,
-        ports: Arc::new(server::quiet_server::Shared),
+        ports: Arc::new(commands::ports::Own),
         web: Arc::new(Nobody),
         program: PathBuf::new(),
         environment: Vec::new(),

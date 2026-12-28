@@ -1,6 +1,5 @@
 //! `leafpeek browser-share` and `leafpeek browser-app` together: a page sends pictures, and the app reads them.
 
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;

@@ -13,6 +13,8 @@ pub mod grab;
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
+pub mod details;
+#[cfg(windows)]
 pub mod disk;
 #[cfg(windows)]
 mod jobs;
@@ -30,11 +32,13 @@ pub mod processes;
 pub mod scaling;
 
 #[cfg(windows)]
-pub use here::{WinWindowFinder, frame_source};
+pub use here::{WinWindowFinder, frame_source, platform};
 
 #[cfg(windows)]
 mod here {
-    use system::Clock;
+    use std::sync::Arc;
+
+    use system::{Clock, Platform};
 
     use crate::capture::WgcSession;
     use crate::grab::{Asks, Session, Trouble, WinFrameSource};
@@ -49,6 +53,17 @@ mod here {
 
         fn session(&self, handle: u64) -> Result<std::sync::Arc<dyn Session>, Trouble> {
             Ok(std::sync::Arc::new(WgcSession::start(handle, self.1.clone())?))
+        }
+    }
+
+    /// Everything of Windows. `clock` gives the time of each picture. From here on Windows gives this program sizes in the screen's own pixels.
+    pub fn platform(clock: Clock) -> Platform {
+        crate::scaling::prepare_process();
+        Platform {
+            windows: Arc::new(WinWindowFinder::default()),
+            frames: Arc::new(frame_source(clock)),
+            permissions: Arc::new(crate::permissions::WinPermissions),
+            overlay: || Err("this version of LeafPeek cannot show its overlay on Windows yet".to_owned()),
         }
     }
 
