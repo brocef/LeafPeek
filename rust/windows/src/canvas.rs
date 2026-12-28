@@ -53,7 +53,7 @@ impl Layer {
         let mut painted = self.painted.take();
         self.place = Some((area, scale));
         letters.failed();
-        let picture = match self.picture.take().filter(|picture| (picture.width, picture.height) == (width, height)) {
+        let picture = match self.picture.take().filter(|picture| (picture.width(), picture.height()) == (width, height)) {
             Some(picture) => self.picture.insert(picture),
             None => {
                 painted = None;

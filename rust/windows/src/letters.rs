@@ -23,8 +23,9 @@ pub struct Bitmap {
     dc: HDC,
     bitmap: HBITMAP,
     bits: *mut [u8; 4],
-    pub width: i32,
-    pub height: i32,
+    /// Never changed, since `pixels` takes its length from them.
+    width: i32,
+    height: i32,
 }
 
 impl Bitmap {
@@ -54,6 +55,14 @@ impl Bitmap {
             let found = Self { dc, bitmap, bits: bits.cast(), width, height };
             if bits.is_null() || SelectObject(dc, bitmap.into()).is_invalid() { Err(refused()) } else { Ok(found) }
         }
+    }
+
+    pub fn width(&self) -> i32 {
+        self.width
+    }
+
+    pub fn height(&self) -> i32 {
+        self.height
     }
 
     pub fn dc(&self) -> HDC {
@@ -142,10 +151,10 @@ impl GdiLetters {
         });
         if made.is_invalid() {
             self.fonts.remove(&(font, size));
+        }
+        // SAFETY: both were made here and still exist.
+        if made.is_invalid() || unsafe { SelectObject(dc, made.into()) }.is_invalid() {
             self.fails("a font");
-        } else {
-            // SAFETY: both were made here and still exist.
-            unsafe { SelectObject(dc, made.into()) };
         }
     }
 
@@ -236,7 +245,7 @@ impl GdiLetters {
                 self.fails("to draw a text");
             }
         }
-        let width = bitmap.width as usize;
+        let width = bitmap.width() as usize;
         Some(Cover { width, values: bitmap.pixels().iter().map(|&[blue, green, red, _]| blue.max(green).max(red)).collect() })
     }
 }

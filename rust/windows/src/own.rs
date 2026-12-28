@@ -142,7 +142,7 @@ impl Own {
 
     /// Hands Windows the window's picture, and its place on the screen: all of the picture, or only a part that changed.
     pub fn paint(&self, picture: &Bitmap, place: (i32, i32), part: Option<Clip>) -> Result<(), String> {
-        let (place, size, corner) = (POINT { x: place.0, y: place.1 }, SIZE { cx: picture.width, cy: picture.height }, POINT::default());
+        let (place, size, corner) = (POINT { x: place.0, y: place.1 }, SIZE { cx: picture.width(), cy: picture.height() }, POINT::default());
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
         let part = part.map(|part| RECT { left: part.left, top: part.top, right: part.right, bottom: part.bottom });
         let what = UPDATELAYEREDWINDOWINFO {

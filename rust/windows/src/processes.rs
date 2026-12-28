@@ -301,13 +301,16 @@ unsafe extern "system" fn asked(what: u32) -> BOOL {
 pub struct WinStopRequests;
 
 fn answer_with(what: u8) -> io::Result<()> {
+    // Whether Windows asks `asked`. It is told so once, and never to stop: a request that came in between would end LeafPeek at once, with nothing saved
+    static THERE: Mutex<bool> = Mutex::new(false);
+    let mut there = held(&THERE);
     ANSWER.store(what, Ordering::SeqCst);
-    // SAFETY: `asked` has the form that Windows calls, and is there as long as the program. It is taken out first, so that it never stands there twice; that
-    // it was not there yet is no error.
-    unsafe {
-        let _ = SetConsoleCtrlHandler(Some(asked), false);
-        Ok(SetConsoleCtrlHandler(Some(asked), true)?)
+    if !*there {
+        // SAFETY: `asked` has the form that Windows calls, and is there as long as the program.
+        unsafe { SetConsoleCtrlHandler(Some(asked), true) }?;
+        *there = true;
     }
+    Ok(())
 }
 
 impl StopRequests for WinStopRequests {
