@@ -657,9 +657,10 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 - **A look** is what all of this document's rules mean by a picture. The game state, the events, the recordings and reports, and the plugins that count go by looks alone. Two are never less than 0.2 seconds apart, but for the window
   "Select a world/channel" (6.5).
 - **A picture between two looks** is for showing alone. It has a type of its own (`Between`, `rust/engine/src/now.rs`), which the engine's rules and the recordings do not take. At 10 a second there is one between two looks, at 20 there are three.
-- **The "now"** is what the newest picture shows (`Showing`, there): the state of the last look with the newer readings laid over it. It is made afresh from each look, so it cannot go its own way. A newer reading of something that the looks do not read lasts 1 second at most.
+- **The "now"** is what the newest picture shows (`Showing`, there): the state of the last look with the newer readings laid over it. It is made afresh from each look, so it cannot go its own way. A newer reading of something that the looks do not read ends 1 second after the look whose value it replaced, however often pictures between read it again.
+  While LeafPeek says that no picture comes, the now is the last look's state itself.
   An unusual change, such as a level-up, and another character's values are not shown before the looks have confirmed them (`rust/engine/src/glance.rs`).
-- **When there is time** (`rust/engine/src/schedule.rs`): a picture between is left out before a look is. It is asked for only when taking and reading it fit before the next look, by the slowest of the last five. After one that ran out of its time none comes until five more looks have.
+- **When there is time** (`rust/engine/src/schedule.rs`): a picture between is left out before a look is. It is asked for only when taking and reading it fit before the next look, by the slowest of the last five. After one that ran out of its time, or was still being read when the look was due, none comes until five more looks have.
 - **Not taken:** turning each rule that counts pictures into one that goes by time. The code has 113 rules that depend on the pace, and 44 of them decide what is counted or recorded. One forgotten there would put a wrong number into the records without anybody noticing.
   One forgotten here only follows 5 pictures a second.
 
@@ -667,7 +668,7 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 |---|---|
 | HP, MP, EXP, level, job, name and map on the web page | World and channel |
 | The pictures a second on the dock and the page | The dock, the cards and where they stand; the sentences on what does not read |
-| The Debugger's outlines and labels | Its card, and its marks for what does not read, which would flicker |
+| The Debugger's outlines and labels, and its list of recent events | The rest of its card, and its marks for what does not read, which would flicker |
 | Where the labels beside a shop's rows and the lines beside a description stand (12.5) | What they say |
 | | The Progression Tracker, Party Quester and the Market Analyzer's record; recordings, reports and captures |
 
@@ -675,7 +676,7 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits. No notice says that the number is not reached; how many are read stands on the dock and the page.
-- **No limit** still has two ends: 1/60 of a second from one asking to the next, and after reading a rest as long as reading took. A picture that is the last one once more is not read again between two looks, so while nothing in the game moves about 5 a second are read.
+- **No limit** still has two ends: 1/60 of a second from one asking to the next, and after reading a rest as long as reading took. A picture that is the last one once more is not read again between two looks, and the rest after it is as long as copying took, so while nothing in the game moves about 5 a second are read.
 - **On a Mac the number may not be reached.** Version 0.3, in Python, waited 60 to 110 ms for a picture there. Worked out from that, one picture fits between two looks up to about 85 to 90 ms, which gives 10 a second also without a limit, and from there on only the 5 looks are left. How long it takes in Rust is not measured yet.
 - **In a browser every picture is a look,** so a page is told 5 at most, also for a higher number or no limit (`rust/host/src/in_browser.rs`).
 - **A change holds from the next picture on,** without a restart.
@@ -3243,9 +3244,9 @@ folder's. The host starts the command in that folder.
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
 - **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
-  Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again.
+  Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.
-- **The lines beside a description** go with its box, and are hidden once another item's description stands there.
+- **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
 
 Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
 user adds. A web application that embeds engines (12.2) does not need the host at all.
