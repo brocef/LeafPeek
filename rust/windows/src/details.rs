@@ -3,11 +3,22 @@
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 
-/// Its name and the processor, such as "Windows-11 (AMD64)".
-pub fn system_details() -> String {
+fn told() -> OSVERSIONINFOW {
     let mut told = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..OSVERSIONINFOW::default() };
     // SAFETY: `told` is a place of the right type that knows its size, and lives until the call is over. The call always succeeds.
     let _ = unsafe { RtlGetVersion(&mut told) };
+    told
+}
+
+/// The number of this Windows, such as "10.0.26300".
+pub fn version() -> String {
+    let told = told();
+    format!("{}.{}.{}", told.dwMajorVersion, told.dwMinorVersion, told.dwBuildNumber)
+}
+
+/// Its name and the processor, such as "Windows-11 (AMD64)".
+pub fn system_details() -> String {
+    let told = told();
     // A program for another kind of processor finds the computer's own in the first
     let machine = ["PROCESSOR_ARCHITEW6432", "PROCESSOR_ARCHITECTURE"].iter().find_map(|name| std::env::var(name).ok().filter(|told| !told.is_empty()));
     details((told.dwMajorVersion, told.dwMinorVersion, told.dwBuildNumber), &machine.unwrap_or_default())

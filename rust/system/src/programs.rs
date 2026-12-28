@@ -115,8 +115,8 @@ pub trait Processes: Send + Sync {
     fn start(&self, program: Program) -> io::Result<Box<dyn Child>>;
 }
 
-/// Every way in which this system asks LeafPeek to stop: Ctrl+C, the signal TERM and a terminal that is closed; or Ctrl+C, Ctrl+Break and a console window that is
-/// closed.
+/// Every way in which this system asks LeafPeek to stop: Ctrl+C, the signal TERM and a terminal that is closed; or Ctrl+C, Ctrl+Break, a console window that is
+/// closed, and a player who logs off or shuts Windows down.
 pub trait StopRequests: Send + Sync {
     /// From now on a request sets `asked`, which the waiting loop reads at each step. Python calls a function that sets such a flag, and nothing else is
     /// safe at that moment. Only the first request does so: after it the system does what it always does, so that a second one ends a program that hangs.
@@ -125,9 +125,14 @@ pub trait StopRequests: Send + Sync {
     /// From now on nothing happens when asked.
     fn ignore(&self) -> io::Result<()>;
 
-    /// Whether the system ends LeafPeek within a few seconds, however far it is: Windows waits 5 seconds after its console window was closed.
+    /// Whether the system ends LeafPeek within a few seconds, however far it is: Windows waits 5 seconds after its console window was closed or the player logged off.
     fn soon(&self) -> bool {
         false
+    }
+
+    /// From now on Ctrl+C ends the program at once, while it still stops in order. What else asks it, such as a closed window on Windows, goes on waiting for that.
+    fn leave_ctrl_c(&self) -> io::Result<()> {
+        self.leave()
     }
 
     /// From now on the system does again what it does with every program: it ends it.

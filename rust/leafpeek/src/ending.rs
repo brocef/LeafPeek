@@ -46,7 +46,7 @@ impl Ending {
             let line = if writes() { RECORDINGS } else { OTHERWISE };
             {
                 let mut told = locked(&told);
-                _ = stops.leave();
+                _ = stops.leave_ctrl_c();
                 *told = true;
             }
             errors.line(line);

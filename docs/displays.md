@@ -1161,8 +1161,9 @@ the code or the key.
 - **When nothing comes for 5 seconds after a view,** or the connection ends, all drawings go. So a page sends `same` for each new look, and for nothing
   else. After `nothing`, and before its first view, a page may be silent.
 - **A page that takes no message for 2 seconds,** since it reads nothing any more, loses its connection. So does one for which more than 100 messages wait.
-- **Ctrl+C ends the overlay cleanly,** and so do Ctrl+Break on Windows and SIGTERM elsewhere: the page hears it, and `overlay-join.html` goes. Closing the console window on
-  Windows stops it by force: the file stays until the next start, but its code is worth nothing once the overlay has ended.
+- **Ctrl+C ends the overlay cleanly,** and so do Ctrl+Break on Windows and SIGTERM elsewhere: the page hears it, and `overlay-join.html` goes. From
+  0.4.0 on so do closing the console window on Windows, logging off and shutting Windows down. In 0.3 those stop it by force: the file stays until the next
+  start, but its code is worth nothing once the overlay has ended.
 - **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
 - **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
 

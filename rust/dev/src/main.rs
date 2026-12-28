@@ -2,6 +2,8 @@
 
 mod answers;
 mod book;
+#[cfg(windows)]
+mod canvas;
 mod cases;
 mod commands_book;
 mod development;
@@ -43,6 +45,7 @@ mod testing;
 mod time;
 mod together;
 mod visits;
+mod windows_book;
 mod words;
 
 use std::path::PathBuf;
@@ -101,6 +104,10 @@ leafpeek-dev host-books <book.jsonl.gz> [--show] [--first]
     The same for the books settings, plugin-protocol and host-process (tools/answers_host.py).
 leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
+leafpeek-dev windows <book.jsonl.gz> [--show]
+    The same for the book of the overlay on Windows. What GDI measures and draws is compared under the same Windows alone.
+leafpeek-dev canvas
+    On Windows: the overlay's canvas as a program, one line of standard input at a time, for tests/platform_contract/test_win_overlay_rust.py. It shows windows.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
 leafpeek-dev plugin <name>
@@ -205,6 +212,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
+        #[cfg(windows)]
+        "canvas" => canvas::run(),
+        "windows" => windows_book::compare(one_file()?, given.show),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
         "host-books" => plugins::books::compare(one_file()?, given.show, given.first),
