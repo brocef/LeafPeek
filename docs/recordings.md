@@ -115,7 +115,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks
    still work. A test of the package `leafpeek` checks that every task file loads and names a work item that exists.
 
-2. **Using the results.** They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
+2. **Using the results.** In Claude Code, `.claude/agents/collected-data-processor.md` is an agent for this: give each result to one of its own (the owner, 2026-12-28). They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
    are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
    `tasks/<id>/.last`, written before each result is started, and the next is one more than the largest of that, the highest
    result there and the highest in `tasks/<id>/discarded/`. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
