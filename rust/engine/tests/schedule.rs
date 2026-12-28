@@ -423,12 +423,15 @@ fn at_five_and_below_and_with_a_pace_of_a_program_there_is_none_between() -> Don
 
 #[test]
 fn a_pace_without_a_limit_that_a_program_chose_never_runs_without_a_pause() -> Done {
-    let mut run = Run::new(5.0, |_| 0.003, |_| 0.003);
-    let made = run.made.clone();
-    let platform = Platform { windows: made.clone(), frames: made.clone(), permissions: Arc::new(Allowed), overlay: || Err("none here".to_owned()) };
-    run.capture = LocalCapture::new(platform, Some(-1.0), Arc::new(move || made.hands.now()));
-    let run = run.lasts(10.0, 0.004)?;
-    assert!(run.looks().windows(2).all(|two| matches!(two, [one, next] if (next - one - 0.2).abs() < SAME)));
+    // Nor does one above five make more looks than the rules were tried with
+    for rate in [-1.0, 6.0, 20.0] {
+        let mut run = Run::new(5.0, |_| 0.003, |_| 0.003);
+        let made = run.made.clone();
+        let platform = Platform { windows: made.clone(), frames: made.clone(), permissions: Arc::new(Allowed), overlay: || Err("none here".to_owned()) };
+        run.capture = LocalCapture::new(platform, Some(rate), Arc::new(move || made.hands.now()));
+        let run = run.lasts(10.0, 0.004)?;
+        assert!(run.asked_between().is_empty() && run.looks().windows(2).all(|two| matches!(two, [one, next] if (next - one - 0.2).abs() < SAME)), "{rate}");
+    }
     Ok(())
 }
 
@@ -520,6 +523,44 @@ fn after_one_that_ran_out_of_its_time_five_looks_come_alone() -> Done {
             asked.push(run.asked_between().len() - before);
         }
         assert_eq!(asked, [1, 1, 0, 0, 0, 0, 1, 1, 1], "{heedless}"); // the second one is late, and the fifth look after it has one again
+    }
+    Ok(())
+}
+
+#[test]
+fn after_one_that_was_still_read_when_the_look_was_due_five_looks_come_alone() -> Done {
+    // It is there 80 ms before the look. By the time that reading took alone, another one would still fit after the next look, and could delay that one too
+    let mut run = Run::new(10.0, |_| 0.020, |_| 0.020);
+    let mut asked = Vec::new();
+    for number in 0..9 {
+        let before = run.asked_between().len();
+        run.look(0.004)?;
+        run.betweens(if number == 1 { 0.090 } else { 0.004 })?;
+        asked.push(run.asked_between().len() - before);
+    }
+    assert_eq!(asked, [1, 1, 0, 0, 0, 0, 1, 1, 1]);
+    // A look that is read slowly is none between
+    let mut run = Run::new(10.0, |_| 0.020, |_| 0.020);
+    let mut asked = Vec::new();
+    for number in 0..9 {
+        let before = run.asked_between().len();
+        run.look(if number == 1 { 0.210 } else { 0.004 })?;
+        run.betweens(0.004)?;
+        asked.push(run.asked_between().len() - before);
+    }
+    assert_eq!(asked, [1, 0, 0, 0, 0, 0, 1, 1, 1]); // until it is forgotten
+    Ok(())
+}
+
+#[test]
+fn after_an_unchanged_one_comes_a_rest_as_long_as_copying_it_took() -> Done {
+    for gives in [Gives::Same, Gives::Equal] {
+        let run = Run::copying(-1.0, |_| 0.0, |_| 0.0, [false; 2], |_| 0.020);
+        *held(&run.made.gives) = gives;
+        let run = run.lasts(10.0, 0.004)?;
+        let betweens = run.asked_between();
+        assert!(betweens.len() > 100 && betweens.windows(2).all(|two| matches!(two, [one, next] if next - one > 0.040 - SAME)), "{gives:?}");
+        assert!(late(&run.looks()).iter().all(|late| late.abs() < SAME), "{gives:?}");
     }
     Ok(())
 }

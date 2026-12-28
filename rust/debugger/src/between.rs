@@ -55,7 +55,10 @@ pub fn laid_over(look: &State, newest: &State, replaced: &BTreeMap<String, f64>)
     let taken = look.picture_time?;
     let mut any = false;
     let value = |(name, own): (&str, &Current)| {
-        let newer = newest.values.get(name).filter(|newer| !own.visible && !own.value.is_null() && newer.read_at > own.read_at && replaced.get(name).is_some_and(|since| taken - since < LASTS));
+        let newer = newest
+            .values
+            .get(name)
+            .filter(|newer| !own.visible && !own.value.is_null() && newer.read_at > own.read_at && replaced.get(name).is_some_and(|since| taken - since < LASTS));
         any |= newer.is_some();
         let found = newer.map_or_else(|| own.clone(), |newer| Current { visible: own.visible, ..newer.clone() });
         (name.to_owned(), found)
