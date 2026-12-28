@@ -56,6 +56,10 @@ const SECRET: [u8; 32] = [7; 32];
 
 impl Overlay {
     fn new(files: Arc<dyn Files>, folder: &Path, code: Option<[u8; 32]>, limits: Limits, port: u16) -> std::io::Result<Self> {
+        Self::on(&Plain, files, folder, code, limits, port)
+    }
+
+    fn on(ports: &dyn Ports, files: Arc<dyn Files>, folder: &Path, code: Option<[u8; 32]>, limits: Limits, port: u16) -> std::io::Result<Self> {
         let (log, now) = (Arc::new(Kept::default()), Arc::new(Mutex::new(0.0)));
         let code = code.map(|secret| Arc::new(Code::of(secret, 0.0)));
         let reads = Arc::clone(&now);
@@ -68,7 +72,7 @@ impl Overlay {
             limits,
             log: log.clone(),
         };
-        let mut link = PageLink::new(&Plain, given)?;
+        let mut link = PageLink::new(ports, given)?;
         let (tell, told) = channel();
         link.start(Box::new(move |what| drop(tell.send(what))))?;
         Ok(Self { link, told, log, files, folder: folder.to_path_buf(), now, code })
@@ -740,6 +744,36 @@ fn an_overlay_whose_port_fails_says_so() {
     assert_eq!(told.recv_timeout(LONG), Ok(Told::Deaf));
     assert!(is_free(link.port()));
     assert_eq!(*log.0.lock().unwrap(), ["the overlay takes no connections any more, since its port failed: it has to be started again"]);
+}
+
+/// Keeps a second hold on the port that it gives, by which a test lets it fail later.
+#[derive(Default)]
+struct FailsLater(Mutex<Option<std::net::TcpListener>>);
+
+impl Ports for FailsLater {
+    fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
+        let listener = std::net::TcpListener::bind(address)?;
+        *self.0.lock().unwrap() = Some(listener.try_clone()?);
+        Ok(listener)
+    }
+
+    fn can_be_shared(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn a_page_that_is_there_stays_when_the_port_fails() {
+    let ports = FailsLater::default();
+    let overlay = Overlay::on(&ports, Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), LIMITS, 0).unwrap();
+    let mut page = overlay.joins("code", &SECRET);
+    // Both holds are of one port, which from now on finds that nobody waits instead of waiting, and takes that for an error; the one that waits just now takes a last one
+    ports.0.lock().unwrap().take().unwrap().set_nonblocking(true).unwrap();
+    drop(TcpStream::connect((HERE, overlay.link.port())));
+    assert_eq!(overlay.told(), Told::Deaf);
+    assert!(is_free(overlay.link.port()));
+    page.views("a");
+    assert_eq!(overlay.told(), Told::View(view("a")));
 }
 
 /// Pings without end, whose answers nobody reads, fill what the system keeps for them, so that a thread of the overlay hangs while it sends.

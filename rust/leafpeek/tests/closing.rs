@@ -60,7 +60,17 @@ fn a_closed_terminal_stops_leafpeek_in_order_whatever_the_system_sends_after_it(
 fn closed_and_then(after: &str) {
     let (folder, (words, port)) = (Folder::new(), words());
     let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek"));
-    let mut app = Ends(command.args(words).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut app = Ends(
+        command
+            .args(words)
+            .env("LEAFPEEK_DATA", &folder.0)
+            .envs(system::keep_out::for_a_program())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     begin(&folder, port);
     let ask = |how: &str| assert!(Command::new("/bin/kill").args([&format!("-{how}"), &app.0.id().to_string()]).status().unwrap().success());
     ask("HUP");
@@ -76,7 +86,17 @@ fn a_leafpeek_that_is_to_outlive_its_terminal_does() {
     let (folder, (words, port)) = (Folder::new(), words());
     let line = format!("trap '' HUP; exec '{}' {}", env!("CARGO_BIN_EXE_leafpeek"), words.join(" "));
     let mut command = Command::new("/bin/sh");
-    let mut app = Ends(command.args(["-c", &line]).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut app = Ends(
+        command
+            .args(["-c", &line])
+            .env("LEAFPEEK_DATA", &folder.0)
+            .envs(system::keep_out::for_a_program())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     begin(&folder, port);
     let ask = |how: &str| assert!(Command::new("/bin/kill").args([how, &app.0.id().to_string()]).status().unwrap().success());
     ask("-HUP");
@@ -96,7 +116,8 @@ fn a_closed_console_window_stops_leafpeek_in_order() {
     let name = format!("leafpeek-closing-{}.exe", std::process::id());
     let program = folder.0.join(&name);
     std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
-    let mut window = Ends(Command::new("conhost.exe").arg(&program).args(words).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).spawn().unwrap());
+    let mut window =
+        Ends(Command::new("conhost.exe").arg(&program).args(words).env("LEAFPEEK_DATA", &folder.0).envs(system::keep_out::for_a_program()).stdin(Stdio::null()).spawn().unwrap());
     begin(&folder, port);
     let closed = Command::new("taskkill.exe").args(["/IM", &name]).output().unwrap();
     assert!(closed.status.success(), "{}", String::from_utf8_lossy(&closed.stderr));
@@ -111,7 +132,17 @@ fn a_leafpeek_that_was_killed_does_not_block_the_next_one() {
     let begin = || {
         let (words, port) = words();
         let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek"));
-        let app = Ends(command.args(words).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+        let app = Ends(
+            command
+                .args(words)
+                .env("LEAFPEEK_DATA", &folder.0)
+                .envs(system::keep_out::for_a_program())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
         when("the page is not served", || is_served(port).then_some(()));
         app
     };
