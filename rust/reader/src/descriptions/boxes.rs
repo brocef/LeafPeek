@@ -22,6 +22,18 @@ pub fn dots(area: View, browser: bool) -> Vec<(usize, usize)> {
     found
 }
 
+/// `dots`, or None when there are more than `MOST_BOXES`, as in an even area of the dot's own colour. Each would be read as a description, and what is said
+/// of each compared with all that was said before, so that one picture could take minutes. Python has no such limit.
+pub(super) fn few_dots(area: View, browser: bool) -> Option<Vec<(usize, usize)>> {
+    if browser {
+        return Some(dots(area, true)).filter(|found| found.len() <= MOST_BOXES);
+    }
+    let Some(finder) = &*FINDER else { return Some(Vec::new()) };
+    let mut found: Vec<_> = finder.at_most(area, MOST_BOXES)?.into_iter().map(|place| (place.left, place.top)).collect();
+    found.sort_unstable();
+    Some(found)
+}
+
 /// Whether one of the dots found is the one of the box whose white line begins at (x, y). Follows `_has_its_dot`.
 pub fn has_its_dot(x: usize, y: usize, dots: &[(usize, usize)]) -> bool {
     dots.iter().any(|(dx, dy)| *dx == x + DOT_AT.0 && (y + DOT_AT.1).checked_sub(*dy).is_some_and(|below| LINE.contains(&below)))

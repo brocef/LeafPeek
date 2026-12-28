@@ -65,20 +65,29 @@ The messages of `types::protocol::send` are f:message: Python's own code sends e
 
 ## tests/test_showable.py
 
-"Book" is `showable.jsonl` with its pictures; "chance" are the pictures of `tools/answers_showable.py more`, whose places Rust gives as Python does. What the pieces in plain view are is `plain_view`'s part.
+"Book" is `showable.jsonl` with its pictures. Its function `showable` asks which places are shown and hidden, with one small place for the pieces in plain view, which have a book of their own (`overlay.jsonl.gz`, f:pieces).
+`page` goes the whole way, from the bytes that a page's worker gives to the text that it is told, with the real pieces: `web::page::Page` in Rust, `BrowserReader` in Python. `counts` reads the covered picture again and counts.
+"Chance" are the pictures of `tools/answers_showable.py more`. `rust/dev/src/showable.rs` has the test `a_picture_for_somebody_else_holds_no_name`: two pictures that differ in the names alone show the same, pixel for pixel.
 
 | Test | Where |
 |---|---|
-| `test_no_name_of_a_shop_or_of_the_character_stays_wherever_the_window_is`, `test_no_name_stays_where_a_shop_and_the_inventory_lie_over_each_other`, `test_of_a_shop_whose_marks_are_all_covered_…` | Book "shop", "shop-cut", "shop-top", "no-coin", "no-arrow", "no-arrows"; chance |
-| `test_the_name_of_an_item_s_maker_does_not_stay_over_a_part_that_is_shown`, `test_the_name_of_a_worn_item_s_maker_does_not_stay` | Book "maker", "no-maker"; chance |
-| `test_a_description_that_is_not_found_covers_the_whole_part_it_lies_over` | Book "no-dot" |
-| `test_another_window_with_a_shop_s_coin_shows_nothing_of_itself` | Book "no-arrows", "no-tabs" |
+| `test_no_name_of_a_shop_or_of_the_character_stays_wherever_the_window_is`, `test_no_name_stays_where_a_shop_and_the_inventory_lie_over_each_other`, `test_of_a_shop_whose_marks_are_all_covered_…` | Book "shop", "shop-cut", "shop-top", "no-coin", "no-arrow", "no-arrows"; f:page; the Rust test; chance |
+| `test_the_name_of_an_item_s_maker_does_not_stay_over_a_part_that_is_shown`, `test_the_name_of_a_worn_item_s_maker_does_not_stay` | Book "maker", "no-maker", "maker-…"; the Rust test; chance |
+| `test_a_description_that_is_not_found_covers_the_whole_part_it_lies_over` | Book "no-dot", "strip-…", "less-…" |
+| `test_another_window_with_a_shop_s_coin_shows_nothing_of_itself` | Book "no-arrows", "no-tabs", "tabs-…", "one-arrow-…" |
 | `test_without_the_status_bar_the_known_names_are_covered_all_the_same` | Book "no-bar", at normal and at double size |
 | `test_the_places_lie_in_the_picture_and_are_whole_numbers` | Book "shop-cut", "shop-top"; whole numbers by their type |
 | `test_a_picture_with_nothing_of_the_game_shows_nothing` | Book "noise" |
-| `test_a_failed_search_for_any_panel_gives_nothing`, `test_more_boxes_than_the_game_draws_give_nothing` | Not in the book: Python's tests put a fault into the search. In Rust both are one line of `showable` each, read by eye |
-| `test_a_description_covers_the_pieces_…`, `test_the_covered_picture_reads_as_the_whole_one`, `test_outside_the_shown_parts_there_is_one_colour`, `test_each_panel_is_shown_in_part_or_left_out`, `test_the_shown_part_of_a_shop_…` | With `plain_view`, which the overlay's part writes |
-| `test_the_owner_s_pictures_read_the_same_…`, `test_the_lines_with_a_maker_in_the_owner_s_pictures_are_covered` | `tools/answers_showable.py kept`, by counts |
+| `test_a_failed_search_for_any_panel_gives_nothing`, `test_more_boxes_than_the_game_draws_give_nothing` | Not in the book: Python's tests put a fault into the search. In Rust both are one line of `showable` each, read by eye. When the pieces of one panel cannot be told: `in_browser::tests` in `rust/host/` |
+| `test_the_covered_picture_reads_as_the_whole_one`, `test_outside_the_shown_parts_there_is_one_colour`, `test_a_description_covers_the_pieces_…`, `test_each_panel_is_shown_in_part_or_left_out`, `test_the_shown_part_of_a_shop_…` | f:counts, f:page |
+| `test_the_owner_s_pictures_read_the_same_…`, `test_the_lines_with_a_maker_in_the_owner_s_pictures_are_covered` | The command below |
+
+The pictures of the owner, in Rust and in Python: from the top of the repository, with the program built by `cargo build --profile books -p leafpeek-dev`,
+
+    python tools/answers_showable.py kept rust/target/books/leafpeek-dev 4
+
+It only reads `~/LeafPeekData`, writes nothing, and prints counts alone. `4` takes four times as many pictures as the tests do. On 27 December 2026: 120 pictures of three folders, all places, counts and whole ways equal;
+336 names read in the pictures, none in what is made of them, and no value reads otherwise there. The test of the maker's lines looks for orange ink by itself; here its places are compared, not the ink.
 
 ## tests/test_overlay.py
 
@@ -94,8 +103,17 @@ That such a shape cannot have a field that the protocol lacks holds by Rust's ty
 - A default that is the same as the value left out (`ui/read.rs` 53, 106, 262), a second check behind the first (`ui/read.rs` 222, `ui/check/fields.rs` 111, `plugin/src/storage.rs` 38), and steps in the sum of a date or a price that give the same (`ui/format.rs`).
 - `State::at`, `Around::for_tests`, `Object`'s equality and `bits.rs`: for tests, or for other books. `is_number`: for the host.
 
-`reader/src/showable.rs` with 600 pictures at the limits (192 planted, 95 not noticed by them or by the book's 23): every constant was compared with Python's by eye, and is the same. Not proven by a picture:
+`reader/src/showable.rs` with its book: 209 planted, and each that is not noticed has its reason here. In none of them more could be seen than now.
 
-- how large the neighbourhood of a coin is, and the comparison with the coin of the game's own shop (lines 213 to 226): the two coins differ by more than the limit, so no picture came to the second question;
-- what is taken away around a description before a window is looked at for another box (lines 262 to 272);
-- a score that is exactly the limit, and a picture exactly as large as a template. A fault there covers a place too many or too few.
+- `blocks` (both numbers): `cut` ends at the picture's edge and `halved` leaves out an odd row or column, so more room is the same room.
+- A tab's 1 x 1 place made larger: only its first pixel is looked at.
+- `rows` and `columns` of the coin's places, one more: a coin that the picture's edge cuts has another size, and never counts.
+- ANY_COIN stands twice in one line, the first time to give up early: either one larger is stopped by the other. `<=` for `<` there: OpenCV rounds, so no case can stand on the limit, and one that did would be covered as well.
+- The neighbourhood of a coin (its four 2s, and `best`): two coins up to 3 pixels apart differ from each other by 7,407 at least. For both to be nearer than 1,000 to the same pixels, it could be 4,000 at most. So there is never a second one, and
+  the rule does nothing, in Python too.
+- How far around a coin that of the game's own shop is looked for (3, 6, and the first and last place): it lies 2 columns and 2 rows further in, where the two differ by 139. At any other place they differ by more than 4,200, too much for both to be near.
+  `<` for `<=` there: the two are never equally near but by rounding.
+- `every > 0`: without pixels the share is no number, and no number is below NO_BOX. One pixel alone cannot be there, since the dot has more of its box beside it.
+- A piece smaller than STRIP: `eroded` finds nothing in it either. As wide or high as STRIP exactly: a window whose coin or title is in the picture always shows more than that of the part looked at.
+- `along`: a length is never below nothing. `parts.retain`: between the holes and the edges are 9 columns at least, and a part without width is left out by `in_the_picture` too.
+- Without the first question of `by_arrows` the search finds no end, which counts as noticed.

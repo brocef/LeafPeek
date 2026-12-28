@@ -5,8 +5,8 @@ them. Rust has to give the same (`leafpeek-dev showable rust/books/showable.json
     python tools/answers_showable.py check            whether Python still gives the answers of the book; writes nothing
     python tools/answers_showable.py more N FOLDER    N more pictures made by chance, and their book, into a folder that is not kept
     python tools/answers_showable.py limits N FOLDER  the same with coins, arrows, tabs and boxes that are about as far from the right ones as they may be
-    python tools/answers_showable.py kept FOLDER      the owner's pictures of browsers' shares, as a book with their paths, into a folder outside the repository.
-                                                      Pictures and book may hold other players' names: nothing of them is printed
+    python tools/answers_showable.py kept PROGRAM [N] compares leafpeek-dev, which is PROGRAM, with Python on the owner's pictures of browsers' shares, with N times as many as the tests take.
+                                                      It writes nothing and prints counts alone
 
 Which pieces of a panel lie in plain view is told by another part (leafpeek/host/plain_view.py), which has its own book. Here one small place
 stands for them, but in the cases of the function `page`: these go the whole way from a page's bytes to its answer."""
@@ -16,8 +16,10 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import logging
 import math
 import random
+import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -190,9 +192,9 @@ def at_limits() -> Iterator[tuple[str, np.ndarray]]:
         yield f"one-arrow-{name}", with_pieces((140, 60), (coin, (10, 7)), (with_difference(upper, total), (10 + left - player_shop.COIN[0], 7 + first - player_shop.COIN[1])))
     # That of the game's shop: four tabs, each a single pixel, of which the last is so far from its colour
     for name, count, off in (("four", 4, 0), ("three", 3, 0), ("near", 4, showable.NEAR_TAB), ("over", 4, showable.NEAR_TAB + 1)):
-        pixels = with_pieces((365, 45), (other, (shop.COIN[0] - 20, shop.COIN[1] - 60)), ground=250)
+        pixels = with_pieces((339, 45), (other, (shop.COIN[0] - shop.ALL, shop.COIN[1] - 60)), ground=250)  # it begins with the column of the first tab
         for n, x in enumerate((shop.ALL, shop.BUY_BACK, *shop.TABS.values())[:count]):
-            pixels[shop.TAB_ROW - 60, x - 20] = np.array(shop.NOT_CHOSEN) - (off if n == 3 else 0)
+            pixels[shop.TAB_ROW - 60, x - shop.ALL] = np.array(shop.NOT_CHOSEN) - (off if n == 3 else 0)
         yield f"tabs-{name}", pixels
     # Both arrows, in a picture just large enough, and one row or column too small; and each as far from its look as it may be
     whole = with_pieces((wide, apart + high), (upper, (0, 0)), (lower, (0, apart)))
@@ -201,8 +203,10 @@ def at_limits() -> Iterator[tuple[str, np.ndarray]]:
         yield f"arrows-{name}", with_pieces((60, 260), (with_difference(upper, one), (9, 5)), (with_difference(lower, two), (9, 5 + apart)))
     yield "arrows-upper", with_pieces((60, 260), (upper, (9, 5)))
     yield "arrows-lower", with_pieces((60, 260), (lower, (9, 5 + apart)))
-    # A coin in a picture as large as it is, and too small. Then a little nearer than ANY_COIN and a little farther: OpenCV rounds its sums, so not exactly that
-    yield from (("coin", coin), ("coin-low", coin[:-1]), ("coin-narrow", coin[:, :-1]))
+    # A coin in a picture as large as it is, and too small: not a clear one, by which the shop would be read, but one a little nearer than ANY_COIN. Then that and one a little farther. OpenCV
+    # rounds its sums, so none is exactly as far
+    unclear = with_difference(coin, 995 * coin.size)
+    yield from (("coin", unclear), ("coin-low", unclear[:9]), ("coin-narrow", unclear[:, :7]))
     for off in (995, 1005):
         yield f"coin-{off}", with_pieces((60, 60), (with_difference(coin, off * coin.size), (20, 20)))
     # A coin between that of a player's shop and that of the game's own: a little nearer to the one, and to the other. The second lies 2 columns and 2 rows into the first, so all that tells them
@@ -326,6 +330,10 @@ def lines(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
 def lines_of_the_book(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
     """With those of a page, which gives the pictures that were written before."""
     yield from lines(named)
+    for name in ("names-1-windows", "names-double-1-mac"):
+        letters = "windows" if "windows" in name else "crossover"
+        counted = by_count(pictures.read(str(FOLDER / f"{name}.png")), letters)
+        yield line({"function": "counts", "case": name, "arguments": {"picture": f"{name}.png", "letters": letters}, "answer": counted})
     for case, (browser, steps) in ASKED.items():
         yield line({"function": "page", "case": case, "arguments": {"browser": browser, "steps": steps}, "answer": of_a_page(browser, steps, FOLDER)})
 
@@ -339,17 +347,41 @@ def written(cases: Iterator[tuple[str, np.ndarray]], folder: Path) -> Iterator[t
 
 def of_the_book() -> Iterator[tuple[str, np.ndarray, str]]:
     for one in BOOK.read_text(encoding="ascii").splitlines()[1:]:
-        if "picture" not in (given := json.loads(one)["arguments"]):
+        if (case := json.loads(one))["function"] != "showable":
             continue
+        given = case["arguments"]
         yield given["picture"], pictures.read(str(FOLDER / given["picture"])), given["letters"]
 
 
-def kept() -> Iterator[tuple[str, np.ndarray, str]]:
-    root = data.leafpeek_folder() / "browser-check"
+def by_count(pixels: np.ndarray, letters: str) -> dict[str, Any] | None:
+    """What LeafPeek reads in the picture and in the two that a page makes of it for somebody else: numbers alone. `names`: how many it reads in each of the three. `read`: the other values of
+    the whole picture; `lost`: those of them that the covered one does not have; `other`: those that it has otherwise, of which there must be none."""
+    if (found := showable.showable(pixels, letters)) is None:
+        return None
+    alone, whole = pictures_of.covered(pixels, found)
+    before, after = (pictures_of.by_piece(pictures_of.values(one, letters)) for one in (pixels, alone))
+    return {"shown": len(found.shown), "hidden": len(found.hidden), "names": [pictures_of._names(one, letters) for one in (pixels, alone, whole)], "read": sum(value is not None for value in before.values()),
+            "lost": sum(value is not None and after.get(one) is None for one, value in before.items()), "other": sum(value is not None and value != before.get(one) for one, value in after.items())}
+
+
+def kept(program: str, every: int) -> int:
+    """Compares Rust with Python on the owner's pictures. The book goes to the program through a pipe, and nothing is written. It holds the pictures' paths, places and counts, and what is
+    printed is counts alone."""
+    root, told, names, other = data.leafpeek_folder() / "browser-check", [line({"book": "showable", "format": 1})], [0, 0, 0], 0
     for folder, letters, step in pictures_of.SETS:
-        for path in sorted((root / folder).rglob("*.png"))[::step]:
-            if (pixels := pictures.read(str(path))) is not None:
-                yield str(path), pixels, letters
+        paths = [str(path) for path in sorted((root / folder).glob("*.png"))[::max(1, step // every)] if pictures.read(str(path)) is not None]
+        for path in paths:
+            pixels, given = pictures.read(path), {"picture": path, "letters": letters}
+            told.append(line({"function": "showable", "arguments": given, "answer": answer(pixels, letters)}))
+            told.append(line({"function": "counts", "arguments": given, "answer": (counted := by_count(pixels, letters))}))
+            if counted is not None:
+                names, other = [one + more for one, more in zip(names, counted["names"])], other + counted["other"]
+        browser = f"Google Chrome 159 on {'Win32' if letters == 'windows' else 'MacIntel'}"
+        steps = [path.removesuffix(".png") for path in paths]
+        told.append(line({"function": "page", "arguments": {"browser": browser, "steps": steps}, "answer": of_a_page(browser, steps, root)}))
+    print(f"{sum('"counts"' in one for one in told)} pictures. Names that Python reads: {names[0]} in them, {names[1]} in the covered ones, {names[2]} in the nearly whole ones; values that read otherwise when covered: {other}", flush=True)
+    done = subprocess.run([program, "showable", "/dev/stdin", "--pictures", "/"], input="".join(told).encode("ascii"), check=False)
+    return done.returncode or int(names[1:] != [0, 0] or other > 0)
 
 
 def main() -> int:
@@ -363,13 +395,16 @@ def main() -> int:
         same = "".join(lines_of_the_book(of_the_book())) == BOOK.read_text(encoding="ascii")
         print("Python gives the book's answers" if same else "Python gives other answers than the book")
         return 0 if same else 1
+    elif given.what == "kept":
+        logging.disable()
+        return kept(given.rest[0], int(given.rest[1]) if len(given.rest) > 1 else 1)
     else:
         folder = Path(given.rest[-1]).resolve()
         if ROOT in folder.parents:
             parser.error("the folder must be outside the repository")
         folder.mkdir(parents=True, exist_ok=True)
         makers = {"more": by_chance, "limits": near_limits}
-        cases = written(makers[given.what](int(given.rest[0])), folder) if given.what in makers else kept()
+        cases = written(makers[given.what](int(given.rest[0])), folder)
         (folder / "showable.jsonl").write_text("".join(lines(cases)), encoding="ascii", newline="\n")
         print(f"{sum(1 for _ in (folder / 'showable.jsonl').open()) - 1} pictures")
     return 0

@@ -196,6 +196,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
         development,
         served: None,
     };
+    let _settings = around.hold_settings()?; // `making::host` holds the data folder, which can be another one
     let (host, reader, _held) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);
     if let Some(collector) = &collector {

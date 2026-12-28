@@ -62,6 +62,22 @@ fn leafpeek_goes_on_when_nobody_reads_its_output_and_its_log_has_what_it_said() 
     assert!(log().trim_end().ends_with(" INFO host.host: LeafPeek shut down"), "{}", log());
 }
 
+/// Started as LeafPeek starts its plugins, on Windows with a console that has no window. Whoever started it keeps its input open, and waits for its end.
+#[test]
+fn a_leafpeek_that_a_program_started_ends_with_its_error_and_waits_for_nobody() {
+    let folder = Folder::new();
+    let _held = files::Files::hold(&files::Disk, &folder.0.join("running.lock"), true).unwrap();
+    let place = folder.0.to_str().unwrap();
+    for (words, code, why) in [(&["host-process", place][..], 1, "LeafPeek already runs with the folder "), (&["items", "--no-such-word"], 2, "usage: ")] {
+        let app = Ends(OwnProcesses.start(Program { input: Input::Pipe, stoppable: false, ..program(words, &folder) }).unwrap());
+        let _input = app.0.take_input().unwrap();
+        assert_eq!(app.0.wait(PATIENCE).unwrap(), Some(code), "{words:?}");
+        let mut errors = String::new();
+        app.0.take_errors().unwrap().read_to_string(&mut errors).unwrap();
+        assert!(errors.starts_with(why) && !errors.contains("Press Return"), "{errors}");
+    }
+}
+
 #[test]
 fn a_command_that_only_prints_ends_quietly_when_nobody_reads_any_more() {
     let folder = Folder::new();

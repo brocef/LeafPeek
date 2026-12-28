@@ -11,8 +11,7 @@ fn main() {
         std::process::exit(2);
     };
     let code = program::main(&words, computer::width(), &around);
-    // After a double click, nobody could read why it ends, or what a command printed
-    if code != 0 && !around.is_asked() && around.alone {
+    if program::waits_for_return(&words, code, around.is_asked(), around.alone) {
         around.wait_for_return();
     }
     std::process::exit(code);
