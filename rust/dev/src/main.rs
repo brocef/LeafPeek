@@ -15,6 +15,7 @@ mod guides;
 mod gzip;
 mod host;
 mod json_book;
+mod look_files;
 mod mac;
 mod making;
 mod making_book;
@@ -32,6 +33,7 @@ mod screens;
 mod server;
 mod showable;
 mod small_plugins;
+mod testing;
 mod time;
 mod together;
 mod visits;
@@ -151,6 +153,12 @@ fn run() -> Result<bool, String> {
     }
     let mut words = all.into_iter();
     let command = words.next().unwrap_or_default();
+    if command == "look" {
+        return look_files::run(&words.collect::<Vec<_>>());
+    }
+    if command == "test" {
+        return testing::run(&words.collect::<Vec<_>>());
+    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -203,7 +211,7 @@ fn run() -> Result<bool, String> {
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(HELP.to_string()),
+        _ => Err(format!("{}\n{}\n{HELP}", testing::HELP, look_files::HELP)),
     }
 }
 
