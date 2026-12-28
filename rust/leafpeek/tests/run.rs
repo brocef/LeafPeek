@@ -48,7 +48,8 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     assert_eq!(asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0, "HTTP/1.0 204 No Content");
     assert_eq!(run.ended.join().unwrap(), 0);
     assert_eq!(*run.errors.lock().unwrap(), "");
-    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    // The tests are one program: while another one starts a plugin, that holds what is open here, until its own program is loaded
+    when("the page is still served", || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err().then_some(()));
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.contains(" INFO host.own_controls: asked on the web page: shut down\n"), "{log}");
     assert!(folder.0.join("settings/core.yaml").is_file());
@@ -505,7 +506,7 @@ fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
     assert_eq!(*second.errors.lock().unwrap(), says);
     assert_eq!(run(&folder.0, &["items"]).ended.join().unwrap(), 0);
     end(first);
-    assert!(folder.0.join("running.lock").is_file());
+    when("the folder is still held", || files::Disk.hold(&folder.0.join("running.lock"), false).ok()); // as with the page's port above
     end(begin()); // the file that is left over holds nothing
 }
 
