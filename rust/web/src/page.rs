@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use files::{Files, Memory};
+use files::Memory;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
@@ -137,9 +137,10 @@ pub fn walk(files: &Memory) -> String {
     files.walk(Path::new(FOLDER)).into_iter().map(one).collect::<Json>().written()
 }
 
-pub fn read_file(files: &Memory, path: &str) -> Result<Vec<u8>, String> {
+/// What `look` finds in the bytes of a file. They are not copied: after a fault there may be no memory for it.
+pub fn look_at_file<T>(files: &Memory, path: &str, look: impl FnOnce(&[u8]) -> T) -> Result<T, String> {
     let path = Path::new(FOLDER).join(path);
-    files.read(&path).map_err(|error| files::said(&error, &path))
+    files.look_at(&path, look).map_err(|error| files::said(&error, &path))
 }
 
 /// Puts a file back that the browser kept. `given` is its path in UTF-8, `length` bytes long, and right after it what the file holds.
@@ -155,7 +156,7 @@ mod tests {
     use files::Memory;
     use types::Json;
 
-    use super::{Page, Surroundings, file_back, read_file, walk};
+    use super::{Page, Surroundings, file_back, look_at_file, walk};
 
     type Heard = Arc<Mutex<Vec<String>>>;
 
@@ -206,7 +207,7 @@ mod tests {
         let files = Memory::new(|| 7.0);
         assert_eq!(file_back(&files, b"settings/core.yamla: 1", "settings/core.yaml".len()), Ok(()));
         assert_eq!(walk(&files), r#"[{"path": "settings/core.yaml", "size": 4, "changed": 7.0}]"#);
-        assert_eq!(read_file(&files, "settings/core.yaml"), Ok(b"a: 1".to_vec()));
-        assert!(read_file(&files, "none").is_err() && file_back(&files, b"ab", 3).is_err());
+        assert_eq!(look_at_file(&files, "settings/core.yaml", <[u8]>::to_vec), Ok(b"a: 1".to_vec()));
+        assert!(look_at_file(&files, "none", <[u8]>::len).is_err() && file_back(&files, b"ab", 3).is_err());
     }
 }

@@ -13,7 +13,7 @@ use super::room::{AGAIN, Draft, LINES, Lines, OPENING, neutral};
 use super::shop::Opened;
 use super::{ALL, Action, Cell, IN_FULL, ITEMS, NEWEST, Page, Place, Row, Table, TableRow, Value};
 use crate::checks::needs_hover;
-use crate::db::Answer;
+use crate::db::{Answer, Trouble};
 use crate::field::Field;
 use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::ordered::Ordered;
@@ -336,8 +336,8 @@ impl Page {
             by_number(&records.groups, group.as_ref(), &shown)?.into(),
             chart(&found.history, &found.values, &shown, "Price of one with these stats, last 7 days", format!("No checked price{here} in this time"), Some(EQUIPMENT_DAYS)).into(),
             listings(&found.listings, &shown, "Listed now with these stats", empty, Listings::Stats)?,
-            were_sold(&found.pieces.sold, &shown, &format!("Sold in {days} with these stats")),
-            unchecked(&found.unchecked, &shown, format!("{here} in {days}").trim_start()),
+            were_sold(&found.pieces.sold, &shown, &format!("Sold in {days} with these stats"))?,
+            unchecked(&found.unchecked, &shown, format!("{here} in {days}").trim_start())?,
         ])
     }
 
@@ -444,9 +444,15 @@ enum Listings {
     Stats,
 }
 
+/// The line at this place, which a table asks for only where there is one.
+fn line_at<T>(lines: &[T], at: usize) -> Answer<&T> {
+    lines.get(at).ok_or(Trouble::Broken("a table of the page has a line too many"))
+}
+
 /// Who lists an item now, the cheapest first.
 fn listings(found: &[ListedLine], shown: &Shown, title: &str, empty: String, kind: Listings) -> Answer<Draft> {
-    let row = |one: &ListedLine| {
+    let row = |at: usize| {
+        let one = line_at(found, at)?;
         let (line, opened) = (&one.line, shown.opened);
         let mut cells: Vec<Value> = vec![seller(&line.row).into(), noted(money(Some(line.row.each)), was(&line.row)).into()];
         if kind == Listings::Stats {
@@ -459,29 +465,30 @@ fn listings(found: &[ListedLine], shown: &Shown, title: &str, empty: String, kin
     let mut titles = vec!["Seller", if kind == Listings::Stacks { "Price of a stack" } else { "Price, each" }];
     titles.extend((kind == Listings::Stats).then_some("Stats"));
     titles.extend(["Against sold", "In stock", "Where", "Seen"]);
-    let rows = found.iter().map(row).collect::<Answer<Vec<_>>>()?;
-    let table = Table { sort: Some(1), ..Table::new(columns(&titles), rows).title(format!("{title}, cheapest first")).empty(empty) };
-    Ok(Draft::Lines(Lines::new(table, shown.most(), shown.last, format!("{title}, the {{}} cheapest"), Vec::new())))
+    let table = Table { sort: Some(1), ..Table::new(columns(&titles), Vec::new()).title(format!("{title}, cheapest first")).empty(empty) };
+    Ok(Draft::Lines(Lines::new(table, found.len(), row, shown.most(), shown.last, format!("{title}, the {{}} cheapest"), Vec::new())?))
 }
 
-fn were_sold(found: &[Line], shown: &Shown, title: &str) -> Draft {
-    let row = |line: &Line| {
-        TableRow::new(vec![
+fn were_sold(found: &[Line], shown: &Shown, title: &str) -> Answer<Draft> {
+    let row = |at: usize| {
+        let line = line_at(found, at)?;
+        Ok(TableRow::new(vec![
             money(Some(line.row.each)).into(),
             stats_words(line.check.as_ref()).into(),
             seller(&line.row).into(),
             place(&line.row).into(),
             age(line.row.time).into(),
-        ])
+        ]))
     };
-    let table = Table::new(columns(&["Price, each", "Stats", "Seller", "Where", "Sold"]), found.iter().map(row).collect()).title(title);
+    let table = Table::new(columns(&["Price, each", "Stats", "Seller", "Where", "Sold"]), Vec::new()).title(title);
     let table = table.empty(format!("No checked piece with these stats was seen sold{}.", shown.here));
-    Draft::Lines(Lines::new(table, shown.most(), shown.last, format!("{title}, the {{}} newest"), Vec::new()))
+    Ok(Draft::Lines(Lines::new(table, found.len(), row, shown.most(), shown.last, format!("{title}, the {{}} newest"), Vec::new())?))
 }
 
 /// The rows of an item that count for no price, the cheapest first: nobody read their stats. `when`: in which world and days.
-fn unchecked(lines: &[Line], shown: &Shown, when: &str) -> Draft {
-    let row = |line: &Line| {
+fn unchecked(lines: &[Line], shown: &Shown, when: &str) -> Answer<Draft> {
+    let row = |at: usize| {
+        let line = line_at(lines, at)?;
         let rows = line.row.rows;
         let below = if rows > 1 { Some(format!("{rows} rows")) } else { line.check.as_ref().map(|_| UNFIT.to_owned()) };
         let state: Value = match below {
@@ -489,7 +496,7 @@ fn unchecked(lines: &[Line], shown: &Shown, when: &str) -> Draft {
             Some(below) => Cell::text("for sale").note(below).into(),
             None => "for sale".into(),
         };
-        TableRow::new(vec![seller(&line.row).into(), money(Some(line.row.each)).into(), state, place(&line.row).into(), age(line.row.time).into()])
+        Ok(TableRow::new(vec![seller(&line.row).into(), money(Some(line.row.each)).into(), state, place(&line.row).into(), age(line.row.time).into()]))
     };
     let mut title = "Not checked".to_owned();
     if let (Some(first), Some(last)) = (lines.first(), lines.last()) {
@@ -499,9 +506,9 @@ fn unchecked(lines: &[Line], shown: &Shown, when: &str) -> Draft {
         title += &format!(": {} {rows} that {counts} for no price, {}", commas(many), if low == high { low } else { format!("{low} to {high}") });
     }
     let cut = format!("{title}, the {{}} cheapest");
-    let table = Table::new(columns(&["Seller", "Price, each", "For sale or sold", "Where", "Seen"]), lines.iter().map(row).collect());
+    let table = Table::new(columns(&["Seller", "Price, each", "For sale or sold", "Where", "Seen"]), Vec::new());
     let table = Table { sort: Some(1), ..table.title(title).empty(format!("No unchecked row {when}.")) };
-    Draft::Lines(Lines::new(table, shown.most().min(UNCHECKED), shown.last, cut, Vec::new()))
+    Ok(Draft::Lines(Lines::new(table, lines.len(), row, shown.most().min(UNCHECKED), shown.last, cut, Vec::new())?))
 }
 
 /// A line for each price group that was seen, with a button that sets it, in an order in which neighbours stand beside each other. Where there are too many, the
@@ -515,12 +522,13 @@ fn by_stats(seen: &Groups, group: Option<&Group>, average: Option<&Group>, shown
     }
     every.sort_by_cached_key(|one| groups::order(one));
     let found = |one: &Group| seen.get(&Some(one.clone()));
-    let row = |one: &&Group| -> Answer<TableRow> {
+    let row = |at: usize| -> Answer<TableRow> {
+        let one = *line_at(&every, at)?;
         let its = found(one);
-        let set: Value = if Some(*one) == group {
+        let set: Value = if Some(one) == group {
             Cell::text("shown").tone("info").chip().into()
         } else {
-            button("Show", format!("show {} {}", shown.place(), code(one)), shown.set_to(Some((*one).clone()))).into()
+            button("Show", format!("show {} {}", shown.place(), code(one)), shown.set_to(Some(one.clone()))).into()
         };
         let [sold, listed] = of_pieces(its.unwrap_or(&Pieces::default()), shown.now, shown.opened.none)?;
         let last: Value = its.map_or_else(|| NONE.into(), |its| age(last_seen(Some(its))).into());
@@ -531,8 +539,8 @@ fn by_stats(seen: &Groups, group: Option<&Group>, average: Option<&Group>, shown
     before.sort_by(|(_, one), (_, other)| first(one).cmp(&first(other)).then(last_seen(found(other)).total_cmp(&last_seen(found(one)))));
     let title = format!("Prices by stats, the last {EQUIPMENT_DAYS} days");
     let cut = format!("{title}: {{}} of {}", every.len());
-    let table = Table::new(columns(&["Stats", "Sold", "Listed", "Last seen", ""]), every.iter().map(row).collect::<Answer<_>>()?).title(title).empty("None was checked yet.");
-    Ok(Draft::Lines(Lines::new(table, shown.most(), shown.last, cut, before.into_iter().map(|(at, _)| at).collect())))
+    let table = Table::new(columns(&["Stats", "Sold", "Listed", "Last seen", ""]), Vec::new()).title(title).empty("None was checked yet.");
+    Ok(Draft::Lines(Lines::new(table, every.len(), row, shown.most(), shown.last, cut, before.into_iter().map(|(at, _)| at).collect())?))
 }
 
 /// A line for each number that makes the price: the average piece's, the one shown, and buttons for the next lower and higher one that was seen of any piece, each

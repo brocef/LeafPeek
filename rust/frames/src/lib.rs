@@ -6,6 +6,8 @@
 pub mod clips;
 pub mod cutting;
 pub mod debug;
+mod failed;
+mod gaps;
 pub mod given;
 pub mod guide;
 pub mod keeping;

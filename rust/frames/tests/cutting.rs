@@ -14,6 +14,8 @@ use common::{Gate, Watched, locked};
 use files::{Disk, Files};
 use leafpeek_frames::Problem;
 use leafpeek_frames::cutting::{Purpose, cut};
+use leafpeek_frames::labels;
+use types::Json;
 
 type Done = Result<(), Box<dyn std::error::Error>>;
 
@@ -224,6 +226,53 @@ fn a_cut_whose_lock_is_taken_away_begins_anew() -> Done {
     let done = locked(&files.done).clone();
     let begun = |what: &str| done.iter().filter(|done| done.starts_with(&format!("{what} .part.unfinished-"))).count();
     assert_eq!((begun("held"), begun("make")), (2, 1), "no folder is made without its lock: {done:?}");
+    assert_eq!(folder.names()?, ["a", "bb", "part"]);
+    Ok(())
+}
+
+const LABEL: &str = "{\"frame\": \"frames/000001.png\", \"checked_by\": \"me\"}\n";
+
+/// Labels are made by hand. The source is deleted once its pictures have their second names; or its labels go first, before the cut could read them.
+#[test]
+fn a_part_whose_source_disappears_has_its_labels_or_is_refused() -> Done {
+    let folder = Folder::new()?;
+    fs::write(folder.at("a/labels.jsonl"), LABEL)?;
+    let (files, gone) = (Watched::of(Disk), folder.at("a"));
+    files.when(move |_, what, path| if what == "write" && path.ends_with("recording.jsonl") { fs::remove_dir_all(&gone) } else { Ok(()) });
+    assert_eq!(folder.cut(&files, "a", "part")?, 3);
+    let labels = labels::read(&Disk, &folder.at("part"))?;
+    assert_eq!(labels.get("frames/000001.png").and_then(|label| label.get("checked_by")).and_then(Json::text), Some("me"));
+    assert!(folder.holds("part", "a"));
+
+    for gone in ["recording.jsonl", PICTURES[1]] {
+        let folder = Folder::new()?; // its labels are gone already
+        let (files, gone) = (Watched::of(Disk), folder.at("a").join(gone));
+        files.when(move |_, what, path| if what == "write" && path.ends_with("recording.jsonl") { fs::remove_file(&gone) } else { Ok(()) });
+        let why = folder.cut(&files, "a", "part").err().map(|why| why.to_string());
+        assert_eq!(why.as_deref(), Some("a was deleted or moved while a part was cut from it, and its labels may be missing; nothing was cut"));
+        assert_eq!(folder.names()?, ["a", "bb"]);
+    }
+    Ok(())
+}
+
+/// "No locks available" has no kind of error of its own in Rust.
+#[test]
+fn a_disk_without_locks_allows_a_cut_and_nothing_is_left_behind() -> Done {
+    let folder = Folder::new()?;
+    let files = Watched::of(Disk);
+    let number = if cfg!(target_os = "macos") {
+        77
+    } else if cfg!(windows) {
+        50
+    } else {
+        37
+    };
+    files.when(move |_, what, _| if what == "held" { Err(io::Error::from_raw_os_error(number)) } else { Ok(()) });
+    assert_eq!(folder.cut(&files, "a", "part")?, 3);
+    assert_eq!(folder.names()?, ["a", "bb", "part"]);
+    // Another trouble with the file refuses the cut, and leaves none behind either
+    files.when(|_, what, _| if what == "held" { Err(io::Error::other("the disk fails")) } else { Ok(()) });
+    assert!(folder.cut(&files, "a", "other").is_err());
     assert_eq!(folder.names()?, ["a", "bb", "part"]);
     Ok(())
 }
