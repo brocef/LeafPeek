@@ -4,6 +4,8 @@
 //! - **Who gets in:** this computer, and those in `peers`. Any other connection is closed before anything of it is read, with no answer.
 //! - **Which names it answers to:** `own_host` and `own_post`, which each site asks before anything else.
 //! - **Waiting:** a connection that stops sending for `idle` seconds, or whose answer takes longer to write, is closed without a word.
+//! - **After an answer:** what still comes is read and dropped for a moment. A connection that is closed with something unread in it breaks, and the system then
+//!   throws away the answer too, if the other side has not read it yet. Python's server closes at once.
 
 use std::io::{self, BufReader, ErrorKind, Read};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
@@ -28,6 +30,9 @@ const NOT_AN_ADDRESS: &str = "is not an address on a home network. Give the numb
 /// How long `served` waits; only a port that a program took without listening on it needs this long on a Mac.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
 const IDLE: Duration = Duration::from_secs(10);
+/// How long, and how much, a connection is still read after its answer: enough for a picture that is refused unread, and too little to hold a thread for long.
+const LINGERS: Duration = Duration::from_secs(1);
+const MOST_DROPPED: usize = 8 << 20;
 /// Before the next connection is waited for when taking one failed.
 const PAUSE: Duration = Duration::from_millis(50);
 
@@ -167,6 +172,8 @@ pub struct QuietServer {
     port: u16,
     peers: Vec<Ipv4Addr>,
     pub idle: Duration,
+    /// How long a connection is still read after its answer.
+    pub lingers: Duration,
 }
 
 impl QuietServer {
@@ -180,7 +187,7 @@ impl QuietServer {
     /// The same with a port that is taken already.
     pub fn on(listener: TcpListener, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
         let port = listener.local_addr()?.port();
-        Ok(Self { listener, port, peers, idle: IDLE })
+        Ok(Self { listener, port, peers, idle: IDLE, lingers: LINGERS })
     }
 
     pub fn port(&self) -> u16 {
@@ -218,22 +225,31 @@ impl QuietServer {
         }
         let (server, site) = (Arc::clone(self), Arc::clone(site));
         // Without a thread there is no answer. Whoever goes away in the middle of one is no error either.
-        let _ = thread::Builder::new().name("leafpeek page".to_string()).spawn(move || server.handle(&connection, from, &*site));
+        let _ = thread::Builder::new().name("leafpeek page".to_string()).spawn(move || {
+            let answered = server.handle(&connection, from, &*site);
+            drop(site); // what comes now is not for it
+            if matches!(answered, Ok(true)) {
+                let _ = sending::read_off(&connection, MOST_DROPPED, server.lingers);
+            }
+        });
     }
 
     fn lets_in(&self, from: SocketAddr) -> bool {
         matches!(from, SocketAddr::V4(from) if from.ip().is_loopback() || self.peers.contains(from.ip()))
     }
 
-    fn handle(&self, connection: &TcpStream, from: SocketAddr, site: &dyn Site) -> io::Result<()> {
+    /// Whether it was given an answer. LeafPeek's side is closed for writing then, which tells the other side that the answer is whole.
+    fn handle(&self, connection: &TcpStream, from: SocketAddr, site: &dyn Site) -> io::Result<bool> {
         connection.set_read_timeout(Some(self.idle))?;
         let also = if self.peers.is_empty() { None } else { connection.local_addr().ok() };
         let also = also.and_then(|also| if let SocketAddr::V4(also) = also { Some(*also.ip()) } else { None });
         let place = Place { port: self.port, here: from.ip().is_loopback(), also };
-        if let Some(answer) = answered(&mut BufReader::new(connection), place, site)? {
-            sending::write_all(connection, &answer, self.idle)?;
+        let answer = answered(&mut BufReader::new(connection), place, site)?;
+        if let Some(answer) = &answer {
+            sending::write_all(connection, answer, self.idle)?;
         }
-        connection.shutdown(Shutdown::Write)
+        connection.shutdown(Shutdown::Write)?;
+        Ok(answer.is_some())
     }
 }
 
