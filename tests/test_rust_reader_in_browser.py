@@ -111,8 +111,13 @@ def played(program, runs, folder, start=None):
     return told
 
 
-VERSION = re.compile(r"\b0\.\d+\.\d+(-dev)?\b")
-SYSTEM = re.compile(r"(LeafPeek \S+)(, .*)?$")
+VERSION = re.compile(r"\bLeafPeek \d+\.\d+\.\d+(-dev)?")
+RUNS_ON = re.compile(r"(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$", re.MULTILINE)
+
+
+def without_the_version(text):
+    """A log without LeafPeek's version and what it runs on, which the first line names."""
+    return RUNS_ON.sub(r"\1", VERSION.sub("LeafPeek", text))
 
 
 def plain(step):
@@ -122,7 +127,7 @@ def plain(step):
         answer = json.loads(answer)
     if isinstance(answer, dict) and isinstance(answer.get("view"), str):
         answer["view"] = json.loads(answer["view"])
-    return {"answer": answer, "lines": step["lines"], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3")) else 0 for path, file in step["files"].items()}}
+    return {"answer": answer, "lines": [[how, without_the_version(line)] for how, line in step["lines"]], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3")) else 0 for path, file in step["files"].items()}}
 
 
 def is_number(value):
@@ -158,7 +163,7 @@ def rows_of(content, folder):
     path = folder / "one.sqlite3"
     path.write_bytes(content)
     with sqlite3.connect(path) as database:
-        found = {name: database.execute(f'SELECT * FROM "{name}"').fetchall() for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")}
+        found = {name: [list(row) for row in database.execute(f'SELECT * FROM "{name}"')] for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")}
     database.close()
     return found
 
@@ -168,7 +173,7 @@ def kept(run, folder):
     found = {}
     for path, file in run["steps"][-1]["files"].items():
         content = base64.b64decode(file["bytes"])
-        found[path] = rows_of(content, folder) if path.endswith(".sqlite3") else content.decode("utf-8")
+        found[path] = rows_of(content, folder) if path.endswith(".sqlite3") else without_the_version(content.decode("utf-8")).split("\n")
     return found
 
 
