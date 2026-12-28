@@ -52,3 +52,29 @@ fn a_look_with_a_mistake_writes_nothing() {
     assert!(!well && said.contains("a hex in capitals"), "{said}");
     assert_eq!(read(&copy.0.join("leafpeek/look/look.css")), read(&top().join("leafpeek/look/look.css")));
 }
+
+/// How much lighter one of two colours is, as the web's rules for readable text (WCAG 2) count it: from 1, the same, to 21, black on white.
+fn contrast(one: look::Colour, other: look::Colour) -> f64 {
+    let part = |value: u8| {
+        let value = f64::from(value) / 255.0;
+        if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+    };
+    let light = |colour: look::Colour| 0.2126 * part(colour.red) + 0.7152 * part(colour.green) + 0.0722 * part(colour.blue);
+    let (one, other) = (light(one) + 0.05, light(other) + 0.05);
+    one.max(other) / one.min(other)
+}
+
+#[test]
+fn text_can_be_read_on_what_lies_behind_it() {
+    use look::{Named, Tone};
+    let canopy = Named::Canopy.look();
+    for (name, least) in [(Named::Vellum, 4.5), (Named::Lichen, 4.5), (Named::Lantern, 4.5), (Named::Moss, 3.0)] {
+        assert!(contrast(name.look(), canopy) >= least, "{name:?}");
+    }
+    for tone in Tone::ALL {
+        assert!(contrast(tone.look().colour, canopy) >= 6.0, "{tone:?}");
+        for chip in (1..=3).filter_map(|strength| tone.chip(strength)) {
+            assert!(contrast(chip.fill, chip.text) >= 4.5, "{tone:?}");
+        }
+    }
+}
