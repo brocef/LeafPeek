@@ -2,7 +2,7 @@
 
 Where each test function of this part is covered. The other tests of the Market Analyzer are in `tests-market.md`.
 
-- "Asked" means that `tools/answers_market_store.py all <file>` writes down everything that the test asks of the store, the prices and the page, with the database as it is then and Python's answers, and Rust gives the same. That file stays outside the repository (177,000 answers on 2026-12-27, equal but for two, see "What is known to differ"). `market-store.jsonl.gz` has as few of these runs as together take every branch that all of them take.
+- "Asked" means that `tools/answers_market_store.py all <file>` writes down everything that the test asks of the store, the prices and the page, with the database as it is then and Python's answers, and Rust gives the same. That file stays outside the repository (177,000 answers of up to six runs of each test on 2026-12-27, equal but for two, see "What is known to differ"). `market-store.jsonl.gz` has as few of these runs as together take every branch that all of them take.
 - "Case" means a line of `market-store.jsonl.gz` that comes from no test; `f:` names its function.
 - "Evening" means that the test's pictures are played whole, by `market.jsonl.gz` or, on a real file that is held, by `market-held.jsonl.gz`.
 - "Together" means `market-together.jsonl.gz`: several LeafPeeks and other programs on one file (`tools/answers_market_together.py`). The same evenings also give the same database where one LeafPeek is Python's and the other Rust's (`mixed`).
