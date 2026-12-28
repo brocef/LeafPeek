@@ -62,7 +62,7 @@ The loop's part, with a made-up clock, is in `web/library/test/reader/reading.te
 
 ## The other tests in a real browser
 
-What each needs from LeafPeek besides the web library. Those marked with * ask for LeafPeek's program in Python. The others ask for no program, so they hold for the version in Rust as they stand. All are driven by Python (`tools/browser_reading/chromium.py`, `tests/page_answers.py`) for as long as Python is on `main`; then the others, and `test_rust_overlay_in_browser.py`, need a driver in Node.
+What each needs from LeafPeek besides the web library. Those marked with * ask for LeafPeek's program in Python. The others ask for no program, so they hold for the version in Rust as they stand. All are driven by Python (`tools/browser_reading/chromium.py`, `tests/page_answers.py`) for as long as Python is on `main`. The next section says what takes their place.
 
 | Tests | What they ask | For Rust |
 |---|---|---|
@@ -72,3 +72,29 @@ What each needs from LeafPeek besides the web library. Those marked with * ask f
 | `test_overview_in_browser.py`, `test_opened_row_in_browser.py` | the built web app with kept drawings | the same files; no program is asked |
 | `test_rust_reader_in_browser.py`, "both say the same" * | Python's reader and Rust's, side by side | needs Python by its nature. After it, what Python answered has to be kept as a book, or it goes |
 | `test_reader_in_browser.py`: `test_the_browser_reads_what_the_desktop_reads` * | Python in the browser and on the desktop | goes with Python |
+
+## In Node, without Python
+
+`npm run test:browser` runs `tests/browser/*.test.mjs`. `tools/browser.mjs` starts the same Chromium in the same way as `chromium.py`, and `tests/browser/page.mjs` stands for `page_answers.py`. The pages in `tests/reader_page/`, `overview_page/`,
+`opened_row_page/` and `overlay_link/` are the same files. For each test, but for the last three rows, a fault was planted once in what it guards, and the test failed (27 December, on the Mac).
+
+| Python | Node | The fault that was planted |
+|---|---|---|
+| `test_store_in_browser.py` (9) | `store.test.mjs` | The list of files is written before the files; a save that is refused is not taken back; a damaged copy is not made good; the bucket is not held; a deletion by an old page is not told; what was kept is emptied before the first new save; the first copy is written before the second |
+| `test_hold_in_browser.py` (2) | `hold.test.mjs` | Each reader has a lock of its own |
+| `test_deleting_in_browser.py` (1) | `deleting.test.mjs` | The mark of a deleted copy stays |
+| `test_share_page_in_browser.py` (7) | `share-page.test.mjs` | A share that was stopped goes on, from the page and from the worker; its request is not given up; a second window is shared too |
+| `test_opened_row_in_browser.py` (6) | `opened-row.test.mjs` | The table is no container; it has no width of its own |
+| `test_overview_in_browser.py` (16) | `overview.test.mjs` | Seven changes of the page's look, each noticed by the tests of what it breaks |
+| `test_rust_reader_in_browser.py`, `test_both_say_and_keep_the_same` (Chromium, Firefox) and `test_what_one_kept_the_other_opens` | `as-python.test.mjs` | The end of a share is not told; a player's settings from before are left out |
+| `test_rust_reader_in_browser.py`, the others; `test_reader_page_in_browser.py`; `test_kept_in_browser.py`; `test_a_picture_for_somebody_else_holds_no_known_name` | `reader.test.mjs` | The kind of a share is lost; the policy lets the worker reach everything; one file is not put back; each reader has a lock of its own; one hidden place is not covered |
+| `test_rust_reader_after_a_fault.py` (4) | `after-a-fault.test.mjs` | The session, or the settings, are not taken over into the new program; no memory is held back |
+| `test_rust_overlay_in_browser.py` (2) | `overlay.test.mjs` | The page does not keep its key; the overlay does not look at `Origin` |
+| `test_reader_in_browser.py`, the search for a browser and what is told when one ends or is silent | `driver.test.mjs` | Not planted |
+| `test_reader_in_browser.py`, `test_the_browser_reads_what_the_desktop_reads` and the tests of `compare_reader.py` | `tools/compare-reader.mjs`, `tests/node/compare-reader.test.mjs` | Not planted |
+| `test_build_program.py` | `tests/node/build-program.test.mjs` | Not planted |
+
+**What Python answered is kept** in `tests/browser/python.json.gz`, with the files that it had written, so `as-python.test.mjs` asks the same as the comparison side by side. Two things need both programs and end with Python: that Python opens what Rust kept, and
+the first visit of `test_a_player_s_files_from_python_are_there_with_rust`, in which Python runs. In its place Rust goes on with the files that Python had written.
+
+**When Python goes,** `tests/reader_page/both-worker.js` must no longer import `python.js`, and the comments in these pages name the Node files.

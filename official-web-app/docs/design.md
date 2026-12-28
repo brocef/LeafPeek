@@ -204,7 +204,7 @@ another tab says may be old.
 
 ## The reader's files
 
-LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's tool `tools/build_reader.py` makes them.
+LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's own tools make them: `tools/build-reader.mjs` those of the reader in Rust, and `tools/build_reader.py` those of the one in Python.
 
 - **There are two readers,** the one in Python and the one in Rust, and `shared/which-reader.ts` says which one players get: the one in Python, until the owner decides the switch. For a page the two are the same, and what one kept in a player's browser the other opens: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `test/browser/share.test.ts` lets the one in Python keep
   settings, shop visits and a session, opens them with the one in Rust, and goes back.

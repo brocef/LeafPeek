@@ -1,4 +1,4 @@
-// Builds the small page into build/reader-page/, which Git ignores. `python tools/reader_page.py` puts the reader's files beside it and gives it out.
+// Builds the small page into build/reader-page/, which Git ignores. `node tools/reader-page.mjs` puts the reader's files beside it and gives it out.
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 

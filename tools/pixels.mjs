@@ -1,4 +1,4 @@
-// Reads a PNG as its pixels, without a package: 8 bits for each part of a colour, not interlaced, which is what the tests' pictures and a browser's canvas have. https://www.w3.org/TR/png-3/ says how it is packed.
+// Reads a PNG as its pixels, without a package: 8 bits for each part of a colour, not interlaced, which is what the kept pictures and a browser's canvas have. https://www.w3.org/TR/png-3/ says how it is packed.
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 

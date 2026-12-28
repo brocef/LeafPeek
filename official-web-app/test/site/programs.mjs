@@ -1,4 +1,4 @@
-// A stand-in for `vercel`, `npm` and Python, for the tests of `npm run site`. It writes down each call, does what the real one leaves behind on the disk, and
+// A stand-in for `vercel`, `npm`, Python and the tool that makes the reader in Rust, for the tests of `npm run site`. It writes down each call, does what the real one leaves behind on the disk, and
 // fails or misbehaves where the test's plan.json says so. It never asks anything of another computer.
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -9,7 +9,7 @@ import { allSet } from "../firewall.ts";
 const [program, ...args] = process.argv.slice(2);
 const place = process.env.STAND_IN;
 const plan = JSON.parse(readFileSync(join(place, "plan.json"), "utf8"));
-const step = program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].match(/\/(domains|env)\?/)?.[1] ?? args[1].split("/")[2]}` : args[0];
+const step = program === "python" || program === "node" ? "reader" : program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].match(/\/(domains|env)\?/)?.[1] ?? args[1].split("/")[2]}` : args[0];
 const after = (name) => args[args.indexOf(name) + 1];
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
@@ -58,7 +58,7 @@ function answer(address) {
 }
 
 const does = {
-  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), "v1", name), text); },
+  reader: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));

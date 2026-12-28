@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { TREE } from "../../tools/program-parts.mjs";
 import { BUILT, TESTS, filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, scripts } from "./page.mjs";
-import { pixelsOf } from "./pixels.mjs";
+import { pixelsOf } from "../../tools/pixels.mjs";
 import { rowsOf } from "./records.mjs";
 
 const inNode = noLibrary() || noReader(), skip = inNode || noBrowser();

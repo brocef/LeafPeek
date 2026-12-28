@@ -35,15 +35,15 @@ function commitOf(root: string, env: Environment): string {
   return commit;
 }
 
-/** Puts the reader's files into this folder, with the clone's own tool and a Python of this computer, and gives their version. A commit from before there was
- * a worker for them has no reader. */
+/** Puts the reader's files into this folder, with the clone's own tool, and gives their version. The tool of the reader in Python needs a Python of this computer. A commit from before there was
+ * a tool or a worker for them has no reader. */
 function buildReader(root: string, clone: string, folder: string, env: Environment): string | undefined {
-  const tool = join(clone, "tools/build_reader.py");
+  const tool = join(clone, "tools", FACTS[READER].tool);
   if (!existsSync(tool)) return undefined;
   const isNewEnough = (python: string) => spawnSync(python, ["-c", "import sys; sys.exit(sys.version_info < (3, 13))"], { env: env as NodeJS.ProcessEnv, stdio: "ignore" }).status === 0;
-  const python = [join(root, ".venv/bin/python"), "python3.14", "python3.13", "python3"].find(isNewEnough);
-  if (!python) throw new StartProblem("The reader's files need Python 3.13 or newer, and none was found in .venv or on the PATH.");
-  run("Building the reader's files", python, [tool, ...FACTS[READER].options, "--to", folder], { cwd: clone, env });
+  const program = READER === "rust" ? process.execPath : [join(root, ".venv/bin/python"), "python3.14", "python3.13", "python3"].find(isNewEnough);
+  if (!program) throw new StartProblem("The reader's files need Python 3.13 or newer, and none was found in .venv or on the PATH.");
+  run("Building the reader's files", program, [tool, "--to", folder], { cwd: clone, env });
   const [reader, ...more] = versionsIn(folder);
   if (!reader || more.length > 0) throw new StartProblem("Building the reader's files did not give exactly one version.");
   if (existsSync(join(folder, reader, "worker.js"))) return reader;
