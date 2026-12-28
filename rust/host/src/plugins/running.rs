@@ -1,5 +1,6 @@
 //! Plugins that can be turned on and off, and are started again after a crash. Follows `Running` and `Plugins`.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -97,22 +98,63 @@ pub struct Running {
     this: Weak<Self>,
 }
 
-/// The message `state` with its end: made from looks alone.
-#[derive(Default)]
-struct OfLooks(Arc<Vec<u8>>);
+/// What a plugin that asked for every picture is told: the last look, and what is shown now.
+pub struct ToShow<'a> {
+    /// Another one for each look, so that each is told once.
+    pub number: u64,
+    pub look: send::State<'a>,
+    /// None where the look is shown as it is.
+    pub showing: Option<send::State<'a>>,
+}
 
-/// The message `now` with its end: made from every picture, for a plugin that only shows something.
+/// A message with its end.
+type Line = Arc<Vec<u8>>;
+
+/// The message `state`: made from looks alone.
 #[derive(Default)]
-struct ToShow(Arc<Vec<u8>>);
+struct OfLooks(Line);
+
+/// The messages `now`, for a plugin that only shows something. Each is made when the first plugin needs it.
+#[derive(Default)]
+struct Showings<'a> {
+    /// None where every step has a look of its own, whose line is then there from the start.
+    of: Option<&'a ToShow<'a>>,
+    look: OnceCell<Line>,
+    showing: OnceCell<Line>,
+}
+
+impl<'a> Showings<'a> {
+    fn new(of: &'a ToShow<'a>) -> Self {
+        Self { of: Some(of), ..Self::default() }
+    }
+
+    fn number(&self) -> Option<u64> {
+        self.of.map(|of| of.number)
+    }
+
+    fn look(&self) -> &Line {
+        self.look.get_or_init(|| self.of.map(|of| line(&send::now(&send::Now { to_show: of.look, look: true }))).unwrap_or_default())
+    }
+
+    /// What is shown now, when the plugin has the look already.
+    fn showing(&self) -> &Line {
+        self.showing.get_or_init(|| self.of.map(|of| line(&send::now(&send::Now { to_show: of.showing.unwrap_or(of.look), look: false }))).unwrap_or_default())
+    }
+
+    /// What follows the look at once.
+    fn after_the_look(&self) -> Option<&Line> {
+        self.of.and_then(|of| of.showing.as_ref()).map(|_| self.showing())
+    }
+}
 
 /// What one step tells the plugins. Each gets one of the two.
 #[derive(Default)]
-struct Told {
+struct Told<'a> {
     look: OfLooks,
-    showing: ToShow,
+    showings: Showings<'a>,
 }
 
-fn line(message: &Json) -> Arc<Vec<u8>> {
+fn line(message: &Json) -> Line {
     let mut line = message.written().into_bytes();
     line.push(b'\n');
     Arc::new(line)
@@ -125,6 +167,8 @@ struct State {
     problem: String,
     events: Option<Arc<dyn Events>>,
     process: Option<Arc<dyn Run>>,
+    /// The number of the last look that this run was told, when it asked for every picture.
+    told_look: Option<u64>,
     /// From then on `step` touches nothing.
     closed: bool,
     crashes: VecDeque<f64>,
@@ -148,7 +192,19 @@ impl Running {
         let on = !held && wanted(&manifest, &given);
         let events = on.then(|| (given.subscribe)(&manifest.events));
         let log = (given.plugin_log)(&manifest.name);
-        let state = State { on, held, problem: String::new(), events, process: None, closed: false, crashes: VecDeque::new(), start_at: 0.0, started_at: 0.0, refused: false };
+        let state = State {
+            on,
+            held,
+            problem: String::new(),
+            events,
+            process: None,
+            told_look: None,
+            closed: false,
+            crashes: VecDeque::new(),
+            start_at: 0.0,
+            started_at: 0.0,
+            refused: false,
+        };
         Arc::new_cyclic(|this| Self { manifest, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() })
     }
 
@@ -361,15 +417,26 @@ impl Running {
         self.manifest.own && self.manifest.every_picture()
     }
 
-    /// Passes on what a picture between two steps shows, to a plugin that asked for it and runs. All else waits for the next step.
-    fn show(&self, now: f64, showing: &ToShow) {
+    /// Passes on what a picture that came between two steps shows, to a plugin that asked for it and runs. All else waits for the next step.
+    fn show(&self, now: f64, showings: &Showings) {
         let process = {
             let state = locked(&self.state);
             state.process.clone().filter(|_| state.on && !state.closed && self.shows())
         };
         if let Some(process) = process {
             process.stepped(now); // else no more than two of its drawings would be looked at between two steps
-            process.send_state(&showing.0);
+            self.tell_shown(&process, showings);
+        }
+    }
+
+    /// Each look once, as it is, and what is shown right after it where that is another; between two looks only what is shown.
+    fn tell_shown(&self, process: &Arc<dyn Run>, showings: &Showings) {
+        let number = showings.number();
+        let known = number.is_some() && std::mem::replace(&mut locked(&self.state).told_look, number) == number;
+        if known {
+            process.send_showing(showings.showing());
+        } else {
+            process.send_look(showings.look(), showings.after_the_look());
         }
     }
 
@@ -428,7 +495,11 @@ impl Running {
             process.send(&Object::new().with("type", "event").with("event", message).into());
         }
         process.stepped(now);
-        process.send_state(if self.shows() { &told.showing.0 } else { &told.look.0 });
+        if self.shows() {
+            self.tell_shown(&process, &told.showings);
+        } else {
+            process.send_state(&told.look.0);
+        }
     }
 
     fn start(&self, now: f64) -> Result<Arc<dyn Run>, String> {
@@ -462,7 +533,7 @@ impl Running {
         let unwanted = {
             let mut state = locked(&self.state);
             if state.on && !state.closed {
-                (state.process, state.started_at) = (Some(process.clone()), now);
+                (state.process, state.told_look, state.started_at) = (Some(process.clone()), None, now);
             }
             !state.on || state.closed
         };
@@ -577,15 +648,17 @@ impl Plugins {
             message.update(state.clone());
             message
         };
-        let showing = if self.shows() { line(&message("now").with("look", true).into()) } else { Arc::default() };
-        self.pass(now, &Told { look: OfLooks(line(&message("state").into())), showing: ToShow(showing) });
+        let showings = Showings::default();
+        if self.shows() {
+            showings.look.get_or_init(|| line(&message("now").with("look", true).into()));
+        }
+        self.pass(now, &Told { look: OfLooks(line(&message("state").into())), showings });
     }
 
     /// Passes on what is new. Called several times a second. What looks alone say and what is shown stay two types up to here, where each plugin gets one of
-    /// the two: `showing` only one that asked for every picture.
-    pub fn step_with(&self, now: f64, look: &send::State, showing: &send::Now) {
-        let showing = if self.shows() { line(&send::now(showing)) } else { Arc::default() };
-        self.pass(now, &Told { look: OfLooks(line(&send::state(look))), showing: ToShow(showing) });
+    /// the two: `to_show` only one that asked for every picture.
+    pub fn step_with(&self, now: f64, look: &send::State, to_show: &ToShow) {
+        self.pass(now, &Told { look: OfLooks(line(&send::state(look))), showings: Showings::new(to_show) });
     }
 
     fn pass(&self, now: f64, told: &Told) {
@@ -602,15 +675,15 @@ impl Plugins {
         self.all.iter().any(|plugin| plugin.shows() && plugin.on())
     }
 
-    /// Passes on what a picture between two steps shows, to the plugins that asked for every picture. The others are not touched, and nothing is started or
-    /// ended.
-    pub fn show(&self, now: f64, showing: &send::Now) {
-        let showing = ToShow(line(&send::now(showing)));
+    /// Passes on what a picture that came between two steps shows, to the plugins that asked for every picture. The others are not touched, and nothing is
+    /// started or ended.
+    pub fn show(&self, now: f64, to_show: &ToShow) {
+        let showings = Showings::new(to_show);
         for plugin in &self.all {
             if *locked(&self.closed) {
                 return;
             }
-            plugin.show(now, &showing);
+            plugin.show(now, &showings);
         }
     }
 

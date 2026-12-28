@@ -12,11 +12,11 @@ use types::Json;
 #[test]
 fn a_plugin_of_somebody_else_with_a_name_or_title_of_ours_gets_nothing_that_ours_get() {
     let folder = Folder::new();
-    // One in a folder of the same name, and one that only calls itself so. Neither ever starts: the first is left out, and the second may not ask for every picture
-    for (name, title) in [("debugger", "Another"), ("mine", "Debugger")] {
+    // Two in folders with names of ours, which are left out also when they ask for nothing, and one that only calls itself so
+    for (name, title, more) in [("debugger", "Another", "every_picture: true\n"), ("market_analyzer", "Another", ""), ("mine", "Debugger", "every_picture: true\n")] {
         let its = folder.0.join("plugins").join(name);
         std::fs::create_dir_all(&its).unwrap();
-        std::fs::write(its.join("plugin.yaml"), format!("title: {title}\ncommand: [no-such-program]\nreads: all\nevery_picture: true\n")).unwrap();
+        std::fs::write(its.join("plugin.yaml"), format!("title: {title}\ncommand: [no-such-program]\nreads: all\n{more}")).unwrap();
     }
     let run = run(&folder.0, &["run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();

@@ -29,7 +29,7 @@ use crate::data_folder;
 use crate::following::Following;
 use crate::given::{Clock, Hide, Level, Log, Pause, PluginLog, say};
 use crate::held::{self, Problem, Shelf};
-use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts};
+use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts, ToShow};
 use crate::settings::{self, Changed, File, Group, SETTLED, Setting, TURNED_OFF_ONCE, Value};
 
 pub use crate::plugins::CORE;
@@ -211,7 +211,7 @@ pub struct Host {
     messages: Mutex<Messages>,
     waking: Arc<Waking>,
     /// Where the shapes are now that follow something. Locked also while the engine is asked, so that no older picture comes after a newer one.
-    following: Mutex<Following>,
+    following: Mutex<Followed>,
     stopped: Signal,
     /// Whether the host's own thread runs, and whether it has ended.
     running: Mutex<bool>,
@@ -622,22 +622,25 @@ impl Host {
     }
 
     /// The last look, and what is shown now. The shapes that follow something are in their places for it from here on.
-    fn seen(&self) -> (Shown, Showing) {
-        let mut following = locked(&self.following);
+    fn seen(&self) -> Seen {
+        let mut followed = locked(&self.following);
         let (look, showing) = self.engine.both();
-        following.see(&look, &showing);
-        (look, showing)
+        followed.following.see(&look, &showing);
+        if !is_same(&followed.look, &look) {
+            (followed.number, followed.look) = (followed.number + 1, look.clone());
+        }
+        Seen { number: followed.number, look, showing }
     }
 
     /// Passes on what a new picture shows, and nothing else.
     fn show(&self, now: f64) {
-        let (_, showing) = self.seen();
+        let seen = self.seen();
         if self.plugins.shows() {
             let (scale, text_size) = {
                 let moving = locked(&self.moving);
-                (scale_of(&showing.looked).unwrap_or(moving.scale), moving.text_size)
+                (moving.scale, moving.text_size)
             };
-            self.plugins.show(now, &to_show(now, &showing, scale, told_size(text_size)));
+            self.plugins.show(now, &seen.to_show(now, scale, told_size(text_size)));
         }
     }
 
@@ -656,14 +659,14 @@ impl Host {
         }
         self.need(); // before the state is taken: from the next picture on, a plugin that was just turned on has what it uses
         self.take_news();
-        let (look, showing) = self.seen();
-        let Shown { values, looked, picture_time, new_picture_time, .. } = &look;
+        let seen = self.seen();
+        let Shown { values, looked, picture_time, new_picture_time, .. } = &seen.look;
         self.saying.see(looked, values);
         let (scale, text_size) = self.take_scale(looked);
         let text_size = told_size(text_size);
         let (picture_time, new_picture_time) = (*picture_time, *new_picture_time);
         let state = send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread };
-        self.plugins.step_with(now, &state, &to_show(now, &showing, scale_of(&showing.looked).unwrap_or(scale), text_size));
+        self.plugins.step_with(now, &state, &seen.to_show(now, scale, text_size));
     }
 
     /// The scale of the picture, or without a status bar the last one known, and the overlay's size of text. The log is told of each new size.
@@ -819,12 +822,38 @@ fn told_size(chosen: Option<f64>) -> f64 {
     chosen.filter(|size| *size != 0.0).unwrap_or(1.0)
 }
 
-/// What a plugin that only shows something is told.
-fn to_show(now: f64, showing: &Showing, scale: i64, text_size: f64) -> send::Now<'_> {
-    let Showing { look, values, looked, picture_time, new_picture_time, .. } = showing;
-    let (picture_time, new_picture_time) = (*picture_time, *new_picture_time);
-    let to_show = send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread };
-    send::Now { to_show, look: *look }
+/// Whether both are the same look, and not only alike.
+fn is_same(one: &Shown, other: &Shown) -> bool {
+    Arc::ptr_eq(&one.values, &other.values) && Arc::ptr_eq(&one.looked, &other.looked) && one.picture_time == other.picture_time && one.new_picture_time == other.new_picture_time
+}
+
+/// Where the shapes are now that follow something, and the newest look with its number.
+#[derive(Default)]
+struct Followed {
+    following: Following,
+    look: Shown,
+    number: u64,
+}
+
+/// The last look, with its number, and what is shown now.
+struct Seen {
+    number: u64,
+    look: Shown,
+    showing: Showing,
+}
+
+impl Seen {
+    /// What a plugin that only shows something is told. `scale`: the one for a picture without a panel in it.
+    fn to_show(&self, now: f64, scale: i64, text_size: f64) -> ToShow<'_> {
+        let of = |values, looked, (picture_time, new_picture_time)| {
+            let looked: &Looked = looked;
+            let scale = scale_of(looked).unwrap_or(scale);
+            send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread }
+        };
+        let Self { number, look, showing } = self;
+        let newer = (!showing.look).then(|| of(&showing.values, &showing.looked, (showing.picture_time, showing.new_picture_time)));
+        ToShow { number: *number, look: of(&look.values, &look.looked, (look.picture_time, look.new_picture_time)), showing: newer }
+    }
 }
 
 /// The same check as for the data folder itself, which reads the setting quietly.

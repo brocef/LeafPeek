@@ -10,7 +10,7 @@ use engine::reading_status::ReadingStatus;
 use engine::view::{Looked, Shown};
 use types::{Json, Object, Snapshot, ToJson, Value};
 
-use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
+use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, Seen, as_json, locked, say};
 use crate::plugins::{Drawing, Running};
 use crate::settings::{self, Setting, Type};
 
@@ -86,7 +86,7 @@ impl Host {
     /// picture. All else goes by looks: the places of the panels too, by which the dock and the cards stand.
     pub fn view(&self) -> Object {
         let now = (self.clock)(); // before the values: in the other order, one just read would look old
-        let (shown, showing) = self.seen();
+        let Seen { look: shown, showing, .. } = self.seen();
         let looked = &shown.looked;
         let (notices, scale, text_size, not_needed) = {
             let moving = locked(&self.moving);
@@ -206,8 +206,8 @@ impl Host {
         found.set("groups", groups.collect::<Json>());
         let drawing = {
             // Locked once for the drawing, so that all its shapes are of one picture. It knows the look of every drawing, since the plugins got that after it
-            let following = locked(&self.following);
-            drawing.in_place(|follows| following.place(follows))
+            let followed = locked(&self.following);
+            drawing.in_place(|follows| followed.following.place(follows))
         };
         if let Json::Object(drawing) = drawing {
             found.update(drawing);

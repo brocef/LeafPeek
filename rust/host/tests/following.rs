@@ -980,7 +980,8 @@ fn a_display_is_told_of_no_limit_only_where_the_setting_takes_it() -> Tried {
 #[test]
 fn the_label_of_a_plugin_of_leafpeek_s_own_is_taken_and_moved_and_that_of_another_is_refused() -> Tried {
     let Made { host, shows, draws, .. } = made(true, Arc::new(|| 1000.0))?;
-    let label = r#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 200, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 999.0}}]}"#;
+    let label =
+        r#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 200, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 999.0}}]}"#;
     *locked(&draws) = Some(Json::parse(label)?);
     let look = Seen::shop("ABC", Some(0)).look(999.0);
     shows.picture(look.clone(), Showing::of_look(&look));
@@ -1000,5 +1001,50 @@ fn the_label_of_a_plugin_of_leafpeek_s_own_is_taken_and_moved_and_that_of_anothe
     // The window went 30 pixels down in a picture between
     shows.between(&Seen::of(shop("ABC", Some(0)), (0, 30)).look(999.05));
     assert_eq!(drawn()?.0.get("shapes").cloned(), Some(shape(230)?));
+    Ok(())
+}
+
+/// A picture between read the health, and the look after it did not: the look comes first and as it is, and what is shown right behind it.
+#[test]
+fn each_look_is_told_once_as_it_is_and_after_it_what_is_shown_where_that_is_another() -> Tried {
+    let clock = Arc::new(Mutex::new(1000.0));
+    let time = clock.clone();
+    let Made { host, shows, heard, .. } = made(true, Arc::new(move || *locked(&time)))?;
+    // The moment of the picture, the health in it, and whether it is told as a look
+    let told = |now: f64| -> Result<Vec<(f64, i64, bool)>, String> {
+        *locked(&clock) = now;
+        host.one_step();
+        let (mut found, mut states) = (Vec::new(), 0);
+        for (name, message, _) in heard.try_iter() {
+            match (name.as_str(), kind(&message)) {
+                ("records", "state") => states += 1,
+                ("shows", "now") => {
+                    let health = message.get("values").and_then(|values| values.get("hp")?.get("value")?.whole()).ok_or("no health")?;
+                    found.push((number(&message, "picture_time").ok_or("no picture")?, health, message.get("look") == Some(&Json::Bool(true))));
+                }
+                (_, "hello") => {}
+                (name, other) => return Err(format!("{name} was sent {other}")),
+            }
+        }
+        assert_eq!(states, 1, "the other plugin gets one state in each step");
+        Ok(found)
+    };
+    let look = values(999.0, 800, 3, 10);
+    shows.picture(look.clone(), Showing::of_look(&look));
+    assert_eq!(told(1000.0)?, [(999.0, 800, true)]);
+    assert_eq!(told(1000.1)?, [(999.0, 800, false)], "the same look is not told again");
+    shows.between(&values(999.1, 500, 3, 10));
+    assert_eq!(told(1000.2)?, [(999.1, 500, false)]);
+    // The next look has the old health, and the newer one is laid over it
+    let next = values(999.2, 800, 3, 10);
+    let over = Showing { look: false, values: values(999.1, 500, 3, 10).values, ..Showing::of_look(&next) };
+    shows.picture(next, over);
+    assert_eq!(told(1000.3)?, [(999.2, 800, true), (999.2, 500, false)]);
+    assert_eq!(told(1000.4)?, [(999.2, 500, false)]);
+    // A look and a picture after it, both since the last step
+    let last = values(999.4, 300, 3, 10);
+    shows.picture(last.clone(), Showing::of_look(&last));
+    shows.between(&values(999.5, 200, 3, 10));
+    assert_eq!(told(1000.5)?, [(999.4, 300, true), (999.5, 200, false)]);
     Ok(())
 }
