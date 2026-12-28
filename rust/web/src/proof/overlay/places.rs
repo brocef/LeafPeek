@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use overlay::placing::{bare, place};
-use overlay::{CardBox, Layout, Placed, Rect, Sizes, ToPlace, beside_the_minimap, finite, keep_out, view_areas};
+use overlay::{CardBox, KeepOut, Layout, Placed, Rect, Sizes, ToPlace, beside_the_minimap, finite, keep_out, view_areas};
 use system::{GameWindow, Size};
 
 use super::made::rect;
@@ -34,6 +34,55 @@ fn card(given: &Json) -> Result<CardBox<'static>, String> {
         dragged: numbers(given.get("dragged")).map(|[x, y]| (x, y)),
         unfold: truth(given, "unfold")?,
     })
+}
+
+/// A card of a test in Python, whose heights at each cap were written down.
+fn written_card(given: &Json) -> Result<CardBox<'static>, String> {
+    let heights = |name: &str| -> Rc<dyn Fn(usize) -> f64> {
+        let heights: Vec<f64> = list(given, name).iter().filter_map(Json::number).collect();
+        Rc::new(move |cap| heights.get(cap).or(heights.last()).copied().unwrap_or(f64::NAN))
+    };
+    Ok(CardBox {
+        name: text(given, "name")?.to_string(),
+        width: number(given, "width")?,
+        height: heights("heights"),
+        open_height: heights("open_heights"),
+        units: count(given, "units")?,
+        folded: truth(given, "folded")?,
+        more_open: truth(given, "more_open")?,
+        dragged: numbers(given.get("dragged")).map(|[x, y]| (x, y)),
+        unfold: truth(given, "unfold")?,
+    })
+}
+
+/// What the tests in Python gave to `Layout.place` (`tools/answers_overlay_parts/recorded.py`).
+pub fn placements(given: &Json) -> Result<Json, String> {
+    let mut memory = Layout::default();
+    let place = |step: &Json| -> Result<Json, String> {
+        let pair = |name: &str| numbers(step.get(name)).map(|[one, other]| (one, other));
+        let area = |given: Option<&Json>| numbers(given).map(|[x, y, width, height]| Rect::new(x, y, width, height));
+        let keep = list(step, "keep").iter().map(|one| match one.list() {
+            Some([at, name, dims, dims_dragged]) => {
+                Some(KeepOut { rect: area(Some(at))?, name: name.text()?.to_string(), dims: dims.truth()?, dims_dragged: dims_dragged.truth()? })
+            }
+            _ => None,
+        });
+        let at = memory.place(&ToPlace {
+            picture: pair("picture").ok_or("no picture")?,
+            keep: &keep.collect::<Option<Vec<_>>>().ok_or("an area is not understood")?,
+            sizes: &Sizes::new(number(step, "scale")?, number(step, "text_size")?),
+            dock: pair("dock").ok_or("no dock")?,
+            dock_dragged: pair("dock_dragged"),
+            minimap_right: step.get("minimap_right").and_then(Json::number),
+            notices: pair("notices"),
+            cards: &list(step, "cards").iter().map(written_card).collect::<Result<Vec<_>, _>>()?,
+            window: area(step.get("window")),
+            now: number(step, "now")?,
+        });
+        let cards = at.cards.iter().map(|(name, one)| (name.as_str(), placed(one))).collect::<Object>();
+        Ok(Object::new().with("dock", placed(&at.dock)).with("notices", at.notices.as_ref().map(placed)).with("cards", cards).into())
+    };
+    list(given, "steps").iter().map(place).collect::<Result<Vec<Json>, String>>().map(Json::List)
 }
 
 pub fn layout(given: &Json) -> Result<Json, String> {

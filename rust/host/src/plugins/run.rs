@@ -4,9 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use types::Json;
+use types::protocol::{Hello, send};
+use types::{Json, Object};
 
-use super::{Intake, Manifest};
+use super::{Intake, Manifest, VERSION};
+use crate::core::as_json;
 use crate::given::{Clock, Hide, Log, PluginLog};
 use crate::settings::Value;
 
@@ -26,6 +28,17 @@ pub struct Start<'a> {
     /// The core's log.
     pub core_log: Log,
     pub clock: Clock,
+}
+
+impl Start<'_> {
+    /// The first message that a plugin gets. It is told where the pictures come from only when it may collect, and only of a system that it can know.
+    pub fn hello(&self) -> Json {
+        let settings: Object = self.settings.iter().map(|(name, value)| (name.as_str(), as_json(value))).collect();
+        let tasks_folder = self.tasks_folder.as_ref().map(|folder| folder.to_string_lossy().into_owned());
+        let pictures_from = self.pictures_from.clone().filter(|from| tasks_folder.is_some() && (from == "mac" || from == "windows"));
+        let data_folder = self.data_folder.to_string_lossy().into_owned();
+        send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from })
+    }
 }
 
 /// Is handed each `collect` that a plugin sends, on the thread that reads it, with no lock of the run held.

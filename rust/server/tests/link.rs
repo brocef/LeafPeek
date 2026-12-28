@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use files::{Disk, Files, Memory};
 use host::given::{CoreLog, Line};
 use leafpeek_server::page_link::{Code, Given, Keys, LIMITS, Limits, PageLink, Told, proof, read_back, written};
-use leafpeek_server::quiet_server::{Shared, served};
+use leafpeek_server::quiet_server::Ports;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::protocol::CloseFrame;
 use tungstenite::{Message, WebSocket};
@@ -59,7 +59,7 @@ impl Overlay {
             limits,
             log: log.clone(),
         };
-        let mut link = PageLink::new(&Shared, given)?;
+        let mut link = PageLink::new(&Plain, given)?;
         let (tell, told) = channel();
         link.start(Box::new(move |what| drop(tell.send(what))))?;
         Ok(Self { link, told, log, files, folder: folder.to_path_buf(), now, code })
@@ -381,6 +381,24 @@ fn another_number_of_the_connection_is_told_after_the_proof_and_joins_nobody() {
     }
 }
 
+/// Takes a port as the standard library does.
+struct Plain;
+
+impl Ports for Plain {
+    fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
+        std::net::TcpListener::bind(address)
+    }
+
+    fn can_be_shared(&self) -> bool {
+        !cfg!(windows)
+    }
+}
+
+/// Whether the port was given back. Asking whether something answers there says nothing on Windows, which takes 2 seconds to refuse a free port.
+fn is_free(port: u16) -> bool {
+    std::net::TcpListener::bind((HERE, port)).is_ok()
+}
+
 #[test]
 fn closing_sends_what_waits_and_gives_the_port_back() {
     let mut overlay = Overlay::with_code();
@@ -397,7 +415,7 @@ fn closing_sends_what_waits_and_gives_the_port_back() {
     overlay.link.close();
     assert!(began.elapsed() < LONG / 2);
     assert_eq!(reads.join().unwrap(), 50);
-    assert!(!served(HERE, overlay.link.port()));
+    assert!(is_free(overlay.link.port()));
     assert!(!overlay.logged().iter().any(|line| line.contains("port failed")));
     let port = overlay.link.port();
     Overlay::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), None, LIMITS, port).unwrap();
@@ -496,7 +514,8 @@ fn a_file_of_keys_that_cannot_be_read_is_not_written_over_and_joins_nobody() {
     page.proves(overlay.link.port(), "code", &SECRET, 1);
     assert_eq!((page.hears(), overlay.told()), (None, Told::NotSaved));
     assert!(!overlay.code.as_ref().unwrap().over(0.0));
-    assert_eq!(overlay.logged(), ["the page has not joined: its key could not be saved (Is a directory)"]);
+    let why = if cfg!(windows) { "Access is denied" } else { "Is a directory" };
+    assert_eq!(overlay.logged(), [format!("the page has not joined: its key could not be saved ({why})")]);
 }
 
 #[test]
@@ -514,7 +533,7 @@ fn what_an_overlay_that_was_stopped_while_writing_left_is_deleted() {
 /// A port that fails at once: `accept` finds that nobody waits, which this listener takes for an error.
 struct Fails;
 
-impl leafpeek_server::quiet_server::Ports for Fails {
+impl Ports for Fails {
     fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
         let listener = std::net::TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
@@ -535,7 +554,7 @@ fn an_overlay_whose_port_fails_says_so() {
     let (tell, told) = channel();
     link.start(Box::new(move |what| drop(tell.send(what)))).unwrap();
     assert_eq!(told.recv_timeout(LONG), Ok(Told::Deaf));
-    assert!(!served(HERE, link.port()));
+    assert!(is_free(link.port()));
     assert_eq!(*log.0.lock().unwrap(), ["the overlay takes no connections any more, since its port failed: it has to be started again"]);
 }
 
