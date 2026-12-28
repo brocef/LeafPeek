@@ -12,6 +12,7 @@ pub mod groups;
 pub mod hovers;
 pub mod later;
 pub mod names;
+pub mod npc;
 pub mod ordered;
 pub mod page;
 pub mod pairing;

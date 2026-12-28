@@ -16,7 +16,7 @@ use crate::spot::Spot;
 /// Seconds that what was said stays after the box has closed.
 const STAYS: f64 = 2.0;
 /// Letters of a line that the overlay's panel does not cut: what the Mac's font leaves room for; Windows' has room for one more.
-const LETTERS: usize = 47;
+pub const LETTERS: usize = 47;
 /// Letters shown of a piece's stats on the page: ten of them, as many as an item has, take 175 with three figures and two added to each.
 const STATS: usize = 180;
 /// Nobody knows which: every line that was found reads, and the one that ends every description is not among them.
@@ -256,6 +256,8 @@ pub struct UnderMouse {
     unread_box: Option<(Why, usize)>,
     /// The item before one picture with such a box: it can be the same, and its row can still read.
     before: Option<(Numbers, OnRows)>,
+    /// Whether the last one was taken up again from `before`, until the next that reads: nobody knows that the box which did not read was of it.
+    again: bool,
 }
 
 impl UnderMouse {
@@ -301,6 +303,7 @@ impl UnderMouse {
             (self.made, self.against) = (seen.at.map(|at| (seen.numbers.clone(), at)), None);
         }
         self.item = Some((seen.numbers, seen.rows));
+        self.again = false;
         (self.parts, self.codes) = (seen.parts, if has_check(self.why) { seen.every } else { seen.codes });
         self.partly = self.partly || (self.why == Some(Why::Kept) && self.codes.iter().any(|code| !is_silent(code)));
         self.unread_box = None;
@@ -355,6 +358,7 @@ impl UnderMouse {
         self.unread_box = None;
         if made.is_some() && self.item.is_none() {
             self.item = self.before.clone();
+            self.again = true;
         }
         let Some((numbers, _)) = &self.item else { return };
         let gone = match self.why {
@@ -414,6 +418,12 @@ impl UnderMouse {
 
     fn stands(&self, now: f64) -> bool {
         self.item.is_some() && self.closed.is_none_or(|closed| now - closed < STAYS)
+    }
+
+    /// The name of the item under the mouse, as long as something is said of it. None where it does not read, and for an item before a box that did not read.
+    pub fn name(&self, now: f64) -> Option<&str> {
+        let (numbers, _) = self.item.as_ref().filter(|_| self.stands(now) && !self.again)?;
+        numbers.name.as_deref().filter(|name| !name.is_empty())
     }
 
     /// The page's four lines: the name, the stats, what is and what to do, each empty where there is nothing to say; none when no item was under the mouse just
@@ -522,5 +532,36 @@ impl UnderMouse {
     pub fn inside(&self) -> Inside<'_> {
         let (made, against, before) = (self.made.as_ref(), self.against.as_ref(), self.before.as_ref());
         Inside { closed: self.closed, made, partly: self.partly, against, unread_box: self.unread_box, before }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn numbers(name: &str) -> Numbers {
+        Numbers { name: Some(name.to_owned()), improved: Some(0), gender: None, type_shown: None, stats: None, slots: None }
+    }
+
+    fn seen(name: &str) -> Seen {
+        let (numbers, rows) = (numbers(name), OnRows::default());
+        Seen { numbers, rows, why: None, sure: true, at: None, waits: false, parts: Vec::new(), codes: Vec::new(), every: Vec::new(), made: None }
+    }
+
+    #[test]
+    fn an_item_that_is_taken_up_again_after_a_box_that_did_not_read_has_no_name() {
+        let mut under = UnderMouse::default();
+        under.see(10.0, seen("Brown Skullcap"), false);
+        assert_eq!(under.name(10.0), Some("Brown Skullcap"));
+        under.see_box(Why::NoName);
+        assert_eq!(under.name(10.5), None);
+        // Its check is made now, so the page says so of it; but the box before could be another item's
+        under.miss(11.0, Some((None, None)), false, true, false);
+        assert_eq!(under.lines(11.0).first().map(String::as_str), Some("Brown Skullcap"));
+        assert_eq!(under.name(11.0), None);
+        under.see(11.5, seen("Red Potion"), false);
+        assert_eq!(under.name(11.5), Some("Red Potion"));
+        under.miss(12.0, None, false, false, false);
+        assert_eq!((under.name(13.9), under.name(14.0)), (Some("Red Potion"), None));
     }
 }
