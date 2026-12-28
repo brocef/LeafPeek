@@ -8,7 +8,7 @@ outlined on the game, and each part that does not read, with the reason. It is o
 **What is read for each.** LeafPeek always reads the status bar, the minimap and the window "Change Channel", and the rest only while a plugin that is on needs it:
 
 - **Progression Tracker:** the gain messages, the inventory, NPC shops and item descriptions. The last two give the things in the inventory their names.
-- **Market Analyzer:** players' shops, item descriptions and the window "To sell".
+- **Market Analyzer:** players' shops, item descriptions, the window "To sell", and the item you drag there.
 - **Party Quester:** the inventory, NPC shops and item descriptions.
 - **Debugger:** everything.
 
@@ -66,6 +66,29 @@ While something covers that button, nothing of your shop is recorded for up to a
 Sales on the page in sight count from the opening on, and those on other pages once you look there again. If LeafPeek was started, or the shop's window was closed, while you stocked, look at every page once after the opening: until then a sale on a page you do not look at can be missed. A stack counts as sold from when LeafPeek saw it at the same place before and now. For the last row of the first page it must have seen the next page too.
 The labels stay where they are while an item's details lie over the rows, and can hide a part of those details. `?` stands beside a row that something covers and that LeafPeek has not read yet, or that may have changed since, as after you turned the page, or when the item under the mouse is no longer the one that stood there.
 While the game asks you for a price, in its window "To sell", nothing stands beside the rows, so that no label covers the window. From a browser, labels can stay beside items with a short name and a price below 10,000.
+
+**Beside the window "To sell"** stands what is known of the price of the item you dragged, above the window or, without room there, below it:
+
+```
+Lupin Doll
+market sold 130, listed 150
+yours 124, 3d ago
+NPC 100
+```
+
+- **The name comes first,** so that you see which item LeafPeek takes it for. Equipment that takes scrolls has its stats behind the name, and the prices of pieces like it.
+- **`yours`** is the last price you listed it for, before this shop. It is not there for equipment that takes scrolls, nor once your shop is open.
+- **With "SELL IN A BUNDLE" ticked** all prices are for one item and say `each`. Equipment and throwing stars never say it.
+- **While you move the window** the lines are gone.
+- **To hide them on the game,** turn off "Values" (market and NPC) or "Own prices" (`yours`).
+
+The game does not write which item the window is for, so LeafPeek follows your drag. Where it is not certain, it shows nothing rather than another item's prices. If no lines come:
+
+- Hold the mouse on the item for a moment before you drag it, until its description is open. The NPC price needs a little longer than the others.
+- Drag it to your shop without a stop on the way, and let go there. Take it up anew for each window.
+- LeafPeek must see the game at least twice a second, as it does by itself.
+- From a browser it does not work.
+
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
 keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
 When you visit the shop again within 7 days, a piece you hovered before does not ask again, also when it has sold, unless LeafPeek cannot tell it from another one.

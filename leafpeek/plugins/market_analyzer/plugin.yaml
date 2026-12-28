@@ -5,8 +5,8 @@ events: [whereabouts_changed]
 reads: [player_shop, descriptions, to_sell, dragged_item]
 groups:  # what a display can hide; the plugin works out what stands beside a row in every combination of them
   deals: {description: "How far each price is from what the item sold for (\"-\": too few sold), and what a hovered scrolled item costs to make."}
-  values: {description: "Each row's price and what the item sold for; in your own shop also what shops ask for it, and what an NPC shop pays."}
-  own_prices: {description: "In others' shops, the last price you listed that item for in your own shop, and how long ago."}
+  values: {description: "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\"."}
+  own_prices: {description: "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago."}
   checks: {description: "Beside equipment, whether its stats are still to be read by holding the mouse on it, or else what it is."}
 settings:
   good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below what the item sold for, or further, is a good deal, shown in full green. Also for a scrolled item's price against what making one would cost."}

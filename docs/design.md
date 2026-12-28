@@ -1223,6 +1223,17 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
 
   Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
+- **The dragged item** (2026-12-28; `rust/reader/src/dragged_item.rs`): what one picture of the open inventory says of an item at the closed hand. Python never had this reader, and the comparison leaves it out as it does "To sell".
+  - **The game draws the item half see-through:** each pixel is the middle between the item's and what lies behind, give or take one step for rounding. The slot still shows the item meanwhile.
+  - **A slot's item fits** when what would have to lie behind is a possible colour at every pixel. At least 30 pixels must be left beside the hand, the slot's shadow and the rows of the count.
+  - **Where it is drawn:** 4 pixels above and 5 left of the closed hand's picture. At double size each of the two can be one more, since the hand and the item are rounded apart. So four places are tried there, and one at normal size.
+  - **Others can fit too.** Of the 101 item pictures that come with LeafPeek, 43 pairs can be taken for each other at some place, 62 with the four places. So the value names every slot that fits, and none as the one.
+  - **A slot is ruled out only in plain sight:** half of the frame round it has the frame's colour. Items that reach over the frame leave 72%.
+  - **The picture in the description** is the slot's own, exactly doubled. It is read as well, so that one can tell whether the slot still holds the item that was described.
+  - **Not from a browser,** whose colours are not exact.
+  - **Time:** 0.5 ms, and 0.7 ms with the hand closed, at 1366 × 768 on the owner's Mac. In a picture in which no other reader looked for the hand before, it takes 7 ms.
+
+  Work item `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `rust/reader/src/world_channel.rs`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
@@ -2868,6 +2879,19 @@ value on the game by the same rules, with these differences:
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
 - **The game's window "To sell"** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing is drawn beside the rows while it is open. The reader finds it (section 6.5), in every shop and whoever's
   it is said to be, since the game opens the window only in the player's own.
+- **Beside that window stand the prices of its item** (the owner, 2026-12-28; `analyzer/to_sell.rs`): its name, both market values, the player's own last price and the NPC price. Work item
+  `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`, whose spec has the trials.
+  - **Which item it is** is worked out by a rule over several pictures (`to_sell.rs`), since the window does not say it:
+    1. A description reads while the mouse is on a slot: that item is noted. Any other description ends the note.
+    2. In each picture after it the hand is closed, and the slot fits and shows the picture from the description. While something covers the slot, nothing is said yet. Anything else ends the note.
+    3. The first of these pictures shows the closed hand on the slot, or every other slot is ruled out. Else it can be another item that looks alike.
+    4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
+    5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
+  - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing.
+  - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
+  - **The lines never lie on the window.** They stand above it or else below, and only once it was at the same place in two pictures.
+  - **The typed price is not compared.** The player sees both numbers, and a number is not finished while it is typed.
 - **Other windows, and pictures from a browser:** nothing is drawn while three or more rows are covered and no description is read (`DIALOG_COVERS`); the pointer covers two at most. A row with a short name and a price from 10,000 to 9,999,999 is read
   although a window lies over the end of "mesos", and counts as covered (`price_end_covered`, section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of such a window, so the row does not count, and with two or more of
   them labels can lie on it.

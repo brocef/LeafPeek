@@ -29,11 +29,18 @@ const NOT_READ: &str = "LeafPeek does not read";
 const NOT_FITTING: &str = "the value does not fit";
 
 /// Words of the plugins' settings that are others since version 0.3: its own, those of now, and why.
-const SINCE: [(&str, &str, &str); 1] = [(
-    "Each row's price and what the item sold for; in your own shop also what shops ask for it.",
-    "Each row's price and what the item sold for; in your own shop also what shops ask for it, and what an NPC shop pays.",
-    "the Market Analyzer's group \"values\" hides what an NPC shop pays too",
-)];
+const SINCE: [(&str, &str, &str); 2] = [
+    (
+        "Each row's price and what the item sold for; in your own shop also what shops ask for it.",
+        "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\".",
+        "the Market Analyzer's group \"values\" hides what an NPC shop pays too, and what stands beside the window \"To sell\"",
+    ),
+    (
+        "In others' shops, the last price you listed that item for in your own shop, and how long ago.",
+        "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago.",
+        "its group \"own_prices\" hides that price beside the window too",
+    ),
+];
 
 /// Whether the answers are the same: as text, with the order of the fields, and with any words where Python's own stand.
 fn same(python: &Json, rust: &Json) -> bool {

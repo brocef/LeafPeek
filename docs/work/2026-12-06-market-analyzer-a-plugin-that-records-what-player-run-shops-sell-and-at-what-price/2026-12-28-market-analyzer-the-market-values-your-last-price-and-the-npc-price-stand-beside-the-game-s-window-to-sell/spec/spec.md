@@ -154,8 +154,10 @@ The Market Analyzer goes from picture to picture.
   - the tab, and which part of it is in sight;
   - while the hand is closed, each slot that fits, with its item's picture, and each slot of which this is not known.
 - **A slot is ruled out only in plain sight:** at least half of the frame round it has the frame's colour. Items that reach over their frame leave 72%.
-- **A second reader of the panel `descriptions`,** with the value `described_picture`: the item's picture in the description, at normal size. A picture is a text of 3,024 letters: 18 rows of 28 colours. It is sent only while a description is open, or an item is dragged.
+  - whether a description is open, and then the item's picture in it, at normal size.
+- **A picture is a text** of 3,024 letters: 18 rows of 28 colours. It is sent only while a description is open, or an item is dragged.
 - **A panel of its own,** so that the Market Analyzer need not have the whole inventory read in each picture.
+- **The NPC price waits** until two pictures in a row read the name, as the item under the mouse does. The other lines do not wait: one of the six drags has its description in one picture alone.
 - **The rule** is code of its own without drawing or prices, so that a test can play it.
 - **It does not depend on the shop's window being read.** In two of the 205 pictures the player had moved "To sell" over what LeafPeek finds the shop by. "To sell" opens only in the player's own shop. Where the shop does not read, the line `yours` is left out, unless the visit still says that the shop is being stocked.
 
@@ -172,7 +174,7 @@ The Market Analyzer goes from picture to picture.
 9. In the picture in which the window has moved no line is drawn.
 10. After the window closes, the lines are gone in the next picture, and a window that opens without a new drag has none.
 11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for.
-12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program.
+12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program. **Measured:** 0.5 ms and 0.7 ms in half of the pictures. In more than 5 of 100 it takes 7 ms, since no other reader has looked for the hand in that picture before.
 
 ## Risks
 
