@@ -18,7 +18,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | Test | Where |
 |---|---|
 | `test_the_core_does_not_read_overlay_json` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
-| `test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays` | `tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
 | `test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the_core_s_log` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_the_home_folder_is_written_as_a_tilde` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
@@ -30,7 +30,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_what_tidy_deletes_is_one_line_in_core_log` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_development_plugin_is_there_only_with_leafpeek_development_1` | `tests/run.rs`: `in_development_mode_a_report_is_saved` |
-| `test_another_value_of_leafpeek_development_is_warned_about` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_another_value_of_leafpeek_development_is_warned_about` | `tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
 | `test_development_mode_needs_the_repository_s_tasks_folder` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_development_results_go_to_the_tasks_folder_of_the_data_folder` | `tests/run.rs`: `in_development_mode_a_report_is_saved` |
 | `test_a_shell_s_development_mode_does_not_reach_the_tests` | Not needed: the tests of Rust set no environment for others |
@@ -42,7 +42,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_without_the_overlay_a_failed_save_is_printed_once` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_run_shows_the_page_and_its_buttons_work_without_the_overlay` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
 | `test_run_with_overlay_draws_it_first_serves_the_page_and_shuts_down_from_the_window` | `tests/overlay.rs`: `leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window` |
-| `test_run_with_overlay_where_none_can_be_drawn_says_so_and_starts_nothing` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_run_with_overlay_where_none_can_be_drawn_says_so_and_starts_nothing` | `tests/overlay.rs`: `where_nothing_can_be_drawn_it_says_so_and_nothing_starts` |
 | `test_page_is_still_accepted_and_changes_nothing` | `arguments` in the commands book: "help of run", "an unknown option of run"; words book |
 | `test_run_s_help_lists_overlay_port_and_record_but_not_page` | `arguments` in the commands book: "help of run", "an unknown option of run"; words book |
 | `test_run_s_port_is_the_page_s` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
@@ -55,7 +55,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_with_the_overlay_either_shut_down_ends_play` | `tests/overlay.rs`: `leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window` |
 | `test_a_capture_asked_on_the_page_is_taken_by_the_loop` | `tests/run.rs`: `it_records_everything_and_captures_what_the_page_asks_for` |
 | `test_the_command_s_page_shuts_it_down_and_answers_until_the_host_has_stopped` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
-| `test_a_setting_sent_just_before_shut_down_on_the_page_is_saved` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_setting_sent_just_before_shut_down_on_the_page_is_saved` | `tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
 
 ## tests/test_record_and_doctor.py
 
@@ -150,13 +150,13 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_file_that_is_held_for_a_moment_is_deleted_later` | `controls.rs`: `the_file_with_the_code_leads_on_and_goes` |
 | `test_an_address_that_is_no_page_s_is_refused_in_one_line` | commands book: "overlay for the page …", "overlay --join without a page", "overlay at port …" |
 | `test_join_without_a_page_and_a_port_that_is_none_are_refused_in_one_line` | commands book: "overlay for the page …", "overlay --join without a page", "overlay at port …" |
-| `test_a_second_overlay_and_a_port_of_another_program_end_in_one_line` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_second_overlay_and_a_port_of_another_program_end_in_one_line` | `tests/run.rs`: `a_port_that_is_taken_ends_the_overlay_in_one_line_and_leaves_the_first_ones_file` |
 | `test_without_the_package_it_says_what_is_missing` | Not needed: the connection is part of the program, so no package can lack |
 | `test_without_a_page_it_does_what_it_did_and_needs_no_package` | Not needed: the connection is part of the program, so no package can lack |
 | `test_a_first_joining_by_the_address_that_was_opened` | `tests/overlay.rs`: `a_page_is_waited_for_with_a_code_and_the_player_ends_it` |
 | `test_the_file_goes_after_ten_minutes_and_an_old_one_at_the_start` | `controls.rs`: `the_file_with_the_code_leads_on_and_goes` |
-| `test_a_browser_that_cannot_be_opened_is_told_and_no_code_is_written_down` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_the_port_and_the_file_are_given_back_when_no_overlay_can_be_drawn` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_browser_that_cannot_be_opened_is_told_and_no_code_is_written_down` | `tests/overlay.rs`: `a_page_is_waited_for_with_a_code_and_the_player_ends_it` |
+| `test_the_port_and_the_file_are_given_back_when_no_overlay_can_be_drawn` | `tests/overlay.rs`: `where_nothing_can_be_drawn_it_says_so_and_nothing_starts` |
 | `test_a_request_to_stop_ends_it_cleanly` | `tests/overlay.rs`: `a_page_is_waited_for_with_a_code_and_the_player_ends_it` |
 
 ## tests/test_own_tree.py
@@ -261,7 +261,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_shared_check_ignores_the_port` | `tests/share.rs`: `the_check_reads_the_share_and_opens_no_port` |
 | `test_a_picture_shorter_than_its_length_is_closed_without_an_answer` | The server's book: who may ask is decided there (tests-server.md) |
 | `test_a_network_peer_is_closed_without_an_answer` | The server's book: who may ask is decided there (tests-server.md) |
-| `test_the_check_says_when_the_share_refused_it` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_the_check_says_when_the_share_refused_it` | `tests/share.rs`: `a_share_that_refuses_the_check_ends_it` |
 | `test_a_refusal_after_pictures_ends_the_check_and_keeps_what_was_read` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_a_refusal_after_an_answer_without_a_picture_gives_only_the_reason` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_one_picture_at_another_scale_says_only_that_the_display_mode_is_unknown` | `tests/share.rs`: `the_check_reads_what_its_page_sends_until_the_page_is_done` |
@@ -335,7 +335,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_the_app_s_page_shuts_it_down_and_answers_until_the_host_has_stopped` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_the_app_s_page_shuts_it_down_and_answers_until_the_host_has_stopped` | `tests/share.rs`: `the_apps_page_shuts_it_down` |
 | `test_a_stop_request_tells_the_app_s_page_before_the_host_stops` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_s_page_opens_its_own_log_and_settings` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_s_server_is_closed_even_when_the_host_s_stop_fails` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
@@ -461,7 +461,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_writing_twice_gives_the_same_bytes_and_reports_changes` | making book: the 98 cases "tables …" and "icons …" |
 | `test_the_command_leaves_the_tables_alone_when_a_file_is_wrong` | making book: the 98 cases "tables …" and "icons …" |
 | `test_a_field_of_another_type_is_refused` | making book: the 98 cases "tables …" and "icons …" |
-| `test_neither_table_changes_when_one_cannot_be_written` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_neither_table_changes_when_one_cannot_be_written` | `rust/dev/src/making/tables.rs`: `no_table_changes_when_one_cannot_be_written` |
 | `test_the_equipment_table_keeps_stats_slots_and_scroll_effects` | making book: the 98 cases "tables …" and "icons …" |
 | `test_the_update_refuses_what_it_does_not_expect_and_writes_nothing` | making book: the 98 cases "tables …" and "icons …" |
 | `test_a_standard_stat_written_as_text_is_taken_as_its_number` | making book: the 98 cases "tables …" and "icons …" |

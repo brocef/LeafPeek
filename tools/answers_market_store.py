@@ -503,6 +503,11 @@ def cases() -> Iterator[Line]:
         them = [chance.randint(1, 10 ** chance.randint(1, 9)) / chance.choice((1, 1, 3, 7, 100, 299)) for _ in range(chance.choice((1, 2, 3, 4, 5, 9, 40)))]
         yield {"function": "middle", "arguments": {"prices": them}}
         yield {"function": "mean", "arguments": {"prices": them}}
+    for _ in range(300):  # sums that no fraction holds, and means that lie exactly between two
+        them = [float(chance.choice((-1, 1, 1, 1)) * chance.randint(1, 2 ** chance.choice((3, 30, 53))) * 2 ** chance.choice((0, 0, 1, 5))) for _ in range(chance.choice((2, 2, 3, 4, 8)))]
+        yield {"function": "mean", "arguments": {"prices": them}}
+    for n in (8.64e18, 8.9e18, 9e18, 9.1e18, 9.36e18, 1e19, 1.2345e21, 123456789e20):
+        yield {"function": "money", "arguments": {"n": n}}
     for price, size, item in ((700, 1, None), (299_999, 700, None), (5, 2, 2_000_000), (644_444, 700, 2_070_000), (644_444, 1, 2_070_005), (1, 0, None), (1_000_000, 1_000, 2_079_999), (9, 9, 2_080_000)):
         yield {"function": "bundle_words", "arguments": {"price": price, "size": size, "item": item}}
     now, day = 1_000_000.0, 86_400.0
@@ -525,6 +530,10 @@ def cases() -> Iterator[Line]:
         yield {"function": "reachable", "arguments": given}
         yield {"function": "cost", "arguments": {"clean": float(chance.choice((1, 10_000, 3_500_000))), **given}}
     yield {"function": "cost", "arguments": {"clean": 1.0, "choices": [["Scroll", 5.0, 0.6, 0.0, [1, 1, 1]]], "target": [150, 150, 150], "slots": 7}}  # too many
+    for slots, needs in ((7, 124), (7, 125), (9, 99), (9, 100)):  # as many steps as are worked out at most, and more
+        scroll = [["Scroll", 5.0, 0.6, 0.0, [1, 1, 1]]]
+        for target in ([needs, needs, 15], [needs, 15, needs - 1]):
+            yield {"function": "cost", "arguments": {"clean": 1.0, "choices": scroll, "target": target, "slots": slots}}
     pieces_ = [piece for piece in equipment.every() if piece.slots is not None and equipment.scrolls_for(piece.kind)]
     for _ in range(700):
         yield {"function": "judge", "arguments": _described(chance, chance.choice(pieces_))}

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use files::{AsWindows, Disk, Files, Memory, Refusal};
-use leafpeek_telling::logs::{Around, Core, Failures, Level, Lines, LogFile, Moment, Record, SIZES};
+use leafpeek_telling::logs::{Around, Core, Failures, Level, Lines, LogFile, Moment, Record, SIZES, without_home};
 
 struct Test {
     files: Arc<dyn Files>,
@@ -174,4 +174,13 @@ fn on_windows_no_line_is_lost_to_another_program() {
     test.log.close();
     std::fs::OpenOptions::new().read(true).share_mode(0).open(&test.path).map(drop).unwrap();
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_text_for_a_display_has_no_home_folder_in_it_also_with_the_doubled_strokes_of_an_error() {
+    let shown = |text: &str| without_home(text, Some(Path::new(r"C:\Users\one")));
+    assert_eq!(shown(r"[WinError 5] Access is denied: 'C:\\Users\\one\\LeafPeekData\\a'"), r"[WinError 5] Access is denied: '~\\LeafPeekData\\a'");
+    assert_eq!(shown(r"a recording already exists at C:\Users\one\a"), r"a recording already exists at ~\a");
+    assert_eq!(shown(r"C:\\Users\\one-two\\a and C:\Users\one2"), r"C:\\Users\\one-two\\a and C:\Users\one2");
+    assert_eq!((without_home("/home/one/a", Some(Path::new("/home/one"))), without_home("/a", None)), ("~/a".to_owned(), "/a".to_owned()));
 }

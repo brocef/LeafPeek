@@ -43,6 +43,23 @@ pub use learning::{LabelledLine, ROW_DEPENDS_ON_OWNER, ValueBox, ValueLine, cand
 pub mod proof {
     use picture::{Pixels, View};
 
+    use crate::panels::{Context, Fault};
+
+    /// `area` begins at the name's top and the box's left edge.
+    pub fn goes_on(area: View, end: usize, box_end: Option<usize>, browser: bool) -> bool {
+        super::name::goes_on(area, end, box_end, browser)
+    }
+
+    /// The number of one requirement, of which `row` is the place.
+    pub fn requirement(row: View, context: &Context) -> Option<i64> {
+        super::stats::requirement(row, context)
+    }
+
+    /// The base and the change of the stat line that is the whole of this area.
+    pub fn base_and_change(area: View, context: &Context) -> Result<Option<(i64, i64)>, Fault> {
+        super::stats::parts(area, context)?.map_or(Ok(None), |parts| super::stats::base_and_change(&parts, context))
+    }
+
     pub fn in_exact_colours(sent: View, off: usize) -> Pixels {
         super::browser::in_exact_colours(sent, off)
     }

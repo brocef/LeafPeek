@@ -10,7 +10,7 @@ from answers import read_back, written
 from answers_helpers import ROW, SHOP, Case, States, plain, shop_of, short
 
 from leafpeek.engine.state import Event
-from leafpeek.helpers import ExpProgress
+from leafpeek.helpers import ExpProgress, gains
 from leafpeek.plugin import Area, State, Value
 
 # Names that the tables have, among them two that begin alike, one longer than a row shows, and two that no table has
@@ -157,7 +157,7 @@ def presence_evening(seed: int, steps: int) -> Iterator[Case]:
             told.append(["event", kind, short(now - chance.choice((0, 0.25, 6.0, 130.0))), data])
         if chance.random() < 0.02:
             told.append(["sign", short(now), "a click"])
-    yield "helper_presence", f"evening {seed}", {"time": 1000.0, "away_after": chance.choice((120.0, 60.0)), "steps": told}
+    yield "helper_presence", f"evening {seed}", {"time": 1000.0, "away_after": chance.choice((None, 60.0)), "steps": told}
 
 
 def rate_evening(seed: int, steps: int) -> Iterator[Case]:
@@ -177,7 +177,7 @@ def rate_evening(seed: int, steps: int) -> Iterator[Case]:
             else:
                 reason = chance.choice(("pause", "away"))
                 told.append(chance.choice((["begin", reason, written(start)], ["end", reason, written(now)], ["cancel", reason])))
-        yield "helper_rate", f"evening {seed}, {'its own' if own else 'shared'} stretches", {"window": chance.choice((1, 10)), "own": own, "steps": told}
+        yield "helper_rate", f"evening {seed}, {'its own' if own else 'shared'} stretches", {"window": chance.choice((1, None)), "own": own, "steps": told}
     now, told = 0.0, []
     for _ in range(steps):
         now += chance.random() * 20
@@ -266,6 +266,123 @@ def fight_evening(seed: int, steps: int) -> Iterator[Case]:
         yield "helper_events", f"{helper} of evening {seed}", {"helper": helper, "letters": "crossover", "steps": its}
 
 
+def check_evening(seed: int, steps: int) -> Iterator[Case]:
+    """Checks of who plays, short and long, with pictures close together and far apart, and an EXP that falls before, in or after them."""
+    chance = random.Random(seed)
+    apart = chance.choice(((0.5,), (0.96, 1.0, 1.02), (1.1, 1.15), (1.2, 1.22, 1.25), (1.25, 1.27, 1.3), (0.5, 1.1, 2.0), (1.98, 2.0, 2.05)))
+    now, hp, seen_at, checking, told = 10.0, 100, 10.0, False, []
+    for step in range(steps):
+        now = round(now + chance.choice(apart), 2)
+        events: list[Any] = []
+        if step and chance.random() < (0.45 if checking else 0.3):
+            outcome = {"outcome": chance.choice(("same_character", "same_character", "same_character", "different_character"))}
+            events.append(["identity_check_ended", short(now), outcome] if checking else ["identity_check_started", short(now), {}])
+            checking = not checking
+        if chance.random() < 0.03:
+            hp_said = {"old": {}, "new": {"hp": chance.choice((0, 0, 50))}, "first": chance.random() < 0.7, "across_gap": False}
+            events.append(["value_changed", short(now), hp_said])
+        if chance.random() < 0.3:
+            amount = chance.choice((-500, -500, -1, 1, 0, None))
+            events.append(["exp_progress", short(now), {"amount": amount, "across_gap": chance.random() < 0.2}])
+        hp = chance.choice((0, 100, 100)) if chance.random() < 0.25 else hp
+        visible = not checking and chance.random() < 0.9
+        seen_at = now if visible else seen_at
+        told.append([events, {"hp": [hp, short(seen_at), visible]} if chance.random() < 0.97 else {}])
+    yield "helper_events", f"deaths in short checks {seed}", {"helper": "deaths", "letters": "crossover", "steps": told}
+
+
+def edge_evening(seed: int, steps: int) -> Iterator[Case]:
+    """Messages whose strength lies just beside a limit of `gains.py`: how much a line can lose, and how strong a new one is at least."""
+    chance = random.Random(seed)
+    now, speed, before, told = 1.0, 0.2, [], []
+    for _ in range(steps):
+        seconds = chance.choice((0.25, 0.3, 0.4, 0.5, 0.7))
+        now = round(now + seconds, 2)
+        beside = chance.choice((0.0, 0.0001, 0.0005, 0.001, 0.003, 0.01, -0.0001, -0.0005, -0.001, -0.003, -0.01))
+        news = [1 - gains.FASTEST * seconds - gains.SHAKE, 1 - gains.USUAL * seconds - gains.SHAKE, 1 - gains.LIKELY * max(speed, gains.LEAST) * seconds - gains.SHAKE, 1.0]
+        fades = [-gains.SHAKE, -gains.BRIGHTER, gains.SLOWEST * seconds, gains.FASTEST * seconds + 2 * gains.SHAKE, gains.HARDLY * max(speed, gains.LEAST) * seconds - gains.SHAKE, speed * seconds]
+        fade = chance.choice(fades)
+        lines = [[*chance.choice(LINES[:7]), chance.choice(news) + beside] for _ in range(chance.choice((0, 0, 1, 1, 2)))]
+        for line in before:
+            lines.append([*line[:4], line[4] - (fade if chance.random() < 0.7 else chance.choice(fades)) - beside])
+        lines = [[*line[:4], round(min(line[4], 1.0), 5)] for line in lines[:4] if line[4] > 0.05]
+        before = lines
+        seen: list[Any] = [None if chance.random() < 0.1 else [*line[:4], short(line[4]), False] for line in lines]
+        told.append([[], {"gain_lines": [seen + [None] * (6 - len(seen)), short(now), True]}])
+        speed = fade / seconds
+    yield "helper_events", f"messages beside the limits {seed}", {"helper": "gains", "letters": "crossover", "steps": told}
+
+
+def limits() -> Iterator[Case]:
+    """Cases for one limit each, which the faults of tools/rust_faults.py showed to be missing."""
+    def deaths(name: str, times: tuple[float, ...]) -> Case:
+        """HP is read at the first time, a check begins at the second and ends at the last; then the EXP falls."""
+        first, begun, *between, ended = times
+        its: list[Any] = [[[], {"hp": [100, first, True]}], [[["identity_check_started", begun, {}]], {"hp": [100, first, False]}]]
+        its += [[[], {"hp": [100, first, False]}] for _ in between]
+        its.append([[["identity_check_ended", ended, {"outcome": "same_character"}]], {"hp": [100, ended, True]}])
+        its.append([[["exp_progress", ended + 0.5, {"amount": -500, "across_gap": False}]], {"hp": [100, ended + 0.5, True]}])
+        return "helper_events", f"a check, {name}", {"helper": "deaths", "letters": "crossover", "steps": its}
+
+    yield deaths("two pictures, just as long as two a little over a second apart", (10.0, 11.25, 12.5, 13.75))
+    yield deaths("two pictures, a little longer", (10.0, 11.25, 12.5, 13.8))
+    yield deaths("three pictures in the same time", (10.0, 11.25, 12.0, 12.8, 13.6))
+    yield deaths("four pictures in the same time", (10.0, 11.25, 11.8, 12.4, 13.0, 13.6))
+    yield deaths("begun a little over a second after HP was read", (10.0, 11.02, 12.1, 13.2))
+    yield deaths("begun a second after HP was read", (10.0, 11.0, 12.1, 13.2))
+
+    def levels(name: str, *readings: tuple[int | None, int, float]) -> Iterator[Case]:
+        its = [[["value_changed", float(at), {"old": dict(zip(("level", "exp", "exp_percent"), old)), "new": dict(zip(("level", "exp", "exp_percent"), new)), "first": False, "across_gap": False}]]
+               for at, (old, new) in enumerate(zip(readings, readings[1:]), 1)]
+        for helper in ("exp_progress", "level_ups"):
+            yield "helper_events", f"{helper}, {name}", {"helper": helper, "letters": "crossover", "steps": [[events, {}] for events in its]}
+
+    yield from levels("a level-up from all of the EXP", (40, 5000, 100.0), (41, 7, 0.1))
+    yield from levels("a level-up from more than all of the EXP", (40, 5000, 100.5), (41, 7, 0.1))
+    yield from levels("a level-up from an EXP of 0", (40, 0, 0.0), (41, 7, 0.1))
+    yield from levels("a level-up from an EXP of 0 with a percentage", (40, 0, 0.5), (41, 7, 0.1))
+    yield from levels("a level-up, then a lower level than before it", (40, 5000, 50.0), (41, 7, 0.1), (39, 5000, 60.0), (39, 5100, 61.2))
+    yield from levels("a level-up, then the old level again", (40, 5000, 50.0), (41, 7, 0.1), (40, 5010, 50.1), (40, 5020, 50.2))
+    yield from levels("one EXP less, one more, and only another percentage", (40, 5000, 50.0), (40, 4999, 49.99), (40, 5000, 50.0), (40, 5000, 50.01))
+
+    for start, away in ((1.0, 2.6), (1.0, 2.65), (1.0, 2.7), (1.0, 2.751), (1.0, 2.755), (1.0, 2.765), (1.0, 2.775), (1.0, 2.8), (1.0, 2.9), (0.58, 1.5), (1.0, 2.76)):
+        first, hidden = ["mesos", 53, "", "", start, False], [None] * 6
+        weak, old = ["exp", 11, "", "", 0.6, False], ["mesos", 53, "", "", 0.4, False]
+        steps = [[[], {"gain_lines": [lines, at, True]}] for lines, at in ((([None] * 6), 1.0), ([first, *[None] * 5], 2.0), (hidden, 2.0 + away), ([weak, old, *[None] * 4], 2.25 + away))]
+        yield "helper_events", f"a message of strength {start} hidden for {away} s", {"helper": "gains", "letters": "crossover", "steps": steps}
+
+    yield "helper_rate", "asked for a time before the last amounts and before a stretch", {"window": 1, "own": False, "steps": [
+        ["add", 0, 5], ["add", 40, 7], ["add", 80, 11], ["leave_out", 90, 100], ["per_hour", 50], ["per_hour", 80], ["per_hour", 85], ["per_hour", 100], ["add", 120, 13], ["per_hour", 95]]}
+    yield "helper_rate", "after exactly the shortest time, and a little less", {"window": None, "own": True, "steps": [["add", 0, 1], ["add", 10, 5], ["per_hour", 29.9], ["per_hour", 30], ["per_hour", 31]]}
+    yield "helper_stretches", "stretches that touch at either end", {"steps": [["add", 10, 20], ["add", 5, 10], ["add", 20, 30], ["add", 40, 50], ["begin", "pause", 50], ["cancel", "pause"], ["begin", "away", 45],
+                                                                    ["end", "away", 60], ["seconds", 0, 100]]}
+    exp = lambda at, amount=100: ["state", ["time", at], ["picture", at], ["new", at], ["v:exp", amount], ["r:exp", [None, True]]]  # noqa: E731
+    yield "helper_presence", "an EXP of 1, another value in the same picture, and gaps near the limit", {"time": 1000.0, "away_after": 60.0, "steps": [
+        exp(1001.0), ["event", "exp_progress", 1002.0, {"amount": 1}], exp(1003.0), exp(1003.0, 101), exp(1008.0, 101), exp(1013.1, 101), *(exp(1013.1 + 4 * k, 101) for k in range(1, 17)),
+        exp(1077.1, 102)]}
+    yield "helper_presence", "a gap of 5.1 seconds and one of 5", {"time": 1000.0, "away_after": 20.0, "steps": [
+        *(exp(at) for at in (1001.0, 1006.1, 1010.0, 1014.0, 1018.0, 1021.0, 1022.0, 1026.1, 1027.0)), exp(1028.0, 101), *(exp(at, 101) for at in (1033.0, 1038.0, 1043.0, 1048.0, 1053.0))]}
+
+    rows = [{**ROW, "name": name, "price": 5, "place": [5, down, 199, 36]} for name, down in (("Leaf", 156), ("Leaf", 157), ("Red Potion", 196))]
+    shops = [{**SHOP, "seller": "Ann", "title": "Shop", "rows": seen, "first_row_visible": top, "last_row_visible": top, "scroll_position": 0 if top else None}
+             for seen, top in (([0, 2], True), ([0, 2], None), ([1, 2], None), ([None, 2], None))]
+    yield "helper_remembered", "a row that lies a pixel lower while the bar does not read, and is covered then", {"rows": rows, "steps": [
+        ["state", ["time", at], ["picture", at], ["new", at], ["v:player_shop", shop], ["r:player_shop", [None, True]]] for at, shop in enumerate(shops, 1)]}
+
+
+# The short sequences that notice a fault of tools/rust_faults.py which no other case does: a search through some 100,000 of them chose these.
+CHOSEN: dict[str, tuple[int, tuple[int, ...]]] = {
+    "check_evening": (9, (38, 236, 1132, 2639, 3446, 4576, 4992, 6022, 7428)),
+    "lines_evening": (6, (162, 195, 364, 489, 585, 1431, 1564, 1988, 3282, 3502, 4076, 4375, 4644, 5326, 5699, 6080, 7248, 8043, 10839, 11309, 11454, 14155)),
+    "presence_evening": (10, (10, 171, 891)), "shop_evening": (14, (273, 603, 1317, 1960, 2233)), "rate_evening": (14, (254, 431, 2559, 3202)), "covered_evening": (1, (97, 365)), "fight_evening": (8, (152,)), "edge_evening": (5, (164, 277, 280, 359, 553, 1185, 5316, 6581, 7194, 18716))}
+
+
+def short_evenings() -> Iterator[Case]:
+    for name, (steps, seeds) in CHOSEN.items():
+        for seed in seeds:
+            yield from ((function, f"short {case}", arguments) for function, case, arguments in globals()[name](seed, steps))
+
+
 def covered_evening(seed: int, steps: int) -> Iterator[Case]:
     """Short lists that scrolled or not, with few different entries, so that several shifts fit."""
     chance = random.Random(seed)
@@ -290,7 +407,7 @@ def bars() -> Iterator[Case]:
         value = {"seller": "Ann", "title": "Shop", "rows": [], "first_row_visible": first, "last_row_visible": last, "scroll_position": position}
         return ["take", shop_of(value, [])]
 
-    for positions in [(0,), (1,), (2,), (45,), (46,), (47,), (48,), (61,), (62,), (63,), (92,), (93,), (94,), (95,), (184,), (185,), (186,), (93, 62), (62, 124), (46, 93), (93, 0), (37, 149), (31, 47)]:
+    for positions in [(0,), (1,), (2,), (4,), (182,), (3, 6), (45,), (46,), (47,), (48,), (61,), (62,), (63,), (92,), (93,), (94,), (95,), (184,), (185,), (186,), (93, 62), (62, 124), (46, 93), (93, 0), (37, 149), (31, 47)]:
         yield "helper_slots", f"the bar at {' and '.join(map(str, positions))}", {"rows": [], "steps": [*map(take, positions), take(186, last=True), take(0, first=True), take(positions[0])]}
 
 
@@ -342,5 +459,5 @@ def mouse_evening(seed: int, steps: int) -> Iterator[Case]:
 
 def evenings(seeds: Iterable[int], steps: int) -> Iterator[Case]:
     for seed in seeds:
-        for evening in (shop_evening, mouse_evening, presence_evening, rate_evening, lines_evening, fight_evening, covered_evening):
+        for evening in (shop_evening, mouse_evening, presence_evening, rate_evening, lines_evening, fight_evening, check_evening, covered_evening):
             yield from evening(seed, steps)

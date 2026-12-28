@@ -108,3 +108,16 @@ Where each test function of this part is covered. "f:" names a function of `over
 - `overlay.json` with places whose numbers are texts, with half a letter, or with lists more than 900 deep: Python reads some of these, Rust takes the file for damaged or leaves the entry out. LeafPeek never writes such a file.
 - A `look.json` with `NaN`, `Infinity` or a number past any float is refused in other words.
 - A folder on Linux whose name is no text cannot be given to `Hide`; the program has to refuse it.
+
+## How a case is made and played
+
+- `tools/answers_overlay_parts/` has one file for each part: `hiding` (hide.py and its patterns), `drawing` (cards, dock, notices, settings window), `places` (the layout, and `placing.py`), `choices` (`overlay.json`), `program` (the class `Overlay` and own_controls.py), `pieces` (plain_view.py), `looks` (`leafpeek/look/`, letters, writing of numbers). In each, `ASKED` names the functions that ask Python, `cases()` gives the book's cases and `random_cases()` any number of others.
+- A new case is one more `yield "<function>", "<name>", {arguments}` in `cases()`. Then, from the top folder: `<the environment's Python> tools/answers_overlay.py write`. It needs a Python with Unicode 16 (3.14). `check` says whether Python still gives the book's answers.
+- To play the book: `cargo build --profile books --manifest-path rust/Cargo.toml -p leafpeek-dev`, then `rust/target/books/leafpeek-dev overlay rust/books/overlay.jsonl.gz --show`. The Rust side of each function is in `rust/web/src/proof/overlay/`, so that a browser plays it too.
+- More cases that are not kept: `tools/answers_overlay.py random <part> <number> <file> [seed]`, and play that file in the same way.
+- What Python's own tests give to the layout or to the plain view: `LEAFPEEK_PLACEMENTS=<file> LEAFPEEK_PIECES=<file> PYTHONPATH=.:tools pytest -n 0 -p answers_overlay_parts.recorded <tests>`; both files are played like a book.
+- Faults: `python tools/rust_faults.py --package overlay --book overlay:overlay.jsonl.gz --jobs 4`. For the plain view: `plain_view --package reader`; for the matcher: `pattern --package python`; both with the same book. For `--package look` the copy that is run needs `#[path = "src/faults.rs"] mod faults;` in `look/build.rs`, since the build itself uses `source.rs`; without it every fault is dropped.
+
+## Planted faults
+
+Of `rust/overlay` they are still to be planted and read. FAULTS

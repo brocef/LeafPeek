@@ -557,6 +557,19 @@ mod tests {
     }
 
     #[test]
+    fn no_table_changes_when_one_cannot_be_written() {
+        let folder = Temporary::new("test-write").unwrap();
+        let (first, second) = (folder.0.join("first.json"), folder.0.join("gone/second.json"));
+        std::fs::write(&first, "old").unwrap();
+        assert!(write(&[(first.clone(), "new".to_owned()), (second, "new".to_owned())]).is_err());
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1, "nothing is left beside it");
+        std::fs::create_dir(folder.0.join("folder.json")).unwrap(); // a file cannot be moved there
+        assert!(write(&[(first.clone(), "new".to_owned()), (folder.0.join("folder.json"), "new".to_owned())]).is_err());
+        assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2, "nothing is left beside them");
+    }
+
+    #[test]
     fn only_https_is_asked() {
         let folder = Temporary::new("test-https").unwrap();
         assert!(SOURCE.starts_with("https://"));

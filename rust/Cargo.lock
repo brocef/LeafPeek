@@ -387,6 +387,7 @@ dependencies = [
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-system",
+ "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-yaml",
  "miniz_oxide 0.9.1",

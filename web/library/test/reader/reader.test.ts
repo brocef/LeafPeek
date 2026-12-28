@@ -1,5 +1,6 @@
 // The page's side of the reader, with a made-up worker.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RESTARTED, RESTARTS } from "../../src/reader/broke.js";
 import { OPENING } from "../../src/reader/keeping.js";
 import type { FromReader, ToReader } from "../../src/reader/messages.js";
 import { BrowserReader, type ReaderOptions } from "../../src/reader/reader.js";
@@ -32,7 +33,7 @@ describe("BrowserReader", () => {
     expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
     tell({ type: "loading", part: "packages" });
-    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, leaving: false, look: null });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false });
     tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
     expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
     expect(heard).toHaveBeenCalledTimes(2);
@@ -280,6 +281,24 @@ describe("BrowserReader", () => {
     const over = started({ checking: true });
     over.reader.end();
     expect(() => over.reader.begin()).toThrow("LeafPeek is not running.");
+  });
+
+  it("tells the player that LeafPeek has started again, before its own notices, for five minutes", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000), { reader, tell } = started();
+    const look = { type: "look", width: 1, height: 1, took: 1, perSecond: 1, again: false, slow: null, problem: null } as const, own = { text: "its own", tone: "info" };
+    const notices = () => (reader.connection.current().view as { notices: unknown[] }).notices;
+    tell({ type: "ready" });
+    void reader.read(share());
+    tell({ type: "view", view: JSON.stringify({ level: 1, notices: [own] }) }, { type: "restarted" });
+    expect(reader.current()).toMatchObject({ stage: "ready", restarted: true });
+    expect(reader.connection.current().view).toEqual({ level: 1, notices: [{ text: RESTARTED, tone: "warning" }, own] });
+    clock.mockReturnValue(1000 + RESTARTS.within - 1);
+    tell(look, { type: "view", view: JSON.stringify({ level: 2, notices: [own] }) });
+    expect(notices()).toHaveLength(2);
+    clock.mockReturnValue(1000 + RESTARTS.within);
+    tell(look);
+    expect(reader.current().restarted).toBe(false);
+    expect(reader.connection.current().view).toEqual({ level: 2, notices: [own] });
   });
 
   it("keeps the last 2,000 lines, each cut at 2,000 characters, also after it failed", () => {
