@@ -120,4 +120,36 @@ Where each test function of this part is covered. "f:" names a function of `over
 
 ## Planted faults
 
-Of `rust/overlay` they are still to be planted and read. FAULTS
+Those of `rust/overlay` itself are still to be read. A fault that is not noticed is harmless only when no input can show it; else it needs a case, or a word here on what stands in for one. Lines are those of 27 December 2026.
+
+### `rust/reader/src/plain_view.rs`: 616 of 680 noticed
+
+Harmless, since no input shows them:
+
+- 83 (`<=`): no line asked for is as wide as it is high.
+- 112 (`*broken &&` left out): a pixel that light is always counted as broken.
+- 118 (the sizes compared): the part is cut in the size of the picture that it is compared with.
+- 235 (0 for no area): there is always an area.
+- 239, 240 and 268 with 1 less, and 266 and 214 with a line one pixel longer or shorter, where the pixel left out or added is also asked for by the line beside it. This was judged by reading, not proven for each.
+
+Not harmless, and shown by no case. A second reader compared every one of these numbers with Python's, and Python's own tests replayed (5,797 pictures) and 1,200 random pictures with the present generator are equal:
+
+- Limits moved by the smallest step, where no drawn pixel lies just at the limit: 106, 108, 182, 215, 240, 241, 258, 268, 273, 278, 324, 325, 326, 403, 460, 470. Three of them were also not noticed at three times their size, 268 (the box's corners), 278 (its white) and 324 (the gap of a sold row): the limit of brightness beside them stops nearly every colour first.
+- 95 (one of the slot's two line colours, which are nearly the same), 108 (from which row on the count may stand over a slot's line).
+- 272 (the number's place in its box, moved by one row), 316, 321, 322 and 326 (a line round a row, one pixel shorter or moved), 378 (the scroll bar's thumb at its very last place).
+
+### `rust/python/src/pattern.rs`: 123 of 157 noticed
+
+- Numbers written as 0 and filled in later (505, 530, 535, 560, 570, 578, 596, 603, 606), values for what cannot be missing (150, 154), and more room than is needed (195): harmless.
+- 656 (tries the same place once more) and 693 (asks for the start of a group in place of its end; outside the group both are there): the same answer.
+- What refuses or reads a pattern (270 to 464, 518, 591, 592): the patterns stand in `hide.rs` and are compared letter by letter with Python's (f:hide_patterns). A wrong pattern cannot come from outside.
+
+### The rest of `rust/python` (json, letters, sums), planted with the book before the last cases: 25 not noticed or not asked for in the overlay's book
+
+- `json.rs` 35, `letters.rs` 34 to 36 (equality of objects, the value of a digit): used by other parts, whose books ask for them.
+- `json.rs` 160, 191, 211, 223, 299, `letters.rs` 9, 46, 119, 124, 146: a shorter way for the usual letters, or a value for what cannot be missing. The letters are compared for all of Unicode, and the numbers for 300,000 random ones and all powers of two.
+- `sums.rs` 6 and 9: only sums with infinity, or two numbers of one size, could show it. Sizes on the screen are finite.
+
+### `rust/look/src/source.rs`: 38 of 50 noticed
+
+The 12 others were limits of numbers and forms of colours. The book has cases for them since (from `"#17211"` to `"small": -0.02`); they were not planted again. 282 is a value for what cannot be missing.
