@@ -20,6 +20,7 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | Files on Windows | Removing a read-only file, replacing a file held with sharing for deleting, and moving a read-only file are refused | They succeed | How Rust asks Windows; nothing is lost by it |
 | Headers of the local page's server | `Server` and `Date` are sent | Neither | Nobody reads them, and `Server` named Python's version |
 | Malformed requests to the local page's server | Longer explanations | Plainer ones, the same numbers | The words were Python's own |
+| A connection with the overlay that ended before it was taken, where the system reports it as an error | The overlay takes no connections any more, and asks to be started again | It is passed over, up to 100 in a row | It says nothing about the port. Test `a_connection_that_ended_before_it_was_taken_does_not_end_the_listening` |
 | A wrong request for the overlay's connection with a page | 400, 405, 426 or 505 | Always 400 | It is refused in every case |
 | A file of the web app that is a link to nothing | 500 | 404 | There is no such file |
 | Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |

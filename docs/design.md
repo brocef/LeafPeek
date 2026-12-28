@@ -142,7 +142,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code, `leafpeek/host/page_link.py`, and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (`leafpeek/host/page_link.py`; in Rust `rust/server/src/page_link.rs` and `rust/server/src/page_link/`) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**

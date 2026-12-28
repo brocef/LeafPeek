@@ -245,9 +245,8 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
     Run { lines, errors, asked, ended: Ending(ended) }
 }
 
-/// A port that nobody used a moment ago. Another test's program can have it before the one that is given it, so a command is given port 0 wherever it can say which
-/// one it got.
-pub fn a_port_that_was_free() -> u16 {
+/// A port that nobody has now. Another program can take it meanwhile, so it is only for a program that cannot tell its port, in a test that is run alone.
+pub fn free_port() -> u16 {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
 }
 
