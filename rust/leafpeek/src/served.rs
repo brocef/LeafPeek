@@ -64,7 +64,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
     }
     let whole = |name: &str| std::path::absolute(from_home(name, &around.home)).map_err(|error| Ended(files::reason(&error)));
     let folder = whole(given.text("folder").unwrap_or_default())?;
-    let plugins: Vec<PathBuf> = given.texts("plugins").unwrap_or_default().into_iter().map(|name| whole(name)).collect::<Result<_, _>>()?;
+    let plugins: Vec<PathBuf> = given.texts("plugins").unwrap_or_default().into_iter().map(whole).collect::<Result<_, _>>()?;
     let hide = Arc::new(hide(&folder, &plugins, around)?);
     let logs = making::logs_hiding(around, Some(Arc::new(Hides(hide.clone()))));
     let frames = Arc::new(PushInput::new(around.clock.clone(), MOST_WAITING, None));

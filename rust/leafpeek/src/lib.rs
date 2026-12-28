@@ -5,6 +5,7 @@ pub mod around;
 mod browser_app;
 mod browser_check;
 mod collecting;
+pub mod computer;
 mod controls;
 pub mod development;
 mod doctor;
