@@ -80,9 +80,9 @@ python tools/build_reader.py --rust   # the one in Rust
 ```
 
 - **For a page the two are the same:** the same address, `<version>/worker.js`, the same messages, and the same files kept in the player's browser. What one of them kept, the other opens.
-- **What is given out:** `leafpeek.wasm`, `worker.js`, `packages.json` and `licences.txt`. A player's browser loads the first two. The licences ask nothing beyond their texts, since neither FFmpeg nor Python is in it.
-- **To make them** takes Rust, as `CONTRIBUTING.md` says, and a Clang that can make WebAssembly, for SQLite. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
-- **The policy** stays the one above. The program needs `'wasm-unsafe-eval'` to be compiled, as Python does, and nothing more; the text of no script is run.
+- **What is given out:** `leafpeek.wasm`, `worker.js`, `packages.json` and `licences.txt`. A player's browser loads the first two: 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without. Python's reader is 20 MB at best. The licences ask nothing beyond their texts, since neither FFmpeg nor Python is in it.
+- **To make them** takes Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
+- **The policy** stays the one above. The program needs `'wasm-unsafe-eval'` to be compiled, as Python does, and nothing more; no text is run as a script.
 - **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
 
 **How the parts lie:** `web/library/src/reader/work.ts` is the worker for both. `python.ts` and `rust.ts` each load one program and offer it in the same form. In Rust the program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk.

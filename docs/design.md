@@ -3313,7 +3313,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
     passes over does not raise it.
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
-- **Python whose WebAssembly could not be loaded is a failure** (`start` in `worker.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
+- **Python whose WebAssembly could not be loaded is a failure** (`start` in `python.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.

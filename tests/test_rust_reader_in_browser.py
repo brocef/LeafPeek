@@ -40,7 +40,7 @@ MAC, WINDOWS = "Google Chrome 159 on MacIntel", "Microsoft Edge 159 on Win32"
 def rust_or_skip():
     """The files of the reader in Rust, built once for each run of the tests."""
     if not (shutil.which("cargo") or (Path.home() / ".cargo" / "bin" / "cargo").is_file()):
-        pytest.skip("there is no cargo on this computer, which builds the reader in Rust (CONTRIBUTING.md)")
+        pytest.skip("there is no cargo on this computer, which builds the reader in Rust (docs/browser-reader.md)")
     return rust_reader.make(TREE, build_reader.the_list())
 
 
