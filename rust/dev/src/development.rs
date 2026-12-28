@@ -70,7 +70,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             session.write(files, line.get("gone").and_then(Json::list).unwrap_or_default())?;
         } else if let (Some(session), Some(given), Some(answer)) = (&mut session, line.get("given"), line.get("answer")) {
             let mut found = Vec::new();
-            differences(answer, &session.send(given)?, "answer", &mut found);
+            differences(answer, &crate::newer::taken_out(session.send(given)?), "answer", &mut found);
             if found.is_empty() {
                 equal += 1;
                 continue;

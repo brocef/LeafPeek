@@ -21,13 +21,14 @@ use crate::player_shop::{PlayerShopWindow, Refused};
 use crate::scale::{Decided, decided_start};
 use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
+use crate::to_sell::ToSellWindow;
 
 /// The panels that the trial's answer books compare, which name no others: `rust/books/made.jsonl`.
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
-/// found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel];
+/// found out. The window "To sell", which Python does not have, is the last.
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel, &ToSellWindow];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.

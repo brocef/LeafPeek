@@ -16,6 +16,10 @@ proof = []
 name = "reading"
 required-features = ["proof"]
 
+[[test]]
+name = "to_sell"
+required-features = ["proof"]
+
 [dependencies]
 files.workspace = true
 helpers.workspace = true

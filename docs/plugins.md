@@ -240,6 +240,12 @@ plugin.run()
   with the character's name. A value from an older LeafPeek has no `own_open`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
+- `state.values["to_sell"].value` is there while the game's window "To sell" is open. The window opens when the player lets go of an item over their own shop. LeafPeek does not say which item it is for, nor read the numbers typed there.
+  - `bundle`: `True` while the box "SELL IN A BUNDLE" is ticked, `False` while it is not, `None` while the pointer covers the words that tell it.
+  - `room`: how many pixels of the game's interface there are to the right of the window and below it.
+  - Where the window is: `state.areas["to_sell"]`. A window partly outside the picture, at its left or upper edge, has an area with the reason `off_screen`, and no value.
+  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+
 ## What your plugin reads
 
 LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
@@ -256,6 +262,7 @@ reads: [player_shop, descriptions]
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
 | `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
+| `to_sell`: the window "To sell", in which a player sets a price for their own shop | `to_sell` | |
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 

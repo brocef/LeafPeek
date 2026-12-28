@@ -35,9 +35,9 @@ fn manifests(folder: &str) -> Vec<Manifest> {
 
 #[test]
 fn the_plugins_of_leafpeek_name_what_they_use() {
-    let five = BTreeSet::from(["gain_messages", "shop", "player_shop", "inventory", "descriptions"]);
+    let not_always = BTreeSet::from(["gain_messages", "shop", "player_shop", "inventory", "descriptions", "to_sell"]);
     let uses = |folder: &str| -> Vec<(String, Option<BTreeSet<String>>)> {
-        let of = |one: Manifest| (one.name, one.reads.map(|reads| reads.into_iter().filter(|panel| five.contains(panel.as_str())).collect()));
+        let of = |one: Manifest| (one.name, one.reads.map(|reads| reads.into_iter().filter(|panel| not_always.contains(panel.as_str())).collect()));
         manifests(folder).into_iter().map(of).collect()
     };
     let named = |name: &str, panels: &[&str]| (name.to_owned(), Some(panels.iter().map(|panel| (*panel).to_owned()).collect()));
@@ -46,8 +46,8 @@ fn the_plugins_of_leafpeek_name_what_they_use() {
     assert_eq!(
         found,
         [
-            named("debugger", &["gain_messages", "shop", "player_shop", "inventory", "descriptions"]),
-            named("market_analyzer", &["player_shop", "descriptions"]),
+            named("debugger", &["gain_messages", "shop", "player_shop", "inventory", "descriptions", "to_sell"]),
+            named("market_analyzer", &["player_shop", "descriptions", "to_sell"]),
             named("party_quester", &["inventory", "shop", "descriptions"]),
             named("progression_tracker", &["gain_messages", "inventory", "shop", "descriptions"]),
         ]
@@ -155,7 +155,11 @@ fn the_tracker_shows_the_same_whatever_else_is_turned_on_and_off() -> Tried {
             rows.push(page.rows());
             unread.insert(page.unread());
         }
-        assert_eq!(unread.into_iter().collect::<Vec<_>>(), if turns.is_empty() { vec![1] } else { vec![0, 1] }, "a player's shop is read only with the Debugger");
+        assert_eq!(
+            unread.into_iter().collect::<Vec<_>>(),
+            if turns.is_empty() { vec![2] } else { vec![0, 2] },
+            "a player's shop and the window \"To sell\" are read only with the Debugger"
+        );
         assert!(page.mesos().is_some_and(|mesos| mesos >= 1380));
         found.push(rows);
     }

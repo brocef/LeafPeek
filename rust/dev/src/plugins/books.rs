@@ -73,7 +73,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut equal = true;
     for case in &cases {
         let (Some(given), Some(python), what) = (case.get("given"), case.get("answer"), word(case, "do")) else { return Err("a case without its parts".to_string()) };
-        let rust = answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into());
+        let rust = crate::newer::taken_out(answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into()));
         let [good, wanted, wrong] = counts.entry(what.clone()).or_default();
         if same(python, &rust) || broke_down(python, &rust) {
             *good += 1;

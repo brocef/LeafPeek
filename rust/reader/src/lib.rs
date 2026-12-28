@@ -27,6 +27,7 @@ pub mod showable;
 pub mod slots;
 pub mod status_bar;
 pub mod tables;
+pub mod to_sell;
 pub mod world_channel;
 
 /// Steps from inside the readers, for the comparison with Python only.

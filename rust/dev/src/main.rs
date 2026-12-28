@@ -23,6 +23,7 @@ mod mac;
 mod making;
 mod making_book;
 mod market_store;
+mod newer;
 #[cfg(test)]
 mod on_and_off;
 mod overlay;

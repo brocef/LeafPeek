@@ -35,7 +35,7 @@ const SELLER_NOT_READ: &str = "Seller's name not read, so nothing is recorded";
 const LINE: f64 = 1.2;
 /// A line of the verdict with no figure, on the white backing.
 const LINE_GREY: &str = "#606060";
-/// Rows covered at once, or read with the end of their price covered, with no description read, that mean the game's "To sell" dialog: it covers four, the
+/// Rows covered at once, or read with the end of their price covered, with no description read, that mean a window over them: "To sell" covers four, the
 /// pointer's hand two at most.
 const DIALOG_COVERS: usize = 3;
 /// Seconds for which a row is covered before the page says so.
@@ -163,8 +163,14 @@ fn covered_for(row: &RememberedRow, now: f64) -> Option<i64> {
     Some(age - age % if age < 60 { 10 } else { 60 })
 }
 
-/// Whether the game's "To sell" dialog, which opens in the player's own shop, lies where the labels stand. A row with a short name and price is read though the
-/// dialog lies over the end of its price, and counts as well.
+/// Whether the game's window "To sell" is open. It opens in the player's own shop alone, so nobody needs to know whose shop it is. One partly outside the
+/// picture has an area too, without a value.
+fn to_sell_open(state: &State) -> bool {
+    state.areas.get("to_sell").is_some()
+}
+
+/// Whether some window lies where the labels stand: one that LeafPeek does not find, or "To sell" in a browser's pictures, where it is not looked for. A row
+/// with a short name and price is read though the window lies over the end of its price, and counts as well.
 fn under_dialog(state: &State, value: &Json) -> bool {
     // No row is true in both
     let covers = list(value, "covered").iter().chain(list(value, "price_end_covered")).filter(|one| one.truth() == Some(true)).count();
@@ -256,7 +262,7 @@ impl Analyzer {
             (true, false) => Row::text("Your shop").colour(OWN),
             _ => Row::text(format!("{seller}'s shop")).colour(GREEN),
         };
-        if mine && under_dialog(state, value) {
+        if to_sell_open(state) || mine && under_dialog(state, value) {
             return Ok(vec![plain.into()]);
         }
         // The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the rows alone can keep a wrong row when
@@ -297,7 +303,7 @@ impl Analyzer {
             self.open_shop = self.page_shop(store, None, value, false, rows, days).map_err(failed)?;
         }
         let plain = Drawn::explains(Row::text(SELLER_NOT_READ).colour(GREY), [About::all("player_shop", "seller", "unread")]);
-        if under_dialog(state, value) {
+        if to_sell_open(state) || under_dialog(state, value) {
             return Ok(vec![plain]);
         }
         self.follow_not_known(state, value, &picture, not_known);

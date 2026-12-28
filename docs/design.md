@@ -1209,6 +1209,16 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **A window that does not read changes nothing,** such as one with an unknown name in its head. Zenith's was never seen, so it counts as one.
   - From a browser two new pictures must agree. There the title is searched for only where every 16th column shows the colours of the window's two bars, which takes a fifth of the search. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
   - The value `channel_window` is what the picture shows. Plugins should take `server` and `channel`, which hold the rules of 7.4.
+- **The window "To sell"** (2026-12-28; `rust/reader/src/to_sell.rs`): where it is, whether its box "SELL IN A BUNDLE" is ticked, and how much room there is beside it. Python never had this reader.
+  - **Found by its title,** and where that is nowhere by the words beside the box, which the pointer's hand never covers at the same time. Two places of either are not this window: the game has one at a time.
+  - **The box is told by the words** of the two lines above it: "# of items to sell" and "price per item", or "# of bundles to sell" and "price per bundle". One of the two lines is enough.
+  - **Not looked for in a browser's pictures,** where no such window was seen yet.
+  - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings.
+  - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture, like every panel's.
+  - **The typed numbers are not read.** Nobody needs them, and the pointer often lies on them.
+  - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
+
+  Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `rust/reader/src/world_channel.rs`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
@@ -2846,11 +2856,11 @@ value on the game by the same rules, with these differences:
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
-- **The game's "To sell" dialog** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing
-  is drawn there while three or more rows are covered and no description is read (`main.DIALOG_COVERS`); the pointer covers two at most. A row with a
-  short name and a price from 10,000 to 9,999,999 is read there although the dialog lies over the end of "mesos", and counts as covered (`price_end_covered`,
-  section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of the dialog, so such a row does not count, and with two or more of them labels can lie on it.
-  Only the reader could see the dialog for certain.
+- **The game's window "To sell"** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing is drawn beside the rows while it is open. The reader finds it (section 6.5), in every shop and whoever's
+  it is said to be, since the game opens the window only in the player's own.
+- **Other windows, and pictures from a browser:** nothing is drawn while three or more rows are covered and no description is read (`DIALOG_COVERS`); the pointer covers two at most. A row with a short name and a price from 10,000 to 9,999,999 is read
+  although a window lies over the end of "mesos", and counts as covered (`price_end_covered`, section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of such a window, so the row does not count, and with two or more of
+  them labels can lie on it.
 
 Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
 
@@ -2861,7 +2871,7 @@ that is light on dark: the look's `vellum` on its `bark`. So the price of every 
 - **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
 - **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
   the rows for sale do; `lichen` as a fill is too light beside white.
-- The known limit under the "To sell" dialog, above, holds for sold rows too.
+- The known limit under other windows, above, holds for sold rows too.
 
 Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
 
@@ -3248,7 +3258,7 @@ host's `/view` (200 ms after each answer, or a second while the last view's text
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-eight panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+nine panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
