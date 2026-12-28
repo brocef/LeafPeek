@@ -74,6 +74,7 @@ pub trait Run: Send + Sync {
     fn ask_to_end(&self);
     /// Waits for it to end, and ends it at this time of the clock. Whether it had to be ended.
     fn end(&self, until: f64) -> bool;
-    /// Does work that has to wait for this run, so that the host's step does not. The thread that does it; None when it is done already.
+    /// Does work that has to wait for this run, so that the host's step does not. The thread that does it; None when it is done already. It is always done, since
+    /// it can be what ends the program: where no thread can be started, at once.
     fn aside(&self, work: Box<dyn FnOnce() + Send>, name: String) -> Option<JoinHandle<()>>;
 }
