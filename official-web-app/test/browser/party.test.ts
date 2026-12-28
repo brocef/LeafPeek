@@ -246,8 +246,12 @@ it("with the budget used up the page says so to whoever wants a party, who can p
   await field(page, "Your name for the party").fill("Ann");
   await press(page, "Make a party");
   await strip(page).getByText(/^Party sharing has used up what this free site can give in 30 days\. Your own count goes on\./).waitFor();
+  // Party Quester's page says it too, in a section above the fields. When that comes or goes, the library makes the fields below it anew, and what is just being typed there is lost
+  const section = page.getByRole("button", { name: "Your party" });
+  await section.waitFor();
   await press(page, "OK");
   await strip(page).waitFor({ state: "hidden" });
+  await section.waitFor({ state: "hidden" });
   await holds(page, "Pass", "3");
   expect(asked()).toBe(2);
   await page.getByRole("link", { name: "Report a problem or suggest something", exact: true }).click();

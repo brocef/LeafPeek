@@ -161,7 +161,7 @@ impl BrowserReader {
             plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
             saying: Arc::new(Sentences::new(reader::analysis::ALL)),
             engine: Box::new(|_| Err("the driven host puts its own here".to_owned())),
-            shelf: Shelf::plain(shared, Arc::new(move || stamp(stamped()))),
+            shelf: Shelf::plain(shared, Arc::new(move || stamped().in_a_name())),
             log,
             logs: logs.clone(),
             clock,
@@ -312,13 +312,6 @@ pub fn put_back(files: &Memory, folder: &Path, path: &str, bytes: &[u8]) -> Resu
     let within = path.parent().unwrap_or(folder);
     files.make_folders(within).map_err(|error| said(&error, within))?;
     files.write(&path, bytes).map_err(|error| said(&error, &path))
-}
-
-/// 20261227-174500, for the name of a damaged file's copy.
-fn stamp(now: Moment) -> String {
-    let digits: String = now.stamp().chars().take(19).filter(char::is_ascii_digit).collect();
-    let (day, time) = digits.split_at_checked(8).unwrap_or((&digits, ""));
-    format!("{day}-{time}")
 }
 
 #[cfg(test)]

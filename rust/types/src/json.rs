@@ -366,6 +366,15 @@ mod tests {
     fn half_a_letter_and_a_doubled_name() {
         assert_eq!(Json::parse(r#""a\ud83d""#), Ok(Json::HalfLetter(vec![0x61, 0xd83d])));
         assert_eq!(Json::parse(r#"{"a": 1, "b": 2, "a": 3}"#).map(|value| value.written()), Ok(r#"{"a": 3, "b": 2}"#.to_owned()));
+        // Two names that differ in Python, and look alike once the half letter is replaced: none of it can be sent on, in either order. A value may be replaced
+        for (text, plain) in [
+            (r#"{"\ud800": 1, "\ufffd": 2}"#, false),
+            (r#"{"\ufffd": 2, "\ud800": 1}"#, false),
+            (r#"{"\ufffd": 2, "\ud800": 1, "\ufffd": 3}"#, false),
+            (r#"{"a": "\ud800", "a": 1}"#, true),
+        ] {
+            assert_eq!(Json::parse(text).map(|value| value.is_plain()), Ok(plain), "{text}");
+        }
         for wrong in ["", "[1,]", "01", "1.", "'a'", "\"a\nb\"", "{\"a\"}", "+1", "- 1", "nul", "\"\\ud83d\\uzzzz\""] {
             assert!(Json::parse(wrong).is_err(), "{wrong}");
         }

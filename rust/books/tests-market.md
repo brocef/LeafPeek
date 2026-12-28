@@ -42,6 +42,20 @@ this one. Most of the unnoticed ones were not judged yet. These were read in the
 | `slot_sales.rs`, `sold`: `i + 1` to `i + 2` | After `i` rows no more than `i` can have been taken out, so the place looked at is still None |
 | `slot_sales.rs`, `ways`: `new.len() > old.len()` to `>=` | Pairs as long as each other were tried just before, and none fitted, or this line is not reached |
 
+## Rules that no test of Python reached
+
+A review on 2026-12-27 found 15 rules that could be left out of the Rust without any book noticing. These cases were made for them; with each rule left out, a book now differs:
+
+- `questions()` in `tools/answers_market_visits.py` asks by chance: `same_page` (`can_be` in checks.rs), `pieces_sold` (sold.rs), `dates` (dates.rs), and `taken_over` with checks that have no
+  slot (later.rs). `python tools/answers_market_visits.py questions` writes only these into the book anew and keeps its runs.
+- `tests/test_market_hovered_by_chance.py`, in `market.jsonl.gz`: rows whose bundle, price or count cannot be (rows.rs), alike pieces in bundles of another size, and another piece that is
+  sold in a hovered slot (checks.rs).
+- `tests/test_market_two_beside.py`, in `market-together.jsonl.gz`: which record a visit is compared with (`before_it` in store/earlier.rs).
+
+Two rules can still be left out unnoticed, and no input was found that needs them. In `take_back` (checks.rs), that the slot still shows the row as sold: 400 evenings by chance, many with another
+piece in that slot one picture later, gave the same. In `write_all` (store/writing.rs), that only a visit without a number asks for another LeafPeek's opening: a visit of the own shop
+ends when the shop is stocked again, so no other opening can come into it.
+
 ## tests/test_market_analyzer.py
 
 In the books, with their runs or evenings: `test_a_visit_seen_while_scrolling_is_one_visit_with_each_row_once`, `test_what_is_not_known_is_kept_as_unknown`, `test_a_row_that_cannot_be_read_is_left_out`, `test_a_row_seen_for_sale_before_and_sold_now_is_a_sale`, `test_a_visit_split_in_two_is_one_visit_and_counts_no_sale_against_itself`, `test_a_shop_looked_into_every_minute_is_still_compared_now_and_then`, `test_a_picture_at_the_top_is_compared_place_by_place`, `test_a_change_is_taken_only_when_every_changed_place_is_read_the_same_in_both_pictures`, `test_a_new_part_gathers_nothing_from_before_its_cut`, `test_cutting_can_be_switched_on_for_every_shop`, `test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same`, `test_a_row_misread_in_one_picture_drawn_again_is_not_kept`, `test_a_picture_the_browser_share_sends_again_confirms_nothing`, `test_a_row_misread_while_scrolled_and_sent_again_is_not_kept`, `test_a_shop_gone_ends_its_visit_also_when_no_new_picture_arrives`, `test_a_row_taken_out_while_the_places_below_are_covered_is_no_sale`, `test_a_sale_in_the_last_place_of_six_counts_once_the_page_below_is_known`, `test_a_short_list_that_grows_to_seven_rows_and_shrinks_back_makes_up_no_sale`, `test_a_place_past_the_rows_is_known_to_be_empty_only_when_the_whole_list_is_in_sight`, `test_the_last_row_taken_out_is_listed_no_more`, `test_a_sale_above_a_place_that_was_never_read_is_not_certain`.
