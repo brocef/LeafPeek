@@ -43,8 +43,8 @@ fn found(refused: (&'static str, &'static str)) -> Result<Found, Box<dyn std::er
 fn a_plugin_yaml_that_cannot_be_opened_is_told() -> Tried {
     let (names, told) = found(("read", "/first/one/plugin.yaml"))?;
     assert_eq!(names, ["two"]);
-    let start = format!("the plugin in {} cannot be used: PermissionError: ", Path::new("/first").join("one").display());
-    assert!(matches!(told.as_slice(), [(Level::Error, text)] if text.starts_with(&start)), "{told:?}");
+    let start = "the plugin in /first/one cannot be used: PermissionError: "; // on Windows with its own mark between folders
+    assert!(matches!(told.as_slice(), [(Level::Error, text)] if text.replace('\\', "/").starts_with(start)), "{told:?}");
     Ok(())
 }
 
