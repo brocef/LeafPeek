@@ -160,7 +160,7 @@ The lists together leave these open. Tests of Python's own surface (its kit, its
 | `test_glyphs.py`, `test_find.py`, `test_halved_pieces.py`, `test_panel_search_speed.py`, `test_colours.py` (67) | Steps inside the reader. Rust has tests and cases of its own for each (`functions.jsonl`, `rust/picture/`) |
 | `test_web_panel.py`, `test_overview_parts.py`, `test_groups.py`, `test_handed.py` (50) | The books `ground`, `host-plugins` and `host-loop` have such cases; nobody compared them test by test |
 | `test_needed.py`, `test_start_set.py` (49) | The books `engine`, `host-loop` and `commands` have cases of both; not compared test by test |
-| `test_ports.py`, `test_settings_window_tools.py`, `test_hidden_drawings.py`, and three of `test_progression_*.py` | Named on no list; the last three are part of the tracker's book, which plays evenings. Not compared test by test |
+| `test_ports.py`, `test_settings_window_tools.py`, `test_hidden_drawings.py` | Small; not compared test by test |
 | `test_check_strip.py` (23) | `tools/answers_engine_runs.py` plays its strips; not on a list |
 | `test_overview_in_browser.py`, `test_opened_row_in_browser.py`, `test_share_page_in_browser.py`, `test_overlay_page_in_browser.py`, `test_store_in_browser.py`, `test_hold_in_browser.py`, `test_deleting_in_browser.py` (23) | They try pages, not Python: gap 2 |
 
