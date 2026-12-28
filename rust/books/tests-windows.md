@@ -19,7 +19,7 @@ The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `gra
 
 The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' are in `tests-mac.md`, and those of `test_look.py` that read the files of Windows' part in `tests-overlay.md`.
 
-Of the 302 tests listed, 191 are covered, 22 only live, 36 partly, 22 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
+Of the 302 tests listed, 190 are covered, 22 only live, 36 partly, 23 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
 
 ## Planted faults
 
@@ -198,7 +198,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_button_whose_action_raises_does_not_end_the_canvas` | not needed: the same: a press is handed on as an `Event` |
 | `test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns` | not needed: there are no exceptions; a request to stop is noted |
 | `test_wait_waits_in_windows_at_most_50_ms_at_a_time` | not needed: Python does it for Ctrl+C. Rust waits the whole time, and the overlay draws and looks for a request ten times a second |
-| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | `canvas.rs`, `messages_without_end_hold_a_wait_no_longer_than_its_time` |
+| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | **MISSING**: messages without end (`wait` in `canvas.rs`). LeafPeek's rules forbid the call that would send them, also in a test |
 | `test_no_error_crosses_back_through_windows_from_the_window_procedure` | not needed: the same as for a failing step |
 | `test_wait_puts_back_a_quit_it_did_not_ask_for` | `canvas.rs`, `a_wish_to_quit_that_is_not_the_canvas_s_is_put_back` |
 | `test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed` | `canvas.rs`, `a_wait_ends_early_after_something_was_dragged` |

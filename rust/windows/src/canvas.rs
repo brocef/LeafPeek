@@ -436,11 +436,8 @@ impl Canvas for WinCanvas {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
     use system::{Action, Button, Drag, Dragged};
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostThreadMessageW, WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NULL};
+    use windows::Win32::UI::WindowsAndMessaging::{WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
 
     use super::*;
 
@@ -507,34 +504,6 @@ mod tests {
         assert_eq!((canvas.troubles().len(), canvas.troubles().len()), (DIFFERENT, 0));
     }
 
-    fn says(message: u32) {
-        // SAFETY: the message is for this thread alone.
-        unsafe { PostThreadMessageW(GetCurrentThreadId(), message, WPARAM(7), LPARAM(0)) }.unwrap();
-    }
-
-    #[test]
-    fn messages_without_end_hold_a_wait_no_longer_than_its_time() {
-        let mut canvas = WinCanvas::new().unwrap();
-        drawn(&mut canvas, GAME).unwrap();
-        canvas.waiting.push_back(Event::Pressed(Action::Capture));
-        let (time, begun, mut handled) = (Duration::from_millis(60), Instant::now(), 0);
-        says(WM_NULL);
-        // Each message that is taken is followed by the next one, as a mouse that never rests
-        let (over, number) = (AtomicBool::new(false), canvas.numbers().unwrap().1);
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                while !over.load(Ordering::SeqCst) {
-                    // SAFETY: the window is this test's own, and Windows takes any number for one.
-                    let _ = unsafe { PostMessageW(Some(window(number)), WM_NULL, WPARAM(0), LPARAM(0)) };
-                }
-            });
-            canvas.wait(time, &mut |_| handled += 1);
-            over.store(true, Ordering::SeqCst);
-        });
-        assert!((time..Duration::from_secs(2)).contains(&begun.elapsed()), "{:?}", begun.elapsed());
-        assert_eq!(handled, 1);
-    }
-
     #[test]
     fn a_wait_ends_early_after_something_was_dragged() {
         let mut canvas = WinCanvas::new().unwrap();
@@ -554,7 +523,8 @@ mod tests {
     #[test]
     fn a_wish_to_quit_that_is_not_the_canvas_s_is_put_back() {
         let mut canvas = WinCanvas::new().unwrap();
-        says(WM_QUIT);
+        // SAFETY: it concerns this thread alone.
+        unsafe { PostQuitMessage(7) };
         let begun = Instant::now();
         canvas.wait(Duration::from_secs(10), &mut |_| {});
         assert!(begun.elapsed() < Duration::from_secs(5));
