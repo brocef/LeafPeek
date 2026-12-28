@@ -36,7 +36,7 @@ would have been saved until the player deleted it. The Mac took the name. Mended
 | `overlay.json` | The overlay | Yes |
 | `overlay-page.json` | `overlay --page`, when a page joins | Yes |
 | `overlay-join.html` | `overlay --page`, deleted at its end | Neither reads it |
-| `running.lock` | **0.4 alone.** An empty file that stays | 0.3 does not know it, and it is in nobody's way |
+| `running.lock`, and `settings.lock` in the LeafPeek folder | **0.4 alone.** Empty files that stay | 0.3 does not know them, and they are in nobody's way |
 | `plugin-data/progression_tracker/current.json`, `sessions.jsonl` | The Tracker | Yes. A session that one left unfinished, the other goes on with |
 | `plugin-data/market_analyzer/scans.sqlite3` | The Market Analyzer | Yes. The same tables, and SQLite's own check finds nothing wrong |
 | `plugin-data/<name>/` of the player's own plugins | The plugin | Yes, it is the same plugin. In 0.4 it needs a `python3` on the PATH that has LeafPeek's Python package |
@@ -57,15 +57,15 @@ The things of the web page lie in the browser, not in this folder. The code that
 
 ## Both at once on one folder
 
-A second 0.4 refuses to start. Between 0.3 and 0.4 only the port keeps them apart, so somebody has to give one of them another port on purpose. Two 0.3 did the same to each other.
-Then this is spoilt:
+A second 0.4 refuses to start. Between 0.3 and 0.4 only the port keeps them apart, so somebody has to give one of them another port on purpose. Two 0.3 at once gave the same
+numbers of sessions and visits. Then this is spoilt:
 
 - **A session that was not ended is in the history twice,** when it is ended in both. Of two that are not ended, only one is kept.
 - **Names and pictures of new items** that only one of them saw can be gone from `items/seen.json`: each writes its own list over the other's. They are learned again when they are seen again.
 - **Places of cards:** the last one to write wins.
 - **Settings:** the last choice wins, and the log says so.
 
-The market came through whole: every shop that both saw stood there once.
+Nothing that stood in the market before was changed. A shop that both saw at the same time is there as two visits, so its rows count twice among the listings.
 
 ## What is kept as a test
 

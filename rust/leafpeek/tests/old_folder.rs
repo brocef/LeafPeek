@@ -167,7 +167,7 @@ fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
         }
     }
     let new: Vec<_> = now.keys().filter(|name| !old.contains_key(*name)).collect();
-    assert_eq!(new, ["running.lock"]);
+    assert_eq!(new, ["running.lock", "settings.lock"]);
     assert!(!now.contains_key("plugin-data/progression_tracker/current.json"));
 }
 
