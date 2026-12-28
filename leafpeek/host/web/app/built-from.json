@@ -3,7 +3,7 @@
  "inputs": {
   "docs/brand/leafpeek-icon-256.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
   "package-lock.json": "ef67a641165c0eb3a53be50dffc131ac646e0163da23f2960613d96de3274e64",
-  "package.json": "20642d60101953da66476ae97a7062b747af7f19be1972c5f0100709c7da7d5e",
+  "package.json": "bc024df6f65597686a83a2a80797800635fd70ad25bdd2433832e90503241c7a",
   "web/library/package.json": "dac056198e12a4ec47ecda3e3610e3b1495e3d62a564417740ef124cb8c90b81",
   "web/library/reader-rust/worker.js": "05c1fcb5a8ef3db85400c1829e3c9695a440bbca6df4cad6fa690847b4e538ca",
   "web/library/reader/worker.js": "28471f765acdaa610d48d62d603b3c3f2d1f8765bc66261c1df49fa0eb54ac45",
@@ -177,7 +177,7 @@
   "web/local-app/package.json": "4bdb685c7bbbda2e4818727b7c96ae0c2b756303058d69e81631dcf9fd00ef53",
   "web/local-app/reader/index.html": "16690d28851574680e839f6d2101345aa30507de92cfcb7b49defbbe85baee7d",
   "web/local-app/reader/main.tsx": "5941a9d98e2ffbd1f69db8d85c2336bb78ec49fcc2da21c6143c18ba85d2908d",
-  "web/local-app/reader/page.config.ts": "202db4df67a9c7a9911c2cbfe9a415ea433e8464466f33ef9912654043c4360b",
+  "web/local-app/reader/page.config.ts": "44e53bffb2551f5c17706c579ae751fdbc8fc08286f052725974d44fb7ec422b",
   "web/local-app/reader/page.css": "8b6f9626b31a817e92e0a7847966eea1fc238acfd5364e21bd382ed1aa31c6bd",
   "web/local-app/reader/strip.tsx": "64bd1bff43b73331a01c54da661bee6e594dfaebcc071a76195483f1a55f374d",
   "web/local-app/reader/worker.config.ts": "a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a",

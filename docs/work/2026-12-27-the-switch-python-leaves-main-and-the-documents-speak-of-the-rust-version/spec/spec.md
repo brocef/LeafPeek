@@ -34,8 +34,8 @@ Not tried: Windows.
 
 | | Gap | Closed before |
 |---|---|---|
-| 1 | **The browser's reader** can be built without Python now (`tools/build-reader.mjs`). The site's own scripts still call `build_reader.py` | C |
-| 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust. **They do** (`rust/books/tests-browser.md`): 55 tests on 27 December, and the overlay in Rust with a page has its own, `test_rust_overlay_in_browser.py` |
+| 1 | **The browser's reader** can be built without Python now (`tools/build-reader.mjs`), and the site's own scripts call it for the reader in Rust. **Closed** on `rust-next-browser-node` | C |
+| 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust. **They do** (`rust/books/tests-browser.md`): 55 tests on 27 December, and the overlay in Rust with a page has its own, `test_rust_overlay_in_browser.py`. **Closed** on `rust-next-browser-node`: `npm run test:browser` runs them all in Node (`tests/browser/`), without a package from outside |
 | 3 | **No list accounts for the status bar and the NPC shop,** about 105 test functions. See "Tests without a counterpart" | C, since it needs Python to ask |
 | 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B.** Done on `rust-next-last-gaps`, not joined yet |
 | 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B.** Done on `rust-next-last-gaps`, not joined yet |
@@ -82,7 +82,7 @@ See "Tools". `tools/reader-packages.json`, `reader-licences/` and `program-parts
 |---|---|
 | `test_*.py`, `plugins/*.py`, helpers without `test_` | Go. The lists `rust/books/tests-*.md` say what stands for each; Windows' list is on `rust-windows-canvas` |
 | `test_answers*.py` | Go with the scripts that they test |
-| `*_in_browser.py`, `test_rust_reader_after_a_fault.py`, `browser_reading/` | **Needed until** they run under Node (gap 2) |
+| `*_in_browser.py`, `test_rust_reader_after_a_fault.py`, `browser_reading/` | Go. They run under Node now (gap 2); `rust/books/tests-browser.md` says which test stands for each |
 | `platform_contract/` | Replaced by `rust/mac/tests/live.rs`, `rust/windows/tests/own_window.rs`, and `own_overlay.rs` on the branch above |
 | `fixtures/`, `data/`, `ui_parts/`, `web_cases/`, `overlay_link/`, `reader_page/`, `osms/` | Stay: the tests in Rust and TypeScript read them. What nobody reads any more goes in a later commit |
 
@@ -92,7 +92,7 @@ See "Tools". `tools/reader-packages.json`, `reader-licences/` and `program-parts
 |---|---|
 | `examples/*.py` (7) | Go, since they run an engine inside a Python program (decision 2). In their place: one small plugin, and a program that drives `leafpeek host-process`. The second is written in `docs/for-developers.md` already, in JavaScript |
 | `conftest.py` at the top | Goes. A worktree's cargo builds that worktree |
-| `rust/web/measure/*.py` (3) | Go. They compared Rust with Python in the browser. The numbers are in the epic |
+| `rust/web/measure/*.py` (3) | Go. They compared Rust with Python in the browser. The numbers are in the epic. `book.mjs` beside them goes too: `tools/compare-reader.mjs` does more |
 | `docs/work/**/*.py` (36) | **Stay, as records** of finished work that nothing runs |
 | `guides/` | Holds no Python |
 
@@ -131,13 +131,13 @@ Since Python stays through 0.4.0, its tools go on doing their work until part C.
 |---|---|---|
 | `test.py` | `cargo dev test` | Done |
 | `leafpeek.look.build` | `cargo dev look`, with `--check` | Done |
-| `build_program.py` | `cargo dev build-program` | C |
-| `build_reader.py`, `rust_reader.py` | **Written:** `node tools/build-reader.mjs`, the same bytes. Node has checksums and regular expressions built in, and the site's scripts can call it without building `leafpeek-dev` first. Licences, and the search for this computer's names, are in `tools/program-parts.mjs`, for the successor of `build_program.py` too. The site's scripts call it from part C on | C |
+| `build_program.py` | **Written:** `node tools/build-program.mjs`, the same files in the zip. The zip itself is packed by Node, which makes it a little larger. Tried on the Mac; Windows is still to be tried | C |
+| `build_reader.py`, `rust_reader.py` | **Written:** `node tools/build-reader.mjs`, the same bytes. Node has checksums and regular expressions built in, and the site's scripts can call it without building `leafpeek-dev` first. Licences, and the search for this computer's names, are in `tools/program-parts.mjs`, for the successor of `build_program.py` too. The site's scripts call it for the reader in Rust | C |
 | `wasm_archive.py` | **Written:** `tools/wasm-archive.mjs`, which `rust/.cargo/config.toml` names already | C |
-| `reader_page.py` | `cargo dev reader-page`, with the server of `rust/server/` | C |
-| `browser_reading/` | A Node module that starts a Chromium and waits for a page's answers (gap 2). For the library Playwright would be a new package, which the owner approves | C |
-| `check_share_page.py` | What it asks of a page goes to those browser tests | C |
-| `compare_reader.py` | `cargo dev books` over the kept pictures, with the browser started by the Node module | C |
+| `reader_page.py` | **Written:** `node tools/reader-page.mjs`, with the reader in Rust. The browser tests use its server | C |
+| `browser_reading/` | **Written:** `tools/browser.mjs` finds and starts a Chromium, and `tests/browser/page.mjs` waits for a page's answers. No package from outside. `reading.py`, `page.html` and `worker.js` there only served the comparison of two Pythons and go | C |
+| `check_share_page.py` | What it asks of a page goes to those browser tests. **Still open:** `tests/browser/share-page.test.mjs` has what `test_share_page_in_browser.py` asks, not more | C |
+| `compare_reader.py` | **Written:** `node tools/compare-reader.mjs`. It asks the program for web pages for every picture and case of the books, in Node, whose V8 is Chrome's. A browser is not needed for it: there are no two versions of OpenCV any more | C |
 | `readme_pictures.py`, `readme_game.py` | `npm run pictures`, a Node script that starts `leafpeek` with made-up pictures. The overlay's pictures need a command that draws a view into a PNG | C |
 | `learn_pictures.py` | `cargo dev learn-pictures` | C |
 | `cut_pointer_hand.py` | `cargo dev cut-pointer-hand` | When the game draws its pointer otherwise; until then the tag |

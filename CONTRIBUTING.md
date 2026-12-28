@@ -73,6 +73,13 @@ built page (`npm run build:reader-page`). A canvas stands in for the game's wind
 
 `tests/test_overlay_page_in_browser.py` joins the overlay and a page in such a browser. It is skipped, and says why, without a Chromium, the built library (`npm run build`) or the package `websockets`.
 
+**The same tests in Node:** `npm run test:browser` tries LeafPeek in Rust in a real browser without a window, with no Python at all (`tests/browser/`). They take the place of the Python tests above once LeafPeek's Python is gone; until then
+both have to pass. They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
+look of the web app, or the page of `leafpeek browser-share`.
+
+- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them. `python tools/answers_in_browser.py check` says whether it still does.
+- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader-rust/worker.js`, run the test, and put the file back.
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
