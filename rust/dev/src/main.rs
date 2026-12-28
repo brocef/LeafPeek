@@ -14,6 +14,8 @@ mod gzip;
 mod host;
 mod json_book;
 mod mac;
+mod making;
+mod making_book;
 mod market_store;
 mod overlay;
 mod pictures;
@@ -58,6 +60,8 @@ leafpeek-dev guides <book.jsonl> [--show] [--first]
     The same for how collection guides are read (tools/answers_guides.py).
 leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
+leafpeek-dev making <book.jsonl.gz> [--show] [--first]
+    The same for the book of the commands that make tables and letters (tools/answers_making.py).
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
     The same for the book of the Development plugin (tools/answers_development.py).
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
@@ -133,7 +137,11 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
 
 /// True when everything was equal, or done.
 fn run() -> Result<bool, String> {
-    let mut words = std::env::args().skip(1);
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = making::main(&all) {
+        std::process::exit(code);
+    }
+    let mut words = all.into_iter();
     let command = words.next().unwrap_or_default();
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
@@ -154,6 +162,7 @@ fn run() -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "making" => making_book::compare(one_file()?, given.show, given.first),
         "development" => development::compare(one_file()?, given.show, given.first),
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
