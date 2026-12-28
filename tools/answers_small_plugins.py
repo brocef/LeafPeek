@@ -191,13 +191,9 @@ def names_in(message: Message) -> set[str]:
     return {one for one in (*found, shop.get("seller")) if one}
 
 
-def plain_text(message: Message) -> bool:
-    """Whether the message can stand in a file at all: half a letter (a lone surrogate) cannot, and no Rust text can hold one."""
-    try:
-        json.dumps(message, ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
+def possible(message: Message) -> bool:
+    """Whether a host can send it: a fact of a part is a whole number that fits in 64 bits, or a text (docs/plugins.md, "Parts that do not read"). Tests try others too."""
+    return all(isinstance(fact, str) or type(fact) is int and abs(fact) < 2 ** 63 for one in message.get("unread", ()) for fact in one["facts"].values())
 
 
 def seen(line: str) -> str:
@@ -242,14 +238,19 @@ def checksum(answer: Any) -> str:
     return hashlib.sha256(json.dumps(answer, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
 
 
+def same(one: Any, other: Any) -> bool:
+    """Equal with their keys in the same order, which `==` does not ask: the Debugger tells the facts of a part in the order in which they come."""
+    return one == other and json.dumps(one) == json.dumps(other)
+
+
 def change(old: Any, new: Any) -> Any:
     """What makes `new` of `old`, both as `answers.written` gives them; the new one itself where that is no longer, or where the change would leave the keys in another order: the
     Debugger draws the areas in the order in which the host sends them."""
     if isinstance(old, dict) and isinstance(new, dict) and "f64" not in old and "f64" not in new:
-        keys: Iterable[Any] = [key for key in new if key not in old or old[key] != new[key]]
+        keys: Iterable[Any] = [key for key in new if key not in old or not same(old[key], new[key])]
         gone = [key for key in old if key not in new]
     elif isinstance(old, list) and isinstance(new, list) and len(old) == len(new):
-        keys, gone = [n for n in range(len(new)) if old[n] != new[n]], []
+        keys, gone = [n for n in range(len(new)) if not same(old[n], new[n])], []
     else:
         return new
     has = (lambda key: key in old) if isinstance(old, dict) else (lambda key: True)
@@ -275,8 +276,8 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
     for name, web, messages in runs:
         player, first, drawn, lines, before = Player(which, web), True, False, [], (state, last)
         for message in messages:
-            if not plain_text(message):
-                count["half letters"] += 1
+            if not possible(message):
+                count["impossible"] += 1
                 continue
             try:
                 answer = player.answer(message)
@@ -285,9 +286,9 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
                 break  # what the plugin kept can be half done
             given, answer = answers.written(message), answers.written(simple(answer))
             told = given if message["type"] != "state" or state is None else change(state, given)
-            assert message["type"] != "state" or changed(state, told) == given
+            assert message["type"] != "state" or same(changed(state, told), given)
             said = answer if answer is None or last is None else change(last, answer)
-            assert answer is None or changed(last, said) == answer
+            assert answer is None or same(changed(last, said), answer)
             strange = names_in(message) - NAMES
             if strange:
                 raise SystemExit(f"{name}: {len(strange)} names of characters that are not known to be made up, so nothing is written")
@@ -308,7 +309,7 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
 
 
 def write(which: str) -> None:
-    count = {"runs": 0, "steps": 0, "half letters": 0}
+    count = {"runs": 0, "steps": 0, "impossible": 0}
     lines = [answers.line({"book": f"plugin {which}", "format": answers.FORMAT, "leafpeek": answers.leafpeek.__version__}),
              *lines_of(which, [*from_tests(which), *made.runs(which)], count)]
     size = answers.write(answers.BOOKS / f"{which}.jsonl", lines) and (answers.BOOKS / f"{which}.jsonl").stat().st_size

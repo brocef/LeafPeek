@@ -35,11 +35,27 @@ pub struct About {
     pub changed: f64,
 }
 
+/// What a path itself is, without following a link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Folder,
+    File,
+    /// A link to somewhere else, or anything that is neither.
+    Other,
+}
+
 /// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
 /// kind.
 pub trait Files: Debug + Send + Sync {
     /// `path.read_bytes()`
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    /// The first `most` bytes at most, of a regular file alone: a named pipe would let its reader wait, and a device might never end. As `_kept` of
+    /// `leafpeek/host/item_icons.py` reads, with `S_ISREG` and `file.read(most)`.
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        let mut data = self.read(path)?;
+        data.truncate(most);
+        Ok(data)
+    }
     /// `path.write_bytes(data)`: makes the file, or writes it anew. When it fails, a part can have been written.
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Makes a file that must not be there yet, which only its owner may read and write: `os.open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)`.
@@ -70,6 +86,29 @@ pub trait Files: Debug + Send + Sync {
     fn sync(&self, path: &Path) -> io::Result<()>;
     /// `path.stat()`
     fn about(&self, path: &Path) -> io::Result<About>;
+
+    /// `os.link(from, to)`: gives a file a second name, so that it stays when the first is deleted. In memory it is a copy.
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if self.exists(to) {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        self.write(to, &self.read(from)?)
+    }
+
+    /// `os.lstat(path).st_mode`
+    fn itself(&self, path: &Path) -> io::Result<Kind> {
+        self.about(path).map(|about| if about.folder { Kind::Folder } else { Kind::File })
+    }
+
+    /// `path.stat().st_nlink`: how many names the file has. On Windows Rust cannot tell yet, and says 1.
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        self.about(path).map(|_| 1)
+    }
+
+    /// `path.resolve()`: with every link followed, as far as there is something. In memory there are no links.
+    fn resolved(&self, path: &Path) -> PathBuf {
+        path.to_path_buf()
+    }
 
     /// `path.exists()`. What cannot be found out counts as not there.
     fn exists(&self, path: &Path) -> bool {

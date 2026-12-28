@@ -389,7 +389,7 @@ impl SeenItems {
 }
 
 /// As Python's `json.dumps(value, indent=1)` writes it. `plain` writes what has no parts.
-pub(crate) fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
+pub fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
     let line = |out: &mut String, depth: usize| {
         out.push('\n');
         out.extend(std::iter::repeat_n(' ', depth));

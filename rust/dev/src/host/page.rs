@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use files::{Files, Memory};
 use host::core::locked;
-use host::in_browser::{BrowserReader, Within};
+use host::in_browser::{BrowserReader, Within, what_may_be_shown};
 use host::plugins::find;
 use picture::Pixels;
 use telling::logs::Moment;
@@ -14,7 +14,7 @@ use types::{Json, Object};
 use super::evenings::{Echo, Heard, VERSION, put, without_the_changing, without_the_rest};
 
 /// A plain picture with a status bar where the game draws it, as the page gives it: red, green, blue and alpha.
-fn made_picture(given: &[Json]) -> Result<(Vec<u8>, usize, usize), String> {
+pub fn made_picture(given: &[Json]) -> Result<(Vec<u8>, usize, usize), String> {
     let [size, grey, bar, times] = given else { return Err("a picture has four parts".to_owned()) };
     let whole = |json: &Json| json.whole().and_then(|number| usize::try_from(number).ok()).ok_or("not a size");
     let Some([width, height]) = size.list() else { return Err("no size".to_owned()) };
@@ -52,6 +52,10 @@ fn called(reader: &BrowserReader, call: &str, given: &[Json]) -> Result<Json, St
         "close" => {
             reader.close();
             return Ok(Json::Null);
+        }
+        "showable" => {
+            let told = reader.showable();
+            return if told.starts_with('{') { Json::parse(&told) } else { Ok(told.into()) };
         }
         "send" => return Ok(reader.send(text(0).unwrap_or_default()).into()),
         "hand" => return Ok(reader.hand(text(0).unwrap_or_default(), text(1).unwrap_or_default()).into()),
@@ -100,7 +104,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             let line = without_the_rest(line.lines().next().and_then(|line| line.get(30..)).unwrap_or_default());
             locked(&lines).push(vec![Json::from(how), line.into()].into());
         }),
-        showable: Box::new(|_, _| None),
+        showable: Box::new(what_may_be_shown),
         clock: Arc::new(move || *locked(&ticks)),
         now: Arc::new(|| Moment { seconds: 1.8e9, offset: -300 }),
         version: VERSION.to_owned(),

@@ -231,21 +231,117 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "leafpeek-dev"
+name = "jiff"
+version = "0.2.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link",
+]
+
+[[package]]
+name = "jiff-core"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "0.2.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "875a5a69ac2bab1a891711cf5eccbec1ce0341ea805560dcd90b7a2e925132e8"
+dependencies = [
+ "jiff-tzdb",
+]
+
+[[package]]
+name = "leafpeek"
 version = "0.4.0-dev"
 dependencies = [
+ "jiff",
+ "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-helpers",
  "leafpeek-host",
+ "leafpeek-look",
  "leafpeek-mac",
  "leafpeek-market",
+ "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
+ "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",
  "leafpeek-telling",
+ "leafpeek-tracker",
+ "leafpeek-types",
+]
+
+[[package]]
+name = "leafpeek-debugger"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
+name = "leafpeek-dev"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek",
+ "leafpeek-debugger",
+ "leafpeek-engine",
+ "leafpeek-files",
+ "leafpeek-frames",
+ "leafpeek-helpers",
+ "leafpeek-host",
+ "leafpeek-look",
+ "leafpeek-mac",
+ "leafpeek-market",
+ "leafpeek-overlay",
+ "leafpeek-picture",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-quester",
+ "leafpeek-reader",
+ "leafpeek-server",
+ "leafpeek-system",
+ "leafpeek-telling",
+ "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-yaml",
@@ -287,6 +383,7 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
+ "leafpeek-yaml",
  "miniz_oxide 0.9.1",
 ]
 
@@ -309,7 +406,9 @@ dependencies = [
  "leafpeek-files",
  "leafpeek-frames",
  "leafpeek-helpers",
+ "leafpeek-look",
  "leafpeek-mac",
+ "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
@@ -362,9 +461,12 @@ dependencies = [
 name = "leafpeek-overlay"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-files",
  "leafpeek-look",
  "leafpeek-picture",
+ "leafpeek-python",
  "leafpeek-system",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -393,6 +495,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-quester"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-reader"
 version = "0.4.0-dev"
 dependencies = [
@@ -411,6 +523,7 @@ dependencies = [
  "getrandom",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-system",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
  "png",
@@ -458,13 +571,21 @@ dependencies = [
 name = "leafpeek-web"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-host",
+ "leafpeek-look",
+ "leafpeek-market",
+ "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-system",
+ "leafpeek-telling",
  "leafpeek-tracker",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
@@ -587,6 +708,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags",
+ "block2",
  "objc2",
  "objc2-core-foundation",
 ]
@@ -632,6 +754,21 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
 ]
 
 [[package]]
@@ -725,7 +862,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.11",
 ]
 
 [[package]]
@@ -782,6 +919,17 @@ dependencies = [
 
 [[package]]
 name = "syn"
+version = "2.0.119"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
+
+[[package]]
+name = "syn"
 version = "3.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a94fe7f87ab77057b1672484e386eb8645b0b9b59db4ee8caca9ee41997aef2"
@@ -808,7 +956,7 @@ checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.11",
 ]
 
 [[package]]
@@ -844,6 +992,12 @@ name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "zlib-rs"

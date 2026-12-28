@@ -32,7 +32,7 @@ from leafpeek.engine.reading_status import WAITING, ReadingStatus
 from leafpeek.engine.state import Accepted, Event
 from leafpeek.host import early, in_browser
 from leafpeek.host.driven import DrivenHost
-from leafpeek.host.host import PANEL
+from leafpeek.host.host import PANEL, Host
 
 ROOT = "/data"
 STAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4} (.*)$")
@@ -101,6 +101,12 @@ def told(lines: list[str]) -> list[str]:
     return [line for line in found if " broke at " not in line]
 
 
+def with_its_reason(record: str) -> str:
+    """A record's first line, and after it the error's own words, which end Python's list of the places it came through. Rust has no such list and writes the words in the line, with the error's name alone."""
+    first, *rest = record.splitlines()
+    return first + ": " + re.sub(r"^(\w+\.)+(?=\w+: )", "", rest[-1]) if rest and rest[0].startswith("Traceback") else record
+
+
 def without_the_changing(outcome: Any, top: Path) -> Any:
     """Without what differs from run to run or from system to system: the folder, the version, the time in a name, and the numbers of errors."""
     text = json.dumps(outcome).replace(json.dumps(str(top))[1:-1], ROOT).replace(leafpeek.__version__, "VERSION")
@@ -117,6 +123,56 @@ def put(top: Path, files: dict[str, str | None]) -> None:
             path.write_text(content, encoding="utf-8")
 
 
+class Whole(DrivenHost):
+    """Driven, and yet with icons, a collector and development mode, since the stand-ins here start no threads."""
+
+    def __init__(self, frames: PushInput, folder: Path, plugins: list[Path], browser: bool = False, **more: Any) -> None:
+        self._pictures, self._stage = frames, "made"
+        Host.__init__(self, frames, folder, plugins, browser, **more)
+
+
+class Icons:
+    """Has the icons of these items, and notes what it is asked."""
+
+    def __init__(self, there: list[int], noted: list[Any]) -> None:
+        self._there, self._noted, self._on = there, noted, False
+
+    def turn(self, on: bool) -> None:
+        self._on = on
+        self._noted.append(["turn", on])
+
+    def want(self, ids: Any) -> None:
+        self._noted.append(["want", list(ids)])
+
+    def versions(self, ids: Any) -> dict[str, str] | None:
+        return {str(one): "v" for one in sorted(ids) if one in self._there} if self._on else None
+
+    def close(self) -> None:
+        self._noted.append(["close"])
+
+
+class Collector:
+    """Answers at once, and notes what it is asked."""
+
+    pictures_from = None
+
+    def __init__(self, folder: Path, noted: list[Any]) -> None:
+        self.folder, self._noted = folder, noted
+
+    def ask(self, message: Any, answer: Any) -> None:
+        self._noted.append(["ask", message])
+        answer({"type": "collected", "task": message.get("task", ""), "kind": message.get("kind", ""), "status": "saved", "name": "", "text": "done"})
+
+    def end(self) -> None:
+        self._noted.append(["end"])
+
+    def close(self) -> None:
+        self._noted.append(["closing"])
+
+    def join(self, seconds: float) -> None:
+        self._noted.append(["join", seconds])
+
+
 def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[str, Any]]) -> Any:
     top = Path(tempfile.mkdtemp(prefix="", dir="/tmp" if os.name == "posix" else None)).resolve()
     clock = [1000.0]
@@ -125,6 +181,7 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
         clock[0] += seconds
 
     before = {name: getattr(time, name) for name in ("monotonic", "perf_counter", "sleep")}
+    home = os.environ.get("HOME", "")
     own, errors, host, outcome = leafpeek.plugins.__file__, io.StringIO(), None, []
     HEARD.clear()
     logger = logging.getLogger("leafpeek")
@@ -132,11 +189,21 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
     try:
         leafpeek.plugins.__file__ = str(top / "none" / "__init__.py")
         put(top, files)
+        os.environ["HOME"] = str(top / "home")  # a setting with "~" makes its folder
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], slept
         with contextlib.redirect_stderr(errors):
             try:
                 early.hold(echo=False)
-                host = DrivenHost(PushInput(clock=lambda: clock[0]), top / "host", [top / "plugins"], **options)
+                noted: list[Any] = []
+                more = dict(options)
+                if "icons" in more:
+                    more["icons"] = Icons(more["icons"], noted)
+                if more.pop("collects", False):
+                    more["collector"] = Collector(top / "tasks", noted)
+                if "development" in more:
+                    more["development"] = top / more["development"]
+                whole = more.keys() & {"icons", "collector", "development"}
+                host = (Whole if whole else DrivenHost)(PushInput(clock=lambda: clock[0]), top / "host", [top / "plugins"], **more)
                 need, asked = host.engine._need, []
                 host.engine._need = lambda panels: (asked.append(None if panels is None else sorted(panels)), need(panels))
                 rates, host._frames = [], SimpleNamespace(set_rate=lambda rate: rates.append(rate))
@@ -170,11 +237,12 @@ def run(files: dict[str, str | None], options: dict[str, Any], steps: list[dict[
                 view = json.dumps(host.view())
                 settings = {str(path.relative_to(top)): path.read_text(encoding="utf-8", errors="replace") for path in sorted((top / "host" / "settings").rglob("*")) if path.is_file()}
                 outcome.append({"answers": answers, "view": json.loads(view) if view != seen else None, "heard": list(HEARD), "log": core.new(), "logs": {name: log.new() for name, log in others.items()},
-                                "asked": list(asked), "rates": list(rates), "settings": settings if settings != kept else None})
+                                "asked": list(asked), "rates": list(rates), "settings": settings if settings != kept else None, **({"noted": list(noted)} if noted else {})})
                 seen, kept = view, settings
-                for one in (HEARD, asked, rates):
+                for one in (HEARD, asked, rates, noted):
                     one.clear()
     finally:
+        os.environ["HOME"] = home
         with contextlib.redirect_stderr(errors):
             if host is not None and host._stage != "made":
                 host.stop()
@@ -264,6 +332,25 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "notices": (ECHO, {}, [{"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "p", "panel": "minimap"}]]},
                            {"events": [["capture_resumed", {"text": ""}]]}, {"events": [["game_window_lost", {"reason": "gone"}]]}, {}]),
     "wrong plugins": ({**ECHO, "plugins/no/plugin.yaml": "title: [", "plugins/bad/plugin.yaml": "title: 7\n", "plugins/empty/plugin.yaml": "", "plugins/file": "x"}, {}, [{}, STOP]),
+    "before play": (ECHO, {}, [{"shown": {**PLAYS, "looked": {**PLAYS["looked"], "before_play": True}}}, {"shown": PLAYS}, {"shown": {"looked": {"areas": [], "picture": [1024, 768], "before_play": True, "time": 1.0}, "reading": ["reading", None, None]}}]),
+    "ages": (ECHO, {}, [{"shown": {**PLAYS, "values": [["level", "plain", 41, at, visible], ["exp", "plain", 7, 1000.5, False], ["exp_percent", "plain", 1.5, 1000.4, True], ["job", "plain", "Bandit", 1200.0, True]], "picture_time": time}, "later": 7.5}
+                        for at, visible, time in ((1000.5, True, 1000.5), (1000.25, True, 1000.5), (990.0, False, None), (2000.0, True, 1000.5))]),
+    "a minimap without edges": (ECHO, {}, [{"shown": {**PLAYS, "values": values}} for values in ([], [["minimap_edge", "plain", 150, 1000.5, True]], [["minimap_edge", "plain", "x", 1000.5, True], ["minimap_bottom", "plain", 20.25, 1.0, False]])]),
+    "no plugin needs all": ({**plugin("one", reads=[]), **plugin("two", reads=["none"]), **plugin("three", reads="shop")}, {"reads": ["inventory"]}, [{}, STOP]),
+    "after the stop": (ECHO, {}, [{}, STOP, {**STOP, "do": [send(type="click", plugin="echo", id="go"), send(type="turn", plugin="echo", on=False), hand(say=[]), send(type="fly")]}]),
+    "sizes and letters given": ({**ECHO, "host/settings/core.yaml": "log_file_kb: 1\nlog_files_kept: 0\nfont_set: windows\n"}, {}, [{"do": [hand(print="y" * 600)]}, *({"do": [hand(print="y" * 600)]} for _ in range(4)), STOP]),
+    "icons": (ECHO, {"icons": [2, 5, 1000]}, [{}, {"do": [hand(say=[{"type": "draw", "shapes": [], "panel": [{"type": "table", "columns": ["a"], "rows": [{"cells": [{"text": "x", "item": n}]} for n in (1000, 2, 5, 7)]}]}])]}, {"do": [send(type="icons", ids=[7, 8])]}, {"do": [setting("item_icons", False)]}, {"do": [send(type="icons", ids=[7])]},
+                                              {"do": [setting("item_icons", True)]}, STOP]),
+    "icons that are off": ({**ECHO, "host/settings/core.yaml": "item_icons: false\n"}, {"icons": [2]}, [{"do": [hand(say=[{"type": "draw", "shapes": [], "panel": [{"type": "table", "columns": ["a"], "rows": [{"cells": [{"text": "x", "item": 2}]}]}]}])]}, STOP]),
+    "no icons": (ECHO, {}, [{"do": [send(type="icons", ids=[7])]}, STOP]),
+    "development": ({**ECHO, **{name.replace("plugins/echo", "dev/collects"): text for name, text in plugin("echo").items()}}, {"development": "dev", "collects": True},
+                    [{}, {"do": [hand("collects", say=[{"type": "collect", "kind": "capture", "task": "t"}]), hand(say=[{"type": "collect", "kind": "capture"}])]}, {"do": [send(type="turn", plugin="collects", on=False)]}, {"do": [send(type="turn", plugin="collects", on=True)]}, {"do": [hand("collects", die="broken")]}, STOP]),
+    "development without a collector": ({name.replace("plugins/echo", "dev/collects"): text for name, text in ECHO.items()}, {"development": "dev"}, [{}, {"do": [hand("collects", say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
+    "development with a plugin found first": ({**ECHO, **{name.replace("plugins/", "dev/"): text for name, text in ECHO.items()}}, {"development": "dev", "collects": True}, [{}, {"do": [hand(say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
+    "development without a plugin": ({**ECHO, "dev/note.txt": ""}, {"development": "dev", "collects": True}, [{}, STOP]),
+    "development without a folder": (ECHO, {"development": "dev"}, [{}, STOP]),
+    "settings that cannot be written": ({**ECHO, "host/settings/plugins": "a file where the folder should be"}, {"local": True}, [{}, {"do": [setting("count", 7, "echo"), setting("screenshots_kept", 15)]}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"later": 2, "files": {"host/settings/plugins": None}},
+                                                                                                                                {"later": 2, "do": [setting("word", "b", "echo")]}, STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 
@@ -297,7 +384,7 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
         put(top, files)
         time.monotonic, time.perf_counter, time.sleep = lambda: clock[0], lambda: clock[0], lambda seconds: None
         with contextlib.redirect_stderr(errors):
-            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([line])]), checking)
+            reader = in_browser.BrowserReader(str(top / "host"), lambda how, line: console.append([how, *told([with_its_reason(line)])]), checking)
             reader._frames._clock = lambda: clock[0]
             for call, *given in steps:
                 clock[0] += 0.25
@@ -316,7 +403,8 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
                         answer = f"ValueError: {error}"
                 if isinstance(answer, str) and answer.startswith("{"):
                     answer = json.loads(answer)
-                    answer["view"] = answer["view"] and json.loads(answer["view"])
+                    if "view" in answer:
+                        answer["view"] = answer["view"] and json.loads(answer["view"])
                 files_now = sorted([str(path.relative_to(top / "host")), path.stat().st_size if path.suffix == ".yaml" else 0] for path in (top / "host").rglob("*") if path.is_file())
                 outcome.append({"answer": answer, "console": list(console), "heard": list(HEARD), "files": files_now})
                 console.clear()
@@ -338,6 +426,8 @@ SEEN = ["picture", [1024, 768], 90, "level-40", 1]
 NEXT = ["picture", [1024, 768], 90, "level-41", 1]
 PAGES: dict[str, tuple[bool, list[list[Any]]]] = {
     "a share": (False, [["step"], SHARED, SEEN, ["again"], ["again"], ["step"], NEXT, ["later", 12], ["step"], ["later", 1], ["again"], ["share_over"], ["again"], ["later", 6], ["step"], ["step"], SHARED, SEEN, ["close"], ["close"]]),
+    "what may be shown": (False, [["showable"], SHARED, SEEN, ["showable"], ["picture", [1024, 768], 90, "level-40", 2], ["showable"], ["picture", [1024, 768], 90, None, 1], ["showable"], ["picture", [64, 48], 0, None, 1], ["showable"], SEEN, ["bytes", 7, 1, 2], ["showable"], ["again"], ["showable"], SEEN, ["showable"],
+                                  ["shared_from", "Edge 140 on Win32", "window"], ["showable"], SEEN, ["showable"], ["share_over"], ["showable"]]),
     "twice as large": (False, [SHARED, ["picture", [1024, 768], 90, "level-40", 2], ["again"], ["picture", [1024, 768], 90, "level-41", 1]]),
     "from Windows": (False, [["shared_from", "Edge 140 on Win32", "monitor"], SEEN, ["shared_from", "Firefox", None], ["again"], SEEN, ["shared_from", "", "a tab"], NEXT]),
     "nothing to read": (False, [SHARED, ["picture", [64, 48], 0, None, 1], ["picture", [1024, 768], 0, None, 1], ["again"]]),
@@ -355,6 +445,7 @@ def cases() -> Iterator[tuple[str, str, dict[str, Any]]]:
         yield "evening", name, {"files": files, "options": options, "steps": steps}
     for name, (checking, calls) in PAGES.items():
         yield "page", name, {"files": ECHO, "checking": checking, "steps": calls}
+    yield "page", "a damaged list of items", {"files": {**ECHO, "host/items/seen.json": "{"}, "checking": False, "steps": [["step"], ["close"]]}
 
 
 def random_cases(count: int, seed: int = 3) -> Iterator[tuple[str, str, dict[str, Any]]]:

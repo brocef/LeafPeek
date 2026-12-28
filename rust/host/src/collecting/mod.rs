@@ -4,8 +4,11 @@
 //! Only `leafpeek run` in development mode makes a collector, and the host passes it requests only from the Development plugin.
 
 mod discard;
+mod joined;
 mod report;
 pub mod results;
+
+pub use joined::OfEngine;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;

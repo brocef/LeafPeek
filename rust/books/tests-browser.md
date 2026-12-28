@@ -1,0 +1,48 @@
+# The Python tests of the reader in a web page
+
+Where each test function of this part is covered. "Both" is `tests/test_rust_reader_in_browser.py`: Python's reader and Rust's do the same steps by the same made-up clock, in Chromium and in Firefox, and every view, answer, line of the console and file is compared. "The book" is `rust/books/host-loop.jsonl`, with its visits of a page. "With Rust's files" means that the Python test itself runs again, given the files of the reader in Rust.
+
+## tests/test_in_browser.py
+
+| Test | Where |
+|---|---|
+| `test_a_picture_gives_a_view_with_what_was_read` | both |
+| `test_only_what_a_plugin_that_is_on_needs_is_read` | both: the Debugger and the Market Analyzer are turned on and off |
+| `test_a_title_bar_moves_the_places_and_changes_no_value` | both: Chrome's pictures lie a row off; the engine's book for the places |
+| `test_the_same_view_is_given_once` | both; the book |
+| `test_a_picture_sent_again_is_no_new_look_and_none_is_left_after_the_share` | both; the book |
+| `test_each_share_says_its_kind` | both: `window` and `monitor`; the book |
+| `test_a_new_share_has_its_kind_in_the_view_once_a_picture_of_it_is_read` | both; the book |
+| `test_a_picture_that_is_too_large_is_refused_with_its_size_and_the_next_one_is_read` | both |
+| `test_a_message_is_taken_or_refused_with_the_host_s_reason_and_a_setting_holds_after_the_next_step` | both; the book |
+| `test_each_line_of_the_core_reaches_the_right_function_of_the_console_once` | both; `web/library/test/reader/rust.test.ts` |
+| `test_what_is_logged_while_the_host_is_made_reaches_the_console_and_nothing_does_after_the_end` | both |
+| `test_an_error_while_a_picture_is_read_is_told_and_the_next_picture_takes_it_away` | not shown: no fault can be planted from outside. By reading, `BrowserReader::read` takes the engine's last error |
+| `test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin` | both, "what one kept the other opens"; the book |
+| `test_a_page_s_files_from_before_turn_the_debugger_off_once_and_it_stays_on_when_turned_on_again` | "a player's files stay", with Rust's files |
+| `test_a_reader_that_does_not_check_cannot_begin` | both: `begin` twice; the book |
+| `test_the_map_is_in_the_values_as_text` | both |
+| `test_a_click_after_a_long_reading_does_not_say_that_the_pictures_stopped` | both; the book |
+| `test_a_refused_picture_is_not_followed_by_the_one_before_it` | both; the book |
+| `test_the_parts_that_may_be_shown_are_those_of_the_last_picture` | both: after each kind of picture |
+| `test_what_may_be_shown_is_the_same_whether_a_plugin_needs_the_shop_or_not` | both |
+| `test_after_an_error_nothing_may_be_shown_until_a_picture_is_read_well` | not shown, for the same reason; by reading, `showable` answers only after `read_well` |
+| `test_after_a_refused_picture_nothing_may_be_shown` | both; the book |
+| `test_when_a_search_fails_nothing_may_be_shown` | `host::in_browser::what_may_be_shown`, by reading: no fault can be planted from outside |
+| `test_no_plugin_leaves_a_transaction_open_between_two_steps` | the market's book; both: the database's bytes open at the end and hold the same rows |
+
+## tests/test_reader_in_browser.py, test_reader_page_in_browser.py, test_kept_in_browser.py
+
+| Test | Where |
+|---|---|
+| `test_the_browser_reads_what_the_desktop_reads` | both, which compares with Python in the same browser; the books of the readers compare with the desktop |
+| `test_a_picture_for_somebody_else_holds_no_known_name` | with Rust's files |
+| `test_the_small_page_reads_a_canvas_and_shows_what_it_read` | with Rust's files |
+| `test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version` | with Rust's files; and with Python's in the first visit and Rust's in the second |
+| `test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once` | with Rust's files |
+| `test_the_reader_s_worker_reaches_nothing_but_what_lies_beside_it` | the same policy holds; not dependent on the program |
+| the others | they test the tools of the comparison (the search for a browser, `compare_reader.py`), which stay |
+
+## tests/test_build_reader.py, test_built_worker.py
+
+`test_built_worker.py` checks both workers. `test_build_reader.py` is about Python's files and goes with them. For Rust's: `tests/test_rust_reader_files.py`.

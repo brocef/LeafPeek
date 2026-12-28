@@ -11,7 +11,9 @@ pub mod engine_runs;
 pub mod ground;
 mod helpers;
 mod inventory;
+mod market;
 mod messages;
+pub mod overlay;
 mod player_shop;
 pub mod screens;
 mod tracker;
@@ -78,7 +80,7 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
-    if let Some(found) = compare_json(line) {
+    if let Some(found) = compare_json(line).or_else(|| market::compare(line)) {
         return found;
     }
     let text = line;
@@ -105,15 +107,18 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     Ok(Compared { function: function.to_string(), verdict, off, answer })
 }
 
-/// A line of the book of what a plugin draws, whose answers are compared as text. None for a line of another book.
+/// A line of the books of what a plugin draws and of the overlay, whose answers are compared as text. None for a line of another book.
 fn compare_json(line: &str) -> Option<Result<Compared, String>> {
-    let quick = ground::FUNCTIONS.iter().find(|name| line.starts_with(&format!("{{\"function\":\"{name}\",\"case\"")))?;
+    let is = |name: &&&str| line.starts_with(&format!("{{\"function\":\"{name}\",\"case\""));
+    let of_overlay = overlay::FUNCTIONS.iter().find(is);
+    let quick = of_overlay.or_else(|| ground::FUNCTIONS.iter().find(is))?;
     let line = match types::Json::parse(line) {
         Ok(line) => line,
         Err(why) => return Some(Err(why)),
     };
     let (arguments, python) = (line.get("arguments")?, line.get("answer")?.written());
-    let answer = ground::answer(quick, arguments).map(|answer| answer.written());
+    let answer = if of_overlay.is_some() { overlay::answer(quick, arguments, &mut overlay::Made::default()) } else { ground::answer(quick, arguments) };
+    let answer = answer.map(|answer| answer.written());
     let verdict = match &answer {
         Ok(rust) if *rust == python => "equal",
         Ok(_) => "different",

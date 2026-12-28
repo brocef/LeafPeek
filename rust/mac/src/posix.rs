@@ -20,6 +20,9 @@ use system::{Child, CommandLine, DETACHED, Input, Output, Processes, Program, St
 /// How long `wait` sleeps between two looks: the first time, and at most. It doubles each time, as in Python's `subprocess`.
 const LOOKS: (Duration, Duration) = (Duration::from_millis(1), Duration::from_millis(50));
 
+/// On a Mac, how long `end_all` signals a group again and again, and the pause between two signals.
+const AGAIN: (Duration, Duration) = (Duration::from_secs(1), Duration::from_millis(1));
+
 pub struct PosixProcesses;
 
 impl Processes for PosixProcesses {
@@ -195,6 +198,10 @@ impl Child for PosixChild {
 
     /// Signals the group only while the program's exit code is not collected, as the system says at this moment, so that its number cannot have been given
     /// to another group. When LeafPeek's own `wait` collected it, there is nothing to do; when something else did, nothing is signalled, and it is false.
+    ///
+    /// macOS can pass over a program that another one is starting at that moment, so there the group is signalled until nothing in it can be, for `AGAIN` at
+    /// most. Python signals once (spec/wanted-differences.md of the Rust version). Linux passes over none, and never says that a group is empty while the
+    /// ended program's exit code is not collected.
     fn end_all(&self) -> io::Result<bool> {
         if self.detached {
             return Err(wrong(DETACHED));
@@ -206,9 +213,15 @@ impl Child for PosixChild {
         if state.ended().is_err() {
             return Ok(false);
         }
+        let begun = Instant::now();
         // SAFETY: the call takes two numbers and touches no memory. The group is that of a program that LeafPeek started and whose exit code is not
-        // collected, so the number belongs to nobody else.
-        unsafe { libc::killpg(state.number(), libc::SIGKILL) };
+        // collected, as the system said just before each signal, so the number belongs to nobody else.
+        while unsafe { libc::killpg(state.number(), libc::SIGKILL) } == 0 && cfg!(target_os = "macos") && begun.elapsed() < AGAIN.0 {
+            thread::sleep(AGAIN.1);
+            if state.ended().is_err() {
+                break; // something else collected the code meanwhile
+            }
+        }
         Ok(true) // an error says that it ended just now; macOS says "not permitted" when only the ended program itself is left
     }
 

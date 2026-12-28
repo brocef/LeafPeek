@@ -70,6 +70,14 @@ fn fill(db: &Connection, database: &Json) -> Result<(), Wrong> {
     Ok(())
 }
 
+/// Writes a book's database to a new file.
+pub fn make(path: &Path, database: &Json) -> Result<(), Wrong> {
+    let db = Connection::open(path).map_err(refused)?;
+    db.execute_batch("pragma foreign_keys = off").map_err(refused)?;
+    fill(&db, database)?;
+    db.close().map_err(|(_, error)| refused(error))
+}
+
 impl Run {
     /// `folder`: for the files of a store that is opened for reading alone.
     pub fn new(head: &Json, folder: &Path) -> Result<Self, Wrong> {
@@ -81,9 +89,7 @@ impl Run {
         let store = if read_only {
             let path = folder.join("only-read.sqlite3");
             let _ = std::fs::remove_file(&path); // of the run before
-            let db = Connection::open(&path).map_err(refused)?;
-            fill(&db, field(head, "database")?)?;
-            db.close().map_err(|(_, error)| refused(error))?;
+            make(&path, field(head, "database")?)?;
             Store::read_only(&path, outside).map_err(|error| format!("{error:?}"))?
         } else {
             let db = Connection::open_in_memory().map_err(refused)?;
@@ -115,6 +121,7 @@ impl Run {
             };
             let mine: HashSet<i64> = list(wrote, "mine")?.iter().filter_map(Json::whole).collect();
             self.store.pretend(number(wrote, "changes")? as u64, sellers, list(wrote, "last")?.iter().filter_map(last).collect(), mine);
+            self.store.pretend_until(field(wrote, "until")?.text().unwrap_or_default());
             return Ok(Json::Null);
         }
         if let Some(name) = step.get("ask").and_then(Json::text) {
@@ -132,7 +139,6 @@ impl Run {
             "counts" => store.counts().map(|(visits, rows)| vec![visits, rows].into()),
             "listing_count" => store.listing_count().map(Json::from),
             "last_seen" => store.last_seen().map(Json::from),
-            "worlds" => store.worlds().map(texts),
             "worlds_of" => store.worlds_of(text("seller")?).map(texts),
             "newest_world" => store.newest_world().map(Json::from),
             "items" => store.items(since()?).map(|items| all(items.iter().map(told_item))),
@@ -153,13 +159,6 @@ impl Run {
                 all(sales.iter().map(|one| sale(one).into()))
             }),
             "identity" => store.identity(text("name")?).map(|(id, category)| all([told_field(&id), told_field(&category)])),
-            "own_listings" => store.own_listings(text("name")?, world).map(|found| {
-                found.map_or(Json::Null, |(seen, rows)| {
-                    let row =
-                        |one: &crate::store::OwnRow| all([told_field(&one.price), told_field(&one.per_bundle), one.sold.into(), one.category.as_str().into(), told_field(&one.id)]);
-                    all([seen.into(), all(rows.iter().map(row))])
-                })
-            }),
             "_had" => store.had(text("seller")?, text("name")?).map(Json::from),
             "previous" => store.previous(&visit(field(given, "visit")?)?).map(|found| found.as_ref().map_or(Json::Null, told_record)),
             "earlier" => store.earlier(&visit(field(given, "visit")?)?).map(|found| all(found.iter().map(told_earlier))),
@@ -626,13 +625,13 @@ fn closed(why: Closed, path: &Path) -> Json {
 }
 
 /// What becomes of a file with these bytes when it is opened for reading alone, and what `Store::opened` then says and makes of it.
-pub fn opening(data: &[u8], folder: &Path) -> Result<(Json, Json), Wrong> {
+pub fn opening(data: &[u8], folder: &Path, files: Arc<dyn Files>) -> Result<(Json, Json), Wrong> {
     let said = |error: std::io::Error| error.to_string();
-    let _ = std::fs::remove_dir_all(folder); // of the file before
-    std::fs::create_dir_all(folder).map_err(said)?;
+    let _ = files.remove_all(folder); // of the file before
+    files.make_folders(folder).map_err(said)?;
     let path: PathBuf = folder.join("scans.sqlite3");
-    std::fs::write(&path, data).map_err(said)?;
-    let outside = Outside::new(Rc::new(|| 0.0), Arc::new(files::Disk));
+    files.write(&path, data).map_err(said)?;
+    let outside = Outside::new(Rc::new(|| 0.0), files.clone());
     let only_read = match Store::read_only(&path, outside.clone()) {
         Ok(store) => answered(store.counts().map(|(visits, rows)| vec![visits, rows].into())),
         Err(why) => closed(why, &path),
@@ -653,7 +652,7 @@ pub fn opening(data: &[u8], folder: &Path) -> Result<(Json, Json), Wrong> {
         .with("stocked", super::sorted(store.stocked().into_iter().map(|(seller, server)| all([seller.into(), server.into()]))))
         .with("tables", found)
         .with("schema", store.schema().map(|made| all(made.into_iter().map(|one| all(one.into_iter().map(Json::from))))).map_err(told)?)
-        .with("files", std::fs::read_dir(folder).map_err(said)?.count() as i64);
+        .with("files", files.list(folder).map_err(said)?.len() as i64);
     store.close();
     Ok((only_read, answer.into()))
 }

@@ -1,6 +1,7 @@
 """Writes what the inside of the Market Analyzer answers, step by step: visits, their checks and what sold. The Rust code then has to answer the same.
 
-    python tools/answers_market_visits.py write [<file>]   rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
+    python tools/answers_market_visits.py write            rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
+    python tools/answers_market_visits.py write <file>     the same from a file that `all` wrote with --branches
     python tools/answers_market_visits.py check            plays the tests of that book again, and says whether Python still answers so; it writes nothing
     python tools/answers_market_visits.py all <file> [--most 20] [<pytest's words>]
                                                            the runs of these tests (without words, of all the plugin's tests), so many of each test
@@ -23,6 +24,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import gzip
+import heapq
 import itertools
 import json
 import math
@@ -44,6 +46,7 @@ from answers_market import MADE_UP  # noqa: E402
 from leafpeek.plugins.market_analyzer import checks as checks_module  # noqa: E402
 from leafpeek.plugins.market_analyzer import page as page_module  # noqa: E402
 from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, stocking, under_mouse, verdict, visits  # noqa: E402
+from leafpeek.tables import equipment  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-visits.jsonl.gz"
 FORMAT = 1
@@ -52,6 +55,9 @@ BRANCHES = "LEAFPEEK_VISITS_BRANCHES"  # set while the branches that each run ta
 TIMES = 3
 PLUGIN = str(ROOT / "leafpeek/plugins/market_analyzer")
 NAMED = ("seller", "title", "player", "character")  # the fields that hold what a person chose
+IN_THE_GAME = {piece.name for piece in equipment.every()}
+LISTS = (dict(groups.PRIMARY), dict(groups.ITEMS))
+TOO_LARGE = str(2**70)  # a price that SQLite refuses in Python; no reader gives it, and no whole number of Rust holds it
 Line = dict[str, Any]
 
 
@@ -93,6 +99,14 @@ def names(them: Iterable[Any]) -> list:
 def earlier(one: Any) -> dict[str, Any]:
     return {"slots": [[slot, *shown(its)] for slot, its in sorted(one.slots.items())], "loose": [check(its) for its in one.loose],
             "listings": sorted([*kind, times] for kind, times in one.listings.items()), "ended": names(one.ended), "sold": names(one.sold), "pages": one.pages, "gives": one.gives}
+
+
+def slots(them: Mapping[int, Any]) -> list:
+    return [[slot, *shown(its)] for slot, its in sorted(them.items())]
+
+
+def from_(found: Mapping[int, Any] | None) -> Any:
+    return None if found is None else [[slot, sorted(then)] for slot, then in sorted(found.items())]
 
 
 def place(one: Any) -> Any:
@@ -253,7 +267,14 @@ FUNCTIONS: dict[str, tuple[Any, dict[str, Any], Any]] = {  # where it is, the fo
     "compare": (visits, {"previous": lambda them: None if them is None else counted(them), "now": counted},
                 lambda found: [sales(found[0]), [[*one, each] for one, each in found[1].items()]]),
 }
-ARGUMENTS_LEFT_OUT = {"several": (), "maybe": frozenset(), "kind": None}
+FUNCTIONS |= {
+    "changed": (later, {"then": lambda one: one and shown(one), "now": lambda one: one and shown(one)}, bool),
+    "ways": (later, {"before": slots, "now": slots, "total": as_it_is, "most": as_it_is}, lambda found: None if found is None else [found[0], from_(found[1])]),
+    "origins": (later, {"earlier": earlier, "now": slots, "total": as_it_is, "pages": as_it_is}, from_),
+    "taken_over": (later, {"earlier": lambda them: [earlier(one) for one in them], "now": slots, "total": as_it_is, "own": names, "pages": as_it_is},
+                   lambda found: [[slot, check(one)] for slot, one in sorted(found.items())]),
+}
+ARGUMENTS_LEFT_OUT = {"pages": None, "several": (), "maybe": frozenset(), "kind": None}
 
 
 class Heard:
@@ -453,7 +474,16 @@ def _seen_then(old: Any, its: Any, at: Any, fits: Any) -> Any:
     said: list[bool] = []
     run, number = LISTENER.of(its) or (LISTENER.run(its, "checks"), 0)
     run.before(number)
-    found = old(its, at, lambda one: said.append(bool(fits(one))) or said[-1])
+
+    def asked(one: Any) -> bool:
+        deep, LISTENER.deep = LISTENER.deep, 0  # the plugin's own answer to it, which asks `UnderMouse`
+        try:
+            said.append(bool(fits(one)))
+        finally:
+            LISTENER.deep = deep
+        return said[-1]
+
+    found = old(its, at, asked)
     run.after({"do": "seen_then", "spot": spot(at), "fits": said[0] if said else None, "visit": number}, [number], {"found": check(found)})
     return found
 
@@ -496,6 +526,9 @@ def _under(name: str, given_as: Any) -> Any:
     def hear(old: Any, its: Any, *given: Any, **named: Any) -> Any:
         step = given_as(*given, **named)
         found = old(its, *given, **named)
+        on = step.get("rows") or (step.get("seen") or {}).get("rows")
+        if on and isinstance(on[1], str) and on[1] not in ("top", "bottom"):
+            LISTENER.run(its, "under").broken = True  # a page that no scroll bar gives
         LISTENER.run(its, "under").steps.append({"do": name, "until": its.until, **step, "then": json.loads(json.dumps(under(its, step.get("now", 0.0))))})
         return found
     return hear
@@ -517,6 +550,8 @@ def _function(name: str) -> Any:
         line = {"function": name, "arguments": {one: form(its[one]) for one, form in forms.items()}, "answer": answer(found)}
         if name == "compare":
             line["arguments"]["unsure"] = sorted(map(list, getattr(its["now"], "unsure", ())))
+        if (name in ("group_of", "average") and found is not None and its["name"] not in IN_THE_GAME) or (groups.PRIMARY, groups.ITEMS) != LISTS:
+            return found  # a piece that a test puts into the table, or a list of the plugin that it changes
         LISTENER.functions.setdefault(json.dumps(line), line | ({"taken": sorted(LISTENER.taken)} if BRANCHES in os.environ else {}))
         return found
     return hear
@@ -572,13 +607,13 @@ def pytest_runtest_teardown(item: Any) -> None:
     counts: Counter = Counter()
     with open(Path(os.environ[RECORDING]) / f"{os.getpid()}.jsonl", "a", encoding="utf-8") as file:
         for run in LISTENER.heard:
-            if not run.steps or run.broken or counts[run.of] >= most:
+            if not run.steps or run.broken or counts[run.of] >= most or TOO_LARGE in str(run.steps):
                 continue
             counts[run.of] += 1
             head = {"run": f"{name} ({counts[run.of]})", "of": run.of} | ({"taken": sorted(run.taken)} if BRANCHES in os.environ else {})
             for line in (head, *run.steps):
                 file.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
-        for line in LISTENER.functions.values():
+        for line in [one for text, one in LISTENER.functions.items() if TOO_LARGE not in text]:
             counts[line["function"]] += 1
             if counts[line["function"]] <= most * 5:
                 file.write(json.dumps({**line, "test": name}, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -652,38 +687,96 @@ def strange(lines: Iterable[str]) -> int:
 
 def chosen(them: Iterable[tuple[str, set[tuple], int]], times: int = TIMES) -> set[str]:
     """Runs until each branch is taken `times` times, or by all there are: always the one that has the most missing ones for its length."""
-    left, found = [(name, taken, length) for name, taken, length in them if taken], set()
-    missing = Counter()
-    for _, taken, _ in left:
+    left = {name: (taken, length) for name, taken, length in them if taken}
+    missing: Counter = Counter()
+    for taken, _ in left.values():
         missing.update(taken)
     missing = Counter({one: min(times, many) for one, many in missing.items()})
-    while left:
-        worth = [sum(missing[one] > 0 for one in taken) / (length + 200) for _, taken, length in left]
-        best = max(range(len(left)), key=worth.__getitem__)
-        if not worth[best]:
-            break
-        name, taken, _ = left.pop(best)
+
+    def worth(name: str) -> float:
+        taken, length = left[name]
+        return sum(missing[one] > 0 for one in taken) / (length + 200)
+
+    # What a run is worth only falls while others are chosen, so the first one of the heap that is still worth as much as it was is the best
+    heap, found = [(-worth(name), name) for name in left], set()
+    heapq.heapify(heap)
+    while heap:
+        was, name = heapq.heappop(heap)
+        if not (now := -worth(name)):
+            continue
+        if now > was:
+            heapq.heappush(heap, (now, name))
+            continue
         found.add(name)
-        missing.subtract(taken)
-        left = [one for one in left if any(missing[branch] > 0 for branch in one[1])]
+        missing.subtract(left[name][0])
     return found
 
 
-def write(book: Path) -> None:
-    with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
-        every = Path(folder) / "every.jsonl"
-        record_tests([], 20, every, branches=True)
+def questions() -> dict[str, list[str]]:
+    """Questions that no test asks one by one: each a line with many answers."""
+    from leafpeek.plugins.market_analyzer.main import deal_colour, wide
+    from leafpeek.tables import items
 
-        def told() -> Iterator[Part]:
-            with every.open(encoding="utf-8") as lines:
-                next(lines)
-                yield from parts(lines)
+    every = sorted({item.name for item in items.table()} | IN_THE_GAME)
+    from answers_market import Chance
 
-        wanted = chosen((name, taken, sum(map(len, lines))) for name, taken, lines in told())
-        keep = sorted((name, lines) for name, _, lines in told() if name in wanted)
-    left_out = [name for name, lines in keep if strange(lines)]
-    if left_out:
-        raise SystemExit(f"{len(left_out)} runs hold names that are not among the made-up ones (MADE_UP in answers_market.py). Nothing was written")
+    limits = [(-10, 10), (0, 1), (-1, 0), (-3, 7), (-90, 400)]
+    texts = ["", "0%", "-", "?", "+125%", "clean, average: sold 1.23M", "– ·"]
+    asked = {"needing_a_hover": ({"names": every}, [name for name in every if checks_module.needs_hover(name)]),
+             "deal_colours": ({"limits": limits, "percents": [*range(-120, 121), 399, 400, 401]}, [[deal_colour(p, good, bad) for p in [*range(-120, 121), 399, 400, 401]] for good, bad in limits]),
+             "widths": ({"texts": texts}, [[wide(text), wide(text, percent=True)] for text in texts])}
+    lines = [{"function": name, "arguments": given, "answer": answer} for name, (given, answer) in asked.items()]
+    chance = Chance(1)  # three that only the visits ask: small lists of few rows, so that many are alike
+
+    def some(most: int) -> tuple[Any, ...]:
+        kinds = (None, None, ("Opal", 5), ("Opal", 5), ("Garnet", 5), ("Opal", 7))
+        found = [chance.one(kinds) for _ in range(1 + chance.below(most))]
+        return tuple(one and visits.Row(one[0], None, "Etc", one[1], 1, *chance.one(((1, False), (2, False), (0, True)))) for one in found)
+
+    for _ in range(80):
+        now, before = some(6), some(6)
+        seen = {k: ((one.name, one.price, one.per_bundle), one.sold) for k, one in enumerate(before) if one is not None}
+        if seen:
+            maybe = frozenset(k for k in range(len(now)) if not chance.below(4))
+            given = {"before": seen, "length": len(before), "rows": now, "maybe": maybe}
+            lines.append(_line("moves", given, checks_module.moves(*given.values())))
+        lines.append(_line("news", {"top": chance.one((None, before)), "now": now}, None))
+        several = sorted({("Opal", 5, 1), ("Garnet", 5, 1)} if chance.below(3) else ())
+        same = min(len(before), len(now))  # it is asked only of two lists of one length
+        given = {"before": before[:same], "now": now[:same], "several": several}
+        lines.append(_line("rows_moved_up", given, visits.rows_moved_up(*given.values())))
+    told = [json.dumps({**line, "test": "made"}, ensure_ascii=False, separators=(",", ":")) for line in lines]
+    return {line: [line] for line in told}
+
+
+def _line(name: str, given: Mapping[str, Any], answer: Any) -> Line:
+    _, forms, form = FUNCTIONS[name]
+    return {"function": name, "arguments": {one: forms[one](its) for one, its in given.items()}, "answer": form(visits.news(*given.values()) if name == "news" else answer)}
+
+
+def write(book: Path, recorded: Path | None = None) -> None:
+    """The book, from a recording made by `all` with `--branches`, or from one that is made now."""
+    if recorded is None:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
+            record_tests([], 20, Path(folder) / "every.jsonl", branches=True)
+            write(book, Path(folder) / "every.jsonl")
+        return
+
+    def told() -> Iterator[Part]:
+        with recorded.open(encoding="utf-8") as lines:
+            next(lines)
+            yield from parts(lines)
+
+    wanted = chosen((name, taken, sum(map(len, lines))) for name, taken, lines in told())
+    asked: Counter = Counter()  # of each function a few lines too, also where a run takes its branches
+    for name, _, lines in told():
+        function = json.loads(lines[0]).get("function")
+        if function and asked[function] < TIMES:
+            asked[function] += 1
+            wanted.add(name)
+    keep = sorted(({name: lines for name, _, lines in told() if name in wanted} | questions()).items())
+    if left_out := sum(strange(lines) > 0 for _, lines in keep):
+        raise SystemExit(f"{left_out} runs hold names that are not among the made-up ones (MADE_UP in answers_market.py). Nothing was written")
     head = json.dumps({"book": "market-visits", "format": FORMAT})
     text = "".join(f"{line}\n" for line in [head, *(line for _, lines in keep for line in lines)])
     book.write_bytes(gzip.compress(text.encode(), 9, mtime=0))
@@ -699,7 +792,7 @@ def read(book: Path = BOOK) -> dict[str, list[str]]:
 def tests_of(book: Mapping[str, list[str]]) -> list[str]:
     """The tests that a book's runs come from, as pytest is given them."""
     named = {json.loads(lines[0]).get("test") or json.loads(lines[0])["run"].rsplit(" (", 1)[0] for lines in book.values()}
-    return [f"tests/{name}" for name in sorted(named)]
+    return [f"tests/{name}" for name in sorted(named - {"made"})]
 
 
 def differences(book: Mapping[str, list[str]], tests: list[str]) -> Iterator[str]:
@@ -708,7 +801,7 @@ def differences(book: Mapping[str, list[str]], tests: list[str]) -> Iterator[str
         record_tests(tests, 20, Path(folder) / "again.jsonl")
         with (Path(folder) / "again.jsonl").open(encoding="utf-8") as lines:
             next(lines)
-            now = {name: lines_ for name, _, lines_ in parts(lines)}
+            now = {name: lines_ for name, _, lines_ in parts(lines)} | questions()
     for name, was in book.items():
         if (found := now.get(name)) != was:
             at = next((k for k, (one, other) in enumerate(zip(was, found)) if one != other), "the end") if found else "nothing"
@@ -719,12 +812,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("do", choices=("write", "check", "all"))
     parser.add_argument("--most", type=int, default=20)
+    parser.add_argument("--branches", action="store_true", help="with `all`: write down which branches each run takes, for `write`")
     given, words = parser.parse_known_args()
     if given.do == "all":
-        record_tests(words[1:], given.most, Path(words[0]))
+        record_tests(words[1:], given.most, Path(words[0]), given.branches)
         return 0
     if given.do == "write":
-        write(Path(words[0]) if words else BOOK)
+        write(BOOK, Path(words[0]) if words else None)
         return 0
     book = read()
     found = list(differences(book, tests_of(book)))

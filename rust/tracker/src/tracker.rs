@@ -77,6 +77,7 @@ pub struct Tracker {
 }
 
 impl Tracker {
+    /// `open` must come before a session is begun, as the kit's first message sees to: until then the files are in memory and are lost.
     pub fn new(outside: Outside) -> Self {
         Self {
             outside,

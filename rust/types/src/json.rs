@@ -4,6 +4,7 @@
 //! thing than a number with a fraction (`1` and `1.0`). Every letter beyond ASCII is written as `\u…`. `NaN` and `Infinity` can be read and
 //! written, as Python does. And half a letter, such as `"\ud83d"` alone, can be read, so that it can be refused with the right words.
 
+use python::json::fraction_text;
 use std::fmt::Write as _;
 
 use crate::json_reader;
@@ -225,6 +226,11 @@ impl Json {
         json_reader::read_bytes(content, true)
     }
 
+    /// Reads a text and refuses the same. A text is never taken for another way of writing letters, as bytes with zeros in them are.
+    pub fn parse_text_strictly(text: &str) -> Result<Self, String> {
+        json_reader::read_text(text, true)
+    }
+
     /// As Python's `json.dumps(value)` writes it.
     pub fn written(&self) -> String {
         let mut out = String::new();
@@ -284,40 +290,6 @@ impl Json {
             }
         }
     }
-}
-
-/// A number with a fraction as Python's `repr` and `json` write it: the fewest digits that give the same number, and an exponent only below 0.0001
-/// and from 1e16 on.
-pub fn fraction_text(number: f64) -> String {
-    if number.is_nan() {
-        return "NaN".to_owned();
-    }
-    if number.is_infinite() {
-        return if number > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
-    }
-    let short = shortest(number);
-    let (digits, power) = short.split_once('e').unwrap_or((&short, "0"));
-    let power: i32 = power.parse().unwrap_or(0);
-    if (-4..16).contains(&power) {
-        let plain = plain_digits(number);
-        return if plain.contains('.') { plain } else { plain + ".0" };
-    }
-    format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs())
-}
-
-/// The fewest digits that give the same number, with an exponent: 1.5e3. Where the number lies exactly in the middle of two such texts, as
-/// 878248504348782.25 does between ….2 and ….3, Python takes the one with the even digit and Rust's own `{:e}` the upper one. Rust rounds to a given
-/// count of digits as Python does, so the count alone is taken from `{:e}`.
-fn shortest(number: f64) -> String {
-    let short = format!("{number:e}");
-    let after_point = short.split_once('e').and_then(|(digits, _)| digits.split_once('.')).map_or(0, |(_, rest)| rest.len());
-    format!("{number:.after_point$e}")
-}
-
-/// The same digits without an exponent, and without a point for a whole number.
-pub(crate) fn plain_digits(number: f64) -> String {
-    let after_point = number.to_string().split_once('.').map_or(0, |(_, rest)| rest.len());
-    format!("{number:.after_point$}")
 }
 
 /// Writes a text in quotes. Half a letter comes as its number, and is written as `\u…` in any case.
