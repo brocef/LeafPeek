@@ -159,6 +159,14 @@ pub struct Described(Retained<SCWindow>);
 // count of users Objective-C keeps right on any thread.
 unsafe impl Send for Described {}
 
+impl Described {
+    /// What macOS goes by to picture this one window alone.
+    pub(crate) fn filter(&self) -> Retained<SCContentFilter> {
+        // SAFETY: a new filter for a window that ScreenCaptureKit described itself.
+        unsafe { SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &self.0) }
+    }
+}
+
 impl Kit for ScreenCaptureKit {
     type Window = Described;
     type Image = CFRetained<CGImage>;
@@ -193,15 +201,14 @@ impl Kit for ScreenCaptureKit {
     }
 
     fn picture(&self, window: &Described, width: usize, height: usize, answer: impl Fn(Result<CFRetained<CGImage>, String>) + Send + 'static) {
-        // SAFETY: a filter for this one window, and plain settings: a size in pixels, the colours' space, a constant of Core Graphics, and no mouse pointer.
-        let (filter, settings) = unsafe {
-            let filter = SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window.0);
+        // SAFETY: plain settings: a size in pixels, the colours' space, a constant of Core Graphics, and no mouse pointer.
+        let settings = unsafe {
             let settings = SCStreamConfiguration::new();
             settings.setWidth(width);
             settings.setHeight(height);
             settings.setColorSpaceName(kCGColorSpaceSRGB); // the screen's own colours would give other numbers on each screen
             settings.setShowsCursor(false);
-            (filter, settings)
+            settings
         };
         let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
             // SAFETY: null, or an object that lives at least as long as this call; `retain` makes the picture live on.
@@ -209,7 +216,7 @@ impl Kit for ScreenCaptureKit {
             answer(image.ok_or_else(|| said(error)));
         });
         // SAFETY: as for the list of windows above. `answer` may be used on any thread, since it is `Send`, and macOS calls the handler once.
-        unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &settings, Some(&handler)) };
+        unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&window.filter(), &settings, Some(&handler)) };
     }
 
     fn shot(image: &CFRetained<CGImage>, time: f64) -> Shot {
@@ -218,7 +225,7 @@ impl Kit for ScreenCaptureKit {
 }
 
 /// What macOS says of an error.
-fn said(error: Option<&NSError>) -> String {
+pub(crate) fn said(error: Option<&NSError>) -> String {
     error.map_or_else(|| "None".to_owned(), |error| format!("{error:?}"))
 }
 

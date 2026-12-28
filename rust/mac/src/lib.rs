@@ -25,6 +25,8 @@ mod list;
 #[cfg(target_os = "macos")]
 pub mod probe;
 #[cfg(target_os = "macos")]
+pub mod stream;
+#[cfg(target_os = "macos")]
 pub mod views;
 #[cfg(target_os = "macos")]
 pub mod web;
