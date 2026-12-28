@@ -206,7 +206,7 @@ def at_limits() -> Iterator[tuple[str, np.ndarray]]:
     # A coin in a picture as large as it is, and too small: not a clear one, by which the shop would be read, but one a little nearer than ANY_COIN. Then that and one a little farther. OpenCV
     # rounds its sums, so none is exactly as far
     unclear = with_difference(coin, 995 * coin.size)
-    yield from (("coin", unclear), ("coin-low", unclear[:-1]), ("coin-narrow", unclear[:, :-1]))
+    yield from (("coin", unclear), ("coin-low", unclear[:9]), ("coin-narrow", unclear[:, :7]))
     for off in (995, 1005):
         yield f"coin-{off}", with_pieces((60, 60), (with_difference(coin, off * coin.size), (20, 20)))
     # A coin between that of a player's shop and that of the game's own: a little nearer to the one, and to the other. The second lies 2 columns and 2 rows into the first, so all that tells them
@@ -379,7 +379,7 @@ def kept(program: str, every: int) -> int:
         browser = f"Google Chrome 159 on {'Win32' if letters == 'windows' else 'MacIntel'}"
         steps = [path.removesuffix(".png") for path in paths]
         told.append(line({"function": "page", "arguments": {"browser": browser, "steps": steps}, "answer": of_a_page(browser, steps, root)}))
-    print(f"{len(told) // 2} pictures. Names that Python reads: {names[0]} in them, {names[1]} in the covered ones, {names[2]} in the nearly whole ones; values that read otherwise when covered: {other}", flush=True)
+    print(f"{sum('"counts"' in one for one in told)} pictures. Names that Python reads: {names[0]} in them, {names[1]} in the covered ones, {names[2]} in the nearly whole ones; values that read otherwise when covered: {other}", flush=True)
     done = subprocess.run([program, "showable", "/dev/stdin", "--pictures", "/"], input="".join(told).encode("ascii"), check=False)
     return done.returncode or int(names[1:] != [0, 0] or other > 0)
 
