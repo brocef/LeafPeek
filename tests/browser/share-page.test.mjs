@@ -1,4 +1,4 @@
-// The page of `leafpeek browser-share` in a real browser, with a made picture in place of the game's window: after a quick stop and start only the new share sends. Follows tests/test_share_page_in_browser.py.
+// The page of `leafpeek browser-share` in a real browser, with a made picture in place of the game's window: after a quick stop and start only the new share sends.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";

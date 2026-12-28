@@ -1,4 +1,4 @@
-// Asking the Python host for the look (/look.json) each second until it answers, so a page opened before LeafPeek starts
+// Asking LeafPeek's host for the look (/look.json) each second until it answers, so a page opened before LeafPeek starts
 // recovers by itself. After 3 failures in a row the page is drawn with no marks (readLook({})), since words carry every state,
 // and asking goes on: the first good answer replaces it. A look.json that is JSON but cannot be read gives no marks, never an
 // error.

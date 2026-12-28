@@ -172,9 +172,9 @@ fn source(name: &str) -> String {
 
 #[test]
 fn the_reader_s_worker_is_built_from_its_sources_and_loads_only_what_lies_beside_it() {
-    let built = source("web/library/reader-rust/worker.js");
+    let built = source("web/library/reader/worker.js");
     assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:app, which builds the worker first");
-    for name in ["web/library/src/reader/rust-worker.ts", "web/library/src/reader/work.ts", "web/library/src/share/newest.ts", "web/local-app/reader/worker.config.ts"] {
+    for name in ["web/library/src/reader/worker.ts", "web/library/src/reader/work.ts", "web/library/src/share/newest.ts", "web/local-app/reader/worker.config.ts"] {
         assert!(built.contains(&format!(" {name}\n")), "{name}");
         assert_eq!(changed(&built, |path| source(path) + if path == name { "//" } else { "" }), [name]);
     }

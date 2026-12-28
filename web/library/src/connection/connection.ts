@@ -1,4 +1,4 @@
-// The Connection seam: everything a page knows about where views come from. The local app polls the Python host
+// The Connection seam: everything a page knows about where views come from. The local app polls LeafPeek's host
 // (PollingConnection); a program of your own can write another, over a WebSocket say. Nothing in the library depends on which it gets.
 
 /** `not_shared`: the connection works, and there is nothing to show because no game is shared. It is for an app in which somebody first has to

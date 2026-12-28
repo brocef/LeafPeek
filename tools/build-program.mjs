@@ -5,7 +5,6 @@
 // It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. The files for web pages are made by
 // tools/build-reader.mjs. No built file may tell who built it or where: each is searched for this computer's folders and the user's name. Nothing is published here.
 // docs/work/2026-12-27-build-and-give-out-leafpeek-as-single-programs/spec/spec.md says why it is so. This needs Node, Rust and Git, and no package of npm's.
-// Follows tools/build_program.py, which goes with LeafPeek's Python. Both put the same files into the zip.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
-import { LIST, PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, textOf, userName, withoutFolders, written } from "./program-parts.mjs";
+import { PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, textOf, userName, withoutFolders, written } from "./program-parts.mjs";
 
 /** Of the repository. Its longest paths, which Windows refuses, are elsewhere. */
 export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library/package.json", "web/local-app/package.json"];
@@ -116,7 +115,7 @@ export function pageS(copy) {
 }
 
 export function licences(copy, target) {
-  const parts = partsOf(copy, JSON.parse(readFileSync(join(copy, LIST), "utf8")), crates(copy, ["leafpeek"], target));
+  const parts = partsOf(copy, crates(copy, ["leafpeek"], target));
   parts[0][0].version = versionOf(copy);
   return written("The parts of the program LeafPeek, each with its licence.\n", [...parts, ...pageS(copy)]);
 }
@@ -183,7 +182,7 @@ function build(tree, to, workIn, jobs) {
   if (!system) throw new Stop(`LeafPeek is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
   const commit = git(tree, ["rev-parse", "HEAD"]).toString().trim(), when = new Date(Number(git(tree, ["show", "-s", "--format=%ct", commit]).toString()) * 1000);
   if (git(tree, ["status", "--porcelain"]).length) process.stdout.write("There are changes here that are not committed. They are not in what is built.\n");
-  // On a Mac the linker's mark in the program (LC_UUID) depends on how long this folder's name is. As long as Python's is, both forms make the same program, byte for byte
+  // On a Mac the linker's mark in the program (LC_UUID) depends on how long this folder's name is, so its length never changes
   const work = mkdtempSync(join(madeFolder(workIn), "leafpeek-js"));
   try {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);

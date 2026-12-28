@@ -1,4 +1,4 @@
-// The Market Analyzer's page, from the drawings its Python tests write (tests/test_market_page.py, `page_drawings`): what the player
+// The Market Analyzer's page, from drawings of version 0.3 (tests/data/market-page.json; rust/dev/tests/repository/shared.rs holds them to what LeafPeek takes): what the player
 // opened and typed stays while shops open and close and listings arrive (criterion 7 of the page's work item), and what a deal looks
 // like. Every seller, title and price is made up.
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -138,7 +138,7 @@ it("draws names and titles with HTML in them as text", () => {
 });
 
 it("shows what is opened under a row in the part of the table that is in view, however wide the table is", () => {
-  withStyles(); // the places themselves need a real browser: tests/test_opened_row_in_browser.py measures them
+  withStyles(); // the places themselves need a real browser: tests/browser/opened-row.test.mjs measures them
   page("no shop");
   const table = rowOf(ITEMS, "Meat").closest(".lp-table")!;
   const measured = () => getComputedStyle(table).getPropertyValue("container-type");

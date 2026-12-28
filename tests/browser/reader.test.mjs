@@ -1,6 +1,5 @@
 // LeafPeek's whole reader in a web page, in a real browser with a made picture. A canvas stands in for the game's window, so nothing of a screen is taken. It shows what it read, keeps a player's files though the browser is
-// killed, lets one tab take them over from another, gives nobody else a picture with a name in it, and reaches nothing but its own files. Follows tests/test_reader_page_in_browser.py, tests/test_kept_in_browser.py and
-// `test_a_picture_for_somebody_else_holds_no_known_name` in tests/test_reader_in_browser.py. What a kill in the middle of a save does is in store.test.mjs.
+// killed, lets one tab take them over from another, gives nobody else a picture with a name in it, and reaches nothing but its own files. What a kill in the middle of a save does is in store.test.mjs.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -110,7 +109,7 @@ test("a picture for somebody else holds no known name", { skip }, async (t) => {
   }
   const drawn = [1, 2].map((names) => pixelsOf(picture(`names-${names}.png`)));
   assert.ok(!Buffer.from(drawn[0].data.buffer).equals(Buffer.from(drawn[1].data.buffer)));
-  // The same parts as Python covers, whatever the canvas does to their colours. The first picture is of a single colour with the shown parts, the second one is the whole, both with the hidden parts covered last
+  // The same parts as Python covered, whatever the canvas does to their colours. The first picture is of a single colour with the shown parts, the second one is the whole, both with the hidden parts covered last
   const { colour, places } = JSON.parse(gunzipSync(readFileSync(join(TESTS, "browser", "python.json.gz"))));
   const { data, width, height } = drawn[0], cover = Buffer.from([...colour, 255]), whole = Buffer.from(data.buffer), alone = Buffer.alloc(whole.length, cover);
   const each = ([x, y, wide, high], does) => { for (let row = y; row < y + high; row += 1) does((row * width + x) * 4, (row * width + x + wide) * 4); };

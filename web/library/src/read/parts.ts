@@ -1,4 +1,4 @@
-// Each part with every field filled in (leafpeek/host/ui_parts.py, `read_part` to `_read_input`). A part it cannot read becomes
+// Each part with every field filled in (rust/types/src/ui/read.rs). A part it cannot read becomes
 // the "Needs a newer LeafPeek" notice; nothing here throws out of `readPart`.
 import { b, choice, colour, dicts, isDict, n, s, whole, type Dict, type Json } from "./basics.js";
 import { readPieces, readValue } from "./values.js";

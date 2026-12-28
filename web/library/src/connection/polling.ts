@@ -1,4 +1,4 @@
-// The local connection: asks the Python host for the view over and over, and sends with POST.
+// The local connection: asks LeafPeek's host for the view over and over, and sends with POST.
 import type { Connection, ConnectionState, SendAnswer, Snapshot } from "./connection.js";
 
 /** The clock a PollingConnection uses; tests give a fake one. */

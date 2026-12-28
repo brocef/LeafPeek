@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The reader's loop with a made-up clock and a made-up Python: its pace, a slow computer, errors and the end. No test waits for real time.
+// The reader's loop with a made-up clock and a made-up LeafPeek: its pace, a slow computer, errors and the end. No test waits for real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Broke, RESTARTS } from "../../src/reader/broke.js";
 import { tellLines } from "../../src/reader/lines.js";
@@ -13,9 +13,9 @@ const PIXELS: TakenPixels = { width: 1, height: 1, covered: new Uint8ClampedArra
 
 interface Picture { at: number; displayWidth: number; displayHeight: number; close: ReturnType<typeof vi.fn> }
 
-/** A share whose pictures come every `every` milliseconds, and a Python that takes `reads` for each. */
+/** A share whose pictures come every `every` milliseconds, and a LeafPeek that takes `reads` for each. */
 function made({ every = 100, reads = 60 } = {}) {
-  let blocked = 0; // time that passed while Python read: nothing else ran in the worker then
+  let blocked = 0; // time that passed while LeafPeek read: nothing else ran in the worker then
   vi.spyOn(performance, "now").mockImplementation(() => Date.now() + blocked);
   const told: FromReader[] = [], looks: { at: number; picture: Picture | null }[] = [], given: Picture[] = [];
   const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null, nothing: false, covers: 0 };
@@ -231,7 +231,7 @@ describe("what the page is told", () => {
 
   it("hands a plugin what the page has for it, and draws at once; nothing is drawn or told when it did not get it", async () => {
     const game = made();
-    game.reading.hand("x", "1"); // Python is not there yet
+    game.reading.hand("x", "1"); // LeafPeek is not there yet
     game.reading.start(game.core);
     const told = game.told.length;
     game.set.view = '{"plugins": []}';
@@ -242,7 +242,7 @@ describe("what the page is told", () => {
     expect([game.core.handle.mock.calls.length, game.told.slice(told)]).toEqual([1, [{ type: "view", view: '{"plugins": []}' }]]);
   });
 
-  it("answers a message also when Python broke over it", async () => {
+  it("answers a message also when LeafPeek broke over it", async () => {
     const { error } = quietConsole();
     const game = made();
     game.reading.start(game.core);
@@ -281,7 +281,7 @@ describe("what the page is told", () => {
   });
 });
 
-describe("a share before Python is there", () => {
+describe("a share before LeafPeek is there", () => {
   it("throws older pictures away, reads the newest, and does not count the time to load", async () => {
     const { log } = quietConsole();
     const game = made();
@@ -321,7 +321,7 @@ describe("a reader that checks", () => {
     expect(game.core.begin).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the word to begin until Python is there", () => {
+  it("keeps the word to begin until LeafPeek is there", () => {
     const game = made();
     game.reading.begin();
     expect(game.core.begin).not.toHaveBeenCalled();
@@ -713,7 +713,7 @@ describe("a picture for somebody else", () => {
     }
   });
 
-  it("is none when Python has none, as after a refused picture, and when reading it or covering it broke", async () => {
+  it("is none when LeafPeek has none, as after a refused picture, and when reading it or covering it broke", async () => {
     const game = await read();
     const ask = async (n: number) => {
       game.reading.picture(n, 0);

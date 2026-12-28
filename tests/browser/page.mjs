@@ -7,7 +7,7 @@
 //     });
 //
 // The page answers with a POST of JSON to any address; "/failed" is for an error that it caught itself. A page that has `<script src="/tells.js"></script>` before its own script can call `step("what it does next")`, and its
-// uncaught errors are heard (tests/reader_page/tells.js). Follows tests/page_answers.py.
+// uncaught errors are heard (tests/reader_page/tells.js).
 import assert from "node:assert/strict";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

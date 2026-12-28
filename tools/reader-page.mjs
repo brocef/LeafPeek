@@ -4,7 +4,7 @@
 //     node tools/reader-page.mjs --open
 //
 // It only hands out files, on this computer alone, and has no address that takes anything: the pictures and what is read stay in the browser. `--to FOLDER` writes the same files into a new folder, for any other web server.
-// The reader is the one in Rust, which cargo builds first. Follows tools/reader_page.py, which goes with LeafPeek's Python.
+// The reader is the one in Rust, which cargo builds first.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

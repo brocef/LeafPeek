@@ -1,4 +1,4 @@
-// How a display writes values (tests/ui_parts/formats.json), as leafpeek/host/ui_parts.py's formats do, case for case: numbers,
+// How a display writes values (tests/ui_parts/formats.json), as rust/types/src/ui/format.rs does, case for case: numbers,
 // prices, price ranges, ages and clocks, in English (United States) style.
 import { floorOf, scaled, written } from "./decimal.js";
 

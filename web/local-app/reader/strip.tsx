@@ -1,10 +1,9 @@
 // The strip on top of the small page: the button to share, what the reader does, its numbers, and in words what is wrong.
-import type { BrowserReader, Loading, ReaderState } from "@leafpeek/web/reader";
+import type { BrowserReader, ReaderState } from "@leafpeek/web/reader";
 import { SLOW } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-const PARTS: Record<Loading, string> = { python: "Loading Python (1 of 3)…", packages: "Loading OpenCV and NumPy (2 of 3)…", leafpeek: "Loading LeafPeek (3 of 3)…" };
 const SILENT = 20_000; // milliseconds without a word from the reader, after which the page says so
 
 /** What the strip says of the game, from the view. */
@@ -69,7 +68,7 @@ export function Strip({ reader, address, anew }: { reader: BrowserReader; addres
   };
 
   const { look } = state;
-  const now = state.stage === "loading" ? PARTS[state.loading] : state.stage === "failed" ? "Failed." : state.sharing ? "Reading." : "Ready.";
+  const now = state.stage === "loading" ? "Loading LeafPeek…" : state.stage === "failed" ? "Failed." : state.sharing ? "Reading." : "Ready.";
   return (
     <header className="strip">
       <p>

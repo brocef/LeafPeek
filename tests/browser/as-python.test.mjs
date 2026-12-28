@@ -1,5 +1,5 @@
 // LeafPeek's reader for a page does what the one in Python did: the same pictures and the same clicks, by the same made-up clock, in a real browser (tests/reader_page/both-worker.js). Every view, answer, line of the console and
-// file is compared, after each step, with what Python answered in Chromium, which `python tools/answers_in_browser.py write` kept in python.json.gz. Follows tests/test_rust_reader_in_browser.py, which asks both side by side.
+// file is compared, after each step, with what Python answered in Chromium, which version 0.3 wrote into python.json.gz.
 import assert from "node:assert/strict";
 import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

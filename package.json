@@ -1,7 +1,7 @@
 {
   "name": "leafpeek-web-workspace",
   "private": true,
-  "description": "The npm workspace for LeafPeek's web code (docs/design.md, \"The web library and the workspace\"). Playing and the Python tests need no Node.",
+  "description": "The npm workspace for LeafPeek's web code (docs/design.md, \"The web library and the workspace\"). Playing needs no Node.",
   "workspaces": [
     "web/library",
     "web/local-app",

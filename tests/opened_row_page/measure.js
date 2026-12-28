@@ -1,4 +1,4 @@
-// Holds LeafPeek's own page in one frame for each width, opens the first row that unfolds in each, and tells tests/test_opened_row_in_browser.py where
+// Holds LeafPeek's own page in one frame for each width, opens the first row that unfolds in each, and tells tests/browser/opened-row.test.mjs where
 // what it shows stands: in the page as it is, and with the table's parent only as wide as its content.
 const { widths, route } = await (await fetch("/measure/how")).json();
 

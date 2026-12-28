@@ -1,5 +1,5 @@
 // @vitest-environment node
-// What of LeafPeek's folder is kept, and when (src/reader/keeping.ts), with a made-up folder, store and clock. tests/test_store_in_browser.py has the real store.
+// What of LeafPeek's folder is kept, and when (src/reader/keeping.ts), with a made-up folder, store and clock. tests/browser/store.test.mjs has the real store.
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { Broke } from "../../src/reader/broke.js";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";

@@ -1,5 +1,5 @@
 {
-  "about": "LeafPeek's look, for the overlay and the web pages (docs/look.md). After a change, run python -m leafpeek.look.build.",
+  "about": "LeafPeek's look, for the overlay and the web pages (docs/look.md). After a change, run `cargo dev look` in rust/.",
   "themes": {
     "dark": {
       "colours": {

@@ -1,4 +1,4 @@
-// Views built for the page tests, as the host's view() gives them (leafpeek/host/host.py, `view` and `_plugin_view`).
+// Views built for the page tests, as the host's view() gives them (rust/host/src/core/view.rs).
 
 export function pluginEntry(name: string, fields: Record<string, unknown> = {}): Record<string, unknown> {
   return {

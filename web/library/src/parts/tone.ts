@@ -1,4 +1,4 @@
-// Tones and marks as the overlay draws them (leafpeek/host/overlay_layout.py, `tone_of` and `mark_of`), and the class names a
+// Tones and marks as the overlay draws them (rust/overlay/src/tone.rs, `tone_of` and `mark_of`), and the class names a
 // toned element gets. Colours come only from styles.css, through look.css's variables.
 import type { Look } from "../look/look.js";
 import type { Mark, ReadValue, Tone } from "../read/types.js";
@@ -38,7 +38,7 @@ export function toneClasses(tone: Tone, strength = 3, chip = false): string {
 }
 
 /** A value inside a toned part (a stat, pairs, a table row): drawn in the part's tone when its own tone is neutral, as the overlay
- * draws a stat (overlay_layout.py, `_stats`). A value with a tone of its own keeps it. `ownMark: false` leaves the part's mark
+ * draws a stat (rust/overlay/src/cards.rs, `stats`). A value with a tone of its own keeps it. `ownMark: false` leaves the part's mark
  * off the value, for a part that draws its mark once itself (pairs, a table row); a mark the value names (up, down, none) stays. */
 export function inPartTone(value: ReadValue, tone: Tone, ownMark = true): ReadValue {
   if (tone === "neutral" || value.tone !== "neutral") return value;

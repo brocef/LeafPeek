@@ -1,4 +1,4 @@
-// Shapes drawn on the game (leafpeek/host/ui_parts.py, `_place` and `read_shape`). The web reads them, since the shared cases
+// Shapes drawn on the game (rust/types/src/ui/read.rs). The web reads them, since the shared cases
 // include them, but draws none: the overlay draws shapes.
 import { FARTHEST, choice, colour, isDict, strength, within, type Json } from "./basics.js";
 import { MARKS, TONES, type ReadShape } from "./types.js";

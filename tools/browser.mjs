@@ -1,5 +1,5 @@
 // Finds a Chromium on this computer and starts it without a window, for the tests in a real browser (tests/browser/) and for whoever compares what is read there. No driver such as Playwright is needed: a page asks a
-// small server of the test's own for what to do, and sends back what it found. Follows tools/browser_reading/chromium.py. It needs nothing but Node.
+// small server of the test's own for what to do, and sends back what it found. It needs nothing but Node.
 import { spawn } from "node:child_process";
 import { globSync, statSync } from "node:fs";
 import { homedir } from "node:os";

@@ -2,7 +2,7 @@
 
 /** The largest message that the overlay takes, in bytes. */
 export const LARGEST = 2 ** 20;
-const SCALES = [0.25, 16] as const, SIDES = [1, 16_384] as const, PLUGINS = 200; // the overlay passes over a view beyond these (`fits` of leafpeek/host/page_link.py)
+const SCALES = [0.25, 16] as const, SIDES = [1, 16_384] as const, PLUGINS = 200; // the overlay passes over a view beyond these (`fits` of rust/server/src/page_link.rs)
 // What the overlay does not draw. These are left out, and nothing is picked, so that a key that a later overlay needs is not forgotten here.
 const NOT_DRAWN = new Set(["values", "declarations", "settings", "unsaved"]), NOT_DRAWN_OF_A_PLUGIN = new Set(["data", "settings", "web_panel"]);
 

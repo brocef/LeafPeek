@@ -45,7 +45,7 @@ export const NOT_CHECKING = "LeafPeek is not checking.";
 export const NOT_WAITING = "LeafPeek does not wait to take over.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
-const MOST_HANDED = 4000; // bytes, as leafpeek/host/driven.py has it too
+const MOST_HANDED = 4000; // bytes, as rust/host/src/driven/mod.rs has it too
 
 const LATE = 10_000; // milliseconds after a picture is due, in which its answer has to come
 
@@ -97,7 +97,7 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
-  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
+  private state: ReaderState = { stage: "loading", loading: "worker", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
   private shown: unknown = null; // the same, with what the reader itself has to tell

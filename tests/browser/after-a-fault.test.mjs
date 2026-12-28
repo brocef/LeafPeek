@@ -1,6 +1,6 @@
 // What follows when LeafPeek breaks off in the middle of a call in a browser, where such a fault ends the call at once and cleans nothing up (rust/web/src/page_exports.rs).
 // The program is the very one that is given out. Nothing in it is made for these tests: it is broken from outside (tests/reader_page/breaks.mjs), at a moment at which it asks JavaScript for something. In Node it is broken at
-// every such moment of a step, and in Chromium the whole reader runs in its worker, with the browser's own storage. Follows tests/test_rust_reader_after_a_fault.py.
+// every such moment of a step, and in Chromium the whole reader runs in its worker, with the browser's own storage.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

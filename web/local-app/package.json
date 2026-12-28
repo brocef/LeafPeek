@@ -2,11 +2,11 @@
   "name": "@leafpeek/local-app",
   "version": "0.0.0",
   "private": true,
-  "description": "The local web app: the library's pages over the Python host's /view and /send, built into leafpeek/host/web/app/ and committed, so playing needs no Node.",
+  "description": "The local web app: the library's pages over the host's /view and /send, built into leafpeek/host/web/app/ and committed, so playing needs no Node.",
   "type": "module",
   "scripts": {
     "build": "npm run build -w @leafpeek/web && vite build && node scripts/record-build.mjs",
-    "build:reader": "vite build -c reader/worker.config.ts && vite build -c reader/worker.config.ts --mode rust",
+    "build:reader": "vite build -c reader/worker.config.ts",
     "build:reader-page": "npm run build -w @leafpeek/web && vite build -c reader/page.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"

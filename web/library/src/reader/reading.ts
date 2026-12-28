@@ -1,5 +1,5 @@
-// The loop of the reader in its worker: takes the newest picture of a share when one is due, has Python read it, and tells the page. What it needs of
-// the browser and of Python is given to it, so the tests run it in Node.
+// The loop of the reader in its worker: takes the newest picture of a share when one is due, has LeafPeek read it, and tells the page. What it needs of
+// the browser and of LeafPeek is given to it, so the tests run it in Node.
 import { NewestPicture } from "../share/newest.js";
 import type { Surface } from "../share/share.js";
 import { Broke, RESTARTS } from "./broke.js";
@@ -7,7 +7,7 @@ import type { TakenPixels } from "./covering.js";
 import type { FromReader, NoPicture } from "./messages.js";
 import { median, Pace } from "./pace.js";
 
-/** What one step of LeafPeek's host gave (`BrowserReader` in leafpeek/host/in_browser.py). */
+/** What one step of LeafPeek's host gave (`BrowserReader` in rust/host/src/in_browser.rs). */
 export interface Step {
   /** The new view as JSON text, or null when it did not change. */
   view: string | null;
@@ -19,7 +19,7 @@ export interface Step {
   per_second: number;
 }
 
-/** LeafPeek in Python. Each call does all of its work before it returns. */
+/** LeafPeek's program. Each call does all of its work before it returns. */
 export interface Core {
   sharedFrom(browser: string, surface?: Surface): void;
   picture(picture: VideoFrame): Step;
@@ -53,13 +53,13 @@ export interface Recovery {
 
 const QUIET = 1000; // milliseconds without a look after which the last picture is given again, or the host makes a step alone
 const LATE = 250; // more than a turn, before a picture that should have come counts as none
-const LOADED = 250; // milliseconds after Python's last long step of loading, in which the pictures of that time arrive
+const LOADED = 250; // milliseconds after the last long step of loading, in which the pictures of that time arrive
 const WINDOW = 10_000; // over which pictures a second are counted
 const MINUTE = 60_000;
 const LAST = 10_000; // milliseconds that the last save may take before the page is told that LeafPeek has failed
-const BROKEN = 5; // looks in a row that threw, after which Python itself is taken to be broken
+const BROKEN = 5; // looks in a row that threw, after which LeafPeek itself is taken to be broken
 
-const words = (error: unknown): string => String((error as Error | null)?.message ?? error).trim().split("\n").at(-1) as string; // the last line of a Python error says what it was
+const words = (error: unknown): string => String((error as Error | null)?.message ?? error).trim().split("\n").at(-1) as string; // the last line of an error says what it was
 
 interface Share {
   newest: NewestPicture;
@@ -97,7 +97,7 @@ export class Reading {
   /** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
   constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
 
-  /** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
+  /** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile. */
   start(core: Core, recovery?: Recovery, checking = false): void {
     this.core = core;
     this.recovery = recovery;
@@ -148,7 +148,7 @@ export class Reading {
     });
   }
 
-  /** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
+  /** Lets the plugins of a reader that checks start: now, or as soon as LeafPeek is there. */
   begin(): void {
     if (this.failed) return;
     this.begins = true;
@@ -309,7 +309,7 @@ export class Reading {
     try {
       const step = picture ? this.core!.picture(picture) : this.core!.again();
       this.pass(step);
-      // An error that LeafPeek caught ends nothing, however often it comes: one screen of the game may cause it, and Python itself works.
+      // An error that LeafPeek caught ends nothing, however often it comes: one screen of the game may cause it, and LeafPeek itself works.
       share.problem = step.error ?? step.refused ?? (share.caught ? null : share.problem);
       share.caught = step.error !== null;
       this.broken = 0;

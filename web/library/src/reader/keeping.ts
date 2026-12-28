@@ -11,7 +11,7 @@ export interface Found {
   changed: number;
 }
 
-/** What is needed of Python's folder. */
+/** What is needed of LeafPeek's folder. */
 export interface Folder {
   walk(): Found[];
   /** A copy of its bytes. */

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// One store made of two copies (src/reader/pair.ts), with made-up copies. tests/test_store_in_browser.py has the real ones, in a browser that is killed.
+// One store made of two copies (src/reader/pair.ts), with made-up copies. tests/browser/store.test.mjs has the real ones, in a browser that is killed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
