@@ -5,14 +5,14 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use engine::asking::{Asking, Taken};
+use engine::asking::{Asking, Taken, check_strip, strip_place};
 use engine::inputs::{FrameInput, Stopped};
 use engine::observation::reason_named;
 use engine::reading_status::ReadingStatus;
 use engine::seen::Around;
 use engine::view::{Looked, Shown};
 use engine::{Engine, Level, Log, Look, Observation, Options, Picture};
-use picture::Pixels;
+use picture::{Area, Pixels};
 use reader::analysis::Parts;
 use serde_json::{Map, Value, json};
 use system::System;
@@ -75,9 +75,55 @@ fn looked_as(looked: &Looked) -> Map<String, Value> {
     if let Value::Object(all) = all { all } else { Map::new() }
 }
 
+/// The halved picture that a sender holds, one pixel perhaps another. `exact`: of each block its first pixel, else the mean of all four.
+fn halved(full: &Pixels, (down, across): (usize, usize), exact: bool, change: Option<(usize, usize)>) -> Pixels {
+    let (height, width) = ((full.height() - down) / 2, (full.width() - across) / 2);
+    let view = full.view();
+    Pixels::by_rows(height, width, |row, into| {
+        let (upper, lower) = (view.row(down + 2 * row), view.row(down + 2 * row + 1));
+        let blocks = upper.iter().skip(across).zip(lower.iter().skip(across));
+        let (first, second) = (blocks.clone().step_by(2), blocks.skip(1).step_by(2));
+        for (column, (pixel, ((a, c), (b, d)))) in into.iter_mut().zip(first.zip(second)).enumerate() {
+            let mean = |((a, b), (c, d)): ((u8, u8), (u8, u8))| ((u16::from(a) + u16::from(b) + u16::from(c) + u16::from(d) + 2) / 4) as u8;
+            let [[a0, a1, a2], [b0, b1, b2], [c0, c1, c2], [d0, d1, d2]] = [*a, *b, *c, *d];
+            *pixel = if exact { *a } else { [mean(((a0, b0), (c0, d0))), mean(((a1, b1), (c1, d1))), mean(((a2, b2), (c2, d2)))] };
+            if change == Some((row, column)) {
+                pixel.iter_mut().for_each(|value| *value ^= 1);
+            }
+        }
+    })
+}
+
+/// What `check_strip` says of a picture that is made here (`strip` in the Python tool). None when the line has another form.
+fn strip(told: &Value, load: &mut Load) -> Result<Option<&'static str>, String> {
+    let pair = |name: &str| {
+        let pair = told.get(name)?;
+        Some((pair.get(0)?.as_u64()? as usize, pair.get(1)?.as_u64()? as usize))
+    };
+    let truth = |name: &str| told.get(name)?.as_bool();
+    let asked = || Some((pair("before")?, pair("start")?, truth("exact")?, truth("double")?, told.get("black")?.as_u64()? as usize, told.get("picture")?.as_str()?));
+    let Some(((down, across), start, exact, double, black, name)) = asked() else { return Ok(None) };
+    let (drawn, times) = (load(name)?, if double { 2 } else { 1 });
+    let (rows, columns) = (times * drawn.height(), times * drawn.width());
+    let full = Pixels::by_rows(down + rows + black, across + columns, |row, into| {
+        if let Some(row) = row.checked_sub(down).filter(|row| *row < rows) {
+            let its = drawn.view().row(row / times);
+            into.iter_mut().skip(across).zip(its.iter().flat_map(|pixel| std::iter::repeat_n(pixel, times))).for_each(|(to, from)| *to = *from);
+        }
+    });
+    let size = (full.width() as i64, full.height() as i64);
+    let (left, top, width, height) = strip_place(size);
+    let part = full.view().cut(Area { top: top as usize, left: left as usize, height: height as usize, width: width as usize });
+    let part = Pixels::by_rows(part.height(), part.width(), |row, into| into.copy_from_slice(part.row(row)));
+    Ok(Some(check_strip(&part, &halved(&full, start, exact, pair("change")), start, exact, size)))
+}
+
 /// What Rust's engine says after each step of a run. The error says what is wrong with the line, or which picture is missing.
 pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     let wrong = || "the run has another form than Rust knows".to_owned();
+    if let Some(strips) = run.get("strips").and_then(Value::as_array) {
+        return strips.iter().map(|one| Ok(json!({"strip": strip(one, load)?.ok_or_else(wrong)?}))).collect();
+    }
     let said: Arc<Mutex<Vec<Value>>> = Arc::default();
     let lines = said.clone();
     let log = Log::with_parts(move |level, part, line| {
@@ -149,7 +195,7 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
         let log = std::mem::take(&mut *said.lock().unwrap_or_else(PoisonError::into_inner));
         found.push(json!({
             "events": events(&told), "values": since(&mut values, &accepted), "looked": changed, "reading": reading,
-            "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "hurry": hurry, "log": log,
+            "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "in_play": engine.state().now().in_play(time), "hurry": hurry, "log": log,
         }));
     }
     Ok(found)
