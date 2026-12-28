@@ -20,6 +20,8 @@ struct Picture {
     values: Object,
     areas: Object,
     unread: Vec<Json>,
+    /// When HP was read, if not as its area says.
+    hp_read_at: Option<f64>,
 }
 
 impl Picture {
@@ -55,7 +57,12 @@ impl Picture {
     fn message(&self, time: f64, look: Option<bool>) -> Json {
         let hp_reads = self.areas.get("hp_text").and_then(|area| area.get("reason")?.text()).is_none_or(str::is_empty);
         let value = |(name, value): (&str, &Json)| {
-            let read = !name.starts_with("hp") || hp_reads;
+            let hp = name.starts_with("hp");
+            if let Some(read_at) = self.hp_read_at.filter(|_| hp) {
+                let read = look != Some(true) && read_at == time;
+                return (name.to_owned(), Json::from(Object::new().with("value", value.clone()).with("read_at", read_at).with("visible", read)));
+            }
+            let read = !hp || hp_reads;
             (name.to_owned(), Json::from(Object::new().with("value", value.clone()).with("read_at", if read { time } else { time - 3.0 }).with("visible", read)))
         };
         let values: Object = self.values.iter().map(value).collect();
@@ -230,6 +237,69 @@ fn a_part_that_reads_in_every_other_picture_changes_its_mark_with_looks_alone() 
             };
             assert_eq!(changes(look, between, on_the_game), 0, "pair {number}");
         }
+    }
+}
+
+/// The engine gives an area the look's reason, while the value beside it says by itself whether the newest picture read it.
+#[test]
+fn a_label_s_colour_goes_by_looks_where_the_area_and_the_value_say_different_things() {
+    let hp = |reason: &str, read_at: f64| Picture { hp_read_at: Some(read_at), ..Picture::default().hp(500, reason) };
+    let mut run = Run::new();
+    for _ in 0..5 {
+        // Only the pictures between read it
+        let colours = |drawn: Drawn| drawn.texts().into_iter().map(|(_, colour)| colour).collect::<Vec<_>>();
+        assert_eq!(colours(run.look(&hp("covered", 90.0))), [VIOLET]);
+        let time = run.time + 0.1;
+        let between = run.between(&hp("covered", time));
+        assert_eq!(between.outlines(), [outline(0, 100, RED)]);
+        assert_eq!(colours(between), [VIOLET]);
+        // The look read the area, and refused the number
+        assert_eq!(colours(run.look(&hp("", 90.0))), [VIOLET]);
+        let time = run.time + 0.1;
+        assert_eq!(colours(run.between(&hp("", time))), [VIOLET]);
+        // Only the look reads it
+        assert_eq!(colours(run.look(&Picture::default().hp(500, ""))), [GREEN]);
+        let time = run.time;
+        let between = run.between(&hp("", time));
+        assert_eq!(between.outlines(), [outline(0, 100, GREEN)]);
+        assert_eq!(colours(between), [GREEN]);
+    }
+}
+
+/// With each look the host sends the look alone, and right after it, where they differ, what is shown.
+#[test]
+fn a_look_and_what_is_shown_after_it_are_drawn_the_same() {
+    let windows = || {
+        let shop = player_shop(&["Opal", "?", "Leaf"], 0);
+        Picture::default().with("inventory", &inventory(&["Leaf", "?", ""])).with("player_shop", &shop).unread_row(2).with("descriptions", &description("Leaf", 10))
+    };
+    let (mut run, mut alone) = (Run::new(), Run::new());
+    run.look(&windows().hp(800, ""));
+    alone.look(&windows().hp(800, ""));
+    let (first, read_at) = (run.time, run.time + 0.1);
+    assert!(run.between(&windows().hp(500, "")).says("500/1000", GREEN));
+    for number in 1..=12 {
+        let time = read_at + 0.1 * f64::from(number);
+        let held = time - read_at < 1.0;
+        // The look has the number that a look read last. What is shown has the newer one for a second
+        let look = Picture { hp_read_at: Some(first), ..windows().hp(800, "covered") };
+        let shown = if held { Picture { hp_read_at: Some(read_at), ..windows().hp(500, "covered") } } else { look.clone() };
+        let mut send = |picture: &Picture, look| Drawn(run.runner.receive(&picture.message(time, Some(look))).unwrap().remove(0));
+        let (one, two) = (send(&look, true), send(&shown, false));
+        let sorted = |drawn: &Drawn| {
+            let mut shapes: Vec<String> = drawn.shapes().iter().map(Json::written).collect();
+            shapes.sort();
+            shapes
+        };
+        assert_eq!(sorted(&one), sorted(&two), "{number}");
+        assert_eq!(one.card(), two.card());
+        let number_shown = if held { "500/1000, " } else { "800/1000, " };
+        let label = one.texts().into_iter().find(|(text, _)| text.contains("/1000")).unwrap();
+        assert!(label.0.starts_with(number_shown) && label.1 == VIOLET, "{label:?}");
+        // The panel and all other shapes are those of the look alone
+        let expected = Drawn(alone.runner.receive(&look.message(time, Some(true))).unwrap().remove(0));
+        assert_eq!(one.card(), expected.card());
+        assert_eq!(one.outlines(), expected.outlines());
     }
 }
 

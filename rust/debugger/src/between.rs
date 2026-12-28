@@ -35,6 +35,24 @@ fn was_shown(look: &State, name: &str) -> bool {
     if ITEMS.contains(&name) { drawn(look, name).is_some() } else { look.areas.iter().any(|(reader, _)| label_of(reader).is_some_and(|label| label.values.contains(&name))) }
 }
 
+/// Seconds that a value from a picture between is shown at most after it was read, while no look reads it. As `LASTS` in `rust/engine/src/glance.rs`.
+const LASTS: f64 = 1.0;
+
+/// The look with the values over it that it did not read and `newest`, the picture drawn before it, still showed; None where there are none. The host sends the
+/// look first and this right after it, so without it an older number would stand there for a moment.
+pub fn laid_over(look: &State, newest: &State) -> Option<State> {
+    let taken = look.picture_time?;
+    let mut any = false;
+    let value = |(name, own): (&str, &Current)| {
+        let newer = newest.values.get(name).filter(|newer| !own.visible && !own.value.is_null() && newer.read_at > own.read_at && taken - newer.read_at < LASTS);
+        any |= newer.is_some();
+        let found = newer.map_or_else(|| own.clone(), |newer| Current { visible: own.visible, ..newer.clone() });
+        (name.to_owned(), found)
+    };
+    let values = Named(look.values.iter().map(value).collect());
+    any.then(|| State { values, ..look.clone() })
+}
+
 /// The state with what the newest picture read and where, but with the look's word on what reads and how old it is. What the look did not have is as the newest
 /// picture has it, if it read there.
 fn with_the_look_s_marks(now: &State, look: &State) -> State {
@@ -42,7 +60,8 @@ fn with_the_look_s_marks(now: &State, look: &State) -> State {
     let value = |(name, found): (&str, &Current)| {
         let marked = match look.values.get(name).filter(|_| was_shown(look, name)) {
             Some(then) if current(look, then) => Current { read_at: found.read_at.max(taken), visible: then.visible, ..found.clone() },
-            Some(then) => Current { read_at: then.read_at, visible: then.visible, ..found.clone() },
+            // As old as it is, but never as if read in the newest picture
+            Some(then) => Current { read_at: found.read_at.max(then.read_at).min(taken.next_down()), visible: then.visible, ..found.clone() },
             None => found.clone(),
         };
         (name.to_owned(), marked)

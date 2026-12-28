@@ -30,6 +30,21 @@ pub fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A plugin's drawing without what its shapes follow, which Python's LeafPeek never said: for the comparisons with its answers. `rust/market/tests/labels_follow.rs`
+/// looks at what they follow.
+pub fn without_follows(mut drawing: Json) -> Json {
+    if let Json::Object(message) = &mut drawing
+        && let Some(Json::List(shapes)) = message.get_mut("shapes")
+    {
+        for shape in shapes {
+            if let Json::Object(shape) = shape {
+                shape.remove("follows");
+            }
+        }
+    }
+    drawing
+}
+
 fn text<'a>(given: &'a Json, name: &str) -> Result<&'a str, String> {
     given.get(name).and_then(Json::text).ok_or_else(|| format!("no text {name}"))
 }

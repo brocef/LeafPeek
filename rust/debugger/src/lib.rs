@@ -217,6 +217,8 @@ pub struct Debugger {
     world: Option<String>,
     /// The last look, for the pictures between it and the next.
     look: Option<Look>,
+    /// What the last message showed, a look or not.
+    newest: Option<State>,
 }
 
 /// An event's kind and data. What is unknown, no, or 0 is left out. Follows `noticed`.
@@ -276,13 +278,19 @@ impl Plugin for Debugger {
 
     fn draw_now(&mut self, now: &Now, _: &mut Kit) -> Result<Vec<Drawn<()>>, Failure> {
         let state = now.to_show();
+        let before = self.newest.replace(state.clone());
+        let mut laid_over = None;
         if now.is_look() {
             let (around, found) = self.looked(state);
             self.look = Some(Look { state: state.clone(), drawn: found.clone() });
-            return Ok(around.into_iter().chain(found).map(Drawn::from).collect());
+            laid_over = before.and_then(|before| between::laid_over(state, &before));
+            if laid_over.is_none() {
+                return Ok(around.into_iter().chain(found).map(Drawn::from).collect());
+            }
         }
+        let shown = laid_over.as_ref().unwrap_or(state);
         // Nothing is drawn before the first look
-        let found = self.look.as_ref().map(|look| between::groups(state, look, self.seen.clone())).unwrap_or_default();
+        let found = self.look.as_ref().map(|look| between::groups(shown, look, self.seen.clone())).unwrap_or_default();
         Ok(found.into_iter().map(Drawn::from).collect())
     }
 }
