@@ -956,10 +956,28 @@ def cases() -> Iterator[Case]:
         yield "candidates", text, {"text": text}
     yield from many_boxes()
     for made, count in MADE:
-        yield from (made(n) for n in range(count))
+        yield from (made(n) for n in (*range(count), *SHARP.get(made, ())))
 
 
-MADE = ((small, 50), (named, 460), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300), (inked, 78))
+MADE = ((named, 460), (kitted, 130), (pointed, 60), (small, 40), (edged, 120), (dotted, 120), (inked, 39), (going_on, 40), (required, 40), (lined, 40),
+        (labelled, 60), (exacted, 20), (changed, 30), (two, 30), (glowing, 80), (unseen, 30), (far_hand, 30), (slotted, 5), (paired, 0))
+# Further cases of these kinds, each the first of its kind to notice a fault planted in the reader (tools/rust_faults.py).
+SHARP: dict[Callable[[int], Case], tuple[int, ...]] = {
+    paired: (1501, 1506),
+    kitted: (113, 146, 165, 273, 277, 417, 475, 480, 481,),
+    pointed: (100, 128, 183, 233, 269,),
+    small: (43, 54, 66, 94,),
+    edged: (64, 66, 96, 105, 109, 111, 115, 151, 153, 184, 185, 223, 319, 539, 594, 609, 802, 873, 1063, 1290, 1500, 3259, 3607,),
+    dotted: (63, 85, 102, 128, 137, 233, 344, 393, 684,),
+    going_on: (63, 79, 80, 107, 165, 180, 182, 188, 227, 298, 767,),
+    lined: (42, 61, 100, 105, 118, 135, 150, 160, 189, 221, 231, 292,),
+    exacted: (23, 33, 34, 39, 43, 44, 88, 125, 166, 213, 215, 216, 351, 592,),
+    changed: (86, 94, 189,),
+    two: (30, 33, 38, 43, 55, 59, 72, 83, 133, 135, 207, 225, 253,),
+    glowing: (84, 102, 135, 164, 167, 184, 333, 410, 488,),
+    unseen: (35, 93,),
+    far_hand: (64, 73, 83, 156, 183, 490,),
+}
 SHOWN = ("Blue Calaf", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
 TEXTS = ("Blue Axe", "Earring Crit. Damage Scr...", "Leaf", "Zelya\u2019s Golden Statue", "Zelya's Go...", "No Such Item", "No Such I...", "Overall Armor...", "")
 
