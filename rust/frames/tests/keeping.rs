@@ -8,7 +8,7 @@ use std::path::Path;
 use common::World;
 use files::Files;
 use leafpeek_frames::Problem;
-use leafpeek_frames::keeping::{CAPTURE_NOTE, Change, Keeper, change, current};
+use leafpeek_frames::keeping::{CAPTURE_NOTE, Change, Keeper, capture_key, change, counted_captures, counted_pictures, current, picture_key};
 use types::Json;
 
 const FOLDER: &str = "/data/recordings";
@@ -209,4 +209,88 @@ fn a_limit_that_is_no_whole_number_from_1_is_the_default() {
         assert_eq!(current(Some(&value), 1000), expected, "{value:?}");
     }
     assert_eq!(current(None, 1000), 1000);
+}
+
+#[test]
+fn a_name_needs_a_day_and_a_time_that_exist() {
+    let there =
+        ["20261208-000000", "20261208-235959", "00010101-000000", "20240229-120000", "20200229-120000", "19800229-120000", "20000229-120000", "20260131-120000", "20260430-120000"];
+    let not = [
+        "00000101-000000",
+        "20260100-120000",
+        "20260132-120000",
+        "20260229-120000",
+        "19000229-120000",
+        "20260431-120000",
+        "20260001-120000",
+        "20261301-120000",
+        "20261208-240000",
+        "20261208-006000",
+        "20261208-000060",
+        "20261208-000061",
+    ];
+    for (names, right) in [(&there[..], true), (&not[..], false)] {
+        for name in names {
+            assert_eq!(capture_key(&format!("capture-{name}")).is_some(), right, "{name}");
+            assert_eq!(picture_key(&format!("{name}-000001-item")).is_some(), right, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_name_that_leads_elsewhere_is_told_as_such() {
+    let world = World::new();
+    for name in ["x/y", "x\\y", "", ".", ".."] {
+        let done = change(&*world.files, Path::new(FOLDER), Change::DeleteFolder(name));
+        assert!(done.is_err_and(|why| why.to_string().ends_with(" is not a bare name")), "{name}");
+    }
+}
+
+#[test]
+fn only_an_unsorted_capture_with_its_one_picture_is_counted() -> Result<(), Problem> {
+    let world = World::new();
+    let put = |path: String, text: &str| world.put(&path, text).map_err(Problem::with(Path::new(FOLDER)));
+    for number in 1..=6 {
+        capture(&world, &name(number)).map_err(Problem::with(Path::new(FOLDER)))?;
+    }
+    let header = |more: &str| format!("{{\"type\": \"header\", \"format\": 1, \"notes\": \"{CAPTURE_NOTE}\"{more}}}\n");
+    let frame = "{\"type\": \"frame\", \"t\": 0.0}\n";
+    put(format!("{FOLDER}/{}/recording.jsonl", name(1)), &(header(", \"category\": null") + frame))?;
+    put(format!("{FOLDER}/{}/recording.jsonl", name(2)), &(header(", \"category\": \"\"") + frame))?;
+    put(format!("{FOLDER}/{}/recording.jsonl", name(3)), &(header(", \"category\": \"shop\"") + frame))?;
+    put(format!("{FOLDER}/{}/recording.jsonl", name(4)), &header(""))?; // no picture is written there
+    let frames = format!("{FOLDER}/{}/frames", name(5));
+    world.files.files.replace(&Path::new(&frames).join("000001.png"), &Path::new(&frames).join("000002.png")).map_err(Problem::with(Path::new(FOLDER)))?;
+    assert_eq!(counted_captures(&*world.files, Path::new(FOLDER))?, [name(1), name(2), name(6)]);
+    Ok(())
+}
+
+#[test]
+fn a_folder_with_a_picture_s_name_is_not_counted() -> io::Result<()> {
+    let world = World::new();
+    let stem = picture(&world, 1)?;
+    world.put("/data/debug/20261201-000002-000002-item.png/x", "x")?;
+    world.put("/data/debug/20261201-000002-000002-item.json", "{}")?;
+    assert_eq!(counted_pictures(&*world.files, Path::new("/data/debug")), [stem]);
+    Ok(())
+}
+
+#[test]
+fn a_capture_that_is_kept_back_is_not_told_as_left_for_later() -> Result<(), Problem> {
+    let world = World::new();
+    for number in 1..=3 {
+        capture(&world, &name(number)).map_err(Problem::with(Path::new(FOLDER)))?;
+    }
+    world.files.when(|files, what, path| if what == "rename" && path.ends_with(name(1)) { files.write(&path.join("about.json"), b"{}") } else { Ok(()) });
+    assert_eq!(keeper(&world).captures(Path::new(FOLDER), 1, None)?, [name(2)]);
+    assert_eq!(world.said().last(), Some(&format!("Info: kept 1 captures; deleted the oldest: {}", name(2))));
+    // With one more over the limit than are deleted at once, that one is told
+    let world = World::new();
+    for number in 1..=13 {
+        capture(&world, &name(number)).map_err(Problem::with(Path::new(FOLDER)))?;
+    }
+    world.files.when(|files, what, path| if what == "rename" && path.ends_with(name(1)) { files.write(&path.join("about.json"), b"{}") } else { Ok(()) });
+    assert_eq!(keeper(&world).captures(Path::new(FOLDER), 1, None)?.len(), 9);
+    assert!(world.said().last().is_some_and(|line| line.ends_with("; 9 deleted, 2 more over the limit are left for later")));
+    Ok(())
 }
