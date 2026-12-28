@@ -98,6 +98,9 @@ fn it_records_everything_and_captures_what_the_page_asks_for() {
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
+    if !std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file()) {
+        return eprintln!("left out: it was built outside the repository, where there is no development mode");
+    }
     let folder = Folder::new();
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
