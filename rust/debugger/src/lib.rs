@@ -4,7 +4,8 @@
 //! if read now. A part that does not read has an outline, and a line that says which part, why and how far the reading came (`unread`). Follows
 //! `leafpeek/plugins/debugger/main.py`.
 //!
-//! It asks for every picture. From one between two looks it takes the outlines and labels alone (`between`).
+//! It asks for every picture. From one between two looks it takes the outlines and labels alone (`between`). The recent events are no part of a picture, so
+//! they are listed anew each time.
 
 mod between;
 mod geometry;
@@ -15,7 +16,7 @@ mod shapes;
 mod unread;
 mod words;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use plugin::protocol::{Area, Event, Now, State};
 use plugin::{About, Drawn, Failure, Frame, Kit, Plugin, Row};
@@ -29,6 +30,8 @@ use shapes::{Outline, Shape, Text};
 use unread::drawable;
 use words::{age, shown};
 
+/// The group of the last events.
+const RECENT: &str = "recent_events";
 /// How many of the last events are shown, and how many letters of each.
 const EVENTS: usize = 5;
 const LONGEST: usize = 60;
@@ -219,6 +222,8 @@ pub struct Debugger {
     look: Option<Look>,
     /// What the last message showed, a look or not.
     newest: Option<State>,
+    /// The values that pictures between had newer than the looks, each with the time of the look whose value it replaced first (`between::laid_over`).
+    replaced: BTreeMap<String, f64>,
 }
 
 /// An event's kind and data. What is unknown, no, or 0 is left out. Follows `noticed`.
@@ -241,7 +246,7 @@ impl Debugger {
         let around = boxes(state);
         let taken = if state.unread.is_empty() { Vec::new() } else { texts_of(&around) };
         let (items, others) = placed(state, &mut self.seen, &taken);
-        let mut found = vec![Group { items: self.noticed(state.time), name: "recent_events" }];
+        let mut found = vec![Group { items: self.noticed(state.time), name: RECENT }];
         found.extend(items);
         found.push(Group { items: numbers(state), name: "descriptions" });
         found.extend(others);
@@ -283,12 +288,20 @@ impl Plugin for Debugger {
         if now.is_look() {
             let (around, found) = self.looked(state);
             self.look = Some(Look { state: state.clone(), drawn: found.clone() });
-            laid_over = before.and_then(|before| between::laid_over(state, &before));
+            self.replaced.retain(|name, _| state.values.get(name).is_some_and(|own| !own.visible));
+            laid_over = before.and_then(|before| between::laid_over(state, &before, &self.replaced));
             if laid_over.is_none() {
                 return Ok(around.into_iter().chain(found).map(Drawn::from).collect());
             }
+        } else if let Some(look) = &self.look {
+            between::note_replaced(&mut self.replaced, &look.state, state);
         }
         let shown = laid_over.as_ref().unwrap_or(state);
+        // An event can have come since the look, and the ages go on
+        let noticed = self.noticed(state.time);
+        if let Some(group) = self.look.as_mut().and_then(|look| look.drawn.iter_mut().find(|group| group.name == RECENT)) {
+            group.items = noticed;
+        }
         // Nothing is drawn before the first look
         let found = self.look.as_ref().map(|look| between::groups(shown, look, self.seen.clone())).unwrap_or_default();
         Ok(found.into_iter().map(Drawn::from).collect())

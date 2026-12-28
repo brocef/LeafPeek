@@ -88,11 +88,18 @@ pub enum Missed {
 }
 
 /// One more picture of `window`, which the last look showed. `shot` takes it, so many pixels wide and high: `Asks::shot`, the looks' own way, is not used.
-/// It has failed also when the game draws at another size by now, since what is read of such a picture does not belong to that look.
+/// It has failed also when the game draws at another size by now, since what is read of such a picture does not belong to that look. The size is asked for
+/// once more after the picture: macOS scales a window that changed meanwhile into the size that was asked for. That is one more question about this one
+/// window, as before each picture, and no search.
 pub fn peek(macos: &impl Asks, window: &GameWindow, shot: impl FnOnce(usize, usize) -> Result<Shot, Missed>) -> Result<Frame, Missed> {
     let placed = Placed::of(macos, window).ok().filter(|placed| placed.current.drawing == window.drawing).ok_or(Missed::Failed)?;
     let (width, height) = placed.size();
-    placed.frame(&shot(width, height)?).map_err(|_| Missed::Failed)
+    let shot = shot(width, height)?;
+    let size = |bounds: Rect| (bounds.width, bounds.height);
+    if macos.window(window.id).and_then(|info| info.bounds).map(size) != Some(size(placed.bounds)) {
+        return Err(Missed::Failed);
+    }
+    placed.frame(&shot).map_err(|_| Missed::Failed)
 }
 
 /// A screen: its place in points from the top left corner of the main one, and how many of its pixels make a point (2 on a Retina screen).

@@ -233,6 +233,19 @@ impl Own {
         own.with("character_name_folded", Value::Text(ME.to_owned()), None)
     }
 
+    /// With other rows, None for one that does not read.
+    fn rows(mut self, change: impl Fn(&mut Vec<Option<PlayerShopRow>>)) -> Self {
+        for (name, accepted) in &mut Arc::make_mut(&mut self.0.values).0 {
+            if let (&mut "player_shop", Some(Value::PlayerShop(shop))) = (name, &mut accepted.value) {
+                change(&mut shop.rows);
+                let many = shop.rows.len();
+                shop.covered = shop.rows.iter().map(|row| row.is_none().then_some(true)).collect();
+                (shop.price_end_covered, shop.text_in_view) = (vec![false; many], shop.rows.iter().map(Option::is_some).collect());
+            }
+        }
+        self
+    }
+
     fn with(mut self, name: &'static str, value: Value, place: Option<(i64, i64, i64, i64)>) -> Self {
         let read_at = self.0.picture_time.unwrap();
         Arc::make_mut(&mut self.0.values).0.push((name, Accepted { value: Some(value), read_at, visible: true }));
@@ -400,6 +413,74 @@ fn while_to_sell_is_open_no_label_comes_back_beside_the_rows_between_two_looks()
     let after = played.labels();
     assert_eq!(after.iter().map(|(.., text)| text.clone()).collect::<BTreeSet<_>>(), rows);
     assert_eq!(after, beside);
+}
+
+/// The window lies over three of the rows, and the pictures between misread one of them, which must not keep its label away afterwards.
+#[test]
+fn the_labels_are_back_with_the_first_look_after_to_sell_whatever_was_misread_under_it() {
+    let played = Played::new();
+    let look = played.stocked(1000.2);
+    let beside = played.labels();
+    let covered = |rows: &mut Vec<Option<PlayerShopRow>>| rows[1..4].fill(None);
+    let misread = |rows: &mut Vec<Option<PlayerShopRow>>| {
+        covered(rows);
+        rows[1] = rows[0].clone().map(|row| PlayerShopRow { name: "Garnet".to_owned(), price: 7, ..row });
+    };
+    played.since(&look, &Own::at(1000.35, (100, 50)).rows(misread).with_the_window());
+    for time in [1000.4, 1000.6, 1000.8] {
+        let open = Own::at(time, (100, 50)).rows(covered).with_the_window();
+        played.look(&open);
+        played.since(&open, &Own::at(time + 0.15, (100, 50)).rows(misread).with_the_window());
+        assert_eq!(played.labels(), []);
+    }
+    let closed = Own::at(1001.0, (100, 50));
+    played.look(&closed);
+    assert_eq!(played.labels(), beside);
+    played.since(&closed, &Own::at(1001.15, (100, 50)));
+    assert_eq!(played.labels(), beside);
+}
+
+/// While a shop is stocked its rows change between looks: another price, an item more, one taken out, also with the hand over a row meanwhile.
+#[test]
+fn a_changed_row_of_the_own_shop_has_its_npc_price_with_the_next_look() {
+    type Change = fn(&mut Vec<Option<PlayerShopRow>>);
+    let dearer: Change = |rows| rows[1].iter_mut().for_each(|row| row.price = 2222);
+    let other: Change = |rows| rows[1].iter_mut().for_each(|row| (row.name, row.price) = ("Lupin Doll".to_owned(), 150));
+    let taken_out: Change = |rows| {
+        rows.remove(1);
+        for (at, row) in rows.iter_mut().enumerate() {
+            row.iter_mut().for_each(|row| row.place = Some((5, FIRST + PITCH * at as i64, 199, 36)));
+        }
+    };
+    let npc = |labels: &[(f64, f64, String)]| -> BTreeSet<(i64, String)> {
+        labels.iter().filter(|(.., text)| text.starts_with("NPC")).map(|(_, y, text)| ((*y as i64 - 50 - FIRST) / PITCH, text.clone())).collect()
+    };
+    for (change, second, rows) in [(dearer, "NPC 22", 4), (other, "NPC 100", 4), (taken_out, "NPC 5", 3)] {
+        let played = Played::new();
+        let look = played.stocked(1000.2);
+        assert_eq!(npc(&played.labels()).len(), 4, "all but Leaf");
+        for time in [1000.32, 1000.36] {
+            played.since(&look, &Own::at(time, (100, 50)).rows(change));
+        }
+        // The next look reads it, or the hand lies on it once more
+        let hidden = Own::at(1000.4, (100, 50)).rows(|rows| {
+            change(rows);
+            rows[1] = None;
+        });
+        played.look(&hidden);
+        played.since(&hidden, &Own::at(1000.55, (100, 50)).rows(change));
+        for time in [1000.6, 1000.8] {
+            let read = Own::at(time, (100, 50)).rows(change);
+            played.step(time, read.0.clone(), Showing::of_look(&read.0));
+            let found = npc(&played.labels());
+            assert_eq!(found.len(), rows, "at {time}: {found:?}");
+            if second != "NPC 5" {
+                assert!(found.contains(&(1, second.to_owned())), "at {time}: {found:?}");
+            }
+            played.since(&read, &Own::at(time + 0.15, (100, 50)).rows(change));
+            assert_eq!(npc(&played.labels()), found);
+        }
+    }
 }
 
 #[test]
