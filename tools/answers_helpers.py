@@ -99,7 +99,7 @@ class States:
             if name in self.names:
                 now[f"v:{name}"] = shop_of(value.value, self.rows) if name == "player_shop" and not whole and isinstance(value.value, Mapping) else plain(value.value)
                 now[f"r:{name}"] = [None if value.read_at == state.picture_time else short(value.read_at), value.visible]
-        for name, area in state.areas.items():
+        for name, area in sorted(state.areas.items(), key=lambda one: one[0]):  # the tests have them in a set, and no helper asks for their order
             if name in self.areas:
                 now[f"a:{name}"] = [short(area.x), short(area.y), area.reason, area.scale]
         kept = [key for key in self.before if key in now]
