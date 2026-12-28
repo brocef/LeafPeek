@@ -134,9 +134,9 @@ def same(one: Any) -> Any:
 # --- What the tests ask ---
 
 ASKED: dict[str, tuple[Any, Callable[[Any], Any]]] = {  # where it is, and the form of the answer
-    "counts": (store.Store, list), "listing_count": (store.Store, same), "last_seen": (store.Store, same), "worlds_of": (store.Store, sorted),
+    "counts": (store.Store, list), "listing_count": (store.Store, same), "last_seen": (store.Store, same), "worlds": (store.Store, sorted), "worlds_of": (store.Store, sorted),
     "newest_world": (store.Store, same), "items": (store.Store, same), "listings": (store.Store, lines), "checked_listings": (store.Store, lines), "sold": (store.Store, lines),
-    "sales": (store.Store, same), "identity": (store.Store, list),
+    "sales": (store.Store, same), "identity": (store.Store, list), "own_listings": (store.Store, lambda found: found and [found[0], [list(one) for one in found[1]]]),
     "_had": (store.Store, bool), "previous": (store.Store, record), "earlier": (store.Store, lambda found: [__import__("answers_market_visits").earlier(one) for one in found]),
     "values": (prices, lambda found: [value(one) for one in found]), "low": (prices, value), "own_last": (prices, own_last), "item": (prices, in_full), "checked": (prices, checked),
 }
@@ -725,6 +725,7 @@ def write(words: list[str]) -> str:
             with one.open("rb") as file, contextlib.suppress(EOFError):
                 while True:
                     ways, steps = pickle.load(file)
+                    ways |= {(one, 0, 0, 0) for step in steps for kind in ("ask", "do") if (one := step.get(kind))}  # so that each question is in the book
                     with contextlib.suppress(UnicodeEncodeError):
                         whole = "".join(map(text, steps))
                         whole.encode()

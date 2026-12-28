@@ -46,6 +46,13 @@ pub fn said(value: &Json) -> String {
     value.text().map_or_else(|| value.repr(), str::to_owned)
 }
 
+/// A number as Python's `%g` writes it, for sizes and scales.
+pub fn general(number: f64) -> String {
+    let digits = if number == 0.0 { 0 } else { number.abs().log10().floor() as i64 };
+    let text = format!("{number:.*}", usize::try_from(5 - digits).unwrap_or(0));
+    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
+}
+
 /// The event in words. `world`: the one known before an event `whereabouts_changed`.
 fn describe(event: &Event, world: Option<&str>) -> String {
     let get = |name: &str| event.get(name).map_or(Json::Null, ToJson::to_json);
@@ -79,5 +86,17 @@ fn describe(event: &Event, world: Option<&str>) -> String {
         "problem" => format!("problem: {}", word("text")),
         "problem_ended" => format!("no longer: {}", word("text")),
         other => other.to_owned(), // Python knows no other either; it would end here
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_are_written_as_python_writes_them() {
+        for (number, text) in [(2.0, "2"), (1.5, "1.5"), (1366.0, "1366"), (0.0, "0"), (1234.5678, "1234.57"), (1.25, "1.25")] {
+            assert_eq!(general(number), text);
+        }
     }
 }

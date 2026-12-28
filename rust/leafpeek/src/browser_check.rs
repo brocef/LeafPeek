@@ -23,6 +23,7 @@ use types::{Json, Object, Reading, ToJson, Value};
 
 use crate::around::{Around, Done, Ended};
 use crate::events::said;
+use crate::recordings::stamp;
 use crate::share::{LOOK, is_png, open, sent};
 use crate::shared_input::{Failure, REFUSED, latest, why};
 
@@ -160,9 +161,7 @@ struct Results {
 
 impl Results {
     fn new(around: &Around) -> Result<Self, Ended> {
-        let stamp: String = (around.now)().iso().chars().take(19).filter(char::is_ascii_digit).collect();
-        let (day, time) = stamp.split_at_checked(8).unwrap_or((&stamp, ""));
-        let folder = around.data_folder(true)?.join("browser-check").join(format!("{day}-{time}"));
+        let folder = around.data_folder(true)?.join("browser-check").join(stamp(&(around.now)().iso()));
         Ok(Self { folder, files: around.shelf.files.clone(), found: Mutex::default() })
     }
 

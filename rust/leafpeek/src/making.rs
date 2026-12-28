@@ -2,23 +2,25 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 use engine::Engine;
 use engine::inputs::FrameInput;
-use host::core::{Host, Icons, Options, Refused, Wanted};
+use host::core::{Host, Icons, Options, Refused, Reporting, Wanted};
 use host::given::Log;
 use host::held::{Problem, TRIES};
-use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+use host::joining::{CoreLogs, Hiding, Places, Prints, Reader, Sentences, for_engine};
 use host::plugins::{Manifest, Programs, find};
 use server::item_icons::{self, ItemIcons, Time};
 use system::desktop::Desktop;
 use telling::logs::{Level, Record};
 
 use crate::around::{Around, Ended};
+use crate::collecting::Development;
 use crate::controls::Controls;
 use crate::own_plugins::{self, WORD};
 use crate::program::VERSION;
+use crate::served::Served;
 
 /// What the commands do not share.
 pub struct Wants<I> {
@@ -26,6 +28,8 @@ pub struct Wants<I> {
     pub folder: PathBuf,
     /// `folder / "settings"` when None.
     pub settings: Option<PathBuf>,
+    /// The folders with other people's plugins.
+    pub plugins: Vec<PathBuf>,
     pub input: Arc<I>,
     /// The pictures come through a browser's screen sharing.
     pub browser: bool,
@@ -34,11 +38,18 @@ pub struct Wants<I> {
     pub font_set: Option<String>,
     /// Items that another command learned, which are only read.
     pub learned: Option<PathBuf>,
-    pub icons: Arc<ItemIcons>,
+    pub icons: Option<Arc<ItemIcons>>,
+    pub development: Option<Development>,
+    pub served: Option<Served>,
 }
 
 /// The core's log: it exists before the host, since making a host already has things to say.
 pub fn logs(around: &Around) -> Arc<CoreLogs> {
+    logs_hiding(around, None)
+}
+
+/// The same, cleaned of what a player may not see of this computer.
+pub fn logs_hiding(around: &Around, hiding: Option<Hiding>) -> Arc<CoreLogs> {
     let places = Places {
         files: around.shelf.files.clone(),
         now: around.now.clone(),
@@ -46,25 +57,31 @@ pub fn logs(around: &Around) -> Arc<CoreLogs> {
         home: Some(around.home.clone()),
         version: VERSION.to_owned(),
         system: around.details.clone(),
-        hiding: None,
+        hiding,
     };
     let errors = around.errors.clone();
     CoreLogs::new(places, Prints::OnError(Arc::new(move |line| errors.line(line))))
 }
 
 /// The player's own Python, by its usual name, for a plugin whose command begins with `python`.
-fn python(around: &Around) -> PathBuf {
+pub fn python(around: &Around) -> PathBuf {
     let name = if around.system == system::System::Windows { "python.exe" } else { "python3" };
     let path = around.variable("PATH");
     let found = std::env::split_paths(&path).map(|folder| folder.join(name)).find(|path| path.is_file());
     found.unwrap_or_else(|| PathBuf::from(name))
 }
 
-pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<Arc<Host>, Ended> {
+/// The host, and the engine that it reads with.
+pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<(Arc<Host>, Arc<Reader<I>>), Ended> {
     let log: Log = logs.clone();
-    let others = find(&*around.shelf.files, &[around.leafpeek.join("plugins")], &python(around), &log);
-    let manifests = own_plugins::with(others, &around.program, &log)?;
+    let others = find(&*around.shelf.files, &wants.plugins, &python(around), &log);
+    let (development, collector) = wants.development.map(|development| (development.plugins, development.collector)).unzip();
+    let manifests = own_plugins::with(others, &around.program, development.as_deref(), &log)?;
     let icons = wants.icons;
+    let (checking, asking, log_file_kb, log_files_kept, hide) = match wants.served {
+        Some(served) => (served.checking, served.asking, served.log_file_kb, served.log_files_kept, Some(served.hide)),
+        None => (false, None, None, None, None),
+    };
     let program = around.program.clone();
     let own = move |manifest: &Manifest| -> Option<Vec<OsString>> { manifest.own.then(|| vec![program.clone().into(), WORD.into(), manifest.name.clone().into()]) };
     let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
@@ -72,6 +89,8 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     let rate = wants.input.usual_rate().map(|rate| rate as i64);
     let (input, learned, browser, rate) = (wants.input, wants.learned, wants.browser, rate);
     let seen = seen_around(around, logs);
+    let made = Arc::new(OnceLock::new());
+    let keeps = made.clone();
     let make = move |wanted: &Wanted| {
         let options = engine::Options {
             helpers: (helpers::BUILT_IN, &helpers::BUILT_IN.iter().map(|helper| helper.name).collect::<Vec<_>>()),
@@ -81,27 +100,30 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
             keep_last_picture: wanted.samples.is_some(),
             keep_samples: wanted.samples.clone(),
             learned,
+            asking,
             ..engine::Options::new(seen)
         };
-        Ok(Arc::new(Reader { engine: Engine::new(input.clone(), options)?, input }) as Arc<_>)
+        let reader = Arc::new(Reader { engine: Engine::new(input.clone(), options)?, input });
+        _ = keeps.set(reader.clone());
+        Ok(reader as Arc<_>)
     };
     let options = Options {
         folder: wants.folder,
         settings_folder: wants.settings,
         home: around.home.clone(),
         manifests,
-        development: None,
+        development,
         browser,
         local: wants.local,
-        checking: false,
+        checking,
         usual_rate: rate,
-        log_file_kb: None,
-        log_files_kept: None,
+        log_file_kb,
+        log_files_kept,
         font_set: wants.font_set,
         reads: Some(Vec::new()), // the displays of these commands need nothing beyond what the plugins need
-        hide: None,
-        collector: None,
-        icons: Some(icons as Arc<dyn Icons>),
+        hide,
+        collector: collector.map(|collector| collector as Arc<dyn Reporting>),
+        icons: icons.map(|icons| icons as Arc<dyn Icons>),
         starts: Arc::new(starts),
         plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
         saying: Arc::new(Sentences::new(reader::analysis::ALL)),
@@ -113,9 +135,11 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         pause: around.pause.clone(),
         opening_pause: around.pause.clone(),
     };
-    Host::new(options).map_err(|refused| match refused {
+    let host = Host::new(options).map_err(|refused| match refused {
         Refused::Wrong(why) | Refused::StillHeld(_, why) => Ended(why),
-    })
+    })?;
+    let reader = made.get().cloned().ok_or_else(|| Ended("the host made no engine".to_owned()))?;
+    Ok((host, reader))
 }
 
 /// Stops what was begun, however the command ends: the page is told, then the host stops, and only then does the server give its port back, so that until then
@@ -146,7 +170,24 @@ pub fn desktop(around: &Around, logs: &Arc<CoreLogs>) -> Desktop {
     }
 }
 
-fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
+/// The core's log for the packages that say things as the engine does, with the part of LeafPeek that says it.
+pub fn log_of(logs: &Arc<CoreLogs>, part: &'static str) -> engine::Log {
+    let logs: Weak<CoreLogs> = Arc::downgrade(logs);
+    engine::Log::to(move |level, line| {
+        let level = match level {
+            engine::Level::Debug => Level::Debug,
+            engine::Level::Info => Level::Info,
+            engine::Level::Warning => Level::Warning,
+            engine::Level::Error => Level::Error,
+        };
+        if let Some(logs) = logs.upgrade() {
+            logs.write(&Record::new(level, part, line));
+        }
+    })
+}
+
+/// What an engine is handed.
+pub fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
     let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
     let read = move |path: &Path| {
         shelf.read(path, TRIES, &*pause).map_err(|problem| match problem {

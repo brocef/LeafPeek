@@ -156,7 +156,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_the_dock_stands_beside_the_minimap_during_an_announcement_too` | `overlay` (the shapes): `overlay.jsonl`; book, evening: a minimap without edges |
 | `test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones` | book, evening: a plugin plays, notices |
 | `test_the_view_says_where_the_minimap_ends_below` | book, evening: a minimap without edges |
-| `test_the_view_says_how_reading_goes` | book, evening: a plugin plays |
+| `test_the_view_says_how_reading_goes` | book, evening: a plugin plays, what does not read now |
 | `test_the_view_says_what_kind_of_share_its_pictures_come_from` | book, evening: in a browser |
 | `test_the_view_says_whether_the_game_is_before_play` | book, evening: before play |
 | `test_the_view_has_the_world_and_the_channel_that_were_chosen` | book, evening: before play |
@@ -344,7 +344,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_what_a_card_does_not_show_is_not_asked_for` | book, screen: icons, many buttons |
 | `test_off_an_older_host_and_an_overlay_without_pixels_show_names_alone_and_ask_for_nothing` | book, screen: icons, icons that nobody has |
 | `test_an_icon_turned_off_between_the_view_and_the_drawing_leaves_its_place_empty` | `overlay` (the shapes): `overlay.jsonl` |
-| `test_more_items_than_one_message_may_hold_go_in_several` | Not asked for: a book of 500 rows would be large. `screen/icons.rs` |
+| `test_more_items_than_one_message_may_hold_go_in_several` | `rust/host/src/screen/icons.rs`: the same name |
 | `test_leafpeek_run_gives_the_overlay_its_icons` | `commands` |
 
 ## tests/test_settings_window.py
@@ -386,3 +386,13 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_the_opener_s_report_reaches_the_notice_through_the_queue` | book, screen: opened |
 | `test_open_web_ui_stands_on_a_line_that_was_free_and_moves_nothing` | `overlay` (the shapes): `overlay.jsonl` (the window's shapes) |
 | `test_open_web_ui_opens_the_page_once_and_is_not_there_without_an_address` | book, screen: opened |
+
+## Planted faults that no case notices
+
+`tools/rust_faults.py`, over `core/`, `collecting/`, `driven/`, `in_browser.rs` and `screen/` with this book. What is left is of these kinds:
+
+- **Threads and waiting:** the pause between two steps, how long the stop waits, how long files settle at the end, how often a held file is tried. The book's host has no thread and its files are free. `threads.rs` and `held.rs` ask for these.
+- **The same either way:** a second look at what an earlier line already made sure of, a comparison at a number that cannot come, a longer line that the log cuts again.
+- **Before the first view:** the scale and the dock's place with which the screen begins, which the first view replaces.
+- **Too large for a book:** a drawing of a million letters. More than 500 icons in one message are asked for in `screen/icons.rs`.
+- **What the stand-ins draw alike:** an icon in another version has the same pixels here.

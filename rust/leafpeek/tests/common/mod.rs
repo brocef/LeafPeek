@@ -12,19 +12,28 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use commands::around::{Around, Print};
+use commands::ports::Own;
 use commands::program;
 use files::Disk;
 use host::held::Shelf;
 use picture::Pixels;
-use server::quiet_server::Shared;
 use system::web::{Answer, Web};
 use system::{CaptureFailure, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 
+#[cfg(windows)]
+use leafpeek_windows::processes::WinProcesses as OwnProcesses;
+#[cfg(unix)]
+use mac::posix::PosixProcesses as OwnProcesses;
+
 /// A safety net: nothing here takes nearly so long.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-struct Game;
+/// How the system names a port that is taken.
+pub const TAKEN: &str = if cfg!(windows) { "Only one usage of each socket address (protocol/network address/port) is normally permitted" } else { "Address already in use" };
+
+/// Its pictures carry the time of the command's own clock.
+struct Game(Instant);
 
 impl WindowFinder for Game {
     fn find_game_window(&self) -> std::io::Result<Option<GameWindow>> {
@@ -39,7 +48,7 @@ impl WindowFinder for Game {
 
 impl FrameSource for Game {
     fn grab(&self, window: &GameWindow, _: Duration) -> Result<Frame, CaptureFailure> {
-        Ok(Frame::new(Pixels::by_rows(48, 64, |_, row| row.fill([128; 3])), 0.0, window.clone()).unwrap())
+        Ok(Frame::new(Pixels::by_rows(48, 64, |_, row| row.fill([128; 3])), self.0.elapsed().as_secs_f64(), window.clone()).unwrap())
     }
 }
 
@@ -95,6 +104,7 @@ pub struct Run {
 /// How a test makes a canvas.
 pub type MakesCanvas = fn() -> Result<Box<dyn system::Canvas>, String>;
 
+/// Runs the command of these words. Those before it that name a variable, such as `LEAFPEEK_DEVELOPMENT=1`, are its environment.
 pub fn run(folder: &Path, words: &[&str]) -> Run {
     run_with(folder, words, Box::new(std::io::empty()), || Err("no window opens in a test".to_owned()))
 }
@@ -104,7 +114,9 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
     let (says, folder, begun) = (errors.clone(), folder.to_owned(), Instant::now());
-    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    let variables = words.iter().map_while(|word| word.split_once('='));
+    let environment: Vec<_> = variables.map(|(name, value)| (name.into(), value.into())).collect();
+    let words: Vec<String> = words.iter().skip(environment.len()).map(|word| (*word).to_owned()).collect();
     let ended = std::thread::spawn(move || {
         let now = || Moment { seconds: 1_800_000_000.0, offset: 60 };
         let around = Around {
@@ -118,15 +130,16 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
             now: Arc::new(now),
             ahead: Arc::new(|_| Some(3600)),
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
+            messages: Box::new(|| Box::new(std::io::sink())),
             system: System::HERE,
-            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game), frames: Arc::new(Game), permissions: Arc::new(Game), overlay })),
+            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
             details: "a test".to_owned(),
-            processes: Arc::new(mac::posix::PosixProcesses),
+            processes: Arc::new(OwnProcesses),
             opener: None,
-            ports: Arc::new(Shared),
+            ports: Arc::new(Own),
             web: Arc::new(Nobody),
             program: env!("CARGO_BIN_EXE_leafpeek").into(),
-            environment: Vec::new(),
+            environment,
             stops: Arc::new(Nobody),
             asked,
         };
