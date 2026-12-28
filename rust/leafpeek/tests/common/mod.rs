@@ -203,7 +203,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             errors: Print(Arc::new(move |text| says.lock().unwrap().push_str(text))),
             home: folder.clone(),
             leafpeek: folder,
-            shelf: Shelf { may_not_read: Arc::new(move |_, _| !held), ..Shelf::plain(files, Arc::new(move || now().stamp())) },
+            shelf: Shelf { may_not_read: Arc::new(move |_, _| !held), ..Shelf::plain(files, Arc::new(move || now().in_a_name())) },
             clock: Arc::new(move || begun.elapsed().as_secs_f64()),
             ends_unheard: &ENDS_UNHEARD,
             hear_breaks,

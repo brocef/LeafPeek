@@ -153,7 +153,7 @@ impl BrowserReader {
             plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
             saying: Arc::new(Sentences::new(reader::analysis::ALL)),
             engine: Box::new(|_| Err("the driven host puts its own here".to_owned())),
-            shelf: Shelf::plain(shared, Arc::new(move || stamp(stamped()))),
+            shelf: Shelf::plain(shared, Arc::new(move || stamped().in_a_name())),
             log,
             logs: logs.clone(),
             clock,
