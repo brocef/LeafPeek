@@ -1,5 +1,5 @@
 // Which of LeafPeek's two readers this app gives players: the one in Rust, or the one in Python that it has had from the beginning. For a page the two are the same: they get and say the same messages, and each opens what the
-// other kept in the player's browser (test/browser/share.test.ts). So the way there and the way back are this one word, and then `npm run site -- deploy` (docs/official-site.md, "Going back to the reader in Python").
+// other kept in the player's browser (test/browser/share.test.ts). So the way there and the way back are this one word, and then `npm run site -- deploy` (docs/official-site.md, "The switch to the reader in Rust, and the way back").
 
 export type Which = "rust" | "python";
 

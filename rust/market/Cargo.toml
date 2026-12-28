@@ -24,4 +24,5 @@ plugin.workspace = true
 python.workspace = true
 reader.workspace = true
 rusqlite.workspace = true
+system.workspace = true
 types.workspace = true

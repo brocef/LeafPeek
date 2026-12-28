@@ -654,6 +654,16 @@ It opens no port. It talks only through its standard input and output, in messag
 
 When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M`, `S` or `B` message whose JSON is nested more than 100 levels deep is refused with `E`, a `G` with a `problem`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
 
+### One process for each folder
+
+A player's folder belongs to one `host-process` at a time, since two would write into the same files. A second one is refused, also while the first one is still ending, which can take a few seconds after its input was closed: the plugins save.
+The refused one writes no message. It says `LeafPeek already runs with the folder …` on standard error and exits with 1.
+
+- **When a player comes back,** wait until the old process has ended (its exit, not the end of its output), and only then start the new one with the same folder.
+- **When you do not know the old process,** as after a restart of your server, start the new one, and when it ends in this way, start it again after a second. If it is still refused after 15 seconds, the old one does not end by itself. Tell the player so, and end that process.
+- **Nothing is left over to clean up.** The system gives the folder free when the process ends, also when it was killed. The file `running.lock` stays in the folder and holds nobody up. Never delete it while a process may run: the next one would make a new file, and hold that.
+- On some disks of a network nothing can be held. There a second process is not refused, so your program alone has to see to it.
+
 ### Answers
 
 `ask` is a whole number from 0 to 2^53 − 1 that you choose, to know which message an answer is for. Each asked message gets exactly one
