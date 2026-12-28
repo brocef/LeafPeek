@@ -269,6 +269,18 @@ struct State {
     failed: Option<String>,
 }
 
+/// An error of a file, in Python's words.
+struct Wrong {
+    kind: &'static str,
+    said: String,
+}
+
+impl Wrong {
+    fn at(error: &io::Error, path: &Path) -> Self {
+        Self { kind: kind(error), said: said(error, path) }
+    }
+}
+
 impl LogFile {
     /// `file_kb` and `files_kept` are the settings of these names. `group`: the logs folder it is in, or None for the one that it lies in.
     pub fn new(around: Around, path: &Path, (file_kb, files_kept): (u64, usize), group: Option<&Path>, lines: Lines) -> Self {
@@ -296,7 +308,8 @@ impl LogFile {
         if let Err(error) = self.put(&mut state, &text, now) {
             state.size = None;
             state.next_try = now + RETRY;
-            state.failed = Some(self.failed("be written", &error, "its lines are dropped until it can"));
+            let text = self.failed("be written", &error, "its lines are dropped until it can");
+            state.failed.get_or_insert(text);
         }
         let failed = state.failed.take();
         drop(state); // what is said can end in this very log
@@ -305,19 +318,20 @@ impl LogFile {
         }
     }
 
-    fn failed(&self, what: &str, error: &io::Error, then: &str) -> String {
-        format!("the log {} cannot {what} ({}: {}); {then}", shown(&self.path, self.lines.home.as_deref()), kind(error), said(error, &self.path))
+    fn failed(&self, what: &str, error: &Wrong, then: &str) -> String {
+        format!("the log {} cannot {what} ({}: {}); {then}", shown(&self.path, self.lines.home.as_deref()), error.kind, error.said)
     }
 
-    fn put(&self, state: &mut State, text: &str, now: f64) -> io::Result<()> {
+    fn put(&self, state: &mut State, text: &str, now: f64) -> Result<(), Wrong> {
         let files = &*self.around.files;
+        let here = |error| Wrong::at(&error, &self.path);
         let length = text.len() as u64;
         let mut size = match state.size {
             Some(size) => size,
             None if now < state.next_try => return Ok(()),
             None => {
                 if let Some(folder) = self.path.parent() {
-                    files.make_folders(folder)?;
+                    files.make_folders(folder).map_err(|error| Wrong::at(&error, folder))?;
                 }
                 files.about(&self.path).map_or(0, |about| about.size)
             }
@@ -330,19 +344,19 @@ impl LogFile {
             if !state.dropping {
                 state.dropping = true;
                 let line = format!("{} LeafPeek: this log cannot begin a new file, so its lines are dropped until it can\n", (self.around.now)().stamp());
-                files.append(&self.path, line.as_bytes())?;
+                files.append(&self.path, line.as_bytes()).map_err(here)?;
                 state.size = Some(size + line.len() as u64);
             }
             return Ok(());
         }
-        files.append(&self.path, text.as_bytes())?;
+        files.append(&self.path, text.as_bytes()).map_err(here)?;
         state.size = Some(size + length);
         Ok(())
     }
 
     /// The current file becomes `.1`, and a new one is begun; or, with no older files kept, the current one is emptied. Gives the size of the file that
     /// is written on.
-    fn begin(&self, state: &mut State, size: u64, now: f64) -> io::Result<u64> {
+    fn begin(&self, state: &mut State, size: u64, now: f64) -> Result<u64, Wrong> {
         if self.kept > 0 {
             if let Err(error) = self.move_along() {
                 (state.stuck, state.next_try) = (true, now + RETRY);
@@ -350,7 +364,7 @@ impl LogFile {
                 return Ok(size);
             }
         } else {
-            self.around.files.write(&self.path, b"")?;
+            self.around.files.write(&self.path, b"").map_err(|error| Wrong::at(&error, &self.path))?;
         }
         (state.stuck, state.dropping) = (false, false);
         Ok(0)
@@ -364,33 +378,41 @@ impl LogFile {
 
     /// The current file becomes `.1`, by way of `.moving`. A failure partway through puts `.moving` back as the current file, so that no line is lost
     /// and writing goes on in it; if even that fails, `.moving` is left, and the next move finishes it first.
-    fn move_along(&self) -> io::Result<()> {
+    fn move_along(&self) -> Result<(), Wrong> {
         let (files, moving) = (&*self.around.files, self.beside(".moving"));
         if files.exists(&moving) {
             self.move_up(&moving)?; // left by a move that stopped partway: its lines are older, and it is never written over
         }
-        files.replace(&self.path, &moving)?; // first, so that nothing else moves when the current file cannot
+        self.rename(&self.path, &moving)?; // first, so that nothing else moves when the current file cannot
         self.move_up(&moving).inspect_err(|_| {
             let _ = files.replace(&moving, &self.path); // the first error is the one to tell
         })
     }
 
     /// The older files move up one, and `moving` becomes `.1`.
-    fn move_up(&self, moving: &Path) -> io::Result<()> {
+    fn move_up(&self, moving: &Path) -> Result<(), Wrong> {
         let files = &*self.around.files;
         for number in (self.kept + 1..=MOST_KEPT).rev() {
-            match files.remove(&self.beside(&format!(".{number}"))) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            let beyond = self.beside(&format!(".{number}"));
+            match files.remove(&beyond) {
+                Err(error) if files::meant(&error) != io::ErrorKind::NotFound => return Err(Wrong::at(&error, &beyond)),
                 _ => {}
             }
         }
         for number in (1..self.kept).rev() {
             let older = self.beside(&format!(".{number}"));
             if files.exists(&older) {
-                files.replace(&older, &self.beside(&format!(".{}", number + 1)))?; // over the oldest
+                self.rename(&older, &self.beside(&format!(".{}", number + 1)))?; // over the oldest
             }
         }
-        files.replace(moving, &self.beside(".1"))
+        self.rename(moving, &self.beside(".1"))
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Wrong> {
+        self.around.files.replace(from, to).map_err(|error| {
+            let wrong = Wrong::at(&error, from);
+            Wrong { said: format!("{} -> {}", wrong.said, repr_text(&to.to_string_lossy())), ..wrong }
+        })
     }
 }
 

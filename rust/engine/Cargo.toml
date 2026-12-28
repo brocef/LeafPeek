@@ -15,3 +15,4 @@ reader.workspace = true
 system.workspace = true
 png.workspace = true
 files.workspace = true
+python.workspace = true

@@ -191,6 +191,7 @@ def test_no_pixel_of_a_name_is_shown_wherever_a_window_lies_over_a_panel(name, o
     assert fewer > 5  # it did lie over pieces
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @ways
 @pytest.mark.parametrize("at", [(480, 260), (300, 140), (420, 200)], ids=str)
 def test_no_name_of_a_shop_is_left_whose_coin_and_arrow_a_description_hides(at, way):

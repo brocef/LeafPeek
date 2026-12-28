@@ -1,0 +1,36 @@
+# Where Rust answers differently from Python 0.3 on purpose
+
+The owner sees this list before the switch. Everything that is not here is a fault of the Rust version. Each entry: what, why, and which case of a book holds it.
+
+| What | Python 0.3 | Rust | Why |
+|---|---|---|---|
+| A settings file with a tag that has no fitting value (`font_set: !!int`, `!!timestamp x`) | LeafPeek stops at its start with an error of the program | It is a broken file like any other, and the player is told so | A fault in Python, met only by somebody who writes such a tag by hand. Book `settings`, the cases marked `raises` |
+| `leafpeek recording info` of a recording whose `recording.jsonl` is empty | An error of the program (IndexError) | One line says what is wrong; an error's exit code | A fault in Python. Book `commands`, marked `fails` |
+| `leafpeek recording moments` of a recording with a reason for no picture that this version does not know | An error of the program (ValueError) | One line says what is wrong; an error's exit code | A fault in Python. Book `commands`, marked `fails` |
+| `leafpeek check-rules` of a folder that does not exist | "No forbidden names found.", exit code 0 | It is refused | A wrong path must not look clean. Book `commands` |
+| The overview picture of `leafpeek recording moments` | Times in OpenCV's letters | Times in LeafPeek's own letters | OpenCV is gone; the list of moments is the same |
+| One odd recording among many (an entry without a time, a header or last line that is not an object, a category that is not text) | `recording list` stops at it | It is listed as one that cannot be read, and the others are listed | A fault in Python. Book `recordings` |
+| A label with U+2028 in it | It is saved, and then the whole `labels.jsonl` cannot be read | Lines end only at line ends, so it reads | A fault in Python. Book `recordings` |
+| Replaying a recording with a kind of entry that this version does not know | It ends with a KeyError | The entry is passed over, as reading the entries does | A fault in Python. Book `recordings` |
+| A broken `about.json`, or a byte in it that is not UTF-8 | Python's own error | "not a recording", as for other broken ones | A fault in Python. Book `recordings` |
+| Two moments of the same name in one second | The second is not saved | Both are saved, the second under a name of its own | A fault in Python. Book `recordings` |
+| A moment's recording that fails on a full disk | Its half-made folder stays | It is cleaned away, as captures do | A fault in Python. Book `recordings` |
+| A window's mark found at exactly four places, one below the other | OpenCV reads the four rows as something else and says `not_open` | `off_screen`, with an area | A fault in how OpenCV is asked; it cannot happen in a real window |
+| The words of an error at opening a file on Windows | "[Errno 13] Permission denied: ..." | "[WinError 32] ..." | Rust's say which refusal it was |
+| Files on Windows | Removing a read-only file, replacing a file held with sharing for deleting, and moving a read-only file are refused | They succeed | How Rust asks Windows; nothing is lost by it |
+| Headers of the local page's server | `Server` and `Date` are sent | Neither | Nobody reads them, and `Server` named Python's version |
+| Malformed requests to the local page's server | Longer explanations | Plainer ones, the same numbers | The words were Python's own |
+| A wrong request for the overlay's connection with a page | 400, 405, 426 or 505 | Always 400 | It is refused in every case |
+| A file of the web app that is a link to nothing | 500 | 404 | There is no such file |
+| Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |
+| The first line of the log | Names Python's version | Does not | There is no Python |
+| A settings file or `plugin.yaml` with a tag other than `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: `!!set`, `!!binary`, `!!timestamp`, or a single `!` | It is read | It is a broken file, and the player is told the line | No file of LeafPeek has one, and nobody writes one into a setting. Tool `answers_host_plugins.py`, class `NotRead` |
+| The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
+| The same with a line that begins with `%TAG` | It is read | It is a broken file, and the player is told the line | As above. `%YAML 1.1` is read |
+| `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
+| Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and the file cannot be written again | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
+| Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |
+| Fetching item icons on a Mac | Python's own https: a proxy named in the environment is used, one try | macOS's own https: the proxy of the system's settings, an empty `Accept-Language`, and a second try when a connection closes without an answer | Rust has no https of its own, and no package is added for it |
+| A picture of the game in a pixel format that is not known | An error of the program | "The picture failed", as for other failures | A fault in Python; it has not been seen |
+| Ending a program, with all that it started, on a Mac | One signal to its group. macOS can miss a program that is being started at that moment, which then goes on running | The signal is repeated until the group is empty, for about a second at most | A fault in Python: in 5 of 40 tries something stayed. Test `ending_a_program_that_starts_others_again_and_again_leaves_none` in `rust/mac/tests/processes.rs` |
+| A price of 2 to the power of 70 in a player's shop | The visit cannot be stored, and is tried again until it is given up | The row counts as one that does not read, and the visit is stored without it | No reader gives such a number; the game's own limit is far below. Book `market`, one evening left out |

@@ -32,6 +32,7 @@ def frames(path, step=1):
     return [cv2.imread(str(f)) for f in sorted((path / "frames").glob("*.png"))[::step]]
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_the_shop_is_read_and_covered_rows_never_wrongly():
     mesos, read, closed = [], 0, 0
     for pixels in frames(SHOP):
@@ -50,12 +51,14 @@ def test_the_shop_is_read_and_covered_rows_never_wrongly():
     assert closed == 12 and mesos == MESOS and read == 771  # every row that nothing covers
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_no_other_recording_shows_an_npc_shop():
     for path in SHOP.parent.iterdir():
         for pixels in frames(path, 40) if path.name not in (SHOP.name, "sizes-lg-2026-12-03", "auto-session-20261204-105026") else ():
             assert pixels is None or analyse(pixels, [EXTENSION])["shop"].value is None, path.name
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_stars_that_can_be_recharged():
     found = set()
     for n in range(235, 280, 2):
@@ -64,6 +67,7 @@ def test_stars_that_can_be_recharged():
     assert found == {("Kumbi Throwing Stars", 1527, 44), ("Kumbi Throwing Stars", 1920, 700), ("Mokbi Throwing Stars", 1000, 0), ("Mokbi Throwing Stars", 1350, 700)}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.timing
 def test_one_frame_takes_less_than_50_ms():
     pixels, times = frames(SHOP, 30)[1], []

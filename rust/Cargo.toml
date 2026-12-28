@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dev", "engine", "files", "helpers", "host", "look", "market", "overlay", "picture", "plugin", "python", "reader", "server", "system", "telling", "tracker", "types", "web", "yaml"]
+members = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "yaml"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -10,23 +10,46 @@ publish = false
 
 [workspace.dependencies]
 look = { path = "look", package = "leafpeek-look" }
+mac = { path = "mac", package = "leafpeek-mac" }
 overlay = { path = "overlay", package = "leafpeek-overlay" }
 types = { path = "types", package = "leafpeek-types" }
 market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
 plugin = { path = "plugin", package = "leafpeek-plugin" }
 python = { path = "python", package = "leafpeek-python" }
+quester = { path = "quester", package = "leafpeek-quester" }
 reader = { path = "reader", package = "leafpeek-reader" }
 helpers = { path = "helpers", package = "leafpeek-helpers" }
 tracker = { path = "tracker", package = "leafpeek-tracker" }
 system = { path = "system", package = "leafpeek-system" }
 files = { path = "files", package = "leafpeek-files" }
+debugger = { path = "debugger", package = "leafpeek-debugger" }
 engine = { path = "engine", package = "leafpeek-engine" }
+frames = { path = "frames", package = "leafpeek-frames" }
 host = { path = "host", package = "leafpeek-host" }
 yaml = { path = "yaml", package = "leafpeek-yaml" }
 telling = { path = "telling", package = "leafpeek-telling" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
+block2 = { version = "0.6", default-features = false, features = ["std"] }
+libc = "0.2"
 miniz_oxide = "0.9"
+objc2 = "0.6"
+# Only the parts that are used, so that few other packages come along.
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "bitflags", "objc2-core-foundation", "objc2-core-graphics", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace",
+    "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen",
+    "NSStringDrawing", "NSView", "NSWindow",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFCGTypes", "CFData", "CFDictionary", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std", "objc2", "CGColorSpace", "CGContext", "CGDataProvider", "CGDirectDisplay", "CGError", "CGImage", "CGWindow",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSObject", "NSRunLoop", "NSString", "NSValue", "objc2-core-foundation",
+] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation", "objc2-core-graphics", "SCScreenshotManager", "SCShareableContent", "SCStream",
+] }
 png = "0.18"
 rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
 serde = { version = "1", features = ["derive"] }

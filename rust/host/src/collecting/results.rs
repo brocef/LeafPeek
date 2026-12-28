@@ -120,7 +120,7 @@ fn task_file_names(files: &dyn Files, task_files: &Path) -> io::Result<BTreeSet<
 /// The folders directly in `results`, by name; none when it does not exist.
 fn folders(files: &dyn Files, results: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = match files.list(results) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if files::meant(&error) == io::ErrorKind::NotFound => return Ok(Vec::new()),
         found => found?,
     };
     found.retain(|path| files.is_folder(path));

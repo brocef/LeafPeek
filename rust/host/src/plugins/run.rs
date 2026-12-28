@@ -1,4 +1,4 @@
-//! One run of a plugin, whether it is a program or a direct call. Follows `_Process`.
+//! One run of a plugin, whether it is a program or a direct call. Follows the outside of `_Process`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -6,8 +6,8 @@ use std::thread::JoinHandle;
 
 use types::Json;
 
-use super::{Drawing, Manifest};
-use crate::given::{Hide, Log, PluginLog};
+use super::{Intake, Manifest};
+use crate::given::{Clock, Hide, Log, PluginLog};
 use crate::settings::Value;
 
 /// What a run is started with.
@@ -20,13 +20,16 @@ pub struct Start<'a> {
     pub started: &'a dyn Fn(),
     /// Only for a plugin that may collect.
     pub tasks_folder: Option<&'a Path>,
-    pub on_collect: Arc<dyn Fn(&Json) + Send + Sync>,
+    pub on_collect: OnCollect,
     pub pictures_from: Option<String>,
     pub hide: Option<Hide>,
     /// The core's log.
     pub core_log: Log,
-    pub clock: crate::given::Clock,
+    pub clock: Clock,
 }
+
+/// Is handed each `collect` that a plugin sends, on the thread that reads it, with no lock of the run held.
+pub type OnCollect = Arc<dyn Fn(&Json) + Send + Sync>;
 
 /// The kind of run that plugins are started as: a program of its own, or a direct call where no program can be started.
 pub trait Starts: Send + Sync {
@@ -60,28 +63,4 @@ pub trait Run: Send + Sync {
     fn end(&self, until: f64) -> bool;
     /// Does work that has to wait for this run, so that the host's step does not. The thread that does it; None when it is done already.
     fn aside(&self, work: Box<dyn FnOnce() + Send>, name: String) -> Option<JoinHandle<()>>;
-}
-
-/// What reads a plugin's lines, checks its drawings and refuses them: the same for a program and for a direct call.
-pub struct Intake {}
-
-impl Intake {
-    pub fn new(manifest: &Manifest, on_collect: Arc<dyn Fn(&Json) + Send + Sync>, hide: Option<Hide>, log: Log, clock: crate::given::Clock) -> Self {
-        todo!()
-    }
-    pub fn drawing(&self) -> Arc<Drawing> {
-        todo!()
-    }
-    /// Why its last drawing was refused, until one is accepted.
-    pub fn refused(&self) -> String {
-        todo!()
-    }
-    /// One line from the plugin. A `draw` goes in the box, a `collect` is handled at once, and a wrong line is refused.
-    pub fn read_line(&self, line: &[u8]) {
-        todo!()
-    }
-    /// Checks the drawing in the box, if there is one and a check is left, or `last`. Whether there was one.
-    pub fn check_once(&self, last: bool) -> bool {
-        todo!()
-    }
 }

@@ -77,7 +77,12 @@ pub struct Code {
 
 impl Code {
     pub fn new(now: f64) -> io::Result<Self> {
-        Ok(Self { secret: random()?, used: AtomicBool::new(false), ends: now + CODE_LASTS })
+        random().map(|secret| Self::of(secret, now))
+    }
+
+    /// With bytes that are known already, for the comparison with Python.
+    pub fn of(secret: Secret, now: f64) -> Self {
+        Self { secret, used: AtomicBool::new(false), ends: now + CODE_LASTS }
     }
 
     pub fn over(&self, now: f64) -> bool {
@@ -137,7 +142,7 @@ impl Keys {
     /// The error is that of a file which is there and cannot be read, so that `put` never writes over the keys of other pages.
     fn read(&self) -> io::Result<Object> {
         let found = match self.files.read(&self.file) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Object::new()),
+            Err(error) if files::meant(&error) == ErrorKind::NotFound => return Ok(Object::new()),
             found => String::from_utf8(found?).ok().and_then(|text| Json::parse(&text).ok()),
         };
         if found.is_none() {

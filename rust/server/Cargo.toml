@@ -9,7 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-engine.workspace = true
 files.workspace = true
 host.workspace = true
 types.workspace = true

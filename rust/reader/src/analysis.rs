@@ -210,7 +210,7 @@ fn as_sent_in_parts<'a>(pixels: &'a Pixels, parts: &Parts) -> Decided<'a> {
 }
 
 /// Follows `_locate`: a panel whose search breaks off is `failed`, and the others go on.
-fn locate(panel: &dyn Panel, context: &Context) -> Result<PanelPlace, NotFound> {
+pub(crate) fn locate(panel: &dyn Panel, context: &Context) -> Result<PanelPlace, NotFound> {
     catch_unwind(AssertUnwindSafe(|| panel.locate(context))).unwrap_or_else(|_| Err(NotFound::because(FAILED)))
 }
 

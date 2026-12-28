@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use picture::{Area, LetterSet, Pixels, colours};
+use picture::{Area, LetterSet, Pixels, colours, colours::Ink};
 use reader::analysis::{Asked, analyse_in_steps};
 use reader::descriptions::{self, DescriptionPanel, LabelledLine, ValueBox, proof};
 use reader::inventory::InventoryWindow;
@@ -23,6 +23,10 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
     match function {
         "described" => Some(asked(given, |context| Ok(described(context)))),
         "in_exact_colours" => Some(given.whole("off").and_then(|off| asked(given, |context| Ok(Array::from_pixels(&proof::in_exact_colours(context.whole, off)).written())))),
+        "dots" => Some(asked(given, |context| Ok(json!(descriptions::dots(context.whole, context.browser))))),
+        "line_boxes" => Some(asked(given, |context| Ok(json!(proof::white_line_boxes(context.whole, context.browser))))),
+        "in_inks" => Some(in_inks(given)),
+        "box_touches_edge" => Some(edge(given)),
         "why_no_line" => Some(analysed(given, |pixels, analysis, letters| {
             let line = descriptions::why_no_line(pixels, &analysis.readings, &analysis.areas, letters).map_err(|fault| fault.0.to_owned())?;
             Ok(line.map_or_else(|why| json!(why), |(ink, text)| json!([Array::from_marks(&ink).written(), text])))
@@ -35,6 +39,22 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
         "candidates" => Some(given.get("text", |text| Some(json!(descriptions::candidates(text.as_str()?))))),
         _ => None,
     }
+}
+
+/// `inks`: for each its colour, how far in brightness and in a channel, and whether it is redder than blue. `sender`: "windows", "mac" or null.
+fn in_inks(given: &Arguments) -> Result<Value, String> {
+    let inks = given.get("inks", |inks| serde_json::from_value::<Vec<([u8; 3], f32, u8, bool)>>(inks.clone()).ok())?;
+    let inks: Vec<Ink> = inks.into_iter().map(|(colour, light, channel, redder)| Ink { colour, light, channel, redder }).collect();
+    let sender = given.get("sender", |sender| serde_json::from_value::<Option<String>>(sender.clone()).ok())?;
+    let sender = sender.map(|system| if system == "mac" { colours::LIGHT_MAC } else { colours::LIGHT });
+    Ok(Array::from_pixels(&colours::in_inks(own_picture(given)?.view(), &inks, sender)).written())
+}
+
+fn edge(given: &Arguments) -> Result<Value, String> {
+    let at = given.get("at", |at| serde_json::from_value::<(usize, usize)>(at.clone()).ok())?;
+    let after = given.get("after", |after| serde_json::from_value::<Option<usize>>(after.clone()).ok())?;
+    let known = given.truth("known")?;
+    asked(given, |context| Ok(json!(proof::box_touches_edge(context.whole, at, after, known, context.browser))))
 }
 
 fn value_box(one: &ValueBox) -> Value {

@@ -18,7 +18,7 @@ use crate::db::{Answer, Db};
 use crate::field::Field;
 use crate::store::{Outside, Store};
 
-type Tables = BTreeMap<String, Vec<Json>>;
+pub type Tables = BTreeMap<String, Vec<Json>>;
 
 /// Another program that has the database open too.
 struct Other {
@@ -61,7 +61,7 @@ pub struct Evening {
     log: Arc<Mutex<Vec<String>>>,
 }
 
-fn value(given: &Json) -> Result<Value, String> {
+pub fn value(given: &Json) -> Result<Value, String> {
     Ok(match given {
         Json::Null => Value::Null,
         Json::Whole(_) => given.whole().map(Value::Integer).ok_or("a number too large")?,
@@ -204,24 +204,33 @@ impl Evening {
             None => self.store.tables(),
             Some(other) => tables(&other.connection),
         };
-        let after: Tables =
-            after.map_err(|why| why.to_string())?.into_iter().map(|(table, rows)| (table, rows.into_iter().map(|row| row.into_iter().map(told).collect()).collect())).collect();
-        let none = Vec::new();
-        let mut found = Object::new();
-        let mut names: Vec<&String> = self.known.keys().chain(after.keys()).collect();
-        names.sort();
-        names.dedup();
-        for table in names {
-            let (before, now) = (self.known.get(table).unwrap_or(&none), after.get(table).unwrap_or(&none));
-            if before == now {
-                continue;
-            }
-            let written = |rows: &[Json]| rows.iter().map(Json::written).collect::<std::collections::BTreeSet<_>>();
-            let (old, new) = (written(before), written(now));
-            let without = |rows: &[Json], other: &std::collections::BTreeSet<String>| rows.iter().filter(|row| !other.contains(&row.written())).cloned().collect::<Json>();
-            found.set(table.as_str(), Object::new().with("gone", without(before, &new)).with("new", without(now, &old)));
-        }
+        let after = in_form(after.map_err(|why| why.to_string())?);
+        let found = changed(&self.known, &after);
         self.known = after;
-        Ok(found.into())
+        Ok(found)
     }
+}
+
+pub fn in_form(tables: BTreeMap<String, Vec<Vec<Field>>>) -> Tables {
+    tables.into_iter().map(|(table, rows)| (table, rows.into_iter().map(|row| row.into_iter().map(told).collect()).collect())).collect()
+}
+
+/// Which rows are gone and new. Follows `changes`.
+pub fn changed(known: &Tables, after: &Tables) -> Json {
+    let none = Vec::new();
+    let mut found = Object::new();
+    let mut names: Vec<&String> = known.keys().chain(after.keys()).collect();
+    names.sort();
+    names.dedup();
+    for table in names {
+        let (before, now) = (known.get(table).unwrap_or(&none), after.get(table).unwrap_or(&none));
+        if before == now {
+            continue;
+        }
+        let written = |rows: &[Json]| rows.iter().map(Json::written).collect::<std::collections::BTreeSet<_>>();
+        let (old, new) = (written(before), written(now));
+        let without = |rows: &[Json], other: &std::collections::BTreeSet<String>| rows.iter().filter(|row| !other.contains(&row.written())).cloned().collect::<Json>();
+        found.set(table.as_str(), Object::new().with("gone", without(before, &new)).with("new", without(now, &old)));
+    }
+    found.into()
 }

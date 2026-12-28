@@ -131,3 +131,50 @@ impl Told {
         left
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After `test_the_running_sums_of_messages_are_the_sums`: messages in and out of order, some brought forward, against a plain list of them.
+    #[test]
+    fn the_running_sums_of_messages_are_the_sums() {
+        let mut seed: u64 = 1;
+        // Python's own test draws with its `random`; any numbers do
+        let mut draw = |most: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % most
+        };
+        for _ in 0..200 {
+            let (mut told, mut plain, mut now) = (Told::default(), Vec::<(f64, i64, i64)>::new(), 0.0);
+            for _ in 0..draw(31) {
+                now += [0.0, 0.5, 1.0, 7.0].get(draw(4) as usize).copied().unwrap_or_default();
+                let time = f64::max(0.0, now - [0.0, 0.0, 0.0, 1.0, 2.5].get(draw(5) as usize).copied().unwrap_or_default());
+                let count = if draw(3) == 0 { 15 } else { 1 };
+                let again = if draw(10) < 3 { count } else { 0 };
+                told.add(time, count, again);
+                plain.push((time, count, again));
+                if draw(5) == 0 {
+                    let (to, most) = (now - 0.5 * (1 + draw(5)) as f64, 1 + draw(20) as i64);
+                    let mut later: Vec<usize> = (0..plain.len()).filter(|&i| plain.get(i).is_some_and(|one| to < one.0 && one.0 <= now)).collect();
+                    later.sort_by(|a, b| plain.get(*a).map(|one| one.0).partial_cmp(&plain.get(*b).map(|one| one.0)).unwrap_or(std::cmp::Ordering::Equal));
+                    let mut moved = 0;
+                    for i in later {
+                        let Some(one) = plain.get_mut(i) else { continue };
+                        let take = one.1.min(most - moved);
+                        let its = one.2.min(take);
+                        moved += take;
+                        (one.1, one.2) = (one.1 - take, one.2 - its);
+                        plain.push((to, take, its));
+                    }
+                    assert_eq!(told.bring_forward(to, now, most), moved);
+                }
+            }
+            let (one, other) = (draw(1000) as f64 / 1000.0 * (now + 2.0) - 1.0, draw(1000) as f64 / 1000.0 * (now + 2.0) - 1.0);
+            let (after, by) = (one.min(other), one.max(other));
+            let between = plain.iter().filter(|one| after < one.0 && one.0 <= by).fold((0, 0), |sum, one| (sum.0 + one.1, sum.1 + one.2));
+            assert_eq!(told.between(after, by), between);
+            assert!(told.between(by, after) == (0, 0));
+        }
+    }
+}

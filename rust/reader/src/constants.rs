@@ -124,6 +124,7 @@ pub fn constant(name: &str) -> Option<Vec<Part>> {
         crate::before_play::constants(),
         crate::cash_shop::constants(),
         crate::change_channel::constants(),
+        crate::descriptions::every_constant(),
         crate::scale::constants(),
         crate::status_bar::constants(),
         crate::shop::constants(),
