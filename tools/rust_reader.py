@@ -29,7 +29,7 @@ SQLITE = {"name": "SQLite", "licence": "blessing", "source": "https://sqlite.org
 def _tool(name: str) -> str:
     found = shutil.which(name) or str(Path.home() / ".cargo" / "bin" / name)
     if not Path(found).is_file():
-        raise Stop(f"The program in Rust is built here, which needs {name}. CONTRIBUTING.md says how to get Rust.")
+        raise Stop(f"The program in Rust is built here, which needs {name}. docs/browser-reader.md says how to get Rust.")
     return found
 
 
