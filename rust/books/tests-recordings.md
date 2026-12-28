@@ -238,7 +238,7 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_a_right_png_is_decoded_from_its_three_kinds_of_chunk_alone` | book: "a PNG: in pieces", "a PNG: with a text" |
 | `test_a_png_with_four_channels_loses_only_the_opaque_one` | book: "four channels lose the last" |
 | `test_the_longest_png_and_the_most_chunks_are_taken_and_one_more_is_not` | `parts.rs`: `the_longest_png_and_the_most_chunks_are_taken_and_one_more_is_not` |
-| `test_a_png_that_hides_much_is_unpacked_only_as_far_as_its_size_needs` | `parts.rs`: `a_picture_made_to_take_long_is_refused_soon` |
+| `test_a_png_that_hides_much_is_unpacked_only_as_far_as_its_size_needs` | `parts.rs`: `timing_a_picture_made_to_take_long_is_refused_soon` |
 | `test_nothing_is_unpacked_after_the_stream_s_end` | book: "a PNG: bytes after the stream in a chunk of their own", "a PNG: a second stream" |
 | `test_a_halved_picture_is_made_full_size_and_halves_back_to_itself` | book: the eight cases "parts: doubled from …" |
 | `test_the_kit_s_way_of_averaging_is_the_engine_s` | Not needed: it compares two helpers of the tests |
@@ -253,10 +253,10 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 
 | Test | Where |
 |---|---|
-| `test_the_dearest_picture_is_taken_in_time` | `parts.rs`: `the_dearest_picture_is_taken_in_time`: 23 and 26 ms as built for players, where Python takes 26 and 27 |
+| `test_the_dearest_picture_is_taken_in_time` | `parts.rs`: `timing_the_dearest_picture_is_taken_in_time`: 23 and 26 ms as built for players, where Python takes 26 and 27 |
 | `test_a_part_costs_less_than_a_full_picture` | Engine: what the engine or the readers make of a picture sent in parts, with `Parts` given |
 | `test_the_check_strip_is_compared_in_time` | Engine: what the engine or the readers make of a picture sent in parts, with `Parts` given |
-| `test_a_picture_made_to_take_long_is_refused_in_time` | `parts.rs`: `a_picture_made_to_take_long_is_refused_soon` |
+| `test_a_picture_made_to_take_long_is_refused_in_time` | `parts.rs`: `timing_a_picture_made_to_take_long_is_refused_soon` |
 
 ## Small faults that nothing notices
 
