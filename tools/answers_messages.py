@@ -77,8 +77,8 @@ def unpacked(what: dict[str, Any]) -> np.ndarray:
     return np.repeat(colours.reshape(-1, 3)[runs[1::2]], runs[::2], axis=0).reshape(what["shape"])
 
 
-# What each function of the book is in Python. The tests get others in the place of these four, which note what is asked.
-OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name
+# What each function of the book is in Python. The tests get others in the place of these five, which note what is asked.
+OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow
 
 
 def gain_line(pixels: np.ndarray, browser: bool, letters: str) -> list[Any]:
@@ -145,12 +145,13 @@ class Notes:
 
     test: str = ""
     cases: dict[bytes, Case] = field(default_factory=dict)
+    noting: Any = None  # what stands in the place of `_item_by_shadow` and notes its lines
 
     def pytest_runtest_setup(self, item: Any) -> None:
         self.test = f"{item.module.__name__}.{item.originalname}"
 
     def note(self, function: str, **arguments: Any) -> None:
-        if any(getattr(owner, name) is not own for owner, name, own in PARTS):
+        if any(getattr(owner, name) not in (own, self.noting) for owner, name, own in PARTS):
             return
         known = hashlib.sha256(function.encode())
         for value in arguments.values():
@@ -186,15 +187,22 @@ def asked_by_tests() -> list[Case]:
         notes.note("item_name", text=text, category=category)
         return OWN_NAME(text, category)
 
-    def put(*functions: Any) -> None:
-        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name = functions  # type: ignore[method-assign]
+    def by_shadow(line: np.ndarray) -> Any:
+        """The second try, which some tests ask alone. The whole reader is asked of the same line."""
+        if line.shape == (ROWS, WIDTH, 3) and (line == line.astype(np.uint8)).all():
+            notes.note("gain_line", pixels=line.astype(np.uint8), browser=extend.from_browser(), letters=extend.font_set())
+        return OWN_BY_SHADOW(line)
 
-    put(read, analyse, same, name)
+    def put(*functions: Any) -> None:
+        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow = functions  # type: ignore[method-assign]
+
+    notes.noting = by_shadow
+    put(read, analyse, same, name, by_shadow)
     try:
         files = [str(ROOT / "tests" / f"{one}.py") for one in TESTS]
         done = pytest.main(["-q", "-n", "0", "-m", "not owner_data and not timing", *files], plugins=[notes])
     finally:
-        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME)
+        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW)
     if done != 0:
         raise SystemExit("the tests did not pass, so their cases are not taken")
     return list(notes.cases.values())
