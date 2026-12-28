@@ -4,7 +4,7 @@
     python tools/answers_tracker.py check              says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_tracker.py keep <file> --lines 2 7    makes that book from these sequences (the first is 1) of a file that the next two wrote. Those in it were
                                                        chosen so that each fault of tools/rust_faults.py that one of 3,000 sequences notices is noticed by the book
-    python tools/answers_tracker.py hand <file>        the sequences written by hand (answers_tracker_limits.py), which `keep` puts into the book as well
+    python tools/answers_tracker.py hand <file>        the sequences written by hand (answers_tracker_limits.py, answers_tracker_bag_limits.py), which `keep` puts into the book as well
     python tools/answers_tracker.py tests <file>       all sequences of the tests
     python tools/answers_tracker.py many <file> [--first 0] [--seeds 200] [--steps 400]
                                                        evenings for a comparison that is too large to be kept. The same numbers give the same evenings
@@ -54,6 +54,7 @@ def in_order() -> None:
 
 in_order()
 
+from answers_tracker_bag_limits import limits as bag_limits  # noqa: E402
 from answers_tracker_evenings import bag_evening, plugin_evening  # noqa: E402
 from answers_tracker_limits import limits  # noqa: E402
 
@@ -437,6 +438,8 @@ def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
 
 
 def by_hand() -> Iterator[Case]:
+    for case, given in bag_limits():
+        yield "tracker_bag", case, given
     for case, files, steps in limits():
         yield "tracker", case, as_changes({"web": False, "files": files, "steps": [["hello", {}], *steps]})
 
