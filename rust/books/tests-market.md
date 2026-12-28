@@ -11,6 +11,37 @@ Where each test function is covered. Those of the store, the prices, the verdict
 In all recordings one evening is otherwise: `test_a_visit_that_can_never_be_stored_holds_up_no_other` and those like it with a price of 2 to the power of 70. SQLite refuses that number in
 Python; in Rust a price is a whole number of 64 bits, so the row counts as not read. No reader gives such a price.
 
+## How a case is made in each book
+
+Build the program that compares with `cargo build --profile books -p leafpeek-dev`, in `rust/` (it is then `rust/target/books/leafpeek-dev`). Python is that of the main tree, with
+`PYTHONPATH` set to the top of your own copy. Every seller, title and player must be made up: a tool refuses a name that `MADE_UP` in `tools/answers_market.py` does not know.
+
+| Book | How a case is made | How it is compared |
+|---|---|---|
+| `market.jsonl.gz`, whole evenings | Write a test in `tests/test_market_*.py` that shows pictures to `Game`, then `python tools/answers_market.py record <file>::<test>`. It adds the test's evenings to the book | `leafpeek-dev evenings rust/books/market.jsonl.gz --show` |
+| `market-held.jsonl.gz`, evenings on a file that another program holds, or that refuses a seller | `evenings()` in `tools/answers_market_held.py` chooses them from the first book and by chance, and `held()` when the file is held. Change these, then `python tools/answers_market_held.py write` | `leafpeek-dev evenings rust/books/market-held.jsonl.gz --show` |
+| `market-visits.jsonl.gz`, a plain function | Add its arguments to `questions()` in `tools/answers_market_visits.py`, and, where the function is new, a line to `FUNCTIONS` there and to `answer` in `rust/market/src/proof.rs`. Then write the book, as below | `leafpeek-dev visits rust/books/market-visits.jsonl.gz --show` |
+| `market-visits.jsonl.gz`, steps of a visit, its checks, its hovers or what is under the mouse | Write a Python test that takes the way that is wanted. Then record and write the book, as below | the same |
+
+`market-visits.jsonl.gz` is written as a whole: `python tools/answers_market_visits.py all <file> --branches` plays all tests of the plugin (minutes, and over a gigabyte), and
+`python tools/answers_market_visits.py write <file>` keeps as few runs as take every branch three times. **What is not in `<file>` goes out of the book**, so do not write it from the
+recording of a few tests. To keep the book and add to it, record the tests that it names already together with the new ones. `python tools/answers_market.py chance 1 60 <file.gz>` makes random evenings.
+
+After that run `tests/test_answers_market.py`, `test_answers_market_held.py` and `test_answers_market_visits.py`, which say whether Python still answers as the books say.
+
+## Planted faults
+
+On 2026-12-27 `tools/rust_faults.py` planted 2,040 faults in the files of this part, and asked `market-held` and `market-visits` alone. 1,217 were noticed and 823 were not, of which 127
+stand where neither book comes. The book of whole evenings was not asked, so many of the 823 are noticed by it; the run on the Windows PC asks all five books, and its list takes the place of
+this one. Most of the unnoticed ones were not judged yet. These were read in the code, and change no answer:
+
+| Fault | Why it changes nothing |
+|---|---|
+| `pictures.rs`, `places_of`: `picture.len() < ROWS` to `<=` | A list of `ROWS` places made `ROWS` long stays as it is |
+| `slot_sales.rs`, `sold_between`: `kinds.is_empty()` left out | Without a kind there is nothing to go through, and the answer is empty too. In `most_sold` it is not harmless: there no way at all gives None |
+| `slot_sales.rs`, `sold`: `i + 1` to `i + 2` | After `i` rows no more than `i` can have been taken out, so the place looked at is still None |
+| `slot_sales.rs`, `ways`: `new.len() > old.len()` to `>=` | Pairs as long as each other were tried just before, and none fitted, or this line is not reached |
+
 ## tests/test_market_analyzer.py
 
 In the books, with their runs or evenings: `test_a_visit_seen_while_scrolling_is_one_visit_with_each_row_once`, `test_what_is_not_known_is_kept_as_unknown`, `test_a_row_that_cannot_be_read_is_left_out`, `test_a_row_seen_for_sale_before_and_sold_now_is_a_sale`, `test_a_visit_split_in_two_is_one_visit_and_counts_no_sale_against_itself`, `test_a_shop_looked_into_every_minute_is_still_compared_now_and_then`, `test_a_picture_at_the_top_is_compared_place_by_place`, `test_a_change_is_taken_only_when_every_changed_place_is_read_the_same_in_both_pictures`, `test_a_new_part_gathers_nothing_from_before_its_cut`, `test_cutting_can_be_switched_on_for_every_shop`, `test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same`, `test_a_row_misread_in_one_picture_drawn_again_is_not_kept`, `test_a_picture_the_browser_share_sends_again_confirms_nothing`, `test_a_row_misread_while_scrolled_and_sent_again_is_not_kept`, `test_a_shop_gone_ends_its_visit_also_when_no_new_picture_arrives`, `test_a_row_taken_out_while_the_places_below_are_covered_is_no_sale`, `test_a_sale_in_the_last_place_of_six_counts_once_the_page_below_is_known`, `test_a_short_list_that_grows_to_seven_rows_and_shrinks_back_makes_up_no_sale`, `test_a_place_past_the_rows_is_known_to_be_empty_only_when_the_whole_list_is_in_sight`, `test_the_last_row_taken_out_is_listed_no_more`, `test_a_sale_above_a_place_that_was_never_read_is_not_certain`.
