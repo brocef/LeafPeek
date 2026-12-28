@@ -2,8 +2,8 @@
 //! (docs/game-data.md). While it reads the game, LeafPeek fetches nothing but item icons (design sections 2 and 11). Follows `leafpeek/tools/tables.py`.
 //!
 //! Only facts are kept: IDs, names, categories, streets and regions; and, in their own table (`equipment.json`), each piece of equipment's gender, standard
-//! stats and slot count, and each equipment scroll's effect, success and destroy rates. Descriptions, prices, pictures and links are left out; of them an item
-//! keeps one answer, whether they agree for every ID of its name (`agreeing`).
+//! stats and slot count, and each equipment scroll's effect, success and destroy rates; and what an NPC shop pays for an item (`npc_price`). Descriptions,
+//! pictures and links are left out; of them, and of the price, an item keeps one answer, whether they agree for every ID of its name (`agreeing`).
 //!
 //! The three tables that one run writes carry one generation id, made from every OSMS file that the run reads. Three files cannot be replaced at once, so a
 //! run stopped between two moves leaves tables that do not belong together, which show it by different ids.
@@ -51,6 +51,18 @@ fn needed(file: &str) -> &'static [(&'static str, Type)] {
     }
 }
 
+/// The highest price that is taken: the Market Analyzer's line for the item under the mouse has no room for more (`rust/market/src/npc.rs`).
+const HIGHEST_PRICE: i64 = 999_999;
+
+macro_rules! price_words {
+    () => {
+        "What an NPC shop pays the player for one of an item is kept as `npc_price`, from the `price` in items.json; an item has none where OSMS has none or \
+         marks it `notSale`, and one of cash_shop.json never has. A price written as text is kept as its number. "
+    };
+}
+/// The part of "changes" that tells of the price, which version 0.3 did not keep: for the comparison with its answers.
+pub const PRICE_WORDS: &str = price_words!();
+
 const ABOUT: [(&str, &str); 7] = [
     ("source", "OSMS Data Explorer"),
     ("url", "https://osmsdataexplorer.com"),
@@ -59,10 +71,13 @@ const ABOUT: [(&str, &str); 7] = [
     ("credit", "Data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0"),
     (
         "changes",
-        "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records \
+        concat!(
+            "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records \
          with no name are left out. An item's category is taken from the first digit of its ID. An item is marked `one_item` when several IDs have its name and \
-         their records agree in every field but the ID and the picture's address; equipment is never marked. Made with `leafpeek tables update` \
-         (docs/game-data.md).",
+         their records agree in every field but the ID and the picture's address; equipment is never marked. ",
+            price_words!(),
+            "Made with `leafpeek tables update` (docs/game-data.md)."
+        ),
     ),
     ("names", "The game's names are (c) Nexon. No licence here covers them."),
 ];
@@ -194,6 +209,27 @@ fn whole(value: Option<&Json>, low: i64, high: i64) -> Option<i64> {
     match value {
         Some(Json::Whole(number)) if (low..=high).contains(number) => Some(*number),
         _ => None,
+    }
+}
+
+/// What an NPC shop pays the player for one: `price` in OSMS's items.json. None where it is missing, null or 0, and for an item that OSMS marks `notSale`,
+/// whose price of mostly 1 meso no shop is known to pay. One written as text is taken as its number: OSMS's file of 2026-12-09 has one, Pink Jester's "1800".
+/// The error, for anything else, names the record.
+fn npc_price(record: &Object, id: i64, name: &str) -> Result<Option<i64>, String> {
+    let number = |value: &Json| match value {
+        Json::Whole(number) => Some(*number),
+        Json::Fraction(number) if number.fract() == 0.0 => Some(*number as i64), // 500.0 is 500
+        Json::Text(text) if !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_digit()) => text.parse().ok(),
+        _ => None,
+    };
+    if record.get("stats").and_then(|stats| stats.get("notSale")).and_then(number) == Some(1) {
+        return Ok(None);
+    }
+    let Some(price) = record.get("price").filter(|price| !price.is_null()) else { return Ok(None) };
+    match number(price) {
+        Some(0) => Ok(None),
+        Some(paid @ 1..=HIGHEST_PRICE) => Ok(Some(paid)),
+        _ => Err(format!("item {id} ({name}) has price {}, not a whole number from 0 to {HIGHEST_PRICE}", price.repr())),
     }
 }
 
@@ -340,7 +376,11 @@ fn build(source: &Source) -> Result<[Table; 3], String> {
                 return Err(format!("item {id} is in OSMS's files twice"));
             }
             let kind = category(id).ok_or_else(|| format!("item {id} in {file} has an ID of a kind not known here"))?;
-            let one = Object::new().with("id", id).with("name", &*name).with("category", kind).with("sub_category", clean(record, sub)).with("cash", cash);
+            let mut one = Object::new().with("id", id).with("name", &*name).with("category", kind).with("sub_category", clean(record, sub)).with("cash", cash);
+            // The Cash Shop's own prices are not in mesos
+            if let Some(paid) = if cash { None } else { npc_price(record, id, &name)? } {
+                one.set("npc_price", paid);
+            }
             found.insert(id, one);
             named.entry(name).or_default().push((id, record));
         }
@@ -514,6 +554,62 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    /// OSMS's files with these items and pieces of the Cash Shop, and no map.
+    fn set(folder: &Path, items: &str, cash_shop: &str) {
+        let mut told = Object::new();
+        for (name, text) in [(ITEMS, items), (CASH_SHOP, cash_shop), (MAPS, "[]")] {
+            std::fs::write(folder.join(name), text).unwrap();
+            let records = Json::parse(text).unwrap().list().unwrap().len() as i64;
+            told.set(name, Object::new().with("sha256", sha256::of(text.as_bytes())).with("records", records).with("updated_at", "2027-01-01"));
+        }
+        std::fs::write(folder.join(META), Json::from(Object::new().with("client_build", "made").with("files", told)).written()).unwrap();
+    }
+
+    fn item(id: i64, name: &str, more: &str) -> String {
+        format!(r#"{{"id": {id}, "name": "{name}", "category": "Use", "sub_category": null{more}}}"#)
+    }
+
+    #[test]
+    fn the_npc_price_is_kept_where_an_item_has_one() {
+        let (from, into) = (Temporary::new("test-prices").unwrap(), Temporary::new("test-prices-made").unwrap());
+        let items = [
+            item(1_002_000, "Brown Skullcap", r#", "price": 300"#),
+            item(1_002_107, "Pink Jester", r#", "price": "1800""#),
+            item(2_060_000, "Arrows for Bows", r#", "price": null, "stats": {"slotMax": 1000}"#),
+            item(2_060_001, "Arrows for Crossbows", ""),
+            item(2_060_002, "Nothing", r#", "price": 0.0"#),
+            item(2_060_003, "Dearest", r#", "price": 999999, "stats": {"notSale": 0}"#),
+            item(2_430_017, "Snail Package", r#", "price": 1, "stats": {"notSale": 1, "timeLimited": 1}"#),
+            item(2_430_018, "Another Package", r#", "price": 1, "stats": {"notSale": "1"}"#),
+        ];
+        set(&from.0, &format!("[{}]", items.join(", ")), r#"[{"item_id": 5000000, "name": "Brown Puppy", "category": "Pet", "price": 4900}]"#);
+        update(Some(&from.0), &into.0).unwrap();
+        let made = Json::parse_bytes(&read(&into.0.join(ITEMS)).unwrap()).unwrap();
+        let price = |one: &Json| (one.get("id").and_then(Json::whole).unwrap(), one.get("npc_price").map(|price| price.whole().unwrap()));
+        let prices: Vec<_> = made.get("items").and_then(Json::list).unwrap().iter().map(price).collect();
+        let none = [2_060_000, 2_060_001, 2_060_002].map(|id| (id, None));
+        let expected =
+            [&[(1_002_000, Some(300)), (1_002_107, Some(1800))][..], &none, &[(2_060_003, Some(999_999)), (2_430_017, None), (2_430_018, None), (5_000_000, None)]].concat();
+        assert_eq!(prices, expected);
+        assert!(made.get("about").and_then(|about| about.get("changes")).and_then(Json::text).unwrap().contains(PRICE_WORDS));
+    }
+
+    #[test]
+    fn a_price_that_is_none_stops_the_update() {
+        let (from, into) = (Temporary::new("test-no-price").unwrap(), Temporary::new("test-no-price-made").unwrap());
+        for (name, text) in [(ITEMS, "{}"), (MAPS, "{}"), (EQUIPMENT, "{}")] {
+            std::fs::write(into.0.join(name), text).unwrap();
+        }
+        for price in ["-1", "1.5", "1000000", "\"many\"", "\"\"", "\"-1\"", "true"] {
+            set(&from.0, &format!("[{}]", item(2_000_000, "Red Potion", &format!(r#", "price": {price}"#))), "[]");
+            let why = update(Some(&from.0), &into.0).unwrap_err();
+            assert!(why.starts_with("item 2000000 (Red Potion) has price "), "{why}");
+            for name in [ITEMS, MAPS, EQUIPMENT] {
+                assert_eq!(std::fs::read_to_string(into.0.join(name)).unwrap(), "{}");
+            }
+        }
+    }
 
     /// A site on this computer that answers this many requests, each with its own path, and `refused` with 404. Gives its address and what was asked for.
     fn site(requests: usize, refused: &'static str) -> (String, std::thread::JoinHandle<Vec<String>>) {
