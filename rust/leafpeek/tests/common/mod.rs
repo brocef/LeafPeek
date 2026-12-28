@@ -245,22 +245,19 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
     Run { lines, errors, asked, ended: Ending(ended) }
 }
 
-/// A port of this computer that nobody uses just now.
-pub fn free_port() -> u16 {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
-}
-
 pub fn is_served(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
-/// The first line and the body of the answer, once the whole of it is there.
+/// The first line and the body of the answer, once the whole of it is there. A failure names the line of the test that asked.
+#[track_caller]
 pub fn asked(port: u16, request: &str, body: &str) -> (String, String) {
     let (head, body) = sent(port, request, "Content-Type: application/json\r\n", body.as_bytes());
     (head.lines().next().unwrap().to_owned(), String::from_utf8(body).unwrap())
 }
 
 /// The head and the body of the answer to a request with these headers besides.
+#[track_caller]
 pub fn sent(port: u16, request: &str, headers: &str, body: &[u8]) -> (String, Vec<u8>) {
     let mut to = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
     to.set_read_timeout(Some(PATIENCE)).unwrap();
