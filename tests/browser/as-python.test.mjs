@@ -1,0 +1,95 @@
+// LeafPeek's reader for a page does what the one in Python did: the same pictures and the same clicks, by the same made-up clock, in a real browser (tests/reader_page/both-worker.js). Every view, answer, line of the console and
+// file is compared, after each step, with what Python answered in Chromium, which `python tools/answers_in_browser.py write` kept in python.json.gz. Follows tests/test_rust_reader_in_browser.py, which asks both side by side.
+import assert from "node:assert/strict";
+import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
+import { playwrightFolder, tied } from "../../tools/browser.mjs";
+import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, TESTS } from "./page.mjs";
+import { rowsOf } from "./records.mjs";
+
+const skip = noBrowser() || noLibrary() || noReader();
+const LIMIT = 300; // seconds for one browser
+const BOOK = JSON.parse(gunzipSync(readFileSync(join(TESTS, "browser", "python.json.gz"))));
+const PICTURES = ["shop", "npc", "channels", "description", "more", "windows", "nothing", "huge", "small"].map((name) => `${name}.png`);
+
+/** What each step gave, for each run. Everything lies in one folder, since the worker may load nothing from elsewhere. */
+function playedBy(t, runs, how) {
+  const inside = { "leafpeek.wasm": reader().files["leafpeek.wasm"], "both-worker.js": script("both-worker.js"), ...filesOf("lib/") }; // rust.js looks beside the worker's own file
+  return played(t, {
+    "index.html": pageWith("/both.js"), "both.js": script("both.js"), ...Object.fromEntries(PICTURES.map((name) => [name, picture(name)])),
+    "what.json": JSON.stringify({ worker: "/reader/1-0/both-worker.js", runs }), ...Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data])),
+  }, folderFor(t), LIMIT, how);
+}
+
+/** A log without LeafPeek's version and what it runs on, which the first line names. */
+const withoutTheVersion = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1");
+
+/** A step without what must differ: LeafPeek's version, and what it runs on. */
+function plain({ answer, lines, files }) {
+  let its = typeof answer === "string" && /^[{[n"]/.test(answer) ? JSON.parse(answer) : answer;
+  if (its?.failed) its = { ...its, failed: its.failed.replace(/^ValueError: /, "") }; // a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
+  if (typeof its?.view === "string") its = { ...its, view: JSON.parse(its.view) };
+  return { answer: its, lines: lines.map(([how, line]) => [how, withoutTheVersion(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /\.(log|sqlite3)$/.test(path) ? 0 : size])) };
+}
+
+const isPlain = (what) => typeof what === "object" && what !== null && !Array.isArray(what);
+
+/** The places in which two answers differ, each with both values. */
+function* different(python, rust, at = "") {
+  if (isPlain(python) && isPlain(rust)) {
+    for (const name of new Set([...Object.keys(python), ...Object.keys(rust)])) yield* different(Object.hasOwn(python, name) ? python[name] : "(missing)", Object.hasOwn(rust, name) ? rust[name] : "(missing)", `${at}.${name}`);
+  } else if (Array.isArray(python) && Array.isArray(rust) && python.length === rust.length) {
+    for (const [number, one] of python.entries()) yield* different(one, rust[number], `${at}[${number}]`);
+  } else if (typeof python === "number" && typeof rust === "number") {
+    if (Math.abs(python - rust) > 1e-6) yield `${at}: Python ${python}, Rust ${rust}`; // Python for the browser gives a time of day with a wrong seventh decimal
+  } else if (typeof python === "object" && python !== null ? true : python !== rust) {
+    yield `${at}: Python ${JSON.stringify(python).slice(0, 300)}, Rust ${JSON.stringify(rust).slice(0, 300)}`;
+  }
+}
+
+/** What the files hold at the end, each in a form that can be compared. */
+const kept = ({ steps }) => Object.fromEntries(Object.entries(steps.at(-1).files).map(([path, { bytes }]) => {
+  const content = Buffer.from(bytes, "base64");
+  return [path, path.endsWith(".sqlite3") ? rowsOf(content) : withoutTheVersion(content.toString("utf8")).split("\n")];
+}));
+
+function theSame({ name, steps: python }, rust) {
+  const steps = BOOK.steps[name], wrong = [];
+  assert.deepEqual([python.length, rust.steps.length], [steps.length, steps.length]);
+  steps.forEach((what, number) => wrong.push(...[...different(plain(python[number]), plain(rust.steps[number]))].map((place) => `step ${number}, ${what.picture ?? what.call}${place}`)));
+  wrong.push(...[...different(kept({ steps: python }), kept(rust))].map((place) => `at the end, ${place}`));
+  assert.equal(wrong.length, 0, `${name}: ${wrong.length} differences:\n${wrong.slice(0, 20).join("\n")}`);
+}
+
+/** Playwright's Firefox. The person's own is never started. */
+const FIREFOX = globSync(["firefox-*/firefox/firefox", "firefox-*/firefox/firefox.exe", "firefox-*/firefox/*.app/Contents/MacOS/firefox"], { cwd: playwrightFolder() }).sort().at(-1);
+
+/** As `start` in tools/browser.mjs: without a window, with a new and empty profile. It reaches this computer alone. */
+function startFirefox(profile, address, { log }) {
+  mkdirSync(profile, { recursive: true });
+  const settings = { "network.proxy.type": 1, "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 9, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": 9, "network.proxy.no_proxies_on": "127.0.0.1",
+    "app.update.enabled": false, "browser.shell.checkDefaultBrowser": false, "datareporting.policy.dataSubmissionEnabled": false, "toolkit.telemetry.enabled": false };
+  writeFileSync(join(profile, "user.js"), Object.entries(settings).map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`).join(""));
+  return tied(join(playwrightFolder(), FIREFOX), ["-headless", "-no-remote", "-profile", profile, address], log);
+}
+
+for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX ? false : "Playwright keeps no Firefox on this computer", { start: startFirefox }]]) {
+  test(`it says and keeps what Python did, in ${browser}`, { skip: skip || without }, async (t) => {
+    const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: BOOK.steps.first }], how), python = BOOK.runs.find(({ name }) => name === "first");
+    assert.equal(rust.start.format, BOOK.format);
+    const refused = BOOK.steps.first.flatMap(({ picture: shown }, n) => (shown === "/huge.png" ? [JSON.parse(rust.steps[n].answer).refused] : []));
+    assert.equal(refused.length, 1);
+    assert.ok(refused[0].startsWith("LeafPeek did not take a picture of 4001 × 4001: "));
+    theSame(python, rust);
+  });
+}
+
+test("a player's files that Python wrote are gone on with as Python did, also while a page checks first", { skip }, async (t) => {
+  const [first, ...later] = BOOK.runs;
+  const files = Object.fromEntries(Object.entries(first.steps.at(-1).files).filter(([path]) => !path.startsWith("logs/")).map(([path, { bytes }]) => [path, bytes])); // keeping.ts keeps no logs
+  assert.ok(later.length === 2 && Object.keys(files).some((path) => path.endsWith(".sqlite3")));
+  const told = await playedBy(t, later.map(({ name, start }) => ({ start: { who: "rust", kept: files, ...start }, steps: BOOK.steps[name] })));
+  later.forEach((python, n) => theSame(python, told[n]));
+});
