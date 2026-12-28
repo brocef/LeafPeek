@@ -661,4 +661,11 @@ mod tests {
         }
         assert!(begun.elapsed() < Duration::from_secs(2));
     }
+
+    #[test]
+    fn a_dialog_that_only_gained_or_lost_its_last_shape_is_another() {
+        let dialog = |texts: &[&str]| Shape::from(Dialog::new(0.0, 0.0, 50.0, 40.0, texts.iter().map(|text| Text::new(1.0, 1.0, *text).into()).collect()));
+        let (one, two) = (dialog(&["a"]), dialog(&["a", "b"]));
+        assert!(!alike(&one, &two) && !alike(&two, &one) && alike(&two, &two));
+    }
 }

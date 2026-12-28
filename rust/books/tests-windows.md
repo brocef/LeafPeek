@@ -21,6 +21,18 @@ The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' 
 
 Of the 302 tests listed, 180 are covered, 22 only live, 38 partly, 31 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
 
+## Planted faults
+
+On 2026-12-27 `tools/rust_faults.py --package windows --book windows:windows.jsonl.gz paint stacking mouse letters canvas` planted 407 faults. 240 were noticed, 121 were not, and 46 stand where the
+book does not come. Cases were added after that: a shape that changes at its place, outlines of a single row or column, and the overlay's own windows while they are hidden. What is left:
+
+- `canvas.rs`: only live tests, and those beside it, come there.
+- `paint.rs`, `seen`, `line_steps`, `around` and `reached`: which steps are gone through at all. One more is outside what is painted, and one step's way, 1 or -1, counts by its sign.
+- `FAR`, `KEPT` and `LONGEST`: limits that nothing real comes near.
+- An empty text, area or picture that is painted all the same: nothing is changed by it.
+- `0.0`, `1.0` and `MARGIN` a little further: the strength is held between 0 and 1, or the difference is less than one step of a colour.
+- `stacking.rs`: `OVERLAP` a little less, since windows lie on whole pixels; a chain that meets a window twice also ends by its length.
+
 ## tests/test_win_act_only.py
 
 | Python | Rust |

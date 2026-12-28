@@ -153,6 +153,12 @@ def picture_cases() -> Iterator[Case]:
                 yield drawn(given, [content], (round(420 * scale), round(280 * scale)), scale, "made")
             yield drawn("controls", [content], (round(420 * scale), round(280 * scale)), scale, "gdi")
 
+    # Outlines of a single row or column, whose sides lie on each other: each pixel once, and the dashes counted along it once
+    for scale in SCALES:
+        flat = [Box(4 + 25 * place, 5 + 12 * row, *sides, "#40c080", thickness=1, dash=dash, opacity=0.5)
+                for row, sides in enumerate(((0, 9), (1, 9), (14, 0), (14, 1), (1, 1), (2, 9))) for place, dash in enumerate((0, 1, 2, 3.5))]
+        yield drawn("drawing", flat, (round(120 * scale), round(80 * scale)), scale, "made")
+
     icon = np.random.default_rng(8).integers(0, 256, (12, 9, 4), dtype=np.uint8)
     for seed in range(240):
         random_ = random.Random(f"picture {seed}")
@@ -252,7 +258,8 @@ def stacking_cases() -> Iterator[Case]:
                                 topmost=random_.random() < 0.4, rect=random_.choice(rects), overlay=random_.random() < 0.25) for handle in range(3, 3 + random_.randrange(4))]
         above = [window if window.visible else stacking.Above(window.handle, visible=False) for window in above]  # of a hidden one nothing more is read
         ours_topmost = random_.random() < 0.5
-        ours = [stacking.Above(handle, topmost=ours_topmost if random_.random() < 0.9 else not ours_topmost) for handle in ((1, 2) if random_.random() < 0.8 else (2, 1))]
+        # Before they are first shown they are hidden, and count all the same
+        ours = [stacking.Above(handle, visible=seed % 8 > 0, topmost=ours_topmost if random_.random() < 0.9 else not ours_topmost) for handle in ((1, 2) if random_.random() < 0.8 else (2, 1))]
         if random_.random() < 0.5:
             where = random_.choice((0, 0, random_.randrange(len(above) + 1)))
             above[where:where] = ours
