@@ -13,10 +13,10 @@
 rustflags = ["-C", "target-feature=+simd128"]
 
 # SQLite, which is written in C, for the browser. The Mac's Clang compiles it; a computer whose Clang cannot make WebAssembly builds everything else.
-# `AR_...`: Apple's `ar` leaves out WebAssembly in silence (tools/wasm_archive.py). A path of your own in the same variable goes first.
+# `AR_...`: a script for Node, which web work needs anyway. Apple's `ar` leaves out WebAssembly in silence (tools/wasm-archive.mjs). A path of your own in the same variable goes first.
 # `SQLITE_WASM_RS_FLAGS`: parts of SQLite that no statement of LeafPeek uses are left out, which makes the file for the browser a quarter smaller.
 [env]
-AR_wasm32_unknown_unknown = { value = "../tools/wasm_archive.py", relative = true }
+AR_wasm32_unknown_unknown = { value = "../tools/wasm-archive.mjs", relative = true }
 SQLITE_WASM_RS_FLAGS = "-USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_SESSION -USQLITE_ENABLE_PREUPDATE_HOOK -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_MATH_FUNCTIONS -USQLITE_ENABLE_COLUMN_METADATA -DSQLITE_OMIT_JSON"
 
 # The developers' commands, built quickly and yet fast: `cargo dev test`, `cargo dev look`, in rust/. They have a folder of their own (target/books), so the tests'

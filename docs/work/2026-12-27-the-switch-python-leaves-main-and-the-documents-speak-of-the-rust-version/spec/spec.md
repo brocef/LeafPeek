@@ -34,8 +34,8 @@ Not tried: Windows.
 
 | | Gap | Closed before |
 |---|---|---|
-| 1 | **The browser's reader cannot be built without Python:** `wasm_archive.py`, `build_reader.py`, `rust_reader.py`, which the site's own scripts call too | C |
-| 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust |
+| 1 | **The browser's reader** can be built without Python now (`tools/build-reader.mjs`). The site's own scripts still call `build_reader.py` | C |
+| 2 | **The tests in a real browser are started by Python:** 11 files, about 1,800 lines. Their pages in `tests/reader_page/` are JavaScript already | C. **Before B** those of the player's files have to run against the reader in Rust. **They do** (`rust/books/tests-browser.md`): 55 tests on 27 December, and the overlay in Rust with a page has its own, `test_rust_overlay_in_browser.py` |
 | 3 | **No list accounts for the status bar and the NPC shop,** about 105 test functions. See "Tests without a counterpart" | C, since it needs Python to ask |
 | 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B** |
 | 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B** |
@@ -132,8 +132,8 @@ Since Python stays through 0.4.0, its tools go on doing their work until part C.
 | `test.py` | `cargo dev test` | Done |
 | `leafpeek.look.build` | `cargo dev look`, with `--check` | Done |
 | `build_program.py` | `cargo dev build-program` | C |
-| `build_reader.py`, `rust_reader.py` | `cargo dev build-reader`, which the site's scripts and `web/local-app` then call | C |
-| `wasm_archive.py` | A Node script of about 70 lines. It cannot be a program that cargo builds first | C |
+| `build_reader.py`, `rust_reader.py` | **Written:** `node tools/build-reader.mjs`, the same bytes. Node has checksums and regular expressions built in, and the site's scripts can call it without building `leafpeek-dev` first. Licences, and the search for this computer's names, are in `tools/program-parts.mjs`, for the successor of `build_program.py` too. The site's scripts call it from part C on | C |
+| `wasm_archive.py` | **Written:** `tools/wasm-archive.mjs`, which `rust/.cargo/config.toml` names already | C |
 | `reader_page.py` | `cargo dev reader-page`, with the server of `rust/server/` | C |
 | `browser_reading/` | A Node module that starts a Chromium and waits for a page's answers (gap 2). For the library Playwright would be a new package, which the owner approves | C |
 | `check_share_page.py` | What it asks of a page goes to those browser tests | C |
