@@ -169,14 +169,14 @@ fn a_new_file_that_does_not_reach_the_disk_takes_nobody_s_place() -> Tried {
 /// Else nothing would be saved, without a word: the records would go to a folder that is not there.
 #[test]
 fn a_data_folder_that_cannot_be_made_is_told_and_the_leafpeek_folder_is_used() -> Tried {
-    let files = disk(Some(b"data_folder: /taken/records\n"))?;
-    files.write(Path::new("/taken"), b"a file, not a folder")?;
+    let files = disk(Some(b"data_folder: ~/records\n"))?;
     let (leafpeek, home) = (Path::new("/player"), Path::new("/home"));
-    let (folder, why) = chosen("/taken/records", leafpeek, home, files.as_ref(), true);
+    files.write(home, b"a file, not a folder")?;
+    let (folder, why) = chosen("~/records", leafpeek, home, files.as_ref(), true);
     assert_eq!(folder, leafpeek);
-    assert!(why.starts_with("data_folder '/taken/records' cannot be made (") && why.ends_with("; using /player"), "{why}");
+    assert!(why.starts_with("data_folder '~/records' cannot be made (") && why.ends_with("; using /player"), "{why}");
     let found = data_folder(leafpeek, home, &shelf(files.clone()), &quick(), true).map_err(|why| format!("{why:?}"))?;
     assert_eq!(found, leafpeek);
-    assert_eq!(chosen("/taken/records", leafpeek, home, files.as_ref(), false).0, Path::new("/taken/records"), "only looked at, nothing is made");
+    assert_eq!(chosen("~/records", leafpeek, home, files.as_ref(), false).0, home.join("records"), "only looked at, nothing is made");
     Ok(())
 }
