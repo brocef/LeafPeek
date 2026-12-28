@@ -13,6 +13,7 @@ use crate::db::Line;
 use crate::field::{Exact, Field, divided};
 use crate::names::{Name, Names};
 use crate::ordered::Ordered;
+use crate::slot_sales::can_be_rows;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
 use crate::stacks::whole_stack;
 use crate::worlds::counts_for;
@@ -351,7 +352,9 @@ impl Store {
                 where l.name = ? and l.sold = 1 and {theirs} group by 1, 2, 3"
         );
         for (visit, priced, times, its) in self.ask(&query, &given, |line| Ok((line.whole(0)?, (line.whole(1)?, line.whole(2)?), line.whole(3)?, line.field(4)?)))? {
-            records.of(visit).sold.insert(priced, times);
+            if can_be_rows(times) {
+                records.of(visit).sold.insert(priced, times); // a list with a place for each of them is made of it (`sold::sales`)
+            }
             if !matches!(its, Field::Null | Field::Int(0)) {
                 records.item = its;
             }
