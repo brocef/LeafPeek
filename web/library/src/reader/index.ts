@@ -1,4 +1,4 @@
-// LeafPeek's reader for a page (`@leafpeek/web/reader`), without React. worker.ts is the reader itself: it is built into one file, web/library/reader/worker.js,
+// LeafPeek's reader for a page (`@leafpeek/web/reader`), without React. worker.ts is the reader itself, and rust-worker.ts the one in Rust: each is built into one file, web/library/reader/worker.js or web/library/reader-rust/worker.js,
 // which goes with the reader's files (docs/browser-reader.md), and no page imports it.
 export { heldElsewhere, onTaken, whenFree } from "./hold.js";
 export { MOST_KEPT } from "./keeping.js";

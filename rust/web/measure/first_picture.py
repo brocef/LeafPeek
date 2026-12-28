@@ -15,8 +15,9 @@ import tempfile
 from pathlib import Path
 
 TREE = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(TREE), str(TREE / "tests"), str(TREE / "tools")]
+sys.path[:0] = [str(TREE / "tests"), str(TREE / "tools"), str(TREE)]
 
+import conftest  # noqa: E402, F401  # that of tests/, before a tool puts the top folder with another one in front
 import test_rust_reader_in_browser as both  # noqa: E402
 
 
