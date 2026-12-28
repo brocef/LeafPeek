@@ -88,6 +88,7 @@ struct Run {
     y: i32,
 }
 
+#[derive(Default)]
 struct Layout {
     width: i32,
     height: i32,
@@ -106,6 +107,8 @@ pub struct GdiLetters {
     fonts: HashMap<(Font, i32), HFONT>,
     layouts: HashMap<Key, Rc<Layout>>,
     covers: HashMap<Key, Rc<Cover>>,
+    /// What Windows refused since it was asked last. What came of it is not kept.
+    failure: Option<String>,
 }
 
 impl GdiLetters {
@@ -115,8 +118,17 @@ impl GdiLetters {
         if dc.is_invalid() {
             Err("Windows refused a drawing context for text".to_owned())
         } else {
-            Ok(Self { dc, fonts: HashMap::new(), layouts: HashMap::new(), covers: HashMap::new() })
+            Ok(Self { dc, fonts: HashMap::new(), layouts: HashMap::new(), covers: HashMap::new(), failure: None })
         }
+    }
+
+    /// What went wrong since the last time that this was asked. Sizes and letters given meanwhile may be wrong.
+    pub fn failed(&mut self) -> Option<String> {
+        self.failure.take()
+    }
+
+    fn fails(&mut self, what: &str) {
+        self.failure.get_or_insert_with(|| format!("Windows refused {what}"));
     }
 
     /// Selects a font. When Windows gives none, the one before it stays.
@@ -130,6 +142,7 @@ impl GdiLetters {
         });
         if made.is_invalid() {
             self.fonts.remove(&(font, size));
+            self.fails("a font");
         } else {
             // SAFETY: both were made here and still exist.
             unsafe { SelectObject(dc, made.into()) };
@@ -174,25 +187,30 @@ impl GdiLetters {
         if let Some(kept) = self.layouts.get(&key) {
             return kept.clone();
         }
+        if text.is_empty() {
+            return Rc::default();
+        }
         let (mut runs, mut width, mut above, mut below) = (Vec::new(), 0, 0, 0);
         for (letters, font) in self.runs(text, font, size) {
             self.select(self.dc, font, size);
             let letters: Vec<u16> = letters.encode_utf16().collect();
             let (mut extent, mut font_size) = (SIZE::default(), TEXTMETRICW::default());
             // SAFETY: each writes one value of its own kind into a place that lives until the call is over.
-            unsafe {
-                let _ = GetTextExtentPoint32W(self.dc, &letters, &mut extent);
-                let _ = GetTextMetricsW(self.dc, &mut font_size);
+            let measured = unsafe { GetTextExtentPoint32W(self.dc, &letters, &mut extent).as_bool() && GetTextMetricsW(self.dc, &mut font_size).as_bool() };
+            if !measured {
+                self.fails("to measure a text");
             }
             runs.push(Run { letters, font, x: width, y: font_size.tmAscent }); // the line that the letters stand on, for now
             (width, above, below) = (width + extent.cx, above.max(font_size.tmAscent), below.max(font_size.tmDescent));
         }
         runs.iter_mut().for_each(|run| run.y = above - run.y);
         let made = Rc::new(Layout { width, height: above + below, runs });
-        if self.layouts.len() >= KEPT {
-            self.layouts.clear();
+        if self.failure.is_none() {
+            if self.layouts.len() >= KEPT {
+                self.layouts.clear();
+            }
+            self.layouts.insert(key, made.clone());
         }
-        self.layouts.insert(key, made.clone());
         made
     }
 
@@ -201,7 +219,11 @@ impl GdiLetters {
             return None;
         }
         let past = overhang(size);
-        let mut bitmap = Bitmap::new(layout.width + 2 * past, layout.height).ok()?;
+        let made = Bitmap::new(layout.width.saturating_add(2 * past), layout.height);
+        let Ok(mut bitmap) = made else {
+            self.fails("a picture for a text");
+            return None;
+        };
         // SAFETY: the picture and its drawing context live until the end of this function.
         unsafe {
             SetTextColor(bitmap.dc(), WHITE);
@@ -210,7 +232,9 @@ impl GdiLetters {
         for run in &layout.runs {
             self.select(bitmap.dc(), run.font, size);
             // SAFETY: as above.
-            let _ = unsafe { TextOutW(bitmap.dc(), past + run.x, run.y, &run.letters) };
+            if !unsafe { TextOutW(bitmap.dc(), past + run.x, run.y, &run.letters) }.as_bool() {
+                self.fails("to draw a text");
+            }
         }
         let width = bitmap.width as usize;
         Some(Cover { width, values: bitmap.pixels().iter().map(|&[blue, green, red, _]| blue.max(green).max(red)).collect() })
@@ -230,10 +254,12 @@ impl Letters for GdiLetters {
         }
         let layout = self.layout(text, font, size);
         let made = Rc::new(self.drawn(&layout, size).unwrap_or_default());
-        if self.covers.len() >= KEPT {
-            self.covers.clear();
+        if self.failure.is_none() {
+            if self.covers.len() >= KEPT {
+                self.covers.clear();
+            }
+            self.covers.insert(key, made.clone());
         }
-        self.covers.insert(key, made.clone());
         made
     }
 }

@@ -7,18 +7,23 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use leafpeek_windows::WinWindowFinder;
 use leafpeek_windows::scaling::PhysicalPixels;
+use system::WindowFinder;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRect, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HWND_TOP, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWMINNOACTIVE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_OVERLAPPEDWINDOW,
+    AdjustWindowRect, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
-/// Whether windows may appear on the screen. It says so when they may not.
+/// Whether windows may appear on the screen: only when somebody asked for it, and never beside the game. It says so when they may not.
 pub fn may_show() -> bool {
+    if WinWindowFinder::default().find_game_window().unwrap().is_some() {
+        eprintln!("left out: the game is open");
+        return false;
+    }
     let live = std::env::var_os("LEAFPEEK_LIVE").is_some_and(|live| live == "1");
     if !live {
         eprintln!("left out: it shows a window, so it needs LEAFPEEK_LIVE=1");
@@ -57,8 +62,6 @@ pub enum Do {
     Place(i32, i32, i32, i32),
     Minimize,
     Restore,
-    /// Above every window that is not topmost, as a click does with the game's.
-    Raise,
     Close,
 }
 
@@ -114,7 +117,6 @@ fn run(class: &str, asked: &Receiver<(Do, Sender<()>)>, ready: &Sender<()>) {
                 Do::Place(x, y, width, height) => place(window, (x, y, width, height)),
                 Do::Minimize => drop(ShowWindow(window, SW_SHOWMINNOACTIVE)),
                 Do::Restore => drop(ShowWindow(window, SW_SHOWNOACTIVATE)),
-                Do::Raise => SetWindowPos(window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE).unwrap(),
                 Do::Close => {
                     DestroyWindow(window).unwrap();
                     let _ = done.send(());

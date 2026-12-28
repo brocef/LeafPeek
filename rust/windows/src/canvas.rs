@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use system::{Canvas, Event, Face, GameWindow, Rect, Shape, canvas_scale};
-use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GW_HWNDPREV, GWL_EXSTYLE, GetCursorPos, GetWindow, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible, MSG, MWMO_INPUTAVAILABLE,
@@ -37,11 +37,13 @@ struct Layer {
     rects: Vec<Option<Clip>>,
     /// The window's place, the scale, and whether something was dragged. None when the whole has to be painted again.
     painted: Option<(Rect, f64, bool)>,
+    /// The place and the scale of the last drawing, whether or not it succeeded. None before the first.
+    place: Option<(Rect, f64)>,
 }
 
 impl Layer {
     fn new(inbox: Option<Rc<Inbox>>) -> Result<Self, String> {
-        Ok(Self { window: Own::new(inbox)?, picture: None, shapes: Vec::new(), rects: Vec::new(), painted: None })
+        Ok(Self { window: Own::new(inbox)?, picture: None, shapes: Vec::new(), rects: Vec::new(), painted: None, place: None })
     }
 
     /// Paints again only the part whose shapes changed, and hands Windows that part. A window that only moved is handed over again without painting. After
@@ -49,6 +51,8 @@ impl Layer {
     fn draw(&mut self, letters: &mut GdiLetters, shapes: Vec<Shape>, (area, scale, dragging): (Rect, f64, bool), takes_mouse: bool) -> Result<(), String> {
         let (width, height) = ((area.width as i32).max(1), (area.height as i32).max(1));
         let mut painted = self.painted.take();
+        self.place = Some((area, scale));
+        letters.failed();
         let picture = match self.picture.take().filter(|picture| (picture.width, picture.height) == (width, height)) {
             Some(picture) => self.picture.insert(picture),
             None => {
@@ -67,6 +71,9 @@ impl Layer {
         if let Some(changed) = changed {
             let mut painter = Painter { pixels: picture.pixels(), width, height, scale, letters };
             if takes_mouse { painter.controls(&self.shapes, changed, dragging) } else { painter.drawing(&self.shapes, changed) }
+        }
+        if let Some(failed) = letters.failed() {
+            return Err(failed);
         }
         let moved = painted.is_none_or(|(before, ..)| before != area);
         if moved || changed.is_some() {
@@ -95,8 +102,10 @@ pub struct WinCanvas {
     waiting: VecDeque<Event>,
     /// In pixels of the screen, by text, size in such pixels, face and weight, so that a width serves every scale with the same size of the font.
     widths: HashMap<(String, i32, Face, u16), i32>,
-    /// What went wrong last. It is said once, on the overlay's output for errors, which the host writes in its log.
+    /// What went wrong in the last drawing. It is said on standard error.
     trouble: String,
+    /// Whether it was said that the windows above the game could not all be read. Once is enough, since it can come and go.
+    unread: bool,
 }
 
 /// How many widths of texts are kept.
@@ -107,7 +116,18 @@ impl WinCanvas {
         let _pixels = PhysicalPixels::new().map_err(|error| error.to_string())?;
         let (inbox, letters) = (Rc::<Inbox>::default(), GdiLetters::new()?);
         let windows = Some(Windows { drawing: Layer::new(None)?, controls: Layer::new(Some(inbox.clone()))? });
-        Ok(Self { windows, inbox, letters, visible: false, held: Held::default(), dragged: false, waiting: VecDeque::new(), widths: HashMap::new(), trouble: String::new() })
+        Ok(Self {
+            windows,
+            inbox,
+            letters,
+            visible: false,
+            held: Held::default(),
+            dragged: false,
+            waiting: VecDeque::new(),
+            widths: HashMap::new(),
+            trouble: String::new(),
+            unread: false,
+        })
     }
 
     /// The numbers of its windows, for tests: the drawing's and the controls'.
@@ -115,12 +135,39 @@ impl WinCanvas {
         self.windows.as_ref().map(|windows| (windows.drawing.window.number(), windows.controls.window.number()))
     }
 
+    /// Says what went wrong, once for as long as it stays the same.
     fn told(&mut self, done: Result<(), String>) {
         let said = done.err().unwrap_or_default();
         if !said.is_empty() && said != self.trouble {
             eprintln!("{said}");
         }
         self.trouble = said;
+    }
+
+    /// The same for a drawing of the controls between two of the host's. When it fails, both windows go until the next one: an old picture would still take
+    /// clicks where it no longer should.
+    fn painted(&mut self, done: Result<(), String>) {
+        if done.is_err() {
+            self.conceal();
+            self.told(done);
+        }
+    }
+
+    fn conceal(&mut self) {
+        if let Some(windows) = self.windows.as_ref().filter(|_| self.visible) {
+            windows.drawing.window.show(false);
+            windows.controls.window.show(false);
+        }
+        self.visible = false;
+    }
+
+    /// Hands a message of the mouse to the upper window, as Windows does: for tests, which move no real mouse.
+    pub fn hears(&self, message: u32, keys: usize, (x, y): (i32, i32)) {
+        let Some(windows) = &self.windows else { return };
+        let place = LPARAM((((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF)) as isize);
+        let message = MSG { hwnd: window(windows.controls.window.number()), message, wParam: WPARAM(keys), lParam: place, ..MSG::default() };
+        // SAFETY: the message is for a window of this thread's own, and lives until the call is over.
+        unsafe { DispatchMessageW(&message) };
     }
 
     fn show_now(&mut self, window: &GameWindow, shapes: &[Shape]) -> Result<(), String> {
@@ -133,69 +180,83 @@ impl WinCanvas {
         let Some(Windows { drawing, controls }) = &mut self.windows else { return Ok(()) };
         let (draws, takes_mouse): (Vec<Shape>, Vec<Shape>) = shapes.iter().cloned().partition(Shape::draws);
         let (area, scale) = (window.screen, canvas_scale(window));
-        drawing.draw(&mut self.letters, draws, (area, scale, false), false)?;
-        controls.draw(&mut self.letters, takes_mouse, (area, scale, self.held.is_held()), true)?;
+        let done = drawing
+            .draw(&mut self.letters, draws, (area, scale, false), false)
+            .and_then(|()| controls.draw(&mut self.letters, takes_mouse, (area, scale, self.held.is_held()), true));
+        if done.is_err() {
+            self.hide(); // Python ends here; an old picture would stay with working buttons at an old place
+            return done;
+        }
         let stacked = stack(game, &area, &drawing.window, &controls.window);
         if !self.visible {
             drawing.window.show(true);
             controls.window.show(true);
             self.visible = true;
         }
-        stacked
+        if let Err(unread) = stacked
+            && !std::mem::replace(&mut self.unread, true)
+        {
+            eprintln!("{unread}");
+        }
+        Ok(())
     }
 
     /// Paints the controls again when a drag begins or ends: during one, the whole window takes the mouse.
     fn repaint_controls(&mut self) -> Result<(), String> {
         let _pixels = PhysicalPixels::new().map_err(|error| error.to_string())?;
         let Some(Windows { controls, .. }) = &mut self.windows else { return Ok(()) };
-        let Some((area, scale, _)) = controls.painted else { return Ok(()) };
+        let Some((area, scale)) = controls.place else { return Ok(()) };
         let shapes = controls.shapes.clone();
         controls.draw(&mut self.letters, shapes, (area, scale, self.held.is_held()), true)
     }
 
-    /// The drag is over, and `told` is the last that is said of it.
-    fn end(&mut self, told: Option<Event>) -> Option<Event> {
+    /// The drag is over, and `last` is what is still said of it. The mouse is let go whatever else fails.
+    fn end(&mut self, last: Option<Event>) {
+        self.waiting.extend(last);
         if let Some(windows) = &self.windows {
             windows.controls.window.let_mouse_go();
         }
-        let painted = self.repaint_controls();
-        self.told(painted);
-        told
+        let done = self.repaint_controls();
+        self.painted(done);
     }
 
-    /// What a message of the mouse means for the player's buttons.
-    fn handle(&mut self, told: Told) -> Option<Event> {
-        let controls = &self.windows.as_ref()?.controls;
-        let (area, scale, _) = controls.painted?;
+    /// Puts what a message of the mouse means for the player's buttons among what waits for the host. After a drawing that failed it still knows its place,
+    /// so a button that is held is let go in any case.
+    fn handle(&mut self, told: Told) {
+        let Some(Windows { controls, .. }) = &self.windows else { return };
+        let Some((area, scale)) = controls.place else { return };
         let (place, pointer) = (halves(told.place), halves(told.pointer));
         match meaning(told.message, told.keys, self.held.is_held()) {
             Meaning::Press => {
-                let button = button_at(&controls.shapes, place.0, place.1, scale)?;
+                let Some(button) = button_at(&controls.shapes, place.0, place.1, scale) else { return };
                 self.waiting.extend(self.held.end()); // one that is still held, whose end was not heard
-                let pressed = self.held.press(button, pointer);
+                self.waiting.push_back(self.held.press(button, pointer));
                 controls.window.take_mouse();
-                let painted = self.repaint_controls();
-                self.told(painted);
-                Some(pressed)
+                let done = self.repaint_controls();
+                if done.is_err() {
+                    let last = self.held.end();
+                    self.end(last);
+                }
+                self.painted(done);
             }
             Meaning::Move => {
                 self.dragged = true;
-                self.held.moved(pointer, scale)
+                self.waiting.extend(self.held.moved(pointer, scale));
             }
             Meaning::Release => {
-                let told = self.held.release(pointer, scale);
-                self.end(told)
+                let last = self.held.release(pointer, scale);
+                self.end(last);
             }
             Meaning::End => {
-                let told = self.held.end();
-                self.end(told)
+                let last = self.held.end();
+                self.end(last);
             }
             Meaning::Turn => {
                 // Its place is on the screen, and the window lies on the game's area.
-                let turned = scroll_at(&controls.shapes, place.0 - area.x as i32, place.1 - area.y as i32, scale)?;
-                Some(Event::Turned { wheel: turned.wheel.clone(), steps: steps(told.keys) })
+                let turned = scroll_at(&controls.shapes, place.0 - area.x as i32, place.1 - area.y as i32, scale);
+                self.waiting.extend(turned.map(|turned| Event::Turned { wheel: turned.wheel.clone(), steps: steps(told.keys) }));
             }
-            Meaning::Nothing => None,
+            Meaning::Nothing => {}
         }
     }
 
@@ -206,8 +267,7 @@ impl WinCanvas {
                 act(event);
             }
             let Some(told) = self.inbox.borrow_mut().pop_front() else { return };
-            let event = self.handle(told);
-            self.waiting.extend(event);
+            self.handle(told);
         }
     }
 }
@@ -293,14 +353,9 @@ impl Canvas for WinCanvas {
     fn hide(&mut self) {
         if self.held.is_held() {
             let last = self.held.end();
-            let told = self.end(last);
-            self.waiting.extend(told);
+            self.end(last);
         }
-        if let Some(windows) = self.windows.as_ref().filter(|_| self.visible) {
-            windows.drawing.window.show(false);
-            windows.controls.window.show(false);
-        }
-        self.visible = false;
+        self.conceal();
     }
 
     /// Hands our windows' messages to them until the time is up, or a little after something was dragged, so that what is dragged follows the mouse.
@@ -344,8 +399,12 @@ impl Canvas for WinCanvas {
         if self.widths.len() >= KEPT {
             self.widths.clear();
         }
+        self.letters.failed();
         let (width, _) = self.letters.measure(text, Font::of(face, weight), pixels);
-        self.widths.insert(key, width);
+        match self.letters.failed() {
+            None => drop(self.widths.insert(key, width)),
+            failed => self.told(failed.map_or(Ok(()), Err)), // measured again at the next drawing
+        }
         f64::from(width) / scale
     }
 
@@ -355,5 +414,59 @@ impl Canvas for WinCanvas {
         // SAFETY: it writes one place, which lives until the call is over. It only asks, and never moves the pointer.
         unsafe { GetCursorPos(&mut place) }.ok()?;
         Some((place.x.into(), place.y.into()))
+    }
+}
+
+/// These make the two windows and never show them.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use system::{Action, Button, Drag, Dragged};
+    use windows::Win32::UI::WindowsAndMessaging::{WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+
+    use super::*;
+
+    const GAME: Rect = Rect { x: 0.0, y: 0.0, width: 200.0, height: 100.0 };
+    /// Windows has no room for a picture of this size.
+    const HUGE: Rect = Rect { x: 0.0, y: 0.0, width: 2_000_000.0, height: 2_000_000.0 };
+
+    fn handle() -> Shape {
+        let drag = Some(Drag { what: Dragged::Dock, x: 0.0, y: 0.0, scale: 1.0 });
+        Button { drag, ..Button::new(10.0, 10.0, 50.0, 20.0, "", Action::Capture) }.into()
+    }
+
+    fn drawn(canvas: &mut WinCanvas, area: Rect) -> Result<(), String> {
+        let held = canvas.held.is_held();
+        canvas.windows.as_mut().unwrap().controls.draw(&mut canvas.letters, vec![handle()], (area, 1.0, held), true)
+    }
+
+    fn events(canvas: &mut WinCanvas) -> Vec<Event> {
+        let mut found = Vec::new();
+        canvas.hand_on(&mut |event| found.push(event));
+        found
+    }
+
+    #[test]
+    fn a_held_button_is_let_go_also_after_a_drawing_that_failed() {
+        for (message, keys) in [(WM_LBUTTONUP, 0), (WM_MOUSEMOVE, 0), (WM_CAPTURECHANGED, 0)] {
+            let mut canvas = WinCanvas::new().unwrap();
+            drawn(&mut canvas, GAME).unwrap();
+            canvas.hears(WM_LBUTTONDOWN, 1, (20, 15));
+            assert_eq!(events(&mut canvas), [Event::Pressed(Action::Capture)]);
+            assert!(canvas.held.is_held() && drawn(&mut canvas, HUGE).is_err());
+            canvas.hears(message, keys, (20, 15));
+            assert!(matches!(events(&mut canvas).as_slice(), [Event::Dragged { done: true, .. }]), "{message}");
+            assert!(!canvas.held.is_held());
+        }
+    }
+
+    #[test]
+    fn a_press_whose_drawing_fails_holds_nothing() {
+        let mut canvas = WinCanvas::new().unwrap();
+        drawn(&mut canvas, GAME).unwrap();
+        canvas.windows.as_mut().unwrap().controls.place = Some((HUGE, 1.0));
+        canvas.hears(WM_LBUTTONDOWN, 1, (20, 15));
+        assert!(matches!(events(&mut canvas).as_slice(), [Event::Pressed(Action::Capture), Event::Dragged { done: true, .. }]));
+        assert!(!canvas.held.is_held());
     }
 }

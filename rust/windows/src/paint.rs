@@ -8,6 +8,7 @@
 //! nowhere else. Rounded surfaces and dots are smoothed over one pixel by how far a pixel's middle is from the edge, so their radii and widths need not be
 //! whole. What is drawn later lies on top. Of overlapping buttons the first in the list lies on top, so they are painted from last to first.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use look::{Named, Weight, weight_name};
@@ -77,14 +78,17 @@ pub fn font_pixels(size: f64, scale: f64) -> i32 {
     round(size * scale).max(1)
 }
 
+/// No place or length goes further than this, in pixels. It lies far outside every screen, and leaves room to add a few of them.
+const FAR: f64 = (1 << 28) as f64;
+
 /// As Python rounds: a half goes to the even number.
 fn round(value: f64) -> i32 {
-    value.round_ties_even() as i32
+    value.round_ties_even().clamp(-FAR, FAR) as i32
 }
 
 /// The width of a line or the length of a dash. A half goes up here, so that a length does not depend on whether its whole part is even.
 fn whole(length: f64, scale: f64) -> i32 {
-    ((length * scale + 0.5).floor() as i32).max(1)
+    (length * scale + 0.5).floor().clamp(1.0, FAR) as i32
 }
 
 /// A rectangle in pixels of the window; `right` and `bottom` lie outside it.
@@ -164,14 +168,27 @@ fn reach(thickness: Option<f64>, scale: f64) -> (i32, i32) {
     (width / 2, width - 1 - width / 2)
 }
 
-/// A line's steps: one pixel for each along the longer direction, both ends among them.
-fn line_steps(shape: &Line, scale: f64) -> impl Iterator<Item = (i32, i32)> {
+/// The steps `0..count` along a side, one pixel each from `from` on (`way` is 1 or -1), at which it is between `low` and `high`: only those can be seen,
+/// and a side can be far longer than the picture.
+fn seen(count: i32, from: i32, way: i32, (low, high): (i32, i32)) -> Range<i32> {
+    let (near, far) = if way > 0 { (low - from, high - from) } else { (from - high, from - low) };
+    near.clamp(0, count)..(far.clamp(-1, count) + 1).min(count)
+}
+
+/// A line's steps near `area` with their numbers: one pixel for each along the longer direction, both ends among them.
+fn line_steps(shape: &Line, scale: f64, area: Clip) -> impl Iterator<Item = (i32, (i32, i32))> {
     let [x1, y1, x2, y2] = [shape.x1, shape.y1, shape.x2, shape.y2].map(|value| round(value * scale));
-    let count = (x2 - x1).abs().max((y2 - y1).abs());
+    let (wide, high) = (x2 - x1, y2 - y1);
+    let count = wide.abs().max(high.abs());
     let step = 1.0 / f64::from(count.max(1));
-    (0..=count).map(move |at| {
+    let steps = if wide.abs() >= high.abs() {
+        seen(count + 1, x1, if wide < 0 { -1 } else { 1 }, (area.left - 1, area.right + 1))
+    } else {
+        seen(count + 1, y1, high.signum(), (area.top - 1, area.bottom + 1))
+    };
+    steps.map(move |at| {
         let share = if at == count && count > 0 { 1.0 } else { f64::from(at) * step };
-        (round(f64::from(x1) + share * f64::from(x2 - x1)), round(f64::from(y1) + share * f64::from(y2 - y1)))
+        (at, (round(f64::from(x1) + share * f64::from(wide)), round(f64::from(y1) + share * f64::from(high))))
     })
 }
 
@@ -180,21 +197,26 @@ fn line_rect(shape: &Line, scale: f64) -> Clip {
     Clip::new(x1.min(x2), y1.min(y2), x1.max(x2) + 1, y1.max(y2) + 1)
 }
 
-/// An outline's pixels, each once, clockwise from the top left corner.
-fn around(rect: Clip) -> Vec<(i32, i32)> {
+/// An outline's pixels near `area` with their numbers, each once, clockwise from the top left corner.
+fn around(rect: Clip, area: Clip) -> impl Iterator<Item = (i32, (i32, i32))> {
     let Clip { left, top, .. } = rect;
     let (right, bottom) = (rect.right - 1, rect.bottom - 1);
-    if left == right || top == bottom {
-        return (top..=bottom).flat_map(|y| (left..=right).map(move |x| (x, y))).collect();
-    }
-    let (above, below) = ((left..right).map(|x| (x, top)), (left + 1..=right).rev().map(|x| (x, bottom)));
-    let (at_right, at_left) = ((top..bottom).map(|y| (right, y)), (top + 1..=bottom).rev().map(|y| (left, y)));
-    above.chain(at_right).chain(below).chain(at_left).collect()
+    let (wide, high) = (right - left, bottom - top);
+    let (columns, rows) = ((area.left, area.right), (area.top, area.bottom));
+    // One that is a single row or column is gone along once, up to its end
+    let flat = wide == 0 || high == 0;
+    let sides = if flat { [wide + i32::from(high == 0), high + i32::from(high > 0), 0, 0] } else { [wide, high, wide, high] };
+    let [above, at_right, below, at_left] = sides;
+    let first = seen(above, left, 1, columns).map(move |at| (at, (left + at, top)));
+    let second = seen(at_right, top, 1, rows).map(move |at| (above + at, (right, top + at)));
+    let third = seen(below, right, -1, columns).map(move |at| (above + at_right + at, (right - at, bottom)));
+    let fourth = seen(at_left, bottom, -1, rows).map(move |at| (above + at_right + below + at, (left, bottom - at)));
+    first.chain(second).chain(third).chain(fourth)
 }
 
 fn dot_rect(shape: &Dot, scale: f64) -> Option<Clip> {
     let (x, y, radius) = (shape.x * scale, shape.y * scale, shape.diameter * scale / 2.0);
-    let (low, high) = (|middle: f64| (middle - radius - 1.0).floor() as i32, |middle: f64| (middle + radius + 1.0).ceil() as i32);
+    let (low, high) = (|middle: f64| round((middle - radius - 1.0).floor()), |middle: f64| round((middle + radius + 1.0).ceil()));
     (radius > 0.0).then(|| Clip::new(low(x), low(y), high(x), high(y)))
 }
 
@@ -447,15 +469,23 @@ impl Painter<'_> {
             let (before, after) = reach(shape.thickness, self.scale);
             return self.frame(rect.grown(before, after), before + after + 1, clip, shape.colour, shape.opacity);
         }
-        self.steps(around(rect).into_iter(), rect, (shape.thickness, shape.dash), clip, (shape.colour, shape.opacity));
+        let reached = self.reached(shape.thickness, clip);
+        self.steps(around(rect, reached), rect, (shape.thickness, shape.dash), clip, (shape.colour, shape.opacity));
     }
 
     fn line(&mut self, shape: &Line, clip: Clip) {
-        self.steps(line_steps(shape, self.scale), line_rect(shape, self.scale), (shape.thickness, shape.dash), clip, (shape.colour, shape.opacity));
+        let reached = self.reached(shape.thickness, clip);
+        self.steps(line_steps(shape, self.scale, reached), line_rect(shape, self.scale), (shape.thickness, shape.dash), clip, (shape.colour, shape.opacity));
+    }
+
+    /// Where a step can lie whose square reaches into `clip`.
+    fn reached(&self, thickness: Option<f64>, clip: Clip) -> Clip {
+        let (before, after) = reach(thickness, self.scale);
+        clip.grown(after + 1, before + 1)
     }
 
     /// A square of the line's width at each step, on for a dash's length of steps and off for as long. A pixel under several squares is laid over once.
-    fn steps(&mut self, steps: impl Iterator<Item = (i32, i32)>, rect: Clip, (thickness, dash): (Option<f64>, f64), clip: Clip, (colour, opacity): (Colour, f64)) {
+    fn steps(&mut self, steps: impl Iterator<Item = (i32, (i32, i32))>, rect: Clip, (thickness, dash): (Option<f64>, f64), clip: Clip, (colour, opacity): (Colour, f64)) {
         let (before, after) = reach(thickness, self.scale);
         let area = rect.grown(before, after).within(clip);
         if area.is_empty() {
@@ -464,7 +494,7 @@ impl Painter<'_> {
         let across = area.width() as usize;
         let mut on = vec![false; across * area.height() as usize];
         let dash = (dash != 0.0).then(|| whole(dash, self.scale));
-        for (_, (x, y)) in (0..).zip(steps).filter(|&(at, _): &(i32, _)| dash.is_none_or(|dash| at / dash % 2 == 0)) {
+        for (_, (x, y)) in steps.filter(|&(at, _)| dash.is_none_or(|dash| at / dash % 2 == 0)) {
             let square = Clip::new(x - before, y - before, x + after + 1, y + after + 1).within(area);
             if square.is_empty() {
                 continue;
@@ -585,5 +615,50 @@ impl Surface {
         }
         let part = |at: i32, length: i32| ((at as f32 + 1.0).min((f64::from(length) - inset) as f32) - (at as f32).max(inset as f32)).clamp(0.0, 1.0);
         part(y, down) * part(x, across)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    struct Square;
+
+    impl Letters for Square {
+        fn measure(&mut self, text: &str, _: Font, size: i32) -> (i32, i32) {
+            (text.chars().count() as i32 * size, size)
+        }
+
+        fn cover(&mut self, text: &str, font: Font, size: i32) -> Rc<Cover> {
+            let (width, height) = self.measure(text, font, size);
+            let width = (width + 2 * overhang(size)) as usize;
+            Rc::new(Cover { width, values: vec![255; width * height as usize] })
+        }
+    }
+
+    /// How many pixels are painted in a picture of 60 x 50.
+    fn painted(shape: impl Into<Shape>) -> usize {
+        let (mut pixels, shape) = (vec![[0; 4]; 3000], shape.into());
+        let _ = bounds(&shape, 1.0, &mut Square);
+        Painter { pixels: &mut pixels, width: 60, height: 50, scale: 1.0, letters: &mut Square }.drawing(&[shape], Clip::new(0, 0, 60, 50));
+        pixels.iter().filter(|pixel| pixel[3] > 0).count()
+    }
+
+    #[test]
+    fn what_lies_or_reaches_far_outside_is_painted_quickly_and_right() {
+        let begun = Instant::now();
+        for far in [1e6, 1e12, 9e15] {
+            assert_eq!(painted(Outline::new(far, far, 20.0, 20.0)), 0);
+            assert_eq!(painted(Outline { dash: 3.0, ..Outline::new(-far, 10.0, 3.0 * far, 2.0 * far) }), 30);
+            assert_eq!(painted(Outline { dash: 1e9, ..Outline::new(-20.0, 10.0, far, far) }), 60);
+            assert_eq!(painted(RoundedBox { fill: Some(Colour::GREEN), ..RoundedBox::new(-far, -far, 3.0 * far, 3.0 * far) }), 3000);
+            assert_eq!(painted(Line { ..Line::new(-far, 7.0, far, 7.0) }), 60);
+            assert_eq!(painted(Line { ..Line::new(9.0, far, 9.0, -far) }), 50);
+            assert_eq!(painted(Line { ..Line::new(-far, -far, far, far) }), 50);
+            assert_eq!(painted(Text::new(far, far, "ab")), 0);
+        }
+        assert!(begun.elapsed() < Duration::from_secs(2));
     }
 }

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 /// Windows' functions that make or change a window, or give one the mouse or the keyboard. A longer name that begins so counts too.
-const CHANGES: [&str; 31] = [
+const CHANGES: [&str; 37] = [
     "CreateWindow",
     "DestroyWindow",
     "CloseWindow",
@@ -37,6 +37,12 @@ const CHANGES: [&str; 31] = [
     "ScrollWindow",
     "DwmSetWindow",
     "RegisterClass",
+    "LockWindowUpdate",
+    "ShowOwnedPopups",
+    "SetClassWord",
+    "SetPropW",
+    "UpdateWindow",
+    "ClipCursor",
 ];
 
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
