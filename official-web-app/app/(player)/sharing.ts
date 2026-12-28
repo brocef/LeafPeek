@@ -9,7 +9,7 @@ import { Quiet } from "./quiet.ts";
 /** What is needed of the library's `BrowserReader`. */
 export interface Reader {
   readonly connection: Connection;
-  current(): { stage: "loading" | "ready" | "failed" | "ended"; loading: Loading; why: string | null; keeping: Keeping | null; leaving: boolean; look: { problem: string | null; slow: Slow | null } | null };
+  current(): { stage: "loading" | "ready" | "failed" | "ended"; why: string | null; keeping: Keeping | null; leaving: boolean; look: { problem: string | null; slow: Slow | null } | null };
   subscribe(listener: () => void): () => void;
   /** Settled when the share is over and nothing of it is read any more. */
   read(share: Share): Promise<string | null>;
@@ -31,8 +31,6 @@ export interface Reader {
   hand(plugin: string, data: unknown): boolean;
   end(): void;
 }
-export type Loading = "python" | "packages" | "leafpeek";
-
 /** What a reported problem may name (shared/feedback.ts), so that no new one is forgotten there. */
 type Named = (typeof TROUBLES)[number];
 
@@ -65,7 +63,6 @@ export type SharingState = {
   waitsFor: "the save" | "the player" | null;
   /** Whether the browser's chooser is open. */
   choosing: boolean;
-  loading: Loading;
   trouble: Trouble | null;
   seen: Seen;
   /** Whether no status bar has been seen for 5 seconds, or no picture came. */
@@ -589,7 +586,7 @@ export class Sharing {
     const blind = left !== null && left <= 0;
     const stage = !run || this.#left ? "before" : run.began ? (read || this.#next ? "reading" : "ended") : !(read || this.#next) ? "before" : run.readyAt === null ? "loading" : "checking";
     return {
-      stage, cannot: this.#cannot, elsewhere: this.#elsewhere, tookOver: this.#tookOver, waitsFor: this.#waitsFor(run), choosing: this.#choosing, loading: run?.reader.current().loading ?? "python", trouble: this.#trouble,
+      stage, cannot: this.#cannot, elsewhere: this.#elsewhere, tookOver: this.#tookOver, waitsFor: this.#waitsFor(run), choosing: this.#choosing, trouble: this.#trouble,
       keeping: this.#keeping(run), deleted: this.#deleted, leaving: this.#leaving, handsOver: this.#handsOver, seen: read?.seen ?? NOTHING_SEEN, blind,
       canBegin: stage === "checking" && !this.#choosing && !this.#next && read !== null && read.seenAt !== null && !blind,
       problem: (read && run.reader.current().look?.problem) ?? null, slow: (read && run.reader.current().look?.slow) ?? null, silent: this.#silent, withoutPlugins: run !== null && !this.#left && run.began && !run.plugins,

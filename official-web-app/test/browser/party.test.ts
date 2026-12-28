@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
-import { READER } from "../../shared/which-reader.ts";
 import { BODIES } from "../../scripts/site/firewall.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -17,7 +16,7 @@ import { hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
-const LIMIT = 30_000; // for the reader, which loads Python first, and for a question every 15 seconds
+const LIMIT = 30_000; // for the reader, and for a question every 15 seconds
 const WHAT_THEY_SEE = "Your party sees this name and how many of the quest's items you hold, until you leave or the party ends.";
 const NORMAL_SIZE = /^The game draws its interface at normal size\. From a browser, LeafPeek then reads only the status bar/;
 
@@ -36,7 +35,7 @@ let lines: string[];
 beforeAll(async () => {
   if (skipped) return;
   folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
-  const version = makeRealReader(folder, READER, inject("readerInRust"));
+  const version = makeRealReader(folder, inject("reader"));
   database = await serverDatabase();
   server = await Server.start(database.address, { LEAFPEEK_READER_VERSION: version });
   front = new Front(Number(new URL(server.address).port), server.discord);

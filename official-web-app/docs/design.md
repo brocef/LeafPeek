@@ -14,7 +14,7 @@ Decided by the owner on 2026-12-22.
   build on.
 - **The app uses the library through what the library offers everyone**: the package `@leafpeek/web`, and later the command `leafpeek host-process` and the
   share page's code. It imports no other file of the repository (`test/plain/imports.test.ts`).
-- **The library never uses or names the app's code.** A Python test of the library fails when it does, and when the root's npm files hold the app.
+- **The library never uses or names the app's code.** A test of the library fails when it does, and when the root's npm files hold the app.
 - **It serves few players.** One modest computer, later with a limit and a queue. What pays off only for many players is left out.
 
 ## What it may do
@@ -204,11 +204,11 @@ another tab says may be old.
 
 ## The reader's files
 
-LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's own tools make them: `tools/build-reader.mjs` those of the reader in Rust, and `tools/build_reader.py` those of the one in Python.
+LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's own tool `tools/build-reader.mjs` makes them.
 
-- **There are two readers,** the one in Python and the one in Rust, and `shared/which-reader.ts` says which one players get: the one in Rust, since LeafPeek 0.4.0. For a page the two are the same, and what one kept in a player's browser the other opens: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `test/browser/share.test.ts` lets the one in Python keep
-  settings, shop visits and a session, opens them with the one in Rust, and goes back.
-- **When the one in Rust breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
+- **Up to LeafPeek 0.3 the reader was in Python,** and what it kept in a player's browser is opened as before: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `tests/browser/as-python.test.mjs` at the
+  repository's root goes on with files that it kept.
+- **When the reader breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
   a line that has the exact form, and only for a file in `src/` of one of LeafPeek's own packages. No other word of the line is taken.
 - **Both have the same policy.** The browser compiles either program only with `'wasm-unsafe-eval'`, and the program is fetched from its own version's folder. No program is run out of text.
 - **An old reader never stands beside a new page:** the page names the version that the server gave it, each version has addresses of its own, and there is no service worker that could keep one.
@@ -468,7 +468,7 @@ Decided by the owner on 2026-12-26: AI agents get to know the same thing on ever
 ## The licences
 
 - **`/licences` says what the site gives out that others made.** As the Privacy Policy, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.
-- **What a licence asks to be shown stands on the page itself:** the credit to OSMS Data Explorer, and that the game's names are Nexon's. FFmpeg with its source and recipes, and the sentence of the Independent JPEG Group, stand there only while the site gives out the reader in Python: they are parts of its OpenCV.
+- **What a licence asks to be shown stands on the page itself:** the credit to OSMS Data Explorer, and that the game's names are Nexon's.
 - **The list of the reader's parts is asked for by the page's script** (`app/licences/Parts.tsx`), from `packages.json` beside the very files that the site gives out. So it cannot name another version. The texts are in
   `licences.txt` there, which LeafPeek's tool makes ([browser-reader.md](../../docs/browser-reader.md)). When the list does not come, the two links stand there alone; without a reader the whole passage is left out.
 - **The programs in the pages' own scripts** are in `app/licences/web.ts` with their texts, since the build takes the notices out: React, Next.js, and what Next.js adds, also in its file for older browsers. They were found by a

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, inject, it } from "vitest";
-import { READER } from "../../shared/which-reader.ts";
 import { set, standIn } from "../browser/canvas.ts";
 import { hearsNews, startChromium } from "../browser/chromium.ts";
 import { Front, NAMES } from "../browser/front.ts";
@@ -26,7 +25,7 @@ it("makes the pictures", async () => {
   mkdirSync(TO, { recursive: true });
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   try {
-    const version = makeRealReader(join(folder, "reader"), READER, inject("readerInRust"));
+    const version = makeRealReader(join(folder, "reader"), inject("reader"));
     await using database = await serverDatabase();
     await using server = await Server.start(database.address, { LEAFPEEK_READER_VERSION: version });
     server.discord.player = newPlayer("Made-up player");

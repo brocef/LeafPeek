@@ -25,7 +25,7 @@ export class Place {
     const bin = join(this.folder, "bin");
     mkdirSync(join(this.folder, "tmp"));
     mkdirSync(bin);
-    for (const [name, program] of [["vercel", "vercel"], ["npm", "npm"], ["python3.14", "python"]] as const) {
+    for (const [name, program] of [["vercel", "vercel"], ["npm", "npm"]] as const) {
       const file = join(bin, name);
       writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("programs.mjs", import.meta.url))}" ${program} "$@"\n`);
       chmodSync(file, 0o755);
@@ -35,8 +35,7 @@ export class Place {
     this.write(".gitignore", ".env.*.local*\n.vercel/\n");
     this.write("package.json", "{}");
     this.write("official-web-app/package.json", "{}");
-    this.write("tools/build_reader.py", "");
-    // The tool of the reader in Rust runs in this very Node, so it calls the stand-in itself
+    // The tool that makes the reader runs in this very Node, so it calls the stand-in itself
     this.write("tools/build-reader.mjs", `import { spawnSync } from "node:child_process";
 process.exitCode = spawnSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL("programs.mjs", import.meta.url)))}, "node", ...process.argv.slice(1)], { stdio: "inherit" }).status;
 `);
