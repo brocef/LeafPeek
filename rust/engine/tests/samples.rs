@@ -141,3 +141,34 @@ fn a_broken_sample_is_skipped_and_said() -> Done {
     assert!(matches!(said.as_slice(), [(Level::Warning, line)] if line.contains("4.json")), "{said:?}");
     Ok(())
 }
+
+#[test]
+fn no_more_than_five_hundred_are_kept() -> Done {
+    for (before, more) in [(499, 1), (500, 0)] {
+        let files = memory();
+        files.make_folders(Path::new("/samples/bold14")).map_err(|error| error.to_string())?;
+        for number in 1..=before {
+            let about = format!("{{\"key\": \"{number}\"}}");
+            files.write(Path::new(&format!("/samples/bold14/{number}.json")), about.as_bytes()).map_err(|error| error.to_string())?;
+        }
+        let mut kept = Kept::new(files, String::new);
+        assert_eq!(kept.show(&pixels(0)?, 2, true)?, [false, true]); // how many there are is found out by the writing thread
+        assert_eq!(kept.show(&pixels(1)?, 2, true)?, [false, false]);
+        assert_eq!((kept.texts().len(), kept.said()), (more, Vec::new()));
+    }
+    Ok(())
+}
+
+#[test]
+fn only_the_letters_of_windows_are_kept() -> Done {
+    let (kept, pixels) = (Kept::new(memory(), String::new), pixels(0)?);
+    let mut samples = kept.samples;
+    let asked = Asked { browser: false, letters: LetterSet::Windows, kept: None, panels: ALL };
+    let read = analyse_in_steps(&pixels, &asked, &mut |_| ());
+    for (letters, writes) in [(LetterSet::Crossover, false), (LetterSet::Windows, true)] {
+        let found = [0, 1].map(|_| samples.keep(&pixels, &read.readings, &read.areas, letters).unwrap_or_default());
+        assert_eq!(found, [false, writes]);
+    }
+    samples.wait(PATIENCE);
+    Ok(())
+}

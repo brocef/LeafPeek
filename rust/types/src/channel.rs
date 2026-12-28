@@ -2,11 +2,11 @@
 
 use serde::Serialize;
 
-use crate::record::record;
+use crate::record::{Word, record};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChannelWindow {
-    pub server: &'static str,
+    pub server: Word,
     /// The one the character is on, not one that was clicked.
     pub channel: i64,
 }

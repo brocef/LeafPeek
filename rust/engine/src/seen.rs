@@ -344,9 +344,10 @@ impl SeenItems {
 
     /// Name, category ("" when not known) and when it was first seen, for names that are not in the table; shortened names first.
     pub fn waiting(&self) -> Vec<(String, String, String)> {
-        let of = |entry: &Json, name| entry.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+        let of = |entry: &Json, name| entry.get(name).and_then(Json::text).map(str::to_owned);
         let left = self.names.iter().map(|(name, entry)| (name.to_owned(), of(entry, "category"), of(entry, "first_seen")));
-        let mut left: Vec<_> = left.filter(|(name, category, _)| !in_table(name, Some(category.as_str()).filter(|category| !category.is_empty()))).collect();
+        let left = left.filter(|(name, category, _)| !in_table(name, category.as_deref()));
+        let mut left: Vec<_> = left.map(|(name, category, first)| (name, category.unwrap_or_default(), first.unwrap_or_default())).collect();
         left.sort_by(|one, other| (!one.0.ends_with("..."), one).cmp(&(!other.0.ends_with("..."), other)));
         left
     }

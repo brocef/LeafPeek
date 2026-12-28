@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use host::plugins::VERSION;
 use types::{Json, Object};
@@ -166,18 +167,70 @@ pub fn session(given: &Json) -> Result<Json, String> {
     Ok(with_plain_strokes(Json::parse(&answers)?))
 }
 
+/// Seconds within which a host's plugins have to draw something. They need less than one; it only ends a comparison that would wait for ever.
+const DRAWN: f64 = 60.0;
+
+/// Whether every plugin that is on runs and has drawn. With none that is on there is nothing to see, which counts as no.
+fn all_drew(view: &Json) -> bool {
+    let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default();
+    let mut on = plugins.iter().filter(|one| truth(one, "on")).peekable();
+    let drew = |one: &Json| one.get("problem").and_then(Json::text) == Some("") && one.get("overview").is_some_and(|overview| !overview.is_null());
+    on.peek().is_some() && on.all(drew)
+}
+
+/// The program itself. Where it is given no words, its plugins start, and its input stays open until all have drawn: the answers in the book
+/// are the same whether a plugin starts or not, so without this a host that starts none would pass.
 pub fn program(given: &Json) -> Result<Json, String> {
     let folder = Folder::new();
-    let arguments = given.get("arguments").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text);
-    let mut command = Command::new(std::env::current_exe().map_err(said)?);
-    command.arg("host-process").arg(folder.0.join("player")).args(arguments);
-    let mut program = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(said)?;
+    let arguments: Vec<&str> = given.get("arguments").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
     let input: Vec<Vec<u8>> = given.get("input").and_then(Json::list).unwrap_or_default().iter().map(message).collect::<Result<_, _>>()?;
-    if let Some(mut stdin) = program.stdin.take() {
+    let mut command = Command::new(std::env::current_exe().map_err(said)?);
+    command.arg("host-process").arg(folder.0.join("player")).args(&arguments);
+    let mut program = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(said)?;
+    let (mut stdin, stdout) = (program.stdin.take(), program.stdout.take());
+    let (sender, came) = std::sync::mpsc::channel();
+    let reading = std::thread::spawn(move || {
+        let mut stdout = std::io::BufReader::new(stdout.ok_or("no output")?);
+        while let Some(one) = host::process::read_message(&mut stdout).map_err(|over| format!("{over:?}"))? {
+            _ = sender.send(one); // nobody waits any more where the plugins did not draw
+        }
+        Ok::<(), String>(())
+    });
+    if let Some(stdin) = &mut stdin {
         _ = stdin.write_all(&input.concat()); // it may have ended already
     }
-    let ended = program.wait_with_output().map_err(said)?;
-    let kind = |one: &Json| one.list().and_then(<[Json]>::first).and_then(Json::text).map(str::to_owned).unwrap_or_default();
-    let out: Vec<Json> = written(&ended.stdout)?.into_iter().filter(|one| !["V", "W"].contains(&kind(one).as_str())).collect();
-    Json::parse(&Json::from(Object::new().with("code", ended.status.code().map(i64::from)).with("out", out)).written().replace(VERSION, "{version}"))
+    let (mut messages, mut drew) = (Vec::new(), !arguments.is_empty());
+    let end = Instant::now() + Duration::from_secs_f64(DRAWN);
+    while !drew {
+        let Ok(one) = came.recv_timeout(end.saturating_duration_since(Instant::now())) else { break };
+        drew = one.0 == b'V' && all_drew(&Json::parse_bytes(&one.1)?);
+        messages.push(one);
+    }
+    drop(stdin);
+    let code = program.wait().map_err(said)?.code();
+    reading.join().map_err(|_| "the reading broke")??;
+    if !drew {
+        return Err("not every plugin that is on has started and drawn".to_owned());
+    }
+    let mut out = Vec::new();
+    for (kind, content) in messages.into_iter().chain(came).filter(|(kind, _)| !b"VW".contains(kind)) {
+        out.extend(written(&host::process::message(kind, &content))?);
+    }
+    Json::parse(&Json::from(Object::new().with("code", code.map(i64::from)).with("out", out)).written().replace(VERSION, "{version}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugins_that_did_not_start_are_seen() -> Result<(), String> {
+        let view = |plugins: &str| Json::parse(&format!(r#"{{"plugins": [{plugins}]}}"#)).map(|view| all_drew(&view));
+        let (off, drew) = (r#"{"on": false, "problem": "", "overview": null}"#, r#"{"on": true, "problem": "", "overview": {}}"#);
+        assert!(view(&format!("{off}, {drew}"))? && !view(off)? && !view("")?);
+        for not in [r#"{"on": true, "problem": "", "overview": null}"#, r#"{"on": true, "problem": "it stopped", "overview": {}}"#] {
+            assert!(!view(&format!("{drew}, {not}"))?, "{not}");
+        }
+        Ok(())
+    }
 }

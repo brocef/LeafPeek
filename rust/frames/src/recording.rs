@@ -124,19 +124,34 @@ impl Writer {
     /// Saves a picture taken at this reading of the clock, then its entry. `took` is how many seconds the capture took, when it was timed. Gives the
     /// picture's name in the recording.
     pub fn frame(&mut self, pixels: &Pixels, time: f64, window: &GameWindow, took: Option<f64>) -> Result<String, Problem> {
+        let name = self.next_name();
+        self.picture(&name, pixels, window)?;
+        self.framed(&name, time, window, took)?;
+        Ok(name)
+    }
+
+    /// The first half of `frame`: the picture's file. Its name is used up by it, also when it fails.
+    pub(crate) fn picture(&mut self, name: &str, pixels: &Pixels, window: &GameWindow) -> Result<(), Problem> {
         let (height, width) = (pixels.height(), pixels.width());
         if (height, width) != (window.drawing.height as usize, window.drawing.width as usize) {
             return Err(Problem::Value(WrongSize { height, width, needed: window.drawing }.to_string()));
         }
         self.frames += 1;
-        let name = format!("{FRAMES_FOLDER}/{:06}.png", self.frames);
-        pictures::write(&*self.tools.files, &self.path.join(&name), pixels)?;
-        let entry = with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform)
-            .with("format", "png")
-            .with("file", name.as_str());
+        pictures::write(&*self.tools.files, &self.path.join(name), pixels)
+    }
+
+    /// What the next picture is called in the recording.
+    pub(crate) fn next_name(&self) -> String {
+        format!("{FRAMES_FOLDER}/{:06}.png", self.frames + 1)
+    }
+
+    /// The second half of `frame`: the entry of a picture that is written.
+    pub(crate) fn framed(&mut self, name: &str, time: f64, window: &GameWindow, took: Option<f64>) -> Result<(), Problem> {
+        let entry =
+            with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform).with("format", "png").with("file", name);
         self.write(if let Some(took) = took { entry.with("took", python::rounded(took, 4)) } else { entry })?;
         self.saved += 1;
-        Ok(name)
+        Ok(())
     }
 
     /// `at` is a reading of the clock, None for now, as for all that follow.

@@ -77,7 +77,10 @@ LeafPeek's core is being written again in Rust. Until the switch the reader for 
 ```sh
 python tools/build_reader.py          # Python's, as above
 python tools/build_reader.py --rust   # the one in Rust
+node tools/build-reader.mjs           # the same files, byte for byte, without Python
 ```
+
+The last one is the one that stays. It needs Node and Rust, and knows no option but `--to FOLDER`. `tests/node/build-reader.test.mjs`, which `npm test` runs, compares both. What it knows of licences, and of what may not be told of the computer that builds, is in `tools/program-parts.mjs`.
 
 - **For a page the two are the same:** the same address, `<version>/worker.js`, the same messages, and the same files kept in the player's browser. What one of them kept, the other opens.
 - **What is given out:** `leafpeek.wasm`, `worker.js`, `packages.json` and `licences.txt`. A player's browser loads the first two: 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without. Python's reader is 20 MB at best. The licences ask nothing beyond their texts, since neither FFmpeg nor Python is in it.
@@ -89,7 +92,7 @@ python tools/build_reader.py --rust   # the one in Rust
   | until the first picture is read | 3,325 | 167 |
   | a later picture | 58 | 14 |
 
-- **To make them** takes Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
+- **To make them** takes Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. `tools/wasm-archive.mjs` packs what it compiles, so Node has to be on the PATH. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
 - **The policy** stays the one above. The program needs `'wasm-unsafe-eval'` to be compiled, as Python does, and nothing more; no text is run as a script.
 - **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
 
@@ -104,7 +107,12 @@ python tools/build_reader.py --rust   # the one in Rust
 
 - **What is told of a fault** is its place in the code alone, as `LeafPeek broke at market/src/store.rs:184:9.`, in the console, the log and `why`. The program's own words for it never leave the program, since they can hold a piece of what was read. A stack that is full and a memory that is full have no place: `LeafPeek broke (unreachable).`
 - **`tests/test_rust_reader_after_a_fault.py`** breaks the very program that is given out, from outside: whenever it asks JavaScript for the time, JavaScript calls it a second time, which it does not allow. So nothing in it is made for a test.
-- **What can still go wrong:** when the browser's own limit for calls within calls is met at the very moment at which a file is replaced, the files cannot be read any more. The reader then ends, and the last save before it stays.
+- **Over a save it breaks as over anything else:** when it breaks while its files are listed or read, the same four steps follow. Over the last save the files are taken out, and that save is tried once more.
+- **When it breaks while it closes,** what it had written is taken out and saved, and another tab can go on. What its plugins wanted to write last can be missing, so `finish()` answers once with a sentence for the player, `BROKE_AT_ITS_END`, and not with null.
+- **When the browser gives no more memory,** the files can still be read. A file is handed over where it lies, without a copy. 4 MB are held back for the list of the files, and freed after the first fault. And before the program touches its files it asks for the little memory that this can take, so that it breaks before it and not in the middle. The same test tries it at many limits.
+- **What can still go wrong:** the browser has a limit of its own for calls within calls. When it is met at the very moment at which LeafPeek uses a file in any way (reads it, writes it, or only asks whether it is there), no file can be read any more. That is very unlikely: in a trial with 1,851 such faults it never happened. The reader then ends and says so, and the last save stays, whole.
+  - **How old that save can be:** mostly 1 to 2 seconds. Where the browser's storage is slow, as long as a save takes and up to 30 seconds more. While saves fail there is no limit, and `current().keeping` says so all that time.
+  - **What a plugin had not written yet** is missing as well, as after every fault: up to 10 seconds of a session or of an open shop.
 
 **That both say the same** is tested by `tests/test_rust_reader_in_browser.py`: the same made pictures, clicks and settings in one browser, by a made-up clock, with every view, line of the console and kept file compared.
 

@@ -150,7 +150,8 @@ fn an_error_of_a_wrong_part_has_the_place_where_the_plugin_met_it() {
         Ok(())
     }
     let shown = format!("{:?}", meets());
-    assert!(shown.contains("plugin/tests/runner.rs"), "{shown}");
+    let file = if cfg!(windows) { r"plugin\\tests\\runner.rs" } else { "plugin/tests/runner.rs" }; // as it stands within quotes
+    assert!(shown.contains(file), "{shown}");
     assert_eq!(meets(), Err(Failure::new("ValueError", "a part")), "the place does not count");
 }
 
@@ -175,7 +176,8 @@ fn a_panic_ends_neither_the_plugin_nor_its_drawing() {
     run.receive(STATE);
     let sent = run.receive(r#"{"type": "click", "id": "x"}"#);
     assert_eq!(sent, [r##"{"type": "draw", "shapes": [], "panel": [{"parts": [{"text": "x"}], "colour": "#ffe060"}], "data": null}"##]);
-    assert_eq!(run.log(), ["Panic: broke off"]);
+    let log = run.log();
+    assert!(matches!(log.as_slice(), [one] if one.starts_with("Panic: it broke at plugin/tests/runner.rs:")), "its own words can hold what was read: {log:?}");
 }
 
 #[test]

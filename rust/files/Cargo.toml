@@ -10,6 +10,10 @@ workspace = true
 
 [dependencies]
 python.workspace = true
+system.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mac.workspace = true # asks for the ordinary flush, which Rust's library cannot
 
 [target.'cfg(windows)'.dependencies]
 leafpeek-windows.workspace = true # tells how many names a file has

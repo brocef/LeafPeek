@@ -10,5 +10,9 @@ fn main() {
         around.errors.line("leafpeek: error: one of the words is not valid Unicode");
         std::process::exit(2);
     };
-    std::process::exit(program::main(&words, computer::width(), &around));
+    let code = program::main(&words, computer::width(), &around);
+    if program::waits_for_return(&words, code, around.is_asked(), around.alone) {
+        around.wait_for_return();
+    }
+    std::process::exit(code);
 }

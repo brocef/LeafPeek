@@ -1,11 +1,11 @@
 //! Puts a host together from LeafPeek's packages, for the commands that run one.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, Weak};
 
 use engine::Engine;
 use engine::inputs::FrameInput;
+use files::Hold;
 use host::core::{Host, Icons, Options, Refused, Reporting, Wanted};
 use host::given::Log;
 use host::held::{Problem, TRIES};
@@ -14,11 +14,12 @@ use host::plugins::{Manifest, Programs, find};
 use server::item_icons::{self, ItemIcons, Time};
 use system::desktop::Desktop;
 use telling::logs::{Level, Record};
+use types::broke::caught;
 
 use crate::around::{Around, Ended};
 use crate::collecting::Development;
 use crate::controls::Controls;
-use crate::own_plugins::{self, WORD};
+use crate::own_plugins::{self, Itself};
 use crate::program::VERSION;
 use crate::served::Served;
 
@@ -60,7 +61,22 @@ pub fn logs_hiding(around: &Around, hiding: Option<Hiding>) -> Arc<CoreLogs> {
         hiding,
     };
     let errors = around.errors.clone();
-    CoreLogs::new(places, Prints::OnError(Arc::new(move |line| errors.line(line))))
+    let logs = CoreLogs::new(places, Prints::OnError(Arc::new(move |line| errors.line(line))));
+    let (breaks, errors) = (Arc::downgrade(&logs), around.errors.clone());
+    around.say_breaks(move |place| match breaks.upgrade() {
+        Some(logs) => logs.broke(place),
+        None => errors.line(Record::broke(place, None).text),
+    });
+    logs
+}
+
+/// Runs a command's own loop. When LeafPeek itself breaks off in it, the log says so, and what the command does after the loop is still done.
+pub fn to_its_end(logs: &CoreLogs, work: impl FnOnce() -> Result<(), Ended>) -> Result<(), Ended> {
+    caught(work).unwrap_or_else(|why| {
+        let text = format!("LeafPeek's own loop ended, since {why}; LeafPeek shuts down");
+        logs.write(&Record { printed: true, ..Record::new(Level::Critical, "tools.run", text) });
+        Err(Ended("LeafPeek had a fault, so it has shut down. Start it again. Its log says where the fault is.".to_owned()))
+    })
 }
 
 /// The player's own Python, by its usual name, for a plugin whose command begins with `python`.
@@ -71,8 +87,13 @@ pub fn python(around: &Around) -> PathBuf {
     found.unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// The host, and the engine that it reads with.
-pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<(Arc<Host>, Arc<Reader<I>>), Ended> {
+/// What `host` gives.
+pub type Made<I> = (Arc<Host>, Arc<Reader<I>>, Option<Hold>);
+
+/// The host, and the engine that it reads with. The third holds the host's folder, and is kept until nothing is written there any more.
+pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<Made<I>, Ended> {
+    let held = around.hold(&wants.folder)?; // before anything is written there
+
     let log: Log = logs.clone();
     let others = find(&*around.shelf.files, &wants.plugins, &python(around), &log);
     let (development, collector) = wants.development.map(|development| (development.plugins, development.collector)).unzip();
@@ -82,8 +103,8 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         Some(served) => (served.checking, served.asking, served.log_file_kb, served.log_files_kept, Some(served.hide)),
         None => (false, None, None, None, None),
     };
-    let program = around.program.clone();
-    let own = move |manifest: &Manifest| -> Option<Vec<OsString>> { manifest.own.then(|| vec![program.clone().into(), WORD.into(), manifest.name.clone().into()]) };
+    let itself = Itself::new(around);
+    let own = move |manifest: &Manifest| manifest.own.then(|| itself.as_plugin(&manifest.name)).transpose();
     let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
     let (plugin_logs, logs_folder) = (logs.clone(), wants.folder.join("logs"));
     let rate = wants.input.usual_rate().map(|rate| rate as i64);
@@ -132,14 +153,14 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         log,
         logs: logs.clone(),
         clock: around.clock.clone(),
-        pause: around.pause.clone(),
-        opening_pause: around.pause.clone(),
+        pause: around.sleep.clone(),
+        opening_pause: around.sleep.clone(),
     };
     let host = Host::new(options).map_err(|refused| match refused {
         Refused::Wrong(why) | Refused::StillHeld(_, why) => Ended(why),
     })?;
     let reader = made.get().cloned().ok_or_else(|| Ended("the host made no engine".to_owned()))?;
-    Ok((host, reader))
+    Ok((host, reader, held))
 }
 
 /// Closes the core's log, however the command ends. Made before `Running`, so that it goes after it, and after recordings that are still being written then:
@@ -163,7 +184,7 @@ pub struct Running<'a> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         self.controls.stop();
-        self.host.stop_all_but_the_log();
+        self.host.stop_all_but_the_log(self.around.stops.soon());
         self.around.ignore_stops();
     }
 }
@@ -198,7 +219,7 @@ pub fn log_of(logs: &Arc<CoreLogs>, part: &'static str) -> engine::Log {
 
 /// What an engine is handed.
 pub fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
-    let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
+    let (shelf, pause, now) = (around.shelf.clone(), around.sleep.clone(), around.now.clone());
     let read = move |path: &Path| {
         shelf.read(path, TRIES, &*pause).map_err(|problem| match problem {
             Problem::Other(error) => error,

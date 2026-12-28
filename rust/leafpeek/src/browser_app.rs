@@ -35,7 +35,7 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
         development: None,
         served: None,
     };
-    let (host, _) = making::host(around, &logs, wants)?;
+    let (host, _, _held) = making::host(around, &logs, wants)?;
     let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
@@ -45,11 +45,14 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;
     started(port, &peers, if peers.is_empty() { None } else { network_address() }).iter().for_each(|line| around.out.line(line));
     around.out.line(format!("Reading the game from leafpeek browser-share at {share}. Ctrl+C stops; start it again at any time."));
-    while !(around.is_asked() || controls.stopping()) {
-        (around.pause)(STEP);
-        controls.step();
-    }
+    let done = making::to_its_end(&logs, || {
+        while !(around.is_asked() || controls.stopping()) {
+            (around.pause)(STEP);
+            controls.step();
+        }
+        Ok(())
+    });
     drop(running);
     serving.stop();
-    Ok(0)
+    done.map(|()| 0)
 }

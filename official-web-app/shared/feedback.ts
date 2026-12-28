@@ -37,6 +37,9 @@ export const FONT_SETS = ["auto", "crossover", "windows"] as const;
 /** The files and folders at the top of the package `leafpeek`: each part of its log, and each of its files, begins with one. */
 export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
+/** The same of the reader in Rust: the packages in the folder `rust/`. Each has its code in `src/`. */
+export const PACKAGES = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling",
+  "tracker", "types", "web", "windows", "yaml"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
 const LEVELS = ["WARNING", "ERROR", "CRITICAL"] as const;
@@ -70,7 +73,7 @@ export type Details = {
   plugins?: { name: string; on?: boolean; problem?: boolean }[];
   /** Level, part of LeafPeek, how often. */
   errors?: [string, string, number][];
-  /** Files of LeafPeek with a line's number, out of the errors' tracebacks. */
+  /** Files of LeafPeek with a line's number: out of the errors' tracebacks, or where the reader in Rust says that it broke. */
   places?: string[];
 };
 
@@ -88,11 +91,16 @@ const fits = (pattern: RegExp, value: unknown) => (typeof value === "string" && 
 /** The name of a setting, a plugin, an area or a part of the log. */
 const NAME = /^[a-z][a-z0-9_.]{0,39}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
-const PLACE = /^[a-z0-9_/]{1,77}\.py:\d{1,7}$/;
+const PLACE = /^[a-z0-9_/]{1,77}\.(py|rs):\d{1,7}$/;
 /** Control characters, those that change the direction of writing or have no width, line ends, and half a letter, which Postgres refuses. */
 const ODD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const free = (value: unknown, longest: number) => (typeof value === "string" && value !== "" && !ODD.test(value) && [...value].length <= longest ? value : undefined);
-const isOfLeafPeek = (name: string, separator: string) => (PARTS as readonly string[]).includes(name.split(separator)[0]!.replace(/\.py:\d+$/, ""));
+const isPart = (name: string) => (PARTS as readonly string[]).includes(name);
+/** Whether a place that has the form of one lies in LeafPeek: in Python in one of its folders or files, in Rust in the code of one of its packages. */
+function isOfLeafPeek(place: string): boolean {
+  const [first, second, ...rest] = place.replace(/\.(py|rs):\d+$/, "").split("/");
+  return /\.rs:\d+$/.test(place) ? (PACKAGES as readonly string[]).includes(first!) && second === "src" && rest.length > 0 : isPart(first!);
+}
 
 /** What `make` gives for each entry with a good name, without those it gives nothing for, at most so many. An object without a prototype, so that no name means something else. */
 function named<T>(value: unknown, most: number, make: (value: unknown, name: string) => T | undefined): Record<string, T> | undefined {
@@ -133,11 +141,11 @@ export function readDetails(value: unknown): Details {
   }).slice(0, 10);
   const errors = list(given.errors).map(list).flatMap(([level, part, count]): [string, string, number][] => {
     const [kind, name, often] = [oneOf(LEVELS, level), fits(NAME, part), whole(count)];
-    return kind && name && isOfLeafPeek(name, ".") && often !== undefined && often > 0 ? [[kind, name, often]] : [];
+    return kind && name && isPart(name.split(".")[0]!) && often !== undefined && often > 0 ? [[kind, name, often]] : [];
   }).slice(0, 20);
   const places = list(given.places).flatMap((place) => {
     const good = fits(PLACE, place);
-    return good && isOfLeafPeek(good, "/") ? [good] : [];
+    return good && isOfLeafPeek(good) ? [good] : [];
   }).slice(-10);
   const details: Details = {
     format: 1,
@@ -174,10 +182,13 @@ const bytesOf = (details: Details) => new TextEncoder().encode(JSON.stringify(de
 const LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [+-]\\d{4} (${LEVELS.join("|")}) ([a-z][a-z0-9_.]{0,39}): `);
 const FILE = /^\s*File "[^"]*\/leafpeek\/([a-z0-9_/]+\.py)", line (\d{1,7}), in [\w<>.]+$/;
 
-/** What the host says of a plugin that broke in its own Python, as in a browser (leafpeek/host/driven.py). The plugin's traceback is in a log that never leaves the browser. */
+/** What the host says of a plugin that broke, as in a browser (leafpeek/host/driven.py, rust/host/src/driven/direct.rs). What else is known of it is in a log that never leaves the browser. */
 const BROKE = / WARNING host\.driven: the plugin [a-z0-9_]+ broke at ([a-z0-9_/.: ]+)$/;
 
-/** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks. No text of a line is taken. */
+/** The first line of the error with which the reader in Rust broke off (web/library/src/reader/broke.ts). The place is its file, its line and the column, which is left out. */
+const BROKE_OFF = /^Error: LeafPeek broke at ([a-z0-9_/]+\.rs:\d{1,7}):\d+\.$/;
+
+/** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks and out of what the reader in Rust says. No text of a line is taken. */
 function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
   const counts = new Map<string, number>();
   const places: string[] = [];
@@ -187,6 +198,8 @@ function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
     const [, file, at] = FILE.exec(line) ?? [];
     if (file) places.push(`${file}:${at}`);
     if (level) places.push(...(BROKE.exec(line)?.[1]?.split(" ") ?? []));
+    const [, place] = BROKE_OFF.exec(line) ?? [];
+    if (place) places.push(place);
   }
   return { errors: [...counts].map(([both, count]) => [...both.split(" "), count] as [string, string, number]), places };
 }

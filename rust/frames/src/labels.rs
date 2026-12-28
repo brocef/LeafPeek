@@ -4,6 +4,7 @@
 //! line and writes through a file beside it, so a draft that another program wrote meanwhile is kept. Only `mark_checked` sets `checked_by`. Labels
 //! never guess: a value that is visible but not certain is left out of `values` and named in `uncertain`.
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use files::{Files, as_text, read_text};
@@ -29,10 +30,12 @@ pub fn new(frame: &str, display: &Object, drafted_by: &str) -> Object {
 pub fn read(files: &dyn Files, recording: &Path) -> Result<Object, Problem> {
     let path = recording.join(FILE);
     let mut found = Object::new();
-    if !files.exists(&path) {
-        return Ok(found);
-    }
-    let text_of_all = read_text(&files.read(&path).map_err(Problem::with(&path))?).map_err(Problem::Value)?;
+    let data = match files.read(&path) {
+        // Any other error is told: who takes it for "no labels" loses them
+        Err(why) if files::meant(&why) == ErrorKind::NotFound => return Ok(found),
+        read => read.map_err(Problem::with(&path))?,
+    };
+    let text_of_all = read_text(&data).map_err(Problem::Value)?;
     for line in text_of_all.split('\n').filter(|line| !line.chars().all(python::is_space)) {
         let label = Json::parse(line).map_err(Problem::Value)?;
         found.set(text(&label, "frame")?.to_owned(), label);

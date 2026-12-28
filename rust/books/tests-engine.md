@@ -118,3 +118,12 @@ The Runs send half of their pictures in parts, with the places that the engine i
 ## Rules that no panel of LeafPeek has
 
 Tests of `test_state.py` with an extension of their own: `rust/engine/tests/own_rules.rs`, but for `test_a_rule_that_fails_accepts_nothing_new`, `test_programs_and_rules_cannot_change_the_accepted_values` and `test_a_rule_with_an_answer_that_is_not_true_or_false_does_not_stop_the_others`: a rule in Rust cannot fail, cannot change what it is given, and answers with true or false.
+
+## What the books notice
+
+On 2026-12-27, 847 small faults were planted in `rust/engine/src/`, one at a time. The compiler refused 37. Of the other 810, `engine.jsonl.gz` noticed 496, `engine_runs.jsonl.gz` 33 more, and the tests of `rust/engine/tests/` 84 more: 613 in all. 197 were noticed by nothing.
+
+- 17 of the 197 had been noticed by an earlier, larger choice of cases. Most of those cases are recorded evenings and pictures of windows that were left out to keep the book below 1 MB. `answers_engine.py write` makes a larger book when its limits (`LARGEST`, `MOST_OF_A_TEST`) are raised.
+- The others were looked through by reading, not proven one by one. Most seem to change no answer: a second check decides the same, a value is set again before it is used, a limit lies where no picture can come (`MOST_PLACES`, with fewer panels than that), or only the length of a wait changes.
+
+The cases that were chosen because they notice a fault that no other case does stand in `NEEDED_SEEDS` and `NEEDED_TESTS` of `tools/answers_engine.py`. To count again: `tools/rust_faults.py --package engine --book engine --book engine:engine_runs.jsonl.gz`, which plays the books alone, without Rust's tests.

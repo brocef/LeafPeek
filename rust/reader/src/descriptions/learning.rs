@@ -114,8 +114,9 @@ fn labels(line: &ValueLine, name: Option<&str>, kinds: &BTreeSet<u32>, builds: u
         "" => Err("no label for a label that did not read".to_owned()),
         label if UNLABELLED.contains(&label) || !equipment::stat_names().contains(&label) => Err(format!("no label for {label}")),
         _ if line.changed => {
-            let (Some(base), Some(change)) = (line.base, line.change) else { return Err("the base or the change did not read".to_owned()) };
-            if let Some(total) = line.total.filter(|total| *total != base + change) {
+            let read = line.base.zip(line.change).and_then(|(base, change)| Some((base, change, base.checked_add(change)?)));
+            let Some((base, change, sum)) = read else { return Err("the base or the change did not read".to_owned()) };
+            if let Some(total) = line.total.filter(|total| *total != sum) {
                 return Err(format!("total {total} is not base + change ({base} {change:+})"));
             }
             if let Some(name) = name {
@@ -125,7 +126,7 @@ fn labels(line: &ValueLine, name: Option<&str>, kinds: &BTreeSet<u32>, builds: u
                     return Err(format!("base {base} is not the table's {}", known.map_or_else(|| "None".to_owned(), |known| known.to_string())));
                 }
             }
-            if base + change < 0 { Err("a total below 0".to_owned()) } else { Ok((vec![format!("+{}", base + change)], false)) }
+            if sum < 0 { Err("a total below 0".to_owned()) } else { Ok((vec![format!("+{sum}")], false)) }
         }
         label => {
             let Some(name) = name else { return Err("unchanged, and the name did not read".to_owned()) };
@@ -260,7 +261,7 @@ fn row_texts(context: &Context, readings: &BTreeMap<&'static str, Reading>, area
         for own in [false, true] {
             let Some(row) = shop::row_at(inside(area), own) else { continue };
             let read = shown.map(|shop| if own { &shop.own } else { &shop.stock }).and_then(|rows| rows.get(row)?.as_ref());
-            let among = items::in_tab(shown.and_then(|shop| shop.own_tab)).filter(|_| own);
+            let among = items::in_tab(shown.and_then(|shop| shop.own_tab.as_deref())).filter(|_| own);
             found.extend(match read {
                 Some(read) => Some(read.name.clone()),
                 None => shop::name_in_row(window(context.whole, area), own, row, among, context)?,
@@ -369,7 +370,7 @@ mod tests {
     #[test]
     fn a_slot_holds_the_points_from_its_first_column_and_row_to_its_last() -> Result<(), Fault> {
         let slot = |name: &str, place| Slot { name: Some(name.to_owned()), place: Some(place), ..Slot::default() };
-        let inventory = Inventory { tab: Some("etc"), slots: vec![slot("Leaf", (10, 20, 32, 30)), slot("Iron Ore", (42, 20, 32, 30))], mesos: None };
+        let inventory = Inventory { tab: Some("etc".into()), slots: vec![slot("Leaf", (10, 20, 32, 30)), slot("Iron Ore", (42, 20, 32, 30))], mesos: None };
         let readings = BTreeMap::from([("inventory", Reading::of(Value::Inventory(inventory)))]);
         let area = ReadArea { x: 100, y: 200, width: 100, height: 100, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: false };
         let areas = BTreeMap::from([("inventory", area)]);

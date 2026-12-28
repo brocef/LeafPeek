@@ -19,6 +19,7 @@ use crate::ports::Own;
 use crate::zone;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
+static ENDS_UNHEARD: AtomicBool = AtomicBool::new(true);
 
 /// The time of day here. The zone is asked anew each time, since the player's clocks change while LeafPeek runs.
 fn now() -> Moment {
@@ -37,10 +38,11 @@ fn wait(seconds: f64) {
     }
 }
 
-/// Prints on one of the program's two streams. Where nobody reads any more, as behind `| head`, the program ends without a word.
+/// Prints on one of the program's two streams. Where nobody reads any more, a command that only prints ends without a word, as behind `| head`. For one that must end
+/// in order the text is lost, and it goes on.
 fn print(to: impl Fn(&[u8]) -> std::io::Result<()> + Send + Sync + 'static) -> Print {
     Print(Arc::new(move |text| {
-        if to(text.as_bytes()).is_err() {
+        if to(text.as_bytes()).is_err() && ENDS_UNHEARD.load(Ordering::SeqCst) {
             std::process::exit(1);
         }
     }))
@@ -49,6 +51,15 @@ fn print(to: impl Fn(&[u8]) -> std::io::Result<()> + Send + Sync + 'static) -> P
 /// How many letters fit into a line, as the shell says it; Rust's library cannot ask the terminal.
 pub fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
+}
+
+/// Whether the window that shows what LeafPeek prints closes when LeafPeek ends, and a player can type into it. Where standard input is a pipe or a file, another
+/// program started LeafPeek and may wait for its end.
+fn alone() -> bool {
+    #[cfg(windows)]
+    return std::io::IsTerminal::is_terminal(&std::io::stdin()) && leafpeek_windows::console::ours_alone();
+    #[cfg(not(windows))]
+    false // a Mac's Terminal stays open
 }
 
 /// Asks no web site: each question fails, and the displays show the items without icons. A Mac and Windows have their own https.
@@ -82,11 +93,14 @@ pub fn around() -> Around {
     Around {
         out,
         errors,
+        ends_unheard: &ENDS_UNHEARD,
+        hear_breaks: |say| types::broke::hear(say),
         leafpeek,
         home,
         shelf: here::shelf(Shelf::plain(Arc::new(Disk), stamp)),
         clock,
         pause: Arc::new(wait),
+        sleep: Arc::new(|seconds| std::thread::sleep(Duration::from_secs_f64(seconds.max(0.0)))),
         now: Arc::new(now),
         ahead: Arc::new(|time| zone::ahead(&TimeZone::system(), time)),
         input: Box::new(|| Box::new(BufReader::new(std::io::stdin()))),
@@ -106,6 +120,7 @@ pub fn around() -> Around {
         program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
         environment: std::env::vars_os().collect(),
         stops: here::stops(),
+        alone: alone(),
         asked: &ASKED,
     }
 }
@@ -181,5 +196,43 @@ mod here {
 
     pub fn shelf(shelf: Shelf) -> Shelf {
         Shelf { may_not_read: Arc::new(may_not_read), ..shelf }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use system::{OpenError, Place};
+
+    use super::*;
+
+    /// Nothing is started: the command is taken from it, and it hears that this failed. Windows opens a place by itself, without a command that a test could take.
+    #[test]
+    fn a_place_is_opened_with_the_mac_s_own_program() {
+        let opener = around().opener.expect("a Mac can open places");
+        for (place, words) in [(Place::Folder, vec!["open", "/a b"]), (Place::Edit, vec!["open", "-t", "/a b"]), (Place::Show, vec!["open", "-R", "/a b"])] {
+            let mut asked = Vec::new();
+            let done = opener.open(place, "/a b", &mut |command| {
+                let name = command.program();
+                asked.push(command);
+                Err(OpenError::CouldNotStart { name, reason: "not in a test".to_owned() })
+            });
+            assert!(matches!(done, Err(OpenError::CouldNotStart { .. })));
+            assert_eq!(asked, [system::CommandLine::words(words)]);
+        }
+    }
+
+    /// A file that is there and closed to the player is not taken for one that another program holds, so nobody waits for it.
+    #[test]
+    fn a_file_that_the_player_may_not_read_is_told_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = std::env::temp_dir().join(format!("leafpeek-closed-{}", std::process::id()));
+        std::fs::write(&file, "a").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let waits = std::cell::Cell::new(0);
+        let found = around().shelf.read(&file, host::held::TRIES, &|_| waits.set(waits.get() + 1));
+        std::fs::remove_file(&file).unwrap();
+        assert!(matches!(found, Err(host::held::Problem::Other(_))) && waits.get() == 0, "{found:?} after {} waits", waits.get());
     }
 }

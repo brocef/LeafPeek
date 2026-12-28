@@ -2,7 +2,7 @@
 //! 8.4 and 14.2). Follows `leafpeek/frames/keeping.py`.
 //!
 //! Every change made here on the disk goes through `change`, which checks what it is given, so that nothing but a capture, its dot name (the name it has
-//! while it is deleted) or a debug picture can ever be renamed or deleted here.
+//! while it is deleted) or a debug picture can ever be renamed or deleted here. Recordings of moments that failed are the matter of `failed`.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -14,8 +14,8 @@ use files::{Files, Kind};
 use python::json::repr_text;
 use types::Json;
 
-use crate::Problem;
 use crate::recording::{ENTRIES_FILE, FRAMES_FOLDER, read_entries};
+use crate::{Problem, failed};
 
 /// At most so many captures, or debug pictures, are deleted each time a limit is applied.
 const BOUND: usize = 10;
@@ -375,11 +375,12 @@ impl Keeper {
         Ok(())
     }
 
-    /// What `leafpeek run` does when it starts, in the data folder: the leftovers, then both limits.
+    /// What `leafpeek run` does when it starts, in the data folder: the leftovers, also those of moments that failed, then both limits.
     pub fn at_start(&self, data: &Path, captures_kept: usize, pictures_kept: usize) {
         let (recordings, debug) = (data.join("recordings"), data.join("debug"));
         let told = |what: &str, why: Problem| self.log.error(&format!("the {what} limit could not be applied at start: {why}"));
         self.leftovers(&recordings).unwrap_or_else(|why| told("leftover deletions", why));
+        failed::remove_leftovers(&*self.files, &self.log, &recordings);
         self.captures(&recordings, captures_kept, None).map_or_else(|why| told("capture", why), |_| ());
         self.debug_pictures(&debug, pictures_kept, None).map_or_else(|why| told("debug picture", why), |_| ());
     }

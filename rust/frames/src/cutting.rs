@@ -12,7 +12,7 @@ use files::{Files, Hold, as_text};
 use types::{Json, Object};
 
 use crate::recording::{ABOUT_FILE, ENTRIES_FILE, number, read_about, read_entries, text};
-use crate::{Problem, labels};
+use crate::{Problem, gaps, labels};
 
 fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
@@ -62,10 +62,13 @@ impl<'a> Building<'a> {
             let lock = lock_of(&folder);
             let held = match files.hold(&lock, true) {
                 Ok(held) => Some(held),
-                Err(why) if why.kind() == ErrorKind::Unsupported => None,
+                Err(why) if files::knows_no_locks(&why) => None,
                 // Another cut took it for a leftover before it was held, and removes it
                 Err(why) if why.kind() == ErrorKind::WouldBlock || files::meant(&why) == ErrorKind::AlreadyExists => continue,
-                Err(why) => return Err(Problem::File(lock, why)),
+                Err(why) => {
+                    _ = files.remove(&lock); // nobody else has this name
+                    return Err(Problem::File(lock, why));
+                }
             };
             if !files.exists(&lock) {
                 continue; // as above, but it is removed already: what is held now has no name, and would protect nothing
@@ -131,8 +134,10 @@ pub struct Purpose<'a> {
 pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, f64), purpose: Purpose) -> Result<usize, Problem> {
     let mut entries = read_entries(files, source).collect::<Result<Vec<_>, _>>()?.into_iter();
     let Some(Json::Object(mut header)) = entries.next() else { return Err(Problem::Value("not enough values to unpack (expected at least 1, got 0)".to_owned())) };
+    let marks = labels::read(files, source); // before the first picture: the other recording can be deleted at any moment
     let mut kept = Vec::new();
     for entry in entries {
+        let entry = gaps::in_part(&entry, start)?.unwrap_or(entry);
         if (start..=end).contains(&number(&entry, "t")?) {
             kept.push(entry);
         }
@@ -166,6 +171,7 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         files.make_folders(above).map_err(Problem::with(above))?;
     }
     remove_leftovers(files, target);
+    let marks = marks?;
     // In a folder of another name, so that a part under its own name is always whole
     let built = Building::new(files, target)?;
     let building = &built.folder;
@@ -181,7 +187,7 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         }
         let entries = building.join(ENTRIES_FILE);
         files.write(&entries, &as_text(&lines)).and_then(|()| files.sync(&entries)).map_err(Problem::with(&entries))?;
-        for (frame, label) in labels::read(files, source)?.iter().filter(|(frame, _)| wanted.contains(frame)) {
+        for (frame, label) in marks.iter().filter(|(frame, _)| wanted.contains(frame)) {
             labels::save(files, building, label.object().unwrap_or(&Object::new()))?;
             if let Some(who) = label.get("checked_by").and_then(Json::text).filter(|who| !who.is_empty()) {
                 labels::mark_checked(files, building, frame, who)?;
@@ -199,6 +205,10 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         let lost: Vec<_> = sizes.iter().filter(|(name, before)| size(building, name) != **before).map(|(name, _)| name).collect();
         if let Some(first) = lost.first() {
             return Err(Problem::Recording(format!("{} pictures of this part were lost while it was made, such as {first}; nothing was cut", lost.len())));
+        }
+        // It may have been going away since before its labels were looked for, and then nobody knows whether it had any
+        if marks.is_empty() && (!files.is_file(&source.join(ENTRIES_FILE)) || sizes.iter().any(|(name, before)| size(source, name) != *before)) {
+            return Err(Problem::Recording(format!("{} was deleted or moved while a part was cut from it, and its labels may be missing; nothing was cut", name_of(source))));
         }
         files.replace(building, target).map_err(|why| if files.exists(target) { taken(target) } else { Problem::File(building.clone(), why) })
     };

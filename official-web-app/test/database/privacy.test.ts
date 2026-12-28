@@ -4,6 +4,7 @@ import { SINCE } from "../../scripts/site/agreement.ts";
 import { whatATextLacks } from "../../scripts/site/ask.ts";
 import { ENTRIES } from "../../shared/agreement.ts";
 import { SITE } from "../../shared/settings.ts";
+import { READER } from "../../shared/which-reader.ts";
 import { Between } from "../between.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { Server } from "../server.ts";
@@ -51,7 +52,7 @@ async function read(who: Visitor, path: string): Promise<string> {
 
 it.each([
   ["/privacy", "We get none of it, except the details that go with a problem you report."],
-  ["/licences", "This software is based in part on the work of the Independent JPEG Group."],
+  ["/licences", READER === "python" ? "This software is based in part on the work of the Independent JPEG Group." : "They are © Nexon, and no licence here covers them."],
   ["/terms", "Whoever runs it sets the rules for using it"],
 ])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
   const player = server.visitor();
@@ -80,9 +81,11 @@ describe.each(["/privacy", "/licences", "/terms"])("%s", (path) => it.each<[stri
   }
 }));
 
-it("the page of the licences shows FFmpeg, the data's credit and the game's names first, and without the reader's files no list of parts", async () => {
+it("the page of the licences shows the data's credit and the game's names first, FFmpeg and the JPEG Group only for the reader in Python, and without the reader's files no list of parts", async () => {
   const { text, html } = await server.visitor().go("/licences");
-  for (const title of ["FFmpeg", "JPEG pictures", "Data about the game", "Names and pictures from the game", "The pages of this site"]) expect(text, title).toContain(`\n${title}\n`);
+  for (const title of ["FFmpeg", "JPEG pictures"]) expect(text.includes(`\n${title}\n`), title).toBe(READER === "python");
+  if (READER === "rust") expect(html).not.toMatch(/ffmpeg|opencv|pyodide|jpeg/i);
+  for (const title of ["Data about the game", "Names and pictures from the game", "The pages of this site"]) expect(text, title).toContain(`\n${title}\n`);
   expect(html).toContain('<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>');
   expect(text).toContain("Copyright (c) Meta Platforms, Inc. and affiliates.");
   expect(html).not.toMatch(/licences\.txt|packages\.json/);

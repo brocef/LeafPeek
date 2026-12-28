@@ -51,10 +51,24 @@ Python has no such test, since there an error ends only what it happened in. `te
 |---|---|
 | `test_in_node_whenever_it_breaks_its_files_are_whole_and_it_goes_on_with_them` | A picture, a click, a setting that is written, and a commit of the Market Analyzer's records, each broken at many moments (the commit at every one) by a real panic and by a full stack. Each file is as before the step or as after it, SQLite finds the records whole, the reason stays the reason, and LeafPeek goes on with the player's data |
 | `test_in_chromium_whenever_it_breaks_…` | The same by panics, in a worker of Chromium |
-| `test_a_page_s_reader_starts_again_by_itself_…` | The whole reader with the browser's storage: over a picture, over a click, and then over every picture, which ends it with a last save |
+| `test_a_page_s_reader_starts_again_by_itself_…` | The whole reader with the browser's storage: over a picture, over a click, and then over every picture, which ends it with a last save. Then over a save, by the list of its files and by one of them, which counts as any other fault, and as it closes: `finish()` says so once, what was written is saved, and another tab can go on |
+| `test_in_node_its_files_can_be_read_wherever_the_browser_gives_it_no_more_memory` | The browser gives no more memory, with 1,500 files of which one has 3 MB: at about 60 limits while the window grows, and with a memory that files fill up to the last 100 bytes, over a picture, a setting, a click and the list for a save. After each fault every file is read. The limit is one number in the file of the program (`tests/reader_page/full.mjs`) |
 
 The loop's part, with a made-up clock, is in `web/library/test/reader/reading.test.ts`, "a program that breaks off".
 
 ## tests/test_build_reader.py, test_built_worker.py
 
 `test_built_worker.py` checks both workers. `test_build_reader.py` is about Python's files and goes with them. For Rust's: `tests/test_rust_reader_files.py`.
+
+## The other tests in a real browser
+
+What each needs from LeafPeek besides the web library. Those marked with * ask for LeafPeek's program in Python. The others ask for no program, so they hold for the version in Rust as they stand. All are driven by Python (`tools/browser_reading/chromium.py`, `tests/page_answers.py`) for as long as Python is on `main`; then the others, and `test_rust_overlay_in_browser.py`, need a driver in Node.
+
+| Tests | What they ask | For Rust |
+|---|---|---|
+| `test_overlay_page_in_browser.py` * | `leafpeek overlay --page` in Python with the library's end in a browser | `test_rust_overlay_in_browser.py` asks the same two things of the overlay in Rust: joining by the opened address, a click, a reload, the end; and another site with the right code |
+| `test_store_in_browser.py`, `test_hold_in_browser.py`, `test_deleting_in_browser.py` | a player's files over a killed browser, two tabs, deleting: only `web/library/src/reader/` and the browser's storage | the same code runs beside both programs (`work.ts`). `test_rust_reader_in_browser.py` asks the whole reader in Rust besides |
+| `test_share_page_in_browser.py` | the page `leafpeek/tools/browser_share.html`, given out by the test | Rust gives out the same file (`rust/leafpeek/src/share.rs`). Its server is in `rust/leafpeek/tests/share.rs` |
+| `test_overview_in_browser.py`, `test_opened_row_in_browser.py` | the built web app with kept drawings | the same files; no program is asked |
+| `test_rust_reader_in_browser.py`, "both say the same" * | Python's reader and Rust's, side by side | needs Python by its nature. After it, what Python answered has to be kept as a book, or it goes |
+| `test_reader_in_browser.py`: `test_the_browser_reads_what_the_desktop_reads` * | Python in the browser and on the desktop | goes with Python |

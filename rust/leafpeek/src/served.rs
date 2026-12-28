@@ -91,13 +91,14 @@ pub fn run(given: &Given, around: &Around) -> Done {
         development: None,
         served: Some(served),
     };
-    let (host, _) = making::host(around, &logs, wants)?;
+    let (host, _, _held) = making::host(around, &logs, wants)?;
     let with = With { host: host.clone(), frames, asking, files: around.shelf.files.clone(), clock: around.clock.clone(), log: logs };
     let process = Process::new(with, (around.messages)());
     around.hear_stops(); // like closing the input: the plugins get their time to save
     host.start().map_err(Ended)?;
     let code = process.run((around.input)(), around.asked);
-    host.stop();
+    host.stop_all_but_the_log(around.stops.soon());
+    host.close_log();
     around.ignore_stops(); // nothing is left to save
     Ok(code)
 }

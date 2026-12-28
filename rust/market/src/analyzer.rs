@@ -296,6 +296,9 @@ impl Analyzer {
         if lost > 0 {
             self.log.push(format!("{} could not be kept", shop_visits(lost)));
         }
+        if let Err(why) = store.kept() {
+            self.log.push(format!("the newest records could not be kept: {why}"));
+        }
         store.close();
         written.map_err(|error| error.why)
     }
@@ -361,6 +364,11 @@ impl Analyzer {
                     wrong = wrong.or(Some(why));
                 }
             }
+        }
+        if let Err(why) = store.kept() {
+            // In a browser: the database has them all, and only its file is tried again
+            self.refused = Some((self.now(), why.to_string()));
+            return Err(NotWritten { why, dropped: wrong.is_some() });
         }
         if taken {
             store.unhurry();
@@ -564,7 +572,9 @@ impl Analyzer {
         if let Some(why) = self.store.as_ref().and_then(|store| store.unread()) {
             found.push(format!("The records cannot be read at the moment ({why}); trying again every {WRITE_EVERY} seconds"));
         }
-        if let Some((_, why)) = &self.refused {
+        if let Some(why) = self.store.as_ref().and_then(|store| store.unkept()) {
+            found.push(format!("The newest records are not kept yet ({why}); trying again every {WRITE_EVERY} seconds"));
+        } else if let Some((_, why)) = &self.refused {
             found.push(format!("{} not saved yet ({why}); trying again every {WRITE_EVERY} seconds", shop_visits(self.not_saved())));
         }
         if wrong {
@@ -723,5 +733,48 @@ impl Plugin for Analyzer {
     /// Of the drawing before: a report says how old it is.
     fn data(&mut self, _: &mut Kit) -> Result<Json, Failure> {
         Ok(self.report.clone().map_or(Json::Null, |report| Object::new().with("report", report).into()))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use files::{Files, Memory};
+
+    use super::{Analyzer, WRITE_EVERY};
+    use crate::rows::Row;
+    use crate::store::{Outside, Store};
+    use crate::visit::Visit;
+
+    /// In a browser, where we write the database's file ourselves. Nothing of the visit waits, since the database has it.
+    #[test]
+    fn a_file_that_could_not_be_written_is_told_and_tried_again_and_the_visit_is_not() {
+        let (now, files, folder) = (Rc::new(Cell::new(1_000_000.0)), Arc::new(Memory::new(|| 1.0)), Path::new("/data"));
+        files.make_folders(folder).unwrap();
+        let clock = {
+            let now = Rc::clone(&now);
+            Rc::new(move || now.get())
+        };
+        let store = Store::open_as(&folder.join("scans.sqlite3"), 0, Outside::new(clock.clone(), files.clone()), false);
+        let store = Rc::new(store.map_err(|error| format!("{error:?}")).unwrap());
+        let mut analyzer = Analyzer::new(clock);
+        analyzer.open(Rc::clone(&store), String::new()).unwrap();
+        files.remove_all(folder).unwrap();
+        let mut visit = Visit::new("Seller", now.get());
+        visit.rows.add(Row { name: "Opal".into(), id: None, category: "Etc".into(), price: 700, per_bundle: 1, count: 1, sold: false }, 1);
+        let visit = Rc::new(RefCell::new(visit));
+        assert!(analyzer.write_all(&store, vec![(Rc::clone(&visit), false)]).is_err_and(|error| error.why.is_refusal() && !error.dropped));
+        assert_eq!((analyzer.not_saved(), store.counts().unwrap(), visit.borrow().number), (0, (1, 1), Some(1)));
+        assert!(analyzer.problems(false).iter().all(|said| said.starts_with("The newest records are not kept yet (")) && analyzer.problems(false).len() == 1);
+        files.make_folders(folder).unwrap();
+        assert!(analyzer.write_all(&store, Vec::new()).is_ok() && !files.is_file(&folder.join("scans.sqlite3"))); // not yet
+        now.set(now.get() + WRITE_EVERY);
+        assert!(analyzer.write_all(&store, Vec::new()).is_ok() && files.is_file(&folder.join("scans.sqlite3")));
+        assert_eq!((analyzer.problems(false), store.counts().unwrap(), store.changes()), (Vec::new(), (1, 1), 1));
     }
 }

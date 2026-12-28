@@ -22,11 +22,11 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the_core_s_log` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_the_home_folder_is_written_as_a_tilde` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
-| `test_a_clips_from_build_reads_screenshots_kept_from_the_core_s_settings` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_clips_from_build_reads_screenshots_kept_from_the_core_s_settings` | `tests/run.rs`: `the_players_limits_hold_at_the_start_and_for_each_new_capture` |
 | `test_what_is_recorded_by_itself_asks_the_engine_what_is_play` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_tidy_applies_both_limits_from_the_core_s_settings` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_at_start_at_most_10_of_each_go` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
-| `test_play_applies_the_limits_before_the_overlay_s_loop` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_play_applies_the_limits_before_the_overlay_s_loop` | `tests/run.rs`: `the_players_limits_hold_at_the_start_and_for_each_new_capture` |
 | `test_what_tidy_deletes_is_one_line_in_core_log` | The host: books of the host and its loop (tests-host-loop.md, tests-host-plugins.md) |
 | `test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_development_plugin_is_there_only_with_leafpeek_development_1` | `tests/run.rs`: `in_development_mode_a_report_is_saved` |
@@ -39,7 +39,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_play_without_the_overlay_steps_the_watcher_until_asked_to_stop` | `tests/run.rs`: `it_ends_when_the_player_asks_in_the_console` |
 | `test_play_with_record_and_no_overlay_records` | `tests/run.rs`: `it_records_everything_and_captures_what_the_page_asks_for` |
 | `test_play_without_the_overlay_saves_a_moment` | `tests/run.rs`: `it_records_everything_and_captures_what_the_page_asks_for` |
-| `test_without_the_overlay_a_failed_save_is_printed_once` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_without_the_overlay_a_failed_save_is_printed_once` | `run.rs`: `a_failed_save_is_printed_once_until_another_notice_came` |
 | `test_run_shows_the_page_and_its_buttons_work_without_the_overlay` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
 | `test_run_with_overlay_draws_it_first_serves_the_page_and_shuts_down_from_the_window` | `tests/overlay.rs`: `leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window` |
 | `test_run_with_overlay_where_none_can_be_drawn_says_so_and_starts_nothing` | `tests/overlay.rs`: `where_nothing_can_be_drawn_it_says_so_and_nothing_starts` |
@@ -49,9 +49,9 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_port_in_use_is_one_line_and_starts_nothing` | `tests/run.rs`: `a_port_in_use_stops_it_before_anything_is_written`; `ports.rs` |
 | `test_a_port_in_use_at_65535_suggests_a_port_that_exists` | `tests/run.rs`: `a_port_in_use_stops_it_before_anything_is_written`; `ports.rs` |
 | `test_a_port_out_of_range_is_one_line_and_starts_nothing` | commands book: "run at port …" |
-| `test_the_overlay_s_open_web_ui_opens_the_page_this_run_serves` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_the_overlay_s_open_web_ui_opens_the_page_this_run_serves` | `tests/overlay.rs`: `open_web_ui_opens_the_very_page_that_is_served` |
 | `test_shut_down_on_the_page_ends_play` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
-| `test_a_stop_request_sets_stopping_before_the_host_stops` | `tests/run.rs`: `it_ends_when_the_player_asks_in_the_console` |
+| `test_a_stop_request_sets_stopping_before_the_host_stops` | `tests/run.rs`: `a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_is_told_before` |
 | `test_with_the_overlay_either_shut_down_ends_play` | `tests/overlay.rs`: `leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window` |
 | `test_a_capture_asked_on_the_page_is_taken_by_the_loop` | `tests/run.rs`: `it_records_everything_and_captures_what_the_page_asks_for` |
 | `test_the_command_s_page_shuts_it_down_and_answers_until_the_host_has_stopped` | `tests/run.rs`: `it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks` |
@@ -288,7 +288,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_what_is_not_its_own_is_refused` | `tests/share.rs`: `a_picture_from_the_page_is_given_to_readers_alone` |
 | `test_the_app_reads_the_share_s_pictures_as_a_browser_s` | `tests/share.rs`: `the_app_reads_the_shares_pictures_and_writes_only_in_its_own_folder` |
 | `test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder` | `tests/share.rs`: `the_app_reads_the_shares_pictures_and_writes_only_in_its_own_folder` |
-| `test_a_reader_follows_the_share_through_stops_and_restarts` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_reader_follows_the_share_through_stops_and_restarts` | `tests/share.rs`: `the_app_follows_a_share_that_is_stopped_and_started_again` |
 | `test_a_reader_stopped_or_killed_does_not_trouble_the_share` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop` | `tests/share.rs`: `the_app_reads_the_shares_pictures_and_writes_only_in_its_own_folder` |
 | `test_a_reader_that_drops_its_connection_mid_answer_prints_nothing` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
@@ -307,10 +307,10 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_without_tell_the_reader_says_nothing` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_an_error_in_tell_does_not_end_the_reader` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_a_failure_after_closing_tells_nothing` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_a_picture_that_was_cut_off_is_not_kept` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_picture_that_was_cut_off_is_not_kept` | `tests/share.rs`: `a_picture_that_is_cut_off_on_its_way_is_not_kept` |
 | `test_a_question_from_before_the_input_was_opened_again_hands_nothing_on` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_a_picture_that_is_just_handed_on_when_the_input_closes_is_not_mixed_with_the_next_one_s` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_a_refused_reader_tells_it_once_and_asks_no_more` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_refused_reader_tells_it_once_and_asks_no_more` | `tests/share.rs`: `an_app_that_the_share_refuses_says_so_once_and_asks_no_more` |
 | `test_the_app_s_network_option` | commands book: "browser-share for the network …", "browser-app for the network …" |
 | `test_the_app_asks_for_its_list` | commands book: "browser-share for the network …", "browser-app for the network …" |
 | `test_the_app_with_an_address_it_cannot_let_in_is_one_line_and_starts_nothing` | commands book: "browser-share for the network …", "browser-app for the network …" |
@@ -318,8 +318,8 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_without_the_option_the_app_says_nothing_more` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_tells_a_reason_in_one_write` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_without_a_list_the_share_is_on_this_computer_only_and_closes_a_network_peer` | The server's book: who may ask is decided there (tests-server.md) |
-| `test_a_listed_computer_reads_the_latest_picture` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_a_listed_computer_cannot_open_the_page_or_send_a_picture` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_listed_computer_reads_the_latest_picture` | `share.rs`: `a_listed_computer_reads_the_pictures_and_can_neither_open_the_page_nor_send` |
+| `test_a_listed_computer_cannot_open_the_page_or_send_a_picture` | `share.rs`: `a_listed_computer_reads_the_pictures_and_can_neither_open_the_page_nor_send` |
 | `test_a_computer_not_listed_is_closed_without_an_answer` | The server's book: who may ask is decided there (tests-server.md) |
 | `test_every_other_name_is_refused_with_a_list` | The server's book: who may ask is decided there (tests-server.md) |
 | `test_an_origin_that_is_not_the_page_its_host_names_is_refused_with_a_list` | The server's book: who may ask is decided there (tests-server.md) |
@@ -333,10 +333,10 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_the_app_s_view_says_what_is_shared` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_page_sends_the_kind_of_share_and_asks_for_a_large_picture` | Not needed: the page is the same file, which Python's test still reads; the look is built in; the exceptions are Python's own |
 | `test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
-| `test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to` | `shared_input.rs`: `a_shared_picture_from_windows_is_read_with_windows_letters_unless_the_player_chose_others`; what the letters read is in the readers' books |
+| `test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto` | `shared_input.rs`: `a_shared_picture_from_windows_is_read_with_windows_letters_unless_the_player_chose_others` |
 | `test_the_app_s_page_shuts_it_down_and_answers_until_the_host_has_stopped` | `tests/share.rs`: `the_apps_page_shuts_it_down` |
-| `test_a_stop_request_tells_the_app_s_page_before_the_host_stops` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
+| `test_a_stop_request_tells_the_app_s_page_before_the_host_stops` | `tests/run.rs`: `a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_is_told_before`; `browser-app` stops through the same `Running` |
 | `test_the_app_s_page_opens_its_own_log_and_settings` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 | `test_the_app_s_server_is_closed_even_when_the_host_s_stop_fails` | No test of its own in Rust yet: the code follows Python's, and was read beside it |
 

@@ -5,6 +5,7 @@ Where each test function of this part is covered:
 - **book:** `host-plugins.jsonl.gz` (`tools/answers_host_plugins.py`), with the functions that its cases ask. "From the test" means that cases were taken from what that test itself asks (`tools/answers_host_harvest.py`).
 - **`settings.jsonl.gz`, `plugin-protocol.jsonl.gz`, `host-process.jsonl.gz`:** the books of `tools/answers_host.py`, compared by `leafpeek-dev host-books`.
 - **`program.rs`:** Rust's own tests with real programs, in `rust/host/src/plugins/`.
+- Rules that no Python test holds have tests of their own in Rust: `rust/host/src/plugins/running/tests.rs` (turning off, starting and closing at the same moment), `rust/host/tests/settings_files.rs`, `rust/host/tests/plugin_folders.rs` and `rust/files/tests/half_moved.rs`.
 
 For each test the place was chosen by what the test is about; that its every line is asked for there was not checked one by one. **Not covered** marks the ones that nothing asks for.
 
@@ -89,7 +90,7 @@ For each test the place was chosen by what the test is about; that its every lin
 | `test_a_plugin_that_keeps_crashing_is_turned_off_and_can_be_turned_on_again` | book: plugins |
 | `test_turning_a_plugin_off_ends_it_and_takes_its_drawing_away` | book: plugins |
 | `test_a_plugin_with_a_wrong_manifest_is_left_out` | book, from the test: manifests |
-| `test_a_plugin_whose_folder_cannot_be_opened_is_left_out_and_the_log_says_why` | **not covered**: read in the source only |
+| `test_a_plugin_whose_folder_cannot_be_opened_is_left_out_and_the_log_says_why` | `rust/host/tests/plugin_folders.rs`: `a_plugin_yaml_that_cannot_be_opened_is_told` |
 | `test_a_plugin_that_hangs_is_started_again_and_its_drawing_goes_away` | book: plugins; `program.rs`: `a_plugin_that_reads_nothing_hangs_after_ten_seconds` |
 | `test_what_could_not_be_drawn_is_refused` | book, from the test: drawing |
 | `test_a_command_that_cannot_run_turns_off_only_its_plugin` | `program.rs`: `a_program_that_is_not_there_is_named`; book: plugins |
@@ -139,7 +140,7 @@ For each test the place was chosen by what the test is about; that its every lin
 | `test_a_program_collected_behind_the_host_s_back_is_not_signalled` | `rust/mac/tests/processes.rs` |
 | `test_nothing_follows_leafpeek_s_line_about_a_crash` | `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more` |
 | `test_a_program_outside_the_group_is_left_alone_and_silent` | `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more`; `rust/mac/tests/processes.rs` |
-| `test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs` | **not covered**: threads that cannot be started are not played in Rust |
+| `test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs` | `rust/host/src/plugins/program.rs`: `a_program_whose_threads_cannot_start_is_not_left_running`, and `a_program_that_does_not_end_is_ended_with_what_it_started` for the programs that it started |
 | `test_a_closed_plugin_log_is_not_opened_again` | the logs: `rust/telling/tests/logs.rs` |
 | `test_a_run_turned_off_is_silenced_once_its_output_had_its_time` | book: plugins; `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more` |
 | `test_two_names_are_the_same_once_every_capital_i_is_a_lowercase_l` | not here: Python's plugin library or the test tools; the Rust one has its own tests in `rust/plugin/tests/` |
@@ -185,7 +186,7 @@ For each test the place was chosen by what the test is about; that its every lin
 | `test_a_file_refused_for_a_moment_is_read` | book: file; `settings.jsonl.gz` |
 | `test_a_file_that_stays_refused_is_told_from_every_other_error` | book: file; `settings.jsonl.gz` |
 | `test_any_other_error_comes_at_once` | book: file; `settings.jsonl.gz` |
-| `test_what_a_refusal_means_where_the_system_tells` | `rust/host/tests/as_on_windows.rs`; on Windows itself `rust/host/tests/held.rs` |
+| `test_what_a_refusal_means_where_the_system_tells` | `rust/host/tests/as_on_windows.rs`; on Windows itself `rust/host/tests/held.rs`: `a_file_that_the_player_may_not_read_is_told_after_the_last_try`, `a_file_that_is_held_is_none_that_the_player_may_not_read` |
 | `test_windows_is_asked_after_the_last_try_only` | `rust/host/tests/as_on_windows.rs` |
 | `test_a_file_that_the_player_may_not_read_is_treated_the_same_everywhere` | book, from the test: declarations |
 | `test_a_file_that_windows_really_holds` | `rust/host/tests/held.rs`, on Windows alone |
@@ -254,7 +255,7 @@ For each test the place was chosen by what the test is about; that its every lin
 
 These run against Rust themselves: `tools/answers_host_process.py` hands each message to a Rust process too and compares the answers, and starts the Rust program where a test starts `leafpeek host-process` (`tests/test_answers_host_process.py`).
 
-- **Not covered there:** `test_a_player_s_times_are_in_the_time_zone_the_process_was_given` and `test_a_time_zone_python_cannot_use_stops_the_start`. The time zone belongs to the program `leafpeek`.
+- `test_a_player_s_times_are_in_the_time_zone_the_process_was_given` and `test_a_time_zone_python_cannot_use_stops_the_start` are about the program `leafpeek`: `rust/leafpeek/tests/zones.rs`.
 - **They say nothing of Rust:** tests that ask one of Python's own functions and hand a process no message, such as `test_a_stop_request_takes_no_lock` and the 3 of nesting. The nesting is asked for in `host-process.jsonl.gz`.
 
 ## tests/test_targets.py

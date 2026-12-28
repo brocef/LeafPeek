@@ -94,7 +94,7 @@ export class Reading {
   /** The picture that the page asked for, and when it is due. */
   private wanted: { ask: number; due: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
 
-  /** @param stepped is called after each step, when nothing of LeafPeek runs */
+  /** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
   constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
 
   /** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
@@ -210,10 +210,10 @@ export class Reading {
     if (hidden && this.share) this.share.minute.hidden = true;
   }
 
-  /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
-  finish(): boolean {
+  /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
+  finish(): "did not run" | "ended" | "broke" {
     const { core, share } = this;
-    if (!core || this.failed) return false;
+    if (!core || this.failed) return "did not run";
     this.halt();
     if (share) this.tell({ type: "ended", error: null });
     try {
@@ -221,8 +221,9 @@ export class Reading {
     } catch (error) {
       console.error(error); // what it has written so far is saved all the same
       if (error instanceof Broke) this.rescue();
+      return "broke";
     }
-    return true;
+    return "ended";
   }
 
   private halt(): void {

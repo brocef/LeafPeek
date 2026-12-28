@@ -312,7 +312,7 @@ struct Hover {
     unread: Set,
     /// The rows read in its last picture.
     latest: Rows,
-    /// For each two pictures in a row, what either did not show.
+    /// For each two pictures in a row, what either did not show: each such thing once, that of the last two at the end (`adds`).
     pairs: Vec<Hidden>,
     /// The row it was tied to, and whether that was sold.
     told: Option<(usize, bool)>,
@@ -343,6 +343,15 @@ impl Hover {
     /// What the last picture did not show.
     fn seen(&self) -> Hidden {
         Hidden { unread: self.unread.clone(), dim: self.dim.clone(), over: self.dim.as_ref().map_or_else(Set::new, |dim| dim - &self.unread) }
+    }
+
+    /// Takes in what either of the last two pictures did not show. Python keeps it for every two pictures, so a mouse held still for an hour has a list of
+    /// thousands that say the same. Which one is the last, and whether there is one that something holds for, is all that is ever asked.
+    fn adds(&mut self, both: Hidden) {
+        if self.pairs.last() != Some(&both) {
+            self.pairs.retain(|one| *one != both);
+            self.pairs.push(both);
+        }
     }
 
     /// What the last two pictures did not show, or the last alone where the mouse moved between them. What is told rests on both: a cover seen in every other
@@ -638,7 +647,7 @@ impl Places {
                         last.plain = &last.plain & &self.in_plain;
                         (last.last, last.unread, last.dim, last.latest) = (now, unread, dim, read);
                         let both = was.and_in(&last.seen());
-                        last.pairs.push(both);
+                        last.adds(both);
                     }
                     if !self.waiting.iter().any(|hover| Rc::ptr_eq(hover, &same) || *hover.borrow() == *same.borrow()) {
                         self.waiting.push(Rc::clone(&same));
@@ -1001,7 +1010,7 @@ fn of_the_list(hover: &Hover, known: &Rows) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Hover, Numbers, Rows, Set, Sight, pairing};
+    use super::{Hidden, Hover, Numbers, Rows, Set, Sight, pairing};
     use crate::checks::Check;
 
     fn stats(dex: i64) -> Vec<(String, i64, i64)> {
@@ -1053,6 +1062,39 @@ mod tests {
         let nothing_read = Numbers { stats: None, slots: None, ..numbers(Some("Blue Avenger"), six, 9, 0) };
         assert!(!numbers(Some("Blue Avenger"), six, 6, 0).agree(&check(unread)) && !numbers(None, unread, 9, 1).agree(&check(unread)));
         assert!(!numbers(Some("Steel Shield"), six, 9, 0).agree(&check(unread)) && nothing_read.agree(&check(unread)));
+    }
+
+    /// For an hour there is one entry for each thing that two pictures did not show, and the last stands at the end.
+    #[test]
+    fn a_mouse_held_still_makes_no_long_list() {
+        let sight = Sight {
+            points: vec![(5.0, 130.0)],
+            top: 300.0,
+            places: Vec::new(),
+            numbers: Numbers { name: None, improved: None, gender: None, type_shown: None, stats: None, slots: None },
+            at_edge: false,
+            exact: false,
+            place: (0.0, 0.0),
+        };
+        let mut hover = Hover {
+            sight,
+            page: None,
+            last: 1.0,
+            before: Set::new(),
+            rows: Rows::new(),
+            unread: Set::new(),
+            latest: Rows::new(),
+            pairs: Vec::new(),
+            told: None,
+            length: 0,
+            dim: None,
+            plain: Set::new(),
+        };
+        let without = |row: usize| Hidden { unread: Set::from([row]), dim: None, over: Set::new() };
+        for picture in 0..14_400 {
+            hover.adds(without(picture % 7 / 6)); // something lies over another row in every seventh
+        }
+        assert_eq!((hover.pairs.len(), hover.lately()), (2, without(0)));
     }
 
     /// As `test_rows_between_the_description_and_the_hovered_row_may_be_covered_by_it`: row 0 is not read, and ends at 36. A box that reaches up to it can cover it.

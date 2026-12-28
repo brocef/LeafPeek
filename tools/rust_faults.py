@@ -893,7 +893,8 @@ class Books:
         return file
 
     def _command(self, book: str, file: Path) -> list[str]:
-        pictures = {"books": self._folder / "unpacked", "engine": ROOT, "commands": ROOT}.get(book)  # these read pictures too
+        own = file.with_suffix("")  # a folder of the book's name, else the one it lies in
+        pictures = {"books": self._folder / "unpacked", "engine": ROOT, "commands": ROOT, "showable": own if own.is_dir() else file.parent}.get(book)  # these read pictures too
         return [book, str(file), "--first", *([] if pictures is None else ["--pictures", str(pictures)])]
 
     def _picture_told(self, number: int) -> set[int]:

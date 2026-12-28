@@ -10,7 +10,7 @@ mod groups;
 mod label;
 mod letter_files;
 mod minimap_font;
-mod repository;
+pub mod repository;
 mod shared_icons;
 mod sources;
 mod tables;

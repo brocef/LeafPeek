@@ -208,6 +208,9 @@ pub struct Db(Connection);
 impl Db {
     /// Opens a file, or makes it. `:memory:` is a database that lasts as long as this. `wait`: how many milliseconds another program's lock is waited for.
     pub fn open(path: &Path, wait: u32) -> Answer<Self> {
+        if path != Path::new(":memory:") {
+            system::keep_out::write(path).map_err(|why| Trouble::refused(why.to_string()))?;
+        }
         Self::with(Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?, wait)
     }
 
@@ -230,9 +233,10 @@ impl Db {
         &self.0
     }
 
-    /// The bytes of the whole database, as its file would have them.
-    pub fn bytes(&mut self) -> Answer<Vec<u8>> {
-        Ok(self.0.serialize("main")?.to_vec())
+    /// Gives `take` the bytes of the whole database, as its file would have them. They are no copy where SQLite has them in one piece, as after `filled`:
+    /// a year's records are more than 100 MB, and in a browser the memory that LeafPeek once used is never given back.
+    pub fn with_bytes<T>(&mut self, take: impl FnOnce(&[u8]) -> T) -> Answer<T> {
+        Ok(take(&self.0.serialize("main")?))
     }
 
     /// A database in memory, with these bytes of a file in place of what it had. Whether they are a database shows at the first question.

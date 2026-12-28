@@ -5,7 +5,13 @@ use std::process::Command;
 
 fn compared(command: &str, book: &str, more: &[&str]) -> std::io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let told = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev")).arg(command).arg(root.join("rust/books").join(book)).args(more).current_dir(root).output()?;
+    let told = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev"))
+        .envs(system::keep_out::for_a_program())
+        .arg(command)
+        .arg(root.join("rust/books").join(book))
+        .args(more)
+        .current_dir(root)
+        .output()?;
     assert!(told.status.success(), "{}{}", String::from_utf8_lossy(&told.stdout), String::from_utf8_lossy(&told.stderr));
     Ok(())
 }

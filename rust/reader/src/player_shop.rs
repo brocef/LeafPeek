@@ -13,7 +13,7 @@ use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -156,6 +156,14 @@ impl Panel for PlayerShopWindow {
 
     fn values(&self) -> &'static [ValueDefinition] {
         const { &[ValueDefinition::quiet(NAME)] }
+    }
+
+    /// `row`: 1 is the topmost in sight.
+    fn reasons(&self) -> Reasons {
+        Reasons {
+            parts: &[("row", &["covered", "in_view", "perhaps_covered"])],
+            facts: &[("row", None), ("name", Some(&[READ, NOT_READ, NOT_KNOWN])), ("price", Some(&[READ, NOT_READ])), ("count", Some(&[NOT_READ]))],
+        }
     }
 }
 
@@ -749,7 +757,7 @@ fn row(part: View, over: Option<View<1>>, texts: &Texts, context: &Context) -> F
     Found::Row(PlayerShopRow {
         name: name.to_owned(),
         id: item.and_then(Item::id).map(i64::from),
-        category: item.map(|item| item.category.name()),
+        category: item.map(|item| item.category.name().into()),
         count,
         per_bundle,
         price,

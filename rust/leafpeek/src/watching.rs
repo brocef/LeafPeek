@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::thread::JoinHandle;
 
 use engine::Observation;
-use engine::inputs::FrameInput;
+use engine::inputs::{FrameInput, Stopped};
 use engine::subscriptions::Subscription;
 use frames::clips::{Clips, Places};
 use frames::keeping::{Keeper, current};
@@ -24,6 +24,9 @@ use crate::making;
 use crate::recordings;
 
 const PART: &str = "host.diagnostics";
+
+/// Seconds that the end may take to write what is left before the console says so.
+const MOMENT: f64 = 2.0;
 
 /// The host's settings, for what is made before the host.
 #[derive(Clone, Default)]
@@ -154,11 +157,26 @@ impl Watching {
         (text, if tone == "bad" { Tone::Bad } else { Tone::Info })
     }
 
-    /// Waits until everything is written, however long it takes: the program's end would cut it off.
-    pub fn finish(self) {
+    /// Waits until everything is written, however long it takes: the program's end would cut it off. When it takes longer than a moment, the console says so,
+    /// and Ctrl+C then ends LeafPeek at once, by the system's own way: a disk that hangs can hold up LeafPeek's own code anywhere.
+    pub fn finish(self, around: &Around) {
+        let written = Arc::new(Stopped::default());
+        let (waits, stops, errors) = (written.clone(), around.stops.clone(), around.errors.clone());
+        let says = move || {
+            // A closed window of Windows ends the program soon anyway, and nobody would read it
+            if !waits.wait(MOMENT) && !stops.soon() {
+                _ = stops.leave();
+                errors.line("LeafPeek is still writing recordings to the disk, and ends when that is done. Ctrl+C ends it now and cuts them off.");
+            }
+        };
+        let telling = std::thread::Builder::new().name("leafpeek end".to_owned()).spawn(says); // without a thread it ends the same, and says nothing
         self.recorder.clips.wait_until_written();
         for thread in self.writing {
             _ = thread.join();
+        }
+        written.set();
+        if let Ok(telling) = telling {
+            _ = telling.join();
         }
     }
 }

@@ -12,6 +12,7 @@ use ::engine::png_files::decoded;
 use commands::around::{Around, Print};
 use commands::program;
 use files::{Disk, Files};
+use host::given::Pause;
 use host::held::Shelf;
 use picture::Pixels;
 use system::web::{Answer, Web};
@@ -20,6 +21,9 @@ use telling::logs::Moment;
 use types::{Json, Object};
 
 use crate::json_book::told_here;
+
+/// Here nobody stops reading.
+static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);
 
 fn held<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
@@ -279,6 +283,7 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
     let typed: String = case.get("typed").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(|line| format!("{line}\n")).collect();
     let all_read = Arc::new((Mutex::new(true), Condvar::new()));
     let typing = all_read.clone();
+    let pause: Pause = Arc::new(move |seconds| *held(&waits.0) += seconds.max(0.0));
     let around = Around {
         out,
         errors,
@@ -289,7 +294,10 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
             drop(all_read.1.wait_while(held(&all_read.0), |read| !*read));
             *held(&reads.0)
         }),
-        pause: Arc::new(move |seconds| *held(&waits.0) += seconds.max(0.0)),
+        ends_unheard: &ENDS_UNHEARD,
+        hear_breaks: |_| (),
+        sleep: pause.clone(),
+        pause,
         now: Arc::new(move || Moment { seconds: now, offset: 0 }),
         ahead: Arc::new(|_| Some(0)),
         input: Box::new(move || {
@@ -307,6 +315,7 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
         program: PathBuf::new(),
         environment: Vec::new(),
         stops: Arc::new(Nobody),
+        alone: false,
         asked,
     };
     let words = case.get("command").and_then(Json::list).ok_or("a case has no command")?;
@@ -343,13 +352,19 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
 /// Python calls a folder that is not there clean (the epic's `spec/wanted-differences.md`).
 const REFUSED_NOW: &str = "check-rules of a folder that is not there";
 
+/// Python's answer with what `items` advises now, where the command `tables` is no longer (the same list).
+fn with_new_advice(python: &str) -> String {
+    let lacking = python.replace("(run `leafpeek tables update`; if they stay, the source lacks them)", "(a newer LeafPeek may have them)");
+    lacking.replace("Bring the tables up to date with `leafpeek tables update`.", "The tables come with LeafPeek: a newer one brings newer tables.")
+}
+
 /// Whether the answers are equal. Where Python ends with a traceback, Rust says in one line what is wrong.
 fn equal(name: &str, python: &Json, rust: &Json) -> bool {
     if name == REFUSED_NOW {
         return rust.get("exit").and_then(Json::whole) == Some(1) && rust.get("err").is_some();
     }
     if python.get("fails").is_none() {
-        return python == rust || told_here(python.written()) == told_here(rust.written());
+        return python == rust || told_here(with_new_advice(&python.written())) == told_here(rust.written());
     }
     let one_line = rust.get("err").and_then(Json::list).is_some_and(|lines| lines.len() == 1);
     rust.get("exit") == python.get("exit") && one_line && rust.get("files") == python.get("files")
@@ -383,5 +398,5 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
         }
     }
     println!("commands: {same} equal, {} different", different.len());
-    Ok(different.is_empty())
+    Ok(same > 0 && different.is_empty())
 }

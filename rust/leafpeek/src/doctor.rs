@@ -35,6 +35,9 @@ fn doctor(platform: &Platform, save: Option<&Path>, font_set: &str, around: &Aro
     let out = &around.out;
     if let Some(missing) = platform.permissions.missing() {
         out.line(format!("screen recording: not allowed. {missing}"));
+        if around.system == System::Mac {
+            out.line("This command only looks. `leafpeek run` lets macOS ask you for it.");
+        }
         return Ok(1);
     }
     out.line("screen recording: allowed");

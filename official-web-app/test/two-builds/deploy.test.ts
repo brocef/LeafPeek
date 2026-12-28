@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Entries } from "../../shared/agreement.ts";
 import { deploy } from "../../scripts/site/deploy.ts";
 import { BODIES } from "../../scripts/site/firewall.ts";
+import { FACTS, READER } from "../../shared/which-reader.ts";
 import { allSet, holdsFor } from "../firewall.ts";
 import { HOST, PASSWORD, Place } from "../site/place.ts";
 
@@ -40,6 +41,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
       "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
+    expect(of("python")).toEqual([[expect.stringMatching(/\/tools\/build_reader\.py$/), ...FACTS[READER].options, "--to", expect.stringMatching(/\/public\/reader$/)]]);
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));

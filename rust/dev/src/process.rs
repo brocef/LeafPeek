@@ -70,6 +70,16 @@ struct Made {
     process: Arc<Process>,
 }
 
+/// The words that start a plugin of LeafPeek's: this program again. With `LEAFPEEK_PYTHON` it is the one in Python, by the words of its plugin.yaml, for the tests of
+/// Python that run with this host.
+fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
+    if std::env::var_os("LEAFPEEK_PYTHON").is_some() || !crate::plugin_program::NAMES.contains(&name) {
+        return Ok(None);
+    }
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    Ok(Some(vec![program.into(), "plugin".into(), name.into()]))
+}
+
 fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>) -> Result<Made, String> {
     let from = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or(format!("{name} is not set"));
     let python = from("LEAFPEEK_PYTHON").unwrap_or_else(|_| "python3".into());
@@ -119,7 +129,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
         icons: None,
         starts: starts.unwrap_or_else(|| {
             let environment = std::env::vars_os().collect();
-            Arc::new(Programs { processes: Arc::new(OwnProcesses), files: Arc::new(Disk), environment, own: Arc::new(|_| None) })
+            Arc::new(Programs { processes: Arc::new(OwnProcesses), files: Arc::new(Disk), environment, own: Arc::new(|manifest| in_rust(&manifest.name)) })
         }),
         plugin_log: Box::new(move |name, sizes| Some(starts_log.plugin_log(&starts_folder, name, sizes))),
         saying: Arc::new(Sentences::new(reader::analysis::ALL)),
