@@ -1,0 +1,144 @@
+// Makes the files with which a web page runs LeafPeek's reader:
+//
+//     node tools/build-reader.mjs                  into build/reader/<version>/
+//     node tools/build-reader.mjs --to FOLDER      into FOLDER/<version>/
+//
+// There are two that a player's browser loads: leafpeek.wasm, which cargo builds here, and worker.js. Beside them lie packages.json and licences.txt. docs/browser-reader.md says what is in them
+// and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
+// This needs Node and Rust, and no package of npm's. It gives the same bytes as `python tools/build_reader.py --rust`, which goes with LeafPeek's Python.
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { LIST, Stop, TREE, asked, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
+
+const WORKER = "web/library/reader-rust/worker.js"; // built and committed (`npm run build:reader`)
+const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
+export const FILE = "leafpeek.wasm";
+const VERSION = "[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}";
+const DAY = 86_400_000; // milliseconds; no run takes as long
+const HEAD = "The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n";
+
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+const at = (tree, name) => readFileSync(join(tree, name), "utf8");
+
+/** Without what only tells developers about the program, such as the names of its functions: the sections of kind 0. */
+export function bare(wasm) {
+  if (!wasm.subarray(0, 8).equals(Buffer.from("\0asm\x01\0\0\0", "latin1"))) throw new Stop(`cargo built no WebAssembly for ${FILE}.`);
+  const kept = [wasm.subarray(0, 8)];
+  for (let begin = 8; begin < wasm.length;) {
+    let end = begin + 1, size = 0, factor = 1, byte;
+    do { // a whole number as WebAssembly writes it
+      byte = wasm[end++];
+      if (byte === undefined) throw new Stop(`${FILE} is cut off.`);
+      size += (byte & 127) * factor;
+      factor *= 128;
+    } while (byte > 127);
+    end += size;
+    if (wasm[begin]) kept.push(wasm.subarray(begin, end));
+    begin = end;
+  }
+  return Buffer.concat(kept);
+}
+
+/** The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder. */
+function built(tree) {
+  const said = asked(tree, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", FEATURE, "--target", TARGET,
+    "--config", `target.${TARGET}.rustflags=${JSON.stringify(withoutFolders(tree))}`);
+  const made = said.split("\n").filter((line) => line.startsWith("{")).flatMap((line) => JSON.parse(line).filenames ?? []).filter((file) => file.endsWith("leafpeek_web.wasm"));
+  if (!made.length) throw new Stop("cargo did not say where it put the program.");
+  const wasm = bare(readFileSync(made.at(-1)));
+  check(FILE, wasm, telling(homedir(), userName(), [tree]));
+  return wasm;
+}
+
+/** JSON in letters of ASCII alone, one space deep. */
+const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u0080-\uffff]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`);
+
+/** LeafPeek's version with a checksum of the files, so that an address never changes what it holds. */
+export function versionOf(tree, files) {
+  // While LeafPeek's Python is there, its version counts, as for tools/build_reader.py. Afterwards the one in Rust does.
+  const python = statSync(join(tree, "leafpeek/__init__.py"), { throwIfNoEntry: false });
+  const own = python ? /^__version__ = "([^"]+)"/m.exec(at(tree, "leafpeek/__init__.py")) : /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(at(tree, "rust/Cargo.toml"));
+  if (!own) throw new Stop(`${python ? "leafpeek/__init__.py" : "rust/Cargo.toml"} does not say LeafPeek's version.`);
+  const version = `${own[1]}-${sha256(Object.keys(files).sort().map((name) => `${sha256(files[name])} ${name}\n`).join("")).slice(0, 12)}`;
+  if (!new RegExp(`^${VERSION}$`).test(version)) throw new Stop(`${JSON.stringify(version)} cannot be part of an address: LeafPeek's version may hold only letters, digits, '.', '_' and '-'.`);
+  return version;
+}
+
+/** The version, and every file of it by name. Nothing is written but what cargo writes. */
+export function make(tree = TREE) {
+  const files = { [FILE]: built(tree), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")) };
+  const parts = partsOf(tree, JSON.parse(at(tree, LIST)), crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
+  files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...(part.name === "LeafPeek" ? ["worker.js"] : [])] })));
+  files["licences.txt"] = written(HEAD, parts);
+  return { version: versionOf(tree, files), files };
+}
+
+const isThere = (target, files) => {
+  try {
+    const names = readdirSync(target);
+    return names.length === Object.keys(files).length && names.every((name) => Object.hasOwn(files, name) && readFileSync(join(target, name)).equals(files[name]));
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+    throw error;
+  }
+};
+
+/** Does it, where another run may have removed the file meanwhile. */
+const unlessGone = (what) => {
+  try {
+    what();
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+};
+
+/** Makes the folder of this version whole in one step, and then removes the versions that were made here before. Anything else there stays. Several runs may do this at once: each works in a
+ * folder of its own. */
+export function put(files, version, folder) {
+  const target = join(folder, version);
+  mkdirSync(folder, { recursive: true });
+  if (!isThere(target, files)) {
+    const own = join(folder, `.${version}.${randomUUID()}.new`), fresh = join(own, "new");
+    mkdirSync(fresh, { recursive: true });
+    try {
+      for (const [name, data] of Object.entries(files)) writeFileSync(join(fresh, name), data);
+      unlessGone(() => renameSync(target, join(own, "damaged")));
+      try {
+        renameSync(fresh, target);
+      } catch (error) { // another run was quicker
+        if (!isThere(target, files)) throw error;
+      }
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
+  }
+  for (const name of readdirSync(folder)) {
+    const other = join(folder, name);
+    unlessGone(() => {
+      const madeHere = name !== version && new RegExp(`^${VERSION}$`).test(name) && statSync(join(other, "packages.json"), { throwIfNoEntry: false })?.isFile();
+      if (madeHere || (new RegExp(`^\\.${VERSION}\\..+\\.new$`).test(name) && Date.now() - statSync(other).mtimeMs > DAY)) rmSync(other, { recursive: true, force: true }); // the second: its run was ended
+    });
+  }
+  return target;
+}
+
+function main() {
+  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build", "reader") } } });
+  const { version, files } = make();
+  const target = put(files, version, resolve(values.to));
+  const sizes = Object.values(files).map((data) => data.length);
+  process.stdout.write(`${target}: ${sizes.length} files, ${(sizes.reduce((sum, size) => sum + size, 0) / 1e6).toFixed(1)} MB. How to give them out: docs/browser-reader.md.\n`);
+}
+
+if (import.meta.main) {
+  try {
+    main();
+  } catch (error) {
+    if (!(error instanceof Stop) && !error.code?.startsWith("ERR_PARSE_ARGS")) throw error;
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}

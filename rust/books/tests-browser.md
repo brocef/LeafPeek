@@ -59,3 +59,16 @@ The loop's part, with a made-up clock, is in `web/library/test/reader/reading.te
 ## tests/test_build_reader.py, test_built_worker.py
 
 `test_built_worker.py` checks both workers. `test_build_reader.py` is about Python's files and goes with them. For Rust's: `tests/test_rust_reader_files.py`.
+
+## The other tests in a real browser
+
+What each needs from LeafPeek besides the web library. Those marked with * ask for LeafPeek's program in Python. The others ask for no program, so they hold for the version in Rust as they stand. All are driven by Python (`tools/browser_reading/chromium.py`, `tests/page_answers.py`) for as long as Python is on `main`; then the others, and `test_rust_overlay_in_browser.py`, need a driver in Node.
+
+| Tests | What they ask | For Rust |
+|---|---|---|
+| `test_overlay_page_in_browser.py` * | `leafpeek overlay --page` in Python with the library's end in a browser | `test_rust_overlay_in_browser.py` asks the same two things of the overlay in Rust: joining by the opened address, a click, a reload, the end; and another site with the right code |
+| `test_store_in_browser.py`, `test_hold_in_browser.py`, `test_deleting_in_browser.py` | a player's files over a killed browser, two tabs, deleting: only `web/library/src/reader/` and the browser's storage | the same code runs beside both programs (`work.ts`). `test_rust_reader_in_browser.py` asks the whole reader in Rust besides |
+| `test_share_page_in_browser.py` | the page `leafpeek/tools/browser_share.html`, given out by the test | Rust gives out the same file (`rust/leafpeek/src/share.rs`). Its server is in `rust/leafpeek/tests/share.rs` |
+| `test_overview_in_browser.py`, `test_opened_row_in_browser.py` | the built web app with kept drawings | the same files; no program is asked |
+| `test_rust_reader_in_browser.py`, "both say the same" * | Python's reader and Rust's, side by side | needs Python by its nature. After it, what Python answered has to be kept as a book, or it goes |
+| `test_reader_in_browser.py`: `test_the_browser_reads_what_the_desktop_reads` * | Python in the browser and on the desktop | goes with Python |

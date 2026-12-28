@@ -357,6 +357,8 @@ struct Told {
     /// The log said that a world's name could not be read.
     unknown_world: bool,
     readers: BTreeSet<(&'static str, &'static str)>,
+    /// Those that said something of an unread part that their panel does not declare.
+    undeclared: BTreeSet<&'static str>,
 }
 
 /// What the steps after the readers need of one picture.
@@ -543,8 +545,9 @@ impl Core {
         let needed = locked(&self.shared.needed).clone(); // once: the host can replace it while this picture is read
         let (left_out, unneeded) = self.left_out(needed.as_deref());
         let asked = Asked { browser: self.browser, letters, kept: Some(&self.steps), panels: self.panels };
-        let Found { analysis, unseen, lost, faults, refused } = analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref() }, &mut |_| ());
+        let Found { analysis, unseen, lost, faults, undeclared, refused } = analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref() }, &mut |_| ());
         self.tell_faults(&faults);
+        self.tell_undeclared(&undeclared);
         if analysis.areas.contains_key(player_shop::NAME) && !left_out.contains(player_shop::NAME) {
             // Python counts by the computer's clock, for the whole program.
             if let Some(line) = self.refusals.count(refused, time) {
@@ -674,6 +677,16 @@ impl Core {
         for (reader, Fault(why)) in faults {
             if self.told.readers.insert((reader, why)) {
                 self.shared.log.of("engine.analysis").error(&format!("the reader {reader} failed ({why}); its values are given as failed, and this is said once"));
+            }
+        }
+    }
+
+    /// Follows `_undeclared`. The words themselves are not logged.
+    fn tell_undeclared(&mut self, readers: &BTreeSet<&'static str>) {
+        for reader in readers {
+            if self.told.undeclared.insert(reader) {
+                let log = self.shared.log.of("engine.analysis");
+                log.warning(&format!("the reader {reader} says something of an unread part that its extension does not declare; it is left out, and this is said once"));
             }
         }
     }

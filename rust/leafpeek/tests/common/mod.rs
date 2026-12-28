@@ -138,6 +138,8 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
 pub struct Given {
     pub input: Box<dyn BufRead + Send>,
     pub overlay: MakesCanvas,
+    /// Where the game's window is, in place of a small one.
+    pub windows: Option<Arc<dyn WindowFinder>>,
     pub files: Arc<dyn Files>,
     /// Files that are refused are held by another program, as on Windows, and not forbidden to the player.
     pub held: bool,
@@ -162,6 +164,7 @@ impl Default for Given {
         Self {
             input: Box::new(std::io::empty()),
             overlay: || Err("no window opens in a test".to_owned()),
+            windows: None,
             files: Arc::new(Disk),
             held: false,
             stops: Arc::new(Nobody),
@@ -179,7 +182,7 @@ impl Default for Given {
 }
 
 pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
-    let Given { input, overlay, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, system, permissions, alone } = given;
+    let Given { input, overlay, windows, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, system, permissions, alone } = given;
     let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
@@ -214,7 +217,9 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
             messages: Box::new(|| Box::new(std::io::sink())),
             system,
-            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: permissions.clone(), overlay })),
+            platform: Box::new(move || {
+                Ok(Platform { windows: windows.clone().unwrap_or_else(|| Arc::new(Game(begun))), frames: Arc::new(Game(begun)), permissions: permissions.clone(), overlay })
+            }),
             details: "a test".to_owned(),
             processes: Arc::new(OwnProcesses),
             opener,

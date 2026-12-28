@@ -52,7 +52,7 @@ async function read(who: Visitor, path: string): Promise<string> {
 
 it.each([
   ["/privacy", "We get none of it, except the details that go with a problem you report."],
-  ["/licences", READER === "python" ? "This software is based in part on the work of the Independent JPEG Group." : "Data from OSMS Data Explorer, CC BY 4.0."],
+  ["/licences", READER === "python" ? "This software is based in part on the work of the Independent JPEG Group." : "They are © Nexon, and no licence here covers them."],
   ["/terms", "Whoever runs it sets the rules for using it"],
 ])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
   const player = server.visitor();

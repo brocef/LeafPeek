@@ -505,7 +505,7 @@ fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
     assert_eq!(*second.errors.lock().unwrap(), says);
     assert_eq!(run(&folder.0, &["items"]).ended.join().unwrap(), 0);
     end(first);
-    assert!(folder.0.join("running.lock").is_file());
+    when("the folder is still held", || files::Disk.hold(&folder.0.join("running.lock"), false).ok()); // as with the page's port above
     end(begin()); // the file that is left over holds nothing
 }
 
