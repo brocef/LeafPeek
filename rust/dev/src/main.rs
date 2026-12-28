@@ -21,6 +21,8 @@ mod making;
 mod making_book;
 mod market_store;
 mod overlay;
+#[cfg(test)]
+mod on_and_off;
 mod own;
 mod pictures;
 mod plugin_program;
