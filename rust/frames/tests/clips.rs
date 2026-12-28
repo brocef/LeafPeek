@@ -2,21 +2,45 @@
 
 mod common;
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
-use common::{Seconds, World, locked};
+use common::{Seconds, World, locked, seen};
 use engine::inputs::{FrameInput, Stopped};
+use engine::{Look, Observation};
 use files::Files;
 use leafpeek_frames::clips::{Clips, Places};
 use leafpeek_frames::keeping::Keeper;
+use system::CaptureReason;
 
 fn clips(world: &World, kept: usize) -> Clips {
     let keeper = Arc::new(Keeper::new(world.files.clone(), world.tools.log.clone()));
     let places = Places { recordings: Arc::new(|| PathBuf::from("/data/recordings")), kept: Arc::new(move || kept), keeper };
     Clips::new(Arc::new(Seconds::default()), world.tools.clone(), places).lasting(2.0, 2.0)
+}
+
+/// An input that gives these, and then the end.
+struct Script(Mutex<VecDeque<Observation>>);
+
+impl FrameInput for Script {
+    fn now(&self) -> f64 {
+        0.0
+    }
+
+    fn next(&self, _stopped: &Stopped) -> Result<Option<Observation>, String> {
+        Ok(locked(&self.0).pop_front())
+    }
+}
+
+/// Clips of these, as long before and after a moment as LeafPeek has them.
+fn clips_of(world: &World, given: impl IntoIterator<Item = Observation>) -> Clips {
+    let keeper = Arc::new(Keeper::new(world.files.clone(), world.tools.log.clone()));
+    let places = Places { recordings: Arc::new(|| PathBuf::from("/data/recordings")), kept: Arc::new(|| 1000), keeper };
+    Clips::new(Arc::new(Script(Mutex::new(given.into_iter().collect()))), world.tools.clone(), places)
 }
 
 fn run(clips: &Clips, pictures: usize) -> Result<(), String> {
@@ -218,5 +242,142 @@ fn whoever_ends_the_program_can_wait_for_every_recording() -> Result<(), String>
     assert_eq!(world.names("/data/recordings/auto-first-20261201-201530/frames").len(), 3);
     assert_eq!(world.names("/data/recordings/auto-second-20261201-201530/frames").len(), 5);
     assert_eq!(world.said().len(), 2);
+    Ok(())
+}
+
+const FIRST: &str = "/data/recordings/auto-item-20261201-201530";
+
+#[test]
+fn a_moment_has_ten_seconds_before_it_and_fifteen_after() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips_of(&world, (0..200).map(|number| seen(f64::from(number) * 0.25)));
+    run(&clips, 60)?;
+    clips.save("item", false);
+    run(&clips, 1)?;
+    clips.settle();
+    assert_eq!(world.names(&format!("{FIRST}/frames")).len(), 40 + 1 + 1);
+    run(&clips, 58)?;
+    assert_ne!(clips.saving(), "");
+    run(&clips, 1)?;
+    assert_eq!(clips.saving(), "");
+    clips.close();
+    assert_eq!(world.names(&format!("{FIRST}/frames")).len(), 40 + 1 + 60);
+    Ok(())
+}
+
+#[test]
+fn the_newest_picture_of_play_is_neither_an_unread_one_nor_a_failure() -> Result<(), String> {
+    let world = World::new();
+    let failure = Observation { time: 3.0, look: Look::Nothing { reason: CaptureReason::Minimized, window: None } };
+    let clips = clips_of(&world, [seen(1.0), seen(2.0), failure, seen(4.0), seen(5.0)]);
+    clips.set_in_play(Arc::new(|time| time < 4.0));
+    let newest = || clips.latest_in_play().map(|seen| seen.time);
+    let mut found = Vec::new();
+    for _ in 0..5 {
+        run(&clips, 1)?;
+        found.push(newest());
+    }
+    // A picture is known to show play once the next one is asked for
+    assert_eq!(found, [None, Some(1.0), Some(2.0), Some(2.0), Some(2.0)]);
+    Ok(())
+}
+
+#[test]
+fn what_the_player_asks_for_holds_every_picture_once_and_a_moment_only_those_of_play() -> Result<(), String> {
+    for (asked, pictures) in [(&[true][..], 4), (&[true, true], 4), (&[false, true], 2), (&[false, true, true], 2), (&[false, false], 0)] {
+        let world = World::new();
+        let clips = clips(&world, 1000);
+        clips.set_in_play(Arc::new(|_| false));
+        run(&clips, 3)?;
+        asked.iter().for_each(|&until_closed| clips.save("item", until_closed));
+        run(&clips, 1)?;
+        clips.close();
+        assert_eq!(world.names(&format!("{FIRST}/frames")).len(), pictures, "{asked:?}");
+    }
+    Ok(())
+}
+
+/// The first one's folder is not made yet, since the disk is slow.
+#[test]
+fn a_second_moment_of_one_name_gets_another_before_the_first_has_its_folder() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let held = gate.clone();
+    world.files.when(move |_, what, path| {
+        if what == "make" && path.ends_with("auto-item-20261201-201530") {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("item", false);
+    gate.wait_for_it();
+    run(&clips, 3)?;
+    clips.save("item", false);
+    assert_eq!(clips.saving(), "auto-item-20261201-201530-2");
+    gate.open();
+    clips.close();
+    assert_eq!(world.names("/data/recordings"), ["auto-item-20261201-201530", "auto-item-20261201-201530-2"]);
+    Ok(())
+}
+
+#[test]
+fn the_line_shown_is_the_last_capture_s_though_an_earlier_one_ends_later() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let held = gate.clone();
+    world.files.when(move |_, what, path| {
+        if what == "write" && path.ends_with("capture-20261201-201530/frames/000001.png") {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.capture_from_overlay();
+    gate.wait_for_it();
+    clips.capture_from_overlay();
+    // Nothing tells when the line changes
+    let latest = Instant::now() + Duration::from_secs(20);
+    while clips.captured().0 != "saved capture-20261201-201530-2" && Instant::now() < latest {
+        std::thread::yield_now();
+    }
+    gate.open();
+    clips.settle();
+    assert_eq!(clips.captured().0, "saved capture-20261201-201530-2");
+    Ok(())
+}
+
+#[test]
+fn a_task_s_recording_without_an_end_is_not_taken_for_the_player_s() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    run(&clips, 1)?;
+    let begin = |name: &str| clips.record_to(&Path::new("/data/tasks").join(name), "", f64::INFINITY, Arc::new(|_, _| ()));
+    assert_eq!(begin("t-1"), "");
+    assert_eq!(begin("t-2"), "another recording is being saved (t-1); try again when it ends");
+    clips.close();
+    Ok(())
+}
+
+/// Another program has made a recording of this name since the name was chosen.
+#[test]
+fn a_moment_that_finds_its_folder_taken_leaves_it_alone() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    world.files.when(|files, what, path| {
+        if what == "make" && path.ends_with("auto-item-20261201-201530") {
+            files.make_folders(&path.join("frames"))?;
+            files.write(&path.join("recording.jsonl"), b"another program's\n")?;
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("item", false);
+    clips.settle();
+    assert_ne!(clips.failed(), "");
+    assert_eq!(world.files.read(&Path::new(FIRST).join("recording.jsonl")).ok().as_deref(), Some(&b"another program's\n"[..]));
+    clips.close();
     Ok(())
 }
