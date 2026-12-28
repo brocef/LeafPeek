@@ -29,6 +29,10 @@ pub struct Answer {
 /// - It checks the site's certificate and its name, and uses the system's proxy.
 /// - It follows no redirect: the answer is then the redirect's own.
 /// - It reads no more than `MOST` + 1 bytes, and none when the answer says that it has more than `MOST`.
+/// - It refuses an answer with a `Content-Encoding` other than `identity` at its head, whatever its status, and hands on nothing of its body: "the answer is
+///   packed, which was not asked for". Unpacked, a small answer can fill the memory.
+/// - It takes one answer to a request. Where the system hands on each part of `multipart/x-mixed-replace` as an answer of its own, the second is refused
+///   ("more than one answer came"), so that `MOST` holds for all of them together.
 /// - It gives up after `ANSWER` seconds in which nothing arrives, and `WHOLE` seconds in all.
 /// - Nothing of the answer is kept by the system.
 /// - The error is in LeafPeek's own words or the name of an error's kind, and holds nothing that the site or a proxy sent: "no answer in time" for one that
