@@ -103,8 +103,9 @@ It ends with an error when anything failed, and names it. It does three things:
 - **No test waits for a fixed time.** It waits for a channel, a condition or a program's end, with a limit that makes it fail. A test in `rust/dev/tests/repository/waits.rs` looks for the usual forms of
   such a wait; one that must stay is named there with its reason.
 - **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
-- **Tests write only into folders of their own** below the system's temporary folder, and remove them. **Nothing guards this** as the Python tests' own check did: look for it in every review. A test never
-  opens LeafPeek's data folder.
+- **Tests write only into folders of their own** below the system's temporary folder, and remove them. LeafPeek's own code refuses in a test to write into the home folder or LeafPeek's data folder, and to ask another computer
+  (`rust/system/src/keep_out.rs`). `cargo dev test` also gives the tests a home folder of their own, and on a Mac macOS itself refuses the rest (`rust/dev/src/keeping_out.rs`). A refusal is a fault to mend, not a check to loosen.
+  **Not covered:** `std::fs` in a test itself under plain `cargo test`, or on Windows with a path that is not asked from the home folder; and tests built with `--release`. Look for these in a review.
 - **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
 - **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
