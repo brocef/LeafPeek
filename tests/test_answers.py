@@ -35,7 +35,9 @@ def test_the_book_is_of_the_pictures_beside_it():
     assert (first["book"], first["format"]) == ("analyse", answers.FORMAT)
     said = {line["picture"]: line["sha256"] for line in lines}
     assert {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in said} == said
-    assert {path.relative_to(ROOT).as_posix() for path in (answers.BOOKS / "pictures").glob("*.png")} <= said.keys()
+    # `story-*` are the made screens of the engine's runs (tools/answers_engine_runs.py), used as whole stories
+    beside = {path.relative_to(ROOT).as_posix() for path in (answers.BOOKS / "pictures").glob("*.png") if not path.name.startswith("story-")}
+    assert beside <= said.keys()
 
 
 def test_python_still_gives_the_book_s_answers():
