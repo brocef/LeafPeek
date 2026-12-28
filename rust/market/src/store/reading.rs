@@ -1,6 +1,7 @@
 //! The listings and sales that prices are made from, and what the web page lists. Follows the queries at the end of `Store`.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
 use std::rc::Rc;
 
 use rusqlite::ToSql;
@@ -130,6 +131,32 @@ type OneShop = (Rc<Dates>, Vec<Sighting>);
 
 /// What a listing's rows are alike in: their visit, price and bundle, and whether they are sold.
 type Alike = (i64, Field, Field, bool);
+
+/// How many places of a shop's list, on all its pages, showed an item's rows, by the visit.
+#[derive(Debug, Default)]
+pub struct InPlaces(HashMap<i64, Vec<(Alike, i64)>>);
+
+impl InPlaces {
+    fn of(&self, key: &Alike) -> i64 {
+        self.0.get(&key.0).and_then(|its| its.iter().find(|(one, _)| one == key)).map_or(0, |(_, times)| *times)
+    }
+
+    /// How many rows the visits of these listings saw, for each of `by`. A picture shows one page, so where the places tell of more rows than any one picture
+    /// showed, they count.
+    pub fn rows<'a, T: Eq + Hash + Clone>(&self, listings: impl Iterator<Item = &'a Listing>, by: impl Fn(&Listing) -> T) -> Ordered<(T, i64), i64> {
+        let mut listed: Ordered<(T, i64), Vec<(Alike, i64)>> = Ordered::default();
+        for row in listings {
+            if let Some(times) = entry(listed.or_default((by(row), row.visit)), &alike(row)) {
+                *times += row.rows;
+            }
+        }
+        listed.iter().map(|(key, its)| (key.clone(), its.iter().map(|(one, times)| self.of(one).max(*times)).sum())).collect()
+    }
+}
+
+fn alike(row: &Listing) -> Alike {
+    (row.visit, row.price.clone(), row.per_bundle.clone(), row.sold)
+}
 
 /// The price for one of a listing. Python raises for a text or a bundle of 0.
 pub(crate) fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64> {
@@ -290,10 +317,23 @@ impl Store {
         Ok(before.iter().copied().reduce(f64::min).filter(|_| !before.iter().any(|price| now.contains(price))))
     }
 
+    /// In how many places the visits since then showed an item's rows. Nothing where an older LeafPeek did not keep the places.
+    pub fn in_places(&self, name: &str, since: f64) -> Answer<InPlaces> {
+        let mut found = InPlaces::default();
+        if self.lacks.checks {
+            return Ok(found);
+        }
+        let query = "select visit, price, per_bundle, sold, count(*) from slots where name = ?
+                        and visit in (select l.visit from listings l join visits v on v.id = l.visit where l.name = ? and v.seen >= ?) group by 1, 2, 3, 4";
+        for (key, times) in self.ask(query, &[&name, &name, &since], |line| Ok(((line.whole(0)?, line.field(1)?, line.field(2)?, line.truth(3)?), line.whole(4)?)))? {
+            found.0.entry(key.0).or_default().push((key, times));
+        }
+        Ok(found)
+    }
+
     /// As `listings_of`, each with what was read of its pieces and did not end. Follows `checked_listings`.
     pub fn checked_listings(&self, name: &str, since: f64, world: Option<&str>) -> Answer<Vec<CheckedListing>> {
         let mut checks: Vec<(Alike, Vec<Slotted>)> = Vec::new();
-        let mut alike: Vec<(Alike, i64)> = Vec::new();
         if !self.lacks.checks {
             let query = format!(
                 "select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
@@ -305,28 +345,24 @@ impl Store {
                     its.push((check, slot));
                 }
             }
-            let query =
-                "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4";
-            alike = self.ask(query, &[&since, &name], |line| Ok(((line.whole(0)?, line.field(1)?, line.field(2)?, line.truth(3)?), line.whole(4)?)))?;
         }
+        let places = self.in_places(name, since)?;
         let found = self.listings_of(name, since, world)?;
-        let key = |row: &Listing| (row.visit, row.price.clone(), row.per_bundle.clone(), row.sold);
         let mut listed: Vec<(Alike, i64)> = Vec::new();
         for row in &found {
-            if let Some(times) = entry(&mut listed, &key(row)) {
+            if let Some(times) = entry(&mut listed, &alike(row)) {
                 *times += row.rows;
             }
         }
-        let seen = |key: &Alike| alike.iter().find(|(one, _)| one == key).map_or(0, |(_, times)| *times);
         let with_checks = |listing: Listing| {
             // Alike rows that differ in their count are two listings: the first has the checks
-            let key = key(&listing);
+            let key = alike(&listing);
             let its = take(&mut checks, &key).unwrap_or_default();
             let alike = take(&mut listed, &key).map_or(listing.rows, |times| {
                 let others = times - listing.rows;
                 // A row that sold while the shop was open is listed for sale too
-                let gone = if listing.sold { 0 } else { seen(&(key.0, key.1.clone(), key.2.clone(), true)) };
-                (times - gone).max(seen(&key)).max(its.len() as i64 + others) - others
+                let gone = if listing.sold { 0 } else { places.of(&(key.0, key.1.clone(), key.2.clone(), true)) };
+                (times - gone).max(places.of(&key)).max(its.len() as i64 + others) - others
             });
             CheckedListing { listing, checks: its, alike }
         };

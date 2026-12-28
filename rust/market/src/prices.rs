@@ -30,7 +30,7 @@ use crate::field::{Exact, Field};
 use crate::groups::{CLEAN_AVERAGE, Group, group_of};
 use crate::ordered::Ordered;
 use crate::stacks::whole_stack;
-use crate::store::{CheckedListing, Listing, Noticed, SoldPiece, Store, each};
+use crate::store::{CheckedListing, InPlaces, Listing, Noticed, SoldPiece, Store, each};
 
 pub const DAY: f64 = 86_400.0;
 pub const WEEK: f64 = 7.0 * DAY;
@@ -450,15 +450,13 @@ pub fn checked(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answ
 /// By shop and price for one: when it was first seen, and how many.
 pub type CountedSeen = Ordered<(String, Exact), (f64, i64)>;
 
-/// The most of these rows that one visit saw, for each shop and price. Follows `_most_in_a_visit`.
-fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing>) -> CountedSeen {
-    let mut visits: Ordered<((String, Exact), i64), i64> = Ordered::default();
+/// The most of these rows that one visit saw on all pages of the shop, for each shop and price. Until 0.3 it was the most that one picture showed.
+fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing> + Clone, places: &InPlaces) -> CountedSeen {
+    let key = |row: &Listing| (row.seller.clone(), Exact(row.each));
+    let visits = places.rows(rows.clone(), key);
     let mut found = CountedSeen::default();
     for row in rows {
-        let key = (row.seller.clone(), Exact(row.each));
-        let times = visits.or_default((key.clone(), row.visit));
-        *times += row.rows;
-        let (first, _) = found.or_insert_with(key, || (row.time, 0));
+        let (first, _) = found.or_insert_with(key(row), || (row.time, 0));
         *first = first.min(row.time);
     }
     for ((key, _), times) in visits.iter() {
@@ -471,8 +469,8 @@ fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing>) -> CountedSeen {
 
 /// What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts what was seen,
 /// not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out.
-pub fn seen_sold(listings: &[Listing], sales: &[Noticed]) -> CountedSeen {
-    let mut found = most_in_a_visit(listings.iter().filter(|row| row.sold));
+pub fn seen_sold(listings: &[Listing], places: &InPlaces, sales: &[Noticed]) -> CountedSeen {
+    let mut found = most_in_a_visit(listings.iter().filter(|row| row.sold), places);
     let mut noticed: Ordered<(String, Exact), i64> = Ordered::default();
     for sale in sales {
         let key = (sale.seller.clone(), Exact(sale.each));
@@ -485,8 +483,8 @@ pub fn seen_sold(listings: &[Listing], sales: &[Noticed]) -> CountedSeen {
 }
 
 /// What LeafPeek saw for sale of an item, counted in the same way: a row is one, however many visits saw it.
-pub fn seen_listed(listings: &[Listing]) -> CountedSeen {
-    most_in_a_visit(listings.iter().filter(|row| !row.sold))
+pub fn seen_listed(listings: &[Listing], places: &InPlaces) -> CountedSeen {
+    most_in_a_visit(listings.iter().filter(|row| !row.sold), places)
 }
 
 pub fn how_many(counted: &CountedSeen) -> i64 {
@@ -844,7 +842,8 @@ pub fn item(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answer<
     let (id, category) = store.identity(name)?;
     // Never one for all pieces of a name
     let values = if needs_hover(name) { Values::default() } else { Values { sold: sold_from(&listings, &sales, None)?, listed: listed_from(&listings, None)? } };
-    let (were_sold, were_listed) = (seen_sold(&listings, &sales), seen_listed(&listings));
+    let places = store.in_places(name, since)?;
+    let (were_sold, were_listed) = (seen_sold(&listings, &places, &sales), seen_listed(&listings, &places));
     let average = |seen: &CountedSeen| mean(seen.keys().map(|(_, each)| each.0));
     let asked = listings.iter().rev().filter(|row| !row.sold).map(|row| (row.time, row.each)).collect();
     let paid = in_order(were_sold.iter().map(|((_, each), (first, _))| (*first, each.0)).collect());
