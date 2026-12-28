@@ -1,7 +1,11 @@
 //! What an NPC shop pays, which version 0.3 did not tell: the evenings with the player's own shop are played beside themselves with it (`evenings`), and nothing
 //! may differ but what it adds, and one move: a row's only line of labels goes up to make room for the price below it.
 
+use std::collections::BTreeMap;
+
 use market::proof::evening::Evening;
+use market::rows::Row;
+use reader::tables::items;
 use types::{Json, Object};
 
 use crate::visits::differences;
@@ -14,6 +18,9 @@ const UPPER: f64 = 15.0 / 11.0;
 /// How the hovered item's line begins.
 const HOVERED: [&str; 2] = ["NPC ", "market sold "];
 const EXPLAINED: &str = "NPC: what an NPC shop pays you for one.";
+/// The first row's x, y, width and height in the shop's window, and how far apart the rows begin.
+const PLACE: [f64; 4] = [5.0, 156.0, 199.0, 36.0];
+const PITCH: f64 = 40.0;
 
 /// What was seen in all these evenings.
 #[derive(Debug, Default)]
@@ -25,6 +32,137 @@ pub struct Seen {
     pub hovered: usize,
     /// Rows whose only line moved, once for each drawing and choice of groups.
     pub moved: usize,
+}
+
+/// What an NPC shop pays by the item table, as it has to be written.
+fn price_of(name: &str) -> Option<String> {
+    let digits = items::npc_price(name)?.to_string();
+    let written = match digits.len().checked_sub(3).filter(|at| *at > 0).and_then(|at| digits.split_at_checked(at)) {
+        Some((thousands, rest)) => format!("{thousands},{rest}"),
+        None => digits,
+    };
+    let is_star = items::all_named(name).flat_map(|item| item.ids).any(|id| (2_070_000..2_080_000).contains(id));
+    Some(written + if is_star { "+" } else { "" })
+}
+
+/// A row of the shop: which item it is of, whether it sells several in a bundle, and whether it is sold.
+#[derive(Debug, Clone)]
+struct InShop {
+    name: String,
+    bundle: bool,
+    sold: bool,
+}
+
+/// The rows of an evening's shop, for what stands beside them: where they are, and what they were in the newest picture.
+#[derive(Debug, Default)]
+pub struct Rows {
+    /// The top and the height of each, in the picture's pixels.
+    places: BTreeMap<usize, (f64, f64)>,
+    now: BTreeMap<usize, InShop>,
+    /// The scroll bar's place, and what each row last was at each of its places while this shop was open: a covered row keeps its label, and the page, which is
+    /// built less often, may not have it yet.
+    scrolled: i64,
+    before: BTreeMap<(i64, usize), InShop>,
+    /// The item whose description was read last.
+    hovered: Option<String>,
+}
+
+impl Rows {
+    fn follow(&mut self, message: &Json) {
+        let value = |name: &str| message.get("values").and_then(|values| values.get(name)).and_then(|value| value.get("value"));
+        if let Some(one) = value("equipment_numbers").and_then(Json::list).and_then(<[Json]>::first) {
+            self.hovered = Some(text(one, "name").to_owned());
+        }
+        let shop = value("player_shop").filter(|shop| !shop.is_null());
+        let area = message.get("areas").and_then(|areas| areas.get("player_shop"));
+        self.now.clear();
+        let (Some(shop), Some(area)) = (shop, area) else {
+            self.before.clear();
+            return;
+        };
+        let rows = shop.get("rows").and_then(Json::list).unwrap_or_default();
+        self.scrolled = number(shop, "scroll_position") as i64;
+        let (top, scale) = (number(area, "y"), number(area, "scale"));
+        for (k, row) in rows.iter().enumerate() {
+            let [_, y, _, height] = PLACE;
+            let grid = (y + PITCH * k as f64, height);
+            let given = row.get("place").and_then(Json::list).and_then(|place| Some((place.get(1)?.number()?, place.get(3)?.number()?)));
+            if given.is_some() || !self.places.contains_key(&k) {
+                let (y, height) = given.unwrap_or(grid);
+                self.places.insert(k, (top + y * scale, height * scale));
+            }
+            if let Some(row) = Row::of(row) {
+                let row = InShop { bundle: row.bundle() > 1, name: row.name, sold: row.sold };
+                self.before.insert((self.scrolled, k), row.clone());
+                self.now.insert(k, row);
+            }
+        }
+    }
+
+    /// The rows beside which a label of this height and size stands: on their only line, or on the upper or lower of two.
+    fn at(&self, y: f64, size: f64) -> Vec<usize> {
+        let of = |(top, height): &(f64, f64)| [UPPER, ALONE, 0.0].into_iter().any(|above| (y + above * size - (top + height / 2.0)).abs() < 1e-6);
+        self.places.iter().filter(|(_, place)| of(place)).map(|(k, _)| *k).collect()
+    }
+}
+
+/// The own shop's table on the page: its columns, and each row's cells.
+fn table(drawing: &Json) -> Option<(Vec<&str>, Vec<&[Json]>)> {
+    let sections = drawing.get("web_panel")?.list()?;
+    let own = sections.iter().find(|part| text(part, "title").starts_with("Your shop"))?;
+    let table = own.get("parts")?.list()?.iter().find(|part| text(part, "type") == "table")?;
+    let cells = |row: &'_ Json| -> Option<()> { row.get("cells")?.list().map(|_| ()) };
+    let rows = table.get("rows")?.list()?;
+    rows.iter().all(|row| cells(row).is_some()).then(|| {
+        let columns = table.get("columns").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
+        (columns, rows.iter().map(|row| row.get("cells").and_then(Json::list).unwrap_or_default()).collect())
+    })
+}
+
+/// The rows that the page shows, by their places in sight, also those that are covered now. From the drawing without prices, which is as version 0.3 drew it.
+fn on_page(plain: &Json) -> BTreeMap<usize, InShop> {
+    let row = |(k, cells): (usize, &&[Json])| {
+        let [name, deal, price, ..] = cells else { return None };
+        let name = Some(text(name, "text")).filter(|name| !name.is_empty())?.to_owned();
+        Some((k, InShop { name, bundle: text(price, "note").contains(" for "), sold: text(deal, "text") == "SOLD" }))
+    };
+    table(plain).map(|(_, rows)| rows.iter().enumerate().filter_map(row).collect()).unwrap_or_default()
+}
+
+/// The page's column: in each row what the item table says of its item, and nothing in a sold one.
+fn column(plain: &Json, priced: &Json) -> Result<(), String> {
+    let Some((columns, rows)) = table(priced) else { return Ok(()) };
+    let at = columns.iter().position(|name| *name == "NPC").ok_or("the own shop's table has no column for the price")?;
+    let known = on_page(plain);
+    for (k, cells) in rows.iter().enumerate() {
+        let cell = cells.get(at).ok_or("a row without its cell")?;
+        let shown = cell.text().unwrap_or_else(|| text(cell, "text"));
+        let right = known.get(&k).filter(|row| !row.sold).and_then(|row| price_of(&row.name)).unwrap_or_else(|| "–".to_owned());
+        if shown != right {
+            return Err(format!("row {k} of the page has the price {shown}, not {right}"));
+        }
+    }
+    Ok(())
+}
+
+/// The first line of the page's section "Under the mouse".
+fn under(drawing: &Json) -> &str {
+    let sections = drawing.get("web_panel").and_then(Json::list).unwrap_or_default();
+    let section = sections.iter().find(|part| text(part, "title") == "Under the mouse");
+    section.and_then(|section| section.get("parts")).and_then(Json::list).and_then(<[Json]>::first).map_or("", first_piece)
+}
+
+/// The hovered item's words on the page, which begin with what the item table says of it; None where nothing is added.
+fn hovered_words<'a>(plain: &Json, priced: &'a Json, own: bool) -> Result<Option<&'a str>, String> {
+    let (named, shown) = (under(plain), under(priced));
+    let Some(words) = shown.strip_prefix(named).filter(|words| !words.is_empty()) else { return Ok(None) };
+    let words = words.strip_prefix(": ").filter(|_| own).ok_or(format!("the page says {shown}"))?;
+    let name = named.rsplit_once(" (+").filter(|(_, more)| more.ends_with(')')).map_or(named, |(name, _)| name);
+    let price = words.strip_prefix("NPC ").map(|rest| rest.split(", ").next().unwrap_or_default().to_owned());
+    if price != price_of(name) {
+        return Err(format!("the page says {shown}, and the table {:?}", price_of(name)));
+    }
+    Ok(Some(words))
 }
 
 fn text<'a>(of: &'a Json, name: &str) -> &'a str {
@@ -61,8 +199,25 @@ fn only_in_each(mut one: Vec<Json>, mut other: Vec<Json>) -> (Vec<Json>, Vec<Jso
 }
 
 /// The rows whose line moved, as it may; an error for anything else that differs in the shapes.
-fn shapes(without: Vec<Json>, with: Vec<Json>) -> Result<(usize, usize), String> {
+fn shapes(without: Vec<Json>, with: Vec<Json>, shop: &Rows, page: &BTreeMap<usize, InShop>) -> Result<(usize, usize), String> {
     let (prices, others): (Vec<Json>, Vec<Json>) = with.into_iter().partition(|shape| text(shape, "text").starts_with("NPC "));
+    let mut beside = Vec::new();
+    for price in &prices {
+        // In a made-up shop several rows can lie at one place
+        let there = shop.at(number(price, "y"), number(price, "size"));
+        let right = |k: &usize| -> Vec<String> {
+            // A covered row is known from the page, or from an earlier picture
+            let rows = match shop.now.get(k) {
+                Some(row) => vec![row],
+                None => [page.get(k), shop.before.get(&(shop.scrolled, *k))].into_iter().flatten().collect(),
+            };
+            let words = |row: &InShop| Some(format!("NPC {}{}", price_of(&row.name)?, if row.bundle { " each" } else { "" }));
+            rows.into_iter().filter(|row| !row.sold).filter_map(words).collect()
+        };
+        let k = there.iter().find(|k| !beside.contains(*k) && right(k).iter().any(|words| words == text(price, "text")));
+        beside
+            .push(*k.ok_or_else(|| format!("{} stands beside the rows {there:?}, where {:?} can stand, once", text(price, "text"), there.iter().map(right).collect::<Vec<_>>()))?);
+    }
     let (stood, stand) = only_in_each(without, others);
     if stood.len() != stand.len() {
         return Err(format!("{} labels are gone and {} new: {}", stood.len(), stand.len(), stood.iter().chain(&stand).map(Json::written).collect::<Vec<_>>().join(" ")));
@@ -123,7 +278,10 @@ fn without(part: &Json, section: &str) -> Json {
 }
 
 /// What differs between a drawing without the prices and one with them, but for what they add.
-fn compared(plain: &Json, priced: &Json, seen: &mut Seen) -> Result<(), String> {
+fn compared(plain: &Json, priced: &Json, shop: &Rows, seen: &mut Seen) -> Result<(), String> {
+    column(plain, priced)?;
+    let is_own = plain.get("panel").and_then(Json::list).unwrap_or_default().iter().any(|row| first_piece(row).starts_with("Your shop"));
+    let (words, page) = (hovered_words(plain, priced, is_own)?, on_page(plain));
     let mut found = Vec::new();
     for name in ["explains", "web_panel", "overview", "data"] {
         let part = |of: &Json| of.get(name).cloned().unwrap_or(Json::Null);
@@ -139,11 +297,17 @@ fn compared(plain: &Json, priced: &Json, seen: &mut Seen) -> Result<(), String> 
         let (rows, with) = (of(plain, "panel"), of(priced, "panel"));
         let own = rows.iter().any(|row| first_piece(row).starts_with("Your shop"));
         let (gone, new) = only_in_each(rows, with);
-        let is_line = |row: &Json| own && HOVERED.iter().any(|begins| first_piece(row).starts_with(begins));
+        // The page can be behind; where it has the words, they are the same
+        let right = shop.hovered.as_deref().and_then(price_of);
+        let is_line = |row: &Json| {
+            let line = first_piece(row);
+            let price = line.strip_prefix("NPC ").map(|rest| rest.split(", ").next().unwrap_or_default().to_owned());
+            own && HOVERED.iter().any(|begins| line.starts_with(begins)) && price == right && words.is_none_or(|words| words == line)
+        };
         if !gone.is_empty() || new.len() > 1 || !new.iter().all(is_line) {
-            return Err(format!("the panel: {}", gone.iter().chain(&new).map(Json::written).collect::<Vec<_>>().join(" ")));
+            return Err(format!("the page {:?} and {:?}, the panel: {}", under(plain), under(priced), gone.iter().chain(&new).map(Json::written).collect::<Vec<_>>().join(" ")));
         }
-        let (labels, moved) = shapes(of(plain, "shapes"), of(priced, "shapes")).map_err(|why| format!("with {shown:?} of {GROUPS:?} shown, {why}"))?;
+        let (labels, moved) = shapes(of(plain, "shapes"), of(priced, "shapes"), shop, &page).map_err(|why| format!("with {shown:?} of {GROUPS:?} shown, {why}"))?;
         let [_, values, ..] = shown;
         if (labels > 0 || !new.is_empty()) && !(own && values) {
             return Err("a price where none may be".to_owned());
@@ -155,10 +319,11 @@ fn compared(plain: &Json, priced: &Json, seen: &mut Seen) -> Result<(), String> 
 }
 
 /// Plays a step with the prices too. `gave`, `log` and `database`: what came without them.
-pub fn step(evening: &mut Evening, (at, message): (f64, &Json), (gave, log, database): (Option<&Json>, &Json, &Json), seen: &mut Seen) -> Result<(), String> {
+pub fn step(evening: &mut Evening, (at, message): (f64, &Json), (gave, log, database): (Option<&Json>, &Json, &Json), shop: &mut Rows, seen: &mut Seen) -> Result<(), String> {
+    shop.follow(message);
     match (gave, evening.answer(at, message)?.as_ref()) {
         (None, None) => {}
-        (Some(plain), Some(priced)) => compared(plain, priced, seen)?,
+        (Some(plain), Some(priced)) => compared(plain, priced, shop, seen)?,
         _ => return Err("only one of both draws".to_owned()),
     }
     if Json::from(evening.log()) != *log {

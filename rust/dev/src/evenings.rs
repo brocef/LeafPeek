@@ -10,7 +10,7 @@ use market::proof::evening::Evening;
 use types::{Json, Object};
 
 use crate::book;
-use crate::npc_prices::{self, Seen};
+use crate::npc_prices::{self, Rows, Seen};
 use crate::visits::differences;
 
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
@@ -27,6 +27,8 @@ struct Playing {
     evening: Evening,
     /// The same with what an NPC shop pays, where the own shop is shown.
     priced: Option<Evening>,
+    /// The shop's rows, for the check of these prices.
+    shop: Rows,
     /// The parts of the last drawing, as Python has them.
     drawn: Object,
 }
@@ -58,7 +60,7 @@ impl Playing {
         differences(line.get("database").unwrap_or(&Json::Null), &database, "database", &mut found);
         if let Some(priced) = &mut self.priced {
             let message = (at, line.get("message").ok_or("no message")?);
-            if let Err(why) = npc_prices::step(priced, message, (gave.as_ref(), &log, &database), seen) {
+            if let Err(why) = npc_prices::step(priced, message, (gave.as_ref(), &log, &database), &mut self.shop, seen) {
                 found.push(("with NPC prices".to_owned(), why));
             }
         }
@@ -100,7 +102,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             let evening = Evening::new(&line).map_err(|why| format!("line {number}, {name}: {why}"))?;
             let priced = if with_own.remove(&number) { Some(Evening::with_npc_prices(&line)?) } else { None };
             seen.evenings += usize::from(priced.is_some());
-            playing = Some(Playing { name: name.to_owned(), evening, priced, drawn: Object::new() });
+            playing = Some(Playing { name: name.to_owned(), evening, priced, shop: Rows::default(), drawn: Object::new() });
             continue;
         }
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
