@@ -4,9 +4,10 @@
 use std::io;
 use std::path::Path;
 
+use types::broke::caught;
 use types::{Json, Object};
 
-use super::{Answer, DISCARDED, Inner, Moving, TaskCollector, WAITS, alive, answered, cut, if_text, in_background, results, shown, unless_it_breaks};
+use super::{Answer, DISCARDED, Inner, Moving, TaskCollector, WAITS, alive, answered, cut, if_text, in_background, results, shown};
 use crate::core::locked;
 use crate::given::Level;
 
@@ -80,7 +81,7 @@ impl Inner {
 
     /// On its own thread. When something breaks down in it, the task can be collected for again, and the plugin is answered.
     fn discard_whatever_happens(&self, task: &str, asked: Option<&Json>, amount: i64, answer: &Answer) {
-        let Err(why) = unless_it_breaks(|| self.discard(task, asked, amount, answer)) else { return };
+        let Err(why) = caught(|| self.discard(task, asked, amount, answer)) else { return };
         locked(&self.moving).discarding_task = None; // this one's: there is one discard at a time
         let name = shown(asked);
         self.say(Level::Error, format!("the discard of {name} could not be done: {why}"));
