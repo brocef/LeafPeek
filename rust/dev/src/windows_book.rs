@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use system::{Rect, Shape};
 use web::proof::arrays::fraction;
 
-use crate::mac::{Found, compare_with, face, list, number_of, perhaps, shapes, text_of, whole};
+#[cfg(windows)]
+use crate::mac::face;
+use crate::mac::{Found, compare_with, list, number_of, perhaps, shapes, text_of, whole};
 
 /// The width and the ink of a text worked out from it, as `measure` and `coverage` in the tool.
 struct Made;
