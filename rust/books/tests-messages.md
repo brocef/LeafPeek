@@ -104,11 +104,11 @@ Where each test function of this part is covered. "Book" means cases of `message
 |---|---|
 | `test_an_item_over_pale_ground_is_read_with_its_own_strength` | Book: 6 of its 285 questions |
 | `test_recorded_lines_over_pale_ground` | Compared once: 6 questions, whose pictures are too large for the book |
-| `test_a_name_that_ends_a_longer_one_is_never_read_by_the_second_try` | Book: 2 of its 11 questions |
-| `test_a_window_over_a_name_s_beginning_gives_no_other_name` | Compared once: 508 questions, whose pictures are too large for the book |
+| `test_a_name_that_ends_a_longer_one_is_never_read_by_the_second_try` | Book: 4 of its 11 questions |
+| `test_a_window_over_a_name_s_beginning_gives_no_other_name` | Book: 4 of its 508 questions |
 | `test_a_name_the_table_lacks_is_not_read_as_one_it_resembles` | Book: 2 of its 6 questions |
-| `test_one_missing_pixel_of_ink_or_one_too_many_leaves_the_line_unread` | Compared once: 6 questions, whose pictures are too large for the book |
-| `test_a_digit_made_by_light_is_not_read_by_the_second_try` | Compared once: 4 questions, whose pictures are too large for the book |
+| `test_one_missing_pixel_of_ink_or_one_too_many_leaves_the_line_unread` | Book: 4 of its 6 questions |
+| `test_a_digit_made_by_light_is_not_read_by_the_second_try` | Book: 4 of its 4 questions |
 | `test_a_line_fainter_than_the_first_try_takes_is_not_read` | Book: 2 of its 2 questions |
 | `test_the_second_try_is_only_for_lines_the_first_cannot_take_apart` | Not needed: the way of working. The lines it reads are in the book |
 | `test_the_second_try_draws_nothing_where_no_message_is` | Not needed: the way of working. Its grounds are in the book |
