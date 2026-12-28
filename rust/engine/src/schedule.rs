@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-/// Looks a second at most, whatever the player chose, but for `inputs::CHANNEL_RATE`: the rules that ask for a second look were tried up to here.
+/// Looks a second at most, whatever the player or a program chose, but for `inputs::CHANNEL_RATE`: the rules that ask for a second look were tried up to here.
 pub const LOOKS: f64 = 5.0;
 /// Seconds from one asking to the next picture between, at least: a screen seldom shows more pictures.
 const APART: f64 = 1.0 / 60.0;
@@ -12,7 +12,7 @@ const RESERVE: f64 = 0.01;
 /// One that has to come sooner than its place is asked for so many seconds sooner still, since a wait may last a little longer than it should.
 const WAKING: f64 = 0.002;
 /// After a picture between that ran out of its time there is none until so many looks have come. The system may still be at work on it, and then the look has
-/// to wait: that must not happen look after look.
+/// to wait: that must not happen look after look. The same holds for one that was still being read when the look was due.
 const LOOKS_ALONE: usize = 5;
 /// The slowest of so many tells how long the next one may take.
 const REMEMBERED: usize = 5;
@@ -111,7 +111,16 @@ impl Schedule {
         if let Some(handed) = self.handed.take() {
             self.reading.note(now - handed);
             self.rested = now + (now - handed);
+            // It was one between when one was asked for since the look
+            if self.gap.is_some_and(|gap| gap.asked > 0 && now > gap.due + SAME) {
+                self.too_late();
+            }
         }
+    }
+
+    /// The one asked for last shows what the last picture showed. To find that out it was copied and compared, so a rest as long as that takes comes after it too.
+    pub fn unchanged(&mut self, now: f64) {
+        self.rested = now + self.copying.get();
     }
 
     /// No more pictures until the next look: this one failed, or the look did.

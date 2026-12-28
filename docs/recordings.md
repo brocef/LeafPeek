@@ -1,6 +1,6 @@
 # Organizing recordings
 
-Recordings are large (about 300 MB a minute at the usual 4 pictures a second; the setting `pictures_per_second` changes that in the same measure, and while "Select a world/channel" is shown there are up to twice as many), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
+Recordings are large, about 375 MB a minute, and only parts of them are useful. They hold at most 5 pictures a second, however many `pictures_per_second` lets LeafPeek read: those between are for showing alone and are not kept. With a setting below 5 they are smaller in the same measure. While "Select a world/channel" is shown there are up to 8 a second. After each one, cut out the key moments, give each a category, and delete the rest.
 
 Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another ([README, "Where LeafPeek keeps its files"](../README.md#where-leafpeek-keeps-its-files)).
 
@@ -107,7 +107,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    | `kind` | yes | `recording` or `capture` |
    | `platform` | no, default `any` | which computer's pictures the task is for: `mac`, `windows` or `any`; the panel shows a task only when it fits where the game's pictures come from |
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
-   | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
+   | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3.75 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
    | `instructions` | yes | what to do in the game, as short steps in plain words, at most 1,000 letters. A line that begins with `1.` or `-` starts a new row in the panel; other line breaks are spaces |
 
