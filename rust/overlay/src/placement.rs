@@ -408,7 +408,8 @@ impl Layout {
         }
         // A title bar last placed past its column's end is held by the end by which it was placed: judged by the ordinary end, it would leave at once, and
         // come back as soon as its other place was gone.
-        let past_end = shown.folded && self.past_end.remove(name);
+        let was_past_end = self.past_end.remove(name); // forgotten also when the card is open now
+        let past_end = shown.folded && was_past_end;
         let choice = natural.map(|found| self.hold(&shown, found, columns, w, ground, obstacles, if past_end { End::Band } else { end }, past_end));
         let Some((k, Fit { rect, cap, opened }, column)) = choice.and_then(|(k, fit)| Some((k, fit, columns.get(k)?.clone()))) else {
             return self.place_dimmed(&shown, for_room, w, ground, columns, current, obstacles);

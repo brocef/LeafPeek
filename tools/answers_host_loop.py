@@ -20,6 +20,7 @@ sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]  # this tree's 
 
 import answers_host_collecting as collecting  # noqa: E402
 import answers_host_evenings as evenings  # noqa: E402
+import answers_host_report as reports  # noqa: E402
 import answers_host_screen as screens  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek.host import process  # noqa: E402
@@ -98,7 +99,7 @@ def random_json(count: int, seed: int = 1) -> Iterator[Case]:
         yield "read_json", f"random {number}", {"content": content.hex(), "strict": bool(number % 3)}
 
 
-ASKED: dict[str, Callable[..., Any]] = {"read_json": read_json, "collecting": collecting.run, "evening": evenings.run, "page": evenings.page, "screen": screens.run}
+ASKED: dict[str, Callable[..., Any]] = {"read_json": read_json, "collecting": collecting.run, "evening": evenings.run, "page": evenings.page, "screen": screens.run, "report": reports.report}
 
 
 def cases() -> Iterator[Case]:
@@ -106,6 +107,7 @@ def cases() -> Iterator[Case]:
     yield from collecting.cases()
     yield from evenings.cases()
     yield from screens.cases()
+    yield from reports.cases()
 
 
 def lines(given: Iterator[Case]) -> Iterator[str]:

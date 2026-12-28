@@ -341,10 +341,10 @@ impl PluginLog for OfPlugin {
     }
 }
 
-/// The engine's log as lines of the core's. Weak, since the logs outlive the engine and not the other way round.
+/// The engine's log as lines of the core's, each with the part that wrote it. Weak, since the logs outlive the engine and not the other way round.
 pub fn for_engine(logs: &Arc<CoreLogs>) -> engine::Log {
     let logs: Weak<CoreLogs> = Arc::downgrade(logs);
-    engine::Log::to(move |level, line| {
+    engine::Log::with_parts(move |level, part, line| {
         let level = match level {
             engine::Level::Debug => logs::Level::Debug,
             engine::Level::Info => logs::Level::Info,
@@ -352,7 +352,7 @@ pub fn for_engine(logs: &Arc<CoreLogs>) -> engine::Log {
             engine::Level::Error => logs::Level::Error,
         };
         if let Some(logs) = logs.upgrade() {
-            logs.write(&Record::new(level, "engine.loop", line));
+            logs.write(&Record::new(level, part, line));
         }
     })
 }
