@@ -4,7 +4,7 @@ use picture::{Area, View};
 use types::Place;
 
 use super::browser::{NEAR_TINT, is_line_white};
-use super::{ABOVE_NAME, BESIDE, DOT_AT, DOT_SIDE, LINE, NAME_HEIGHT, NAME_X, OWNER, WIDTH};
+use super::{ABOVE_NAME, BESIDE, DOT_AT, DOT_SIDE, LINE, NAME_HEIGHT, NAME_X, ORANGE, OWNER, WIDTH};
 use crate::kept;
 use crate::panels::{Context, Fault};
 use crate::pointer::{self, Placed};
@@ -39,6 +39,31 @@ pub(crate) const WIDEST: usize = 282;
 pub fn hovered_points((x, y, _, _): Place) -> [(i64, i64); 2] {
     let (x, y) = (x + DOT_AT.0 as i64 + HOVERED.0, y + DOT_AT.1 as i64 + HOVERED.1);
     [(x, y), (x, y - OWNER as i64)]
+}
+
+/// Where a line with the item's maker is looked for, from the place where the name begins: rows and columns that a box with that line fills, and no other box
+/// reaches; then the rows and columns of the line's letters.
+const MAKER_BOX: (i64, i64, usize, usize) = (-34, 4, 18, 216);
+const MAKER_LETTERS: (i64, i64, usize, usize) = (-(OWNER as i64), NAME_X as i64, NAME_HEIGHT, WIDTH - NAME_X);
+/// The share of the box's colours there with a line, at least, and without one, at most; and the fewest pixels of the maker's name. In the 8,200 recorded
+/// pictures of 2026-12 the share was 0.89 to 0.96 in 9 boxes with a line, which had 49 to 112 such pixels, and at most 0.29 in 1,190 without one.
+const WITH_LINE: f64 = 0.8;
+const WITHOUT_LINE: f64 = 0.5;
+const MAKER_INK: usize = 20;
+
+/// Whether the box whose name begins in this column and row of the game's own picture has a line with the item's maker above the name. None when that is not
+/// certain. It says at which of the two `hovered_points` the mouse was when the game drew the box, also when the pointer has moved on since.
+pub fn has_makers_line(pixels: View, (left, top): (i64, i64)) -> Option<bool> {
+    let part = |(down, right, height, width): (i64, i64, usize, usize)| {
+        let (top, left) = (usize::try_from(top + down).ok()?, usize::try_from(left + right).ok()?);
+        let part = pixels.cut(Area { top, left, height, width });
+        ((part.height(), part.width()) == (height, width)).then_some(part)
+    };
+    let (look, letters) = (part(MAKER_BOX)?, part(MAKER_LETTERS)?);
+    let its = look.rows().flatten().filter(|pixel| tinted(**pixel, 0)).count();
+    let share = its as f64 / (look.height() * look.width()) as f64;
+    let ink = letters.rows().flatten().filter(|pixel| **pixel == ORANGE).count();
+    if share >= WITH_LINE && ink >= MAKER_INK { Some(true) } else { (share <= WITHOUT_LINE).then_some(false) }
 }
 
 /// Whether a pixel has the box's colours, or is up to `wider` beyond them. Follows `_tinted`.
@@ -245,6 +270,22 @@ mod tests {
     fn a_single_pixel_without_the_tint_does_not_end_a_box() {
         let end = |shown: &str| box_end(shown.chars().map(|c| c == '#'));
         assert_eq!([end("###.#..#"), end("###..###"), end("..####"), end(".###"), end(""), end("###."), end("#.#.#.")], [5, 3, 0, 4, 0, 3, 5]);
+    }
+
+    #[test]
+    fn a_line_with_the_maker_is_certain_only_with_the_box_and_the_letters() {
+        // So many of the 18 rows that only a box with the line fills have the box's colour, and so many pixels the maker's.
+        let told = |rows: usize, ink: usize| {
+            let mut picture = picture::Pixels::by_rows(100, 300, |row, into| into.fill(if (26..26 + rows).contains(&row) { [90, 45, 45] } else { [200; 3] }));
+            picture.row_mut(47).iter_mut().skip(100).take(ink).for_each(|pixel| *pixel = ORANGE);
+            has_makers_line(picture.view(), (20, 60))
+        };
+        assert_eq!([told(18, 20), told(15, 20), told(18, 19), told(14, 40)], [Some(true), Some(true), None, None]);
+        assert_eq!([told(9, 40), told(10, 0), told(0, 0)], [Some(false), None, Some(false)]);
+        // Where the picture ends, nothing is certain.
+        let picture = picture::Pixels::by_rows(100, 300, |_, into| into.fill([200; 3]));
+        assert_eq!([(20, 33), (77, 60), (-5, 60)].map(|place| has_makers_line(picture.view(), place)), [None; 3]);
+        assert_eq!([(20, 34), (76, 60), (-4, 60)].map(|place| has_makers_line(picture.view(), place)), [Some(false); 3]);
     }
 
     /// Python raises an error there.

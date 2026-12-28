@@ -658,7 +658,7 @@ impl Core {
         let Handled { picture, letters, readings, inventory, areas } = handled;
         let pixels = &*picture.pixels;
         if let Some(learner) = &mut self.learner {
-            match learner.complete(pixels, readings, areas) {
+            match learner.complete(&picture.pixels, readings, areas, picture.again) {
                 Ok((named, found)) => {
                     *inventory = named;
                     new.extend(found);

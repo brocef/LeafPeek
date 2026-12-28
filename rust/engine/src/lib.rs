@@ -13,6 +13,7 @@ pub mod now;
 pub mod observation;
 pub mod png_files;
 pub mod reading_status;
+mod resting;
 pub mod samples;
 pub mod schedule;
 pub mod seen;
