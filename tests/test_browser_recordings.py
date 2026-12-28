@@ -28,6 +28,7 @@ OWN = [("Blood Avarice", 12000), ("Blue Bamboo Hat", 1500), ("Mithril Maul", 650
        ("Niam", 9000)]
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not CHROME_PICTURES, reason="needs the owner's Chrome pictures of 2026-12-05 21:11")
 @pytest.mark.parametrize("path", CHROME_PICTURES, ids=lambda path: path.name)
 def test_chrome_s_pictures_of_an_inventory_and_a_shop_are_read(path):
@@ -39,6 +40,7 @@ def test_chrome_s_pictures_of_an_inventory_and_a_shop_are_read(path):
     assert (shop.own_tab, shop.buy_back, shop.mesos) == ("equip", False, 1419869)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not CHROME_PICTURES, reason="needs the owner's Chrome pictures of 2026-12-05 21:11")
 @pytest.mark.parametrize("path", CHROME_PICTURES, ids=lambda path: path.name)
 def test_the_owner_s_learned_items_change_nothing_that_chrome_s_pictures_already_gave(path):

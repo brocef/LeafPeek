@@ -9,9 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-engine.workspace = true
 files.workspace = true
 host.workspace = true
+system.workspace = true
 types.workspace = true
 
 # A page in the browser needs none of these: it has no server, no overlay and no icons of its own

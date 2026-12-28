@@ -4,8 +4,11 @@
 //! Only `leafpeek run` in development mode makes a collector, and the host passes it requests only from the Development plugin.
 
 mod discard;
+mod joined;
 mod report;
 pub mod results;
+
+pub use joined::OfEngine;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -48,10 +51,11 @@ pub type Hears = Arc<dyn Fn(&str, &str) + Send + Sync>;
 /// Hears each `collected` message.
 pub type Answer = Arc<dyn Fn(Json) + Send + Sync>;
 
-/// What saves pictures and recordings of a task: `leafpeek.frames.clips.Clips`. The first two give why it was refused, or "" when it began.
+/// What saves pictures and recordings of a task: `leafpeek.frames.clips.Clips`. The first two give why it was refused, or "" when it began. An error is
+/// for what Python would raise, in its words.
 pub trait Clips: Send + Sync {
-    fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> String;
-    fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> String;
+    fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> Result<String, String>;
+    fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> Result<String, String>;
     /// Ends a task's recording at the next picture. Whether one was running.
     fn stop_recording(&self) -> Result<bool, String>;
     /// "mac" or "windows": the computer that the pictures come from, when it is known.
@@ -171,12 +175,13 @@ fn answered(task: impl Into<Json>, kind: impl Into<Json>, status: &str, name: im
     found.with("name", name).with("text", text).into()
 }
 
-/// Python's `int(text)` for a small file that LeafPeek wrote itself; the error in its words.
+/// Python's `int(text)` for a small file that LeafPeek wrote itself, with 0 for a number below it; the error in its words.
 fn whole(text: &str) -> Result<u128, String> {
-    let digits = text.trim().trim_start_matches('+');
+    let below = text.starts_with('-');
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let fits = digits.split('_').all(|part| !part.is_empty() && part.bytes().all(|digit| digit.is_ascii_digit()));
     let found = fits.then(|| digits.replace('_', "").parse().ok()).flatten();
-    found.ok_or_else(|| format!("invalid literal for int() with base 10: {}", python::json::repr_text(text)))
+    found.map(|number| if below { 0 } else { number }).ok_or_else(|| format!("invalid literal for int() with base 10: {}", python::json::repr_text(text)))
 }
 
 fn alive(work: &Work) -> bool {
@@ -292,24 +297,29 @@ impl TaskCollector {
             return tell("refused", "", &format!("a discard of {task} is being done; try again when it ends"));
         }
         // The number is kept before the result is started, so that it is never used again, even if LeafPeek stops part way
+        let broken = |tell: &dyn Fn(&str, &str, &str), why: &str| {
+            inner.say(Level::Error, format!("the request of the collection task {task} could not be done"));
+            tell("failed", &name, &format!("it could not be done: {why}"));
+        };
         let undo = match inner.keep(task, &name) {
             Ok(undo) => undo,
-            Err(why) => {
-                inner.say(Level::Error, format!("the request of the collection task {task} could not be done"));
-                return tell("failed", &name, &format!("it could not be done: {why}"));
-            }
+            Err(why) => return broken(&tell, &why),
         };
         let (path, notes) = (inner.folder.join(task).join(&name), format!("task {task}"));
         let tell = Arc::new(tell);
         let told: Hears = {
-            let tell = tell.clone();
+            let (tell, name) = (tell.clone(), name.clone());
             Arc::new(move |status, text| tell(status, &name, text))
         };
         let clips = &inner.tools.clips;
         let refused = if kind == "capture" { clips.capture_to(&path, &notes, told) } else { clips.record_to(&path, &notes, seconds, told) };
-        if !refused.is_empty() {
-            inner.put_back(task, undo); // a refusal leaves nothing behind
-            tell("refused", "", &refused);
+        match refused {
+            Err(why) => broken(&*tell, &why),
+            Ok(refused) if !refused.is_empty() => {
+                inner.put_back(task, undo); // a refusal leaves nothing behind
+                tell("refused", "", &refused);
+            }
+            Ok(_) => {}
         }
     }
 }
@@ -389,7 +399,7 @@ impl Inner {
     fn last(&self, task: &str) -> u128 {
         let path = self.folder.join(task).join(LAST);
         let found = match self.files().read(&path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return 0,
+            Err(error) if files::meant(&error) == io::ErrorKind::NotFound => return 0,
             Err(error) => Err(files::said(&error, &path)),
             Ok(data) => files::read_text(&data).and_then(|text| whole(text.trim())),
         };
@@ -405,11 +415,11 @@ impl Inner {
         let (folder, files) = (self.folder.join(task), self.files());
         let last = folder.join(LAST);
         let made = [&folder, &self.folder].into_iter().filter(|folder| !files.is_folder(folder)).cloned().collect();
-        let before = files.read(&last).ok();
+        let before = files.read(&last).ok().map(|data| files::read_text(&data)).transpose()?;
         files.make_folders(&folder).map_err(|error| files::said(&error, &folder))?;
         let number = name.rsplit('-').next().unwrap_or_default();
         files.write(&last, &files::as_text(&format!("{number}\n"))).map_err(|error| files::said(&error, &last))?;
-        Ok(before.map_or(Undo::Folders(made), Undo::Last))
+        Ok(before.map_or(Undo::Folders(made), |text| Undo::Last(files::as_text(&text))))
     }
 
     fn put_back(&self, task: &str, undo: Undo) {
@@ -418,7 +428,7 @@ impl Inner {
         let done = match undo {
             Undo::Last(before) => files.write(&last, &before).map_err(|error| files::said(&error, &last)),
             Undo::Folders(made) => match files.remove(&last) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(files::said(&error, &last)),
+                Err(error) if files::meant(&error) != io::ErrorKind::NotFound => Err(files::said(&error, &last)),
                 // A folder is empty unless something else wrote there meanwhile, in which case it stays
                 _ => made.iter().try_for_each(|made| files.remove_folder(made).map_err(|error| files::said(&error, made))),
             },

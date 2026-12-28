@@ -998,3 +998,87 @@ fn of_the_list(hover: &Hover, known: &Rows) -> bool {
     let seen = hover.seen();
     !named.is_empty() && named.into_iter().all(|i| hover.clear_in(i, false, &seen))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Hover, Numbers, Rows, Set, Sight, pairing};
+    use crate::checks::Check;
+
+    fn stats(dex: i64) -> Vec<(String, i64, i64)> {
+        vec![("DEX".to_owned(), dex, dex - 6), ("Weapon Def.".to_owned(), 83, 0)]
+    }
+
+    /// As `test_a_check_is_spoken_against_only_by_what_both_know`: the (+N) and the gender are read with the name. None is "not read" where the (+N) is None,
+    /// and else "no gender"; a (+0) is "no (+N)".
+    #[test]
+    fn a_check_is_spoken_against_only_by_what_both_know() {
+        type Said = (Option<i64>, Option<&'static str>);
+        let numbers = |name: Option<&str>, (improved, gender): Said, dex: i64, slots| Numbers {
+            name: name.map(str::to_owned),
+            improved,
+            gender: gender.map(str::to_owned),
+            type_shown: None,
+            stats: Some(stats(dex)),
+            slots: Some(slots),
+        };
+        let check = |(improved, gender): Said| {
+            let gender = gender.map(str::to_owned);
+            Check {
+                name: "Blue Avenger".to_owned(),
+                id: None,
+                price: 1_200_000,
+                per_bundle: 1,
+                stats: stats(9),
+                slots: 0,
+                improved,
+                gender,
+                type_shown: None,
+                read: 1.0,
+                sold: false,
+                ended: None,
+                spot: None,
+                sold_here: false,
+            }
+        };
+        let agree = |here: Said, there: Said| numbers(here.0.map(|_| "Blue Avenger"), here, 9, 0).agree(&check(there));
+        let unread = (None, None);
+        assert!(agree(unread, unread) && agree((Some(6), None), unread) && agree((Some(0), Some("M")), unread) && agree(unread, (Some(6), Some("M"))));
+        let every = [(Some(6), None), (Some(0), None), (Some(6), Some("M")), (Some(0), Some("F"))];
+        for one in every {
+            for other in every {
+                assert_eq!(agree(one, other), one == other);
+            }
+        }
+        let six = (Some(6), None);
+        let nothing_read = Numbers { stats: None, slots: None, ..numbers(Some("Blue Avenger"), six, 9, 0) };
+        assert!(!numbers(Some("Blue Avenger"), six, 6, 0).agree(&check(unread)) && !numbers(None, unread, 9, 1).agree(&check(unread)));
+        assert!(!numbers(Some("Steel Shield"), six, 9, 0).agree(&check(unread)) && nothing_read.agree(&check(unread)));
+    }
+
+    /// As `test_rows_between_the_description_and_the_hovered_row_may_be_covered_by_it`: row 0 is not read, and ends at 36. A box that reaches up to it can cover it.
+    #[test]
+    fn rows_between_the_description_and_the_hovered_row_may_be_covered_by_it() {
+        for (top, clear) in [(300.0, false), (50.0, true)] {
+            let places = [0.0, 40.0, 80.0, 120.0].map(|y| (0.0, y, 199.0, 36.0)).to_vec();
+            let numbers = Numbers { name: None, improved: None, gender: None, type_shown: None, stats: None, slots: None };
+            let sight = Sight { points: vec![(5.0, 130.0)], top, places, numbers, at_edge: false, exact: false, place: (0.0, 0.0) };
+            let nothing = Set::new();
+            let hover = |unread: Set| Hover {
+                sight: sight.clone(),
+                page: Some(super::Page::Top),
+                last: 1.0,
+                before: nothing.clone(),
+                rows: Rows::new(),
+                unread,
+                latest: Rows::new(),
+                pairs: Vec::new(),
+                told: None,
+                length: 0,
+                dim: None,
+                plain: nothing.clone(),
+            };
+            assert!(pairing::looked_at((5.0, 130.0), &sight.places.iter().copied().map(pairing::Place::new).collect::<Vec<_>>()).contains(&3));
+            assert_eq!((hover(Set::from([0])).clear_above(3, false), hover(nothing.clone()).clear_above(3, false)), (clear, true));
+        }
+    }
+}

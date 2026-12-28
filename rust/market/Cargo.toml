@@ -12,9 +12,15 @@ workspace = true
 [features]
 proof = []
 
+[[test]]
+name = "reading"
+required-features = ["proof"]
+
 [dependencies]
 files.workspace = true
 helpers.workspace = true
+look.workspace = true
+plugin.workspace = true
 python.workspace = true
 reader.workspace = true
 rusqlite.workspace = true

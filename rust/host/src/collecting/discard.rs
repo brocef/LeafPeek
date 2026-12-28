@@ -16,7 +16,7 @@ fn why(name: &str, task: &str, error: &io::Error) -> String {
         "PermissionError" => "something has a file in it open (a viewer, or a recording tool); close it and try again".to_owned(),
         "FileNotFoundError" => "it is no longer there".to_owned(),
         "FileExistsError" | "NotADirectoryError" => format!("tasks/{task}/{DISCARDED} is not a folder; move it aside by hand"),
-        _ => match error.raw_os_error().filter(|_| cfg!(windows)) {
+        _ => match files::windows_number(error) {
             Some(number) => format!("{} (Windows error {number})", files::reason(error)),
             None => files::reason(error),
         },
@@ -123,7 +123,7 @@ impl Inner {
     /// Moves a result's folder in one step, tried again while something has a file in it open.
     fn move_there(&self, source: &Path, folder: &Path, target: &Path) -> io::Result<()> {
         match self.files().make_folder(folder) {
-            Err(error) if !(error.kind() == io::ErrorKind::AlreadyExists && self.files().is_folder(folder)) => return Err(error),
+            Err(error) if !(files::meant(&error) == io::ErrorKind::AlreadyExists && self.files().is_folder(folder)) => return Err(error),
             _ => {}
         }
         for wait in WAITS {

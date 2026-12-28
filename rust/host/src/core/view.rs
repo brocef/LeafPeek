@@ -215,7 +215,7 @@ impl Host {
         let own = self.plugin(plugin)?.manifest().folder.join("web").join("index.html");
         Some(match self.shelf.files.about(&own) {
             Ok(_) => Ok(Page::Own(own)),
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Page::Panel),
+            Err(error) if matches!(files::meant(&error), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Page::Panel),
             Err(error) => {
                 self.unread(plugin, &error, &own, None);
                 Err(error)

@@ -2,15 +2,38 @@
 
 mod answers;
 mod book;
+mod cases;
+mod commands_book;
+mod development;
+mod drive;
+mod engine;
+mod evenings;
 mod functions;
+mod guides;
 mod gzip;
 mod host;
+mod json_book;
+mod mac;
+mod making;
+mod making_book;
+mod market_store;
+mod overlay;
+mod own;
 mod pictures;
+mod plugin_program;
 mod plugins;
+mod process;
 mod reading;
+mod recorded;
+mod rules;
 mod screens;
+mod server;
+mod showable;
+mod small_plugins;
 mod time;
+mod together;
 mod visits;
+mod words;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -21,14 +44,59 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev together <book.jsonl.gz> [--show] [--first]
+    The same for several LeafPeeks on one database (tools/answers_market_together.py). `together-one <folder>` plays some of them beside Python's.
+leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
+    The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
+leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for runs of the whole engine: after each observation its events, values and all else that it says.
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
+leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
+    The same for whole evenings of the Market Analyzer (tools/answers_market.py, tools/answers_market_held.py): what it draws, and what its database then holds. It tells of an evening that
+    differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
+leafpeek-dev guides <book.jsonl> [--show] [--first]
+    The same for how collection guides are read (tools/answers_guides.py).
+leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
+    The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
+leafpeek-dev making <book.jsonl.gz> [--show] [--first]
+    The same for the book of the commands that make tables and letters (tools/answers_making.py).
+leafpeek-dev development <book.jsonl.gz> [--show] [--first]
+    The same for the book of the Development plugin (tools/answers_development.py).
+leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
+    The same for the book of the Debugger or of Party Quester: each of its runs is played again.
+leafpeek-dev ground <book.jsonl> [--show] [--first]
+    The same for the book of what a plugin draws.
+leafpeek-dev server <book.jsonl> [--show] [--first]
+    The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
+leafpeek-dev overlay <book.jsonl.gz> [--show] [--first]
+    The same for the book of the overlay (tools/answers_overlay.py).
 leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
     The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
+leafpeek-dev commands <book.jsonl.gz> --pictures <repository> [--show] [--first]
+    The same for the book of what the commands print and write (tools/answers_commands.py).
+leafpeek-dev rules <book.jsonl> [--show] [--first]
+    The same for the book of what check-rules finds (tools/answers_rules.py).
+leafpeek-dev words <book.jsonl> [--show] [--first]
+    The same for the book of the words behind `leafpeek` (tools/answers_words.py).
+leafpeek-dev host-books <book.jsonl.gz> [--show] [--first]
+    The same for the books settings, plugin-protocol and host-process (tools/answers_host.py).
+leafpeek-dev mac <book.jsonl> [--show]
+    The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
+leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
+leafpeek-dev plugin <name>
+    A plugin in Rust as a program of its own, as any host starts it: debugger, market_analyzer, party_quester or progression_tracker.
+leafpeek-dev host-process <folder> [the words of `leafpeek host-process`] [--steps]
+    One player's host, for tools/answers_host_process.py, which runs Python's tests with it. With --steps, message by message.
+leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for runs of the whole engine: after each observation its events, values and all else that it says.
+leafpeek-dev drive <python> <folder of plugins> <folder for their data>
+    Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -70,8 +138,21 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
 
 /// True when everything was equal, or done.
 fn run() -> Result<bool, String> {
-    let mut words = std::env::args().skip(1);
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = making::main(&all) {
+        std::process::exit(code);
+    }
+    let mut words = all.into_iter();
     let command = words.next().unwrap_or_default();
+    if command == "plugin" {
+        return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
+    }
+    if command == "host-process" {
+        return process::run(&words.collect::<Vec<_>>()).map_err(|why| {
+            eprintln!("{why}");
+            std::process::exit(2); // Python's exit code for wrong words
+        });
+    }
     let given = given(words)?;
     let one_file = || match given.files.as_slice() {
         [file] => Ok(file.as_path()),
@@ -82,9 +163,32 @@ fn run() -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "making" => making_book::compare(one_file()?, given.show, given.first),
+        "development" => development::compare(one_file()?, given.show, given.first),
+        "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
+        "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
-        "host" => host::compare(one_file()?, given.show, given.first),
-        "plugins" => plugins::compare(one_file()?, given.show, given.first),
+        "commands" => commands_book::compare(one_file()?, pictures()?, given.show, given.first),
+        "rules" => rules::compare(one_file()?, given.show, given.first),
+        "words" => words::compare(one_file()?, given.show, given.first),
+        "evenings" => evenings::compare(one_file()?, given.show, given.first),
+        "together" => together::compare(one_file()?, given.show, given.first),
+        "together-one" => together::beside(one_file()?),
+        "market-store" => market_store::compare(one_file()?, given.show, given.first),
+        "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
+        "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
+        "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
+        "recordings" => recorded::compare(one_file()?, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
+        "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
+        "mac" => mac::compare(one_file()?, given.show),
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
+        "overlay" => overlay::compare(one_file()?, given.show, given.first),
+        "host-books" => plugins::books::compare(one_file()?, given.show, given.first),
+        "drive" => match given.files.as_slice() {
+            [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
+            _ => Err(format!("drive needs a Python, the plugins and a folder\n\n{HELP}")),
+        },
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),

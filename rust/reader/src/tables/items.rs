@@ -464,4 +464,17 @@ mod tests {
         assert_eq!(shown_anywhere("Shoes...", || greater, None), None);
         assert!(known("Blue Snail Sh...", None) && !known("Blue Snail Sh", None));
     }
+
+    #[test]
+    fn each_kept_picture_is_nearest_to_itself_from_every_start() {
+        for kept in KEPT.iter() {
+            for start in [None, Some((0, 0)), Some((1, 0)), Some((0, 1)), Some((1, 1))] {
+                let drawn = kept.drawn(start);
+                // Two items can look too much alike to be told apart, so a name is right or missing, and never another item's
+                for found in [nearest(drawn.plain.view(), &[], start), nearest_cooled(drawn.dark.view(), 1, &[], start)] {
+                    assert!(found.is_none_or(|(found, _)| pictured(found) == pictured(kept.fingerprint())), "{} {start:?}", kept.fingerprint());
+                }
+            }
+        }
+    }
 }

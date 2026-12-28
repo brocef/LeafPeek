@@ -5,8 +5,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::words::reason;
-use crate::{About, Files};
+use crate::words::{meant, reason};
+use crate::{About, Files, Kind, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
@@ -14,6 +14,15 @@ pub struct Disk;
 impl Files for Disk {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         fs::read(path)
+    }
+
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        if !fs::metadata(path)?.is_file() {
+            return Err(io::Error::other("it is not a file"));
+        }
+        let mut data = Vec::new();
+        fs::File::open(path)?.take(most as u64).read_to_end(&mut data)?;
+        Ok(data)
     }
 
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
@@ -63,7 +72,7 @@ impl Files for Disk {
             Ok(()) => Err(first),
             Err(second) => {
                 let name = to.file_name().unwrap_or_default().to_string_lossy();
-                Err(io::Error::new(first.kind(), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
+                Err(io::Error::new(meant(&first), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
             }
         }
     }
@@ -90,8 +99,17 @@ impl Files for Disk {
 
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         let mut found = fs::read_dir(path)?.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()?;
-        found.sort();
+        if cfg!(windows) {
+            found.sort_by_cached_key(|path| in_small_letters(path));
+        } else {
+            found.sort();
+        }
         Ok(found)
+    }
+
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        // Windows does it only for a file that may be written
+        fs::OpenOptions::new().write(true).open(path)?.sync_all()
     }
 
     fn about(&self, path: &Path) -> io::Result<About> {
@@ -99,4 +117,48 @@ impl Files for Disk {
         let changed = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |since| since.as_secs_f64() * 1000.0);
         Ok(About { folder: found.is_dir(), size: found.len(), changed })
     }
+
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)
+    }
+
+    fn itself(&self, path: &Path) -> io::Result<Kind> {
+        let kind = fs::symlink_metadata(path)?.file_type();
+        Ok(if kind.is_dir() {
+            Kind::Folder
+        } else if kind.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        })
+    }
+
+    #[cfg(unix)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        fs::metadata(path).map(|found| std::os::unix::fs::MetadataExt::nlink(&found))
+    }
+
+    #[cfg(windows)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        leafpeek_windows::disk::names(path)
+    }
+
+    fn resolved(&self, path: &Path) -> PathBuf {
+        let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        // The nearest folder that is there, and after it the names that are not
+        let there = whole.ancestors().find_map(|folder| Some((as_python(fs::canonicalize(folder).ok()?), whole.strip_prefix(folder).ok()?)));
+        there.map_or_else(|| whole.clone(), |(folder, rest)| if rest.as_os_str().is_empty() { folder } else { folder.join(rest) })
+    }
+}
+
+/// Without the sign for a long path that Windows writes before one that it resolved (`\\?\C:\a`), which Python leaves out too: behind it neither `/` nor `..` is taken.
+fn as_python(path: PathBuf) -> PathBuf {
+    if !cfg!(windows) {
+        return path;
+    }
+    let plain = path.to_str().and_then(|name| match name.strip_prefix(r"\\?\UNC\") {
+        Some(shared) => Some(format!(r"\\{shared}")),
+        None => name.strip_prefix(r"\\?\").map(str::to_owned),
+    });
+    plain.map_or(path, PathBuf::from)
 }

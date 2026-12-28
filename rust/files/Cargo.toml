@@ -10,3 +10,6 @@ workspace = true
 
 [dependencies]
 python.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+leafpeek-windows.workspace = true # tells how many names a file has

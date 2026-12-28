@@ -1,20 +1,30 @@
 //! Plays the steps of the answer book of the visits (`tools/answers_market_visits.py`, which tells its form) and says what they gave, in Python's form.
 
+pub mod evening;
+pub mod store;
+pub mod together;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use types::{Json, Object};
+use reader::tables::equipment;
+use types::protocol::{Fact, Unread};
+use types::{FromJson, Json, Object};
 
 use crate::checks::{Check, Checks, Firm, Key, Known, Picture as Given, Sight as Shows, moves, same_page};
 use crate::counts::Counts;
+use crate::groups::{self, Group};
+use crate::hovers::{self, Numbers, OnRows, Open, Places as Hovers, Sight as Box, Why};
 use crate::later::{self, Earlier, Name, Names, Shown};
+use crate::pairing::{self, Place as On};
 use crate::pictures::{Change, Picture, Waiting, change, confirmed, news, rows_moved_up};
 use crate::rows::{Look, Row, Sale};
 use crate::slot_sales::{Kind, Place, Sight, most_sold, sold_between};
 use crate::small::{Counted, Small};
 use crate::spot::{Page, Spot};
 use crate::stocking::{self, Listed, Places};
+use crate::under_mouse::{self, At, Code, UnderMouse};
 use crate::visit::Visit;
 use crate::visits::{Context, Shared, Visits, compare};
 
@@ -29,6 +39,10 @@ fn field<'a>(of: &'a Json, name: &str) -> Result<&'a Json, Wrong> {
 
 fn number(of: &Json, name: &str) -> Result<f64, Wrong> {
     field(of, name)?.number().ok_or_else(|| format!("{name} is no number"))
+}
+
+fn number_of(step: &Json) -> Result<f64, Wrong> {
+    number(step, "now")
 }
 
 fn truth(of: &Json, name: &str) -> Result<bool, Wrong> {
@@ -133,17 +147,23 @@ fn names(of: &Json) -> Option<Names> {
     of.list()?.iter().map(name).collect()
 }
 
+fn shown_in(of: &[Json]) -> Option<Shown> {
+    let [what, certain, held] = of else { return None };
+    Some(Shown { what: key(what), certain: certain.truth()?, check: check(held) })
+}
+
+fn slots(of: &Json) -> Option<BTreeMap<i64, Shown>> {
+    let slot = |one: &Json| if let [slot, shown @ ..] = one.list()? { Some((slot.whole()?, shown_in(shown)?)) } else { None };
+    of.list()?.iter().map(slot).collect()
+}
+
 fn earlier(of: &Json) -> Option<Earlier> {
-    let slot = |one: &Json| {
-        let [slot, what, certain, held] = one.list()? else { return None };
-        Some((slot.whole()?, Shown { what: key(what), certain: certain.truth()?, check: check(held) }))
-    };
     let listing = |one: &Json| {
         let [name, price, bundle, times] = one.list()? else { return None };
         Some((kind_of(name, price, bundle)?, times.whole()?))
     };
     Some(Earlier {
-        slots: of.get("slots")?.list()?.iter().map(slot).collect::<Option<_>>()?,
+        slots: slots(of.get("slots")?)?,
         loose: of.get("loose")?.list()?.iter().map(check).collect::<Option<_>>()?,
         listings: of.get("listings")?.list()?.iter().map(listing).collect::<Option<_>>()?,
         ended: names(of.get("ended")?)?,
@@ -176,6 +196,104 @@ fn shops(of: &[Json]) -> Option<Vec<(String, Option<String>)>> {
 fn page_of_list(of: &Json) -> Option<stocking::Page> {
     let [first, last, position] = of.list()? else { return None };
     Some(stocking::Page { first: first.truth()?, last: last.truth()?, position: position.whole()? })
+}
+
+fn numbers(of: &Json) -> Option<Numbers> {
+    let [name, improved, gender, type_shown, its_stats, slots] = of.list()? else { return None };
+    Some(Numbers { name: text_of(name), improved: improved.whole(), gender: text_of(gender), type_shown: text_of(type_shown), stats: stats(its_stats), slots: slots.whole() })
+}
+
+fn at_row(of: &Json) -> Option<At> {
+    let [one, at] = of.list()? else { return None };
+    Some((row(one), spot(at)))
+}
+
+fn places_in(of: &Json) -> Option<BTreeSet<usize>> {
+    of.list()?.iter().map(|one| usize::try_from(one.whole()?).ok()).collect()
+}
+
+fn on_rows(of: &Json) -> Option<OnRows> {
+    let [rows, page] = of.list()? else { return None };
+    Some((places_in(rows)?, page_at(page)))
+}
+
+fn made(of: &Json) -> Option<(Numbers, At)> {
+    let [its, at] = of.list()? else { return None };
+    Some((numbers(its)?, at_row(at)?))
+}
+
+fn why(of: &Json) -> Option<Why> {
+    const EVERY: [Why; 19] = [
+        Why::Kept,
+        Why::RowCovered,
+        Why::PageUnknown,
+        Why::RowUnsure,
+        Why::Edge,
+        Why::MouseMoved,
+        Why::StatsUnread,
+        Why::StatsUnfit,
+        Why::HoldTheEnd,
+        Why::RowAbove,
+        Why::WindowOver,
+        Why::RowUnreadable,
+        Why::PageUnreadable,
+        Why::ListChanged,
+        Why::Checked,
+        Why::CheckedEarlier,
+        Why::NameCovered,
+        Why::NoName,
+        Why::TooSmall,
+    ];
+    EVERY.into_iter().find(|one| Some(one.code()) == of.text())
+}
+
+fn codes(of: &Json) -> Option<Vec<Code>> {
+    let code = |one: &Json| if let [reader, part, code] = one.list()? { Some((text_of(reader)?, text_of(part)?, text_of(code)?)) } else { None };
+    of.list()?.iter().map(code).collect()
+}
+
+fn point(of: &Json) -> Option<(f64, f64)> {
+    let [x, y] = of.list()? else { return None };
+    Some((x.number()?, y.number()?))
+}
+
+fn opened(of: &Json) -> Option<Open> {
+    match of {
+        Json::Null => return Some(Open::None),
+        Json::Text(_) => return Some(Open::NotSeen),
+        _ => {}
+    }
+    let place = |one: &Json| if let [x, y, width, height] = one.list()? { Some((x.number()?, y.number()?, width.number()?, height.number()?)) } else { None };
+    Some(Open::Sight(std::boxed::Box::new(Box {
+        points: of.get("points")?.list()?.iter().map(point).collect::<Option<_>>()?,
+        top: of.get("top")?.number()?,
+        places: of.get("places")?.list()?.iter().map(place).collect::<Option<_>>()?,
+        numbers: numbers(of.get("numbers")?)?,
+        at_edge: of.get("at_edge")?.truth()?,
+        exact: of.get("exact")?.truth()?,
+        place: point(of.get("place")?).unwrap_or((f64::NEG_INFINITY, 0.0)),
+    })))
+}
+
+fn unread(of: &Json) -> Option<Vec<Unread>> {
+    let one = |one: &Json| {
+        let [reader, part, code, facts] = one.list()? else { return None };
+        let facts = facts.object()?.iter().map(|(name, fact)| Some((name.to_owned(), Fact::from_json(fact)?))).collect::<Option<_>>()?;
+        Some(Unread { reader: text_of(reader)?, part: text_of(part)?, code: text_of(code)?, facts, place: None })
+    };
+    of.list()?.iter().map(one).collect()
+}
+
+fn group(of: &Json) -> Option<Group> {
+    let [name, kind, totals, left] = of.list()? else { return None };
+    let total = |one: &Json| {
+        let [stat, total] = one.list()? else { return None };
+        // The names are LeafPeek's own, and few
+        const STATS: [&str; 12] = ["STR", "DEX", "INT", "LUK", "Critical Rate", "Critical Damage", "Accuracy", "Speed", "Jump", "Weapon Def.", "Weapon Attack", "Magic Attack"];
+        Some((STATS.into_iter().find(|name| Some(*name) == stat.text())?, total.whole()?))
+    };
+    let totals = totals.list()?.iter().map(total).collect::<Option<_>>()?;
+    Some(Group { name: text_of(name)?, kind: u32::try_from(kind.whole()?).ok()?, totals, left: left.whole()? })
 }
 
 // --- Into Python's form ---
@@ -365,6 +483,72 @@ fn told_list(listed: &Listed) -> Object {
         .with("certain", listed.certain())
 }
 
+fn told_numbers(numbers: &Numbers) -> Json {
+    let stats = numbers.stats.as_ref().map_or(Json::Null, |stats| told_stats(stats));
+    all([told_text(numbers.name.as_ref()), numbers.improved.into(), told_text(numbers.gender.as_ref()), told_text(numbers.type_shown.as_ref()), stats, numbers.slots.into()])
+}
+
+fn told_at((row, spot): &At) -> Json {
+    all([row.as_ref().map_or(Json::Null, told_row), spot.map_or(Json::Null, told_spot)])
+}
+
+fn told_place(row: Row, spot: Spot) -> Json {
+    told_at(&(Some(row), Some(spot)))
+}
+
+fn told_item((numbers, (rows, page)): &(Numbers, OnRows)) -> Json {
+    all([told_numbers(numbers), all([all(rows.iter().map(|one| whole(*one))), page.map(|page| page.to_string()).into()])])
+}
+
+fn told_codes(codes: &[Code]) -> Json {
+    all(codes.iter().map(|(reader, part, code)| all([reader.as_str().into(), part.as_str().into(), code.as_str().into()])))
+}
+
+fn told_group(group: Option<Group>) -> Json {
+    let total = |(stat, total): &(&str, i64)| all([(*stat).into(), (*total).into()]);
+    group.map_or(Json::Null, |group| all([group.name.into(), i64::from(group.kind).into(), all(group.totals.iter().map(total)), group.left.into()]))
+}
+
+fn told_hovers(places: &Hovers, ties: &[hovers::Tie]) -> Object {
+    let shown = places.shown();
+    let tie = |tie: &hovers::Tie| all([tie.spot.map_or(Json::Null, told_spot), told_row(&tie.row), told_numbers(&tie.numbers), tie.fits.into()]);
+    let slot = |found: Option<(Row, Spot)>| found.map_or(Json::Null, |(row, spot)| told_place(row, spot));
+    Object::new()
+        .with("ties", all(ties.iter().map(tie)))
+        .with("why", places.why.map(Why::code))
+        .with("found", places.found.clone().map_or(Json::Null, |(row, spot)| told_at(&(Some(row), spot))))
+        .with("sure", places.sure)
+        .with("untold", places.untold.map(hovers::Untold::code))
+        .with("page", places.page.map(|page| page.to_string()))
+        .with("shown", shown.as_ref().map_or(Json::Null, told_item))
+        .with("seen", places.seen())
+        .with("one_row", slot(places.one_row()))
+        .with("unfit_row", slot(places.unfit_row()))
+        .with("unread_slot", places.unread_slot().map_or(Json::Null, told_spot))
+        .with("concerned", all(places.concerned().into_iter().map(|(row, spot)| told_place(row, spot))))
+        .with("perhaps_turned", places.perhaps_turned())
+        .with("waits", shown.is_some_and(|(numbers, rows)| places.waits(&numbers, &rows)))
+}
+
+fn told_under(under: &UnderMouse, now: f64) -> Object {
+    let inside = under.inside();
+    let of_made = |(numbers, at): &(Numbers, At)| all([told_numbers(numbers), told_at(at)]);
+    let against = |(name, spot, piece): &(Option<String>, Spot, Name)| all([told_text(name.as_ref()), told_spot(*spot), told_names(&std::iter::once(piece.clone()).collect())]);
+    Object::new()
+        .with("lines", under.lines(now))
+        .with("line", under.line(now))
+        .with("tells", told_codes(&under.tells()))
+        .with("why", under.why().map(Why::code))
+        .with("at", under.at().map_or(Json::Null, told_at))
+        .with("last", under.last().map_or(Json::Null, told_item))
+        .with("closed", inside.closed)
+        .with("made", inside.made.map_or(Json::Null, of_made))
+        .with("partly", inside.partly)
+        .with("against", inside.against.map_or(Json::Null, against))
+        .with("box", inside.unread_box.map_or(Json::Null, |(why, count)| all([why.code().into(), whole(count)])))
+        .with("before", inside.before.map_or(Json::Null, told_item))
+}
+
 fn told_visit(visit: &Visit) -> Object {
     let some_rows = |rows: &[Row]| told_rows(rows.iter().map(Some));
     let mut unsure = visit.unsure.clone();
@@ -418,8 +602,10 @@ fn told_visit(visit: &Visit) -> Object {
 /// Which kind of object a run is of.
 enum Its {
     Visits(Visits),
-    Checks(Box<Checks>),
+    Checks(std::boxed::Box<Checks>),
     Listed(Listed),
+    Hovers(std::boxed::Box<Hovers>),
+    Under(std::boxed::Box<UnderMouse>),
 }
 
 /// One run of the book: an object that has just been made, and the visits that it has shown.
@@ -432,7 +618,9 @@ impl Run {
     pub fn new(of: &str) -> Result<Self, Wrong> {
         let its = match of {
             "visits" => Its::Visits(Visits::default()),
-            "checks" => Its::Checks(Box::default()),
+            "checks" => Its::Checks(std::boxed::Box::default()),
+            "hovers" => Its::Hovers(std::boxed::Box::default()),
+            "under" => Its::Under(std::boxed::Box::default()),
             "listed" => Its::Listed(Listed::default()),
             _ => return Err(format!("a run of {of}")),
         };
@@ -453,6 +641,7 @@ impl Run {
             Its::Visits(_) => self.visits.get(visit).map(|visit| told_visit(&visit.borrow())),
             Its::Checks(checks) => Some(told_checks(checks)),
             Its::Listed(listed) => Some(told_list(listed)),
+            Its::Hovers(_) | Its::Under(_) => None,
         }
     }
 
@@ -475,6 +664,8 @@ impl Run {
                 }
                 Ok(Object::new())
             }
+            "look over" | "forget hovers" => self.play_hovers(what, step),
+            "see under" | "follow under" | "speaks against" | "see box" | "miss" | "pause" | "forget under" => self.play_under(what, step),
             "see" | "still" | "told" | "told_late" | "place" => self.play_visits(what, step),
             "set" | "seen before" => {
                 let visit = &mut *self.visits.get(place(step, "visit")?).ok_or("a visit that is not known")?.borrow_mut();
@@ -488,6 +679,62 @@ impl Run {
             }
             _ => self.play_checks(what, step),
         }
+    }
+
+    fn play_hovers(&mut self, what: &str, step: &Json) -> Result<Object, Wrong> {
+        let Its::Hovers(places) = &mut self.its else { return Err(format!("{what} of no hovers")) };
+        let [number, page, read] = list(step, "slots")? else { return Err("no slots".into()) };
+        let mut slots = helpers::ShopSlots::new();
+        (slots.number, slots.page, slots.read) = (number.whole().ok_or("no list")?, page_at(page), read.truth().ok_or("no bar")?);
+        if what == "forget hovers" {
+            places.forget(&slots);
+            return Ok(told_hovers(places, &[]));
+        }
+        let rows = rows(field(step, "rows")?).ok_or("no rows")?;
+        let picture = hovers::Picture {
+            now: number_of(step)?,
+            rows: &rows,
+            open: opened(field(step, "open")?).ok_or("no description")?,
+            in_view: places_in(field(step, "in_view")?),
+            plain: places_in(field(step, "plain")?).unwrap_or_default(),
+        };
+        let ties = places.look(&slots, picture);
+        Ok(told_hovers(places, &ties))
+    }
+
+    fn play_under(&mut self, what: &str, step: &Json) -> Result<Object, Wrong> {
+        let Its::Under(under) = &mut self.its else { return Err(format!("{what} of nothing under the mouse")) };
+        let now = step.get("now").and_then(Json::number).unwrap_or(0.0);
+        let its_numbers = |of: &Json| numbers(field(of, "numbers")?).ok_or_else(|| "no numbers".to_owned());
+        let its_rows = |of: &Json| on_rows(field(of, "rows")?).ok_or_else(|| "no rows".to_owned());
+        under.until = field(step, "until")?.text().unwrap_or_default().to_owned();
+        match what {
+            "see under" => {
+                let given = field(step, "seen")?;
+                let seen = under_mouse::Seen {
+                    numbers: its_numbers(given)?,
+                    rows: its_rows(given)?,
+                    why: why(field(given, "why")?),
+                    sure: truth(given, "sure")?,
+                    at: at_row(field(given, "at")?),
+                    waits: truth(given, "waits")?,
+                    parts: list(given, "parts")?.iter().filter_map(text_of).collect(),
+                    codes: codes(field(given, "codes")?).ok_or("no codes")?,
+                    every: codes(field(given, "every")?).ok_or("no codes")?,
+                    made: made(field(given, "made")?),
+                };
+                under.see(now, seen, truth(step, "holds")?);
+            }
+            "follow under" => under.follow(now, &its_numbers(step)?, &its_rows(step)?, spot(field(step, "spot")?)),
+            "speaks against" => {
+                under.speaks_against(&its_numbers(step)?, spot(field(step, "spot")?).ok_or("no slot")?, &check(field(step, "check")?).ok_or("no check")?);
+            }
+            "see box" => under.see_box(why(field(step, "why")?).ok_or("no reason")?),
+            "miss" => under.miss(now, at_row(field(step, "made")?), truth(step, "waits")?, truth(step, "holds")?, truth(step, "already")?),
+            "pause" => under.pause(now),
+            _ => under.forget(),
+        }
+        Ok(told_under(under, now))
     }
 
     fn play_visits(&mut self, what: &str, step: &Json) -> Result<Object, Wrong> {
@@ -614,6 +861,93 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let mut ways: Vec<Vec<(usize, i64)>> = ways.into_iter().map(|way| way.into_iter().collect()).collect();
             ways.sort();
             all(ways.into_iter().map(|way| all(way.into_iter().map(|(k, at)| all([whole(k), at.into()])))))
+        }
+        "pair" => {
+            let points: Vec<(f64, f64)> = list(given, "points")?.iter().map(point).collect::<Option<_>>().ok_or("no points")?;
+            let on = |one: &Json| {
+                let [x, y, width, height, name, price, sold, equip] = one.list()? else { return None };
+                let place = On::new((x.number()?, y.number()?, width.number()?, height.number()?));
+                Some(On { name: text_of(name), price: price.number(), sold: sold.truth()?, equip: equip.truth()?, ..place })
+            };
+            let places: Vec<On> = list(given, "places")?.iter().map(on).collect::<Option<_>>().ok_or("no places")?;
+            let found = pairing::pair(&points, &places, field(given, "name")?.text().unwrap_or_default());
+            found.and_then(|found| list(given, "places").ok()?.get(found).cloned()).unwrap_or_default()
+        }
+        "misfit" => {
+            let piece = field(given, "record")?.whole().and_then(|id| equipment::by_id(u32::try_from(id).ok()?)).ok_or("no such piece")?;
+            groups::misfit(piece, &stats(field(given, "stats")?).ok_or("no stats")?, field(given, "left")?.whole().ok_or("nothing left")?).into()
+        }
+        "group_of" => told_group(groups::group_of(field(given, "name")?.text().unwrap_or_default(), &check(field(given, "check")?).ok_or("no check")?)),
+        "average" => {
+            let kind = field(given, "kind")?.whole().and_then(|kind| u32::try_from(kind).ok());
+            told_group(groups::average(field(given, "name")?.text().unwrap_or_default(), kind))
+        }
+        "named" | "short" | "full" => {
+            let group = group(field(given, "group")?).ok_or("no group")?;
+            match name {
+                "named" => groups::named(&group),
+                "short" => groups::short(&group),
+                _ => groups::full(&group),
+            }
+            .into()
+        }
+        "stats_text" => under_mouse::stats_text(&stats(field(given, "stats")?).ok_or("no stats")?, field(given, "slots")?.whole().ok_or("no slots")?).into(),
+        "not_read" | "every_code" | "unread_box" | "name_covered" => {
+            let unread = unread(field(given, "unread")?).ok_or("not what is unread")?;
+            match name {
+                "not_read" => under_mouse::not_read(&under_mouse::numbers_unread(&unread)).into(),
+                "every_code" => told_codes(&under_mouse::every_code(&unread)),
+                "unread_box" => under_mouse::unread_box(&unread).map(Why::code).into(),
+                _ => under_mouse::name_covered(&unread).into(),
+            }
+        }
+        "needing_a_hover" => list(given, "names")?.iter().filter(|name| name.text().is_some_and(crate::checks::needs_hover)).cloned().collect(),
+        "deal_colours" => {
+            let percents: Vec<i64> = list(given, "percents")?.iter().filter_map(Json::whole).collect();
+            let colours = |limits: &Json| {
+                let [good, bad] = limits.list()? else { return None };
+                let (good, bad) = (good.whole()?, bad.whole()?);
+                Some(all(percents.iter().map(|percent| crate::analyzer::deal_colour(*percent, good, bad).into())))
+            };
+            all(list(given, "limits")?.iter().map(colours).collect::<Option<Vec<_>>>().ok_or("no limits")?)
+        }
+        "widths" => {
+            let width = |text: &Json| text.text().map(|text| all([crate::analyzer::wide(text, false).into(), crate::analyzer::wide(text, true).into()]));
+            all(list(given, "texts")?.iter().filter_map(width))
+        }
+        "changed" => {
+            let one = |name: &str| given.get(name).and_then(Json::list).and_then(shown_in);
+            later::changed(one("then").as_ref(), one("now").as_ref()).into()
+        }
+        "ways" | "origins" | "taken_over" => {
+            let its = |name: &str| slots(field(given, name)?).ok_or_else(|| format!("{name} has no slots"));
+            let whole_of = |name: &str| given.get(name).and_then(Json::whole);
+            let told = |found: later::Origins| all(found.into_iter().map(|(slot, then)| all([slot.into(), all(then.into_iter().map(Json::from))])));
+            match name {
+                "ways" => {
+                    let (before, now) = (its("before")?, its("now")?);
+                    let found = later::ways(
+                        &before.iter().map(|(at, one)| (*at, one)).collect(),
+                        &now.iter().map(|(at, one)| (*at, one)).collect(),
+                        whole_of("total"),
+                        whole_of("most").ok_or("no most")?,
+                    );
+                    found.map_or(Json::Null, |(changes, found)| all([changes.into(), told(found)]))
+                }
+                "origins" => {
+                    let then = earlier(field(given, "earlier")?).ok_or("no earlier visit")?;
+                    later::origins(&then, &its("now")?, whole_of("total"), whole_of("pages")).map_or(Json::Null, told)
+                }
+                _ => {
+                    let them: Vec<Earlier> = list(given, "earlier")?.iter().map(earlier).collect::<Option<_>>().ok_or("no earlier visits")?;
+                    let own = names(field(given, "own")?).ok_or("no checks of its own")?;
+                    let found = later::taken_over(&them, &its("now")?, whole_of("total"), &own, whole_of("pages"));
+                    {
+                        let found: BTreeMap<i64, &Check> = found.iter().map(|(slot, check)| (*slot, check)).collect();
+                        all(found.into_iter().map(|(slot, check)| all([slot.into(), told_check(check)])))
+                    }
+                }
+            }
         }
         "same_page" => {
             let (now, then) = (need("now")?, need("then")?);

@@ -44,7 +44,16 @@ pub fn title_of(panel: &str) -> String {
     letters.next().map(|first| first.to_uppercase().chain(letters.flat_map(char::to_lowercase)).collect()).unwrap_or_default()
 }
 
-/// The words with each name in braces replaced by what it stands for.
+/// The words with each name in braces replaced by what it stands for. A name that stands for nothing stays, and so does one within what is put in.
 pub(super) fn filled(words: &str, facts: &[(&str, String)]) -> String {
-    facts.iter().fold(words.to_string(), |words, (name, value)| words.replace(&format!("{{{name}}}"), value))
+    let (mut made, mut rest) = (String::new(), words);
+    while let Some((before, (name, after))) = rest.split_once('{').and_then(|(before, after)| Some((before, after.split_once('}')?))) {
+        made.push_str(before);
+        match facts.iter().find(|(known, _)| *known == name) {
+            Some((_, value)) => made.push_str(value),
+            None => made.extend(["{", name, "}"]),
+        }
+        rest = after;
+    }
+    made + rest
 }

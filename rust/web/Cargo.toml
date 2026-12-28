@@ -9,16 +9,31 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+debugger = { workspace = true, optional = true }
+files = { workspace = true, optional = true }
+look = { workspace = true, optional = true }
+overlay = { workspace = true, optional = true }
+python = { workspace = true, optional = true }
+plugin = { workspace = true, optional = true }
 types.workspace = true
 picture.workspace = true
 reader.workspace = true
+engine = { workspace = true, optional = true }
+system = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
+helpers = { workspace = true, optional = true }
+host = { workspace = true, optional = true }
+market = { workspace = true, optional = true }
+quester = { workspace = true, optional = true }
+telling = { workspace = true, optional = true }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
+# What a web page gets: LeafPeek's host with its plugins, called step by step by the page's worker (src/page.rs).
+page = ["dep:debugger", "dep:files", "dep:host", "dep:market", "dep:plugin", "dep:quester", "dep:telling", "dep:tracker"]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:miniz_oxide", "dep:tracker"]
+proof = ["dep:engine", "dep:files", "dep:helpers", "dep:look", "dep:market", "dep:miniz_oxide", "dep:overlay", "dep:plugin", "dep:python", "dep:system", "dep:tracker", "market/proof"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

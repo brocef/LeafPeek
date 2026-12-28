@@ -1,0 +1,339 @@
+//! Programs and requests to stop, on the real system. The tests of `tests/test_processes.py` that concern macOS and Linux, written again.
+//!
+//! Nothing here waits a fixed time: a program tells by a line that it is ready, and the end of a pipe tells that every program holding it has ended.
+#![cfg(unix)]
+
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use leafpeek_mac::posix::{PosixProcesses, PosixStopRequests, may_not_read, system_details};
+use system::{Child, CommandLine, DETACHED, Input, Output, Processes, Program, StopRequests};
+
+type Done = Result<(), Box<dyn Error>>;
+
+/// Longer than anything here takes; a test that waits so long has failed.
+const LIMIT: Duration = Duration::from_secs(15);
+
+/// A program that is ended when the test is over, whatever happens.
+struct Running(Box<dyn Child>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.end_all();
+        let _ = self.0.wait(LIMIT);
+    }
+}
+
+impl std::ops::Deref for Running {
+    type Target = dyn Child;
+
+    fn deref(&self) -> &Self::Target {
+        &*self.0
+    }
+}
+
+/// A script for the shell, with pipes for what it reads and prints.
+fn script(text: &str) -> Program {
+    Program { input: Input::Pipe, output: Output::Pipe, ..Program::new(CommandLine::words(["/bin/sh", "-c", text])) }
+}
+
+fn start(program: Program) -> io::Result<Running> {
+    PosixProcesses.start(program).map(Running)
+}
+
+fn output(child: &Running) -> Result<BufReader<File>, &'static str> {
+    child.take_output().map(BufReader::new).ok_or("the program has no output pipe")
+}
+
+fn line(from: &mut impl BufRead) -> io::Result<String> {
+    let mut line = String::new();
+    from.read_line(&mut line)?;
+    Ok(line.trim_end().to_owned())
+}
+
+/// Looks again and again, since asking whether a program runs is the only way to know it without collecting its exit code.
+fn until(mut condition: impl FnMut() -> bool) -> bool {
+    let begun = Instant::now();
+    while !condition() {
+        if begun.elapsed() > LIMIT {
+            return false;
+        }
+        thread::yield_now();
+    }
+    true
+}
+
+/// This test program started again, to play the part named; `a_part` below does it.
+fn part(name: &str) -> io::Result<Program> {
+    let mut environment: Vec<_> = std::env::vars_os().collect();
+    environment.push(("LEAFPEEK_TEST_PART".into(), name.into()));
+    let command = CommandLine::words([std::env::current_exe()?.into_os_string(), "--exact".into(), "a_part".into(), "--nocapture".into()]);
+    Ok(Program { environment: Some(environment), input: Input::Pipe, output: Output::Pipe, ..Program::new(command) })
+}
+
+/// Reads up to a line that a part printed; the test runner prints lines of its own before it, and may leave its last one open.
+fn told(from: &mut impl BufRead, words: &str) -> Result<String, Box<dyn Error>> {
+    loop {
+        let line = line(from)?;
+        if let Some((_, rest)) = line.split_once(words) {
+            return Ok(rest.to_owned());
+        }
+        if line.is_empty() && from.fill_buf()?.is_empty() {
+            return Err(format!("the program ended without saying {words:?}").into());
+        }
+    }
+}
+
+/// No test by itself: what the program does that another test here started.
+#[test]
+fn a_part() -> Done {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let Ok(part) = std::env::var("LEAFPEEK_TEST_PART") else { return Ok(()) };
+    match part.as_str() {
+        // Waits to be asked, says so, and then exits or hangs.
+        "stops" | "hangs" => {
+            PosixStopRequests.handle(&ASKED)?;
+            println!("ready");
+            until(|| ASKED.load(Ordering::SeqCst));
+            println!("asked");
+            if part == "stops" {
+                std::process::exit(130);
+            }
+            io::stdin().read_line(&mut String::new())?;
+        }
+        "ignores" => {
+            PosixStopRequests.handle(&ASKED)?;
+            PosixStopRequests.ignore()?;
+            println!("ready");
+            io::stdin().read_line(&mut String::new())?;
+            std::process::exit(if ASKED.load(Ordering::SeqCst) { 1 } else { 6 });
+        }
+        // Starts a program for the player, which holds this one's output open, and one of its own.
+        "opens" => {
+            let editor = Program { output: Output::Shared, detached: true, ..script("echo editor; read line; echo saved") };
+            let editor = PosixProcesses.start(Program { input: Input::File(File::open(std::env::var("LEAFPEEK_TEST_FIFO")?)?), ..editor })?;
+            println!("opened {}", editor.id());
+            io::stdin().read_line(&mut String::new())?;
+        }
+        other => return Err(format!("no part {other}").into()),
+    }
+    Ok(())
+}
+
+#[test]
+fn ending_a_program_ends_what_it_started_and_may_be_repeated() -> Done {
+    // Both hold the output, which therefore ends only when both have ended.
+    let child = start(script("sleep 100 & echo started; wait"))?;
+    let mut output = output(&child)?;
+    assert_eq!(line(&mut output)?, "started");
+    assert!(child.running());
+    assert!(child.end_all()?);
+    assert_eq!(output.read_to_end(&mut Vec::new())?, 0);
+    assert_eq!(child.wait(LIMIT)?, Some(-9));
+    assert_eq!((child.returncode(), child.running(), child.end_all()?), (Some(-9), false, true));
+    Ok(())
+}
+
+/// One signal alone misses what is being started at that moment, in about one of eight of these rounds. What is missed holds the output open.
+#[test]
+fn ending_a_program_that_starts_others_again_and_again_leaves_none() -> Done {
+    for round in 0..60 {
+        let child = start(script("echo on; while :; do sleep 60 & kill -9 $!; done"))?;
+        let mut output = output(&child)?;
+        assert_eq!(line(&mut output)?, "on");
+        assert!(child.end_all()?);
+        let (sender, ended) = std::sync::mpsc::channel();
+        thread::spawn(move || sender.send(output.read_to_end(&mut Vec::new()).is_ok()));
+        assert_eq!(ended.recv_timeout(LIMIT), Ok(true), "round {round}: something still runs");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_program_that_ended_by_itself_keeps_its_exit_code_and_its_group_can_still_be_ended() -> Done {
+    let child = start(script("sleep 100 & echo started; exit 3"))?;
+    let mut output = output(&child)?;
+    assert_eq!(line(&mut output)?, "started");
+    assert!(until(|| !child.running()));
+    assert_eq!(child.returncode(), None); // asking did not collect it
+    assert!(child.end_all()?);
+    assert_eq!(output.read_to_end(&mut Vec::new())?, 0); // the one it started has ended too
+    assert_eq!(child.wait(LIMIT)?, Some(3));
+    Ok(())
+}
+
+#[test]
+fn waiting_gives_nothing_while_it_runs_and_the_exit_code_after() -> Done {
+    let child = start(script("read line; exit 4"))?;
+    assert_eq!(child.wait(Duration::from_millis(50))?, None);
+    assert_eq!(child.wait(Duration::ZERO)?, None);
+    assert!(child.running());
+    drop(child.take_input());
+    assert_eq!(child.wait(LIMIT)?, Some(4));
+    assert!(!child.running());
+    Ok(())
+}
+
+#[test]
+fn a_program_whose_exit_code_something_else_collected_is_not_signalled() -> Done {
+    let child = start(script("exit 5"))?;
+    // SAFETY: the number is that of a program started just now, and without an address (null) the call writes nothing.
+    let collected = unsafe { libc::waitpid(child.id() as libc::pid_t, std::ptr::null_mut(), 0) };
+    assert_eq!(collected, child.id() as libc::pid_t);
+    assert!(!child.running());
+    assert!(!child.end_all()?);
+    assert_eq!(child.wait(LIMIT)?, Some(0)); // nobody knows the code any more; Python says 0 too
+    assert!(child.end_all()?);
+    Ok(())
+}
+
+#[test]
+fn a_request_to_stop_sets_the_flag_and_a_second_one_ends_a_program_that_hangs() -> Done {
+    let child = start(Program { stoppable: true, ..part("stops")? })?;
+    let mut output = output(&child)?;
+    told(&mut output, "ready")?;
+    child.ask_to_stop()?;
+    told(&mut output, "asked")?;
+    assert_eq!(child.wait(LIMIT)?, Some(130));
+    child.ask_to_stop()?; // nothing is left to ask, which is no error
+
+    let child = start(Program { stoppable: true, ..part("hangs")? })?;
+    let mut output = self::output(&child)?;
+    told(&mut output, "ready")?;
+    child.ask_to_stop()?;
+    told(&mut output, "asked")?;
+    assert!(child.running());
+    child.ask_to_stop()?;
+    assert_eq!(child.wait(LIMIT)?, Some(-libc::SIGTERM));
+    Ok(())
+}
+
+#[test]
+fn requests_can_be_ignored() -> Done {
+    let child = start(Program { stoppable: true, ..part("ignores")? })?;
+    told(&mut output(&child)?, "ready")?;
+    child.ask_to_stop()?;
+    child.take_input().ok_or("no input pipe")?.write_all(b"go on\n")?;
+    assert_eq!(child.wait(LIMIT)?, Some(6));
+    Ok(())
+}
+
+#[test]
+fn only_a_stoppable_program_can_be_asked_to_stop() -> Done {
+    let child = start(script("read line"))?;
+    assert_eq!(child.ask_to_stop().map_err(|error| error.kind()), Err(io::ErrorKind::InvalidInput));
+    assert!(child.running());
+    Ok(())
+}
+
+#[test]
+fn a_detached_program_outlives_the_group_of_the_program_that_started_it() -> Done {
+    let folder = std::env::temp_dir().join(format!("leafpeek-detached-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let fifo = folder.join("fifo"); // what the detached program waits for, so that nothing of it is left behind
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status()?.success());
+    let mut program = part("opens")?;
+    program.environment.get_or_insert_default().push(("LEAFPEEK_TEST_FIFO".into(), fifo.clone().into()));
+    let child = start(program)?;
+    let mut release = File::options().write(true).open(&fifo)?; // waits until the other end is open
+    let mut output = output(&child)?;
+    let (mut opened, mut started) = (false, false);
+    while !(opened && started) {
+        let line = line(&mut output)?;
+        opened |= line.contains("opened ");
+        started |= line.contains("editor");
+        assert!(!line.is_empty() || !output.fill_buf()?.is_empty(), "the program ended too early");
+    }
+    assert!(child.end_all()?);
+    assert_eq!(child.wait(LIMIT)?, Some(-9));
+    release.write_all(b"\n")?;
+    assert_eq!(line(&mut output)?, "saved"); // the detached one goes on
+    assert_eq!(output.read_to_end(&mut Vec::new())?, 0); // and ends by itself
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+fn leafpeek_never_ends_a_detached_program() -> Done {
+    let child = PosixProcesses.start(Program { detached: true, errors: Output::WithOutput, ..script("read line; echo out; echo error >&2; exit 5") })?;
+    for refused in [child.end_all().map(|_| ()), child.ask_to_stop()] {
+        assert_eq!(refused.map_err(|error| error.to_string()), Err(DETACHED.to_owned()));
+    }
+    drop(child.take_input());
+    let mut printed = String::new();
+    child.take_output().ok_or("no output pipe")?.read_to_string(&mut printed)?;
+    assert_eq!(printed, "out\nerror\n"); // both in one pipe
+    assert_eq!((child.wait(LIMIT)?, child.returncode()), (Some(5), Some(5)));
+    assert!(child.take_errors().is_none() && child.take_output().is_none());
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_started_is_an_error() {
+    let refused = |program: Program| PosixProcesses.start(program).err().map(|error| error.kind());
+    let nothing = || CommandLine::words(["/usr/bin/true"]);
+    assert_eq!(refused(Program { detached: true, stoppable: true, ..Program::new(nothing()) }), Some(io::ErrorKind::InvalidInput));
+    assert_eq!(refused(Program::new(CommandLine::Line("true".to_owned()))), Some(io::ErrorKind::InvalidInput));
+    assert_eq!(refused(Program::new(CommandLine::Words(Vec::new()))), Some(io::ErrorKind::InvalidInput));
+    assert_eq!(refused(Program { output: Output::WithOutput, ..Program::new(nothing()) }), Some(io::ErrorKind::InvalidInput));
+    assert_eq!(refused(Program::new(CommandLine::words(["/no/such/program"]))), Some(io::ErrorKind::NotFound));
+    assert_eq!(refused(Program { folder: Some("/no/such/folder".into()), ..Program::new(nothing()) }), Some(io::ErrorKind::NotFound));
+}
+
+#[test]
+fn a_program_gets_the_folder_the_environment_and_the_pipes_that_were_asked_for() -> Done {
+    let environment = Some(vec![("ONLY".into(), "this".into())]);
+    let child = start(Program { folder: Some("/".into()), environment, errors: Output::Pipe, ..script("cat; pwd; echo \"$ONLY-$HOME\"; echo wrong >&2") })?;
+    let mut input = child.take_input().ok_or("no input pipe")?;
+    input.write_all("ü\n".as_bytes())?;
+    drop(input);
+    let (mut printed, mut errors) = (String::new(), String::new());
+    output(&child)?.read_to_string(&mut printed)?;
+    child.take_errors().ok_or("no pipe for errors")?.read_to_string(&mut errors)?;
+    assert_eq!((printed.as_str(), errors.as_str()), ("ü\n/\nthis-\n", "wrong\n"));
+    let quiet = start(Program { input: Input::Nothing, output: Output::Nothing, errors: Output::Nothing, ..script("read line && exit 1; echo x; exit 0") })?;
+    assert_eq!(quiet.wait(LIMIT)?, Some(0));
+    assert!(quiet.take_input().is_none() && quiet.take_output().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_program_is_the_leader_of_a_session_of_its_own() -> Done {
+    let child = start(script("read line"))?;
+    let number = child.id() as libc::pid_t;
+    // SAFETY: both calls take a number and only answer with one.
+    assert_eq!(unsafe { (libc::getsid(number), libc::getpgid(number)) }, (number, number));
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_gone_is_not_a_forbidden_one() -> Done {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("leafpeek-forbidden-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join("file");
+    std::fs::write(&file, "x")?;
+    let allow = |path: &std::path::Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    let mut found = vec![may_not_read(&file), may_not_read(&folder.join("gone"))];
+    allow(&file, 0o000)?;
+    found.push(may_not_read(&file));
+    allow(&folder, 0o000)?;
+    found.push(may_not_read(&file));
+    allow(&folder, 0o700)?;
+    std::fs::remove_dir_all(&folder)?;
+    // SAFETY: it only answers with a number.
+    let everything_allowed = unsafe { libc::geteuid() } == 0;
+    assert_eq!(found, [false, false, !everything_allowed, !everything_allowed]);
+    Ok(())
+}
+
+#[test]
+fn the_system_is_named_for_a_person() {
+    let details = system_details();
+    assert!(details.ends_with(')') && details.contains(" ("), "{details}");
+    assert_eq!(details.starts_with("macOS "), cfg!(target_os = "macos"));
+}
