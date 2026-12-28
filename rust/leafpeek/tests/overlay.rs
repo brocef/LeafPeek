@@ -17,15 +17,17 @@ use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, Open
 struct Shown {
     shapes: Vec<Shape>,
     press: Option<String>,
+    /// Of several buttons with that text the last is pressed.
+    last: bool,
 }
 
 static TURN: Mutex<()> = Mutex::new(());
-static SHOWN: Mutex<Shown> = Mutex::new(Shown { shapes: Vec::new(), press: None });
+static SHOWN: Mutex<Shown> = Mutex::new(Shown { shapes: Vec::new(), press: None, last: false });
 static CHANGED: Condvar = Condvar::new();
 
 fn turn() -> MutexGuard<'static, ()> {
     let turn = TURN.lock().unwrap_or_else(|broken| broken.into_inner());
-    *shown() = Shown { shapes: Vec::new(), press: None };
+    *shown() = Shown { shapes: Vec::new(), press: None, last: false };
     turn
 }
 
@@ -37,8 +39,8 @@ fn flat(shapes: &[Shape]) -> Vec<&Shape> {
     shapes.iter().flat_map(|shape| if let Shape::Dialog(dialog) = shape { flat(&dialog.contents) } else { vec![shape] }).collect()
 }
 
-fn button<'a>(shapes: &'a [Shape], text: &str) -> Option<&'a Button> {
-    flat(shapes).into_iter().find_map(|shape| if let Shape::Button(button) = shape { (button.text == text).then_some(button) } else { None })
+fn buttons<'a>(shapes: &'a [Shape], text: &str) -> Vec<&'a Button> {
+    flat(shapes).into_iter().filter_map(|shape| if let Shape::Button(button) = shape { (button.text == text).then_some(button) } else { None }).collect()
 }
 
 fn words(shapes: &[Shape]) -> String {
@@ -62,7 +64,10 @@ impl Canvas for Noted {
 
     fn wait(&mut self, _: Duration, act: &mut dyn FnMut(Event)) {
         let mut now = shown();
-        let action: Option<Action> = now.press.as_ref().and_then(|text| Some(button(&now.shapes, text)?.action.clone()));
+        let action: Option<Action> = now.press.as_ref().and_then(|text| {
+            let found = buttons(&now.shapes, text);
+            Some(if now.last { found.last() } else { found.first() }?.action.clone())
+        });
         if let Some(action) = action {
             now.press = None;
             drop(now);
@@ -96,7 +101,13 @@ fn sees(part: &str) {
 }
 
 fn press(text: &str) {
-    shown().press = Some(text.to_owned());
+    press_one(text, false);
+}
+
+fn press_one(text: &str, last: bool) {
+    let mut now = shown();
+    (now.press, now.last) = (Some(text.to_owned()), last);
+    drop(now);
     until(&format!("{text:?} cannot be pressed"), |shown| shown.press.is_none());
 }
 
@@ -343,4 +354,21 @@ fn played_by_lines() {
         over.store(true, Ordering::SeqCst);
         assert_eq!(code, 0, "{}", errors.lock().unwrap());
     });
+}
+
+/// The settings window's buttons lead to this computer's own files: the core's settings, which stand below the chosen plugin's, and the captures.
+#[test]
+fn the_settings_window_opens_the_core_s_settings_and_the_captures() {
+    let _turn = turn();
+    let (folder, (send, asked)) = (Folder::new(), mpsc::channel());
+    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), ..Given::default() };
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
+    press("Settings");
+    sees("Market Analyzer");
+    press_one("Configure", true);
+    assert_eq!(asked.recv_timeout(PATIENCE).unwrap(), (Place::Edit, folder.0.join("settings/core.yaml").display().to_string()));
+    press("View screenshots");
+    assert_eq!(asked.recv_timeout(PATIENCE).unwrap(), (Place::Folder, folder.0.join("recordings").display().to_string()));
+    run.asked.store(true, Ordering::SeqCst);
+    ended(run);
 }

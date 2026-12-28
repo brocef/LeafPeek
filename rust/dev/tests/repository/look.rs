@@ -78,3 +78,59 @@ fn text_can_be_read_on_what_lies_behind_it() {
         }
     }
 }
+
+/// LeafPeek's own pages that take their colours from look.css.
+const PAGES: [&str; 3] = ["leafpeek/tools/browser_check.html", "leafpeek/tools/browser_share.html", "leafpeek/host/web/panel.html"];
+const LINK: &str = "<link rel=\"stylesheet\" href=\"/look.css\">";
+
+/// The colours that a page writes itself: `#` and 3, 4, 6 or 8 hex digits, or one of CSS's functions for a colour.
+fn own_colours(page: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for (at, _) in page.match_indices('#') {
+        let word: String = page[at + 1..].chars().take_while(|letter| letter.is_alphanumeric() || *letter == '_').collect();
+        if [3, 4, 6, 8].contains(&word.len()) && word.chars().all(|letter| letter.is_ascii_hexdigit()) {
+            found.push(format!("#{word}"));
+        }
+    }
+    let small = page.to_ascii_lowercase();
+    found.extend(["rgb(", "rgba(", "hsl(", "hsla("].into_iter().filter(|function| small.contains(function)).map(str::to_owned));
+    found
+}
+
+/// The names of the look that a page asks for with `var(…)`, but for those that its script puts together.
+fn asked_for(page: &str) -> Vec<&str> {
+    page.split("var(").skip(1).filter_map(|rest| rest.split([')', ',']).next()).map(str::trim).filter(|name| !name.contains('$')).collect()
+}
+
+#[test]
+fn the_pages_have_the_look_and_no_colour_of_their_own() {
+    let css = read(&top().join("leafpeek/look/look.css"));
+    let defined: Vec<&str> = css.lines().filter_map(|line| line.trim().split_once(':')).map(|(name, _)| name).filter(|name| name.starts_with("--")).collect();
+    for file in PAGES {
+        let page = read(&top().join(file));
+        assert_eq!(page.matches(LINK).count(), 1, "{file}");
+        assert!(page.find(LINK) < page.find("<style>"), "{file}");
+        assert_eq!(own_colours(&page), Vec::<String>::new(), "{file}");
+        let own: Vec<&str> = page.lines().filter_map(|line| line.trim().split_once(':')).map(|(name, _)| name).filter(|name| name.starts_with("--")).collect();
+        let asked = asked_for(&page);
+        assert!(!asked.is_empty(), "{file}");
+        assert_eq!(asked.into_iter().filter(|name| !defined.contains(name) && !own.contains(name)).collect::<Vec<_>>(), Vec::<&str>::new(), "{file}");
+    }
+    assert_eq!(own_colours("a { color: #FFF; b: #12345678; c: RGBA(1, 2, 3, 0.5) } #view #12 #abcdefg"), ["#FFF", "#12345678", "rgba("]);
+}
+
+/// As the browser says it, by both ways of sending; and Chrome makes no large window smaller.
+#[test]
+fn the_share_s_page_sends_the_kind_of_share_and_asks_for_a_large_picture() {
+    let page = read(&top().join("leafpeek/tools/browser_share.html"));
+    for part in [
+        "getDisplayMedia({video: {displaySurface: \"window\", width: {max: 8192}, height: {max: 8192}}, audio: false})",
+        "const surface = track.getSettings().displaySurface;",
+        "browser, surface, worker: true",
+        "about.surface = surface;",
+        "surface, pace: PACE_MS",
+        "({origin, browser, surface, pace, again, visible} = m);",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+}

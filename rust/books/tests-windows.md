@@ -21,7 +21,7 @@ The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `gra
 
 The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' are in `tests-mac.md`, and those of `test_look.py` that read the files of Windows' part in `tests-overlay.md`.
 
-Of the 302 tests listed, 190 are covered, 22 only live, 36 partly, 23 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
+Of the 302 tests listed, 192 are covered, 22 only live, 36 partly, 21 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
 
 ## Planted faults
 
@@ -68,7 +68,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_grab_for_another_window_stops_the_old_session` | `grab.rs`, `another_window_or_one_that_closed_gets_a_session_of_its_own` |
 | `test_a_session_whose_window_closed_is_replaced_on_the_next_grab_for_the_same_handle` | the same |
 | `test_a_silent_session_is_started_again_once` | `grab.rs`, `a_silent_session_is_started_again_once` |
-| `test_two_grabs_at_once_start_one_session` | **MISSING**: no test grabs from two threads at once (`starting` in `grab.rs`) |
+| `test_two_grabs_at_once_start_one_session` | `grab.rs`: `two_grabs_at_once_start_one_session` |
 | `test_after_a_minimize_and_restore_the_picture_from_before_is_not_returned` | `grab.rs`, `a_picture_from_before_a_minimize_does_not_come_back` |
 | `test_a_session_whose_window_is_gone_is_stopped` | `grab.rs`, `no_picture_in_time_or_the_window_gone_meanwhile` |
 | `test_a_window_that_cannot_be_measured_fails_the_grab_without_raising` | `grab.rs`, `a_reason_is_told_before_a_session_starts` |
@@ -130,7 +130,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_with_the_drag_floor_every_pixel_has_at_least_its_alpha_and_the_shapes_are_unchanged` | book, `drawn` with "dragging" |
 | `test_an_outline_in_four_strips_is_the_outline_drawn_as_one_mask` | book, `drawn`: the pixels are Python's |
 | `test_the_area_drawn_again_is_exactly_the_union_of_the_old_and_new_shapes_that_differ` | book, `again` |
-| `test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_again` | **MISSING**: the book measures both times alike, so an old text that is measured anew would not show (`compare` in `paint.rs`) |
+| `test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_again` | `paint.rs`: `what_was_painted_is_never_measured_again` |
 | `test_a_picture_drawn_again_only_where_it_changed_equals_one_drawn_whole` | book, `again` |
 | `test_drawing_again_inside_an_area_leaves_every_pixel_outside_it_as_it_was` | book, `again` |
 | `test_a_rounded_surface_covers_exactly_its_size_with_two_radii_its_fill_and_a_border_not_rounded` | book, `drawn` |
@@ -447,7 +447,7 @@ Only what runs on Windows. The rest is in `tests-server.md`.
 |---|---|
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `server/tests/pages.rs`, `it_answers_from_start_to_stop_and_gives_the_port_back` |
 | `test_what_counts_as_served` | `server/src/quiet_server.rs`, the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | **MISSING**: on Windows no connection is tried first (`listen` in `quiet_server.rs`) |
+| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs` in `server`: `a_served_port_is_not_looked_for_where_that_says_nothing`, with a made-up system |
 
 ## tests/test_web_page.py
 

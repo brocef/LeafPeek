@@ -8,11 +8,14 @@
 
 mod apart;
 mod built;
+mod debugger;
 mod lists;
 mod look;
 mod pictures;
 mod private;
 mod rules;
+mod shared;
+mod tables;
 mod version;
 mod waits;
 mod web;

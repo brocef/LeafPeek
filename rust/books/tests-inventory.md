@@ -70,7 +70,7 @@ Asked: all that ask `pointer.search`. `functions.jsonl`, f:hands has the limits 
 | `test_the_hand_is_found_wherever_it_is_over_a_slot`, `test_nothing_is_found_in_the_kept_item_pictures`, `test_in_a_browser_s_pictures_only_the_best_fitting_of_overlapping_placements_is_kept`, `test_a_flat_pale_area_is_not_the_hand`, `test_the_mouse_picture_alone_is_not_the_hand`, `test_an_empty_inventory_from_a_browser_has_no_hand` | Asked; f:hands in `functions.jsonl` |
 | The seven tests of counts, from `test_a_count_is_never_read_short_with_the_hand_s_shape_given` to `test_a_count_at_the_window_s_edge_under_a_dragged_item_is_never_read_short`, and `test_the_open_hand_was_read_short_without_its_shape` | Asked; f:dragged |
 | `test_the_inventory_s_reader_looks_for_the_hand_beside_its_window`, `test_an_inventory_at_the_picture_s_edge_has_its_hand_found_too` | f:read_window "closed at column"; f:dragged; unit `a_closed_hand_beside_a_window_covers_what_its_item_can_reach` |
-| The five tests of the cutting tool and of the check | Not needed: they are of `tools/cut_pointer_hand.py`, which stays in Python until its own part |
+| The five tests of the cutting tool and of the check | `tests-last-tools.md`: `cargo dev cut-pointer-hand` does the same work |
 | `test_the_first_test_finds_what_a_search_in_full_finds`, `test_the_counts_inside_an_area_are_those_of_a_correlation_over_it` | Not needed: Python's way of searching |
 
 ## tests/test_items.py and tests/test_game_tables.py
@@ -92,7 +92,7 @@ Asked: all that ask `pointer.search`. `functions.jsonl`, f:hands has the limits 
 |---|---|
 | `test_which_picture`, `test_a_name_that_has_gained_an_item_since_the_list_was_made_shows_none`, `test_a_straight_apostrophe_finds_a_name_written_with_a_curly_one`, `test_the_shipped_list_fits_the_item_table` | f:table "ids", "names", for every id and every name; f:item |
 | `test_without_the_list_only_shared_names_lose_their_icon` | Not needed: the list is built in |
-| The four tests of the command (`test_the_command_…`, `test_it_says_what_changed_…`, `test_a_repository_that_cannot_be_used_…`) | Not needed here: the command that makes the list is not this part |
+| The four tests of the command (`test_the_command_…`, `test_it_says_what_changed_…`, `test_a_repository_that_cannot_be_used_…`) | The making book, `tables icons` |
 
 ## tests/test_chrome_like.py
 

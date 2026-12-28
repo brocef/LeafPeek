@@ -133,11 +133,11 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 | `test_a_frame_must_match_its_drawing_size` | `system/tests/kinds.rs`, `a_frame_must_have_the_size_of_the_drawing` |
 | `test_a_capture_result_holds_a_frame_or_a_reason_never_both` | the type `Result` says so |
 | `test_local_reasons_match_the_design` | `kinds.rs`, `the_reasons_have_the_words_of_the_design` |
-| `test_current_refuses_an_unknown_platform` | later, with the program: which package a system uses is decided when it is built |
+| `test_current_refuses_an_unknown_platform` | not needed: which package a system uses is decided when the program is built |
 | `test_current_on_windows_without_the_windows_packages_names_the_extra` | not needed: there are no packages to install |
 | `test_current_on_windows_does_not_prepare_the_process` | Windows only |
 | `test_the_windows_platform_does_not_prepare_the_process_and_makes_its_overlay_only_when_asked` | Windows only |
-| `test_each_system_has_its_opener_and_any_other_none` | later, with the program, as above |
+| `test_each_system_has_its_opener_and_any_other_none` | `leafpeek/src/computer.rs`: `a_place_is_opened_with_the_mac_s_own_program`; another system has none, as above |
 | `test_here_names_mac_and_windows_and_nothing_else` | `kinds.rs`, `only_mac_and_windows_have_a_name_in_collection_tasks` |
 | `test_here_asks_the_operating_system_when_not_told` | the same: it is known when the program is built |
 

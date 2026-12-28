@@ -86,3 +86,25 @@ pub(crate) fn value_text(value: &Shown, wall: f64, zone: Zone) -> String {
         _ => found,
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use types::Json;
+
+    use super::*;
+
+    /// The web library's `tones.test.tsx` reads the same file.
+    #[test]
+    fn a_whole_part_s_sign_is_that_of_the_cases_shared_with_the_web_library() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ui_parts/tones.json");
+        let shared = Json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let cases = shared.get("cases").and_then(Json::list).unwrap();
+        let text = |case: &Json, name: &str| case.get(name).and_then(Json::text).unwrap().to_owned();
+        assert_eq!(cases.len(), Tone::ALL.len());
+        for &tone in Tone::ALL {
+            let case = cases.iter().find(|case| Tone::from_name(&text(case, "tone")) == Some(tone)).unwrap();
+            assert_eq!(sign_of(tone), text(case, "sign"), "{tone:?}");
+        }
+    }
+}

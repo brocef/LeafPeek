@@ -2,6 +2,7 @@
 
 Where each test function of this part is covered. "Case" means a line of `ground.jsonl`; `f:` names its function. "Runner" and "set_aside" are Rust's own tests in `rust/plugin/tests/`. "Shared" are the
 cases of `tests/ui_parts/*.json`, which all stand in the book, but for those of `refused.json` that go over a limit of a whole drawing: the host counts those (`rust/host/`).
+`rust/dev/tests/repository/shared.rs` reads the files themselves too, all of them, so that a case added for the web library is asked of Rust.
 
 ## tests/test_ui_parts_kit.py
 

@@ -118,6 +118,18 @@ trait Views {
     fn end(&mut self);
 }
 
+/// The dock and the list of plugins, with nothing that the last view said about the game or its host. Without `text_size`, which an old view can hold as unknown,
+/// so that it is not said again and again; and without `before_play`, since the game may have gone on.
+fn without_view(kept: Option<&Json>, window: &GameWindow, scale: Option<f64>) -> Json {
+    let mut found = bare(kept, window, scale).object().cloned().unwrap_or_default();
+    for old in ["text_size", "before_play"] {
+        found.remove(old);
+    }
+    let plugins = found.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::object);
+    let plugins: Json = plugins.map(|plugin| Json::Object(plugin.clone().with("problem", ""))).collect();
+    found.with("notices", Json::List(Vec::new())).with("notice", "").with("plugins", plugins).into()
+}
+
 /// Draws the views that come from somewhere.
 struct Drawing<'a, V> {
     around: &'a Around,
@@ -168,18 +180,6 @@ impl<V: Views> Drawing<'_, V> {
         placed.window
     }
 
-    /// The dock and the list of plugins, with nothing that a view said about the game or its host. Without `text_size`, which an old view can hold as unknown,
-    /// so that it is not said again and again; and without `before_play`, since the game may have gone on.
-    fn without_view(&self, window: &GameWindow, scale: Option<f64>) -> Json {
-        let mut found = bare(self.kept.as_deref(), window, scale).object().cloned().unwrap_or_default();
-        for old in ["text_size", "before_play"] {
-            found.remove(old);
-        }
-        let plugins = found.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::object);
-        let plugins: Json = plugins.map(|plugin| Json::Object(plugin.clone().with("problem", ""))).collect();
-        found.with("notices", Json::List(Vec::new())).with("notice", "").with("plugins", plugins).into()
-    }
-
     fn write(&self, level: Level, text: impl Into<String>) {
         self.logs.write(&Record::new(level, PART, text));
     }
@@ -209,7 +209,7 @@ impl<V: Views> Program for Drawing<'_, V> {
             Shows::Says(notice) => notice,
         };
         (self.settling, self.logged) = (None, false);
-        self.drawn = Some(Arc::new(self.without_view(window, scale)));
+        self.drawn = Some(Arc::new(without_view(self.kept.as_deref(), window, scale)));
         self.notice = Some(notice);
         window.clone()
     }
@@ -632,6 +632,18 @@ mod tests {
             one.hear(told, 1.0);
             assert_eq!(one.now(1.0, true).0, state);
         }
+    }
+
+    /// A page that went silent while the game was at the login screens: only then is the dock small, and nobody pressed Show.
+    #[test]
+    fn without_a_view_the_dock_is_whole_and_nothing_old_is_said() {
+        let last =
+            r#"{"before_play": true, "text_size": null, "notice": "old", "notices": ["old"], "plugins": [{"name": "tracker", "title": "Tracker", "problem": "it stopped"}]}"#;
+        let area = system::Rect { x: 0.0, y: 0.0, width: 1366.0, height: 768.0 };
+        let window = GameWindow { id: 7, owner: String::new(), title: String::new(), screen: area, drawing: system::Size { width: 1366, height: 768 }, frame: None };
+        let found = without_view(Some(&Json::parse(last).unwrap()), &window, Some(1.0));
+        assert!(found.get("before_play").is_none() && found.get("text_size").is_none(), "{}", found.written());
+        assert!(!found.written().contains("old") && !found.written().contains("it stopped") && found.written().contains("Tracker"), "{}", found.written());
     }
 
     #[test]

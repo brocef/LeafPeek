@@ -85,7 +85,7 @@ fn the_app_reads_the_shares_pictures_and_writes_only_in_its_own_folder() {
     let begun = Instant::now();
     loop {
         let view = Json::parse(&asked(page, "GET /view", "").1).unwrap();
-        if view.get("captures").or(view.get("shared")).is_some() || view.written().contains("\"window\"") {
+        if view.get("share").and_then(|share| share.get("surface")).and_then(Json::text) == Some("window") {
             break;
         }
         assert!(begun.elapsed() < PATIENCE, "the picture is not in the view: {}", view.written());
@@ -285,4 +285,113 @@ fn a_picture_that_is_cut_off_on_its_way_is_not_kept() {
     let (head, body) = sent(port, "GET /latest?after=0", "X-LeafPeek: reader\r\n", b"");
     assert!(head.contains("\r\nX-Number: 1\r\n") && body == png, "{head}");
     stop(share);
+}
+
+/// Gives a reader these answers, one to each question: the lines after the status line, and the body. Then nobody answers any more.
+fn answering(answers: Vec<(&'static str, Vec<u8>)>) -> (String, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let thread = std::thread::spawn(move || {
+        for (head, body) in answers {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (mut asked, mut byte) = (Vec::new(), [0]);
+            while !asked.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                asked.push(byte[0]);
+            }
+            write!(stream, "HTTP/1.0 {head}\r\nX-Share: one\r\nContent-Length: {}\r\n\r\n", body.len()).unwrap();
+            stream.write_all(&body).unwrap();
+        }
+    });
+    (address, thread)
+}
+
+/// Another error is waited out, a refusal is not, and what was read is told.
+#[test]
+fn a_refusal_after_pictures_ends_the_check_and_keeps_what_was_read() {
+    let folder = Folder::new();
+    let (address, answers) =
+        answering(vec![("200 OK\r\nX-Number: 1", png()), ("500 Internal Server Error", Vec::new()), ("200 OK\r\nX-Number: 2", png()), ("403 Forbidden", Vec::new())]);
+    let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "600"]);
+    assert_eq!(check.ended.join().unwrap(), 0);
+    answers.join().unwrap();
+    let told: String = check.lines.iter().collect();
+    assert!(told.contains(&format!("Reading the share at {address}: it refused this reader (403).")) && !told.contains("it answered 500"), "{told}");
+    assert!(told.contains("\npictures read: 2\n") && told.contains("Pictures and readings kept in"), "{told}");
+    let kept = std::fs::read_dir(folder.0.join("browser-check")).unwrap().next().unwrap().unwrap().path();
+    assert!(kept.join("001.png").is_file());
+}
+
+#[test]
+fn a_refusal_after_an_answer_without_a_picture_gives_only_the_reason() {
+    let folder = Folder::new();
+    let (address, answers) = answering(vec![("204 No Content", Vec::new()), ("403 Forbidden", Vec::new())]);
+    let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "600"]);
+    assert_eq!(check.ended.join().unwrap(), 1);
+    answers.join().unwrap();
+    let told: String = check.lines.iter().collect();
+    assert!(told.contains("it refused this reader (403).") && !told.contains("No pictures arrived"), "{told}");
+}
+
+/// One is gone while it waits for a picture, and one in the middle of an answer that is too long to be sent at once.
+#[test]
+fn readers_that_go_away_do_not_trouble_the_share() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let (share, port) = begun(&folder);
+    let asks = |after: u32| {
+        let mut reader = std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        write!(reader, "GET /latest?after={after} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-LeafPeek: reader\r\n\r\n").unwrap();
+        reader
+    };
+    drop(asks(0));
+    let mut dots = 1_u32;
+    let noise = picture::Pixels::by_rows(1500, 2000, |_, row| {
+        for pixel in row {
+            dots = dots.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *pixel = [(dots >> 8) as u8, (dots >> 16) as u8, (dots >> 24) as u8];
+        }
+    });
+    let long = engine::png_files::encoded(&noise).unwrap();
+    assert!(long.len() > 5_000_000);
+    assert_eq!(status(&sent(port, "POST /picture", "", &long).0), 204);
+    let mut reader = asks(0);
+    assert_eq!(reader.read(&mut [0; 100]).unwrap(), 100);
+    drop(reader); // with something unread in it, which the system answers with a reset
+    assert_eq!(post(port, "{}"), 204);
+    let (head, body) = sent(port, "GET /latest?after=1", "X-LeafPeek: reader\r\n", b"");
+    assert!(head.contains("\r\nX-Number: 2\r\n") && body == png(), "{head}");
+    stop(share); // and nothing was printed as an error
+}
+
+/// Opens nothing, and says what it was asked for.
+struct Asks(std::sync::Mutex<std::sync::mpsc::Sender<std::path::PathBuf>>);
+
+impl system::Opener for Asks {
+    fn open(
+        &self,
+        _: system::Place,
+        at: &str,
+        _: &mut dyn FnMut(system::CommandLine) -> Result<Box<dyn system::Child>, system::OpenError>,
+    ) -> Result<Option<system::Started>, system::OpenError> {
+        self.0.lock().unwrap().send(at.into()).unwrap();
+        Ok(None)
+    }
+}
+
+#[test]
+fn the_apps_page_opens_its_own_log_and_settings() {
+    let (folder, (send, asked_for)) = (Folder::new(), std::sync::mpsc::channel());
+    let given = Given { opener: Some(std::sync::Arc::new(Asks(std::sync::Mutex::new(send)))), ..Given::default() };
+    let app = run_on(&folder.0, &["browser-app", "--port", "0", "--share", "127.0.0.1:9"], given);
+    let page: u16 = when("the page is not told", || line(&app).trim().strip_prefix("The plugins are at http://127.0.0.1:")?.parse().ok());
+    let own = folder.0.join("browser-app");
+    when("the settings are not written", || own.join("settings/core.yaml").is_file().then_some(()));
+    for what in ["logs", "configure"] {
+        assert_eq!(status(&asked(page, "POST /send", &format!(r#"{{"type": "control", "do": "open", "what": "{what}", "owner": "core"}}"#)).0), 204);
+        let opened = asked_for.recv_timeout(PATIENCE).unwrap();
+        assert!(opened.starts_with(&own), "{what}: {}", opened.display());
+    }
+    stop(app);
 }

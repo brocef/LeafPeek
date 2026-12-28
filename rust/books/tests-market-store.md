@@ -111,7 +111,7 @@ Evening, and the card itself asked: all but
 | Test | Where |
 |---|---|
 | `test_an_error_in_the_card_is_told_without_a_player_s_name` | It puts a fault into Python; see the sections of the page |
-| `test_the_card_is_kept_until_something_in_it_changes`, `test_the_page_s_paler_chips_stay_as_they_are`, `test_the_kept_states_are_what_they_are_called` | What is drawn: asked. The kept drawings are files for the web tests, and stay in Python |
+| `test_the_card_is_kept_until_something_in_it_changes`, `test_the_page_s_paler_chips_stay_as_they_are`, `test_the_kept_states_are_what_they_are_called` | What is drawn: asked. The kept drawings are files for the web tests: tests-last-pointers.md, "Files that the web tests share" |
 
 ## tests/test_market_locked_start.py and tests/test_market_two_writers.py
 

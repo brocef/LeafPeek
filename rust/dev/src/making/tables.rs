@@ -567,6 +567,8 @@ mod tests {
         std::fs::create_dir(folder.0.join("folder.json")).unwrap(); // a file cannot be moved there
         assert!(write(&[(first.clone(), "new".to_owned()), (folder.0.join("folder.json"), "new".to_owned())]).is_err());
         assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2, "nothing is left beside them");
+        // What was moved stays: the ids of the two then differ, and `check_generation` in `rust/reader/build.rs` refuses to build with them
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "new");
     }
 
     #[test]

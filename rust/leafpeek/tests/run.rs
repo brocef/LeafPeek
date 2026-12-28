@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::io;
+use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -656,38 +656,124 @@ fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_sa
     assert_eq!(first.ended.join().unwrap(), 0);
 }
 
-/// As some disks of a network are.
+/// The disk without one thing.
+#[derive(Debug)]
+enum Lacks {
+    /// As some disks of a network do.
+    Locks,
+    /// The repository's folder `tasks`.
+    Tasks,
+}
+impl Files for Lacks {
+    fn hold(&self, path: &Path, new: bool) -> io::Result<files::Hold> {
+        if matches!(self, Self::Locks) { Err(io::ErrorKind::Unsupported.into()) } else { files::Disk.hold(path, new) }
+    }
+
+    fn about(&self, path: &Path) -> io::Result<About> {
+        if matches!(self, Self::Tasks) && path.ends_with("tasks") { Err(io::ErrorKind::NotFound.into()) } else { files::Disk.about(path) }
+    }
+
+    as_the_disk! {
+        fn read(path: &Path) -> io::Result<Vec<u8>>;
+        fn write(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
+        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+        fn replace(from: &Path, to: &Path) -> io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+        fn remove(path: &Path) -> io::Result<()>;
+        fn make_folders(path: &Path) -> io::Result<()>;
+        fn make_folder(path: &Path) -> io::Result<()>;
+        fn remove_folder(path: &Path) -> io::Result<()>;
+        fn remove_all(path: &Path) -> io::Result<()>;
+        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> io::Result<()>;
+    }
+}
+
 #[test]
 fn a_disk_that_knows_no_locks_stops_nobody() {
-    #[derive(Debug)]
-    struct NoLocks;
-    impl Files for NoLocks {
-        fn hold(&self, _: &Path, _: bool) -> io::Result<files::Hold> {
-            Err(io::ErrorKind::Unsupported.into())
-        }
-
-        as_the_disk! {
-            fn read(path: &Path) -> io::Result<Vec<u8>>;
-            fn write(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn append(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
-            fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
-            fn replace(from: &Path, to: &Path) -> io::Result<()>;
-            fn move_new(from: &Path, to: &Path) -> io::Result<()>;
-            fn remove(path: &Path) -> io::Result<()>;
-            fn make_folders(path: &Path) -> io::Result<()>;
-            fn make_folder(path: &Path) -> io::Result<()>;
-            fn remove_folder(path: &Path) -> io::Result<()>;
-            fn remove_all(path: &Path) -> io::Result<()>;
-            fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
-            fn sync(path: &Path) -> io::Result<()>;
-            fn about(path: &Path) -> io::Result<About>;
-        }
-    }
     let folder = Folder::new();
-    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(Lacks::Locks), ..Given::default() });
     assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+#[test]
+fn development_mode_needs_the_tasks_folder_of_the_repository() {
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"], Given { files: Arc::new(Lacks::Tasks), ..Given::default() });
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with ") && !running.contains("Development"), "{running}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at "), "{log}");
+}
+
+/// `tests/web_cases/answers.json` says what the page's server answers. The web library's `answers.test.ts` gives the same answers to its side, so that the two
+/// ends agree.
+#[test]
+fn the_page_s_server_answers_each_of_the_cases_shared_with_the_web_library() {
+    let folder = Folder::new();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/web_cases/answers.json");
+    let shared = Json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let mut statuses = Vec::new();
+    for case in shared.get("cases").and_then(Json::list).unwrap() {
+        let of = |what: &str, name: &str| case.get(what).and_then(|what| what.get(name)).cloned().unwrap_or(Json::Null);
+        let text = |what, name| of(what, name).text().unwrap().to_owned();
+        let origin = if of("request", "origin").truth().unwrap() { format!("Origin: http://127.0.0.1:{port}\r\n") } else { String::new() };
+        let (request, body) = (format!("{} {}", text("request", "method"), text("request", "path")), text("request", "body"));
+        let mut to = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        to.set_read_timeout(Some(PATIENCE)).unwrap();
+        write!(to, "{request} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{origin}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        let mut answer = String::new();
+        to.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let status: i64 = head.split(' ').nth(1).unwrap().parse().unwrap();
+        assert_eq!(Some(status), of("answer", "status").whole(), "{}: {answer}", text("request", "body"));
+        if of("answer", "json_object").truth() == Some(true) {
+            assert!(Json::parse(body).unwrap().object().is_some());
+        } else {
+            assert_eq!(body, text("answer", "body"));
+        }
+        statuses.push(status);
+    }
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 204, 400, 400, 403]);
+    assert_eq!(asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0, "HTTP/1.0 204 No Content");
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// The longest wait for a picture that a command asked for while it followed the game for a moment. Nobody waits here: the pictures come at once.
+fn longest_wait(folder: &Folder, command: &str) -> f64 {
+    let longest = Arc::new(Mutex::new(0.0_f64));
+    let tells = longest.clone();
+    let pause: engine::inputs::Pause = Arc::new(move |seconds| {
+        let mut longest = tells.lock().unwrap();
+        *longest = longest.max(seconds);
+    });
+    let run = run_on(&folder.0, &[command, "--duration", "0.2"], Given { pause: Some(pause), ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 0);
+    *longest.lock().unwrap()
+}
+
+#[test]
+fn the_commands_that_follow_the_game_take_as_many_pictures_as_the_player_chose() {
+    for command in ["read", "events"] {
+        let folder = Folder::new();
+        let usual = longest_wait(&folder, command);
+        assert!(usual > 0.0 && usual <= 0.25, "{command}: {usual}"); // 4 a second
+        std::fs::create_dir_all(folder.0.join("settings")).unwrap();
+        std::fs::write(folder.0.join("settings/core.yaml"), "pictures_per_second: 1\n").unwrap();
+        let chosen = longest_wait(&folder, command);
+        assert!(chosen > 0.25 && chosen <= 1.0, "{command}: {chosen}");
+        std::fs::write(folder.0.join("settings/core.yaml"), "pictures_per_second: 50\n").unwrap();
+        assert!(longest_wait(&folder, command) <= 0.25, "{command} takes a number that does not fit");
+    }
 }

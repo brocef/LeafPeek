@@ -120,6 +120,11 @@ fn map_label(values: &[&Json]) -> String {
     format!("{}: {}{id}", shown(field(map, "street")), shown(field(map, "name")))
 }
 
+/// Whether the Debugger knows how to show what this reader reads: with a label, a group of its own, or not at all, since it lies in another one's area.
+pub fn shows(reader: &str) -> bool {
+    label_of(reader).is_some() || group_of(reader) != group_of("") || SAME_PLACE.contains(&reader)
+}
+
 /// The label of a reader's area. The name is below the job in the game, so both are printed above the job. Follows `LABELS`.
 fn label_of(reader: &str) -> Option<Label> {
     let (values, fixed, lines, text): (&[&str], f64, f64, Words) = match reader {

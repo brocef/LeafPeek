@@ -185,3 +185,9 @@ The other tests hand a piece of a picture to a function within Python's reader. 
 ## Tests that need the owner's recordings
 
 `tests/test_status_bar_recordings.py`, `test_shop_recording.py`, `test_sizes_recording.py` and `test_browser_recordings.py` read recordings that never leave the owner's computer. No book has their pictures.
+
+## The whole comparison, once more
+
+On 28 December 2026, before Python was deleted, `tools/answers_panels.py all` wrote every picture that the Python tests of this list hand to `analyse`: 2,938 pictures with 16,605 values that Python read by the two readers.
+`leafpeek-dev books` found no difference. All tests of the books' own tools passed on the same day too (254, and one for Windows alone): Python still gave each answer that the books hold. What the other tests hand to the reader:
+tests-last-pointers.md.

@@ -166,8 +166,8 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 
 | Test | Where |
 |---|---|
-| `test_the_cases_cover_the_answers_the_page_meets` | book: page has each kind of answer (200, 204, 400 with a reason, 400, 403); the refused setting's words are the host's |
-| `test_the_server_answers_each_case_exactly` | book: page has each kind of answer (200, 204, 400 with a reason, 400, 403); the refused setting's words are the host's |
+| `test_the_cases_cover_the_answers_the_page_meets` | `leafpeek/tests/run.rs`: `the_page_s_server_answers_each_of_the_cases_shared_with_the_web_library` |
+| `test_the_server_answers_each_case_exactly` | the same, with the file itself and the whole program; book: page has each kind of answer |
 
 ## tests/test_port_in_use.py
 
@@ -178,8 +178,8 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_start_on_all_addresses_also_asks_the_network_address` | `quiet_server.rs`: `a_served_port_is_looked_for_at_every_address_that_the_server_would_have` |
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `pages.rs`: `it_answers_from_start_to_stop_and_gives_the_port_back` |
 | `test_what_counts_as_served` | `quiet_server.rs`: the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | **Not covered yet** |
-| `test_a_leafpeek_server_that_is_asked_ends_that_connection_at_once` | **Not covered yet** |
+| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs`: `a_served_port_is_not_looked_for_where_that_says_nothing` |
+| `test_a_leafpeek_server_that_is_asked_ends_that_connection_at_once` | `pages.rs`: `a_connection_that_ends_without_a_question_is_over_at_once` |
 
 ## tests/test_logs.py
 
@@ -321,8 +321,8 @@ No test in Python: a log's file stays open between two lines, so another program
 | `test_at_most_two_downloads_at_once` | `item_icons/tests.rs`: `at_most_two_downloads_at_once_and_each_is_asked_for_once` |
 | `test_each_is_asked_for_once_however_often_it_is_wanted` | `item_icons/tests.rs`: `at_most_two_downloads_at_once_and_each_is_asked_for_once` |
 | `test_after_a_failure_it_waits_a_minute_then_two_and_never_more_than_an_hour` | `item_icons/tests.rs`: the same name |
-| `test_the_pause_is_a_wait_of_its_own_length` | Not covered: every Rust test moves the clock by hand |
-| `test_the_real_clock_waits_for_a_change_or_the_time` | Not covered: every Rust test moves the clock by hand |
+| `test_the_pause_is_a_wait_of_its_own_length` | `item_icons/tests.rs`: `during_a_pause_the_wait_is_as_long_as_what_is_left_of_it` |
+| `test_the_real_clock_waits_for_a_change_or_the_time` | `item_icons/tests.rs`: `a_wait_ends_with_its_time`; a change ends one: `closing_ends_the_threads_during_a_pause` |
 | `test_two_that_fail_together_pause_once` | `item_icons/tests.rs`: the same name |
 | `test_an_item_without_an_icon_is_never_asked_for_again_and_others_go_on` | `item_icons/tests.rs`: `an_item_without_an_icon_is_no_failure_and_never_asked_for_again` |
 | `test_the_log_holds_nothing_the_server_sent` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
@@ -341,7 +341,7 @@ No test in Python: a log's file stays open between two lines, so another program
 | `test_off_empties_the_queue_at_once_and_on_again_icons_come` | `item_icons/tests.rs`: the same name |
 | `test_turning_off_and_on_does_not_shorten_a_pause` | `item_icons/tests.rs`: `turning_off_and_on_does_not_end_a_pause` |
 | `test_nothing_waits_for_a_download` | `item_icons/tests.rs`: every call is made while downloads hang in `at_most_two_downloads_at_once_and_each_is_asked_for_once` and `off_empties_the_queue_at_once_and_on_again_icons_come` |
-| `test_the_threads_end_during_a_pause` | `item_icons/tests.rs`: `closing_ends_the_threads_while_a_download_hangs`; during a pause it is not covered |
+| `test_the_threads_end_during_a_pause` | `item_icons/tests.rs`: `closing_ends_the_threads_during_a_pause`, `closing_ends_the_threads_while_a_download_hangs` |
 | `test_a_port_nobody_listens_on_is_a_failure_like_another` | `item_icons/tests.rs`: `two_that_fail_together_pause_once` |
 | `test_opencv_never_sees_a_file_that_the_check_refuses` | Not needed: there is one reader of pictures, and it is the check |
 
