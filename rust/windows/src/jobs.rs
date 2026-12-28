@@ -35,6 +35,19 @@ impl Job {
         Ok(unsafe { TerminateJobObject(self.handle(), 1) }?)
     }
 
+    /// The same job by a handle that may do only this, as when Windows refuses the rest.
+    #[cfg(test)]
+    pub(crate) fn that_may_only(self, rights: u32) -> io::Result<Self> {
+        use windows::Win32::Foundation::{DUPLICATE_HANDLE_OPTIONS, DuplicateHandle};
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        let mut made = HANDLE::default();
+        // SAFETY: both handles of this program are its own, the job's is open, and the new one is written into a place of its type and belongs to nobody else.
+        Ok(Self(unsafe {
+            DuplicateHandle(GetCurrentProcess(), self.handle(), GetCurrentProcess(), &mut made, rights, false, DUPLICATE_HANDLE_OPTIONS(0))?;
+            OwnedHandle::from_raw_handle(made.0)
+        }))
+    }
+
     fn handle(&self) -> HANDLE {
         HANDLE(self.0.as_raw_handle())
     }

@@ -5,7 +5,10 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -83,12 +86,29 @@ fn ending_a_program_ends_those_that_it_started() {
     assert_eq!(child.wait(LONG).unwrap(), Some(1));
 }
 
-/// Not a test: the programs of `a_detached_program_outlives_the_one_that_started_it`. The first starts the second, which says that it is there, and then
-/// answers one letter.
+/// Not a test: the programs of the tests below. The first starts the second, which says that it is there, and then answers each letter until nobody asks any more.
+///
+/// With `LEAFPEEK_FLAGS` the first starts it as a plugin does, by Rust's own library with these flags, says "went", and then ends, or stays when told so.
 #[test]
 #[ignore = "the other test starts it"]
 fn a_program_that_starts_another() {
     let port = std::env::var("LEAFPEEK_PORT").unwrap().parse().unwrap();
+    if std::env::var_os("LEAFPEEK_WAITS").is_some() {
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
+    if let Ok(flags) = std::env::var("LEAFPEEK_FLAGS") {
+        let words = ["--exact", "a_program_that_starts_another", "--ignored"];
+        let mut second = std::process::Command::new(std::env::current_exe().unwrap());
+        second.args(words).env_remove("LEAFPEEK_FLAGS").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        second.creation_flags(flags.parse().unwrap()).spawn().unwrap();
+        let mut told = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).unwrap();
+        told.write_all(b"went").unwrap();
+        if std::env::var_os("LEAFPEEK_STAYS").is_some() {
+            told.set_read_timeout(Some(LONG)).unwrap();
+            let _ = told.read(&mut [0]);
+        }
+        return;
+    }
     if let Ok(detached) = std::env::var("LEAFPEEK_DETACHED") {
         let environment = std::env::vars_os().filter(|(name, _)| name != "LEAFPEEK_DETACHED").collect();
         let second = Program { environment: Some(environment), detached: detached == "yes", ..own("a_program_that_starts_another") };
@@ -100,7 +120,7 @@ fn a_program_that_starts_another() {
     asked.set_read_timeout(Some(LONG)).unwrap();
     asked.write_all(b"here").unwrap();
     let mut letter = [0];
-    if asked.read_exact(&mut letter).is_ok() {
+    while asked.read_exact(&mut letter).is_ok() {
         asked.write_all(&letter).unwrap();
     }
 }
@@ -117,15 +137,104 @@ fn a_detached_program_outlives_the_one_that_started_it() {
         let port = listener.local_addr().unwrap().port().to_string();
         let environment = std::env::vars_os().chain([("LEAFPEEK_PORT".into(), port.into()), ("LEAFPEEK_DETACHED".into(), detached.into())]).collect();
         let first = start(Program { environment: Some(environment), ..own("a_program_that_starts_another") });
-        let (mut second, _) = listener.accept().unwrap();
-        second.set_read_timeout(Some(LONG)).unwrap();
-        second.read_exact(&mut [0; 4]).unwrap();
+        let mut second = that_says(b"here", &listener, &mut Vec::new());
         assert!(first.end_all().unwrap());
         first.wait(LONG).unwrap();
         let mut letter = [0];
         let answered = second.write_all(b"x").and_then(|()| second.read_exact(&mut letter)).is_ok();
         assert_eq!((answered, letter[0] == b'x'), (answers, answers), "detached: {detached}");
     }
+}
+
+/// The program that says this, whatever else comes first. What said something else is kept for later.
+fn that_says(word: &[u8; 4], listener: &TcpListener, others: &mut Vec<([u8; 4], TcpStream)>) -> TcpStream {
+    loop {
+        if let Some(at) = others.iter().position(|(said, _)| said == word) {
+            return others.remove(at).1;
+        }
+        // Waited for on a thread of its own, since the program may never have started and `accept` waits for ever
+        let (listener, (tell, told)) = (listener.try_clone().unwrap(), std::sync::mpsc::channel());
+        std::thread::spawn(move || tell.send(listener.accept()));
+        let (mut program, _) = told.recv_timeout(LONG).expect("no program came").unwrap();
+        program.set_read_timeout(Some(LONG)).unwrap();
+        let mut said = [0; 4];
+        program.read_exact(&mut said).unwrap();
+        others.push((said, program));
+    }
+}
+
+fn answers(program: &mut TcpStream) -> bool {
+    let mut letter = [0];
+    program.write_all(b"x").and_then(|()| program.read_exact(&mut letter)).is_ok() && letter == *b"x"
+}
+
+/// A plugin that starts others by itself, with these flags.
+fn plugin(port: u16, flags: u32, stays: bool) -> Box<dyn Child> {
+    let own_words = [("LEAFPEEK_PORT", port.to_string()), ("LEAFPEEK_FLAGS", flags.to_string())];
+    let own_words = own_words.into_iter().chain(stays.then(|| ("LEAFPEEK_STAYS", "1".to_owned())));
+    let environment = std::env::vars_os().chain(own_words.map(|(name, value)| (name.into(), value.into()))).collect();
+    start(Program { environment: Some(environment), ..own("a_program_that_starts_another") })
+}
+
+#[test]
+fn what_a_program_started_is_ended_also_after_that_one_ended_by_itself() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let first = plugin(listener.local_addr().unwrap().port(), 0, false);
+    let mut second = that_says(b"here", &listener, &mut Vec::new());
+    let began = Instant::now();
+    while first.running() {
+        assert!(began.elapsed() < LONG); // nothing tells of an end that nobody asked for
+        std::thread::yield_now();
+    }
+    assert_eq!(first.returncode(), None);
+    assert!(answers(&mut second), "what it started goes on");
+    assert!(first.end_all().unwrap());
+    assert!(!answers(&mut second) && first.wait(LONG).unwrap() == Some(0));
+}
+
+/// `docs/plugins.md` tells a plugin with which flags it starts a program that is to outlive it. With them it does so also when the plugin's programs are ended as soon as
+/// it was started, before it has done anything. With the first flag alone it does when it runs already.
+#[test]
+fn a_program_that_a_plugin_started_to_outlive_it_does() {
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let guide = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/plugins.md")).unwrap();
+    assert!(guide.contains("CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW"));
+    let at_once = std::iter::repeat_n((CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW, b"went"), 5);
+    for (flags, first_word) in at_once.chain([(CREATE_BREAKAWAY_FROM_JOB, b"here")]) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let (first, mut others) = (plugin(listener.local_addr().unwrap().port(), flags, true), Vec::new());
+        let told = that_says(first_word, &listener, &mut others);
+        others.push((*first_word, told));
+        assert!(first.end_all().unwrap());
+        assert!(first.wait(LONG).unwrap().is_some());
+        assert!(answers(&mut that_says(b"here", &listener, &mut others)), "{flags:#x}");
+    }
+}
+
+/// LeafPeek can itself be in a job that lets nothing out, as under some terminals. A detached program is then started within it.
+#[test]
+fn a_detached_program_starts_also_where_an_outer_job_lets_nothing_out() {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let mut first = std::process::Command::new(std::env::current_exe().unwrap());
+    first.args(["--exact", "a_program_that_starts_another", "--ignored"]).stdin(Stdio::piped()).stdout(Stdio::null());
+    let mut first = first.envs([("LEAFPEEK_PORT", port.as_str()), ("LEAFPEEK_DETACHED", "yes"), ("LEAFPEEK_WAITS", "1")]).spawn().unwrap();
+    // SAFETY: the job is made here and closed below, and the program's handle is open as long as `first`.
+    let outer = unsafe { CreateJobObjectW(None, None) }.unwrap();
+    // SAFETY: as above.
+    unsafe { AssignProcessToJobObject(outer, HANDLE(first.as_raw_handle())) }.unwrap();
+    first.stdin.take().unwrap().write_all(b"go\r\n").unwrap();
+    let mut second = that_says(b"here", &listener, &mut Vec::new());
+    assert!(answers(&mut second));
+    // SAFETY: as above. In the job are only the two programs of this test.
+    unsafe { TerminateJobObject(outer, 1) }.unwrap();
+    assert!(!answers(&mut second), "it is in the outer job");
+    first.wait().unwrap();
+    // SAFETY: as above, and nobody uses it any more.
+    unsafe { CloseHandle(outer) }.unwrap();
 }
 
 /// As when LeafPeek is ended in the task manager: its plugins do not stay behind.
@@ -136,9 +245,7 @@ fn what_a_program_started_ends_when_that_one_is_ended_by_force() {
     // Started by Rust's own library, and so in no job of ours
     let first = [std::env::current_exe().unwrap().into_os_string(), "--exact".into(), "a_program_that_starts_another".into(), "--ignored".into()];
     let mut first = std::process::Command::new(&first[0]).args(&first[1..]).envs([("LEAFPEEK_PORT", port.as_str()), ("LEAFPEEK_DETACHED", "no")]).spawn().unwrap();
-    let (mut second, _) = listener.accept().unwrap();
-    second.set_read_timeout(Some(LONG)).unwrap();
-    second.read_exact(&mut [0; 4]).unwrap();
+    let mut second = that_says(b"here", &listener, &mut Vec::new());
     first.kill().unwrap();
     first.wait().unwrap();
     // Its end closes the connection, or breaks it

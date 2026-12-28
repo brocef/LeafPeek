@@ -16,7 +16,7 @@ use types::Json;
 
 use crate::keeping_out::KeepingOut;
 use crate::making::repository::Repository;
-use crate::players_files::Listed;
+use crate::players_files::{Listed, told_by_kind};
 
 pub const HELP: &str = "leafpeek-dev test [<package>...] [--at-once <number>]
     Runs all tests in Rust, then those that measure times, alone, compares all answer books, and lets no warning of clippy pass. With packages (overlay, market, ...) it runs their tests only,
@@ -308,7 +308,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     }
     let written = kept.written();
     if !written.is_empty() {
-        println!("FAILED: a test wrote into the home folder, which is the player's outside this command: {}", written.join(", "));
+        println!("FAILED: a test wrote into the home folder, which is the player's outside this command:{}", told_by_kind(&written));
     }
     let changed = before.and_then(|before| before.again().since(&before));
     if let Some((told, _)) = &changed {

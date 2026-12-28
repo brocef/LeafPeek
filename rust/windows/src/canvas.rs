@@ -335,24 +335,28 @@ fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own) -> Result<(), S
     };
     let own = [drawing.number(), controls.number()];
     let found: Vec<Above> = found.into_iter().map(|handle| above(window(handle), own.contains(&handle))).collect();
-    let (other, then_ordinary) = match moved(&found, area, is_topmost(game), drawing.number(), controls.number()) {
-        Move::Stay => return Ok(()),
+    place(moved(&found, area, is_topmost(game), drawing.number(), controls.number()), number(game), drawing, controls);
+    Ok(())
+}
+
+fn place(decided: Move, game: isize, drawing: &Own, controls: &Own) {
+    let (other, then_ordinary) = match decided {
+        Move::Stay => return,
         Move::Topmost => {
             drawing.place(After::Topmost);
             controls.place(After::Topmost); // the last one placed lies highest
-            return Ok(());
+            return;
         }
         Move::Beneath(other) => (other, false),
         Move::BeneathThenOrdinary(other) => (other, true),
     };
     // When the other window has gone meanwhile, nothing more is moved.
-    if Other::new(other, number(game)).is_some_and(|other| controls.place(After::BeneathOther(&other))) {
+    if Other::new(other, game).is_some_and(|other| controls.place(After::BeneathOther(&other))) {
         if then_ordinary {
             controls.place(After::Ordinary);
         }
         drawing.place(After::Beneath(controls));
     }
-    Ok(())
 }
 
 impl Canvas for WinCanvas {
@@ -435,10 +439,12 @@ impl Canvas for WinCanvas {
 
 /// These make the two windows and never show them.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use system::{Action, Button, Drag, Dragged};
-    use windows::Win32::UI::WindowsAndMessaging::{WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GA_PARENT, GW_HWNDFIRST, GW_HWNDNEXT, GW_OWNER, GetAncestor, GetDesktopWindow, WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    };
 
     use super::*;
 
@@ -553,6 +559,59 @@ mod tests {
         let controls = &canvas.windows.as_ref().unwrap().controls.window;
         assert!(!controls.place(After::BeneathOther(&Other::new(gone, 1).unwrap())));
         assert!(Other::new(gone, gone).is_none() && Other::new(0, 1).is_none()); // never the game's window
+    }
+
+    /// These windows from the highest to the lowest, and whether each is topmost. All are hidden, and Windows orders them like any others.
+    fn ordered(windows: &[&Own]) -> Vec<(isize, bool)> {
+        let ours: Vec<isize> = windows.iter().map(|one| one.number()).collect();
+        // SAFETY: the calls only ask, and take any number for a window.
+        let mut at = unsafe { GetWindow(window(ours[0]), GW_HWNDFIRST) }.ok();
+        let mut found = Vec::new();
+        while let Some(one) = at {
+            if ours.contains(&number(one)) {
+                found.push((number(one), is_topmost(one)));
+            }
+            // SAFETY: as above.
+            at = unsafe { GetWindow(one, GW_HWNDNEXT) }.ok();
+        }
+        found
+    }
+
+    #[test]
+    fn both_windows_are_placed_as_decided_and_no_other_is_moved() {
+        let [game, other, drawing, controls] = [(); 4].map(|()| Own::new(None).unwrap());
+        let [game_is, other_is, drawing_is, controls_is] = [&game, &other, &drawing, &controls].map(Own::number);
+        let all = || ordered(&[&game, &other, &drawing, &controls]);
+        assert!(game.place(After::Ordinary) && other.place(After::Topmost));
+        let decided = |what: Move| place(what, game_is, &drawing, &controls);
+        decided(Move::Topmost);
+        assert_eq!(all(), [(controls_is, true), (drawing_is, true), (other_is, true), (game_is, false)]);
+        decided(Move::Stay);
+        assert_eq!(all()[..2], [(controls_is, true), (drawing_is, true)]);
+        decided(Move::Beneath(other_is));
+        assert_eq!(all(), [(other_is, true), (controls_is, true), (drawing_is, true), (game_is, false)]);
+        decided(Move::BeneathThenOrdinary(other_is));
+        assert_eq!(all(), [(other_is, true), (controls_is, false), (drawing_is, false), (game_is, false)]);
+        // A window that has gone, and the game's own, which nothing is ever placed by
+        let gone = Own::new(None).unwrap().number();
+        let before = all();
+        for nothing in [gone, game_is, 0] {
+            decided(Move::BeneathThenOrdinary(nothing));
+            decided(Move::Beneath(nothing));
+            assert_eq!(all(), before);
+        }
+    }
+
+    #[test]
+    fn the_windows_belong_to_no_other() {
+        let canvas = WinCanvas::new().unwrap();
+        let windows = canvas.windows.as_ref().unwrap();
+        for one in [&windows.drawing.window, &windows.controls.window] {
+            let one = window(one.number());
+            // SAFETY: the calls only ask.
+            let (owner, above, desktop) = unsafe { (GetWindow(one, GW_OWNER), GetAncestor(one, GA_PARENT), GetDesktopWindow()) };
+            assert!(owner.is_err() && above == desktop);
+        }
     }
 
     /// Every drag of the drawing at `scale`, heard message by message.

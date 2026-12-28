@@ -9,6 +9,9 @@
 //!
 //! **What this does not see:** a test that writes somewhere else in the home folder, and one that puts back the same size and time. It also says nothing for certain
 //! of the data folder when a LeafPeek ran there before the tests began, which writes there itself: a change is told then, and is no failure.
+//!
+//! It is there to catch a faulty test, and not somebody who means to get past it. So nothing is done here against settings that never end, folders put in the place of
+//! others just like them, or times that were set back.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -66,12 +69,17 @@ struct Files {
 pub struct Listed {
     home: PathBuf,
     /// LeafPeek's folder, and after it the data folder of its settings where that is another.
-    data: Vec<(PathBuf, Files)>,
+    data: Vec<Watched>,
     /// The settings did not read, so nobody knows whether they name a data folder.
     settings_unread: bool,
     /// The other places of LeafPeek's, by their whole paths.
     elsewhere: BTreeMap<PathBuf, Files>,
-    /// A LeafPeek uses the data folder at this moment.
+}
+
+struct Watched {
+    folder: PathBuf,
+    files: Files,
+    /// A LeafPeek uses this folder at this moment.
     runs: bool,
 }
 
@@ -91,32 +99,33 @@ impl Listed {
 
     /// The same places as they are now, whatever the settings name by now.
     pub fn again(&self) -> Self {
-        Self::in_these(self.data.iter().map(|(folder, _)| folder.clone()).collect(), self.settings_unread, &self.home)
+        Self::in_these(self.data.iter().map(|one| one.folder.clone()).collect(), self.settings_unread, &self.home)
     }
 
     fn in_these(folders: Vec<PathBuf>, settings_unread: bool, home: &Path) -> Self {
         let elsewhere = PLACES.iter().flat_map(|place| named_after_leafpeek(&home.join(place)));
-        let elsewhere =
-            elsewhere.filter(|path| !folders.iter().any(|folder| resolved(folder) == resolved(path)) && !path.join("rust/Cargo.toml").exists() && !path.join(".git").exists());
-        let elsewhere = elsewhere.map(|path| (path.clone(), Files::below(&path))).collect();
-        let runs = folders.iter().flat_map(|folder| LOCKS.map(|lock| folder.join(lock))).any(|lock| is_held(&lock));
-        let data = folders.into_iter().map(|folder| (folder.clone(), Files::below(&folder))).collect();
-        Self { home: home.to_owned(), data, settings_unread, elsewhere, runs }
+        let watched: Vec<PathBuf> = folders.iter().map(|folder| resolved(folder)).collect();
+        let known = |path: &PathBuf| watched.iter().any(|folder| resolved(path).starts_with(folder));
+        let elsewhere = elsewhere.filter(|path| !known(path) && !path.join("rust/Cargo.toml").exists() && !path.join(".git").exists());
+        // A data folder inside such a place is listed once, as the data folder
+        let elsewhere = elsewhere.map(|path| (path.clone(), Files::below(&path, home, &watched))).collect();
+        let watch = |folder: PathBuf| Watched { files: Files::below(&folder, home, &[]), runs: LOCKS.iter().any(|lock| is_held(&folder.join(lock))), folder };
+        Self { home: home.to_owned(), data: folders.into_iter().map(watch).collect(), settings_unread, elsewhere }
     }
 
     /// What is to be told of the changes since then, and whether it makes the tests fail. None when nothing changed and all was seen.
     pub fn since(&self, before: &Self) -> Option<(String, bool)> {
         let (mut told, mut fails, mut hidden) = (Vec::new(), false, 0);
         let none = Files::default();
-        for (folder, then) in &before.data {
-            let now = self.data.iter().find(|(other, _)| other == folder).map_or(&none, |(_, files)| files);
+        for Watched { folder, files: then, runs } in &before.data {
+            let now = self.data.iter().find(|one| one.folder == *folder).map_or(&none, |one| &one.files);
             hidden += newly_hidden(then, now);
             let changed = changes(then, now);
             if changed.is_empty() {
                 continue;
             }
             // A LeafPeek that is there only afterwards can be one that a test started, so it excuses nothing
-            let runs = before.runs;
+            let runs = *runs;
             fails |= !runs;
             let begin = if runs { "A LeafPeek ran beside the tests, so nobody can say whether it or a test changed" } else { "FAILED: while the tests ran, something changed" };
             told.push(format!("{begin} {} files or folders in LeafPeek's data folder, which is the player's:{}", changed.len(), by_kind(&changed)));
@@ -147,14 +156,14 @@ impl Listed {
 
     /// What is watched and what is not, so that somebody sees when it is nothing.
     pub fn told(&self) -> String {
-        let folder = |(number, (_, files)): (usize, &(PathBuf, Files))| {
+        let folder = |(number, Watched { files, .. }): (usize, &Watched)| {
             let name = if number == 0 { "LeafPeek's folder" } else { "the data folder that its settings name" };
             let count = files.found.len();
             if count == 0 { format!("{name} is not there") } else { format!("{name} is watched by its names, sizes and times: {count} files and folders") }
         };
         let mut told = self.data.iter().enumerate().map(folder).collect::<Vec<_>>().join("\n");
         _ = write!(told, "\n{} other places of LeafPeek's are watched", self.elsewhere.len());
-        let unseen: usize = self.data.iter().map(|(_, files)| files).chain(self.elsewhere.values()).map(|files| files.unseen.len()).sum();
+        let unseen: usize = self.data.iter().map(|one| &one.files).chain(self.elsewhere.values()).map(|files| files.unseen.len()).sum();
         if unseen > 0 {
             _ = write!(told, "\nNOT watched: {unseen} files or folders in them, which the system does not show or a link leads too far from");
         }
@@ -193,13 +202,19 @@ fn resolved(path: &Path) -> PathBuf {
 
 impl Files {
     /// The folder or file itself and all below it, through links too.
-    fn below(top: &Path) -> Self {
+    ///
+    /// `without`: folders that are watched on their own.
+    fn below(top: &Path, home: &Path, without: &[PathBuf]) -> Self {
         // Each folder that is listed whole. What a link leads to is listed once, so links in a circle come to an end
         let mut whole = vec![resolved(top)];
+        let holds_all = [resolved(top), resolved(home)];
         let (mut all, mut left) = (Self::default(), vec![PathBuf::new()]);
         while let Some(below) = left.pop() {
             let path = whole.first().map(|top| if below.as_os_str().is_empty() { top.clone() } else { top.join(&below) }).unwrap_or_default();
-            if let Err(error) = all.take(&path, &below, &mut left, &mut whole)
+            if without.contains(&path) {
+                continue;
+            }
+            if let Err(error) = all.take((&path, &below), &mut left, &mut whole, &holds_all)
                 && error.kind() != ErrorKind::NotFound
             {
                 all.unseen.insert(below);
@@ -208,7 +223,7 @@ impl Files {
         all
     }
 
-    fn take(&mut self, path: &Path, below: &Path, left: &mut Vec<PathBuf>, whole: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    fn take(&mut self, (path, below): (&Path, &Path), left: &mut Vec<PathBuf>, whole: &mut Vec<PathBuf>, holds_all: &[PathBuf]) -> std::io::Result<()> {
         let mut about = std::fs::symlink_metadata(path)?;
         if about.is_symlink() {
             let to = std::fs::read_link(path).ok();
@@ -219,14 +234,15 @@ impl Files {
                 return Ok(());
             }
             let real = std::fs::canonicalize(path)?;
-            if whole.iter().any(|listed| real.starts_with(listed)) {
-                return Ok(());
+            let own = path.parent().map(resolved).zip(path.file_name()).map(|(folder, name)| folder.join(name));
+            match leads(&real, own.as_deref(), whole, holds_all) {
+                Leads::ToListed => return Ok(()),
+                Leads::TooFar => {
+                    self.unseen.insert(below.to_owned());
+                    return Ok(());
+                }
+                Leads::Further => whole.push(real),
             }
-            if whole.iter().any(|listed| listed.starts_with(&real)) {
-                self.unseen.insert(below.to_owned()); // the home folder or a whole disk
-                return Ok(());
-            }
-            whole.push(real);
         } else if about.is_dir() {
             self.found.insert(below.to_owned(), There::Folder);
         } else {
@@ -242,6 +258,34 @@ impl Files {
     fn hides(&self, path: &Path) -> bool {
         !self.unseen.is_empty() && path.ancestors().any(|above| self.unseen.contains(above))
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Leads {
+    /// To what is listed anyway.
+    ToListed,
+    /// To a folder that holds the home folder, or all that is listed here.
+    TooFar,
+    Further,
+}
+
+/// Where a link leads. `own` is its own path: on Windows a disk can lie in a folder instead of under a letter, and then that folder is a link that leads to itself.
+fn leads(real: &Path, own: Option<&Path>, whole: &[PathBuf], holds_all: &[PathBuf]) -> Leads {
+    if own != Some(real) && whole.iter().any(|listed| real.starts_with(listed)) {
+        Leads::ToListed
+    } else if holds_all.iter().any(|folder| folder.starts_with(real)) {
+        Leads::TooFar
+    } else {
+        Leads::Further
+    }
+}
+
+/// What tests wrote into a home folder made for them, told as in `by_kind`: they are the names that would stand in the player's own.
+pub fn told_by_kind(written: &[PathBuf]) -> String {
+    let (in_data, others): (Vec<&PathBuf>, Vec<&PathBuf>) = written.iter().partition(|path| path.starts_with("LeafPeekData"));
+    let in_data: Vec<(&Path, &'static str)> = in_data.into_iter().map(|path| (path.strip_prefix("LeafPeekData").unwrap_or(path), "new")).collect();
+    let others = if others.is_empty() { String::new() } else { format!("\n  outside LeafPeek's data folder: {} new", others.len()) };
+    by_kind(&in_data) + &others
 }
 
 /// Whether another program holds this file, as a LeafPeek that runs does. The file is only opened for reading, and a lock that was free is let go at once.
@@ -349,7 +393,7 @@ mod tests {
         use files::Files;
 
         let home = Home::new("runs");
-        assert!(!home.listed().runs, "a file that nobody holds says nothing");
+        assert!(!home.listed().data[0].runs, "a file that nobody holds says nothing");
         let held = files::Disk.hold(&home.0.join("LeafPeekData/running.lock"), false).unwrap();
         let before = home.listed();
         home.write("LeafPeekData/logs/core.log", "one line more");
@@ -395,7 +439,7 @@ mod tests {
     fn what_was_seen_before_and_not_afterwards_fails_and_what_was_never_seen_is_told() {
         let home = Home::new("unseen");
         let (seen, mut hidden) = (home.listed(), home.listed());
-        let files = &mut hidden.data[0].1;
+        let files = &mut hidden.data[0].files;
         files.found.retain(|path, _| !path.starts_with("settings/core.yaml"));
         files.unseen.insert("settings".into());
         let (told, fails) = hidden.since(&seen).unwrap();
@@ -406,7 +450,7 @@ mod tests {
         assert!(hidden.told().contains("NOT watched: 1 files or folders") && !seen.told().contains("NOT"), "{}", hidden.told());
         // One that nobody had seen, hidden only afterwards
         let mut other = home.listed();
-        other.data[0].1.unseen.insert("debug".into());
+        other.data[0].files.unseen.insert("debug".into());
         assert!(other.since(&seen).is_some_and(|(told, fails)| !fails && told.starts_with("NOT watched to the end: 1")));
     }
 
@@ -445,7 +489,59 @@ mod tests {
         let _held = files::Disk.hold(&home.0.join("LeafPeekData/running.lock"), false).unwrap();
         home.write("LeafPeekData/settings/core.yaml", "a: 12");
         let after = before.again();
-        assert!(after.runs && after.since(&before).is_some_and(|(_, fails)| fails));
+        assert!(after.data[0].runs && after.since(&before).is_some_and(|(_, fails)| fails));
+    }
+
+    #[test]
+    fn a_disk_that_lies_in_a_folder_is_listed() {
+        let [data, home, disk, deeper] = ["/home/data", "/home", "/home/data/disk", "/home/data/disk/more"].map(PathBuf::from);
+        let (whole, holds_all) = ([data.clone()], [data.clone(), home.clone()]);
+        assert_eq!(leads(&disk, Some(&disk), &whole, &holds_all), Leads::Further);
+        assert_eq!(leads(&disk, Some(&data.join("other")), &whole, &holds_all), Leads::ToListed);
+        assert_eq!(leads(&deeper, Some(&data.join("other")), &whole, &holds_all), Leads::ToListed);
+        assert_eq!(leads(Path::new("/other"), Some(&disk), &whole, &holds_all), Leads::Further);
+        assert_eq!(leads(&home, Some(&disk), &whole, &holds_all), Leads::TooFar);
+        assert_eq!(leads(Path::new("/"), Some(&disk), &whole, &holds_all), Leads::TooFar);
+    }
+
+    #[test]
+    fn a_leafpeek_excuses_only_changes_in_the_folder_that_it_holds() {
+        use files::Files;
+
+        let home = Home::new("other-folder");
+        home.write("Records/logs/core.log", "");
+        home.write("LeafPeekData/settings.lock", "");
+        home.write("LeafPeekData/settings/core.yaml", "data_folder: ~/Records");
+        let _held = files::Disk.hold(&home.0.join("LeafPeekData/settings.lock"), false).unwrap();
+        let before = home.listed();
+        home.write("LeafPeekData/logs/core.log", "one more");
+        assert!(before.again().since(&before).is_some_and(|(_, fails)| !fails));
+        home.write("Records/logs/core.log", "one more");
+        assert!(before.again().since(&before).is_some_and(|(_, fails)| fails));
+    }
+
+    #[test]
+    fn a_data_folder_inside_a_place_named_after_leafpeek_is_listed_once() {
+        use files::Files;
+
+        let home = Home::new("inside");
+        home.write("LeafPeek-old/records/logs/core.log", "");
+        home.write("LeafPeek-old/a", "");
+        home.write("LeafPeek-old/records/running.lock", "");
+        home.write("LeafPeekData/settings/core.yaml", "data_folder: ~/LeafPeek-old/records");
+        let _held = files::Disk.hold(&home.0.join("LeafPeek-old/records/running.lock"), false).unwrap();
+        let before = home.listed();
+        home.write("LeafPeek-old/records/logs/core.log", "one more");
+        let (told, fails) = before.again().since(&before).unwrap();
+        assert!(!fails && !told.contains("a place named"), "{told}");
+        home.write("LeafPeek-old/a", "1");
+        assert!(before.again().since(&before).is_some_and(|(told, fails)| fails && told.contains("1 files or folders changed in a place named")));
+    }
+
+    #[test]
+    fn what_tests_wrote_into_their_own_home_folder_is_told_by_kind() {
+        let written = ["LeafPeekData/recordings/Somebody/a", "LeafPeekData/recordings/b", "LeafPeekData/Somebody", "Somebody.txt"].map(PathBuf::from);
+        assert_eq!(told_by_kind(&written), "\n  recordings: 2 new\n  something else: 1 new\n  outside LeafPeek's data folder: 1 new");
     }
 
     #[test]
@@ -486,8 +582,14 @@ mod tests {
         std::fs::remove_file(home.0.join("Disk/one/a")).unwrap();
         let (told, fails) = home.listed().since(&before).unwrap();
         assert!(fails && told.contains("changed 1 files") && told.contains("recordings: 1 gone"), "{told}");
+        // A folder above one that was followed already is listed too
+        home.write("Disk/samples/b", "1");
+        link(&home.0.join("LeafPeekData/debug"), &home.0.join("Disk/samples"));
+        let before = home.listed();
+        home.write("Disk/other", "1");
+        assert!(home.listed().since(&before).is_some_and(|(told, fails)| fails && told.contains("recordings: 1 new")));
         // All of the home folder is too much
-        link(&home.0.join("LeafPeekData/debug"), &home.0);
+        link(&home.0.join("LeafPeekData/samples"), &home.0);
         assert!(home.listed().told().contains("NOT watched: 1 files or folders"));
     }
 }
