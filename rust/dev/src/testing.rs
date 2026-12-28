@@ -30,7 +30,7 @@ const TIMING: &str = "timing_";
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 35] = [
+const BOOKS: [(&str, &str, Option<&str>); 36] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("debugger.jsonl", "small-plugins", None),
@@ -56,6 +56,7 @@ const BOOKS: [(&str, &str, Option<&str>); 35] = [
     ("market.jsonl.gz", "evenings", None),
     ("messages.jsonl", "functions", None),
     ("overlay.jsonl.gz", "overlay", None),
+    ("panels.jsonl", "books", Some("")),
     ("player-shop.jsonl", "functions", None),
     ("plugin-protocol.jsonl.gz", "host-books", None),
     ("quester.jsonl", "small-plugins", None),
