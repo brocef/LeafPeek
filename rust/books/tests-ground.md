@@ -51,7 +51,7 @@ cases of `tests/ui_parts/*.json`, which all stand in the book, but for those of 
 | `test_set_aside_reports_both_errors_when_a_move_cannot_be_undone`, `test_set_aside_without_…`, `test_a_move_without_os_link_…`, `test_an_attribute_error_from_os_link_itself_is_passed_on` | One move of a file is `Files::move_new`: `rust/files/` |
 | The other tests of the file | The host's part |
 
-The messages of `types::protocol::send` are f:message: Python's own code sends each of them there to a pretended program. The values in them are f:value, one of each kind that a reader gives.
+The messages of `types::protocol::send` are f:message: Python's own code sends each of them there to a pretended program. The values in them are f:value, one of each kind that a reader gives. A word that a newer host sends and this kit does not know (a tab, a category, a server, a kind of gain, a gender, a reason, a kind of event) is kept as text, as in Python: f:value "… with another …" and f:plugin "words of a newer host".
 
 ## tests/test_unread.py
 

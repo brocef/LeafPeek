@@ -239,7 +239,7 @@ fn phrase(line: &Line, context: &Context) -> Result<Option<GainLine>, Fault> {
         }
         amount = 10 * amount + i64::from(digit.to_digit(10).unwrap_or(0));
     }
-    Ok(Some(GainLine { kind: layout.kind, amount, item: String::new(), category: String::new(), strength, drawn: false }))
+    Ok(Some(GainLine { kind: layout.kind.into(), amount, item: String::new(), category: String::new(), strength, drawn: false }))
 }
 
 // Lines with an item.
@@ -463,7 +463,7 @@ fn item(line: &Line, letters: LetterSet) -> Result<Option<GainLine>, Fault> {
             let begun: Ink = marked.iter().enumerate().map(|(column, pixels)| if column < start { 0 } else { *pixels }).collect();
             let lights: Vec<f64> = line.under(&begun).map(faintest).collect();
             let strength = percentile(&lights, 5.0).ok_or(Fault("a line without ink"))? / 255.0;
-            return Ok(Some(GainLine { kind: GainKind::Item, amount, category: category.to_owned(), item: name, strength, drawn: false }));
+            return Ok(Some(GainLine { kind: GainKind::Item.into(), amount, category: category.to_owned(), item: name, strength, drawn: false }));
         }
     }
     item_by_shadow(line, bracket, letters)

@@ -56,7 +56,7 @@ fn read(png: &[u8]) -> Result<Object, String> {
         let filled: Vec<_> = inventory.slots.iter().filter(|slot| !slot.empty).collect();
         let named = filled.iter().filter_map(|slot| slot.name.as_ref().filter(|name| !name.is_empty()).map(|name| (name, slot.count)));
         let named: Vec<String> = named.map(|(name, count)| count.map_or_else(|| name.clone(), |count| format!("{name} {count}"))).collect();
-        let tab = inventory.tab.unwrap_or("tab not read");
+        let tab = inventory.tab.as_deref().unwrap_or("tab not read");
         let names = if named.is_empty() { String::new() } else { format!(": {}", grouped(&named)) };
         found.set("inventory", format!("{tab} tab, {} filled slots, {} left unnamed{names}", filled.len(), filled.len() - named.len()));
         mesos = inventory.mesos;
@@ -64,7 +64,7 @@ fn read(png: &[u8]) -> Result<Object, String> {
     if let Some(Value::Shop(shop)) = readings.get("shop").and_then(|reading| reading.value.as_ref()) {
         let rows: Vec<_> = shop.stock.iter().chain(&shop.own).collect();
         let texts: Vec<String> = rows.iter().map(|row| row.as_ref().map_or_else(|| "(not read)".to_owned(), |row| format!("{} {}", row.name, exact_price(row.price)))).collect();
-        let (read, tab) = (rows.iter().filter(|row| row.is_some()).count(), shop.own_tab.unwrap_or("tab not read"));
+        let (read, tab) = (rows.iter().filter(|row| row.is_some()).count(), shop.own_tab.as_deref().unwrap_or("tab not read"));
         let buy_back = said(&shop.buy_back.map_or(Json::Null, Json::from));
         found.set("shop", format!("{read} of {} rows read, {tab} tab, buy-back {buy_back}: {}", rows.len(), grouped(&texts)));
         mesos = mesos.or(shop.mesos);

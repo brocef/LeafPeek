@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::Place;
-use crate::record::record;
+use crate::record::{Word, record};
 
 /// One row of the shop. Two are equal wherever they stand (`place` does not count), as in Python; a book has the place all the same.
 #[derive(Debug, Clone, Serialize)]
@@ -35,7 +35,7 @@ pub struct Shop {
     /// What the player can sell.
     pub own: Vec<Option<ShopItem>>,
     /// "equip", "use", "setup" or "etc".
-    pub own_tab: Option<&'static str>,
+    pub own_tab: Option<Word>,
     /// The left side lists what was sold, not the stock.
     pub buy_back: Option<bool>,
     pub mesos: Option<i64>,

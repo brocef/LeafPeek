@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::Place;
-use crate::record::record;
+use crate::record::{Word, record};
 
 /// One slot. Its name is None when it is empty, when LeafPeek could not name the item (`covered`, `could_be`), and when the mouse or a description
 /// covers it. Two are equal wherever they stand (`place` does not count).
@@ -36,7 +36,7 @@ impl Eq for Slot {}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Inventory {
     /// "equip", "use", "setup", "etc", "cash" or "deco"; None while the game changes it.
-    pub tab: Option<&'static str>,
+    pub tab: Option<Word>,
     /// The visible ones, row by row.
     pub slots: Vec<Slot>,
     pub mesos: Option<i64>,
