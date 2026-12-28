@@ -235,3 +235,138 @@ impl Intake {
         }
     }
 }
+
+/// The limits between two steps. Follows the tests of the same in `tests/test_plugins.py` ("a step renews only within the share" and those after it). What a
+/// program does with them is asked in `program.rs`.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::given::{CoreLog, Line};
+
+    struct Quiet;
+
+    impl CoreLog for Quiet {
+        fn take(&self, _: Line) {}
+    }
+
+    /// An intake for whose clock each look at it takes so many seconds. So each line that is read costs that much, and each check too.
+    fn intake(costs: f64) -> Intake {
+        let manifest = Manifest {
+            name: "one".to_owned(),
+            title: "One".to_owned(),
+            command: Vec::new(),
+            folder: Default::default(),
+            events: Vec::new(),
+            on: true,
+            settings: Default::default(),
+            collects: false,
+            own: false,
+            short_title: None,
+            groups: Vec::new(),
+            group_problems: Vec::new(),
+            reads: None,
+            says_reads: true,
+        };
+        let time = Mutex::new(0.0);
+        let clock = move || {
+            let mut time = locked(&time);
+            *time += costs;
+            *time
+        };
+        Intake::new(&manifest, Arc::new(|_| ()), None, Arc::new(Quiet), Arc::new(clock))
+    }
+
+    fn room(intake: &Intake) -> bool {
+        intake.shared().room()
+    }
+
+    fn can_check(intake: &Intake) -> bool {
+        intake.shared().can_check()
+    }
+
+    const DRAW: &[u8] = b"{\"type\": \"draw\", \"shapes\": [], \"panel\": [], \"data\": null}\n";
+
+    #[test]
+    fn nothing_is_read_or_checked_before_the_first_step() {
+        let intake = intake(0.0);
+        assert!(!room(&intake));
+        intake.read_line(DRAW);
+        assert!(!can_check(&intake) && !intake.check_once(false));
+        intake.stepped(0.0);
+        assert!(room(&intake) && can_check(&intake));
+    }
+
+    #[test]
+    fn a_thousand_lines_are_read_between_two_steps() {
+        let intake = intake(0.0);
+        intake.stepped(1.0);
+        (1..MOST_LINES).for_each(|_| intake.read_line(b"{\"type\": \"later\"}\n"));
+        assert!(room(&intake));
+        intake.read_line(b"{\"type\": \"later\"}\n");
+        assert!(!room(&intake));
+        intake.stepped(2.0);
+        assert!(room(&intake));
+        assert_eq!(intake.shared().lines_read, 1000);
+    }
+
+    #[test]
+    fn as_many_bytes_are_read_as_the_longest_line_has_and_the_rest_of_a_cut_line_counts() {
+        let intake = intake(0.0);
+        intake.stepped(1.0);
+        intake.read_long_line(b"{}\n", 0.0, LONGEST - 4);
+        assert!(room(&intake));
+        intake.read_line(b"\n");
+        assert!(!room(&intake));
+    }
+
+    #[test]
+    fn two_drawings_are_checked_between_two_steps_and_the_last_one_in_any_case() {
+        let intake = intake(0.0);
+        intake.stepped(1.0);
+        for _ in 0..2 {
+            intake.read_line(DRAW);
+            assert!(intake.check_once(false));
+        }
+        assert!(!intake.check_once(false), "there is none");
+        intake.read_line(DRAW);
+        assert!(!can_check(&intake) && !intake.check_once(false));
+        assert!(intake.check_once(true), "the output has ended");
+    }
+
+    #[test]
+    fn a_newer_drawing_takes_the_place_of_one_that_waits() {
+        let intake = intake(0.0);
+        intake.stepped(1.0);
+        (0..3).for_each(|_| intake.read_line(DRAW));
+        assert_eq!(intake.shared().dropped, 2);
+        assert!(intake.check_once(false) && !intake.check_once(false));
+        assert!(intake.answered(3, 0.0) && !intake.answered(4, 0.0));
+    }
+
+    #[test]
+    fn a_step_renews_only_within_a_fifth_of_the_time() {
+        // One line and one check cost a second each: 2 seconds of work are a fifth of 10
+        for (after, renews) in [(9.9, false), (10.0, true)] {
+            let intake = intake(1.0);
+            intake.stepped(100.0);
+            intake.read_line(DRAW);
+            assert!(intake.check_once(false));
+            assert_eq!(intake.shared().checks_left, 1);
+            intake.stepped(100.0 + after);
+            assert_eq!(intake.shared().checks_left, if renews { 2 } else { 1 }, "{after}");
+            // A renewal begins the count anew; without one, the time goes on from the last
+            intake.stepped(110.0);
+            assert_eq!(intake.shared().checks_left, 2);
+            assert_eq!(intake.shared().renewed_at, Some(110.0));
+            assert_eq!(intake.shared().work, 0.0);
+        }
+        // The time that a cut line's rest took counts too
+        let intake = intake(0.0);
+        intake.stepped(0.0);
+        intake.read_long_line(b"x", 1.0, 0);
+        intake.stepped(4.99);
+        assert_eq!(intake.shared().lines_left, MOST_LINES - 1);
+        intake.stepped(5.0);
+        assert_eq!(intake.shared().lines_left, MOST_LINES);
+    }
+}
