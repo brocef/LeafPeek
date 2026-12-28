@@ -44,7 +44,10 @@ mod tests {
     #[test]
     fn the_answers_come_in_order_whoever_is_first() {
         let all: Vec<u64> = (0..200).collect();
-        let slow = |one: &u64| (0..(200 - one) * 500).fold(*one, |sum, more| std::hint::black_box(sum ^ (more & 0)));
+        let slow = |one: &u64| {
+            (0..(200 - one) * 500).for_each(|step| _ = std::hint::black_box(step));
+            *one
+        };
         for at_once in [0, 1, 7, 300] {
             let mut told = Vec::new();
             each(&all, at_once, slow, |one, answer| told.push((*one, answer)));

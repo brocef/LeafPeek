@@ -27,7 +27,7 @@ leafpeek-dev test --books
 const TIMING: &str = "timing_";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 37] = [
+const BOOKS: [(&str, &str, Option<&str>); 38] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),

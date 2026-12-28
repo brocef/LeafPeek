@@ -149,6 +149,16 @@ pub struct Copy<'a> {
     added: BTreeMap<String, String>,
 }
 
+/// What came of a plan.
+pub struct Built {
+    /// With all faults that can be planted.
+    pub programs: Vec<Program>,
+    /// The ones that tell which places are asked for.
+    pub telling: Vec<Program>,
+    /// The other faults, each with what the compiler says.
+    pub dropped: BTreeMap<u32, String>,
+}
+
 enum Build {
     Programs(Vec<Program>),
     Errors(Vec<Json>),
@@ -230,8 +240,7 @@ impl<'a> Copy<'a> {
         write(&manifest, &text.replacen("[dependencies]\n", &format!("[dependencies]\n{names}"), 1))
     }
 
-    /// The programs with all faults that can be planted, the ones that tell which places are asked for, and the other faults, each with what the compiler says.
-    pub fn build(&self, plan: &Plan) -> Result<(Vec<Program>, Vec<Program>, BTreeMap<u32, String>), String> {
+    pub fn build(&self, plan: &Plan) -> Result<Built, String> {
         let mut dropped = BTreeMap::new();
         loop {
             let texts = rewritten(plan, &dropped);
@@ -244,7 +253,7 @@ impl<'a> Copy<'a> {
                 Build::Programs(telling) => {
                     let telling = self.set_aside(telling)?;
                     match self.cargo(if matches!(self.wanted, Wanted::Books) { SWITCHED } else { LOOKED_UP }, true)? {
-                        Build::Programs(programs) => return Ok((programs, telling, dropped)),
+                        Build::Programs(programs) => return Ok(Built { programs, telling, dropped }),
                         Build::Errors(errors) => errors,
                     }
                 }

@@ -33,7 +33,7 @@ use std::time::Instant;
 use crate::making::repository::Repository;
 use crate::side_by_side;
 use asked::Questions;
-use built::{Copy, Wanted};
+use built::{Built, Copy, Wanted};
 use source::{KINDS, Plan, wanted};
 
 pub const HELP: &str = "leafpeek-dev faults [<place>...] [--package <name>...] [--book <book>... | --tests <package>...] [--jobs <number>] [--list]
@@ -182,7 +182,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     let folder = temporary.0.canonicalize().map_err(|error| files::said(&error, &temporary.0))?;
     let of_tests = !given.tests.is_empty();
     let copy = Copy::new(&top, &folder, &packages, if of_tests { Wanted::Tests(&given.tests) } else { Wanted::Books })?;
-    let (programs, telling, dropped) = copy.build(&plan)?;
+    let Built { programs, telling, dropped } = copy.build(&plan)?;
     tell_dropped(&plan, &dropped);
     let questions = match (programs.as_slice(), telling.as_slice()) {
         _ if of_tests => Questions::of_tests(&folder, &programs, &telling, given.jobs)?,

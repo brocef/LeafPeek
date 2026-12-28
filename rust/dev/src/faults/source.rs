@@ -131,7 +131,7 @@ type Known = HashMap<String, Vec<Constant>>;
 enum Found {
     /// Nothing of ours.
     Nothing,
-    Place(Place),
+    Place(Box<Place>),
     /// No fault can stand there, and this is why.
     Impossible(&'static str),
 }
@@ -483,7 +483,7 @@ impl<'a> Source<'a> {
                     (_, Where::Not(why)) | (Found::Impossible(why), _) => self.left_out.push((why, self.line(start))),
                     (Found::Place(one), _) => {
                         if taken.insert((one.start, one.end, one.kind)) {
-                            found.push(one);
+                            found.push(*one);
                         }
                     }
                 }
@@ -531,7 +531,7 @@ impl<'a> Source<'a> {
     fn number(&self, at: usize) -> Found {
         let (value, suffix) = value_of(self.said(at));
         let others = value.stepped().map(|to| (to.written() + suffix, to.written())).to_vec();
-        Found::Place(Place::new("number", self.reach(at, at), self.said(at), others))
+        Found::Place(Box::new(Place::new("number", self.reach(at, at), self.said(at), others)))
     }
 
     /// Where the path that ends with this name begins: `colours` of `colours::LIGHT`.
@@ -588,7 +588,7 @@ impl<'a> Source<'a> {
             vec![same(format!("{name} - 1")), same(format!("{name} + 1")), far]
         };
         let value = meant.value.map(|value| format!(" ({})", value.told())).unwrap_or_default();
-        Found::Place(Place::new("constant", place, format!("{name}{value}"), others))
+        Found::Place(Box::new(Place::new("constant", place, format!("{name}{value}"), others)))
     }
 
     fn some(&self, at: usize, known: &Known) -> Found {
@@ -609,7 +609,7 @@ impl<'a> Source<'a> {
             return Found::Nothing;
         }
         let place = self.reach(at, end);
-        Found::Place(Place::new("None", place, self.text_of(place), vec![("None".to_owned(), "None".to_owned())]))
+        Found::Place(Box::new(Place::new("None", place, self.text_of(place), vec![("None".to_owned(), "None".to_owned())])))
     }
 
     /// `<` and `>` have a space on both sides where they compare, and none where they hold a type.
@@ -657,7 +657,7 @@ impl<'a> Source<'a> {
         let sides = (self.operand_before(at, &MORE), self.operand_after(at, &MORE), turned(self.said(at)));
         let (Some(left), Some(right), Some(other)) = sides else { return Found::Impossible("a side that is not simple") };
         let other = (other.to_owned(), other.to_owned());
-        Found::Place(Place { sign: Some(self.reach(at, at)), ..Place::new("comparison", self.reach(left.0, right.1), self.said(at), vec![other]) })
+        Found::Place(Box::new(Place { sign: Some(self.reach(at, at)), ..Place::new("comparison", self.reach(left.0, right.1), self.said(at), vec![other]) }))
     }
 
     fn condition(&self, at: usize, left: bool) -> Found {
@@ -671,7 +671,7 @@ impl<'a> Source<'a> {
         let place = self.reach(first, last);
         let whole = self.text_of(place).split_ascii_whitespace().collect::<Vec<_>>().join(" ");
         let shown = if left { format!("{whole} {sign}") } else { format!("{sign} {whole}") };
-        Found::Place(Place::new("condition", place, shown, vec![(sign.to_owned(), "left out".to_owned())]))
+        Found::Place(Box::new(Place::new("condition", place, shown, vec![(sign.to_owned(), "left out".to_owned())])))
     }
 }
 
