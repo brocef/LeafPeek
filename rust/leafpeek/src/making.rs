@@ -24,6 +24,9 @@ use crate::own_plugins::{self, Itself};
 use crate::program::VERSION;
 use crate::served::Served;
 
+/// Pictures a second of a host that shows every picture, unless the player chose. `leafpeek read` and `events` keep to `engine::inputs::RATE`.
+pub const RATE: i64 = 10;
+
 /// What the commands do not share.
 pub struct Wants<I> {
     /// Everything collected goes here.
@@ -37,6 +40,8 @@ pub struct Wants<I> {
     pub browser: bool,
     /// The program runs where the player sits.
     pub local: bool,
+    /// Pictures between the looks are read too, for what is shown, and the pictures a second are `RATE` until the player chooses.
+    pub showing: bool,
     pub font_set: Option<String>,
     /// Items that another command learned, which are only read.
     pub learned: Option<PathBuf>,
@@ -108,8 +113,9 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     let own = move |manifest: &Manifest| manifest.own.then(|| itself.as_plugin(&manifest.name)).transpose();
     let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
     let (plugin_logs, logs_folder) = (logs.clone(), wants.folder.join("logs"));
-    let rate = wants.input.usual_rate().map(|rate| rate as i64);
-    let (input, learned, browser, rate) = (wants.input, wants.learned, wants.browser, rate);
+    let showing = wants.showing;
+    let rate = wants.input.usual_rate().map(|rate| if showing { RATE } else { rate as i64 });
+    let (input, learned, browser) = (wants.input, wants.learned, wants.browser);
     let seen = seen_around(around, logs);
     let made = Arc::new(OnceLock::new());
     let keeps = made.clone();
@@ -123,6 +129,7 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
             keep_samples: wanted.samples.clone(),
             learned,
             asking,
+            showing,
             ..engine::Options::new(seen)
         };
         let reader = Arc::new(Reader { engine: Engine::new(input.clone(), options)?, input });

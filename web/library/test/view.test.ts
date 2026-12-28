@@ -60,6 +60,7 @@ describe("readView", () => {
         core: [{ name: "font_set", type: "text", default: "auto", description: "Letters.", minimum: null, maximum: null,
           restart: true, choices: ["auto", "crossover", "windows"] }],
         kills: [{ name: "kills_counted", type: "integer", default: 10, description: "Kills.", minimum: 1, maximum: 100, restart: false }],
+        pace: [{ name: "pace", type: "integer", default: 10, description: "Pace.", minimum: 1, maximum: 20, no_limit: -1, restart: false }],
       },
       settings: { log_files_kept: 1 },
       notices: [{ text: "Hello", tone: "warning" }],
@@ -72,9 +73,11 @@ describe("readView", () => {
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
     expect(view.declarations).toEqual({
-      core: [{ name: "font_set", type: "text", default: "auto", description: "Letters.", minimum: null, maximum: null,
+      core: [{ name: "font_set", type: "text", default: "auto", description: "Letters.", minimum: null, maximum: null, no_limit: null,
         restart: true, choices: ["auto", "crossover", "windows"] }],
-      kills: [{ name: "kills_counted", type: "integer", default: 10, description: "Kills.", minimum: 1, maximum: 100,
+      kills: [{ name: "kills_counted", type: "integer", default: 10, description: "Kills.", minimum: 1, maximum: 100, no_limit: null,
+        restart: false, choices: null }],
+      pace: [{ name: "pace", type: "integer", default: 10, description: "Pace.", minimum: 1, maximum: 20, no_limit: -1,
         restart: false, choices: null }],
     });
     expect(view.settings).toEqual({ log_files_kept: 1 });
@@ -156,8 +159,8 @@ describe("readView", () => {
     }).declarations;
     expect(declarations).toEqual({
       core: [
-        { name: "big", type: "integer", default: 1, description: "Big.", minimum: null, maximum: null, restart: false, choices: null },
-        { name: "words", type: "text", default: "a", description: "", minimum: null, maximum: null, restart: false, choices: null },
+        { name: "big", type: "integer", default: 1, description: "Big.", minimum: null, maximum: null, no_limit: null, restart: false, choices: null },
+        { name: "words", type: "text", default: "a", description: "", minimum: null, maximum: null, no_limit: null, restart: false, choices: null },
       ],
       other: [],
     });

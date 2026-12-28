@@ -80,6 +80,26 @@ fn record(folder: &Path) {
     std::fs::write(folder.join("recordings/seen/recording.jsonl"), entries.join("\n") + "\n").unwrap();
 }
 
+/// Both say what is counted and what changed, which goes by looks alone. The waits are noted and not waited.
+#[test]
+fn read_and_events_take_5_pictures_a_second_at_most() {
+    for (chosen, seconds) in [("20", 0.2), ("-1", 0.2), ("5", 0.2), ("2", 0.5), ("auto", 0.25)] {
+        for command in ["read", "events"] {
+            let folder = Folder::new();
+            std::fs::create_dir_all(folder.0.join("settings")).unwrap();
+            std::fs::write(folder.0.join("settings/core.yaml"), format!("pictures_per_second: {chosen}\n")).unwrap();
+            let waits: Arc<Mutex<Vec<f64>>> = Arc::default();
+            let noted = waits.clone();
+            let given = Given { pause: Some(Arc::new(move |seconds| noted.lock().unwrap().push(seconds))), ..Given::default() };
+            let run = run_on(&folder.0, &[command, "--duration", "0.3"], given);
+            assert_eq!(run.ended.join().unwrap(), 0, "{}", run.errors.lock().unwrap());
+            // From one asking to the next, less the time that the picture took
+            let longest = waits.lock().unwrap().iter().copied().fold(0.0, f64::max);
+            assert!((seconds - 0.05..=seconds).contains(&longest), "{command} at {chosen}: {longest}");
+        }
+    }
+}
+
 #[test]
 fn ctrl_c_while_a_recording_is_read_stops_quietly() {
     let folder = Folder::new();

@@ -85,6 +85,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
         input: frames.clone(),
         browser: given.is("browser"),
         local: false,
+        showing: false,
         font_set: None,
         learned: None,
         icons: None,

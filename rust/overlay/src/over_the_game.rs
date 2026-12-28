@@ -19,6 +19,11 @@ use crate::ink::ink_of;
 
 /// Seconds between searches for the game's window.
 const SEARCH: f64 = 2.0;
+/// Seconds after which the same shapes at the same place are handed to the canvas again, so that it stays above the game and goes when the game does. New
+/// ones are handed over at once.
+const SAME: f64 = 0.1;
+/// The longest rest after a drawing for how long it took, in seconds.
+const LONGEST_REST: f64 = 0.1;
 /// Seconds before the log tells again that LeafPeek's own code broke at a place where it also worked meanwhile.
 const TELL_AGAIN: f64 = 60.0;
 
@@ -62,6 +67,9 @@ pub trait Program {
 
     /// Whether the overlay is to end; asked before each drawing.
     fn ends(&mut self) -> bool;
+
+    /// The time from one drawing to the next; asked at each, since it can change while the overlay runs.
+    fn pace(&self) -> Duration;
 
     fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake>;
 
@@ -110,6 +118,8 @@ pub struct Overlay {
     window: Option<GameWindow>,
     /// As last drawn, with the picture's place and size when those are not the game's own.
     shown: Option<GameWindow>,
+    /// The shapes that the canvas was last handed, and when. None while it is hidden.
+    drawn: Option<(Vec<Shape>, f64)>,
     search_at: f64,
     /// The last error that was logged.
     error: String,
@@ -122,12 +132,12 @@ impl Overlay {
     /// `canvas` is what the platform's `overlay` made, on the program's main thread, where everything here must be called.
     pub fn new(windows: Arc<dyn WindowFinder>, canvas: Box<dyn Canvas>, log_words: bool) -> Self {
         let (broken_drawings, broken_buttons) = Default::default();
-        Self { windows, canvas: RefCell::new(canvas), log_words, window: None, shown: None, search_at: 0.0, error: String::new(), broken_drawings, broken_buttons }
+        Self { windows, canvas: RefCell::new(canvas), log_words, window: None, shown: None, drawn: None, search_at: 0.0, error: String::new(), broken_drawings, broken_buttons }
     }
 
     /// Finds or follows the game's window, and draws. Gives what is to be written in the log as an error: a mistake in the drawing, once until another one
     /// comes or a drawing goes well. A drawing that breaks in LeafPeek's own code (a panic) is shown and told in the same way, by its place in the code: its own
-    /// words can hold what was being drawn. The error is the finder's, when the system refuses to measure windows.
+    /// words can hold what was being drawn. What the canvas shows already is not drawn again, but for a look at the game each `SAME`. The error is the finder's, when the system refuses to measure windows.
     pub fn step(&mut self, now: f64, place: Option<Place>, draw: Draw) -> io::Result<Option<String>> {
         if let Some(window) = &self.window {
             self.window = self.windows.refresh(window)?;
@@ -136,7 +146,7 @@ impl Overlay {
             self.search_at = now + SEARCH;
         }
         let Some(window) = &self.window else {
-            self.shown = None;
+            (self.shown, self.drawn) = (None, None);
             self.canvas.borrow_mut().hide();
             return Ok(None);
         };
@@ -160,16 +170,19 @@ impl Overlay {
                 (in_red(format!("LeafPeek: {broke}")), tells.then(|| format!("{NOT_MADE}{broke}")))
             }
         };
-        self.canvas.borrow_mut().show(&shown, &shapes);
-        self.shown = Some(shown);
+        let same = self.shown.as_ref() == Some(&shown) && self.drawn.as_ref().is_some_and(|(drawn, at)| *drawn == shapes && (0.0..SAME).contains(&(now - at)));
+        if !same {
+            self.canvas.borrow_mut().show(&shown, &shapes);
+            (self.shown, self.drawn) = (Some(shown), Some((shapes, now)));
+        }
         Ok(log)
     }
 
-    /// Shows the overlay until the program ends it, with a drawing each `interval`. The canvas is hidden and closed in any case, also when LeafPeek's own code
+    /// Shows the overlay until the program ends it, with a drawing at each `Program::pace`. The canvas is hidden and closed in any case, also when LeafPeek's own code
     /// breaks outside a drawing or a button, which goes on to the caller after that. Hiding ends a drag that is still under way, and the program is told so: a
     /// card would else not keep its place.
-    pub fn run(&mut self, interval: Duration, program: &mut dyn Program) -> io::Result<()> {
-        let done = catch_unwind(AssertUnwindSafe(|| self.draw_until_it_ends(interval, program)));
+    pub fn run(&mut self, program: &mut dyn Program) -> io::Result<()> {
+        let done = catch_unwind(AssertUnwindSafe(|| self.draw_until_it_ends(program)));
         let hidden = catch_unwind(AssertUnwindSafe(|| {
             self.canvas.get_mut().hide();
             self.wait_and_act(Duration::ZERO, program);
@@ -181,7 +194,7 @@ impl Overlay {
         done
     }
 
-    fn draw_until_it_ends(&mut self, interval: Duration, program: &mut dyn Program) -> io::Result<()> {
+    fn draw_until_it_ends(&mut self, program: &mut dyn Program) -> io::Result<()> {
         while !program.ends() {
             let now = program.now();
             let program = RefCell::new(&mut *program);
@@ -191,7 +204,8 @@ impl Overlay {
             if let Some(text) = log {
                 program.log(&text);
             }
-            self.wait_and_act(interval, program);
+            let took = program.now() - now;
+            self.wait_and_act(rest(program.pace(), took), program);
             self.tell_troubles(program); // after the wait, in which a canvas can draw too
         }
         Ok(())
@@ -241,6 +255,13 @@ impl Overlay {
     }
 }
 
+/// How long to wait after a drawing that took so many seconds: what is left of the pace, but at least as long as the drawing took. So drawing never takes more
+/// than half of the time, until one takes longer than `LONGEST_REST`.
+fn rest(pace: Duration, took: f64) -> Duration {
+    let took = Duration::try_from_secs_f64(took).unwrap_or_default(); // none for a clock that went back
+    pace.saturating_sub(took).max(took.min(Duration::from_secs_f64(LONGEST_REST)))
+}
+
 /// What the log says before an error in the drawing.
 const NOT_MADE: &str = "the overlay's shapes could not be made: ";
 
@@ -287,6 +308,18 @@ mod tests {
 
         fn refresh(&self, window: &GameWindow) -> io::Result<Option<GameWindow>> {
             if self.stays { Ok(Some(window.clone())) } else { Err(io::Error::other("no measuring")) }
+        }
+    }
+
+    struct Gone;
+
+    impl WindowFinder for Gone {
+        fn find_game_window(&self) -> io::Result<Option<GameWindow>> {
+            Ok(None)
+        }
+
+        fn refresh(&self, _: &GameWindow) -> io::Result<Option<GameWindow>> {
+            Ok(None)
         }
     }
 
@@ -351,6 +384,10 @@ mod tests {
             self.0 == 0
         }
 
+        fn pace(&self) -> Duration {
+            Duration::ZERO
+        }
+
         fn shapes(&mut self, _: &Ask) -> Result<Vec<Shape>, Mistake> {
             Err(Mistake { kind: "ValueError".to_string(), text: "a secret".to_string(), at: "here".to_string() })
         }
@@ -368,7 +405,7 @@ mod tests {
 
     fn run(drawings: u32) -> (io::Result<()>, Vec<&'static str>, Vec<String>) {
         let (canvas, mut program) = (Told::default(), Short(drawings + 1, Vec::new()));
-        let ended = Overlay::new(Arc::new(NoWindow { stays: false }), Box::new(canvas.clone()), false).run(Duration::ZERO, &mut program);
+        let ended = Overlay::new(Arc::new(NoWindow { stays: false }), Box::new(canvas.clone()), false).run(&mut program);
         let told = canvas.0.lock().map(|told| told.clone()).unwrap_or_default();
         (ended, told, program.1)
     }
@@ -408,6 +445,10 @@ mod tests {
             assert!(!self.ends, "a secret");
             self.drawings += 1;
             self.drawings > 200
+        }
+
+        fn pace(&self) -> Duration {
+            Duration::ZERO
         }
 
         fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
@@ -469,7 +510,7 @@ mod tests {
     fn breaking(drawing: fn(u32) -> bool, button: bool, ends: bool) -> (bool, Vec<String>, Vec<&'static str>, Vec<String>) {
         let (canvas, mut program) = (Dragging::default(), Breaks { drawing, button, ends, drawings: 0, log: Vec::new() });
         let mut overlay = Overlay::new(Arc::new(NoWindow { stays: true }), Box::new(canvas.clone()), true);
-        let broke = catch_unwind(AssertUnwindSafe(|| overlay.run(Duration::ZERO, &mut program))).is_err();
+        let broke = catch_unwind(AssertUnwindSafe(|| overlay.run(&mut program))).is_err();
         let (texts, asked) = canvas.0.lock().map(|kept| kept.clone()).unwrap_or_default();
         (broke, texts, asked.into_iter().rev().take(3).rev().collect(), program.log)
     }
@@ -506,6 +547,112 @@ mod tests {
         let (broke, _, last, _) = breaking(|_| false, true, true);
         assert!(broke);
         assert_eq!(last, ["hide", "wait", "close"]);
+    }
+
+    /// Milliseconds on a clock that only the canvas' waits and the drawings move, and what the canvas was handed when.
+    #[derive(Clone, Default)]
+    struct Timed(Arc<Mutex<(u64, Vec<u64>)>>);
+
+    impl Timed {
+        fn with<T: Default>(&self, act: impl FnOnce(&mut (u64, Vec<u64>)) -> T) -> T {
+            self.0.lock().map(|mut kept| act(&mut kept)).unwrap_or_default()
+        }
+
+        fn at(&self) -> u64 {
+            self.with(|kept| kept.0)
+        }
+    }
+
+    impl Canvas for Timed {
+        fn show(&mut self, _: &GameWindow, _: &[Shape]) {
+            self.with(|kept| kept.1.push(kept.0));
+        }
+
+        fn hide(&mut self) {}
+
+        fn wait(&mut self, time: Duration, _: &mut dyn FnMut(Event)) {
+            self.with(|kept| kept.0 += time.as_millis() as u64);
+        }
+
+        fn close(&mut self) {}
+
+        fn measure(&mut self, _: &str, _: f64, _: Face, _: u16, _: f64) -> f64 {
+            0.0
+        }
+
+        fn pointer(&self) -> Option<(f64, f64)> {
+            None
+        }
+    }
+
+    /// Draws for a second at this pace. Each drawing takes `took` milliseconds, and there is something new each `new` milliseconds.
+    struct Paced {
+        time: Timed,
+        pace: u64,
+        took: u64,
+        new: u64,
+        drawings: usize,
+    }
+
+    impl Program for Paced {
+        fn now(&self) -> f64 {
+            self.time.at() as f64 / 1000.0
+        }
+
+        fn ends(&mut self) -> bool {
+            self.time.at() >= 1000
+        }
+
+        fn pace(&self) -> Duration {
+            Duration::from_millis(self.pace)
+        }
+
+        fn shapes(&mut self, _: &Ask) -> Result<Vec<Shape>, Mistake> {
+            self.drawings += 1;
+            let text = (self.time.at() / self.new).to_string();
+            self.time.with(|kept| kept.0 += self.took);
+            Ok(vec![Text::new(1.0, 1.0, text).into()])
+        }
+
+        fn act(&mut self, _: Event) {}
+
+        fn log(&mut self, _: &str) {}
+    }
+
+    /// How many drawings were made in a second, and when the canvas was handed one.
+    fn second(pace: u64, took: u64, new: u64) -> (usize, Vec<u64>) {
+        let time = Timed::default();
+        let mut program = Paced { time: time.clone(), pace, took, new, drawings: 0 };
+        assert!(Overlay::new(Arc::new(NoWindow { stays: true }), Box::new(time.clone()), true).run(&mut program).is_ok());
+        (program.drawings, time.with(|kept| kept.1.clone()))
+    }
+
+    #[test]
+    fn a_drawing_s_own_time_does_not_slow_the_pace_and_it_never_draws_without_a_rest() {
+        assert_eq!([0, 10, 25].map(|took| second(50, took, 1).0), [20, 20, 20]);
+        // As long as the drawing took, up to a tenth of a second
+        assert_eq!([(50, 40), (50, 100), (50, 400)].map(|(pace, took)| second(pace, took, 1).0), [13, 5, 2]);
+        assert_eq!(rest(Duration::from_millis(50), -3.0), Duration::from_millis(50), "a clock that went back");
+    }
+
+    #[test]
+    fn the_canvas_is_handed_what_is_new_at_once_and_the_same_only_to_look_at_the_game() {
+        assert_eq!(second(50, 0, 50).1.len(), 20);
+        let (drawings, handed) = second(20, 0, 1000);
+        assert_eq!((drawings, handed.first()), (50, Some(&0)));
+        assert!(handed.is_sorted_by(|one, next| (100..=120).contains(&(next - one))) && handed.last() >= Some(&880), "{handed:?}");
+        // The game's window went and came: what was drawn before is shown again
+        let time = Timed::default();
+        let mut overlay = Overlay::new(Arc::new(NoWindow { stays: true }), Box::new(time.clone()), true);
+        let step = |overlay: &mut Overlay| overlay.step(0.05, None, &mut |_| Ok(vec![Text::new(1.0, 1.0, "a").into()])).is_ok();
+        assert!(step(&mut overlay) && step(&mut overlay));
+        assert_eq!(time.with(|kept| kept.1.len()), 1);
+        overlay.windows = Arc::new(Gone);
+        assert!(step(&mut overlay));
+        overlay.windows = Arc::new(NoWindow { stays: true });
+        overlay.search_at = 0.0;
+        assert!(step(&mut overlay));
+        assert_eq!(time.with(|kept| kept.1.len()), 2);
     }
 
     #[test]
