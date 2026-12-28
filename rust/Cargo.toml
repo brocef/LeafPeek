@@ -3,7 +3,7 @@ resolver = "3"
 members = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "windows", "yaml"]
 
 [workspace.package]
-version = "0.4.0-dev"
+version = "0.4.0"
 edition = "2024"
 license = "MIT"
 publish = false

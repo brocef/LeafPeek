@@ -1,6 +1,8 @@
 # The files for LeafPeek's reader in a browser
 
-A web page can run LeafPeek's reader itself: Python compiled for the browser, with NumPy, OpenCV, PyYAML and LeafPeek. The player's browser then reads the game, and its pictures need not go to any server.
+A web page can run LeafPeek's reader itself, as a program compiled for the browser. The player's browser then reads the game, and its pictures need not go to any server.
+
+**From 0.4 on it is the reader in Rust:** [its part of this page](#the-reader-in-rust) says what its files are and how they are made, and new pages use that one. The rest of this page is about the reader of 0.3, in Python with NumPy, OpenCV and PyYAML, which can still be made until Python leaves the repository, right after 0.4.0.
 
 This page says what these files are, how to make them, and how to take a newer version.
 
@@ -72,7 +74,7 @@ The clone's `.git` folder and the program `git` do as well, and need no list.
 
 ## The reader in Rust
 
-LeafPeek's core is being written again in Rust. Until the switch the reader for a page exists twice, and **one option of the build chooses**:
+From version 0.4 on LeafPeek is written in Rust, and so is the reader that https://leafpeek.app gives its players. Until Python leaves the repository the reader for a page exists twice, and **one option of the build chooses**:
 
 ```sh
 python tools/build_reader.py          # Python's, as above

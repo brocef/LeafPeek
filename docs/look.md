@@ -3,7 +3,7 @@
 LeafPeek's look is its colours, tones, type, spacing and corners. They live in one file,
 `leafpeek/look/look.json`, so that the overlay on the game and the web pages look like one product.
 
-- **The overlay** reads it through the Python module `leafpeek.look` (`colour`, `tone`, `step`, `corners`, `face`).
+- **The overlay** takes it from the Rust package `rust/look`, which turns the file into names and values while it is built. A name that is not there does not compile.
 - **The web pages** read `leafpeek/look/look.css`: CSS variables (named values a stylesheet uses with `var(--…)`),
   written from the JSON.
 - **The mark**, `leafpeek/look/mark.svg`, is LeafPeek's plain icon (the leaf outline and the eye), for the overlay's
@@ -45,7 +45,7 @@ Each scale is applied in exactly one place, and only the last step rounds:
 
 **Items' icons** in tables are the game's pictures, not part of the look, so their size is not in `look.json`. On the web page an icon has a place of 36 by 36
 CSS pixels (`.lp-item-icon` in the web library's `styles.css`) and keeps its own size in it, with sharp pixels; a larger one is made to fit.
-On the overlay the place is 20 by 20 interface pixels and grows with the text size (`Sizes.icon` in `leafpeek/host/overlay_layout.py`). Most icons are made
+On the overlay the place is 20 by 20 interface pixels and grows with the text size (`rust/overlay/src/sizes.rs`). Most icons are made
 smaller to fit. None is drawn larger than the game draws it. The canvas makes the picture for the screen's own pixels (`Picture.at`), so it stays sharp at every scale.
 
 **Scroll bars** on the web take the look's colours: the bar is moss, and the track is the ground behind it. The library colours them on
@@ -54,13 +54,11 @@ its own elements only (`styles.css`), so a site it is used in keeps its own; the
 ## How to change the look
 
 1. Edit `leafpeek/look/look.json`.
-2. Run `python -m leafpeek.look.build`. It writes `look.css`, `mark.svg`, the tables below, and the web library's
+2. Run `cargo dev look` in `rust/`. It writes `look.css`, `mark.svg`, the tables below, and the web library's
    copies of `look.css`, `look.json` and `mark.svg` in `web/library/look/`. Never edit those by hand. When a value in
-   `look.json` is wrong, it writes nothing and names the value's key. It runs only in a copy of the LeafPeek repository:
-   an installed copy is not the place to change the look, and there it refuses.
-3. Run the tests. `tests/test_look.py` holds the approved values on purpose, so a change to the look changes the test
-   too. It also checks that text stays readable: at least 4.5:1 against canopy for text, 6:1 for a tone, and 4.5:1
-   for every chip's text on its fill.
+   `look.json` is wrong, it writes nothing and names the value's key. It runs only in a copy of the LeafPeek repository.
+3. Run the tests (`cargo dev test look overlay dev`). They fail when a file that is made from `look.json` was not written again. They also check that text stays readable: at least 4.5:1 against canopy for text,
+   6:1 for a tone, and 4.5:1 for every chip's text on its fill. The overlay's answer book holds the look as it was in version 0.3, so a new colour shows there too (CONTRIBUTING.md, "Answer books").
 
 There is one theme, `dark`. The file has room for a second one under `themes`; the change that adds one also decides
 how it is chosen.

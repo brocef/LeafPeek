@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "jiff",
  "leafpeek-debugger",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-debugger"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-helpers",
  "leafpeek-plugin",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-dev"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek",
  "leafpeek-debugger",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-engine"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-picture",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-files"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-mac",
  "leafpeek-python",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-frames"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "crc32fast",
  "leafpeek-engine",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-helpers"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-engine",
  "leafpeek-picture",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-host"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
@@ -429,14 +429,14 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-look"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-python",
 ]
 
 [[package]]
 name = "leafpeek-mac"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "block2",
  "leafpeek-look",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-market"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-overlay"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-look",
@@ -480,7 +480,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-picture"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-plugin"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-python",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-python"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-quester"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-plugin",
  "leafpeek-python",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-reader"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-picture",
  "leafpeek-types",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-server"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "crc32fast",
  "getrandom",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-system"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-look",
  "leafpeek-picture",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-telling"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-python",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-tracker"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
@@ -571,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-types"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-python",
  "serde",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-web"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-debugger",
  "leafpeek-engine",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-windows"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-look",
  "leafpeek-picture",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "leafpeek-yaml"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "leafpeek-python",
 ]

@@ -15,7 +15,7 @@ So a player switches once, with 0.4.0. An old folder with 0.3 goes on working al
 ## Capability changes
 
 None for a player. The epic's `capabilities.yaml` names what the whole rewrite changes. Three records name Python files and are reworded with part C: `tools/browser-reader-files`, `tools/check-rules` and
-`tools/writes-stay-in-own-tree`.
+`tools/writes-stay-in-own-tree`. (The last one was reworded before 0.4.0 already.)
 
 ## What was tried
 
@@ -233,10 +233,10 @@ The lists together leave these open. The first table is closed before part C, th
 | B5 | **On a branch:** version 0.4.0 in `rust/Cargo.toml`; its notes; the README; `rust-next-switch-docs-b`; the site's words on starting and updating the overlay (`overlay-words.ts`); `"rust"` in `which-reader.ts`; the owner's lines for AGENTS.md and CLAUDE.md. `tests/test_version.py` asks the README no longer, since Python stays at 0.3.0 | Agent; **Owner** for the two files | All tests on both computers, the site's too, and a fresh review | Nothing is public yet |
 | B6 | **Merge into `main`, and build** both programs from that commit (`tools/build_program.py`) | Agent, PC | The files, with `SHA256SUMS.txt`, on the draft; a download runs on a computer without Python, Rust and Git | `git revert -m 1`; Python and Rust both stay |
 | B7 | **The tag and the release:** `git tag -a v0.4.0 -m "LeafPeek 0.4.0" <commit>`, `git push origin v0.4.0`, then publish the draft | **Owner** says yes | The links of the README work | **A published download cannot be called back.** A bad one is taken off the page, 0.3.0 is marked as the latest again, and 0.4.1 mends it. The tag is never moved |
-| B8 | **The site,** after the release, since its words name the download. It takes all that `main` holds: look first what else would go online | **Owner** says yes | A picture is read in a browser that has data from before, and nothing of it is lost | The two ways below |
+| B8 | **The site, on the same day as B7,** right after the release: its words name the download, and the release notes speak of the site as already changed. It takes all that `main` holds: look first what else would go online | **Owner** says yes | A picture is read in a browser that has data from before, and nothing of it is lost | The two ways below |
 | B9 | **Friends are told:** 0.4.0 is out, and what `git pull` will do after 0.4.1 | **Owner** | | |
 
-Between B6 and B7 the README names a download that is not public yet. So both happen on one day, and the trial of B3 comes before.
+Between B6 and B7 the README names a download that is not public yet. So both happen on one day, B8 right after them, and the trial of B3 comes before.
 
 **The site's two ways back,** both in `official-web-app/docs/official-site.md` and both kept until part C:
 

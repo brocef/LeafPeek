@@ -480,7 +480,7 @@ impl FromPage {
             State::Waiting => return Shows::Says((format!("{} If the page does not know this overlay, start it with --join.", self.share()), Tone::Info)),
             State::Nothing | State::Views => return Shows::Says((self.share(), Tone::Info)),
             State::Gone => ("The page in your browser says nothing. Is its tab still open?", Tone::Warning),
-            State::OverlayTooOld => ("This overlay is too old for the site. The page in your browser, under Overlay, shows the command that updates it.", Tone::Warning),
+            State::OverlayTooOld => ("This overlay is too old for the site. The page in your browser, under Overlay, says how to update it.", Tone::Warning),
             State::PageTooOld => ("This overlay is newer than the site. Load the page again.", Tone::Warning),
             State::NotSaved => ("The overlay could not save the page's key, so they are not joined. Its log says why.", Tone::Bad),
             State::Deaf => ("This overlay cannot be reached any more. Close it and start it again.", Tone::Bad),

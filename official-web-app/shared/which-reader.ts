@@ -3,9 +3,9 @@
 
 export type Which = "rust" | "python";
 
-/** **Only the owner decides that this word changes.** It stays "python" while LeafPeek in Rust joins `main` before 0.4.0, so that a deployment from there switches no player. It becomes "rust" in the step of the switch that the owner
- * approves for that (B5 of the switch's spec), in a commit of its own, right before the site is brought online with it. To go back, it becomes "python" again. `npm run test:other-reader` runs the tests with the other word. */
-export const READER: Which = "python";
+/** **Only the owner decides that this word changes.** It is "rust" with LeafPeek 0.4.0 (step B5 of the switch's spec), so the next deployment from `main` gives players the reader in Rust: it waits for the owner's yes. To go back, the word
+ * becomes "python" again. `npm run test:other-reader` runs the tests with the other word. */
+export const READER: Which = "rust";
 
 /** What follows from the choice. */
 type Facts = {

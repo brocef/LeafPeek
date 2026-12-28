@@ -7,8 +7,11 @@ export const TO_THE_OVERLAY = "Overlay on the game";
 export const TITLE = "Overlay";
 export const WHAT_IT_IS = "The overlay is a LeafPeek program on your computer. It draws on top of the game what this page reads, so that you see it while you play.";
 export const WHERE_IT_GOES = "Your browser hands it to the overlay on this computer. It does not go over the internet.";
-export const startIt = (onMac: boolean): string => `To start the overlay, open ${onMac ? "Terminal" : "PowerShell"} in the folder where you installed LeafPeek, and type this line:`;
-export const UPDATE_IT = "To update LeafPeek, stop it and close the overlay. Type these lines in the same folder, and then start the overlay again:";
+export const startIt = (onMac: boolean): string => `To start the overlay, open ${onMac ? "Terminal" : "PowerShell"} in LeafPeek's folder, and type this line:`;
+export const UPDATE_IT = "To update LeafPeek, stop it and close the overlay. Download the new version, unpack it, and then start the overlay again in the new folder.";
+export const HOW_TO_UPDATE = "How to update LeafPeek";
+/** What its README says under "Updating". */
+export const UPDATING = `${LEAFPEEK_ITSELF}#updating`;
 export const HOW_TO_INSTALL = "How to install LeafPeek";
 export const INSTALL = `${LEAFPEEK_ITSELF}#install`;
 export const CONNECT = "Connect the overlay";
@@ -30,12 +33,9 @@ export const REFUSED: Readonly<Record<Refusal, (site: string) => string>> = {
   "another site": () => "This address is for another site. Start the overlay with the line above, and paste the address that it prints then.",
 };
 
-/** The line that starts the overlay for this site. It names the program by its place in LeafPeek's folder: a new window does not know `leafpeek` alone, and Windows can refuse the script that would make it known.
+/** The line that starts the overlay for this site, typed in LeafPeek's folder: a terminal does not look there for `leafpeek` alone.
  * @param joins whether the two have to be joined anew: only so does an overlay that still has a key of its own make a new code */
-export const startLine = (site: string, joins: boolean, onMac: boolean): string => `${onMac ? ".venv/bin/" : ".venv\\Scripts\\"}leafpeek overlay --page ${site}${joins ? " --join" : ""}`;
-
-/** What brings LeafPeek up to date on this computer, as its README says under "Updating". */
-export const updateLines = (onMac: boolean): string[] => ["git pull", onMac ? ".venv/bin/pip install -e '.[mac]'" : '.venv\\Scripts\\python -m pip install -e ".[windows]"'];
+export const startLine = (site: string, joins: boolean, onMac: boolean): string => `.${onMac ? "/" : "\\"}leafpeek overlay --page ${site}${joins ? " --join" : ""}`;
 
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const ALLOW = "If your browser asks whether this site may access other apps on this device, choose Allow.";
@@ -79,7 +79,7 @@ export type Said = {
   field: boolean;
   /** Whether the line to start the overlay ends in `--join`. */
   joins: boolean;
-  /** Whether the lines that update LeafPeek stand there. */
+  /** Whether it stands there how LeafPeek is updated. */
   updates: boolean;
 };
 

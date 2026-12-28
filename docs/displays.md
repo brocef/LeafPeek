@@ -10,6 +10,8 @@ The core and the plugins can run in three places:
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
+**The examples in Python on this page are for version 0.3.** From 0.4 on LeafPeek is one program and no Python package, so there is no `leafpeek.Host` to import. A server or program of your own starts [a host in a process of its own](#a-host-in-a-process-of-its-own), `leafpeek host-process`, whatever it is written in. The view, the messages and the settings described here are the same in both.
+
 Anyone can build such a server or page as described here. Accounts, consent, privacy and encryption are up to whoever makes it. The pictures show other players' names and chat.
 
 ## The host
@@ -611,7 +613,7 @@ pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything in
 
 ## A host in a process of its own
 
-A program that is not written in Python, such as a web server in Node, can run each player's host as a process of its own:
+A program in any language, such as a web server in Node, can run each player's host as a process of its own:
 
 ```bash
 leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does
@@ -947,7 +949,7 @@ the items that `leafpeek run` learned, in `<data>/items`, to name them in the in
 (docs/items.md). A program of your own does the same with `Host(..., browser=True, learned=FOLDER)`. Without `learned`, as in
 `leafpeek host-process`, only the pictures that come with LeafPeek are used. Never give one player's folder to another player's
 host: what one player has seen would show to the other. The page of `browser-app` is
-`leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
+`rust/server/src/web_page.rs`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
 `browser-app` also open at http://localhost:<port>; readers keep 127.0.0.1. A program of your own can read the
 share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again, and can be
@@ -1101,7 +1103,7 @@ end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The pag
 | `--join` | Joins the page anew: for another browser, or when the page does not know this overlay any more. The last browser that joined counts |
 | `--port NUMBER` | Another port, for tests |
 
-It needs the Python package `websockets`, which the extras `mac` and `windows` bring. `leafpeek overlay` without `--page` needs it not.
+In version 0.3 it needs the Python package `websockets`, which the extras `mac` and `windows` bring. From 0.4.0 on nothing has to be installed for it.
 
 ### Joining
 
@@ -1162,7 +1164,7 @@ the code or the key.
   else. After `nothing`, and before its first view, a page may be silent.
 - **A page that takes no message for 2 seconds,** since it reads nothing any more, loses its connection. So does one for which more than 100 messages wait.
 - **Ctrl+C ends the overlay cleanly,** and so do Ctrl+Break on Windows and SIGTERM elsewhere: the page hears it, and `overlay-join.html` goes. From
-  0.4.0 on so do closing the console window on Windows, logging off and shutting Windows down. In 0.3 those stop it by force: the file stays until the next
+  0.4.0 on so do closing the console window on Windows, logging off and shutting Windows down, for which Windows gives about 5 seconds. In 0.3 those stop it by force: the file stays until the next
   start, but its code is worth nothing once the overlay has ended.
 - **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
 - **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
