@@ -442,6 +442,63 @@ fn a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_
     assert!(matches!(seen.as_slice(), [(true, refused)] if !refused.contains("204")), "{seen:?}");
 }
 
+/// A disk on which another program holds this file for good, and a pause that takes no time.
+fn held_for_good(file: &'static str) -> Given {
+    let files = Arc::new(HeldSettings { held: AtomicBool::new(true), file });
+    Given { files, held: true, sleep: Some(Arc::new(|_| ())), ..Given::default() }
+}
+
+/// Where the player keeps the records is not known then, and nothing may be written to the usual place.
+#[test]
+fn neither_a_command_nor_leafpeek_starts_while_the_settings_stay_held() {
+    for words in [["items"].as_slice(), &["run", "--port", "0"]] {
+        let folder = Folder::new();
+        std::fs::create_dir(folder.0.join("settings")).unwrap();
+        std::fs::write(folder.0.join("settings/core.yaml"), "data_folder: elsewhere\n").unwrap();
+        let run = run_on(&folder.0, words, held_for_good("settings/core.yaml"));
+        assert_eq!(run.ended.join().unwrap(), 1);
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.matches('\n').count() == 1 && errors.contains("core.yaml is open in another program"), "{words:?}: {errors}");
+        assert_eq!(names(&folder.0), ["settings"], "{words:?}");
+    }
+}
+
+const LEARNED: &str = r#"{"names": {"Odd Thing": {"category": "Etc", "first_seen": "2026-01-02T03:04:05+00:00", "seen_in": "shop"}}, "pictures": {}}"#;
+
+/// LeafPeek reads on without learning, and what was learned before stays.
+#[test]
+fn a_held_list_of_learned_items_is_told_and_left_alone() {
+    let folder = Folder::new();
+    std::fs::create_dir(folder.0.join("items")).unwrap();
+    std::fs::write(folder.0.join("items/seen.json"), LEARNED).unwrap();
+    let items = run_on(&folder.0, &["items"], held_for_good("items/seen.json"));
+    assert_eq!(items.ended.join().unwrap(), 1);
+    let errors = items.errors.lock().unwrap();
+    assert!(errors.matches('\n').count() == 1 && errors.contains("seen.json is open in another program"), "{errors}");
+    let run = run_on(&folder.0, &["run", "--port", "0"], held_for_good("items/seen.json"));
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("new items cannot be learned") && log.contains("open in another program"), "{log}");
+    assert_eq!((names(&folder.0.join("items")), std::fs::read_to_string(folder.0.join("items/seen.json")).unwrap()), (vec!["seen.json".to_owned()], LEARNED.to_owned()));
+}
+
+/// Held for two tries only.
+#[test]
+fn a_list_of_learned_items_held_for_a_moment_is_read() {
+    let folder = Folder::new();
+    std::fs::create_dir(folder.0.join("items")).unwrap();
+    std::fs::write(folder.0.join("items/seen.json"), LEARNED).unwrap();
+    let files = Arc::new(HeldSettings { held: AtomicBool::new(true), file: "items/seen.json" });
+    let (disk, tries) = (files.clone(), AtomicUsize::new(0));
+    let sleep = move |_| disk.held.store(tries.fetch_add(1, Ordering::SeqCst) < 1, Ordering::SeqCst);
+    let run = run_on(&folder.0, &["items"], Given { files, held: true, sleep: Some(Arc::new(sleep)), ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 0);
+    assert!(run.lines.iter().any(|line| line.contains("Odd Thing")));
+}
+
 /// What the console names must already hold when it is read.
 #[test]
 fn ctrl_c_is_heard_before_the_console_names_it() {

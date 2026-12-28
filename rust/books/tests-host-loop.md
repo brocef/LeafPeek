@@ -291,8 +291,8 @@ No test in Python: something breaks down in the middle of a discard or of a repo
 
 | Test | Where |
 |---|---|
-| `test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version` | In a real browser: `browser` |
-| `test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once` | In a real browser: `browser` |
+| `test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version` | In a real browser: `tests/browser/reader.test.mjs`, and `tests/browser/store.test.mjs` for a browser that is killed while it saves |
+| `test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once` | In a real browser: `tests/browser/reader.test.mjs`, and `tests/browser/store.test.mjs` for a browser that is killed while it saves |
 
 ## tests/test_overlay_before_play.py
 

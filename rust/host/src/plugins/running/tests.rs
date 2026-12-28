@@ -107,14 +107,22 @@ impl Makes {
 
 /// One plugin that is on, and what starts it. `at_end` is done while its program ends.
 fn plugins(at_end: Hook) -> (Arc<Plugins>, Arc<Makes>) {
+    plugins_with(at_end, None)
+}
+
+/// With what does what the plugin asks, if it may ask.
+fn plugins_with(at_end: Hook, collector: Option<(Arc<dyn Collector>, bool)>) -> (Arc<Plugins>, Arc<Makes>) {
     let log: Log = Arc::new(Quiet);
-    let manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/plugins/one"), Path::new("python"), &log);
+    let mut manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/plugins/one"), Path::new("python"), &log);
+    if let (Ok(manifest), Some((_, collects))) = (&mut manifest, &collector) {
+        manifest.collects = *collects;
+    }
     let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end) });
     let given = Given {
         subscribe: Arc::new(|_| Arc::new(NoEvents)),
         settings: Arc::new(|_| Vec::new()),
         plugin_log: Arc::new(|_| None),
-        collector: None,
+        collector: collector.map(|(collector, _)| collector),
         hide: None,
         starts: makes.clone(),
         files: Arc::new(files::Memory::new(|| 0.0)),
@@ -212,6 +220,36 @@ fn turning_a_plugin_off_and_on_forgets_its_crashes() {
     crash();
     assert!(!only(&plugins).on(), "and those after it do");
     assert_eq!(makes.count(), 2 * CRASHES - 1);
+}
+
+/// Counts how often a task's recording is ended.
+struct Ends(AtomicUsize);
+
+impl Collector for Ends {
+    fn ask(&self, _: &Json, _: Arc<dyn Fn(Json) + Send + Sync>) {}
+    fn folder(&self) -> PathBuf {
+        PathBuf::from("/tasks")
+    }
+    fn pictures_from(&self) -> Option<String> {
+        None
+    }
+    fn end(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// After `test_a_crash_of_the_development_plugin_ends_its_task_recording` and `test_another_plugin_ending_ends_no_task_recording`.
+#[test]
+fn a_crash_of_the_development_plugin_ends_its_task_recording_and_that_of_another_does_not() {
+    for collects in [true, false] {
+        let ends = Arc::new(Ends(AtomicUsize::new(0)));
+        let (plugins, makes) = plugins_with(nothing(), Some((ends.clone(), collects)));
+        plugins.step(0.0, Object::new());
+        assert_eq!(ends.0.load(Ordering::SeqCst), 0);
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        plugins.step(1.0, Object::new());
+        assert_eq!(ends.0.load(Ordering::SeqCst), usize::from(collects));
+    }
 }
 
 /// LeafPeek's last lines about a run wait for its output, on a thread; without one they are written at once.

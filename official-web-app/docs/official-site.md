@@ -75,7 +75,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 **The line with `vercel rollback`** that the last `npm run site -- deploy` printed brings back the whole version of before, within a minute and without a build. Mind what "Bringing a new version" says of going back.
 
-**Players lose nothing by it,** even back to a version whose reader was still in Python (up to LeafPeek 0.3): what one reader kept in their browser, the other opens, in both directions. An open page goes on with the reader that it has; one that has not loaded its reader yet says that it could not be loaded, and asks for a reload.
+**Players lose nothing by it,** even back to a version whose reader was still in Python (up to LeafPeek 0.3): what one reader kept in their browser, the other opens, in both directions. An open page goes on with the reader that it has; one that has not loaded its reader yet says that it could not be loaded, and asks for a reload. Nothing that was kept is lost in either. `test/browser/share.test.ts` tries both, under "a tab from before an update"; for a page of 0.3 it was tried by hand on 2026-12-28, with each file of its reader gone in turn.
 **This holds as long as both have the same `KEPT_FORMAT`** (`rust/host/src/in_browser.rs`; it was 1 in the last one in Python). Once it is higher, an older reader leaves the data alone and tells the player that they are from a newer LeafPeek.
 
 ## Limits on requests

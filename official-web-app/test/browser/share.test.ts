@@ -1,6 +1,6 @@
 // Sharing the game in a real browser, on a build, with LeafPeek's real reader: from the press to every page, and all that can go wrong on the way.
 // A canvas stands in for the game's window (canvas.ts), so nothing of a screen is taken. The texts stand here as the player reads them.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
@@ -774,6 +774,83 @@ it("a reader whose program breaks off while it is loaded is told too, and does n
   }
   await toTheCheck(page);
 }, 90_000);
+
+describe("a tab from before an update, whose reader's files the site no longer has", () => {
+  const SESSION = "kept from before; click Resume to go on", VISIT = "1 shop visit, 2 listings";
+  const recorded = async (page: Page) => { await goTo(page, "#/plugin/market_analyzer"); await says(page, VISIT); };
+  /** Signs out, which saves first. */
+  async function leave(page: Page): Promise<void> {
+    await goTo(page, "#/profile");
+    await press(page, "Sign out");
+    await page.waitForURL(SIGN_IN);
+  }
+  /** What the site has after the update: of this version nothing, or all but one file, as when the update comes while the reader is loaded. */
+  function onlyWithout(gone: string): string {
+    if (gone === "everything") return join(folder, "empty");
+    const left = mkdtempSync(join(folder, "left-"));
+    cpSync(join(folder, "reader"), left, { recursive: true });
+    rmSync(join(left, version, gone));
+    return left;
+  }
+  /** The browser forgets what it had of the site's files, so none of them comes from there. */
+  const forgetFiles = async (page: Page) => { await (await context.newCDPSession(page)).send("Network.clearBrowserCache"); };
+
+  it("asks for a reload when it has yet to load the reader, and nothing that was kept is lost", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await pluginsStarted(page);
+    await setDays(page, "14");
+    await goTo(page, "#/plugin/progression_tracker");
+    await press(page, "Start session");
+    await there(page, button(page, "Pause"));
+    await recorded(page);
+    await leave(page);
+    await signIn(page);
+    for (const gone of ["everything", ...LOADS]) {
+      await page.goto("about:blank");
+      await page.goto(HOME);
+      front.reader = onlyWithout(gone);
+      await forgetFiles(page);
+      await press(page, "Share the game");
+      await says(page, /^LeafPeek could not be loaded: .+ Reload the page and try again\.$/);
+      await expect.poll(() => running(page)).toBe(0);
+    }
+    front.reader = join(folder, "reader");
+    await page.reload();
+    await toReading(page);
+    await hasDays(page, "14");
+    await goTo(page, "#/plugin/progression_tracker");
+    await says(page, SESSION);
+    await goTo(page, "#/plugin/market_analyzer");
+    await says(page, /^[12] shop visits?, /);
+  }, 180_000);
+
+  it("goes on reading and saving when it has loaded the reader, and asks for none of its files again", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await pluginsStarted(page);
+    front.reader = join(folder, "empty");
+    await forgetFiles(page);
+    front.asked.length = 0;
+    await setDays(page, "14");
+    await goTo(page, "#/settings/debugger");
+    await page.getByRole("switch", { name: "Run", exact: true }).click();
+    await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]);
+    await recorded(page);
+    await press(page, "Stop sharing");
+    await says(page, ENDED);
+    await press(page, "Share again");
+    await sideBarSays(page, /^Reading/);
+    expect(askedReader()).toEqual([]);
+    await leave(page);
+    front.reader = join(folder, "reader");
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "14");
+    await goTo(page, "#/plugin/market_analyzer");
+    await says(page, /^[12] shop visits?, /);
+  }, 180_000);
+});
 
 it("a reader that stops later is told with its reason, its log can be saved, and the next one is checked anew", async () => {
   const page = await signedIn();

@@ -96,3 +96,39 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     }
     Ok(parts.is_empty() && evenings > 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After `test_no_verdict_is_made_or_kept_from_prices_that_could_not_be_read`: an evening of the book with a verdict beside a description, played on a file that another
+    /// program holds at first.
+    #[test]
+    fn no_verdict_is_made_or_kept_from_prices_that_could_not_be_read() -> Result<(), String> {
+        const VERDICT: &str = "Cost to make";
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../books/market.jsonl.gz");
+        let all = book::lines(&file, "market")?;
+        let start =
+            all.iter().position(|line| line.starts_with(r#"{"evening":"test_market_scroll_overlay.py::test_the_other_rows_labels_are_unchanged""#)).ok_or("no such evening")?;
+        let mut lines = all.iter().skip(start);
+        let mut first = Json::parse(lines.next().ok_or("no evening")?)?.object().cloned().ok_or("no object")?;
+        first.set("refuses", Json::Null); // on a file of its own, as in the book `market-held`
+        let mut evening = Evening::new(&first.into())?;
+        let pictures: Vec<&String> = lines.take(2).collect();
+        let mut play = |held: Option<&str>, later: u32| -> Result<String, String> {
+            evening.hold(held)?;
+            let mut drawn = String::new();
+            for picture in &pictures {
+                let line = Json::parse(&picture.replace("1000000.", &format!("{}.", 1_000_000 + later)))?;
+                let at = line.get("at").and_then(Json::number).ok_or("no time")?;
+                drawn = evening.answer(at, line.get("message").ok_or("no message")?)?.map(|drawn| drawn.written()).unwrap_or_default();
+            }
+            Ok(drawn)
+        };
+        let unread = play(Some("begin exclusive"), 0)?;
+        assert!(unread.contains("database is locked") && !unread.contains(VERDICT) && !unread.contains("no price seen"), "{unread}");
+        let read = play(None, 11)?;
+        assert!(read.contains(VERDICT) && !read.contains("database is locked"), "{read}");
+        Ok(())
+    }
+}

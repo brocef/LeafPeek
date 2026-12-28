@@ -310,6 +310,67 @@ fn at_the_start_several_held_files_wait_for_one_second_together() -> Tried {
     Ok(())
 }
 
+/// Files of which this one is refused so many times, as while another program has it open.
+fn refusing(files: &Arc<Memory>, name: &'static str, times: usize) -> Arc<Hooked> {
+    let left = Mutex::new(times);
+    let hook: Hook = Box::new(move |what, path| {
+        let mut left = locked(&left);
+        if what == "read" && path.ends_with(name) && *left > 0 {
+            *left -= 1;
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    });
+    Arc::new(Hooked { files: files.clone(), hook })
+}
+
+/// Python's `test_a_plugin_that_the_player_turned_off_does_not_start_while_its_file_is_held`, and once it is free.
+#[test]
+fn a_plugin_that_the_player_turned_off_does_not_start_while_its_file_is_held() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins/tells"))?;
+    files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\nreads: []\n")?;
+    let own = Path::new("/data/host/settings/plugins/tells.yaml");
+    files.make_folders(Path::new("/data/host/settings/plugins"))?;
+    files.write(own, b"started: false\n")?;
+    let (mut options, heard, _go) = options(refusing(&files, "tells.yaml", leafpeek_host::held::TRIES));
+    options.shelf.may_not_read = Arc::new(|_, _| false);
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    let on = |host: &Host| host.view().get("plugins").and_then(Json::list)?.first()?.get("on")?.truth();
+    let notice = host.view().get("notice").and_then(Json::text).unwrap_or_default().to_owned();
+    assert!(on(&host) == Some(false) && notice.contains("tells.yaml is open in another program"), "{notice}");
+    host.one_step();
+    host.one_step();
+    host.stop();
+    assert_eq!(on(&host), Some(false));
+    assert!(heard.try_recv().is_err(), "it was never started");
+    assert!(String::from_utf8(files.read(own)?)?.contains("started: false"));
+    Ok(())
+}
+
+/// Python's `test_no_host_is_made_while_the_core_s_file_is_held` and `test_a_driven_host_is_made_though_the_core_s_file_is_held_for_a_moment`. The defaults would
+/// delete pictures that the player keeps, against what the file says.
+#[test]
+fn no_host_is_made_while_the_core_s_file_is_held_and_one_is_after_a_moment() -> Tried {
+    for (times, made) in [(leafpeek_host::held::TRIES, false), (2, true)] {
+        let files = Arc::new(Memory::new(|| 1.8e12));
+        files.make_folders(Path::new("/data/host/settings"))?;
+        files.write(Path::new("/data/host/settings/core.yaml"), b"screenshots_kept: 900\n")?;
+        let (mut options, _, _) = options(refusing(&files, "settings/core.yaml", times));
+        options.shelf.may_not_read = Arc::new(|_, _| false);
+        let pauses = Arc::new(Mutex::new(0));
+        let counts = pauses.clone();
+        options.opening_pause = Arc::new(move |_| *locked(&counts) += 1);
+        match Host::new(options) {
+            Ok(_) => assert!(made && *locked(&pauses) == 2),
+            Err(Refused::StillHeld(_, why)) => assert!(!made && why.contains("your settings"), "{why}"),
+            Err(why) => return Err(format!("{why:?}").into()),
+        }
+        assert!(String::from_utf8(files.read(Path::new("/data/host/settings/core.yaml"))?)?.contains("screenshots_kept: 900"));
+    }
+    Ok(())
+}
+
 /// Python's `test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together`.
 #[test]
 fn at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together() -> Tried {

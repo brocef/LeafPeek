@@ -17,8 +17,8 @@ Where each test function of this part is covered. "Case" means a line of `engine
 | `tests/test_reading_status.py` | 9 of 10, f:engine_rate | `test_a_new_engine_is_waiting`: the first step of the Runs |
 | `tests/test_picture_rate.py` | 10 of 29, f:engine_state | The capture's pace: below. The visits: the Market Analyzer. The setting: the host |
 | `tests/test_events_command.py`, `tests/test_gains.py` | 4 of 5 and 35 of 39, f:engine_state | The commands' and the helpers' |
-| `tests/test_learning.py` | 38 of 42, f:engine_learner, f:engine_learned | `test_no_item_of_a_recording_is_learned_wrongly`: the owner's recordings; `test_a_list_that_cannot_be_read_is_left_alone`: by reading (the engine then learns nothing and says so); the two under the hand: the inventory's |
-| `tests/test_items.py` | 20 of 34, f:engine_learner, f:engine_learned | The damaged list: `rust/engine/tests/damaged_list.rs`; the tables and kept pictures: `tests-inventory.md` |
+| `tests/test_learning.py` | 38 of 42, f:engine_learner, f:engine_learned | `test_no_item_of_a_recording_is_learned_wrongly`: the owner's recordings; `test_a_list_that_cannot_be_read_is_left_alone`: `rust/leafpeek/tests/run.rs`: `a_held_list_of_learned_items_is_told_and_left_alone`; the two under the hand: the inventory's |
+| `tests/test_items.py` | 20 of 34, f:engine_learner, f:engine_learned | The damaged list: f:engine_learner, `test_a_damaged_list_is_kept_and_a_new_one_begun`; f:engine_learned, `test_a_damaged_list_is_left_as_it_is_and_what_was_read_before_stays[half written]` and `[not text]`; `rust/engine/tests/damaged_list.rs`: `an_earlier_damaged_list_is_never_replaced`, `a_damaged_list_that_cannot_be_moved_aside_is_not_written_over`; the tables and kept pictures: `tests-inventory.md` |
 | `tests/test_shared_pictures.py` | 23 of 28, f:engine_learner, f:engine_learned | The tables': `tests-inventory.md` |
 | `tests/test_party_quest_reading.py` | 22 of 35, f:engine_pointing | The inventory's |
 | `tests/test_samples.py` | 10 of 14, f:engine_samples | Below |
