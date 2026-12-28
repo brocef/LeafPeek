@@ -13,6 +13,7 @@ use std::sync::mpsc::Receiver;
 
 use commands::arguments::Given;
 use commands::around::{Around, Ended};
+use commands::events::general;
 use commands::recordings::{Capturing, printed, stamp, tools, typed};
 use frames::Problem;
 use frames::guide::{Guide, Step, Wrong, load};
@@ -70,16 +71,6 @@ struct Collecting<'a> {
     guide: &'a Guide,
     typed: &'a Receiver<String>,
     outcome: Outcome,
-}
-
-/// Python's `:g`, for the numbers of a guide.
-fn short(number: f64) -> String {
-    let digits = if number == 0.0 { 0 } else { number.abs().log10().floor() as i32 };
-    if !(-4..6).contains(&digits) {
-        return format!("{number:e}");
-    }
-    let text = format!("{number:.*}", usize::try_from(5 - digits).unwrap_or_default());
-    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
 }
 
 fn settings(step: &Step) -> String {
@@ -166,7 +157,7 @@ impl Collecting<'_> {
         self.say(&step.instructions);
         let size = step.window.map_or_else(|| "any size".to_owned(), |(width, height)| format!("{width} × {height}"));
         let full = if step.full_screen { ", full screen" } else { "" };
-        self.say(format!("window: {size}{full}; settings: {}; {} s at {} per second", settings(step), short(step.duration), short(step.rate)));
+        self.say(format!("window: {size}{full}; settings: {}; {} s at {} per second", settings(step), general(step.duration), general(step.rate)));
         self.wait_for_the_window(step)?;
         while self.line().is_some() {}
         self.say("Check the settings above in the game, then press Return to start (s then Return skips this step).");

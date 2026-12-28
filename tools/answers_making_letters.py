@@ -269,6 +269,20 @@ def build_templates_cases() -> Iterator[Case]:
             yield one_frame(f"a frame named {name}", pixels, label(1, values), frame=name)
         twice = pixels.repeat(2, 0).repeat(2, 1)
         yield one_frame("doubled", twice, label(1, values), stored)
+        yield one_frame("checked by nobody", pixels, label(1, values, ""))
+        yield one_frame("HP below 0", pixels, label(1, {**values, "hp": -1}))
+        for tall in (720, 719):  # twice that is as tall as the tallest window, and just less
+            low = pixels[-tall:] if len(pixels) >= tall else np.vstack([np.zeros((tall - len(pixels), *pixels.shape[1:]), np.uint8), pixels])
+            yield one_frame(f"doubled, {2 * tall} pixels tall", low.repeat(2, 0).repeat(2, 1), label(1, values), stored)
+        yield one_frame("a tall frame at its normal size", np.vstack([np.zeros((1440 - len(pixels), *pixels.shape[1:]), np.uint8), pixels]), label(1, values), stored)
+        spec = status_bar.StatusBar.areas["level"]
+        place = status_bar.StatusBar().locate(pixels)
+        x, y = 2 * (place.x + spec.x), 2 * (place.y + spec.y)
+        spots = {"first": (0, 1), "last": (2 * spec.height - 1, 2 * spec.width - 1), "below": (2 * spec.height, 1), "right": (1, 2 * spec.width), "low": (2 * spec.height - 1, 0), "far": (0, 2 * spec.width - 1)}
+        for spot, (row, column) in spots.items():
+            other_pixel = twice.copy()
+            other_pixel[y + row, x + column] ^= 1
+            yield one_frame(f"doubled, another pixel at the badge: {spot}", other_pixel, label(1, values), stored)
         rough = twice.copy()
         rough[1::2] = np.clip(rough[1::2].astype(int) + 1, 0, 255)
         yield one_frame("nearly doubled", rough, label(1, values), stored)
@@ -367,7 +381,23 @@ def description_font_cases() -> Iterator[Case]:
         yield case(f"an empty source and another, {size}", *windows, "--dry-run", "--letters", size, "{folder}/empty", "{folder}/samples/bold14", files={**many, **samples(names)})
 
 
+def odd_lines() -> Iterator[Case]:
+    """Names with something like an improvement behind them, and values of which only some are speeds; each twice, so that their letters count."""
+    for number, tail in enumerate((" (+)", " (+a)", " (+1)", " (+12)", " (+\u0661)", " (1)", " (+1", " (+1) (+2)")):
+        drawing = Drawing(random.Random(f"improved {number}"), 13, 0)
+        lines = [{"rows": rows(drawing.draw(name + tail)), "candidates": [name + tail], "label": f"line {at}", "table": False, "item": [], "improved": improved}
+                 for at, (name, improved) in enumerate((("Iron Ore", True), ("Gold Ore", True), ("Silver Ore", False)))]
+        yield {"case": f"names that end with{tail}", "learn": "bold", "size": 14, "known": {}, "lines": lines}
+    for number, texts in enumerate((["Fast"], ["Fast", "Slow"], ["Fast", "+1"], [])):
+        for table in (True, False):
+            drawing = Drawing(random.Random(f"speeds {number}"), 11, 0)
+            lines = [{"rows": rows(drawing.draw("Fast")), "candidates": texts, "label": f"line {at}", "table": table, "item": [1302000 + at], "improved": False} for at in range(3)]
+            known = {one: rows(drawing.letter(one)[0]) for one in "Fast"}
+            yield {"case": f"a value that may be {texts}, table {table}", "learn": "bold", "size": 12, "known": known, "lines": lines}
+
+
 def cases() -> Iterator[Case]:
+    yield from odd_lines()
     yield from (title(number) for number in range(400))
     yield from (bold(number, size) for size in (14, 12) for number in range(500))
     yield from minimap_font_cases()

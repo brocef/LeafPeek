@@ -166,3 +166,30 @@ fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
     shown().press = text;
     ended(run);
 }
+
+#[test]
+fn where_nothing_can_be_drawn_it_says_so_and_nothing_starts() {
+    for words in [&["run", "--overlay", "--port", "0"][..], &["overlay", "--page", "https://example.org", "--port", "0"]] {
+        let folder = Folder::new();
+        let run = run_with(&folder.0, words, Box::new(std::io::empty()), || Err("drawing over the game is not supported on this system yet".to_owned()));
+        assert_eq!(run.ended.join().unwrap(), 1);
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains("drawing over the game is not supported on this system yet") && errors.lines().count() == 1, "{errors}");
+        assert!(!folder.0.join("overlay-join.html").exists() && !folder.0.join("plugin-data").exists());
+    }
+}
+
+#[test]
+fn a_port_that_is_taken_ends_it_in_one_line_and_leaves_the_first_ones_file() {
+    let _turn = turn();
+    let folder = Folder::new();
+    let taken = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = taken.local_addr().unwrap().port();
+    std::fs::write(folder.0.join("overlay-join.html"), "the first overlay's").unwrap();
+    let words = ["overlay", "--page", "https://example.org", "--port", &port.to_string()];
+    let run = run_with(&folder.0, &words, Box::new(std::io::empty()), || Ok(Box::new(Noted)));
+    assert_eq!(run.ended.join().unwrap(), 1);
+    let says = format!("Port {port} is taken: LeafPeek's overlay already runs, or another program uses it.\n");
+    assert!(run.errors.lock().unwrap().ends_with(&says), "{}", run.errors.lock().unwrap());
+    assert!(folder.0.join("overlay-join.html").exists());
+}

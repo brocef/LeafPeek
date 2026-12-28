@@ -242,3 +242,24 @@ fn a_port_in_use_stops_it_before_anything_is_written() {
     assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program, perhaps another LeafPeek, is using it;")), "{errors}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
+
+#[test]
+fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved() {
+    let (folder, elsewhere) = (Folder::new(), Folder::new());
+    std::fs::create_dir(folder.0.join("settings")).unwrap();
+    std::fs::create_dir_all(folder.0.join("recordings/old")).unwrap();
+    std::fs::write(folder.0.join("settings/core.yaml"), format!("data_folder: '{}'\n", elsewhere.0.display())).unwrap();
+    let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=yes", "run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    for message in [r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 900}"#, r#"{"type": "control", "do": "shut_down"}"#] {
+        assert_eq!(asked(port, "POST /send", message).0, "HTTP/1.0 204 No Content");
+    }
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let settings = std::fs::read_to_string(folder.0.join("settings/core.yaml")).unwrap();
+    assert!(settings.contains("screenshots_kept: 900"), "{settings}");
+    assert!(elsewhere.0.join("plugin-data/market_analyzer").is_dir() && !elsewhere.0.join("settings").exists());
+    assert!(folder.0.join("recordings/old").is_dir() && !folder.0.join("plugin-data").exists(), "nothing that is there moves, and nothing is added");
+    let log = std::fs::read_to_string(elsewhere.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on"), "{log}");
+}
