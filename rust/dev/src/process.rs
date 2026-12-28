@@ -80,7 +80,14 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
     Ok(Some(vec![program.into(), "plugin".into(), name.into()]))
 }
 
-fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>) -> Result<Made, String> {
+/// Where the lines go that LeafPeek prints: warnings and worse.
+type Printed = Arc<dyn Fn(&str) + Send + Sync>;
+
+fn on_error() -> Printed {
+    Arc::new(|line| eprintln!("{line}"))
+}
+
+fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>, printed: Printed) -> Result<Made, String> {
     let from = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or(format!("{name} is not set"));
     let python = from("LEAFPEEK_PYTHON").unwrap_or_else(|_| "python3".into());
     let own_plugins = from("LEAFPEEK_PLUGINS").unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins"));
@@ -95,7 +102,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
         system: std::env::consts::OS.to_string(),
         hiding: None,
     };
-    let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|line| eprintln!("{line}"))));
+    let logs = CoreLogs::new(places, Prints::OnError(printed));
     let log: Log = logs.clone();
     let folder = std::path::absolute(&words.folder).map_err(|error| error.to_string())?;
     let folders: Vec<PathBuf> = std::iter::once(own_plugins).chain(words.plugins).collect();
@@ -173,7 +180,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         return steps(words).map(|()| true);
     }
     let begun = Instant::now();
-    let Made { host, process, .. } = make(words, None, Arc::new(move || begun.elapsed().as_secs_f64()), Box::new(io::stdout()))?;
+    let Made { host, process, .. } = make(words, None, Arc::new(move || begun.elapsed().as_secs_f64()), Box::new(io::stdout()), on_error())?;
     OwnStopRequests.handle(&ASKED_TO_STOP).map_err(|error| error.to_string())?;
     host.start()?;
     let code = process.run(io::stdin(), &ASKED_TO_STOP);
@@ -213,15 +220,30 @@ pub struct Stepped {
     pub process: Arc<Process>,
     time: Arc<Mutex<f64>>,
     out: Written,
+    /// The warnings and errors of LeafPeek itself.
+    #[cfg(test)]
+    pub printed: Arc<Mutex<Vec<String>>>,
 }
 
 impl Stepped {
     pub fn new(words: &[String], starts: Arc<dyn Starts>) -> Result<Self, String> {
         let (time, out) = (Arc::new(Mutex::new(0.0)), Written::default());
-        let clock = time.clone();
+        let (clock, printed) = (time.clone(), Arc::new(Mutex::new(Vec::new())));
+        let lines = printed.clone();
+        let kept: Printed = Arc::new(move |line| {
+            eprintln!("{line}");
+            crate::plugins::locked(&lines).push(line.to_owned());
+        });
         let words = Words { no_pause: true, ..Words::read(words)? };
-        let made = make(words, Some(starts), Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()))?;
-        Ok(Self { process: made.process.clone(), made, time, out })
+        let made = make(words, Some(starts), Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()), kept)?;
+        Ok(Self {
+            process: made.process.clone(),
+            made,
+            time,
+            out,
+            #[cfg(test)]
+            printed,
+        })
     }
 
     pub fn set_time(&self, now: f64) {
@@ -232,6 +254,18 @@ impl Stepped {
     pub fn step(&self) {
         self.made.reader.take();
         self.made.host.one_step();
+    }
+
+    /// The engine reads the picture that waits, and nothing else happens.
+    #[cfg(test)]
+    pub fn read(&self) {
+        self.made.reader.take();
+    }
+
+    /// What the engine knows now.
+    #[cfg(test)]
+    pub fn shown(&self) -> engine::view::Shown {
+        self.made.reader.engine.state().now()
     }
 
     pub fn view(&self) -> Object {
@@ -257,7 +291,7 @@ fn bytes(hex: &str) -> Option<Vec<u8>> {
 fn steps(words: Words) -> Result<(), String> {
     let (time, out) = (Arc::new(Mutex::new(0.0)), Written::default());
     let clock = time.clone();
-    let Made { host, reader, process } = make(words, None, Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()))?;
+    let Made { host, reader, process } = make(words, None, Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()), on_error())?;
     for line in io::stdin().lock().lines() {
         let line = Json::parse(&line.map_err(|error| error.to_string())?)?;
         if let Some(Json::Fraction(now)) = line.get("now") {
