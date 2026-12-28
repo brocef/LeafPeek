@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { NEEDED, copyOf, flagsFor, licences, needsNothing, pageS, put, saysItsVersion, shownByWindows, zipped } from "../../tools/build-program.mjs";
+import { NEEDED, copyOf, flagsFor, licences, madeFolder, needsNothing, pageS, put, saysItsVersion, shownByWindows, zipped } from "../../tools/build-program.mjs";
 import { Stop, TREE, askedWith, check, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
 
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
@@ -143,9 +143,16 @@ test("for Windows the C library goes into the program, and with it its icon and 
   write(copy, "rust/Cargo.lock", 'version = 4\n\n[[package]]\nname = "leafpeek"\nversion = "1.2.3"\n');
   assert.deepEqual(flagsFor(copy, "aarch64-apple-darwin"), withoutFolders(copy));
   const shown = join(copy, "shown.res");
-  assert.deepEqual(flagsFor(copy, "x86_64-pc-windows-msvc").slice(-3), ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", `-Clink-arg=${shown}`]);
+  assert.deepEqual(flagsFor(copy, "x86_64-pc-windows-msvc").slice(-4), ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro", `-Clink-arg=${shown}`]);
   assert.ok(readFileSync(shown).equals(shownByWindows(readFileSync(join(TREE, "docs/brand/leafpeek-icon-256.png")), "1.2.3")));
   assert.throws(() => needsNothing(Buffer.from("\0VCRUNTIME140.dll\0")), says("not every computer has"));
+});
+
+test("the folder for the copy is made, and one that cannot be is said", (t) => {
+  const folder = folderFor(t), wanted = join(folder, "a", "b");
+  assert.deepEqual([madeFolder(wanted), madeFolder(wanted), existsSync(wanted)], [wanted, wanted, true]);
+  write(folder, "file", "");
+  assert.throws(() => madeFolder(join(folder, "file", "c")), says("in which the copy is to be built, cannot be made"));
 });
 
 test("a program that does not say its version stops the build", { skip: process.platform === "win32" ? "it is tried with a script of the shell" : false }, () => {
@@ -166,15 +173,22 @@ test("what the web page holds has its licence", (t) => {
   assert.throws(() => pageS(folder), says("another"));
 });
 
-for (const target of ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]) {
+const TARGETS = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
+
+/** The licences for this system, or null where cargo has not fetched the packages of that system. */
+function licencesFor(target) {
+  try {
+    return licences(TREE, target);
+  } catch (error) {
+    if (error instanceof Stop && /--offline|download/.test(error.message)) return null;
+    throw error;
+  }
+}
+
+for (const target of TARGETS) {
   test(`every part of the program for ${target} has its licence`, { skip: noCargo }, (t) => {
-    let text;
-    try {
-      text = licences(TREE, target).toString("utf8");
-    } catch (error) {
-      if (error instanceof Stop && /--offline|download/.test(error.message)) return t.skip("cargo has not fetched every package on this computer");
-      throw error;
-    }
+    const text = licencesFor(target)?.toString("utf8");
+    if (text === undefined) return t.skip("cargo has not fetched every package on this computer");
     for (const part of ["LeafPeek 0.4", "PyYAML 6", "Unicode's data on letters 16", "Rust's standard library", "SQLite 3.", "react-dom 19", "serde_json 1", target.includes("windows") ? "windows 0" : "objc2-app-kit 0"]) assert.ok(text.includes(`\n${part}`), part);
     assert.ok(text.includes("Ingy döt Net") && text.includes("UNICODE LICENSE V3"));
     assert.equal(text.includes("Mads Marquart"), target.includes("apple"));
@@ -186,7 +200,9 @@ const python = PYTHONS.find((one) => spawnSync(one, ["-c", "import sys; sys.exit
 const OLD = join(TREE, "tools", "build_program.py"); // it goes with LeafPeek's Python, and with it this test
 
 test("both forms make the same for Windows' linker, the same licences and the same zip", { skip: noCargo || (python && existsSync(OLD) ? false : "there is no Python form to compare with") }, (t) => {
-  const folder = folderFor(t), icon = join(TREE, "docs/brand/leafpeek-icon-256.png"), TARGETS = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
+  const folder = folderFor(t), icon = join(TREE, "docs/brand/leafpeek-icon-256.png");
+  const texts = TARGETS.map((target) => [target, licencesFor(target)]).filter(([, text]) => text);
+  assert.notEqual(texts.length, 0); // those of this computer's own system are there
   writeFileSync(join(folder, "ask.py"), `
 import sys
 from datetime import UTC, datetime
@@ -200,9 +216,9 @@ for target in sys.argv[4:]:
     (folder / f"{target}.txt").write_bytes(old.licences(tree, target))
 (folder / "one.zip").write_bytes(old.zipped("leafpeek-1", {"leafpeek": (b"program", True), "LICENCES.txt": (b"texts" * 100, False)}, "a" * 40, datetime(2027, 1, 2, 3, 4, 6, tzinfo=UTC)))
 `);
-  const done = spawnSync(python, [join(folder, "ask.py"), TREE, folder, icon, ...TARGETS], { encoding: "utf8" });
+  const done = spawnSync(python, [join(folder, "ask.py"), TREE, folder, icon, ...texts.map(([target]) => target)], { encoding: "utf8" });
   assert.equal(done.status, 0, done.stderr);
   for (const version of ["0.4.0-dev", "1.2.3"]) assert.ok(readFileSync(join(folder, `${version}.res`)).equals(shownByWindows(readFileSync(icon), version)), version);
-  for (const target of TARGETS) assert.ok(readFileSync(join(folder, `${target}.txt`)).equals(licences(TREE, target)), target);
+  for (const [target, text] of texts) assert.ok(readFileSync(join(folder, `${target}.txt`)).equals(text), target);
   assert.deepEqual(unzipped(readFileSync(join(folder, "one.zip"))), unzipped(zipped("leafpeek-1", FILES, "a".repeat(40), DAY))); // how small it gets depends on the program that packs it
 });
