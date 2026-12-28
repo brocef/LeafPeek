@@ -398,5 +398,5 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
         }
     }
     println!("commands: {same} equal, {} different", different.len());
-    Ok(different.is_empty())
+    Ok(same > 0 && different.is_empty())
 }

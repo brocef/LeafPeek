@@ -9,7 +9,7 @@ use std::sync::Arc;
 use common::{World, pixels, window};
 use engine::Picture;
 use files::Files;
-use leafpeek_frames::cutting::{Purpose, cut, listing};
+use leafpeek_frames::cutting::{Purpose, cut};
 use leafpeek_frames::recording::{Folder, Writer};
 use leafpeek_frames::sampling::bottom_eighth;
 use leafpeek_frames::{Problem, Program, debug, replay};
@@ -129,7 +129,7 @@ fn a_folder_that_may_not_be_read_does_not_end_the_list() -> Result<(), Box<dyn s
         write(folder.join(name).join("recording.jsonl"), "{\"type\": \"header\", \"format\": 1}\n")?;
     }
     set_permissions(folder.join("one/frames"), Permissions::from_mode(0o000))?;
-    let found = listing(&files::Disk, &folder);
+    let found = leafpeek_frames::cutting::listing(&files::Disk, &folder);
     set_permissions(folder.join("one/frames"), Permissions::from_mode(0o755))?;
     remove_dir_all(&folder)?;
     assert_eq!(found?.found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["one", "two"]);

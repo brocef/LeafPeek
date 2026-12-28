@@ -246,6 +246,18 @@ fn only_no_word_in_a_window_of_its_own_is_a_double_click() {
     }
 }
 
+#[test]
+fn only_an_error_in_a_window_of_its_own_waits_for_return_and_never_what_programs_start() {
+    let waits = |words: &[&str], code, asked, alone| commands::program::waits_for_return(&words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>(), code, asked, alone);
+    for words in [&[][..], &["run"], &["items", "host-process"]] {
+        assert!(waits(words, 1, false, true) && waits(words, 2, false, true), "{words:?}");
+        assert!(!waits(words, 0, false, true) && !waits(words, 1, true, true) && !waits(words, 1, false, false), "{words:?}");
+    }
+    for words in [&["host-process", "players/17"][..], &["plugin", "debugger", "0.4.0"]] {
+        assert!(!waits(words, 1, false, true), "{words:?}");
+    }
+}
+
 /// The game's window on a screen with two pixels for each point, with its title bar: that of `RETINA` in `tests/test_placing.py`.
 struct Shared;
 

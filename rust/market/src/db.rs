@@ -208,6 +208,9 @@ pub struct Db(Connection);
 impl Db {
     /// Opens a file, or makes it. `:memory:` is a database that lasts as long as this. `wait`: how many milliseconds another program's lock is waited for.
     pub fn open(path: &Path, wait: u32) -> Answer<Self> {
+        if path != Path::new(":memory:") {
+            system::keep_out::write(path).map_err(|why| Trouble::refused(why.to_string()))?;
+        }
         Self::with(Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?, wait)
     }
 

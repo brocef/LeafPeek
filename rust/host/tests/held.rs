@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use files::Disk;
-use leafpeek_host::held::{Problem, Shelf, TRIES};
+use leafpeek_host::held::{Problem, Shelf, TRIES, may_not_read};
 use leafpeek_host::settings::{File, Value, core_declarations, read_values};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
@@ -38,11 +38,6 @@ fn hold(path: &Path, how: How) -> io::Result<fs::File> {
         file.lock()?;
     }
     Ok(file)
-}
-
-/// As `leafpeek/platform/win/files.py` asks: opened so that nobody is in the way, Windows says 5 only when the player may not read the file.
-fn may_not_read(path: &Path, _last: bool) -> bool {
-    OpenOptions::new().read(true).share_mode(7).open(path).is_err_and(|error| error.raw_os_error() == Some(5))
 }
 
 fn shelf() -> Shelf {
@@ -180,5 +175,31 @@ fn held_while_leafpeek_runs_a_change_waits_and_is_written_at_the_end() -> Tried 
         sure(told.is_empty(), &format!("{told:?}"))?;
         let now = fs::read_to_string(place.file())?;
         sure(now.contains("D:/MyRecords") && now.contains("font_set: crossover"), &now)
+    })
+}
+
+/// Closed to everybody by its own list of rights. Windows then answers with the same number as for a file that is just being deleted, so it counts on the last try alone.
+#[test]
+fn a_file_that_the_player_may_not_read_is_told_after_the_last_try() -> Tried {
+    let place = Place::new("denied", How::Alone)?;
+    let rights = |words: &[&str]| std::process::Command::new("icacls.exe").arg(place.file()).args(words).output().map(|done| done.status.success());
+    sure(!may_not_read(&place.file(), true), "a file that can be read counts as closed")?;
+    sure(rights(&["/deny", "*S-1-1-0:(R)"])?, "icacls did not close the file")?; // S-1-1-0: everybody, in each language of Windows
+    let answers = [false, true].map(|last| may_not_read(&place.file(), last));
+    let pauses = Mutex::new(0);
+    let found = shelf().read(&place.file(), TRIES, &|_| *pauses.lock().unwrap_or_else(PoisonError::into_inner) += 1);
+    sure(rights(&["/remove:d", "*S-1-1-0"])?, "icacls did not open the file again")?;
+    sure(answers == [false, true], &format!("{answers:?}"))?;
+    let pauses = *pauses.lock().unwrap_or_else(PoisonError::into_inner);
+    sure(matches!(found, Err(Problem::Other(_))) && pauses == TRIES - 1, &format!("{found:?} after {pauses} pauses"))
+}
+
+#[test]
+fn a_file_that_is_held_is_none_that_the_player_may_not_read() -> Tried {
+    each("held-not-denied", |place, how| {
+        let held = hold(&place.file(), how)?;
+        let answers = [false, true].map(|last| may_not_read(&place.file(), last));
+        drop(held);
+        sure(answers == [false, false], &format!("{answers:?}"))
     })
 }

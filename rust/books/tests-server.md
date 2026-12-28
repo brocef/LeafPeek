@@ -52,7 +52,7 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_another_number_of_the_connection_is_told_after_the_proof_and_joins_nobody` | `link.rs`: the same name |
 | `test_another_number_says_nothing_while_a_fitting_page_is_there` | `link.rs`: `another_number_of_the_connection_is_told_after_the_proof_and_joins_nobody` |
 | `test_closing_sends_what_waits_and_gives_the_port_back` | `link.rs`: `closing_sends_what_waits_and_gives_the_port_back` |
-| `test_an_overlay_whose_port_fails_says_so_and_keeps_the_page_that_is_there` | `link.rs`: `an_overlay_whose_port_fails_says_so`; that the page stays is not covered |
+| `test_an_overlay_whose_port_fails_says_so_and_keeps_the_page_that_is_there` | `link.rs`: `an_overlay_whose_port_fails_says_so`, `a_page_that_is_there_stays_when_the_port_fails` |
 | `test_closing_is_no_failure_of_the_port` | `link.rs`: `closing_sends_what_waits_and_gives_the_port_back` |
 | `test_neither_code_nor_key_is_logged_or_shown` | `link.rs`: `neither_code_nor_key_is_logged` |
 | `test_an_error_in_the_overlay_is_logged_by_its_name_alone` | Not needed: no part of a connection can raise an error past its own thread |
@@ -335,8 +335,8 @@ No test in Python: a log's file stays open between two lines, so another program
 | `test_an_old_icon_stays_when_the_site_has_none_any_more` | `item_icons/tests.rs`: the same name |
 | `test_a_damaged_kept_file_is_fetched_again` | `item_icons/tests.rs`: the same name |
 | `test_what_a_crash_left_half_written_is_removed_and_nothing_else` | `item_icons/tests.rs`: the same name |
-| `test_two_on_one_folder_leave_one_whole_file` | **Not covered yet** |
-| `test_a_file_another_leafpeek_has_open_is_left_and_the_icon_used_from_memory` | **Not covered yet** |
+| `test_two_on_one_folder_leave_one_whole_file` | `item_icons/tests.rs`: `two_leafpeeks_that_store_one_icon_at_once_leave_one_whole_file` |
+| `test_a_file_another_leafpeek_has_open_is_left_and_the_icon_used_from_memory` | `item_icons/tests.rs`: `an_icon_that_another_leafpeek_holds_stays_and_nothing_is_said` |
 | `test_a_folder_that_cannot_be_written_is_said_once_and_icons_stay_in_memory` | `item_icons/tests.rs`: the same name |
 | `test_off_empties_the_queue_at_once_and_on_again_icons_come` | `item_icons/tests.rs`: the same name |
 | `test_turning_off_and_on_does_not_shorten_a_pause` | `item_icons/tests.rs`: `turning_off_and_on_does_not_end_a_pause` |

@@ -178,9 +178,8 @@ fn it_ends_only_when_every_recording_is_written() {
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
-    if !std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file()) {
-        return eprintln!("left out: it was built outside the repository, where there is no development mode");
-    }
+    let inside = std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file());
+    assert!(inside, "build the tests within the repository (rust/target): elsewhere there is no development mode, and this test could look at nothing");
     let folder = Folder::new();
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
@@ -408,7 +407,7 @@ fn a_plugin_turned_on_after_the_program_was_replaced_says_that_leafpeek_has_to_b
 
 #[test]
 fn a_program_of_another_version_is_no_plugin_of_an_older_leafpeek() {
-    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).output().unwrap();
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).envs(system::keep_out::for_a_program()).output().unwrap();
     assert_eq!((done.status.code(), done.stdout.len()), (Some(2), 0));
     let said = String::from_utf8(done.stderr).unwrap();
     assert!(said.starts_with("LeafPeek 0.0.1 runs, and its program is now LeafPeek ") && said.ends_with(", so it has to be started again\n"), "{said}");
@@ -508,6 +507,26 @@ fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
     end(first);
     when("the folder is still held", || files::Disk.hold(&folder.0.join("running.lock"), false).ok()); // as with the page's port above
     end(begin()); // the file that is left over holds nothing
+}
+
+/// The first one goes on with the settings that it has read, and the second one finds the new data folder free.
+#[test]
+fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_same() {
+    let (folder, other) = (Folder::new(), Folder::new());
+    let first = run(&folder.0, &["run", "--port", "0"]);
+    first.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&first.lines.recv_timeout(PATIENCE).unwrap());
+    let message = types::Object::new().with("type", "setting").with("owner", "core").with("name", "data_folder").with("value", other.0.to_str().unwrap());
+    assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
+    let settings = folder.0.join("settings/core.yaml");
+    let name = other.0.file_name().unwrap().to_str().unwrap();
+    when("the new folder is not saved", || std::fs::read_to_string(&settings).is_ok_and(|text| text.contains(name)).then_some(()));
+    let second = run(&folder.0, &["run", "--port", "0"]);
+    assert_eq!(second.ended.join().unwrap(), 1);
+    assert!(second.errors.lock().unwrap().starts_with("LeafPeek already runs with the folder ~, "), "{}", second.errors.lock().unwrap());
+    assert!(!other.0.join("logs").exists(), "the second one wrote something");
+    first.asked.store(true, Ordering::SeqCst);
+    assert_eq!(first.ended.join().unwrap(), 0);
 }
 
 /// As some disks of a network are.

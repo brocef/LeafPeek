@@ -74,7 +74,8 @@ pub struct Around {
     /// The environment that LeafPeek was started with.
     pub environment: Vec<(OsString, OsString)>,
     pub stops: Arc<dyn StopRequests>,
-    /// Nobody else is in the console window, as after a double click on `leafpeek.exe`: it closes when LeafPeek ends. Never so on a Mac, whose Terminal stays open.
+    /// Nobody else is in the console window, and the player can type into it, as after a double click on `leafpeek.exe`: it closes when LeafPeek ends. Never so on a
+    /// Mac, whose Terminal stays open.
     pub alone: bool,
     /// Set when the player asks LeafPeek to stop. It lives as long as the program, since the system sets it in the middle of anything.
     pub asked: &'static AtomicBool,
@@ -159,7 +160,17 @@ impl Around {
     /// Holds a folder with a player's sessions and records, as long as what this gives lives: two LeafPeeks would write into the same files. The system lets go of it
     /// when the program ends, however it does, so nothing is left over that blocks a start. A disk that cannot do this stops nobody.
     pub fn hold(&self, folder: &Path) -> Result<Option<Hold>, Ended> {
-        let (files, lock) = (&self.shelf.files, folder.join("running.lock"));
+        self.hold_with(folder, "running.lock")
+    }
+
+    /// The same for the LeafPeek folder with the settings, which another LeafPeek can use with another data folder: one that began before `data_folder` was changed.
+    /// The file has a name of its own, since both folders are most often the same one, and `running.lock` can be held once only.
+    pub fn hold_settings(&self) -> Result<Option<Hold>, Ended> {
+        self.hold_with(&self.leafpeek, "settings.lock")
+    }
+
+    fn hold_with(&self, folder: &Path, name: &str) -> Result<Option<Hold>, Ended> {
+        let (files, lock) = (&self.shelf.files, folder.join(name));
         _ = files.make_folders(folder); // where that fails, the host says why
         let mut held = files.hold(&lock, false);
         if held.as_ref().is_err_and(|error| files::meant(error) == ErrorKind::NotFound) {
