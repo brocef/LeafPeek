@@ -13,6 +13,13 @@ Fourth version, 2026-12-28. The third one's extra pictures could only hide label
 - **New term: `frame/look`.** A picture that everything LeafPeek records, counts or decides goes by.
 - **New term: `game-state/now`.** What the newest picture shows, for showing alone.
 
+## Two stages
+
+- **Stage 1:** everything but the Mac's lasting capture. 0.4.0 waits for it.
+- **Stage 2:** the lasting capture. First comes the bare capture with `capture-times`, which the owner measures before its rules are built. 0.4.0 waits for it only if it gives at least 15 a second. Otherwise it is 0.4.1.
+
+Both reviews accepted the design on 2026-12-28, with the changes that are in here.
+
 ## Problem
 
 - The setting ends at 5. The owner wants 10 or 20, and -1 for as fast as possible.
@@ -26,24 +33,27 @@ The mean time from a change in the game to its place on the screen. **Worked out
 | | HP on LeafPeek's page | An outline of the Debugger |
 |---|---|---|
 | Mac, today at 4 a second | about 0.31 s | about 0.31 s |
+| Mac, still at 4 a second, with the shorter waits | about 0.23 s | about 0.23 s |
 | Mac, one picture at a time as today, no limit (about 10 a second) | about 0.16 s | about 0.15 s |
 | Mac, with a lasting capture, at 20 | about 0.09 s | about 0.09 s |
 | Windows, today at 4 a second | about 0.23 s | about 0.23 s |
+| Windows, still at 4 a second, with the shorter waits | about 0.16 s | about 0.16 s |
 | Windows, at 20 | about 0.06 s | about 0.06 s |
 
 - **Taking a picture is set to** 80 ms on a Mac, measured with Python. Rust's time there is not measured yet, and for the lasting capture 33 ms is assumed.
 - **On Windows it is 3.2 ms,** measured with Rust and the running game on 2026-12-28: `doctor` of 0.4.0, five times 20 pictures at 2560 x 1440, 5.0 ms at the slowest. Python needed 21 ms. It is the time to hand over the newest picture; how old that one is already is not in it. Reading is set to the Mac's 4 ms there too.
 - **Labels in a shop** follow a scroll or a dragged window as fast as the Debugger's outlines. A label for a row that just came into sight needs its price first, and comes with the next look, at most 0.2 seconds later.
+- **The verdict on an item that the mouse just came to** needs two looks, as today, so up to 0.4 seconds. It follows its box from then on.
 - **What is counted** (EXP per hour, sessions, bag counts) goes from 4 to 5 readings a second, and no further.
 - **HP and MP stand only on the page** and in the Debugger's drawing. On the overlay, somebody without the Debugger notices the labels and the lines beside a description, and little else.
-- **At the usual value, 4, nothing changes.**
+- **Also at the usual value, 4,** what is shown comes sooner, since the shorter waits hold at every setting. What is recorded stays as it is.
 
 ## Goals
 
 1. What LeafPeek shows follows every picture that is read, as the table "What follows what" says.
-2. What it records, counts or decides goes by looks alone. Two looks are never less than 0.2 seconds apart, as today at 5 a second.
+2. What it records, counts or decides goes by looks alone. Two looks are never less than 0.2 seconds apart, as today at 5 a second. The one exception is today's too: 0.125 seconds while "Select a world/channel" is shown.
 3. Recordings and reports hold looks only.
-4. The setting takes 1 to 20, or -1. The usual value stays 4, and 2 in a browser.
+4. The setting takes 1 to 20, or -1. The usual value stays 4 until the owner has measured, and 2 in a browser.
 5. LeafPeek never works without a pause, and a stop is heard in every wait.
 
 ## Non-goals
@@ -71,7 +81,9 @@ The other way was to turn each rule that counts pictures into one that goes by t
 A second game state that runs beside the first was weighed too. It would have to confirm changes at the high pace, and could go its own way for up to 30 seconds. So the now is worked out afresh:
 
 - **It is the state of the last look, with what the newest pictures read laid over it.**
-- **At each look it starts anew** from that look. A mistake in it lasts until the next picture, and 0.2 seconds at most.
+- **At each look every value that the look reads starts anew** from it. So a wrong reading that the next pictures correct is gone with the next one.
+- **A value that the look does not read** keeps the newer reading from between, for at most 1 second since that was read. Else HP would jump back: 800 in a look, 500 between, nothing read in the next look.
+- So a wrong reading that is followed by pictures without one lasts 1 second at most.
 - **An unusual change is not shown before the looks have confirmed it.** It asks the same rules as today (`is_unusual`, `rust/reader/src/level_and_exp.rs:88`), but never confirms anything itself.
 - **The function that makes it can only read** the state: it takes `&GameState`, so the compiler refuses a change. It is given no events, no learner that can learn, no files and no log.
 
@@ -89,9 +101,12 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 
 - `FrameInput::between` gives the next picture between, or none when the next look is due. It gives a type of its own, `Between`, which `Engine::process` and the recordings do not take.
 - `FrameSource::peek` takes it from the system: the window that the last look found, and nothing noted, forgotten, started or searched for. A system without it gives none.
-- **It is taken only when it fits:** the slowest of the last 5 must be shorter than what is left until the next look. Its limit of time ends when that look is due.
+- **It is taken only when it fits:** the slowest of the last 5, taking and reading together, and a reserve of 0.01 seconds must be shorter than what is left until the next look. It is given the moment at which that look is due, and ends then.
+- **On a Mac it has a path of its own** in `capture.rs`, which neither refreshes nor clears the list of windows. While a request that came too late is still under way at macOS, no other picture between is asked for.
 - **It is dropped** when it fails, when it has another size than the look, or when it is the last picture once more. After a failure there is none until the next look.
-- **A failure is not told.** No error, no notice, no wait. The next look tells what is wrong, as today.
+- **It goes a way of its own beside `take`** (`rust/engine/src/engine.rs`). It gives no error, notice, wait or hurry, and clears no error that a look left. The next look tells what is wrong, as today.
+- **A reader that breaks down in it** is caught there. From then on no picture between is read until LeafPeek starts anew, and looks go on. The log says so once.
+- **One slow picture can still delay a look on a Mac,** since nobody can call back what macOS has begun. That look comes later, never sooner.
 - **Never sooner than 1/60 of a second** after the last asking, and after a rest as long as the last reading took. So reading takes at most half of one processor core.
 
 ### Reading a picture between
@@ -103,12 +118,13 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 
 | Shown | Follows | Guard against flicker |
 |---|---|---|
-| HP, MP | Every picture | None. A wrong one lasts one picture, as today, and is shorter |
+| HP, MP | Every picture | None. A wrong one lasts until the next that reads, and 1 second at most |
 | EXP, percent, level | Every picture | An unusual change (a level-up, a fall, a rise of more than 15 points) waits for the looks |
 | Map, job, name | Every picture | Another name than the known one changes nothing: none of that picture's values are shown |
-| A value that did not read | Stays as last shown | It never falls back to an older number between two looks |
+| A value that did not read | Stays as last shown, for at most 1 second | It never falls back to an older number meanwhile |
 | The Debugger's outlines and labels: inventory, shops, descriptions, areas | Every picture | None: it is there to show what is read |
 | The Debugger's marks for what does not read | Looks | A part that reads in every other picture would flicker 10 times a second |
+| The Debugger's card | Looks | Its rows would jump. Of its drawing only the shapes on the game follow every picture |
 | What the Debugger remembers of covered places | Looks | One wrong picture makes it forget. For a picture between it uses a copy, which is thrown away |
 | Labels beside a shop's rows | Every picture: they move or go | See "Shapes that follow" |
 | Lines beside an item's description | Every picture: they move or go | The same |
@@ -121,6 +137,8 @@ It goes a way of its own, so that the capture's memory stays that of the looks:
 
 ### Shapes that follow
 
+This is for LeafPeek's own plugins in 0.4.0, as are `every_picture` and `now` below. No guide tells of them, so that they can still change. **A plugin of somebody else that uses one is refused,** with that as the reason: its drawing for `follows`, the plugin itself for `every_picture`.
+
 The Market Analyzer records and shows in one step (`step` in `rust/market/src/analyzer.rs`). So it gets looks alone, and the host moves its shapes. A shape says in a field `follows` what it belongs to:
 
 - `{"panel": "player_shop", "row": 2, "read_at": 812.4}`, or `{"panel": "descriptions", "read_at": 812.4}`.
@@ -132,32 +150,38 @@ For a row the host compares that look with the now:
 |---|---|
 | The row reads the same at its place | Stays, and moves with the window |
 | The same row reads at one other place alone | Goes there |
-| The row does not read, and no row in sight reads something else than in that look | Stays, as under the mouse today |
-| Anything else, also two equal rows that cannot be told apart | Is hidden |
+| The row does not read, and something shows that the list has not moved | Stays, as under the mouse today |
+| The row reads something else, and so does another row | Is hidden at once |
+| The row alone reads something else | Is hidden with the second such picture in a row |
+| Nothing shows that the list has not moved, as when no row reads | Is hidden with the second such picture in a row |
+| Two equal rows that cannot be told apart, after the list moved | Is hidden at once |
 | No player's shop | Is hidden with the second such picture in a row |
 
 - **"The same"** is the item, its price and whether it is sold.
+- **What shows that the list has not moved:** another row that reads the same at its place, or the scroll bar where it stood. Unread is no evidence.
 - **For a description,** "the same" is all that was read in it but its place, since two pieces of one name can have other stats. The same one moves the lines with its box. Another one hides them at once. No description hides them with the second such picture.
-- **A hidden shape comes back** as soon as its row reads the same again.
-- **A look that is no longer kept,** or a setting of 5 or below: the shape is drawn as the plugin gave it.
+- **A hidden shape comes back** as soon as its row reads the same again. The host keeps it meanwhile, so the plugin need not draw anew.
+- **A shape whose look is no longer kept** is hidden, never drawn at its old place.
+- **It holds at every setting.** At 5 and below the now is the last look, so a label of an older look goes at once, and not only with the plugin's next drawing.
 - **Displays need no change.** They get the shapes in their places, without `follows`.
-- **An older LeafPeek refuses a drawing with `follows`,** since it knows no such field (`rust/types/src/ui/check/shapes.rs:22`). LeafPeek's own plugins always come with their host. The guide tells other authors to look at the version in `hello` first.
 
 ### Plugins that only show
 
-- `every_picture: true` in plugin.yaml asks for it. The plugin then gets `now` messages **in place of** `state` messages. They hold the same fields.
+- `every_picture: true` in plugin.yaml asks for it, for LeafPeek's own plugins alone. The plugin then gets `now` messages **in place of** `state` messages. They hold the same fields.
 - **A plugin gets one of the two, never both.** One that counts or records says nothing, and changes nothing.
 - **A `now` message says whether it is a look,** for a plugin that remembers something between pictures.
 - In Rust the kit hands it a type of its own, `Now`, in a function of its own, `draw_now`. A function that takes a `State` refuses it. `Now::to_show` gives the values, and its name says for what.
 - Events come from looks, for every plugin.
 - Of LeafPeek's own plugins only the Debugger asks. A test sees that no other does.
-- **An older LeafPeek** does not know the field and sends `state`. The guide tells authors to take both.
 
 ### How fast it is passed on
 
-- **The host** wakes with each new now and sends it to the plugins that asked. The settings files, events and other plugins keep their 0.1 seconds.
-- **The overlay** draws as often as pictures are to be read, but at least 10 and at most 30 times a second.
-- **The page of `leafpeek run`** asks again after 0.2 seconds at 5 or below, and after one picture's time above, at least 0.05 seconds. A large view keeps its second.
+These hold at every setting:
+
+- **The host** wakes with each new now and sends it to the plugins that asked. The settings files, events and other plugins keep their 0.1 seconds, and are stepped no more often than without it.
+- **The overlay** draws 20 times a second, and 30 with no limit.
+- **The page of `leafpeek run`** asks again after 0.05 seconds. A large view keeps its second.
+- **The last look and the now are replaced together** (`StateView`, `rust/engine/src/view.rs`), so nobody sees one without the other. They stay two types up to where the plugins are stepped.
 
 ### Windows
 
@@ -183,11 +207,11 @@ Windows hands over each new picture by itself (`rust/windows/src/capture.rs`). S
 **It is part of this item, as a step of its own.** The rest works without it.
 
 - **Size:** about 600 to 800 lines with tests, in `rust/mac` alone.
-- **Packages:** none new. Seven functions of macOS and one type are declared by hand, since the finished ones are in packages that are not approved (`objc2-core-media`, `objc2-core-video`; `dispatch2` is named, but not built).
+- **Packages:** none new. What stands behind packages that are not approved (`objc2-core-media`, `objc2-core-video`; `dispatch2` is named, but not built) is declared by hand. The plan names each.
 - **When it runs:** only above 5 a second. At 5 and below pictures are taken one at a time as today, so the usual value keeps what was tried.
 - **Looks come from it too,** from pictures that came after the window last changed its place or size, as on Windows.
 - **A look needs a sign of life:** a new picture, or "idle", since the look before. Without one, that look is taken alone as today. So a capture that pauses without a word never makes an old picture count as a new look. If the picture taken alone shows something else than the capture's last one, the capture is started anew.
-- **When it fails** it is closed, the log says so once, and pictures are taken one at a time until LeafPeek starts anew.
+- **When it fails** it is closed, the log says so once, and pictures are taken one at a time. It is tried again after a pause, a few times.
 
 | Risk | What is done |
 |---|---|
@@ -240,7 +264,7 @@ A number above 5, or -1, gives 5 looks a second and nothing between, on leafpeek
 ### Cost
 
 - **Reading,** worked out from 3.7 ms a picture on the Mac, of one processor core: 1.5% at 4 a second, 7.4% at 20, 22% at 60.
-- **Drawing** the overlay up to 30 times a second in place of 10, and the page up to 20 times in place of 5. Not measured.
+- **Drawing** the overlay 20 or 30 times a second in place of 10, and the page up to 20 times in place of 5, also at the usual value. Not measured.
 - **Memory:** about 10 MB more for the second memory of the readers.
 - **Not known:** what taking the pictures costs, the battery, and whether the game gets slower. The QA plan asks for it.
 
@@ -253,15 +277,15 @@ Nobody has measured the battery, and the lasting capture is new. Raising it late
 **The setting**
 
 1. It takes 1 to 20 and -1. It refuses 0, -2, 21 and 1.5, on the page and in the file, with the words above. The field shows "no limit" for -1 and stores -1 for both ways of writing it.
-2. At 1 to 5 the capture's present tests pass unchanged, `between` gives none, and the view is the same as before, byte for byte.
+2. At 1 to 5 the capture's present tests pass unchanged, those of the channel window with them. `between` gives none. Once the plugins have drawn from the newest look, the view is the same as before, byte for byte.
 
 **Looks**
 
-3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 1, 60, 80, 110 and 60 to 110 ms a picture: no two looks are asked for less than 0.2 seconds apart, and there are at least 98 of 100 as many as at 5 a second with the same times.
+3. On a made clock, over 60 seconds, for each number from 6 to 20 and for no limit, with 3, 60, 80, 110 and 60 to 110 ms for taking a picture, and 4, 20 and 40 ms for reading it: no two looks are asked for less than 0.2 seconds apart, but in the channel window (criterion 6). Over each 10 seconds there are no fewer looks than at 5 a second with the same times.
 4. With 1 ms a picture each number from 6 to 20 gives as many pictures a second as it says, within 2%.
 5. With no limit there are 14 to 15 pictures a second at 60 ms each, 9 to 10 at 80 ms, and 5 at 110 ms.
-6. At "Select a world/channel" looks come every 0.125 seconds at each setting, with none between.
-7. After a picture between that succeeds, fails, takes too long or finds the window gone, the capture's noted window, time and list of windows are as before. One that never answers ends when the next look is due, and that look comes at most 0.02 seconds late.
+6. At "Select a world/channel" looks come every 0.125 seconds at each setting, with none between. That is the only exception to 0.2 seconds.
+7. After a picture between that succeeds, fails, takes too long or finds the window gone, the capture's noted window, time and list of windows are as before. One that never answers ends when the next look is due, and that look comes at most 0.02 seconds late. Until macOS has answered it, no other one is asked for.
 8. With no limit and a picture that never changes, 5 pictures a second are read, and the capture asks at most 60 times a second. A stop ends each wait at once.
 
 **What is recorded**
@@ -269,19 +293,19 @@ Nobody has measured the battery, and the lasting capture is new. Raising it late
 9. **The proof,** as below.
 10. Tests that must not compile: a `Between` given to `Engine::process`, and a `Now` given to a function that takes a `State`.
 11. `read` and `events` with 20 or -1 give 5 pictures a second, all looks. `record` takes as many as before.
-12. Of LeafPeek's own plugins only the Debugger has `every_picture`. A plugin gets either `state` or `now`, never both.
+12. Of LeafPeek's own plugins only the Debugger has `every_picture`. A plugin gets either `state` or `now`, never both. A plugin of somebody else with `every_picture`, or with `follows` in a drawing, is refused, and the reason says that only LeafPeek's own can use it.
 
 **What is shown**
 
-13. A change of HP that only a picture between shows is in the next view, and is gone after the next look if that does not show it.
+13. A change of HP that only a picture between shows is in the next view, and is gone with the next look that reads another. After 800 in a look, 500 between and an unread look, 500 is shown, and 1 second after it was read the look's value again.
 14. A level-up, a fall of the EXP, another character's name, or a first level that only pictures between show is never in a view.
-15. A value that one picture between reads and the next does not stays in the view until the next look.
-16. Each row of the two tables of "Shapes that follow", for a scroll, a dragged window, two equal rows, a row under the mouse and a closed shop.
+15. A value that one picture between reads and the next does not stays in the view until a look reads it, for at most 1 second.
+16. Each row of the two tables of "Shapes that follow", for a scroll, a dragged window, two equal rows, a row under the mouse, a list of which no row reads, one row misread once and twice, a look that is no longer kept, and a closed shop. A shape that comes back does so without a new drawing.
 17. The dock, the cards, the sentences, the world and the channel are the same with and without pictures between.
-18. The Debugger's outline of an inventory slot follows a picture between, with the item's name. A part that reads in every other picture changes its mark at most 5 times a second. A wrong picture between leaves what it remembers as it was.
-19. A new now reaches a plugin that asked within 0.02 seconds on a computer that is not busy. The overlay draws 10 times a second at 4, 20 times at 20 and 30 times with no limit. The page asks again after 0.05 seconds at 20.
+18. The Debugger's outline of an inventory slot follows a picture between, with the item's name. A part that reads in every other picture changes its mark at most 5 times a second. A wrong picture between leaves what it remembers, and the rows of its card, as they were.
+19. A new now reaches a plugin that asked within 0.02 seconds on a computer that is not busy. The other plugins are stepped as often with pictures between as without. The overlay draws 20 times a second at 4 and at 20, and 30 times with no limit. The page asks again after 0.05 seconds.
 
-**The Mac's lasting capture**
+**The Mac's lasting capture (stage 2)**
 
 20. With a made macOS: a new size, another scale, a window that is minimised or closed, a pause without a word, "idle", equal pictures, a stop with an error and a stop that never answers. No look is made from a picture without a sign of life since the look before. Each gives the same reasons as today's way, and `close` returns within a second.
 21. It is never started at 5 a second or below, and is closed 2 seconds after the window went out of sight.
@@ -292,11 +316,11 @@ Nobody has measured the battery, and the lasting capture is new. Raising it late
 
 ### The proof
 
-A made platform gives pictures, with times that change between 60 and 110 ms. They go through the real run loop: the capture's schedule, the engine, the host, the plugins and the recordings. **The same looks run twice:** alone, and with pictures between.
+A made platform gives pictures. They go through the final wiring of `leafpeek run`: the capture's schedule, the engine, the host, the plugins and the recordings. **The same looks run twice, at the same fixed times:** alone, and with pictures between. Whether pictures between delay a look is tested apart (criterion 3).
 
-- **The pictures between are as wrong as can be:** another character, another shop, a death, the login, the channel window, a black picture, gain messages, a mouse on another item. Among them are failed ones: window gone, minimised, no answer in time, and an error.
+- **The pictures between are as wrong as can be:** another character, another shop, a death, the login, the channel window, a black picture, gain messages, a mouse on another item. Among them are failed ones: window gone, minimised, no answer in time, an error, and a reader that breaks down.
 - **Each of them was read,** or failed as planned. The test counts them, so that it cannot pass without any.
-- **At the end these are the same, byte for byte:** state, events, learned files, all that each plugin was sent but the Debugger, the plugins' files, the recordings, and the log without its line on the pace.
+- **After each look, and at the end, these are the same, byte for byte:** state, events, learned files, all that each plugin was sent but the Debugger, the plugins' files, the recordings, and the log without its line on the pace.
 - **The list of rules is gone through:** for each of its 44 rows that count or record, the disturbance in its column "Test that shows it" lies in the pictures between, as far as a made picture can show it. The test names the rows it leaves out, and why.
 - **It must be able to fail.** In a third run the pictures between are given to `Engine::process` as looks. That run must differ in the events, in the plugins' files and in the recordings.
 
@@ -304,10 +328,9 @@ A made platform gives pictures, with times that change between 60 and 110 ms. Th
 
 - **A Mac may gain little.** Above 95 ms a picture, today's way gives nothing between. Then all depends on the lasting capture, which nobody has tried with the game.
 - **A picture that a Mac did not answer in time** may still be under way when the look asks, so that the look takes longer. It then comes later, never sooner.
-- **A label can blink** for one picture when a row is read wrong.
-- **A plugin's author can record from `now` messages.** The guide warns, and Rust's types make it a deliberate act.
-- **The overlay's drawing at 30 a second** may cost more than reading. On both systems each drawing places every window anew.
-- **It touches the engine, the host, the kit, the overlay and the capture** shortly before 0.4.0. At the usual value the paths of today are used, which criterion 2 sees to.
+- **A label can stand wrong** for one picture more than it must, since one picture alone does not hide it.
+- **The overlay's drawing at 20 and 30 a second** may cost more than reading, and 20 hold also at the usual value. On both systems each drawing places every window anew.
+- **It touches the engine, the host, the kit, the overlay and the capture** shortly before 0.4.0. At the usual value looks are taken as today, which criterion 2 sees to.
 
 ## Sources from outside
 

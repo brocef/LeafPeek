@@ -4,82 +4,110 @@ All paths are below the repository's top. No step touches Python code, `web/libr
 
 ## Order
 
+**Stage 1** is steps 1 to 9 without 4b and 4c. 0.4.0 waits for it. **Stage 2** is 4b, 4c and 10: the bare capture and `capture-times` first, then the owner's measurement, and only then the rules. 0.4.0 waits for it only from 15 pictures a second on. Otherwise it is 0.4.1.
+
 | Step | Needs | Size with tests, in lines (a guess) |
 |---|---|---|
 | 1. The types | nothing | 250 |
 | 2. The now | 1 | 600 |
 | 3. The schedule, and Windows | 1 | 500 |
-| 4. The Mac | 1 | 800 to 1000 |
+| 4a. The Mac, one picture at a time | 1 | 200 |
+| 4b, 4c. The Mac's lasting capture (stage 2) | 4a | 800 to 1100 |
 | 5. The host | 1 | 700 |
 | 6. The kit and the plugins | 1 | 400 |
-| 7. The setting, the overlay's pace and the page | 1 | 450 |
-| 8. The proof | 2, 3, 5, 6 | 500 |
+| 7. The setting, the overlay's pace and the page | 1 | 500 |
+| 8. The proof | 2 to 7, all merged together | 600 |
 | 9. The documents | 2 to 8 | |
 
 **All of it is built and tested on the Mac.** The Windows PC only builds the Windows program and measures, once step 8 has passed.
 
-**Steps 2 to 7 can be built at the same time** by six agents. No file is in two of them. A step that finds that it needs another's file asks, and does not change it.
+**Steps 2, 3, 4a, 5, 6 and 7 can be built at the same time** by six agents. No file is in two of them. A step that finds that it needs another's file asks, and does not change it.
 
 The owner can run the first measurement (`./leafpeek doctor`, five times) at any time. No step waits for it.
 
 ## Steps
 
-### 1. The types, by one agent, merged first
+### 1. The types (built)
 
-It fixes what the others build against. Nothing uses it yet, so all present tests pass unchanged.
+What the others build against. Nothing uses it yet.
 
-- `rust/engine/src/now.rs` (new), `rust/engine/src/lib.rs`: `Between` (time, window, pixels) and `Now` (time, values, `Looked`, pictures a second), and `NowView`, which holds the newest.
-- `rust/engine/src/inputs.rs`: `FrameInput::between`, which gives none unless an input says otherwise.
-- `rust/system/src/windows.rs`: `FrameSource::peek`, the same.
-- `rust/frames/src/clips.rs`: hands `between` on to its source and keeps nothing.
-- `rust/engine/src/engine.rs`: `Options::showing` (false), and `Engine::showing`, which gives the now of the last look.
-- `rust/host/src/core/needs.rs`, `rust/host/src/joining.rs`: `Reads::showing` and a way to be woken by a new now. `set_rate` turns -1 into "no limit".
-- `rust/types/src/protocol.rs`, `protocol/send.rs`: the message `now` and its type `Now`, with `to_show`.
-- `rust/types/src/ui/check/shapes.rs`: the field `follows`, and its check.
+- `rust/engine/src/now.rs`: `Between`, a picture between two looks, and `Showing`, what is shown (the spec's "now"), with `Showing::of_look`.
+- `rust/engine/src/view.rs`: `StateView::both` and `replace`, which hold and replace the look and the now together, and `wake`.
+- `rust/engine/src/glance.rs`: empty but for its head. `rust/engine/src/schedule.rs`: `LOOKS` and `between_looks`. Both are declared in `lib.rs`.
+- `rust/engine/src/inputs.rs`: `FrameInput::between`, which gives none. `set_rate` takes 5 looks a second at most, and a number below 0 as no limit.
+- `rust/engine/src/engine.rs`: `Options::showing`, not used yet. Each look is given on as the now.
+- `rust/system/src/windows.rs`: `FrameSource::peek`, with the moment at which it must be done. It gives none.
+- `rust/frames/src/clips.rs`: `between` goes through, and nothing is kept.
+- `rust/host/src/core/needs.rs`, `joining.rs`: `Reads::both` and `Reads::wake`.
+- `rust/types/src/protocol.rs`, `protocol/send.rs`: the message `now` and its type `Now`, with `to_show` and `is_look`.
+- `rust/types/src/ui/check.rs`, `check/shapes.rs`: `follows`, which is refused unless `Count::own` is set.
+- `rust/plugin/src/runner.rs`: passes a `now` over, until step 6.
 
-**Tests:** the check of `follows`, and criterion 10.
+**Tests:** beside each, and criterion 10.
 
 ### 2. The now
 
-- `rust/engine/src/state.rs`: `GameState::glance(&self, …)`, which says which readings may be shown.
+- `rust/engine/src/state.rs`: `GameState::glance(&self, …)`, which says which readings may be shown, by the rules for an unusual change and for another character.
 - `rust/engine/src/learning.rs`: names the slots by what is known, with `&self`.
-- `rust/engine/src/glance.rs` (new): reads a `Between` with a memory of its own and makes the now.
-- `rust/engine/src/engine.rs`: the run loop asks for pictures between when `showing` is set. Each look makes the now anew.
+- `rust/engine/src/glance.rs`: reads a `Between` with a memory of its own and makes the `Showing`. It keeps a reading for 1 second where looks do not read the value, and counts all pictures a second.
+- `rust/engine/src/engine.rs`: the run loop asks for pictures between when `showing` is set, on a way beside `take`, with a catch of its own. After a reader broke down it asks for none.
+- `rust/engine/src/view.rs`: one more function, which replaces the now alone.
 
 **Tests** in `rust/engine/tests/glance.rs` (new): criteria 13, 14, 15, and the names of 18.
 
 ### 3. The schedule, and Windows
 
-- `rust/engine/src/schedule.rs` (new): when a look is due and when a picture between fits, on any clock.
+- `rust/engine/src/schedule.rs`: when a look is due and when a picture between fits, on any clock. "Fits" counts taking and reading, with the reserve.
 - `rust/engine/src/inputs.rs`, `LocalCapture`: uses it above 5.
 - `rust/windows/src/grab.rs`: `peek`, from the capture that runs.
 
 **Tests** in `rust/engine/tests/schedule.rs` (new) and `rust/windows/tests/grab.rs`: criteria 2 (the capture), 3 to 8. `grab.rs` and its tests make no call to Windows, so they run on the Mac.
 
-### 4. The Mac
+### 4a. The Mac, one picture at a time
 
-In three parts, each with its tests, and each of use without the next.
+- `rust/mac/src/capture.rs`, `grab.rs`: `peek`, on a path of its own, with the known window alone and until the moment given. It neither refreshes nor clears the list of windows. While a request that came too late is under way, it gives none.
 
-- **4a. `peek` with today's way.** `rust/mac/src/capture.rs`, `grab.rs`: with the known window alone, and nothing forgotten. Criterion 7.
-- **4b. The lasting capture.** `rust/mac/src/stream.rs` (new): the calls to macOS, with the functions declared by hand. `rust/mac/src/lasting.rs` (new): its rules without a call to the system, as `rust/windows/src/grab.rs` has them, with the sign of life for each look. `rust/mac/src/lib.rs`. Criteria 20 and 21 with a made macOS.
-- **4c. The measurement.** `rust/dev/src/capture_times.rs` (new), `rust/dev/src/main.rs`: `cargo dev capture-times`. It also answers the spec's other questions for the trial: "idle", equal pictures, and a picture taken alone meanwhile. It never asks macOS for the permission: without it, it says so and ends. Test: its counting, with a made platform.
+**Tests** there, with a made macOS: criterion 7.
 
-**Until the owner has measured, the lasting capture is switched off** by one constant in `rust/mac/src/capture.rs`. An agent never runs 4c nor the live tests.
+### 4b. The Mac's lasting capture (stage 2)
+
+**First the bare capture,** which starts, hands over pictures and stops:
+
+- `rust/mac/src/stream.rs` (new), `lib.rs`. Declared by hand, since they stand behind packages that are not approved:
+  - of ScreenCaptureKit: `setMinimumFrameInterval`, `addStreamOutput`, and the method `stream:didOutputSampleBuffer:ofType:` of its output;
+  - of CoreMedia: the type `CMTime`, `CMSampleBufferGetImageBuffer`, `CMSampleBufferGetSampleAttachmentsArray`;
+  - of CoreVideo: `CVPixelBufferLockBaseAddress`, `CVPixelBufferUnlockBaseAddress`, `CVPixelBufferGetBaseAddress`, `CVPixelBufferGetBytesPerRow`, `CVPixelBufferGetWidth`, `CVPixelBufferGetHeight`.
+- The pixels are copied inside macOS' call, before it returns.
+
+**After the measurement its rules,** in `rust/mac/src/lasting.rs` (new), without a call to the system:
+
+- **Generations and times.** Each start and each new size has a number, and each picture carries it. A late picture of an older one is never paired with a new window.
+- **Signs of life:** a new picture and "idle". "Blank", "suspended" and "stopped" are none.
+- **It ends or begins anew** after sleep and waking, a permission taken back, minimising and back, the game closed and opened again, and when the setting goes below 6.
+- **After a failure it is tried again** after a pause, a few times, and not off for good.
+
+**Tests:** criteria 20 and 21, and one for each line above.
+
+### 4c. The measurement (stage 2, before the rules of 4b)
+
+- `rust/dev/src/capture_times.rs` (new), `rust/dev/src/main.rs`: `cargo dev capture-times`. It also answers the spec's other questions for the trial. It never asks macOS for the permission: without it, it says so and ends. Test: its counting, with a made platform.
+
+An agent never runs it, nor the live tests.
 
 ### 5. The host
 
-- `rust/host/src/following.rs` (new), `rust/host/src/lib.rs`: the spec's two tables, and the looks of the last 2 seconds.
+- `rust/host/src/following.rs` (new), `rust/host/src/lib.rs`: the spec's two tables, the looks of the last 2 seconds, and the shapes that are hidden for now.
 - `rust/host/src/core/view.rs`: the values from the now, the shapes in their places without `follows`, and `no_limit` in the declaration.
-- `rust/host/src/core/mod.rs`: wakes with a new now, and sends it to the plugins that asked.
-- `rust/host/src/plugins/manifest.rs`, `running.rs`, `run.rs`, `drawing.rs`: `every_picture`, and either `state` or `now`.
+- `rust/host/src/core/mod.rs`: wakes with a new now, and sends it to the plugins that asked. The other plugins, the settings and the events keep their 0.1 seconds.
+- `rust/host/src/plugins/manifest.rs`, `running.rs`, `run.rs`, `drawing.rs`: `every_picture`, and either `state` or `now`. `Count::own` is set for LeafPeek's own plugins. One of somebody else with `every_picture` is refused.
 
 **Tests** in `rust/host/tests/following.rs` (new) and `drawings.rs`: criteria 2 (the view), 12, 16, 17, and the first part of 19.
 
 ### 6. The kit and the plugins
 
 - `rust/plugin/src/lib.rs`, `runner.rs`, `drawing.rs`, `parts/shapes.rs`: `draw_now`, and `follows` on a shape.
-- `rust/debugger/src/lib.rs`, `leafpeek/plugins/debugger/plugin.yaml`: it takes the now, and remembers from looks alone. The line in the file is passed over by Python's LeafPeek; a test of Python's reads it once to see that.
-- `rust/market/src/analyzer/labels.rs`, `shop.rs`: say what each label and each line of the verdict follows.
+- `rust/debugger/src/lib.rs`, `leafpeek/plugins/debugger/plugin.yaml`: it takes the now, and remembers and fills its card from looks alone. The line in the file is passed over by Python's LeafPeek; a test of Python's reads it once to see that.
+- `rust/market/src/analyzer/labels.rs`, `shop.rs`, `rust/plugin/src/parts/shapes.rs`: say what each label and each line of the verdict follows.
 - `rust/dev/src/plugins/`: the comparisons with Python's drawings leave `follows` out.
 
 **Tests** beside each file: the outlines of 18, the `follows` of each label, and that a `Now` is refused where a `State` is wanted.
@@ -89,7 +117,8 @@ In three parts, each with its tests, and each of use without the next.
 - `rust/host/src/settings/mod.rs`, `declare.rs`: -1, and the pace's limits and text, put in after the file is read.
 - `rust/host/src/in_browser.rs`: tells the page 5 at most.
 - `rust/dev/src/host/evenings.rs`: gives this one declaration Python's limits back before it compares.
-- `rust/overlay/src/over_the_game.rs`, `rust/leafpeek/src/run.rs`, `elsewhere.rs`: the time between two drawings follows the setting. `run.rs` sets `showing`.
+- `rust/overlay/src/over_the_game.rs`, `rust/leafpeek/src/run.rs`, `elsewhere.rs`: 20 drawings a second, and 30 with no limit.
+- `rust/leafpeek/src/making.rs`: a field `showing` in `Wants`, given on to the engine. `run.rs` sets it, `served.rs` and the others do not.
 - `rust/leafpeek/src/following.rs`: 5 at most.
 - `web/library/src/read/view.ts`, `pages/allowed.ts`, `pages/Settings.tsx`, `connection/polling.ts`.
 - `leafpeek/host/web/app/` and `web/library/reader-rust/`: made again by their own builds, last.
@@ -100,26 +129,28 @@ In three parts, each with its tests, and each of use without the next.
 
 - `rust/dev/tests/pictures_between.rs` (new): as the spec says, with the third run that must differ. Criterion 9.
 
+It goes through the final wiring of `leafpeek run`, after all other steps are in. Then `leafpeek/host/web/app/` and `web/library/reader-rust/` are made again.
+
 **Nothing of steps 2 to 7 goes into main before this passes.** An agent that built none of them writes it, from the spec alone.
 
 ### 9. Documentation Sync
 
 - `README.md` [Public-API]: the range, what it gives and what it costs.
-- `docs/plugins.md` [Public-Plugin-API]: `every_picture`, `now`, `draw_now` and `follows`, with the warning not to count or record from `now`.
+- `docs/plugins.md` [Public-Plugin-API]: nothing. `every_picture`, `now` and `follows` are for LeafPeek's own plugins in 0.4.0.
 - `docs/displays.md` [Public-Display-API]: the range, -1, `no_limit`, what the values and the pictures a second go by, and how often to ask.
 - `docs/design.md` [Design-Decision]: "Frame rates" (5.5), 5.3, 6.5, 7, and a line in the review history. The 60 to 110 ms there are marked as Python's, beside the new measurement.
 - `docs/recordings.md` [Recordings]: recordings and reports hold looks.
 - `docs/compatibility.md` [Compatibility]: how many pictures a second each way gives, and the Mac's lasting capture.
 - `docs/bundled-plugins.md` [Bundled-Plugins]: the Debugger, and the Market Analyzer's labels.
-- `CONTRIBUTING.md` [Development-Workflow]: `cargo dev capture-times`.
-- `docs/release-notes/upcoming/2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible.md` [User-Visible]: with the note on older versions, and the plugin interface under its own heading.
+- `CONTRIBUTING.md` [Development-Workflow]: `cargo dev capture-times`, in stage 2.
+- `docs/release-notes/upcoming/2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible.md` [User-Visible]: with the note on older versions.
 - `docs/privacy.md` [Privacy]: only if macOS shows its recording sign with the lasting capture.
 - The six capabilities and the two new terms.
 
-### 10. After the owner's measurement
+### 10. After the owner's measurement (stage 2)
 
-- **At least 15 a second:** the constant of step 4 is switched on, and the tests run again.
-- **Less:** step 4b is taken out before the merge, and the setting's text and `docs/compatibility.md` say what a Mac reaches.
+- **At least 15 a second:** the rules of 4b are built, and 0.4.0 waits for them.
+- **Less:** 0.4.0 goes out without it, it stays on its branch for 0.4.1, and the setting's text and `docs/compatibility.md` say what a Mac reaches.
 
 ### 11. Once Python has left main
 
