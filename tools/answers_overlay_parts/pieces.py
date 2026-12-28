@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import base64
 import random
+import zlib
 from collections.abc import Iterator
 from typing import Any
 
-import cv2
 import numpy as np
 import test_plain_view as drawn
 
@@ -20,8 +20,8 @@ from .hiding import Case
 Change = list[Any]  # x, y, width, height and the colour
 
 
-def _pieces(picture: str, panel: str, x: int, y: int, letters: str, changes: list[list[Change]]) -> list[Any]:
-    whole = cv2.imdecode(np.frombuffer(base64.b64decode(picture), np.uint8), cv2.IMREAD_COLOR)
+def _pieces(picture: dict[str, Any], panel: str, x: int, y: int, letters: str, changes: list[list[Change]]) -> list[Any]:
+    whole = np.frombuffer(zlib.decompress(base64.b64decode(picture["zlib"])), np.uint8).reshape(picture["shape"])
     found = []
     with extend._reading_as(True, letters):
         for change in changes:
@@ -40,12 +40,13 @@ COLOURS = [plain_view.slots.FRAME, plain_view.slots.EMPTY, *plain_view.SLOT_LINE
            *plain_view.BOX_CORNER, plain_view.SOLD_GAP, plain_view.DIVIDER_COLOUR, plain_view.shop.PLAIN, *plain_view.shop.SELECTED, *plain_view.player_shop.SOLD, *plain_view.BEHIND, (0, 0, 0), (255, 255, 255), (51, 51, 51)]
 
 
-def _picture(panel: str, system: str, size: str, over: tuple[str, int, int] | None = None) -> tuple[str, Any, np.ndarray]:
+def _picture(panel: str, system: str, size: str, over: tuple[str, int, int] | None = None) -> tuple[dict[str, Any], Any, np.ndarray]:
     pixels, place, _ = drawn.panel(panel)
     if over is not None:
         pixels = drawn.laid(pixels, drawn.OVER[over[0]](0), *over[1:])
     _, whole = drawn.seen(pixels, panel, place, system, size)
-    return base64.b64encode(cv2.imencode(".png", whole, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tobytes()).decode(), place, whole
+    packed = base64.b64encode(zlib.compress(np.ascontiguousarray(whole).tobytes(), 9)).decode()
+    return {"zlib": packed, "shape": list(whole.shape), "kind": "u1"}, place, whole
 
 
 def _change(chance: random.Random, whole: np.ndarray, parts: list[Any]) -> list[Change]:

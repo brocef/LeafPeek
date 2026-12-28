@@ -75,7 +75,9 @@ fn a_deeply_nested_head_is_refused_on_a_thread_with_a_small_stack() -> std::io::
             Head::read(&[&(head.len() as u32).to_be_bytes(), head.as_bytes()].concat()).is_err()
         })
     };
-    let refused = std::thread::Builder::new().stack_size(512 * 1024).spawn(read)?.join();
+    // Windows needs a little more than 512 KB for it, and gives no thread less than the 1 MB of the first one
+    let small = if cfg!(windows) { 1024 * 1024 } else { 512 * 1024 };
+    let refused = std::thread::Builder::new().stack_size(small).spawn(read)?.join();
     assert_eq!(refused.ok(), Some([true, true]));
     Ok(())
 }

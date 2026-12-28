@@ -3,7 +3,9 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, reason, said, windows_number};
+#[cfg(unix)]
+use leafpeek_files::reason;
+use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, said, windows_number};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -47,6 +49,34 @@ fn a_file_is_written_anew_and_at_its_end() -> Tried {
         assert!(files.is_file(&file) && !files.is_folder(&file) && files.is_folder(folder) && !files.is_file(folder));
         Ok(())
     })
+}
+
+#[test]
+fn the_start_of_a_file_is_no_longer_than_asked() -> Tried {
+    both("start", |files, folder| {
+        let file = folder.join("a.txt");
+        files.write(&file, b"abcd")?;
+        for (most, start) in [(0, &b""[..]), (3, b"abc"), (4, b"abcd"), (9, b"abcd")] {
+            assert_eq!(files.read_start(&file, most)?, start);
+        }
+        assert!(files.read_start(folder, 9).is_err());
+        is(files.read_start(&folder.join("none"), 9), ErrorKind::NotFound)
+    })
+}
+
+/// A pipe would let its reader wait, and this device never ends.
+#[cfg(unix)]
+#[test]
+fn the_start_of_what_is_no_regular_file_is_not_read() -> Tried {
+    let folder = std::env::temp_dir().join(format!("leafpeek-files-{}-irregular", std::process::id()));
+    Disk.make_folders(&folder)?;
+    let (pipe, link) = (folder.join("pipe"), folder.join("link"));
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status()?;
+    std::os::unix::fs::symlink("/dev/zero", &link)?;
+    let found = [Disk.read_start(&pipe, 9), Disk.read_start(&link, 9)];
+    Disk.remove_all(&folder)?;
+    assert!(made.success() && found.iter().all(Result::is_err), "{found:?}");
+    Ok(())
 }
 
 #[test]
@@ -237,4 +267,11 @@ fn as_on_windows_capital_and_small_letters_are_one_name() -> Tried {
     files.replace(&folder.join("plugins/a"), &folder.join("plugins/A"))?;
     assert_eq!(names(&files, &folder.join("plugins"))?, ["A", "b", "C", "Z"], "only the spelling changed");
     Ok(())
+}
+
+/// As Python gives it, so that `/` and `..` still work behind it.
+#[test]
+fn a_resolved_path_has_no_sign_of_windows_before_it() {
+    let found = Disk.resolved(&std::env::temp_dir().join("not there").join("nor this"));
+    assert!(found.is_absolute() && found.ends_with("not there/nor this") && !found.to_string_lossy().starts_with(r"\\?\"), "{found:?}");
 }

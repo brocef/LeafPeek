@@ -137,7 +137,8 @@ impl Things {
     pub fn totals(&mut self) -> Vec<(Name, i64)> {
         let mut gained: BTreeMap<Name, i64> = BTreeMap::new();
         for count in self.counts().iter() {
-            *gained.entry(count.name.clone()).or_default() += count.gained;
+            let total = gained.entry(count.name.clone()).or_default();
+            *total = total.saturating_add(count.gained);
         }
         let mut found: Vec<(Name, i64)> = gained.into_iter().filter(|(_, count)| *count != 0).collect();
         found.sort_by_key(|(name, _)| self.order.get(name).copied());

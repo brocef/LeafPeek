@@ -58,7 +58,7 @@ impl Running {
     /// The error names one that does not exist.
     pub fn new(known: &[HelperKind], asked: &[&str], log: Log) -> Result<Self, String> {
         let kinds = in_order(known, asked)?;
-        Ok(Self { helpers: kinds.into_iter().map(|kind| (kind, (kind.make)())).collect(), failed: Vec::new(), log })
+        Ok(Self { helpers: kinds.into_iter().map(|kind| (kind, (kind.make)())).collect(), failed: Vec::new(), log: log.of("engine.helping") })
     }
 
     /// The helpers' events for an observation with these events.

@@ -101,7 +101,7 @@ impl Tracker {
         let kept = self.per_hour.take().filter(|kept| kept.of == of && (0.0..NEW_NUMBERS).contains(&(self.now - kept.made)));
         self.per_hour = Some(kept.unwrap_or_else(|| {
             let seconds = session.length(self.now);
-            let average = |gained: i64| (seconds >= SHORTEST).then(|| (gained * 3600) as f64 / seconds);
+            let average = |gained: i64| (seconds >= SHORTEST).then_some(gained as f64 * 3600.0 / seconds);
             let (exp_average, mesos_average) = (average(session.exp()), average(session.mesos));
             PerHour { of, made: self.now, exp: self.found.exp, mesos: self.found.mesos, exp_average, mesos_average, to_level: self.found.to_level }
         }));

@@ -55,7 +55,7 @@ struct Writing {
 
 impl Writing {
     fn new(folder: &Path, size: &str, what: &'static str, around: Around) -> Self {
-        Self { folder: folder.join(size), what, around, left: Arc::default(), thread: None }
+        Self { folder: folder.join(size), what, around: around.of("engine.samples"), left: Arc::default(), thread: None }
     }
 
     /// Whether this sample is known to be kept, or no more are.

@@ -7,9 +7,8 @@ use miniz_oxide::inflate::TINFLStatus;
 use miniz_oxide::inflate::core::inflate_flags::{TINFL_FLAG_COMPUTE_ADLER32, TINFL_FLAG_PARSE_ZLIB_HEADER, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF};
 use miniz_oxide::inflate::core::{DecompressorOxide, decompress};
 use png::{BitDepth, ColorType, Decoder, Encoder, Transformations};
+use system::web::MOST;
 
-/// Bytes a picture file may have; the largest icon of 2026-12-22 has 3,646.
-pub const MOST: usize = 64 * 1024;
 /// Pixels on a side; the largest icon of 2026-12-22 is 46 x 48.
 const LARGEST: u32 = 128;
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
