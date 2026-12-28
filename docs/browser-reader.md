@@ -70,6 +70,25 @@ The clone's `.git` folder and the program `git` do as well, and need no list.
 
 **Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, and the Development plugin.
 
+## The reader in Rust
+
+LeafPeek's core is being written again in Rust. Until the switch the reader for a page exists twice, and **one option of the build chooses**:
+
+```sh
+python tools/build_reader.py          # Python's, as above
+python tools/build_reader.py --rust   # the one in Rust
+```
+
+- **For a page the two are the same:** the same address, `<version>/worker.js`, the same messages, and the same files kept in the player's browser. What one of them kept, the other opens.
+- **What is given out:** `leafpeek.wasm`, `worker.js`, `packages.json` and `licences.txt`. A player's browser loads the first two. The licences ask nothing beyond their texts, since neither FFmpeg nor Python is in it.
+- **To make them** takes Rust, as `CONTRIBUTING.md` says, and a Clang that can make WebAssembly, for SQLite. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
+- **The policy** stays the one above. The program needs `'wasm-unsafe-eval'` to be compiled, as Python does, and nothing more; the text of no script is run.
+- **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
+
+**How the parts lie:** `web/library/src/reader/work.ts` is the worker for both. `python.ts` and `rust.ts` each load one program and offer it in the same form. In Rust the program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk.
+
+**That both say the same** is tested by `tests/test_rust_reader_in_browser.py`: the same made pictures, clicks and settings in one browser, by a made-up clock, with every view, line of the console and kept file compared.
+
 ## Giving them out
 
 Any web server can do it, under an address that ends in `/<version>/`:

@@ -9,7 +9,7 @@ use std::io;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use leafpeek_files::{Disk, Files, kind};
+use leafpeek_files::{AsWindows, Disk, Files, kind, windows_number};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -190,4 +190,62 @@ fn the_numbers_of_windows_have_python_s_classes() {
         .filter(|one| one.1 != one.2)
         .collect();
     assert!(wrong.is_empty(), "number, found, wanted: {wrong:?}");
+}
+
+/// Every number that the stand-in gives for a missing file, a file in the place of a folder and a folder in the place of a file is the one of the real disk.
+#[test]
+fn the_stand_in_for_windows_answers_as_the_disk() -> Tried {
+    type Does = fn(&dyn Files, &Path) -> io::Result<()>;
+    let does: [(&str, Does); 30] = [
+        ("read a folder", |on, d| on.read(d).map(drop)),
+        ("read what is missing", |on, d| on.read(&d.join("none")).map(drop)),
+        ("read in a missing folder", |on, d| on.read(&d.join("none").join("a")).map(drop)),
+        ("read below a file", |on, d| on.read(&d.join("file").join("a")).map(drop)),
+        ("write a folder", |on, d| on.write(d, b"")),
+        ("write in a missing folder", |on, d| on.write(&d.join("none").join("a"), b"")),
+        ("write below a file", |on, d| on.write(&d.join("file").join("a"), b"")),
+        ("write_new_private on a file", |on, d| on.write_new_private(&d.join("file"), b"")),
+        ("append to a folder", |on, d| on.append(d, b"a")),
+        ("append below a file", |on, d| on.append(&d.join("file").join("a"), b"a")),
+        ("replace with what is missing", |on, d| on.replace(&d.join("none"), &d.join("b"))),
+        ("replace a folder by a file", |on, d| on.replace(&d.join("file"), &d.join("full"))),
+        ("replace a full folder", |on, d| on.replace(&d.join("empty"), &d.join("full"))),
+        ("replace a file by a folder", |on, d| on.replace(&d.join("empty"), &d.join("file"))),
+        ("replace into a missing folder", |on, d| on.replace(&d.join("file"), &d.join("none").join("a"))),
+        ("move_new onto a file", |on, d| on.move_new(&d.join("file"), &d.join("full").join("a"))),
+        ("move_new of what is missing", |on, d| on.move_new(&d.join("none"), &d.join("b"))),
+        ("move_new of a folder", |on, d| on.move_new(&d.join("empty"), &d.join("b"))),
+        ("remove a folder", |on, d| on.remove(&d.join("empty"))),
+        ("remove what is missing", |on, d| on.remove(&d.join("none"))),
+        ("remove below a file", |on, d| on.remove(&d.join("file").join("a"))),
+        ("make_folder there already", |on, d| on.make_folder(&d.join("empty"))),
+        ("make_folder in a missing one", |on, d| on.make_folder(&d.join("none").join("a"))),
+        ("make_folder below a file", |on, d| on.make_folder(&d.join("file").join("a"))),
+        ("make_folders on a file", |on, d| on.make_folders(&d.join("file"))),
+        ("make_folders below a file", |on, d| on.make_folders(&d.join("file").join("a"))),
+        ("remove_folder with something in it", |on, d| on.remove_folder(&d.join("full"))),
+        ("remove_folder on a file", |on, d| on.remove_folder(&d.join("file"))),
+        ("list a file", |on, d| on.list(&d.join("file")).map(drop)),
+        ("about below a file", |on, d| on.about(&d.join("file").join("a")).map(drop)),
+    ];
+    let make = |on: &dyn Files, d: &Path| -> io::Result<()> {
+        on.make_folders(&d.join("empty"))?;
+        on.make_folders(&d.join("full"))?;
+        on.write(&d.join("full").join("a"), b"a")?;
+        on.write(&d.join("file"), b"f")
+    };
+    let mut differ = Vec::new();
+    for (number, (name, run)) in does.iter().enumerate() {
+        let folder = Folder::new(&format!("stand-in-{number}"))?;
+        let stand_in = AsWindows::new(|| 0.0);
+        make(&Disk, &folder.0)?;
+        make(&stand_in, &folder.0)?;
+        let said = |on: &dyn Files| run(on, &folder.0).err().map(|error| (windows_number(&error), kind(&error)));
+        let (disk, other) = (said(&Disk), said(&stand_in));
+        if disk != other {
+            differ.push(format!("{name}: the disk {disk:?}, the stand-in {other:?}"));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    Ok(())
 }

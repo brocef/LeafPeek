@@ -7,6 +7,9 @@ mod checking;
 mod labels;
 mod shop;
 
+#[cfg(feature = "proof")]
+pub(crate) use labels::{deal_colour, wide};
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -65,9 +68,17 @@ impl From<Trouble> for NotWritten {
 
 /// An error of the records as Python names it.
 fn failure(trouble: &Trouble) -> Failure {
+    use rusqlite::ffi::{SQLITE_CONSTRAINT, SQLITE_INTERNAL, SQLITE_MISMATCH, SQLITE_MISUSE, SQLITE_NOMEM, SQLITE_NOTFOUND, SQLITE_RANGE, SQLITE_TOOBIG};
     let kind = match trouble {
         trouble if trouble.is_refusal() => "OperationalError",
-        Trouble::Database { .. } => "DatabaseError",
+        Trouble::Database { code, .. } => match code & 0xFF {
+            SQLITE_CONSTRAINT | SQLITE_MISMATCH => "IntegrityError",
+            SQLITE_INTERNAL | SQLITE_NOTFOUND => "InternalError",
+            SQLITE_MISUSE | SQLITE_RANGE => "InterfaceError",
+            SQLITE_NOMEM => "MemoryError",
+            SQLITE_TOOBIG => "DataError",
+            _ => "DatabaseError",
+        },
         Trouble::Broken(_) => "TypeError",
     };
     Failure::new(kind, trouble.to_string())

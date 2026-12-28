@@ -1,0 +1,535 @@
+{"book":"rules","format":1}
+{"line":"my_CGEventPostLater = 1","python":true,"names":[]}
+{"line":"Quartz.CGEventPost(x)","python":true,"names":["CGEventPost"]}
+{"line":"user32.PostMessageW(hwnd, 0, 0, 0)","python":true,"names":["PostMessageW"]}
+{"line":"SendMessageA(x)","python":true,"names":["SendMessageA"]}
+{"line":"SetWindowsHookExW(13, proc, None, 0)","python":true,"names":["SetWindowsHookExW"]}
+{"line":"SendMessageTimeoutW(h)","python":true,"names":["SendMessageTimeoutW"]}
+{"line":"PostMessageWx = 1","python":true,"names":[]}
+{"line":"x.NtOpenProcess(1)","python":true,"names":["NtOpenProcess"]}
+{"line":"x.ZwOpenProcess(1)","python":true,"names":["ZwOpenProcess"]}
+{"line":"x.VirtualQueryEx(1)","python":true,"names":["VirtualQueryEx"]}
+{"line":"x.VirtualAllocEx(1)","python":true,"names":["VirtualAllocEx"]}
+{"line":"x.VirtualProtectEx(1)","python":true,"names":["VirtualProtectEx"]}
+{"line":"x.CreateRemoteThread(1)","python":true,"names":["CreateRemoteThread"]}
+{"line":"x.NtReadVirtualMemory(1)","python":true,"names":["NtReadVirtualMemory"]}
+{"line":"x.ZwReadVirtualMemory(1)","python":true,"names":["ZwReadVirtualMemory"]}
+{"line":"x.NtWriteVirtualMemory(1)","python":true,"names":["NtWriteVirtualMemory"]}
+{"line":"x.Toolhelp32ReadProcessMemory(1)","python":true,"names":["Toolhelp32ReadProcessMemory"]}
+{"line":"x.DebugActiveProcess(1)","python":true,"names":["DebugActiveProcess"]}
+{"line":"x.QueryFullProcessImageName(1)","python":true,"names":["QueryFullProcessImageName"]}
+{"line":"x.GetProcessImageFileName(1)","python":true,"names":["GetProcessImageFileName"]}
+{"line":"x.K32GetProcessImageFileName(1)","python":true,"names":["K32GetProcessImageFileName"]}
+{"line":"x.EnumProcesses(1)","python":true,"names":["EnumProcesses"]}
+{"line":"x.K32EnumProcesses(1)","python":true,"names":["K32EnumProcesses"]}
+{"line":"x.EnumProcessModules(1)","python":true,"names":["EnumProcessModules"]}
+{"line":"x.EnumProcessModulesEx(1)","python":true,"names":["EnumProcessModulesEx"]}
+{"line":"x.K32EnumProcessModules(1)","python":true,"names":["K32EnumProcessModules"]}
+{"line":"x.GetModuleFileNameEx(1)","python":true,"names":["GetModuleFileNameEx"]}
+{"line":"x.K32GetModuleFileNameEx(1)","python":true,"names":["K32GetModuleFileNameEx"]}
+{"line":"x.CreateToolhelp32Snapshot(1)","python":true,"names":["CreateToolhelp32Snapshot"]}
+{"line":"x.Process32First(1)","python":true,"names":["Process32First"]}
+{"line":"x.Process32Next(1)","python":true,"names":["Process32Next"]}
+{"line":"x.NtQueryInformationProcess(1)","python":true,"names":["NtQueryInformationProcess"]}
+{"line":"x.NtQuerySystemInformation(1)","python":true,"names":["NtQuerySystemInformation"]}
+{"line":"x.GetWindowThreadProcessId(1)","python":true,"names":["GetWindowThreadProcessId"]}
+{"line":"x.ProcessDiagnosticInfo(1)","python":true,"names":["ProcessDiagnosticInfo"]}
+{"line":"x.GetExtendedTcpTable(1)","python":true,"names":["GetExtendedTcpTable"]}
+{"line":"x.GetExtendedUdpTable(1)","python":true,"names":["GetExtendedUdpTable"]}
+{"line":"x.GetTcpTable(1)","python":true,"names":["GetTcpTable"]}
+{"line":"x.GetTcpTable2(1)","python":true,"names":["GetTcpTable2"]}
+{"line":"x.GetTcp6Table(1)","python":true,"names":["GetTcp6Table"]}
+{"line":"x.GetTcp6Table2(1)","python":true,"names":["GetTcp6Table2"]}
+{"line":"x.GetUdpTable(1)","python":true,"names":["GetUdpTable"]}
+{"line":"x.GetUdp6Table(1)","python":true,"names":["GetUdp6Table"]}
+{"line":"x.PostThreadMessage(1)","python":true,"names":["PostThreadMessage"]}
+{"line":"x.SendMessageTimeout(1)","python":true,"names":["SendMessageTimeout"]}
+{"line":"x.SendNotifyMessage(1)","python":true,"names":["SendNotifyMessage"]}
+{"line":"x.SendMessageCallback(1)","python":true,"names":["SendMessageCallback"]}
+{"line":"x.AttachThreadInput(1)","python":true,"names":["AttachThreadInput"]}
+{"line":"x.PrintWindow(1)","python":true,"names":["PrintWindow"]}
+{"line":"x.InputInjector(1)","python":true,"names":["InputInjector"]}
+{"line":"x.inject_keyboard_input(1)","python":true,"names":["inject_keyboard_input"]}
+{"line":"x.inject_mouse_input(1)","python":true,"names":["inject_mouse_input"]}
+{"line":"x.SetCursorPos(1)","python":true,"names":["SetCursorPos"]}
+{"line":"x.BlockInput(1)","python":true,"names":["BlockInput"]}
+{"line":"x.SetWindowsHookEx(1)","python":true,"names":["SetWindowsHookEx"]}
+{"line":"import psutil","python":true,"names":["psutil"]}
+{"line":"for p in psutil.process_iter():","python":true,"names":["psutil","process_iter"]}
+{"line":"p.net_connections()","python":true,"names":["net_connections"]}
+{"line":"p.memory_maps()","python":true,"names":["memory_maps"]}
+{"line":"AppDiagnosticInfo.request_info_async()","python":true,"names":["AppDiagnosticInfo"]}
+{"line":"w = AppDiagnosticInfoWatcher","python":true,"names":["AppDiagnosticInfoWatcher"]}
+{"line":"x.request_info_for_app_async('id')","python":true,"names":["request_info_for_app_async"]}
+{"line":"x.request_info_for_package_async('id')","python":true,"names":["request_info_for_package_async"]}
+{"line":"n = user32.GetWindowTextLengthW(h)","python":true,"names":["GetWindowTextLengthW"]}
+{"line":"multiprocessing.Process(target=f)","python":true,"names":[]}
+{"line":"# the connections are closed","python":true,"names":[]}
+{"line":"self.process_iterator","python":true,"names":[]}
+{"line":"user32.SetForegroundWindow(h)","python":true,"names":[]}
+{"line":"self.text.SetFocus()","python":true,"names":[]}
+{"line":"call(task_for_pid, 1)","python":true,"names":["task_for_pid"]}
+{"line":"call(task_for_pidA, 1)","python":true,"names":["task_for_pidA"]}
+{"line":"call(task_for_pidW, 1)","python":true,"names":["task_for_pidW"]}
+{"line":"call(mach_vm_read, 1)","python":true,"names":["mach_vm_read"]}
+{"line":"call(mach_vm_readA, 1)","python":true,"names":["mach_vm_readA"]}
+{"line":"call(mach_vm_readW, 1)","python":true,"names":["mach_vm_readW"]}
+{"line":"call(mach_vm_write, 1)","python":true,"names":["mach_vm_write"]}
+{"line":"call(mach_vm_writeA, 1)","python":true,"names":["mach_vm_writeA"]}
+{"line":"call(mach_vm_writeW, 1)","python":true,"names":["mach_vm_writeW"]}
+{"line":"call(vm_read, 1)","python":true,"names":["vm_read"]}
+{"line":"call(vm_readA, 1)","python":true,"names":["vm_readA"]}
+{"line":"call(vm_readW, 1)","python":true,"names":["vm_readW"]}
+{"line":"call(vm_write, 1)","python":true,"names":["vm_write"]}
+{"line":"call(vm_writeA, 1)","python":true,"names":["vm_writeA"]}
+{"line":"call(vm_writeW, 1)","python":true,"names":["vm_writeW"]}
+{"line":"call(ReadProcessMemory, 1)","python":true,"names":["ReadProcessMemory"]}
+{"line":"call(ReadProcessMemoryA, 1)","python":true,"names":["ReadProcessMemoryA"]}
+{"line":"call(ReadProcessMemoryW, 1)","python":true,"names":["ReadProcessMemoryW"]}
+{"line":"call(WriteProcessMemory, 1)","python":true,"names":["WriteProcessMemory"]}
+{"line":"call(WriteProcessMemoryA, 1)","python":true,"names":["WriteProcessMemoryA"]}
+{"line":"call(WriteProcessMemoryW, 1)","python":true,"names":["WriteProcessMemoryW"]}
+{"line":"call(OpenProcess, 1)","python":true,"names":["OpenProcess"]}
+{"line":"call(OpenProcessA, 1)","python":true,"names":["OpenProcessA"]}
+{"line":"call(OpenProcessW, 1)","python":true,"names":["OpenProcessW"]}
+{"line":"call(ptrace, 1)","python":true,"names":["ptrace"]}
+{"line":"call(ptraceA, 1)","python":true,"names":["ptraceA"]}
+{"line":"call(ptraceW, 1)","python":true,"names":["ptraceW"]}
+{"line":"call(NtOpenProcess, 1)","python":true,"names":["NtOpenProcess"]}
+{"line":"call(NtOpenProcessA, 1)","python":true,"names":["NtOpenProcessA"]}
+{"line":"call(NtOpenProcessW, 1)","python":true,"names":["NtOpenProcessW"]}
+{"line":"call(ZwOpenProcess, 1)","python":true,"names":["ZwOpenProcess"]}
+{"line":"call(ZwOpenProcessA, 1)","python":true,"names":["ZwOpenProcessA"]}
+{"line":"call(ZwOpenProcessW, 1)","python":true,"names":["ZwOpenProcessW"]}
+{"line":"call(VirtualQueryEx, 1)","python":true,"names":["VirtualQueryEx"]}
+{"line":"call(VirtualQueryExA, 1)","python":true,"names":["VirtualQueryExA"]}
+{"line":"call(VirtualQueryExW, 1)","python":true,"names":["VirtualQueryExW"]}
+{"line":"call(VirtualAllocEx, 1)","python":true,"names":["VirtualAllocEx"]}
+{"line":"call(VirtualAllocExA, 1)","python":true,"names":["VirtualAllocExA"]}
+{"line":"call(VirtualAllocExW, 1)","python":true,"names":["VirtualAllocExW"]}
+{"line":"call(VirtualProtectEx, 1)","python":true,"names":["VirtualProtectEx"]}
+{"line":"call(VirtualProtectExA, 1)","python":true,"names":["VirtualProtectExA"]}
+{"line":"call(VirtualProtectExW, 1)","python":true,"names":["VirtualProtectExW"]}
+{"line":"call(CreateRemoteThread, 1)","python":true,"names":["CreateRemoteThread"]}
+{"line":"call(CreateRemoteThreadA, 1)","python":true,"names":["CreateRemoteThreadA"]}
+{"line":"call(CreateRemoteThreadW, 1)","python":true,"names":["CreateRemoteThreadW"]}
+{"line":"call(NtReadVirtualMemory, 1)","python":true,"names":["NtReadVirtualMemory"]}
+{"line":"call(NtReadVirtualMemoryA, 1)","python":true,"names":["NtReadVirtualMemoryA"]}
+{"line":"call(NtReadVirtualMemoryW, 1)","python":true,"names":["NtReadVirtualMemoryW"]}
+{"line":"call(ZwReadVirtualMemory, 1)","python":true,"names":["ZwReadVirtualMemory"]}
+{"line":"call(ZwReadVirtualMemoryA, 1)","python":true,"names":["ZwReadVirtualMemoryA"]}
+{"line":"call(ZwReadVirtualMemoryW, 1)","python":true,"names":["ZwReadVirtualMemoryW"]}
+{"line":"call(NtWriteVirtualMemory, 1)","python":true,"names":["NtWriteVirtualMemory"]}
+{"line":"call(NtWriteVirtualMemoryA, 1)","python":true,"names":["NtWriteVirtualMemoryA"]}
+{"line":"call(NtWriteVirtualMemoryW, 1)","python":true,"names":["NtWriteVirtualMemoryW"]}
+{"line":"call(Toolhelp32ReadProcessMemory, 1)","python":true,"names":["Toolhelp32ReadProcessMemory"]}
+{"line":"call(Toolhelp32ReadProcessMemoryA, 1)","python":true,"names":["Toolhelp32ReadProcessMemoryA"]}
+{"line":"call(Toolhelp32ReadProcessMemoryW, 1)","python":true,"names":["Toolhelp32ReadProcessMemoryW"]}
+{"line":"call(DebugActiveProcess, 1)","python":true,"names":["DebugActiveProcess"]}
+{"line":"call(DebugActiveProcessA, 1)","python":true,"names":["DebugActiveProcessA"]}
+{"line":"call(DebugActiveProcessW, 1)","python":true,"names":["DebugActiveProcessW"]}
+{"line":"call(pymem, 1)","python":true,"names":["pymem"]}
+{"line":"call(pymemA, 1)","python":true,"names":["pymemA"]}
+{"line":"call(pymemW, 1)","python":true,"names":["pymemW"]}
+{"line":"call(ReadWriteMemory, 1)","python":true,"names":["ReadWriteMemory"]}
+{"line":"call(ReadWriteMemoryA, 1)","python":true,"names":["ReadWriteMemoryA"]}
+{"line":"call(ReadWriteMemoryW, 1)","python":true,"names":["ReadWriteMemoryW"]}
+{"line":"call(frida, 1)","python":true,"names":["frida"]}
+{"line":"call(fridaA, 1)","python":true,"names":["fridaA"]}
+{"line":"call(fridaW, 1)","python":true,"names":["fridaW"]}
+{"line":"call(QueryFullProcessImageName, 1)","python":true,"names":["QueryFullProcessImageName"]}
+{"line":"call(QueryFullProcessImageNameA, 1)","python":true,"names":["QueryFullProcessImageNameA"]}
+{"line":"call(QueryFullProcessImageNameW, 1)","python":true,"names":["QueryFullProcessImageNameW"]}
+{"line":"call(GetProcessImageFileName, 1)","python":true,"names":["GetProcessImageFileName"]}
+{"line":"call(GetProcessImageFileNameA, 1)","python":true,"names":["GetProcessImageFileNameA"]}
+{"line":"call(GetProcessImageFileNameW, 1)","python":true,"names":["GetProcessImageFileNameW"]}
+{"line":"call(K32GetProcessImageFileName, 1)","python":true,"names":["K32GetProcessImageFileName"]}
+{"line":"call(K32GetProcessImageFileNameA, 1)","python":true,"names":["K32GetProcessImageFileNameA"]}
+{"line":"call(K32GetProcessImageFileNameW, 1)","python":true,"names":["K32GetProcessImageFileNameW"]}
+{"line":"call(EnumProcesses, 1)","python":true,"names":["EnumProcesses"]}
+{"line":"call(EnumProcessesA, 1)","python":true,"names":["EnumProcessesA"]}
+{"line":"call(EnumProcessesW, 1)","python":true,"names":["EnumProcessesW"]}
+{"line":"call(K32EnumProcesses, 1)","python":true,"names":["K32EnumProcesses"]}
+{"line":"call(K32EnumProcessesA, 1)","python":true,"names":["K32EnumProcessesA"]}
+{"line":"call(K32EnumProcessesW, 1)","python":true,"names":["K32EnumProcessesW"]}
+{"line":"call(EnumProcessModules, 1)","python":true,"names":["EnumProcessModules"]}
+{"line":"call(EnumProcessModulesA, 1)","python":true,"names":["EnumProcessModulesA"]}
+{"line":"call(EnumProcessModulesW, 1)","python":true,"names":["EnumProcessModulesW"]}
+{"line":"call(EnumProcessModulesEx, 1)","python":true,"names":["EnumProcessModulesEx"]}
+{"line":"call(EnumProcessModulesExA, 1)","python":true,"names":["EnumProcessModulesExA"]}
+{"line":"call(EnumProcessModulesExW, 1)","python":true,"names":["EnumProcessModulesExW"]}
+{"line":"call(K32EnumProcessModules, 1)","python":true,"names":["K32EnumProcessModules"]}
+{"line":"call(K32EnumProcessModulesA, 1)","python":true,"names":["K32EnumProcessModulesA"]}
+{"line":"call(K32EnumProcessModulesW, 1)","python":true,"names":["K32EnumProcessModulesW"]}
+{"line":"call(GetModuleFileNameEx, 1)","python":true,"names":["GetModuleFileNameEx"]}
+{"line":"call(GetModuleFileNameExA, 1)","python":true,"names":["GetModuleFileNameExA"]}
+{"line":"call(GetModuleFileNameExW, 1)","python":true,"names":["GetModuleFileNameExW"]}
+{"line":"call(K32GetModuleFileNameEx, 1)","python":true,"names":["K32GetModuleFileNameEx"]}
+{"line":"call(K32GetModuleFileNameExA, 1)","python":true,"names":["K32GetModuleFileNameExA"]}
+{"line":"call(K32GetModuleFileNameExW, 1)","python":true,"names":["K32GetModuleFileNameExW"]}
+{"line":"call(CreateToolhelp32Snapshot, 1)","python":true,"names":["CreateToolhelp32Snapshot"]}
+{"line":"call(CreateToolhelp32SnapshotA, 1)","python":true,"names":["CreateToolhelp32SnapshotA"]}
+{"line":"call(CreateToolhelp32SnapshotW, 1)","python":true,"names":["CreateToolhelp32SnapshotW"]}
+{"line":"call(Process32First, 1)","python":true,"names":["Process32First"]}
+{"line":"call(Process32FirstA, 1)","python":true,"names":["Process32FirstA"]}
+{"line":"call(Process32FirstW, 1)","python":true,"names":["Process32FirstW"]}
+{"line":"call(Process32Next, 1)","python":true,"names":["Process32Next"]}
+{"line":"call(Process32NextA, 1)","python":true,"names":["Process32NextA"]}
+{"line":"call(Process32NextW, 1)","python":true,"names":["Process32NextW"]}
+{"line":"call(NtQueryInformationProcess, 1)","python":true,"names":["NtQueryInformationProcess"]}
+{"line":"call(NtQueryInformationProcessA, 1)","python":true,"names":["NtQueryInformationProcessA"]}
+{"line":"call(NtQueryInformationProcessW, 1)","python":true,"names":["NtQueryInformationProcessW"]}
+{"line":"call(NtQuerySystemInformation, 1)","python":true,"names":["NtQuerySystemInformation"]}
+{"line":"call(NtQuerySystemInformationA, 1)","python":true,"names":["NtQuerySystemInformationA"]}
+{"line":"call(NtQuerySystemInformationW, 1)","python":true,"names":["NtQuerySystemInformationW"]}
+{"line":"call(GetWindowThreadProcessId, 1)","python":true,"names":["GetWindowThreadProcessId"]}
+{"line":"call(GetWindowThreadProcessIdA, 1)","python":true,"names":["GetWindowThreadProcessIdA"]}
+{"line":"call(GetWindowThreadProcessIdW, 1)","python":true,"names":["GetWindowThreadProcessIdW"]}
+{"line":"call(ProcessDiagnosticInfo, 1)","python":true,"names":["ProcessDiagnosticInfo"]}
+{"line":"call(ProcessDiagnosticInfoA, 1)","python":true,"names":["ProcessDiagnosticInfoA"]}
+{"line":"call(ProcessDiagnosticInfoW, 1)","python":true,"names":["ProcessDiagnosticInfoW"]}
+{"line":"call(AppDiagnosticInfo, 1)","python":true,"names":["AppDiagnosticInfo"]}
+{"line":"call(AppDiagnosticInfoA, 1)","python":true,"names":["AppDiagnosticInfoA"]}
+{"line":"call(AppDiagnosticInfoW, 1)","python":true,"names":["AppDiagnosticInfoW"]}
+{"line":"call(AppDiagnosticInfoWatcher, 1)","python":true,"names":["AppDiagnosticInfoWatcher"]}
+{"line":"call(AppDiagnosticInfoWatcherA, 1)","python":true,"names":["AppDiagnosticInfoWatcherA"]}
+{"line":"call(AppDiagnosticInfoWatcherW, 1)","python":true,"names":["AppDiagnosticInfoWatcherW"]}
+{"line":"call(request_info_for_app_async, 1)","python":true,"names":["request_info_for_app_async"]}
+{"line":"call(request_info_for_app_asyncA, 1)","python":true,"names":["request_info_for_app_asyncA"]}
+{"line":"call(request_info_for_app_asyncW, 1)","python":true,"names":["request_info_for_app_asyncW"]}
+{"line":"call(request_info_for_package_async, 1)","python":true,"names":["request_info_for_package_async"]}
+{"line":"call(request_info_for_package_asyncA, 1)","python":true,"names":["request_info_for_package_asyncA"]}
+{"line":"call(request_info_for_package_asyncW, 1)","python":true,"names":["request_info_for_package_asyncW"]}
+{"line":"call(psutil, 1)","python":true,"names":["psutil"]}
+{"line":"call(psutilA, 1)","python":true,"names":["psutilA"]}
+{"line":"call(psutilW, 1)","python":true,"names":["psutilW"]}
+{"line":"call(process_iter, 1)","python":true,"names":["process_iter"]}
+{"line":"call(process_iterA, 1)","python":true,"names":["process_iterA"]}
+{"line":"call(process_iterW, 1)","python":true,"names":["process_iterW"]}
+{"line":"call(memory_maps, 1)","python":true,"names":["memory_maps"]}
+{"line":"call(memory_mapsA, 1)","python":true,"names":["memory_mapsA"]}
+{"line":"call(memory_mapsW, 1)","python":true,"names":["memory_mapsW"]}
+{"line":"call(tasklist, 1)","python":true,"names":["tasklist"]}
+{"line":"call(tasklistA, 1)","python":true,"names":["tasklistA"]}
+{"line":"call(tasklistW, 1)","python":true,"names":["tasklistW"]}
+{"line":"call(Get-Process, 1)","python":true,"names":["Get-Process"]}
+{"line":"call(Get-ProcessA, 1)","python":true,"names":["Get-ProcessA"]}
+{"line":"call(Get-ProcessW, 1)","python":true,"names":["Get-ProcessW"]}
+{"line":"call(gps, 1)","python":true,"names":["gps"]}
+{"line":"call(gpsA, 1)","python":true,"names":["gpsA"]}
+{"line":"call(gpsW, 1)","python":true,"names":["gpsW"]}
+{"line":"call(pgrep, 1)","python":true,"names":["pgrep"]}
+{"line":"call(pgrepA, 1)","python":true,"names":["pgrepA"]}
+{"line":"call(pgrepW, 1)","python":true,"names":["pgrepW"]}
+{"line":"call(wmic, 1)","python":true,"names":["wmic"]}
+{"line":"call(wmicA, 1)","python":true,"names":["wmicA"]}
+{"line":"call(wmicW, 1)","python":true,"names":["wmicW"]}
+{"line":"call(Win32_Process, 1)","python":true,"names":["Win32_Process"]}
+{"line":"call(Win32_ProcessA, 1)","python":true,"names":["Win32_ProcessA"]}
+{"line":"call(Win32_ProcessW, 1)","python":true,"names":["Win32_ProcessW"]}
+{"line":"call(GetExtendedTcpTable, 1)","python":true,"names":["GetExtendedTcpTable"]}
+{"line":"call(GetExtendedTcpTableA, 1)","python":true,"names":["GetExtendedTcpTableA"]}
+{"line":"call(GetExtendedTcpTableW, 1)","python":true,"names":["GetExtendedTcpTableW"]}
+{"line":"call(GetExtendedUdpTable, 1)","python":true,"names":["GetExtendedUdpTable"]}
+{"line":"call(GetExtendedUdpTableA, 1)","python":true,"names":["GetExtendedUdpTableA"]}
+{"line":"call(GetExtendedUdpTableW, 1)","python":true,"names":["GetExtendedUdpTableW"]}
+{"line":"call(GetTcpTable, 1)","python":true,"names":["GetTcpTable"]}
+{"line":"call(GetTcpTableA, 1)","python":true,"names":["GetTcpTableA"]}
+{"line":"call(GetTcpTableW, 1)","python":true,"names":["GetTcpTableW"]}
+{"line":"call(GetTcpTable2, 1)","python":true,"names":["GetTcpTable2"]}
+{"line":"call(GetTcpTable2A, 1)","python":true,"names":["GetTcpTable2A"]}
+{"line":"call(GetTcpTable2W, 1)","python":true,"names":["GetTcpTable2W"]}
+{"line":"call(GetTcp6Table, 1)","python":true,"names":["GetTcp6Table"]}
+{"line":"call(GetTcp6TableA, 1)","python":true,"names":["GetTcp6TableA"]}
+{"line":"call(GetTcp6TableW, 1)","python":true,"names":["GetTcp6TableW"]}
+{"line":"call(GetTcp6Table2, 1)","python":true,"names":["GetTcp6Table2"]}
+{"line":"call(GetTcp6Table2A, 1)","python":true,"names":["GetTcp6Table2A"]}
+{"line":"call(GetTcp6Table2W, 1)","python":true,"names":["GetTcp6Table2W"]}
+{"line":"call(GetUdpTable, 1)","python":true,"names":["GetUdpTable"]}
+{"line":"call(GetUdpTableA, 1)","python":true,"names":["GetUdpTableA"]}
+{"line":"call(GetUdpTableW, 1)","python":true,"names":["GetUdpTableW"]}
+{"line":"call(GetUdp6Table, 1)","python":true,"names":["GetUdp6Table"]}
+{"line":"call(GetUdp6TableA, 1)","python":true,"names":["GetUdp6TableA"]}
+{"line":"call(GetUdp6TableW, 1)","python":true,"names":["GetUdp6TableW"]}
+{"line":"call(net_connections, 1)","python":true,"names":["net_connections"]}
+{"line":"call(net_connectionsA, 1)","python":true,"names":["net_connectionsA"]}
+{"line":"call(net_connectionsW, 1)","python":true,"names":["net_connectionsW"]}
+{"line":"call(netstat, 1)","python":true,"names":["netstat"]}
+{"line":"call(netstatA, 1)","python":true,"names":["netstatA"]}
+{"line":"call(netstatW, 1)","python":true,"names":["netstatW"]}
+{"line":"call(lsof, 1)","python":true,"names":["lsof"]}
+{"line":"call(lsofA, 1)","python":true,"names":["lsofA"]}
+{"line":"call(lsofW, 1)","python":true,"names":["lsofW"]}
+{"line":"call(nettop, 1)","python":true,"names":["nettop"]}
+{"line":"call(nettopA, 1)","python":true,"names":["nettopA"]}
+{"line":"call(nettopW, 1)","python":true,"names":["nettopW"]}
+{"line":"call(Get-NetTCPConnection, 1)","python":true,"names":["Get-NetTCPConnection"]}
+{"line":"call(Get-NetTCPConnectionA, 1)","python":true,"names":["Get-NetTCPConnectionA"]}
+{"line":"call(Get-NetTCPConnectionW, 1)","python":true,"names":["Get-NetTCPConnectionW"]}
+{"line":"call(tshark, 1)","python":true,"names":["tshark"]}
+{"line":"call(tsharkA, 1)","python":true,"names":["tsharkA"]}
+{"line":"call(tsharkW, 1)","python":true,"names":["tsharkW"]}
+{"line":"call(tcpdump, 1)","python":true,"names":["tcpdump"]}
+{"line":"call(tcpdumpA, 1)","python":true,"names":["tcpdumpA"]}
+{"line":"call(tcpdumpW, 1)","python":true,"names":["tcpdumpW"]}
+{"line":"call(dumpcap, 1)","python":true,"names":["dumpcap"]}
+{"line":"call(dumpcapA, 1)","python":true,"names":["dumpcapA"]}
+{"line":"call(dumpcapW, 1)","python":true,"names":["dumpcapW"]}
+{"line":"call(scapy, 1)","python":true,"names":["scapy"]}
+{"line":"call(scapyA, 1)","python":true,"names":["scapyA"]}
+{"line":"call(scapyW, 1)","python":true,"names":["scapyW"]}
+{"line":"call(pyshark, 1)","python":true,"names":["pyshark"]}
+{"line":"call(pysharkA, 1)","python":true,"names":["pysharkA"]}
+{"line":"call(pysharkW, 1)","python":true,"names":["pysharkW"]}
+{"line":"call(pydivert, 1)","python":true,"names":["pydivert"]}
+{"line":"call(pydivertA, 1)","python":true,"names":["pydivertA"]}
+{"line":"call(pydivertW, 1)","python":true,"names":["pydivertW"]}
+{"line":"call(CGEventPost, 1)","python":true,"names":["CGEventPost"]}
+{"line":"call(CGEventPostA, 1)","python":true,"names":["CGEventPostA"]}
+{"line":"call(CGEventPostW, 1)","python":true,"names":["CGEventPostW"]}
+{"line":"call(CGEventPostToPid, 1)","python":true,"names":["CGEventPostToPid"]}
+{"line":"call(CGEventPostToPidA, 1)","python":true,"names":["CGEventPostToPidA"]}
+{"line":"call(CGEventPostToPidW, 1)","python":true,"names":["CGEventPostToPidW"]}
+{"line":"call(CGEventPostToPSN, 1)","python":true,"names":["CGEventPostToPSN"]}
+{"line":"call(CGEventPostToPSNA, 1)","python":true,"names":["CGEventPostToPSNA"]}
+{"line":"call(CGEventPostToPSNW, 1)","python":true,"names":["CGEventPostToPSNW"]}
+{"line":"call(CGEventCreateKeyboardEvent, 1)","python":true,"names":["CGEventCreateKeyboardEvent"]}
+{"line":"call(CGEventCreateKeyboardEventA, 1)","python":true,"names":["CGEventCreateKeyboardEventA"]}
+{"line":"call(CGEventCreateKeyboardEventW, 1)","python":true,"names":["CGEventCreateKeyboardEventW"]}
+{"line":"call(CGEventCreateMouseEvent, 1)","python":true,"names":["CGEventCreateMouseEvent"]}
+{"line":"call(CGEventCreateMouseEventA, 1)","python":true,"names":["CGEventCreateMouseEventA"]}
+{"line":"call(CGEventCreateMouseEventW, 1)","python":true,"names":["CGEventCreateMouseEventW"]}
+{"line":"call(CGEventCreateScrollWheelEvent, 1)","python":true,"names":["CGEventCreateScrollWheelEvent"]}
+{"line":"call(CGEventCreateScrollWheelEventA, 1)","python":true,"names":["CGEventCreateScrollWheelEventA"]}
+{"line":"call(CGEventCreateScrollWheelEventW, 1)","python":true,"names":["CGEventCreateScrollWheelEventW"]}
+{"line":"call(SendInput, 1)","python":true,"names":["SendInput"]}
+{"line":"call(SendInputA, 1)","python":true,"names":["SendInputA"]}
+{"line":"call(SendInputW, 1)","python":true,"names":["SendInputW"]}
+{"line":"call(keybd_event, 1)","python":true,"names":["keybd_event"]}
+{"line":"call(keybd_eventA, 1)","python":true,"names":["keybd_eventA"]}
+{"line":"call(keybd_eventW, 1)","python":true,"names":["keybd_eventW"]}
+{"line":"call(mouse_event, 1)","python":true,"names":["mouse_event"]}
+{"line":"call(mouse_eventA, 1)","python":true,"names":["mouse_eventA"]}
+{"line":"call(mouse_eventW, 1)","python":true,"names":["mouse_eventW"]}
+{"line":"call(PostMessage, 1)","python":true,"names":["PostMessage"]}
+{"line":"call(PostMessageA, 1)","python":true,"names":["PostMessageA"]}
+{"line":"call(PostMessageW, 1)","python":true,"names":["PostMessageW"]}
+{"line":"call(SendMessage, 1)","python":true,"names":["SendMessage"]}
+{"line":"call(SendMessageA, 1)","python":true,"names":["SendMessageA"]}
+{"line":"call(SendMessageW, 1)","python":true,"names":["SendMessageW"]}
+{"line":"call(PostThreadMessage, 1)","python":true,"names":["PostThreadMessage"]}
+{"line":"call(PostThreadMessageA, 1)","python":true,"names":["PostThreadMessageA"]}
+{"line":"call(PostThreadMessageW, 1)","python":true,"names":["PostThreadMessageW"]}
+{"line":"call(SendMessageTimeout, 1)","python":true,"names":["SendMessageTimeout"]}
+{"line":"call(SendMessageTimeoutA, 1)","python":true,"names":["SendMessageTimeoutA"]}
+{"line":"call(SendMessageTimeoutW, 1)","python":true,"names":["SendMessageTimeoutW"]}
+{"line":"call(SendNotifyMessage, 1)","python":true,"names":["SendNotifyMessage"]}
+{"line":"call(SendNotifyMessageA, 1)","python":true,"names":["SendNotifyMessageA"]}
+{"line":"call(SendNotifyMessageW, 1)","python":true,"names":["SendNotifyMessageW"]}
+{"line":"call(SendMessageCallback, 1)","python":true,"names":["SendMessageCallback"]}
+{"line":"call(SendMessageCallbackA, 1)","python":true,"names":["SendMessageCallbackA"]}
+{"line":"call(SendMessageCallbackW, 1)","python":true,"names":["SendMessageCallbackW"]}
+{"line":"call(AttachThreadInput, 1)","python":true,"names":["AttachThreadInput"]}
+{"line":"call(AttachThreadInputA, 1)","python":true,"names":["AttachThreadInputA"]}
+{"line":"call(AttachThreadInputW, 1)","python":true,"names":["AttachThreadInputW"]}
+{"line":"call(PrintWindow, 1)","python":true,"names":["PrintWindow"]}
+{"line":"call(PrintWindowA, 1)","python":true,"names":["PrintWindowA"]}
+{"line":"call(PrintWindowW, 1)","python":true,"names":["PrintWindowW"]}
+{"line":"call(GetWindowText, 1)","python":true,"names":["GetWindowText"]}
+{"line":"call(GetWindowTextA, 1)","python":true,"names":["GetWindowTextA"]}
+{"line":"call(GetWindowTextW, 1)","python":true,"names":["GetWindowTextW"]}
+{"line":"call(GetWindowTextLength, 1)","python":true,"names":["GetWindowTextLength"]}
+{"line":"call(GetWindowTextLengthA, 1)","python":true,"names":["GetWindowTextLengthA"]}
+{"line":"call(GetWindowTextLengthW, 1)","python":true,"names":["GetWindowTextLengthW"]}
+{"line":"call(InputInjector, 1)","python":true,"names":["InputInjector"]}
+{"line":"call(InputInjectorA, 1)","python":true,"names":["InputInjectorA"]}
+{"line":"call(InputInjectorW, 1)","python":true,"names":["InputInjectorW"]}
+{"line":"call(inject_keyboard_input, 1)","python":true,"names":["inject_keyboard_input"]}
+{"line":"call(inject_keyboard_inputA, 1)","python":true,"names":["inject_keyboard_inputA"]}
+{"line":"call(inject_keyboard_inputW, 1)","python":true,"names":["inject_keyboard_inputW"]}
+{"line":"call(inject_mouse_input, 1)","python":true,"names":["inject_mouse_input"]}
+{"line":"call(inject_mouse_inputA, 1)","python":true,"names":["inject_mouse_inputA"]}
+{"line":"call(inject_mouse_inputW, 1)","python":true,"names":["inject_mouse_inputW"]}
+{"line":"call(SetCursorPos, 1)","python":true,"names":["SetCursorPos"]}
+{"line":"call(SetCursorPosA, 1)","python":true,"names":["SetCursorPosA"]}
+{"line":"call(SetCursorPosW, 1)","python":true,"names":["SetCursorPosW"]}
+{"line":"call(BlockInput, 1)","python":true,"names":["BlockInput"]}
+{"line":"call(BlockInputA, 1)","python":true,"names":["BlockInputA"]}
+{"line":"call(BlockInputW, 1)","python":true,"names":["BlockInputW"]}
+{"line":"call(pyautogui, 1)","python":true,"names":["pyautogui"]}
+{"line":"call(pyautoguiA, 1)","python":true,"names":["pyautoguiA"]}
+{"line":"call(pyautoguiW, 1)","python":true,"names":["pyautoguiW"]}
+{"line":"call(pynput, 1)","python":true,"names":["pynput"]}
+{"line":"call(pynputA, 1)","python":true,"names":["pynputA"]}
+{"line":"call(pynputW, 1)","python":true,"names":["pynputW"]}
+{"line":"call(pydirectinput, 1)","python":true,"names":["pydirectinput"]}
+{"line":"call(pydirectinputA, 1)","python":true,"names":["pydirectinputA"]}
+{"line":"call(pydirectinputW, 1)","python":true,"names":["pydirectinputW"]}
+{"line":"call(pywinauto, 1)","python":true,"names":["pywinauto"]}
+{"line":"call(pywinautoA, 1)","python":true,"names":["pywinautoA"]}
+{"line":"call(pywinautoW, 1)","python":true,"names":["pywinautoW"]}
+{"line":"call(SetWindowsHookEx, 1)","python":true,"names":["SetWindowsHookEx"]}
+{"line":"call(SetWindowsHookExA, 1)","python":true,"names":["SetWindowsHookExA"]}
+{"line":"call(SetWindowsHookExW, 1)","python":true,"names":["SetWindowsHookExW"]}
+{"line":"import pymem","python":true,"names":["pymem"]}
+{"line":"from ReadWriteMemory import ReadWriteMemory","python":true,"names":["ReadWriteMemory","ReadWriteMemory"]}
+{"line":"session = frida.attach(\"x\")","python":true,"names":["frida"]}
+{"line":"import pyautogui","python":true,"names":["pyautogui"]}
+{"line":"from pynput.keyboard import Controller","python":true,"names":["pynput"]}
+{"line":"import pydirectinput","python":true,"names":["pydirectinput"]}
+{"line":"from pywinauto import Application","python":true,"names":["pywinauto"]}
+{"line":"from scapy.all import sniff","python":true,"names":["scapy"]}
+{"line":"import pyshark","python":true,"names":["pyshark"]}
+{"line":"import pydivert","python":true,"names":["pydivert"]}
+{"line":"subprocess.run([\"netstat\", \"-an\"], timeout=5)","python":true,"names":["netstat"]}
+{"line":"[\"lsof\", \"-i\"]","python":true,"names":["lsof"]}
+{"line":"[\"nettop\", \"-P\", \"-L\", \"1\"]","python":true,"names":["nettop"]}
+{"line":"[\"tasklist\", \"/FO\", \"CSV\"]","python":true,"names":["tasklist"]}
+{"line":"\"powershell -Command Get-NetTCPConnection\"","python":true,"names":["Get-NetTCPConnection"]}
+{"line":"\"Get-Process -Name x\"","python":true,"names":["Get-Process"]}
+{"line":"[\"pgrep\", \"x\"]","python":true,"names":["pgrep"]}
+{"line":"[\"wmic\", \"process\", \"list\"]","python":true,"names":["wmic"]}
+{"line":"wmi.WMI().Win32_Process(name=\"x\")","python":true,"names":["Win32_Process"]}
+{"line":"[\"tshark\", \"-i\", \"en0\"]","python":true,"names":["tshark"]}
+{"line":"\"tcpdump -i any port 8484\"","python":true,"names":["tcpdump"]}
+{"line":"[\"dumpcap\", \"-w\", \"x.pcap\"]","python":true,"names":["dumpcap"]}
+{"line":"pynput_helper = 1","python":true,"names":[]}
+{"line":"Get-ProcessMitigation","python":true,"names":[]}
+{"line":"self.frida_count","python":true,"names":[]}
+{"line":"import keyboard","python":true,"names":["keyboard"]}
+{"line":"import os, keyboard as kb","python":true,"names":["keyboard"]}
+{"line":"try: import keyboard","python":true,"names":["keyboard"]}
+{"line":"x = 1; import keyboard","python":true,"names":["keyboard"]}
+{"line":"    import keyboard.mouse","python":true,"names":["keyboard"]}
+{"line":"        import mouse","python":true,"names":["mouse"]}
+{"line":"from mouse import click","python":true,"names":["mouse"]}
+{"line":"import wmi","python":true,"names":["wmi"]}
+{"line":"importlib.import_module(\"wmi\")","python":true,"names":["wmi"]}
+{"line":"import_module(name=\"wmi\")","python":true,"names":["wmi"]}
+{"line":"__import__(\"ahk\")","python":true,"names":["ahk"]}
+{"line":"from ahk import AHK","python":true,"names":["ahk"]}
+{"line":"subprocess.run([\"ps\", \"-A\"], timeout=5)","python":true,"names":["ps"]}
+{"line":"[\"/bin/ps\"]","python":true,"names":["ps"]}
+{"line":"subprocess.run(\"ps\")","python":true,"names":["ps"]}
+{"line":"os.system(\"ps aux | grep x\")","python":true,"names":["ps"]}
+{"line":"\"NETSTAT -an\"","python":true,"names":["NETSTAT"]}
+{"line":"[\"Tasklist\"]","python":true,"names":["Tasklist"]}
+{"line":"\"get-process\"","python":true,"names":["get-process"]}
+{"line":"\"powershell -c get-nettcpconnection\"","python":true,"names":["get-nettcpconnection"]}
+{"line":"\"powershell -c gps\"","python":true,"names":["gps"]}
+{"line":"\"GPS\"","python":true,"names":["GPS"]}
+{"line":"select * from win32_process","python":true,"names":["win32_process"]}
+{"line":"import keyboard; subprocess.run([\"Netstat\"])","python":true,"names":["keyboard","Netstat"]}
+{"line":"subprocess.run([\"ps\"]); import psutil","python":true,"names":["ps","psutil"]}
+{"line":"__import__ (\"keyboard\")","python":true,"names":["keyboard"]}
+{"line":"importlib.import_module (\"wmi\")","python":true,"names":["wmi"]}
+{"line":"__import__(r\"ahk\")","python":true,"names":["ahk"]}
+{"line":"import_module(R'mouse')","python":true,"names":["mouse"]}
+{"line":"subprocess.run (\"ps\")","python":true,"names":["ps"]}
+{"line":"subprocess.run(r\"ps\")","python":true,"names":["ps"]}
+{"line":"subprocess.run([r\"ps\", \"-A\"])","python":true,"names":["ps"]}
+{"line":"subprocess.getoutput(\"ps\")","python":true,"names":["ps"]}
+{"line":"subprocess.getstatusoutput(\"ps\")","python":true,"names":["ps"]}
+{"line":"asyncio.create_subprocess_exec(\"ps\")","python":true,"names":["ps"]}
+{"line":"asyncio.create_subprocess_shell(\"ps\")","python":true,"names":["ps"]}
+{"line":"subprocess.run(args=\"ps\")","python":true,"names":["ps"]}
+{"line":"asyncio.create_subprocess_exec(program=\"/usr/bin/ps\")","python":true,"names":["ps"]}
+{"line":"keyboard = Keyboard()","python":true,"names":[]}
+{"line":"self.mouse.x = 2","python":true,"names":[]}
+{"line":"from pynput import mouse","python":true,"names":["pynput"]}
+{"line":"from .keyboard import layout","python":true,"names":[]}
+{"line":"# import keyboard to type","python":true,"names":[]}
+{"line":"unit = \"ps\"","python":true,"names":[]}
+{"line":"(\"ps\", \"ns\")","python":true,"names":[]}
+{"line":"x.endswith(\"ps\")","python":true,"names":[]}
+{"line":"units[\"ps\"]","python":true,"names":[]}
+{"line":"d[ \"ps\" ] = 1","python":true,"names":[]}
+{"line":"\"apps -A\"","python":true,"names":[]}
+{"line":"[\"psx\"]","python":true,"names":[]}
+{"line":"import Psutil","python":true,"names":[]}
+{"line":"\"gpsd\"","python":true,"names":[]}
+{"line":"PSUTIL = 1","python":true,"names":[]}
+{"line":"Pymem = 1","python":true,"names":[]}
+{"line":"[\"/usrps\"]","python":true,"names":[]}
+{"line":"subprocess.run(\"/usrps\")","python":true,"names":[]}
+{"line":"subprocess.run(f\"ps\")","python":true,"names":[]}
+{"line":"call(TASKLIST, 1)","python":true,"names":["TASKLIST"]}
+{"line":"call(GET-PROCESS, 1)","python":true,"names":["GET-PROCESS"]}
+{"line":"call(get-process, 1)","python":true,"names":["get-process"]}
+{"line":"call(GPS, 1)","python":true,"names":["GPS"]}
+{"line":"call(PGREP, 1)","python":true,"names":["PGREP"]}
+{"line":"call(WMIC, 1)","python":true,"names":["WMIC"]}
+{"line":"call(WIN32_PROCESS, 1)","python":true,"names":["WIN32_PROCESS"]}
+{"line":"call(win32_process, 1)","python":true,"names":["win32_process"]}
+{"line":"call(NETSTAT, 1)","python":true,"names":["NETSTAT"]}
+{"line":"call(LSOF, 1)","python":true,"names":["LSOF"]}
+{"line":"call(NETTOP, 1)","python":true,"names":["NETTOP"]}
+{"line":"call(GET-NETTCPCONNECTION, 1)","python":true,"names":["GET-NETTCPCONNECTION"]}
+{"line":"call(get-nettcpconnection, 1)","python":true,"names":["get-nettcpconnection"]}
+{"line":"call(TSHARK, 1)","python":true,"names":["TSHARK"]}
+{"line":"call(TCPDUMP, 1)","python":true,"names":["TCPDUMP"]}
+{"line":"call(DUMPCAP, 1)","python":true,"names":["DUMPCAP"]}
+{"files":{"myplugin/leafpeek/__init__.py":"","myplugin/leafpeek/tools/rules.py":"import pymem\n"},"below":"myplugin","found":[["myplugin/leafpeek/tools/rules.py",1,"pymem","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nunsafe { ReadProcessMemory(game, from, to, size, None) }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"ReadProcessMemory","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nuse windows::Win32::System::Threading::OpenProcess;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"OpenProcess","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nmach2::vm::mach_vm_read_overwrite(task, a, b, c, &mut d);\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"mach_vm_read_overwrite","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nunsafe { SendInput(&keys, size) };\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"SendInput","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCGEvent::post(tap, Some(&event));\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"CGEvent::post","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet event = CGEvent :: new_keyboard_event(None, 0, true);\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"CGEvent::new_keyboard_event","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nPostMessageW(game, WM_KEYDOWN, key, 0);\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"PostMessageW","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet call = GetProcAddress(library, name);\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"GetProcAddress","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ncore::arch::asm!(\"syscall\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"asm!","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCommand::new(\"netstat\").arg(\"-b\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"netstat","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCommand::new(\"ps\").arg(\"aux\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"ps","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet stream = TcpStream::connect(place)?;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"TcpStream","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nuse std::net::IpAddr;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"std::net","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nuse std::os::unix::net::SocketAddr;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"std::os::unix::net","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nunsafe extern \"system\" { fn close(a: i32); fn socket(a: i32, b: i32, c: i32) -> usize; }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"socket","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nuse windows::Win32::Networking::WinSock::{connect};\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"WinSock","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCommand::new(\"curl.exe\")\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"curl","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCommand::new(\"/usr/bin/curl\")\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"curl","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nCommand::new(r#\"C:\\Windows\\System32\\CURL.EXE\"#)\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"curl","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nFile::open(format!(\"/proc/{pid}/mem\"));\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"/proc/{pid}/mem","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nevent.post_to_pid(game);\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"post_to_pid","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet quote = '\"'; OpenProcess(); // \"\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"OpenProcess","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet link = \"https://example.test\"; OpenProcess();\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"OpenProcess","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ninclude![\"hidden.txt\"];\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"hidden.txt","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ninclude!(\"../../../outside.rs\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"../../../outside.rs","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n#[path = \"../../../outside.rs\"] mod outside;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"../../../outside.rs","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n#[cfg_attr(windows, path = r#\"hidden.txt\"#)] mod hidden;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"hidden.txt","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ninclude!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../outside.rs\"));\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"include!","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ninclude!(\"hidden.txt\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"hidden.txt","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n#[path = \"hidden.txt\"] mod hidden;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",4,"hidden.txt","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nuse std::{\n    io,\n    // a; b\n    net::{self, SocketAddr},\n};\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["mine/src/lib.rs",7,"net","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\nReadProcessMemory();\n"},"below":".","found":[["mine/src/server.rs",2,"ReadProcessMemory","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[dependencies]\nenigo = \"1\"\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[dev-dependencies]\nenigo = \"1\"\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[build-dependencies.enigo]\nversion = \"1\"\n"},"below":".","found":[["more/Cargo.toml",1,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[target.'cfg(windows)'.dependencies]\nenigo = \"1\"\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[workspace.dependencies]\nenigo = \"1\"\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[target.x.build-dependencies]\nother = { package = \"enigo\", version = \"1\" }\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[dependencies]\npng = { git = \"https://example.test/png\" }\n"},"below":".","found":[["more/Cargo.toml",2,"png","a package that does not come from crates.io"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[dependencies]\npng = { version = \"1\", registry = \"mine\" }\n"},"below":".","found":[["more/Cargo.toml",2,"png","a package that does not come from crates.io"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[dependencies]\npng = { path = \"../../elsewhere\" }\n"},"below":".","found":[["more/Cargo.toml",2,"png","a package that lies outside the folder"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n[[package]]\nname = \"enigo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",10,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"git+https://example.test/png\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",5,"png","a package that does not come from crates.io"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",5,"png","a package without a checksum"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n[[package]]\nname = \"stranger\"\nversion = \"1.0.0\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",10,"stranger","a package that comes from nowhere in this folder"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \" \"\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["approved.toml",1,"png","in [packages] without a reason"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",1,"Cargo.lock","which cannot be read, or approved.toml beside it (TOMLDecodeError)"],["Cargo.toml",1,"Cargo.toml","which cannot be read, or approved.toml beside it (TOMLDecodeError)"],["approved.toml",1,"approved.toml","which cannot be read, or approved.toml beside it (TOMLDecodeError)"],["mine/Cargo.toml",1,"Cargo.toml","which cannot be read, or approved.toml beside it (TOMLDecodeError)"],["mine/src/lib.rs",1,"lib.rs","which cannot be read, or approved.toml beside it (TOMLDecodeError)"],["mine/src/server.rs",1,"server.rs","which cannot be read, or approved.toml beside it (TOMLDecodeError)"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[["Cargo.lock",5,"png","a package that is not in approved.toml"],["Cargo.toml",5,"png","a package that is not in approved.toml"],["mine/src/server.rs",1,"TcpListener","which uses the network, and the file is not named for that in approved.toml"],["mine/src/server.rs",1,"std::net","which uses the network, and the file is not named for that in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","mine/target/made.rs":"OpenProcess();\n","target/debug/made.rs":"OpenProcess();\n"},"below":".","found":[["mine/target/made.rs",1,"OpenProcess","which LeafPeek's rules forbid"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nlet path = \"books/functions.jsonl\";\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nprintln!(\"{path}\", path = \"a.txt\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nconst A: &str = include_str!(\"../../../../data.json\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\nstatic B: &[u8] = include_bytes!(\"../../../../lv.png\");\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\ninclude!(concat!(env!(\"OUT_DIR\"), \"/letters.rs\"));\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n#[path = \"server.rs\"] mod other;\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[lib]\npath = \"../../outside/lib.rs\"\n"},"below":".","found":[["more/Cargo.toml",2,"../../outside/lib.rs","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[[bin]]\nname = \"a\"\npath = \"src/a.txt\"\n"},"below":".","found":[["more/Cargo.toml",3,"src/a.txt","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[package]\nname = \"more\"\nbuild = \"../../outside/build.rs\"\n"},"below":".","found":[["more/Cargo.toml",3,"../../outside/build.rs","Rust source that is not looked through: it lies outside the folder, or its name does not end in .rs"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[workspace]\nmembers = [\"../../outside\"]\n"},"below":".","found":[["more/Cargo.toml",2,"../../outside","a package that lies outside the folder"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[patch.crates-io]\npng = { git = \"https://example.test/png\" }\n"},"below":".","found":[["more/Cargo.toml",2,"png","a package that does not come from crates.io"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n","more/Cargo.toml":"[replace]\n\"enigo:1.0.0\" = { version = \"1\" }\n"},"below":".","found":[["more/Cargo.toml",2,"enigo","a package that is not in approved.toml"]]}
+{"files":{"Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","Cargo.toml":"[workspace]\nmembers = [\"mine\"]\n\n[workspace.dependencies]\npng = \"1\"\n","approved.toml":"[packages]\npng = \"Reads pictures\"\n\n[network]\n\"mine/src/server.rs\" = \"Serves the page\"\n","fuzz/Cargo.lock":"[[package]]\nname = \"mine\"\nversion = \"1.0.0\"\n[[package]]\nname = \"fuzz\"\nversion = \"1.0.0\"\n[[package]]\nname = \"png\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00\"\n","fuzz/Cargo.toml":"[package]\nname = \"fuzz\"\n[workspace]\n[dependencies]\nmine = { path = \"../mine\" }\npng = { version = \"1\", registry = \"crates-io\" }\n","mine/Cargo.toml":"[package]\nname = \"mine\"\n\n[dependencies]\npng.workspace = true\n","mine/src/lib.rs":"//! The keyboard, the mouse and what a net is.\n/// Unlike std::net and OpenProcess; /* and */ #[path = \"old.txt\"]\npub fn net(ps: u8) -> u8 { ps }\n","mine/src/server.rs":"use std::net::TcpListener;\n"},"below":".","found":[]}

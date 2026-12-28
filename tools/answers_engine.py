@@ -1,6 +1,8 @@
 """Writes Python's answers for the engine in Rust: what its parts that remember something say after each step of many sequences.
 
     python tools/answers_engine.py write            rust/books/engine.jsonl
+    python tools/answers_engine.py asked <file> --steps-file <file>
+                                                    the sequences that `tests` wrote down, asked again
     python tools/answers_engine.py check            says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_engine.py tests <file>     all sequences that the Python tests make, also those that the book leaves out
     python tools/answers_engine.py many <file> [--first 0] [--seeds 300]
@@ -8,7 +10,7 @@
 
 A line is one sequence, in the form of the book of single functions (tools/answers.py), so that `leafpeek-dev functions` reads it, and a browser too:
 - `engine_state`: `GameState`, with the readings of each picture; after each step the events and what changed in the values
-- `engine_group`: the rules of the level and the EXP (`LevelAndExp`) alone
+- `engine_group`: the rules of the level and the EXP (`LevelAndExp`) alone; `engine_need`: how two readings of them stand to each other
 - `engine_whereabouts`, `engine_before_play`, `engine_asking`, `engine_rate`, `engine_display`: the class of that name, step by step
 - `engine_learning`: `tools/answers_engine_learning.py`
 
@@ -23,6 +25,7 @@ import json
 import random
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +38,7 @@ from answers import head, line, write  # noqa: E402
 from answers_packed import plain, written  # noqa: E402
 
 from leafpeek.builtin import before_play as book_module  # noqa: E402
+from leafpeek.builtin import exp_need  # noqa: E402
 from leafpeek.builtin import status_bar  # noqa: E402
 from leafpeek.engine.asking import Asking  # noqa: E402
 from leafpeek.engine.before_play import BeforePlay  # noqa: E402
@@ -57,8 +61,17 @@ PIXEL = np.zeros((1, 1, 3), np.uint8)  # where only counts whether there is a pi
 # The forms
 
 
+@dataclass(frozen=True)
+class AsWritten:
+    """Stands for a shop, an inventory or the like that comes back from a book. A state only asks of it whether it is equal to another."""
+
+    told: Any
+
+
 def value_of(value: Any) -> Any:
     """A reading's value: numbers and texts as they are, and every other kind under the name that Rust has for it."""
+    if isinstance(value, AsWritten):
+        return value.told
     if value is None or isinstance(value, (bool, int, float, str)):
         return written(value)
     if isinstance(value, tuple):
@@ -77,7 +90,7 @@ def value_from(told: Any) -> Any:
         from answers import read_back
 
         return read_back(told)
-    raise SystemExit(f"a random sequence has no {next(iter(told))}")
+    return AsWritten(told)
 
 
 def window_of(window: GameWindow | None) -> list[int] | None:
@@ -274,8 +287,16 @@ def engine_display(steps: list[Step]) -> list[Any]:
     return answers
 
 
+def engine_need(old: Any, new: Any) -> Any:
+    """How two readings of the level and EXP stand to each other."""
+    from answers import read_back
+    old, new = read_back(old), read_back(new)
+    able = None not in (old["exp"], old["exp_percent"], new["exp"], new["exp_percent"])
+    return [written(exp_need.need(old)), written(exp_need.need(new)), exp_need.may_be_same(old, new) if able else None, exp_need.relation(old, new)]
+
+
 ASKED: dict[str, Callable[..., Any]] = {one.__name__: one for one in (
-    engine_state, engine_group, engine_whereabouts, engine_before_play, engine_asking, engine_rate, engine_display)} | learning.ASKED
+    engine_state, engine_group, engine_need, engine_whereabouts, engine_before_play, engine_asking, engine_rate, engine_display)} | learning.ASKED
 
 
 # What the Python tests do
@@ -393,7 +414,9 @@ def of_the_tests() -> list[Case]:
 
     recorder = Recorder()
     with recorder.listening():
-        done = pytest.main(["-q", "-p", "no:cacheprovider", "-n", "0", "--durations=15", *[str(ROOT / "tests" / f"{name}.py") for name in (*TESTS, *learning.TESTS)]], plugins=[recorder])
+        files = [str(ROOT / "tests" / f"{name}.py") for name in (*TESTS, *learning.TESTS)]
+        # Nothing of the owner's recordings, which show the names of players, may come into a book.
+        done = pytest.main(["-q", "-p", "no:cacheprovider", "-n", "0", "-m", "not owner_data", "-k", learning.WITHOUT, *files], plugins=[recorder])
     if done not in (0, pytest.ExitCode.OK):
         raise SystemExit("a test fails, so its sequence would be of no use")
     found, known = [], set()
@@ -487,6 +510,19 @@ def random_group(rng: random.Random) -> dict[str, Any]:
 
     missing = rng.choice([["level"], ["level"], ["level"], [], ["exp"], ["level", "exp"], ["exp_percent"], ["level", "exp_format"]])
     return {"old": written(near()), "held": written(near()), "later": written(near()), "missing": missing, "first": rng.random() < 0.15}
+
+
+def random_need(rng: random.Random) -> dict[str, Any]:
+    """Two readings of a level, or of two levels beside each other; the percentages also exactly at the limits."""
+    need = rng.choice([15, 34, 1000, 200_000, 391_160, 5_000_000])
+    more = rng.choice([1.0, 1.0, 1.0, 0.98, 0.995, 1.005, 1.03, 1.1, 1.349, 1.35, 1.6])
+
+    def one(need: float) -> dict[str, Any]:
+        percent = rng.choice([0.0, 0.01, 0.02, 0.49, 0.5, 0.51, 99.99, *[round(rng.uniform(0, 100), 2) for _ in range(6)]])
+        exp = round(need * percent / 100) + rng.choice([0, 0, 0, 1, -1])
+        return {"level": rng.choice([None, None, None, 41, 42, 43]), "exp": None if rng.random() < 0.04 else max(0, exp), "exp_percent": None if rng.random() < 0.04 else percent}
+
+    return {"old": written(one(need)), "new": written(one(need * more))}
 
 
 PLACES = [None, None, None, None, None, {"status_bar": [0, 700, 1366, 60]}, {"minimap": [0, 0, 200, 200]}]
@@ -623,6 +659,7 @@ def at_random(first: int, seeds: int, length: int) -> Iterator[Case]:
             yield name, f"random {seed}", make(random.Random(f"{name} {seed}"), length)
         rng = random.Random(f"engine_group {seed}")
         yield from (("engine_group", f"random {seed}", random_group(rng)) for _ in range(length // 4))
+        yield from (("engine_need", f"random {seed}", random_need(rng)) for _ in range(length // 4))
 
 
 # The book
@@ -633,9 +670,32 @@ def lines(cases: Iterable[Case]) -> Iterator[str]:
         yield line({"function": function, "case": case, "arguments": arguments, "answer": ASKED[function](**arguments)})
 
 
-def for_the_book() -> Iterator[Case]:
-    yield from of_the_tests()
-    yield from at_random(0, 3, 160)
+def noted(file: Path, cases: list[Case]) -> list[Case]:
+    """The same, written down too: the tests take ten minutes, and asking Python and Rust for their steps takes one."""
+    file.with_suffix(".steps").write_text("".join(line({"function": function, "case": case, "arguments": arguments}) for function, case, arguments in cases), encoding="utf-8")
+    return cases
+
+
+MOST_OF_A_TEST = 3  # cases of one test function and one part, spread over its parameters
+LARGEST = 40_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+
+
+def for_the_book(cases: Iterable[Case]) -> Iterator[Case]:
+    """A choice of the tests' sequences, and some random ones."""
+    groups: dict[tuple[str, str], list[Case]] = {}
+    for function, case, arguments in cases:
+        if len(line(arguments)) <= LARGEST:
+            groups.setdefault((function, case.split("[")[0]), []).append((function, case, arguments))
+    for found in groups.values():
+        step = max(1, -(-len(found) // MOST_OF_A_TEST))
+        yield from found[::step]
+    yield from at_random(0, 2, 160)
+
+
+def steps_of(file: Path) -> Iterator[Case]:
+    with file.open(encoding="utf-8") as noted_ones:
+        for one in map(json.loads, noted_ones):
+            yield one["function"], one["case"], one["arguments"]
 
 
 def check() -> None:
@@ -653,15 +713,17 @@ def check() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("write", "check", "tests", "many"))
+    parser.add_argument("what", choices=("write", "check", "tests", "asked", "many"))
     parser.add_argument("file", nargs="?", type=Path)
+    parser.add_argument("--steps-file", type=Path, help="what `tests` wrote down, with the ending .steps: then the tests need not run again")
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--seeds", type=int, default=300)
     parser.add_argument("--steps", type=int, default=400)
     given = parser.parse_args()
     if given.what == "check":
         check()
-    file, cases = {"write": lambda: (BOOK, for_the_book()), "tests": lambda: (given.file, of_the_tests()),
+    file, cases = {"write": lambda: (BOOK, for_the_book(steps_of(given.steps_file) if given.steps_file else of_the_tests())), "tests": lambda: (given.file, noted(given.file, of_the_tests())),
+                   "asked": lambda: (given.file, steps_of(given.steps_file)),
                    "many": lambda: (given.file, at_random(given.first, given.seeds, given.steps))}[given.what]()
     write(file, [head("functions"), *lines(cases)])
 
