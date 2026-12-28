@@ -330,18 +330,26 @@ impl Analyzer {
         let cost: Vec<Edges> = judged.told.iter().filter_map(|one| if let Drawn::Shape(Shape::Text(text)) = one { Some(text) } else { None }).map(edges).collect();
         let (seller, mine) = (judged.seller, judged.mine);
         let no_deals = mine || seller.is_none();
+        // The host moves each label with its row, and the verdict's lines with the description, from picture to picture
+        let read_at = |name: &str| state.values.get(name).map_or(0.0, |value| value.read_at);
+        let (shop_read_at, description) = (read_at("player_shop"), plugin::Follows::Description { read_at: read_at("descriptions") });
         let (mut counts, mut unread, mut drawing) = ([(0, 0); CHOICES], false, Vec::new());
         let shapes = |texts: Vec<Text>| -> Vec<Drawn<Action>> { texts.into_iter().map(|text| Drawn::Shape(Shape::Text(text))).collect() };
         for (number, ((row, place), (held, mark))) in judged.rows.iter().zip(judged.held.iter().zip(&judged.marks)).enumerate() {
+            let its_row = plugin::Follows::ShopRow { row: number, read_at: shop_read_at };
             if self.not_known.get(&number).is_some_and(|since| state.time - since >= NOT_KNOWN_AFTER) {
                 let (x, y, width, height) = ROW_PLACE;
                 let its_place = (x, y + number as f64 * PITCH, width, height);
                 // In place of the percent and the prices, which nearly every row has: hidden only with both
-                drawing.extend(by_choice((0..CHOICES).map(|choice| {
-                    let [deals, values, ..] = shown(choice);
-                    let sign = Beside { good, bad, cost: if deals { &cost } else { &[] }, sign: NOT_KNOWN, ..Beside::default() };
-                    if deals || values { shapes(beside_row(its_place, &sign, area, state).1) } else { Vec::new() }
-                })));
+                drawing.extend(
+                    by_choice((0..CHOICES).map(|choice| {
+                        let [deals, values, ..] = shown(choice);
+                        let sign = Beside { good, bad, cost: if deals { &cost } else { &[] }, sign: NOT_KNOWN, ..Beside::default() };
+                        if deals || values { shapes(beside_row(its_place, &sign, area, state).1) } else { Vec::new() }
+                    }))
+                    .into_iter()
+                    .map(|label| label.following(its_row)),
+                );
             }
             let (Some(row), Some(place)) = (row, place) else { continue };
             let group = held.as_ref().and_then(|check| groups::group_of(&row.name, check));
@@ -404,7 +412,7 @@ impl Analyzer {
                 }
                 drawn_by.push(shapes(drawn.clone()));
             }
-            drawing.extend(by_choice(drawn_by));
+            drawing.extend(by_choice(drawn_by).into_iter().map(|label| label.following(its_row)));
         }
         if let Some(seller) = seller.filter(|_| !no_deals && !unread) {
             let line = |(choice, (good, bad)): (usize, (usize, usize))| {
@@ -416,7 +424,7 @@ impl Analyzer {
             drawing.push(judged.plain); // with a price that could not be read, nobody knows how many deals there are
         }
         if !judged.told.is_empty() {
-            drawing.push(Drawn::when(judged.told, "deals", true));
+            drawing.push(Drawn::when(judged.told, "deals", true).following(description));
         }
         Ok(drawing)
     }

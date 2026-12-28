@@ -16,7 +16,7 @@ pub(crate) use manifest::SHORT_TITLE;
 pub use manifest::{Manifest, find};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
-pub use running::{Collector, Events, Given, News, Plugins, Running};
+pub use running::{Collector, Events, Given, News, Plugins, Running, ToShow};
 
 /// The owner of the core's settings, so no plugin may have this name.
 pub const CORE: &str = "core";

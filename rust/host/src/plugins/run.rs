@@ -60,8 +60,21 @@ pub trait Run: Send + Sync {
     /// Messages on their way to it.
     fn waiting(&self) -> usize;
     fn send(&self, message: &Json);
-    /// Replaces a state that is still waiting. The line has its end.
+    /// The message `state`. It replaces one that is still waiting. The line has its end.
     fn send_state(&self, line: &Arc<Vec<u8>>);
+    /// For a plugin that asked for every picture: the message `now` made of a look alone, and right after it the one of what is shown, where that is another. The
+    /// look replaces one that is still waiting, with what was to follow that one, and only a later look replaces it. Both are drawn: the Debugger draws a look
+    /// as what is shown right after it, so nothing jumps back.
+    fn send_look(&self, look: &Arc<Vec<u8>>, showing: Option<&Arc<Vec<u8>>>) {
+        self.send_state(look);
+        if let Some(showing) = showing {
+            self.send_state(showing);
+        }
+    }
+    /// The same for a picture between two looks. It replaces one of its own kind that is still waiting, and never a look.
+    fn send_showing(&self, line: &Arc<Vec<u8>>) {
+        self.send_state(line);
+    }
     /// The host has stepped, at `now`: renews the limits on reading and checking.
     fn stepped(&self, now: f64);
     /// Nothing more that it writes reaches its log.

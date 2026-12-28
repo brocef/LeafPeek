@@ -10,10 +10,14 @@ mod view;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use engine::view::Looked;
+use engine::now::Showing;
+use engine::view::{Looked, Shown};
 use overlay::own_controls::STOPPING;
+use types::protocol::send;
 use types::{Data, Json, Object, ToJson};
 
 pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
@@ -22,16 +26,18 @@ pub use signal::{Signal, locked};
 pub use view::Page;
 
 use crate::data_folder;
+use crate::following::Following;
 use crate::given::{Clock, Hide, Level, Log, Pause, PluginLog, say};
 use crate::held::{self, Problem, Shelf};
-use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts};
+use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts, ToShow};
 use crate::settings::{self, Changed, File, Group, SETTLED, Setting, TURNED_OFF_ONCE, Value};
 
 pub use crate::plugins::CORE;
 
 /// Seconds for which `stop` waits for the host's own thread to finish its step.
 pub const STOP_WAIT: f64 = 5.0;
-/// Seconds between two messages with the state to the plugins.
+/// Seconds between two steps, in each of which the plugins get the state. Only what is shown is passed on sooner, to the plugins that asked for every
+/// picture.
 pub const INTERVAL: f64 = 0.1;
 /// The smallest and the largest text of an overlay, compared with the usual size.
 pub const SIZES: (f64, f64) = (0.6, 2.5);
@@ -159,6 +165,28 @@ struct Messages {
     over: bool,
 }
 
+/// Wakes the host's own thread, and says what for.
+#[derive(Default)]
+struct Waking {
+    signal: Signal,
+    /// Somebody sent something: a whole step, now.
+    step: AtomicBool,
+    /// There is something new to show.
+    picture: AtomicBool,
+}
+
+impl Waking {
+    fn step(&self) {
+        self.step.store(true, Ordering::SeqCst);
+        self.signal.set();
+    }
+
+    fn picture(&self) {
+        self.picture.store(true, Ordering::SeqCst);
+        self.signal.set();
+    }
+}
+
 /// `view` and `send` can be called from any thread.
 pub struct Host {
     folder: PathBuf,
@@ -181,7 +209,9 @@ pub struct Host {
     owned: Arc<Mutex<BTreeMap<String, Owned>>>,
     moving: Mutex<Moving>,
     messages: Mutex<Messages>,
-    changed: Signal,
+    waking: Arc<Waking>,
+    /// Where the shapes are now that follow something. Locked also while the engine is asked, so that no older picture comes after a newer one.
+    following: Mutex<Followed>,
     stopped: Signal,
     /// Whether the host's own thread runs, and whether it has ended.
     running: Mutex<bool>,
@@ -252,6 +282,13 @@ impl Host {
         if let Some(development) = &development {
             manifests = allow_development(manifests, development, options.collector.is_some(), &options.shelf, &options.log);
         }
+        manifests.retain(|manifest| {
+            let why = manifest.refused();
+            if let Some(why) = why {
+                say(&options.log, Level::Error, PART, format!("the plugin in {} cannot be used: {why}", manifest.folder.display()));
+            }
+            why.is_none()
+        });
         let opening = Opening { folder: &settings_folder, home: &home, local, icons: options.icons.is_some(), usual_rate: options.usual_rate };
         let (files, mut problems) = opening.open(&manifests, &options.shelf, &options.pause, &options.opening_pause)?;
         let Some((_, core)) = files.first() else { return Err(Refused::Wrong("there are no settings of the core".to_owned())) };
@@ -319,7 +356,8 @@ impl Host {
             clock: options.clock,
             opening_pause: options.opening_pause,
             messages: Mutex::default(),
-            changed: Signal::default(),
+            waking: Arc::default(),
+            following: Mutex::default(),
             stopped: Signal::default(),
             running: Mutex::new(false),
             ended: Signal::default(),
@@ -396,19 +434,34 @@ impl Host {
     /// Opens the core's log, and reads and steps in the background from then on. The error says what the pictures' input lacks.
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
         self.open();
+        let waking = self.waking.clone(); // alone, so that the engine never holds the host
+        self.engine.wake(Arc::new(move || waking.picture()));
         self.engine.start()?;
         let host = self.clone();
         let started = std::thread::Builder::new().name("leafpeek host".to_owned()).spawn(move || {
-            while !host.stopped.is_set() {
-                host.one_step();
-                host.changed.wait(INTERVAL);
-                host.changed.clear();
-            }
+            host.steps();
             host.ended.set();
         });
         started.map_err(|error| error.to_string())?;
         *locked(&self.running) = true;
         Ok(())
+    }
+
+    /// A whole step every `INTERVAL` seconds, and at once when a display sent something. A new picture alone only has what is shown passed on, and neither
+    /// brings the next step nearer nor puts it off.
+    fn steps(&self) {
+        let mut due = Instant::now();
+        while !self.stopped.is_set() {
+            if self.waking.step.swap(false, Ordering::SeqCst) || Instant::now() >= due {
+                self.waking.picture.store(false, Ordering::SeqCst); // before the step, which takes the newest
+                self.one_step();
+                due = Instant::now() + Duration::from_secs_f64(INTERVAL);
+            } else if self.waking.picture.swap(false, Ordering::SeqCst) {
+                self.guarded(|| self.show((self.clock)()));
+            }
+            self.waking.signal.wait(due.saturating_duration_since(Instant::now()).as_secs_f64());
+            self.waking.signal.clear(); // what is set from here on is found above, or ends the next wait
+        }
     }
 
     /// Opens the core's log, which starts with two lines of its own and then what was logged before it opened. The first half of `Host.start`.
@@ -467,7 +520,7 @@ impl Host {
         // Before the last look at them, so that none is taken and lost, and nobody who goes on sending keeps the host from its end
         locked(&self.messages).over = true;
         self.stopped.set();
-        self.changed.set();
+        self.waking.signal.set();
         let settled = !*locked(&self.running) || self.ended.wait(stop_wait);
         if settled {
             self.handle_messages();
@@ -535,7 +588,7 @@ impl Host {
         }
         messages.waiting.push_back(message);
         drop(messages);
-        self.changed.set();
+        self.waking.step();
         Ok(())
     }
 
@@ -559,8 +612,35 @@ impl Host {
 
     /// One step, for a host that its owner steps in place of `start`. Nothing that breaks down in it ends the host.
     pub fn one_step(&self) {
-        if catch_unwind(AssertUnwindSafe(|| self.step((self.clock)()))).is_err() {
+        self.guarded(|| self.step((self.clock)()));
+    }
+
+    fn guarded(&self, work: impl FnOnce()) {
+        if catch_unwind(AssertUnwindSafe(work)).is_err() {
             self.say(Level::Error, "the host failed");
+        }
+    }
+
+    /// The last look, and what is shown now. The shapes that follow something are in their places for it from here on.
+    fn seen(&self) -> Seen {
+        let mut followed = locked(&self.following);
+        let (look, showing) = self.engine.both();
+        followed.following.see(&look, &showing);
+        if !is_same(&followed.look, &look) {
+            (followed.number, followed.look) = (followed.number + 1, look.clone());
+        }
+        Seen { number: followed.number, look, showing }
+    }
+
+    /// Passes on what a new picture shows, and nothing else.
+    fn show(&self, now: f64) {
+        let seen = self.seen();
+        if self.plugins.shows() {
+            let (scale, text_size) = {
+                let moving = locked(&self.moving);
+                (moving.scale, moving.text_size)
+            };
+            self.plugins.show(now, &seen.to_show(now, scale, told_size(text_size)));
         }
     }
 
@@ -579,22 +659,21 @@ impl Host {
         }
         self.need(); // before the state is taken: from the next picture on, a plugin that was just turned on has what it uses
         self.take_news();
-        let engine::view::Shown { values, looked, picture_time, new_picture_time, .. } = self.engine.now();
-        self.saying.see(&looked, &values);
-        let (scale, text_size) = self.take_scale(&looked);
-        let text_size = text_size.filter(|size| *size != 0.0).unwrap_or(1.0);
-        let state = types::protocol::send::State { time: now, picture_time, new_picture_time, values: &values, areas: &looked.areas, scale, text_size, unread: &looked.unread };
-        if let Json::Object(mut state) = types::protocol::send::state(&state) {
-            state.remove("type");
-            self.plugins.step(now, state);
-        }
+        let seen = self.seen();
+        let Shown { values, looked, picture_time, new_picture_time, .. } = &seen.look;
+        self.saying.see(looked, values);
+        let (scale, text_size) = self.take_scale(looked);
+        let text_size = told_size(text_size);
+        let (picture_time, new_picture_time) = (*picture_time, *new_picture_time);
+        let state = send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread };
+        self.plugins.step_with(now, &state, &seen.to_show(now, scale, text_size));
     }
 
     /// The scale of the picture, or without a status bar the last one known, and the overlay's size of text. The log is told of each new size.
     fn take_scale(&self, looked: &Looked) -> (i64, Option<f64>) {
         let (scale, text_size, new) = {
             let mut moving = locked(&self.moving);
-            moving.scale = looked.areas.iter().map(|(_, area)| area.scale).max().unwrap_or(moving.scale);
+            moving.scale = scale_of(looked).unwrap_or(moving.scale);
             let scale = moving.scale;
             let new = looked.picture.filter(|picture| moving.seen != Some((*picture, scale)));
             if let Some(size) = new {
@@ -730,6 +809,50 @@ impl Host {
         let mut moving = locked(&self.moving);
         moving.told.retain(|told| told.until > now && !problems.contains(&told.text));
         moving.told.extend(problems.into_iter().map(|text| Told { text, level, until: now + TOLD }));
+    }
+}
+
+/// The scale of the picture, None without a panel in it.
+fn scale_of(looked: &Looked) -> Option<i64> {
+    looked.areas.iter().map(|(_, area)| area.scale).max()
+}
+
+/// The size of text as plugins are told it.
+fn told_size(chosen: Option<f64>) -> f64 {
+    chosen.filter(|size| *size != 0.0).unwrap_or(1.0)
+}
+
+/// Whether both are the same look, and not only alike.
+fn is_same(one: &Shown, other: &Shown) -> bool {
+    Arc::ptr_eq(&one.values, &other.values) && Arc::ptr_eq(&one.looked, &other.looked) && one.picture_time == other.picture_time && one.new_picture_time == other.new_picture_time
+}
+
+/// Where the shapes are now that follow something, and the newest look with its number.
+#[derive(Default)]
+struct Followed {
+    following: Following,
+    look: Shown,
+    number: u64,
+}
+
+/// The last look, with its number, and what is shown now.
+struct Seen {
+    number: u64,
+    look: Shown,
+    showing: Showing,
+}
+
+impl Seen {
+    /// What a plugin that only shows something is told. `scale`: the one for a picture without a panel in it.
+    fn to_show(&self, now: f64, scale: i64, text_size: f64) -> ToShow<'_> {
+        let of = |values, looked, (picture_time, new_picture_time)| {
+            let looked: &Looked = looked;
+            let scale = scale_of(looked).unwrap_or(scale);
+            send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread }
+        };
+        let Self { number, look, showing } = self;
+        let newer = (!showing.look).then(|| of(&showing.values, &showing.looked, (showing.picture_time, showing.new_picture_time)));
+        ToShow { number: *number, look: of(&look.values, &look.looked, (look.picture_time, look.new_picture_time)), showing: newer }
     }
 }
 

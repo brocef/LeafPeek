@@ -14,7 +14,7 @@ use types::ui::check::{self, At, Count, OLD_ROW, Wrong};
 use types::{Json, Object};
 
 pub use messages::{Kind, Sends};
-pub use shapes::{Frame, Label, Line, Outline, Shape, Text};
+pub use shapes::{Follows, Frame, Label, Line, Outline, Shape, Text};
 pub use types::ui::Number;
 pub use values::{Button, Cell, Item, Value};
 

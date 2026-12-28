@@ -10,6 +10,7 @@ use types::{Json, Object};
 use crate::book;
 use crate::evenings::DRAWN;
 use crate::market_store::bytes;
+use crate::plugins::without_follows;
 use crate::visits::differences;
 
 fn put(step: &Json) -> Result<Option<Vec<u8>>, String> {
@@ -42,7 +43,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         for name in ["notice_said", "error"] {
             differences(line.get(name).unwrap_or(&null), gave.get(name).unwrap_or(&null), name, &mut found);
         }
-        match (line.get("draw").and_then(Json::object), gave.get("draw")) {
+        match (line.get("draw").and_then(Json::object), gave.get("draw").cloned().map(without_follows)) {
             (None, None) => {}
             (Some(draw), Some(gave)) => {
                 let game = line.get("game").and_then(Json::whole).unwrap_or_default();

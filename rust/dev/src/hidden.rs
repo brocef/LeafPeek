@@ -11,6 +11,7 @@ use plugin::{Around, Runner};
 use types::ui::{Read, read};
 use types::{Json, Object};
 
+use crate::plugins::without_follows;
 use crate::small_plugins::plain;
 
 /// What a plugin answers to a message that comes at a time.
@@ -22,7 +23,7 @@ fn drawn(scene: &Json) -> Result<Json, String> {
     let mut answer: Answer = match scene.get("plugin").and_then(Json::text) {
         Some("market_analyzer") => {
             let mut evening = Evening::new(scene.get("evening").ok_or("no evening")?)?;
-            Box::new(move |at, message| evening.answer(at, message))
+            Box::new(move |at, message| Ok(evening.answer(at, message)?.map(without_follows)))
         }
         Some("debugger") => {
             let mut runner = Runner::new(Debugger::default(), Around::for_tests());

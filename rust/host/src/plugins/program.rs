@@ -104,8 +104,16 @@ struct Running {
 #[derive(Default)]
 struct ToWrite {
     waiting: VecDeque<Vec<u8>>,
-    /// The newest state, which waits behind everything else.
+    /// The newest state, which waits behind everything else. For a plugin that asked for every picture, the newest look.
     state: Option<Arc<Vec<u8>>>,
+    /// For such a plugin alone: what is shown since that look, which waits behind it.
+    showing: Option<Arc<Vec<u8>>>,
+}
+
+impl ToWrite {
+    fn is_empty(&self) -> bool {
+        self.waiting.is_empty() && self.state.is_none() && self.showing.is_none()
+    }
 }
 
 /// As `file.readline(longest)`: a line with its end, cut at this many bytes; nothing at the end of the file.
@@ -178,21 +186,18 @@ impl Running {
         }))
     }
 
-    /// `_write`: the messages in their order, then the newest state. Its goodbye is still written once the run is ending, and then its input is closed.
+    /// `_write`: the messages in their order, then the newest state, then what is shown since. Its goodbye is still written once the run is ending, and then its input is closed.
     fn write(&self, input: Option<File>) {
         let Some(mut input) = input else { return };
         loop {
             // The queue is looked at with the lock of `intake` held, under which every change is told, so none is missed
             let message = {
-                let shared = self.intake.wait_until(|shared| {
-                    let queue = locked(&self.to_write);
-                    shared.ending || queue.state.is_some() || !queue.waiting.is_empty()
-                });
+                let shared = self.intake.wait_until(|shared| shared.ending || !locked(&self.to_write).is_empty());
                 let mut queue = locked(&self.to_write);
                 match queue.waiting.pop_front() {
                     Some(message) => Arc::new(message),
                     None if shared.ending => return,
-                    None => queue.state.take().unwrap_or_default(),
+                    None => queue.state.take().or_else(|| queue.showing.take()).unwrap_or_default(),
                 }
             };
             *locked(&self.writing_since) = Some((self.clock)());
@@ -252,6 +257,17 @@ impl Run for Running {
 
     fn send_state(&self, line: &Arc<Vec<u8>>) {
         self.intake.change(|_| locked(&self.to_write).state = Some(line.clone()));
+    }
+
+    fn send_look(&self, look: &Arc<Vec<u8>>, showing: Option<&Arc<Vec<u8>>>) {
+        self.intake.change(|_| {
+            let mut queue = locked(&self.to_write);
+            (queue.state, queue.showing) = (Some(look.clone()), showing.cloned());
+        });
+    }
+
+    fn send_showing(&self, line: &Arc<Vec<u8>>) {
+        self.intake.change(|_| locked(&self.to_write).showing = Some(line.clone()));
     }
 
     fn stepped(&self, now: f64) {
@@ -682,6 +698,70 @@ mod tests {
             assert!(begun.elapsed().as_secs_f64() < PATIENCE);
             thread::yield_now();
         }
+    }
+
+    /// The first so many lines that come to a program which reads nothing while `sends` is done.
+    fn came(count: usize, sends: impl Fn(&dyn Run)) -> Vec<String> {
+        // More than a pipe holds, so that all that follows waits here until the click is read
+        let tried = Tried::script("read hello; while [ ! -e ../go ]; do :; done; read click; while read line; do echo \"$line\" >&2; done");
+        tried.run().send(&send::click(&"x".repeat(200_000)));
+        let begun = std::time::Instant::now();
+        while tried.run().waiting() > 0 {
+            assert!(begun.elapsed().as_secs_f64() < PATIENCE);
+            thread::yield_now();
+        }
+        sends(&**tried.run());
+        assert!(std::fs::write(tried.folder.join("go"), "").is_ok());
+        let theirs = || -> Vec<String> { locked(&tried.log.0).iter().filter_map(|line| line.strip_prefix("| ")).map(str::to_owned).collect() };
+        while theirs().len() < count {
+            assert!(begun.elapsed().as_secs_f64() < PATIENCE, "only {:?}", theirs());
+            thread::yield_now();
+        }
+        tried.run().ask_to_end();
+        assert!(!tried.run().end(PATIENCE));
+        assert_eq!(tried.log().last().map(String::as_str), Some(r#"| {"type": "goodbye"}"#));
+        theirs().into_iter().filter(|line| !line.contains("goodbye")).collect()
+    }
+
+    fn line(text: &str) -> Arc<Vec<u8>> {
+        Arc::new(format!("{text}\n").into_bytes())
+    }
+
+    #[test]
+    fn a_slow_plugin_loses_no_look_to_what_is_shown_later() {
+        let found = came(2, |run| {
+            run.send_look(&line("look 1"), Some(&line("shown 1")));
+            run.send_showing(&line("shown 2"));
+            run.send_showing(&line("shown 3"));
+        });
+        assert_eq!(found, ["look 1", "shown 3"]);
+    }
+
+    #[test]
+    fn a_newer_look_takes_the_place_of_one_that_waits_and_of_what_was_to_follow_it() {
+        let found = came(2, |run| {
+            run.send_look(&line("look 1"), Some(&line("shown 1")));
+            run.send_look(&line("look 2"), None);
+            run.send(&Json::from("an event")); // what must not be lost goes first, as before a state
+        });
+        assert_eq!(found, [r#""an event""#, "look 2"]);
+        let found = came(2, |run| {
+            run.send_look(&line("look 1"), None);
+            run.send_look(&line("look 2"), Some(&line("shown 2")));
+        });
+        assert_eq!(found, ["look 2", "shown 2"]);
+    }
+
+    /// As it was before there was anything else to send.
+    #[test]
+    fn of_the_states_that_wait_a_plugin_gets_the_newest_behind_all_else() {
+        let found = came(2, |run| {
+            run.send_state(&line("state 1"));
+            run.send_state(&line("state 2"));
+            run.send(&Json::from("an event"));
+            run.send_state(&line("state 3"));
+        });
+        assert_eq!(found, [r#""an event""#, "state 3"]);
     }
 
     #[test]
