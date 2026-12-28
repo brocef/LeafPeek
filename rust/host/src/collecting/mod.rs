@@ -12,6 +12,7 @@ pub use joined::OfEngine;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -184,6 +185,14 @@ fn whole(text: &str) -> Result<u128, String> {
     found.map(|number| if below { 0 } else { number }).ok_or_else(|| format!("invalid literal for int() with base 10: {}", python::json::repr_text(text)))
 }
 
+/// Does something that may break down in the middle, as where Python catches every error. The error says why.
+fn unless_it_breaks<T>(work: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|cause| {
+        let text = cause.downcast_ref::<String>().map(String::as_str).or_else(|| cause.downcast_ref::<&str>().copied());
+        text.filter(|text| !text.is_empty()).unwrap_or("it broke off").to_owned()
+    })
+}
+
 fn alive(work: &Work) -> bool {
     work.as_ref().is_some_and(|ended| !ended.is_set())
 }
@@ -195,6 +204,10 @@ fn in_background(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result
         fn drop(&mut self) {
             self.0.set();
         }
+    }
+    #[cfg(test)]
+    if tests::NO_THREADS.get() {
+        return Err(io::Error::other("can't start new thread"));
     }
     let ended = Arc::new(Signal::default());
     let ends = Ends(ended.clone());
@@ -482,5 +495,130 @@ impl Reporting for TaskCollector {
         for work in works.into_iter().flatten() {
             work.wait(until - (self.0.tools.clock)());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use files::{AsWindows, Refusal};
+
+    use super::*;
+    use crate::given::{CoreLog, Line};
+
+    thread_local! {
+        /// The system refuses every new thread that is asked for on this one.
+        pub(super) static NO_THREADS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    struct Nothing;
+
+    impl CoreLog for Nothing {
+        fn take(&self, _: Line) {}
+    }
+
+    impl Clips for Nothing {
+        fn capture_to(&self, _: &Path, _: &str, _: Hears) -> Result<String, String> {
+            Ok(String::new())
+        }
+        fn record_to(&self, _: &Path, _: &str, _: f64, _: Hears) -> Result<String, String> {
+            Ok(String::new())
+        }
+        fn stop_recording(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn pictures_from(&self) -> Option<String> {
+            None
+        }
+    }
+
+    impl Kept for Nothing {
+        fn write(&self, _: &Path, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+            Readings { text: "{}\n".to_owned(), counted: (0, 0) }
+        }
+    }
+
+    impl Pictures for Nothing {
+        fn kept(&self) -> Option<Box<dyn Kept>> {
+            Some(Box::new(Nothing))
+        }
+        fn newest_age(&self) -> Option<f64> {
+            Some(0.1)
+        }
+    }
+
+    const REPORT: &str = "/data/reports/report-unread-20261208-140312";
+
+    /// A collector on a disk as of Windows. `held`: another program holds a file in the report's folder.
+    fn collector(files: &AsWindows, held: bool) -> TaskCollector {
+        let local = Arc::new(|| Local { written: String::new(), stamp: "20261208-140312".to_owned() });
+        if held {
+            files.refuse(&Path::new(REPORT).join("scanned"), Some(Refusal::Held));
+        }
+        let tools = Tools { clips: Arc::new(Nothing), files: Arc::new(files.clone()), log: Arc::new(Nothing), clock: Arc::new(|| 0.0), local, pause: Arc::new(|_| ()) };
+        let collector = TaskCollector::new(Path::new("/data/tasks"), tools);
+        collector.read_from(Arc::new(Nothing));
+        collector
+    }
+
+    /// The answer to a request, and the last line of the events file.
+    fn asked(collector: &TaskCollector, files: &AsWindows, message: Object) -> Result<(Json, Json), String> {
+        let answers: Arc<Mutex<Vec<Json>>> = Arc::default();
+        let heard = answers.clone();
+        collector.ask(&message.with("type", "collect").into(), Arc::new(move |answer| locked(&heard).push(answer)));
+        collector.join(30.0);
+        let events = files.read(Path::new("/data/tasks/events.jsonl")).map_err(|error| error.to_string())?;
+        let last = String::from_utf8_lossy(&events).lines().last().map(Json::parse).ok_or("no line")??;
+        let answer = locked(&answers).pop().ok_or("no answer")?;
+        Ok((answer, last))
+    }
+
+    fn text<'a>(json: &'a Json, name: &str) -> &'a str {
+        json.get(name).and_then(Json::text).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_thread_that_cannot_start_fails_the_report_and_removes_its_folder() -> Result<(), String> {
+        let files = AsWindows::new(|| 0.0);
+        let collector = collector(&files, false);
+        let report = || Object::new().with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new());
+        NO_THREADS.set(true);
+        let (answer, line) = asked(&collector, &files, report())?;
+        assert_eq!((text(&answer, "status"), text(&answer, "text")), ("failed", "report-unread-20261208-140312 could not be saved: can't start new thread"));
+        assert!(!files.exists(Path::new(REPORT)));
+        assert_eq!((text(&line, "status"), text(&line, "name"), text(&line, "folder")), ("failed", "report-unread-20261208-140312", ""));
+        NO_THREADS.set(false);
+        assert_eq!(text(&asked(&collector, &files, report())?.0, "status"), "saved", "it is not taken for one that is still being saved");
+        Ok(())
+    }
+
+    #[test]
+    fn a_thread_that_cannot_start_names_a_folder_it_could_not_remove() -> Result<(), String> {
+        let files = AsWindows::new(|| 0.0);
+        let collector = collector(&files, true);
+        NO_THREADS.set(true);
+        let (answer, line) = asked(&collector, &files, Object::new().with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()))?;
+        assert_eq!((text(&answer, "status"), text(&line, "status"), text(&line, "folder")), ("failed", "failed", REPORT));
+        Ok(())
+    }
+
+    #[test]
+    fn a_thread_that_cannot_start_fails_the_discard_and_the_next_one_is_done() -> Result<(), String> {
+        let files = AsWindows::new(|| 0.0);
+        let collector = collector(&files, false);
+        files.make_folders(Path::new("/data/tasks/shops/shops-1")).map_err(|error| error.to_string())?;
+        let discard = || Object::new().with("kind", "discard").with("task", "shops").with("name", "shops-1").with("amount", 2);
+        NO_THREADS.set(true);
+        let (answer, line) = asked(&collector, &files, discard())?;
+        assert_eq!((text(&answer, "status"), text(&answer, "text")), ("failed", "the discard could not be started: OSError"));
+        assert_eq!((text(&line, "event"), text(&line, "status")), ("discard", "failed"));
+        NO_THREADS.set(false);
+        let (answer, _) = asked(&collector, &files, discard())?;
+        assert_eq!(text(&answer, "status"), "discarded", "{answer:?}");
+        Ok(())
     }
 }
