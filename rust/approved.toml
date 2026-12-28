@@ -103,6 +103,7 @@ windows-time = "Brought by windows: dates and lengths of time"
 [network]
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
 "leafpeek/src/ports.rs" = "On Windows: hands the port that windows/src/ports.rs took to the servers"
+"dev/src/making/tables.rs" = "A command for LeafPeek's developers: has curl fetch OSMS Data Explorer's tables over https, as Python's `leafpeek tables update` does. No part of the program leafpeek"
 "mac/Cargo.toml" = "Names the part of macOS that asks over https, for mac/src/web.rs"
 "mac/src/web.rs" = "Downloads the items' icons over https from the one site that docs/design.md, section 2, allows"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use engine::inputs::LocalCapture;
 use files::Files;
 use frames::clips::Clips;
+use host::collecting::OfEngine;
 use host::core::Host;
 use host::joining::CoreLogs;
 use host::screen::{self, IconPixels, Opens, Screen, Tells};
@@ -183,7 +184,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     let (host, reader) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);
     if let Some(collector) = &collector {
-        Development::read_from(collector, &reader, &recorder.tools);
+        collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone() }));
     }
     let mut watching = Watching::new(recorder.clone(), reader, given.is("record"), around, &logs);
     let controls = Controls::new("leafpeek run", page.clone(), &host, Some(clips.clone()), &logs, around);
