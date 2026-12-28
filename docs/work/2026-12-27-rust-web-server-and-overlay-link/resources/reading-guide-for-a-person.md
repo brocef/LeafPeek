@@ -25,7 +25,7 @@ For commit `6bd762cb9`, first pushed to `origin/rust-next-link-mend`. File names
 
 ## 2. What must hold
 
-I broke each rule in a copy, and the tests named here failed. (The copy was of `cca25bcb9`, before the changes named above. The new tests were tried in the same way, at this commit.)
+I broke each rule in a copy, and the tests named here failed. (The copy was of `cca25bcb9`, before the changes named above. The new tests were tried in the same way, at this commit. That the listening truly uses the rule for lost connections, `page_link.rs:334`, is held by no test: the check for warnings, which every full run makes, refuses a rule that nobody uses.)
 
 | | Rule | Held at | Test in `link.rs` |
 |---|---|---|---|
@@ -40,7 +40,7 @@ I broke each rule in a copy, and the tests named here failed. (The copy was of `
 
 ## 3. Ten places to read, in this order
 
-**407 lines of the 1,091** in the four files, comments included. The tests are another 971 lines.
+**417 lines of the 1,091** in the four files, comments included. The tests are another 972 lines.
 
 Four Rust habits first. `None` means "no value", and a `?` at the end of a line means "if this failed or is `None`, leave the function now". `let … else { return }` does the same in the open. A lock (`Mutex`, taken here with `held(…)`) lets one thread at a time at some data, until the variable that holds it goes away. `Drop` is code that runs by itself when a value goes away.
 
@@ -53,14 +53,14 @@ Four Rust habits first. `None` means "no value", and a `?` at the end of a line 
 7. **Joining,** `page_link.rs:432-467` (36). The lock is held throughout. The order is: time, secret asked again, number, key saved, code used up, "joined", old page replaced. Wrong: "joined" before the key is saved, or a code used up by a failed joining.
 8. **What a page may say,** `page_link.rs:469-495` and `77-90` (41). Wrong: a message acted on before `is_current` is asked, or a view passed on without `fits`.
 9. **The file of keys,** `secrets.rs:142-172` and `185-196` (43). A file that is there but cannot be read is an error, not an empty list. Wrong: other pages' keys lost, or a key in a log line.
-10. **The end,** `page_link.rs:304-348` and `497-507`, and `wire.rs:179-211` (89). Wrong: a page that can still join after `closing`, something told after `close`, an error that `taken` passes over without end, or a call of `self.socket` once `failed` is true.
+10. **The end,** `page_link.rs:304-348` and `497-507`, and `wire.rs:119-128` and `179-211` (99). `wire.rs:119` sets the one second that a connection has left once its end was said. Wrong: a page that can still join after `closing`, something told after `close`, an error that `taken` passes over without end, or a call of `self.socket` once `failed` is true.
 
 **To judge; none lets anybody in:**
 
 - **A local program can keep the page out** by taking the four places again and again. The five seconds end each connection, not the program. Python is the same.
 - **An error of the port itself still ends the listening for good** (`page_link.rs:334`), and the overlay asks to be restarted. So does the 101st lost connection in a row, which a local program might bring about where the system reports such connections. LeafPeek's page server tries again without end instead. On this Mac, a connection reset before it was taken caused no error; the test gives the errors by hand, and Windows has not been tried with a real one.
 
-**Outside these files, but relied on:** `sha256.rs:46-56` (the proof's arithmetic and comparison), `sending.rs:12` (timed writing), `quiet_server.rs:144` (taking the port), and on Windows `listen_alone`. The rule that a person reviews each change names none of them. The design also asks for a person's review of the WebSocket package, now `tungstenite` 0.30; this guide does not cover it.
+**Outside these files, but relied on:** `sha256.rs:46-56` (the proof's arithmetic and comparison), `sending.rs:12` (timed writing), `quiet_server.rs:144` (taking the port), and on Windows `listen_alone`. The rule that a person reviews each change names none of them. The design also asks for a person's review of the WebSocket package, now `tungstenite` 0.30; this guide does not cover it. The project's rules for agents (`CLAUDE.md`) still name only Python's file, `page_link.py`; the lines that add these four files are proposed and wait for the owner.
 
 ## 4. What differs from Python, and why
 

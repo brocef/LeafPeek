@@ -103,17 +103,18 @@ fn a_page_hears_why_its_connection_ends_whatever_it_still_sends() {
     let large = [&b"\x81\xff\0\0\0\0\0\x10\0\x01\0\0\0\0"[..], &[b'x'; 4082]].concat(); // the beginning of a text of 1 MiB and a byte
     let no_text = b"\x81\x81\0\0\0\0\xff".to_vec();
     let no_protocol = b"\xc1\x81\0\0\0\0x".to_vec();
-    for (begun, code) in [(large, 1009_u16), (no_text, 1007), (no_protocol, 1002)] {
+    let first_met_while_closing = [&large, &no_text, &no_protocol].map(|begun| (begun.clone(), None));
+    for (begun, heard) in [(large, Some(1009_u16)), (no_text, Some(1007)), (no_protocol, Some(1002))].into_iter().chain(first_met_while_closing) {
         let (wire, mut client) = ends(LIMITS);
         // The page's own end, and then more than the package takes at once
         client.write_all(&[&b"\x88\x80\0\0\0\0"[..], &[b'x'; 16_384]].concat()).unwrap();
         client.shutdown(Shutdown::Write).unwrap();
         let mut reading = Reading::new(wire, begun, LARGEST);
-        assert!(matches!(reading.next(), Heard::Ended));
+        assert!(heard.is_none() || matches!(reading.next(), Heard::Ended));
         reading.close(REFUSED);
         let mut said = Vec::new();
         client.read_to_end(&mut said).unwrap(); // an error says that something was left unread
-        assert_eq!(said, [&[0x88, 2][..], &code.to_be_bytes()].concat());
+        assert_eq!(said, [&[0x88, 2][..], &heard.unwrap_or(REFUSED).to_be_bytes()].concat());
     }
 }
 
