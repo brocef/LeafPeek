@@ -6,7 +6,7 @@ mod common;
 
 use std::process::{Child, Command, Stdio};
 
-use common::{Folder, asked, when};
+use common::{Folder, asked, free_port, is_served, when};
 
 const PLUGIN_ON: &str = r#"{"type": "turn", "plugin": "debugger", "on": true}"#;
 const SETTING: &str = r#"{"type": "setting", "owner": "core", "name": "item_icons", "value": false}"#;
@@ -23,7 +23,7 @@ impl Drop for Ends {
 
 /// The words for `leafpeek`, at a port that is free.
 fn words() -> (Vec<String>, u16) {
-    let port = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
+    let port = free_port();
     (["browser-app", "--share", "127.0.0.1:9", "--port", &port.to_string()].map(str::to_owned).to_vec(), port)
 }
 
@@ -33,7 +33,7 @@ fn log(folder: &Folder) -> String {
 
 /// Waits until it serves its page, and sends what has to be saved at the end.
 fn begin(folder: &Folder, port: u16) {
-    when("the page is not served", || std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).ok());
+    when("the page is not served", || is_served(port).then_some(()));
     assert!(asked(port, "POST /send", PLUGIN_ON).0.contains("204"));
     when("the plugin does not start", || log(folder).contains("the plugin debugger started").then_some(()));
     assert!(asked(port, "POST /send", SETTING).0.contains("204"));
