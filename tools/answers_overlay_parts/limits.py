@@ -276,6 +276,39 @@ def _drawn() -> Iterator[Case]:
     for less in (0, 0.01):
         yield texts(f"two words {less} wider than a line", "Orange Mushroom", wide("Orange Mushroom") - less)
 
+    # The letters below are of no meaning: they were found by chance, and are just as wide as it takes to tell one limit from the next
+    def row(name: str, *pieces: str | dict[str, Any], wrap: bool = False, mark: str | None = None) -> Case:
+        """A row of plain texts, and of buttons, which are written in brackets."""
+        made_of = [{"button": piece[1:-1], "id": "b"} if piece.startswith("[") else {"text": piece} for piece in pieces]
+        return card(name, {"type": "row", "pieces": made_of, **({"wrap": True} if wrap else {}), **({"mark": mark} if mark else {})}, icons=False)
+
+    yield row("a button that is too wide beside a mark", "[ejfbdaalkjdbkekhlehbifbeadkfeehgkbgfhiigdkache]", mark="up")
+    yield row("a short button is dropped after a long one", "[fabfeffibilielefifaijgalkdlkajleakdilijjcbecijlceheeg]", "j", "[chi]")
+    yield row("a sign for what was dropped, where nothing was cut", "[lhhhgaffbckichkidiilba lcgdkjgljealbhd]", "haailhjb", "[gfildjl ccdgaja]")
+    yield row("a button that just has no room", "[dkgejfj jhbgkclhckeeihckglcilhladfhkjkgjfigikcelalefk]")
+    yield row("a word that is cut where a line has just no room for it", "[ieaif]", "dicabbia", "bijgfeeaibgecdjkfgkcdjacfdjgkbagjfabihfhlbbjdlkehliclkbdbfdbjeaeakdbgdicjki", wrap=True)
+    yield row("a word too long for a line, after a button", "[egcjfjckifaadagkagifilfcabblggkabbabhdcedhcackcljc]", "kfifdjffibklfbdcheeljablceddaekhekaciiahlaallidhddkiiijhfkjlibkeeihkeljjlfd", wrap=True)
+    yield row("a word too long for a line, after another", "bibjjefillfacjlckdihfeiajibfceheeihdchdlijcdkdklg iklacijbfhkjkbdfadlkalkfjlekllcfbclbfabbkaiefghkaheabcii", wrap=True)
+    yield row("a word that just has a line of its own", "glefehhabiejibdcfjajhbhkhl abighghaiaiaijcdagaeadchibafflekkciicccijcidcjlljehkllehaiiejca", wrap=True)
+    yield row("two words too long for a line", "fhlkcbejcaflgggfcefgiibcekfildfgbbkgijgbkifffgbafghcde fajbbdkdllfihlbgkgdadfihdjdacbcggjlhbdbhelbkcijaclblkgakh", wrap=True)
+    yield row("two buttons and a text in lines", "[hdgbegakfk]", "[bdkacfjbjlgbjdffdeifakfbfjgfhgddahhbji]", "i kd cd ke", wrap=True)
+    yield card("an empty button that is pressed", {"type": "row", "pieces": [{"text": "seller's price a b"}, {"button": "", "id": "r4"}]}, text_size=1.3225, place=[300, 60.25, 0.8], cap=4, budget=1)
+    yield card("a pair whose value is just too wide", {"type": "pairs", "tone": "warning", "pairs": [{"label": "exit", "value": "i" * 30}]}, scale=2, text_size=1.3225, place=[300, 142, 0.8], cap=30)
+    yield card("a pair whose value is far too wide", {"type": "pairs", "pairs": [{"label": "é", "value": {"text": "Supercalifragilisticexpialidocious-and-more-of-it"}}]}, text_size=2.5, place=[8, 142, 0.8])
+    buttons = [{"button": {"text": text, "id": f"b{at}"}} for at, text in enumerate(("a", "price", "1,234", "é"))]
+    cells = [{**buttons[0], "item": 288}, "W" * 74, {"text": "a b"}, buttons[1], {"price_range": [1234, 2469]}, {"time": 1779818087.5}, buttons[2], {}, {"text": "min", "item": 228}, buttons[3], {"price_range": [0.125, 1.25]}]
+    headings = ["", "of", "", "Item", "Item", "Price", "Item", "Item", "×", "EXP", ""]
+    yield card("a table so full that a text has no room", {"type": "table", "columns": headings, "rows": [{"cells": cells}], "title": "hour"}, scale=2, text_size=0.6, place=[12.5, 60.25, 1.3], title="the", budget=0, dragged=True)
+    yield row("two words, of which the second begins no line", "dgjgjjcdgfjedklilkbkgbgeicfbe l", "dj", "[lcd]", "d e bi", "jieldkeebalebgfdkbdkhhhihjbedhjgcdhhaligbihijlgfcikeeaegfa", wrap=True)
+    yield card("a table whose last row has fewer cells", {"type": "table", "columns": ["", "dhkb"], "rows": [
+        {"cells": [{"text": "ekjedlglhcideehd"}, {"button": {"text": "cdcdf geekccihclgfghigijl", "id": "b"}}]}, {"tone": "bad", "cells": [{"button": {"text": "lfhefgjheakdgjfbelgfj", "id": "b"}}]},
+    ]}, title="bidddf", icons=False)
+    yield card("an icon in the middle of a high row", {"type": "table", "columns": ["日本語のとても長い名前"], "rows": [{"cells": [{"text": "1,234", "item": 1666}], "id": "t0"}]}, scale=3, text_size=2.5, place=[12.5, 142, 1], cap=6, more_open=True, budget=0)
+    yield card("an icon in the middle of a row", {"type": "progress", "label": "min", "text": "a b"}, {"type": "table", "columns": ["Price"], "rows": [{"cells": [{"text": "of", "item": 3197}]}]}, title="EXP", scale=1.5, text_size=0.8696, place=[300, 60.25, 1], more_open=True, at=3, budget=2)
+    yield card("a title that is cut just before the arrow", title="khccagcfkkfjblkfkdldlkliadhkiaeeccgedelhjlakbcijhfifccballee", scale=2, text_size=2.19, icons=False, place=[8, 142, 0.75])
+    yield notices("a notice of one long word", ["W" * 74, "neutral", 0.01])
+    yield "now_line", "a long quiet line in a small picture", {"text": "the Gloves (scroll for ATT 60%) — the seller's price Orange Mushroom", "scale": 1.5, "text_size": 1.3225, "dock": [182, 6, 200, 26], "notices": [182, 36, 300, 60], "keep": [], "taken": [], "picture": [400, 200]}
+
     line = "now_line", {"text": "The shop does not read now", "scale": 1, "text_size": 1, "dock": [182, 60, 200, 40], "notices": None, "keep": [[[180, 100, 300, 60], "shop", False]], "taken": [], "picture": [1280, 720]}
     yield line[0], "the quiet line stands right of the dock", line[1]
 

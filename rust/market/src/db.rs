@@ -230,9 +230,10 @@ impl Db {
         &self.0
     }
 
-    /// The bytes of the whole database, as its file would have them.
-    pub fn bytes(&mut self) -> Answer<Vec<u8>> {
-        Ok(self.0.serialize("main")?.to_vec())
+    /// Gives `take` the bytes of the whole database, as its file would have them. They are no copy where SQLite has them in one piece, as after `filled`:
+    /// a year's records are more than 100 MB, and in a browser the memory that LeafPeek once used is never given back.
+    pub fn with_bytes<T>(&mut self, take: impl FnOnce(&[u8]) -> T) -> Answer<T> {
+        Ok(take(&self.0.serialize("main")?))
     }
 
     /// A database in memory, with these bytes of a file in place of what it had. Whether they are a database shows at the first question.
