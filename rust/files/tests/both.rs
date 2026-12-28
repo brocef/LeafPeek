@@ -52,6 +52,34 @@ fn a_file_is_written_anew_and_at_its_end() -> Tried {
 }
 
 #[test]
+fn the_start_of_a_file_is_no_longer_than_asked() -> Tried {
+    both("start", |files, folder| {
+        let file = folder.join("a.txt");
+        files.write(&file, b"abcd")?;
+        for (most, start) in [(0, &b""[..]), (3, b"abc"), (4, b"abcd"), (9, b"abcd")] {
+            assert_eq!(files.read_start(&file, most)?, start);
+        }
+        assert!(files.read_start(folder, 9).is_err());
+        is(files.read_start(&folder.join("none"), 9), ErrorKind::NotFound)
+    })
+}
+
+/// A pipe would let its reader wait, and this device never ends.
+#[cfg(unix)]
+#[test]
+fn the_start_of_what_is_no_regular_file_is_not_read() -> Tried {
+    let folder = std::env::temp_dir().join(format!("leafpeek-files-{}-irregular", std::process::id()));
+    Disk.make_folders(&folder)?;
+    let (pipe, link) = (folder.join("pipe"), folder.join("link"));
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status()?;
+    std::os::unix::fs::symlink("/dev/zero", &link)?;
+    let found = [Disk.read_start(&pipe, 9), Disk.read_start(&link, 9)];
+    Disk.remove_all(&folder)?;
+    assert!(made.success() && found.iter().all(Result::is_err), "{found:?}");
+    Ok(())
+}
+
+#[test]
 fn a_line_begins_anew_behind_half_a_line() -> Tried {
     both("lines", |files, folder| {
         let file = folder.join("sessions.jsonl");
@@ -246,4 +274,52 @@ fn as_on_windows_capital_and_small_letters_are_one_name() -> Tried {
 fn a_resolved_path_has_no_sign_of_windows_before_it() {
     let found = Disk.resolved(&std::env::temp_dir().join("not there").join("nor this"));
     assert!(found.is_absolute() && found.ends_with("not there/nor this") && !found.to_string_lossy().starts_with(r"\\?\"), "{found:?}");
+}
+
+#[test]
+fn a_file_that_stays_open_is_written_at_its_end_and_can_be_read_meanwhile() -> Tried {
+    let folder = std::env::temp_dir().join(format!("leafpeek-open-{}", std::process::id()));
+    let (memory, windows) = (Memory::new(|| 0.0), AsWindows::new(|| 0.0));
+    let on: [&dyn Files; 3] = [&Disk, &memory, &windows];
+    for files in on {
+        files.make_folders(&folder)?;
+        let file = folder.join("core.log");
+        files.write(&file, b"old\n")?;
+        let mut open = files.open(&file, false)?;
+        assert_eq!(open.size(), 4);
+        open.add(b"one\n")?;
+        files.append(&file, b"another program\n")?;
+        open.add(b"two\n")?;
+        assert_eq!(files.read(&file)?, b"old\none\nanother program\ntwo\n", "{files:?}");
+        drop(open);
+        let mut open = files.open(&file, true)?;
+        assert_eq!(open.size(), 0);
+        open.add(b"new\n")?;
+        assert_eq!((files.read(&file)?, open.size()), (b"new\n".to_vec(), 4), "{files:?}");
+        drop(open);
+        files.remove_all(&folder)?;
+        assert!(files.open(&file, false).is_err(), "its folder is gone");
+    }
+    Ok(())
+}
+
+#[test]
+fn as_on_windows_a_file_that_is_open_here_is_kept_from_others() -> Tried {
+    let (files, file, new) = (AsWindows::new(|| 0.0), PathBuf::from("/logs/core.log"), PathBuf::from("/logs/new"));
+    files.make_folders(Path::new("/logs"))?;
+    files.write(&new, b"new")?;
+    let mut open = files.open(&file, false)?;
+    let tried =
+        [files.replace(&file, Path::new("/logs/core.log.1")), files.remove(&file), files.remove_all(Path::new("/logs")), files.replace(Path::new("/logs"), Path::new("/other"))];
+    assert_eq!(tried.map(|done| done.err().and_then(|error| windows_number(&error))), [Some(32), Some(32), Some(32), Some(5)]);
+    assert!(!files.refuse(&file, Some(Refusal::Held)), "another program cannot have it for itself");
+    open.add(b"one\n")?;
+    files.refuse(&file, Some(Refusal::Locked));
+    assert_eq!(open.add(b"two\n").err().and_then(|error| windows_number(&error)), Some(33));
+    files.refuse(&file, None);
+    assert_eq!(files.read(&file)?, b"one\n");
+    drop(open);
+    assert!(files.refuse(&file, Some(Refusal::Held)), "nobody has it open any more");
+    assert_eq!(files.open(&file, false).err().and_then(|error| windows_number(&error)), Some(32));
+    Ok(())
 }

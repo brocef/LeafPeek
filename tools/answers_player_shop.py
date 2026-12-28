@@ -232,6 +232,42 @@ def _bars() -> Iterator[Case]:
     for name, cut in (("too low", np.s_[:-1]), ("too narrow", np.s_[:, :-1])):
         yield _case("shop_bar", name, bars.bar(93)[cut])
     yield from _bars_at_limits(bars)
+    yield from _bars_just_enough(bars)
+
+
+def _bars_just_enough(bars: Any) -> Iterator[Case]:
+    """Bars with the thumb at 93 that are exactly at one limit of `shop_bar.place`, and one pixel short of it; every other step says yes to each of them."""
+    top, middle, odd = shop_bar.BEGINS + 93, range(shop_bar.WIDTH)[shop_bar.MIDDLE], (30, 60, 90)
+    thumb, empty = shop_bar._thumbs()[0][0], bars.bar(None)
+    apart = np.abs(thumb[:, shop_bar.MIDDLE].astype(int) - shop_bar._empty()[0, shop_bar.MIDDLE]).max(-1) > shop_bar.ALIKE
+    telling = [(top + int(row), middle[int(column)]) for row, column in np.argwhere(apart)]
+    from_the_ends = sorted(telling, key=lambda place: min(place[0] - top, top + shop_bar.THUMB - 1 - place[0]))
+
+    def bar(name: str, want: dict[str, float], odd_places: list[tuple[int, int]], bare: list[tuple[int, int]] = []) -> Case:  # noqa: B006
+        """`want`: what the steps have to give for this, so that a case never slips off its limit unseen."""
+        its = bars.bar(93)
+        for place in odd_places:
+            its[place] = odd
+        for place in bare:
+            its[place] = empty[place]
+        with extend._reading_as(False, "windows"):
+            found = dict(zip(("at", "look", "pro", "con", "beside", "ahead"), _steps(its)[1]), share=_steps(its)[2])
+        if found["at"] != 93 or found["ahead"] < shop_bar.AHEAD or any(found[step] != value for step, value in want.items()):
+            raise ValueError(f"{name}: {found}")
+        return _case("shop_bar", name, its)
+
+    least, against, beside = shop_bar.LEAST, shop_bar.AGAINST, shop_bar.BESIDE
+    for many in (least, least - 1):
+        yield bar(f"{many} pixels for the thumb", {"pro": many, "con": 0}, from_the_ends[many:])
+    mixed = random.Random(7).sample(telling, len(telling))
+    for many in (8 * against, 8 * against - 1):
+        yield bar(f"8 pixels against the thumb and {many} for it", {"pro": many, "con": 8}, mixed[8 + many:], mixed[:8])
+    sides = [(top + row, column) for row in range(2, shop_bar.THUMB) for column in shop_bar.SIDES]
+    for many in (20 * beside, 20 * beside + 1):
+        yield bar(f"20 pixels beside the thumb and {many} for it", {"pro": many, "beside": 20}, sides + from_the_ends[many:])
+    half = [(top, column) for column in range(middle.start)]
+    for many in (12, 11):
+        yield bar(f"a column beside the thumb that fits in {24 - many} of 24 rows", {"share": (24 - many) / 24}, half + [(top + row, 0) for row in range(1, many + 1)])
 
 
 def _bars_at_limits(bars: Any) -> Iterator[Case]:
@@ -296,7 +332,7 @@ def _scrolled() -> Iterator[Case]:
     draw = np.random.default_rng(1)
     for name, near, light in (("inside the limits", 24, 6), ("inside the arrows' limits", 40, 9), ("outside them", 70, 12)):
         for shown in (_bar_window(93, arrows=BLUE), _bar_window(arrows=GREY))[:2 if near == 40 else 1]:
-            only, bar = np.zeros_like(shown), np.s_[166:394, 202:228]
+            only, bar = np.zeros_like(shown), np.s_[154:393, 204:229]
             only[bar] = np.clip(shown[bar].astype(int) + _off(draw, shown[bar].shape, near, light), 0, 255)
             yield _case("player_shop_scrolled", f"a browser's, {name}", only, ("windows", (0, 0)))
     left, top = player_shop.TRACK[:2]
@@ -585,6 +621,16 @@ def _rows() -> Iterator[Case]:
         ask = _plainly(_row)
         for count in _edge(0, len(filled), lambda count: ask(filling(count), browser, True, over=None) is None):
             yield _case("player_shop_row", f"a place with {count} pixels of something", filling(count), ("windows", (0, 0)) if browser else None, over=None)
+    # A strip over the end of a price line and the gap right of it, nearly the row's own colour: its brightness alone decides whether something lies there
+    ground = np.array(player_shop.FOR_SALE[1])
+    with extend._reading_as(False, "windows"):
+        after = PRICE[1] + player_shop.ROW_PEN + player_shop.font().advance("1 for 80 m") + 1
+        plain = _row_of("Red Potion", "1 for 80 mesos")
+    for off in ((0, 6, 0), (0, 7, 0)):  # 3.5 and 4.1 brighter: the limit is 4
+        for name, first in (("after the m", after), ("from its third column", PRICE[1] + 3)):
+            part = plain.copy()
+            part[PRICE[0]:PRICE[0] + player_shop.LINE, first:] = ground + off
+            yield _case("player_shop_row", f"the price line {name} is {off} off", part, ("windows", (0, 0)), over=None)
     draw = np.random.default_rng(5)
     for near, light in ((20, 5), (45, 12)):
         for shown, whole in (("for sale", row), ("sold", sold), ("a scroll", scroll))[:3 if near == 20 else 1]:
@@ -615,7 +661,8 @@ def _whole_windows() -> Iterator[Case]:
     for fonts in FONTS:
         with extend._reading_as(False, fonts):
             for name, pixels in (("four rows", drawn(*mixed, short=True)), ("scrolled", drawn(*mixed, *mixed[:2], thumb=93)), ("the player's own", drawn(*mixed[:2], short=True, own=True)), ("the end", drawn(*mixed, *mixed[:2], thumb=186))):
-                yield one(name, pixels, None, fonts)
+                if fonts == "windows" or name in ("four rows", "the player's own"):  # the others differ in their thumb alone, which has no letters
+                    yield one(name, pixels, None, fonts)
                 if (name, fonts) == ("scrolled", "windows"):  # a sent window takes much room
                     yield one(f"{name}, sent", pixels, ("windows", (0, 0)))
     with extend._reading_as(False, "windows"):
@@ -625,10 +672,22 @@ def _whole_windows() -> Iterator[Case]:
         yield one(f"an item dragged over the rows, {number}", dragged.dragged(full, item, carry, y, x))
     for form, top, left in (("open", 200, 100), ("pointing", 250, 20), ("closed", 160, 200)):
         yield one(f"the hand {form} over the rows", fakes.pasted(full, *fakes.hand(form), AT[1] + top, AT[0] + left))
+    yield _hand_below(drawn, row, dragged)
     yield _case("player_shop", "nothing", np.zeros((400, 512, 3), np.uint8), top=0, left=0)
     for height, width in ((399, 512), (300, 512), (175, 512), (153, 512), (400, 230), (400, 131)):
         for way in (None, ("windows", (0, 0)))[:2 if height == 300 else 1]:
             yield _case("player_shop", f"cut off, {height} by {width}", full[AT[1]:AT[1] + height, AT[0]:AT[0] + width], way, top=0, left=0)
+
+
+def _hand_below(drawn: Any, row: Any, dragged: Any) -> Case:
+    """An item dragged over the last row's count by a hand whose lower part is below the window, so that the search has to go on there."""
+    (x, y), at = AT, (391, 16)
+    with extend._reading_as(False, "windows"):
+        shop = drawn(*[row("Leaf", 5, 9)] * 5, row("Red Potion", 80, 127), thumb=93)
+    pixels = dragged.dragged(np.pad(shop, ((0, 60), (0, 0), (0, 0)), mode="edge"), dragged.ITEMS[0], "closed", *at, corner=(y, x))
+    out, last = np.full_like(pixels, 90), np.s_[y + 350:, x:x + 230]  # the last row alone, and what is below it
+    out[last] = pixels[last]
+    return _case("player_shop", "an item over the last row, its hand partly below the window", out, top=y, left=x)
 
 
 def cases() -> Iterator[Case]:

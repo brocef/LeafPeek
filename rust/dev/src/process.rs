@@ -15,7 +15,6 @@ use files::Disk;
 use host::core::{Host, Options};
 use host::driven::Steps;
 use host::given::{Clock, Log, Pause};
-use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
 use host::plugins::{Programs, Starts, find};
 use host::process::{Over, Process, With};
@@ -23,42 +22,7 @@ use system::StopRequests;
 use telling::logs::Moment;
 use types::{Json, Object, ToJson};
 
-#[cfg(unix)]
-use mac::posix::{PosixProcesses as OwnProcesses, PosixStopRequests as OwnStopRequests, may_not_read};
-#[cfg(not(unix))]
-use not_yet::{OwnProcesses, OwnStopRequests, may_not_read};
-
-/// In place of the package for Windows, which is not written yet: no program is started, and nothing asks to stop. What is compared here needs neither.
-#[cfg(not(unix))]
-mod not_yet {
-    use std::io;
-    use std::path::Path;
-    use std::sync::atomic::AtomicBool;
-
-    use system::{Child, Processes, Program, StopRequests};
-
-    pub struct OwnProcesses;
-    pub struct OwnStopRequests;
-
-    impl Processes for OwnProcesses {
-        fn start(&self, _program: Program) -> io::Result<Box<dyn Child>> {
-            Err(io::Error::other("programs cannot be started here yet"))
-        }
-    }
-
-    impl StopRequests for OwnStopRequests {
-        fn handle(&self, _asked: &'static AtomicBool) -> io::Result<()> {
-            Ok(())
-        }
-        fn ignore(&self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    pub fn may_not_read(_path: &Path) -> bool {
-        false
-    }
-}
+use crate::own::{OwnProcesses, OwnStopRequests, shelf};
 
 static ASKED_TO_STOP: AtomicBool = AtomicBool::new(false);
 
@@ -173,7 +137,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
             *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(made.clone());
             Ok(made)
         }),
-        shelf: Shelf { may_not_read: Arc::new(|path, _| may_not_read(path)), ..Shelf::plain(Arc::new(Disk), Arc::new(|| "20260102-030405".to_string())) },
+        shelf: shelf(Arc::new(|| "20260102-030405".to_string())),
         log: log.clone(),
         logs,
         clock: clock.clone(),

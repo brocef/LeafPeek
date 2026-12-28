@@ -39,6 +39,18 @@ beforeEach(() => {
   keeping = make();
 });
 
+it("saves at once when it is asked to, although no save is due", async () => {
+  await keeping.load();
+  folder.put("a", "one");
+  await step(1000);
+  folder.put("a", "two");
+  await step(1);
+  expect(store.all()).toEqual({ a: "one" });
+  keeping.soon();
+  await settled();
+  expect(store.all()).toEqual({ a: "two" });
+});
+
 describe("loading", () => {
   it("begins empty in a new browser, and says so", async () => {
     await keeping.load();

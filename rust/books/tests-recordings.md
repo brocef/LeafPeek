@@ -17,8 +17,8 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_a_broken_line_before_the_end_is_an_error` | book: "read: a broken line in the middle" |
 | `test_an_existing_recording_is_never_overwritten` | book: "a folder that is there already" |
 | `test_every_line_is_written_before_the_writer_closes` | book: "a recording is written and read" (the files after each step) |
-| `test_a_close_whose_flush_fails_still_closes_the_file` | Not needed: Rust keeps no file open between two lines |
-| `test_a_header_that_cannot_be_written_closes_the_file` | Not needed: Rust keeps no file open between two lines |
+| `test_a_close_whose_flush_fails_still_closes_the_file` | Not needed: `close` takes the writer, and Rust closes its file whatever happens |
+| `test_a_header_that_cannot_be_written_closes_the_file` | Not needed: Rust closes the file with the writer that was not made |
 | `test_a_writer_fills_a_folder_its_caller_made` | book: "a folder that was made for it" |
 | `test_a_made_folder_must_exist_and_be_empty` | book: "a folder that was made for it" |
 
@@ -47,7 +47,7 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_the_moments_of_a_recording` | Commands: the command `leafpeek recording`, in their book |
 | `test_a_level_up_with_a_level_not_known_shows_a_question_mark` | Commands: the command `leafpeek recording`, in their book |
 | `test_a_recording_can_be_described_while_it_is_being_written` | `labels.rs`: `a_draft_that_another_program_writes_meanwhile_stays` |
-| `test_an_interrupted_cut_leaves_nothing_behind` | book: "cut: something left over from a cut that never ended", "cut: a picture that is missing" |
+| `test_an_interrupted_cut_leaves_nothing_behind` | book: "cut: something left over from a cut that never ended", "cut: a picture that is missing"; `cutting.rs`: `what_broken_off_cuts_left_is_removed_and_what_a_cut_is_building_in_is_not` |
 | `test_a_missing_picture_and_a_part_inside_the_recording_are_refused` | book: "cut: a picture that is missing"; the part inside the recording is refused as a folder that is there |
 | `test_the_listed_size_is_what_deleting_frees` | book: "listing: pictures with two names count nowhere" |
 
@@ -257,3 +257,23 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_a_part_costs_less_than_a_full_picture` | Engine: what the engine or the readers make of a picture sent in parts, with `Parts` given |
 | `test_the_check_strip_is_compared_in_time` | Engine: what the engine or the readers make of a picture sent in parts, with `Parts` given |
 | `test_a_picture_made_to_take_long_is_refused_in_time` | `parts.rs`: `a_picture_made_to_take_long_is_refused_soon` |
+
+## Small faults that nothing notices
+
+`tools/rust_faults.py` plants 478 small faults in `rust/frames/src/`, of which the compiler refuses 44. The two books notice 310 of the rest, and the Rust tests in `rust/frames/tests/` were asked of the others by hand (the tool asks books alone). What is left, by the function it is in:
+
+| Fault | Why it stays |
+|---|---|
+| `Inner::begin` counts by 2; the first numbers in `Clips::new` are 1 | The same: a number only has to differ from the others |
+| `Clips::save`: `until.max(0.0)` with another small number | No clock reads less than 0, so the end is always later |
+| `Clips::settle` and `wait_until_written`: another `PATIENCE` | The same: they wait again until the thread has ended |
+| `Clips::close`: another `PATIENCE` | A test would have to wait ten seconds |
+| `Recording::written`: `why.is_file()` left out | No other error comes from writing a recording today; it stands there so that a fault of the program never deletes one |
+| `cut`: the target itself counted among its folders | A target that is there was refused before |
+| `alone`: `is_file` left out, and 1 byte for a file that cannot be asked | What is no file has two names or no size; a file would have to vanish between two questions |
+| `in_ascii`: `<=` for `<`, and `[1; 2]` | `Json::written` has written U+007F as its code before, and the two numbers are overwritten |
+| `json` of the guides: a name one level less deep | Its value stands as deep, and is refused too |
+| `header` of the captures: the header looked at too | It is always an object, and never a picture's entry |
+| `check_data`: other first values, one byte of room more, none, or `ended` left out | The first values are overwritten; data that is too long or unfinished is refused in the same words by the last check |
+| `side`: another limit than 1e15 | No screen has such a place |
+| `load_pixels`: exactly `MOST_PIXELS` refused | A test would need 800 MB |

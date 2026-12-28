@@ -29,7 +29,7 @@ use crate::learning::{Areas, Learner, Pointing, Readings, name_learned};
 use crate::log::Log;
 use crate::observation::{CaptureReason, Observation, Picture};
 use crate::reading_status::{PictureRate, ReadingStatus};
-use crate::samples::{Samples, ValueSamples};
+use crate::samples::{Samples, ValueSamples, Writer};
 use crate::seen::{Around, LearnedPictures, NewItem, SeenItems};
 use crate::state::{Beside, GameState};
 use crate::subscriptions::{Subscription, Subscriptions, ended_within, locked};
@@ -145,7 +145,11 @@ pub struct Engine {
     core: Arc<Mutex<Core>>,
     panels: &'static [&'static dyn Panel],
     thread: Mutex<Option<JoinHandle<()>>>,
+    /// Those that write samples, beside the engine: waiting for them needs nothing that the engine's thread holds.
+    writers: Vec<Writer>,
     started: AtomicBool,
+    /// A thread was begun. It has ended when `Shared::ended` is set.
+    running: AtomicBool,
 }
 
 impl Engine {
@@ -165,8 +169,10 @@ impl Engine {
             log,
         });
         let panels = options.panels;
-        let core = Arc::new(Mutex::new(Core::new(shared.clone(), options)?));
-        Ok(Self { shared, core, panels, thread: Mutex::default(), started: AtomicBool::new(false) })
+        let core = Core::new(shared.clone(), options)?;
+        let writers = core.samples.iter().flat_map(|(names, stats)| [names.writer(), stats.writer()]).collect();
+        let core = Arc::new(Mutex::new(core));
+        Ok(Self { shared, core, panels, thread: Mutex::default(), writers, started: AtomicBool::new(false), running: AtomicBool::new(false) })
     }
 
     /// The current values, for any thread.
@@ -190,7 +196,10 @@ impl Engine {
             thread::Builder::new().name("leafpeek engine".to_owned()).spawn(run).map_err(|error| error.to_string())
         });
         match running {
-            Ok(thread) => *locked(&self.thread) = Some(thread),
+            Ok(thread) => {
+                *locked(&self.thread) = Some(thread);
+                self.running.store(true, Ordering::SeqCst);
+            }
             Err(why) => {
                 self.started.store(false, Ordering::SeqCst); // it can be tried again, as in Python
                 return Err(why);
@@ -199,9 +208,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Waits for the end of a recording, at most so many seconds; None for as long as it takes. Whether it was reached.
+    /// Waits for the end of a recording, at most so many seconds; None for as long as it takes. Whether it was reached: not while a picture is still being
+    /// read, also after `stop`, which waits for that only a moment.
     pub fn wait(&self, seconds: Option<f64>) -> bool {
-        if locked(&self.thread).is_none() {
+        if !self.running.load(Ordering::SeqCst) {
             return true;
         }
         match seconds {
@@ -228,12 +238,7 @@ impl Engine {
         }
         self.shared.subscriptions.close(PATIENCE);
         // A sample being written is finished, not cut off.
-        if let Ok(mut core) = self.core.try_lock()
-            && let Some((names, stats)) = &mut core.samples
-        {
-            names.wait(PATIENCE);
-            stats.wait(PATIENCE);
-        }
+        self.writers.iter().for_each(|writer| writer.wait(PATIENCE));
         *locked(&self.shared.newest) = Newest::default(); // `stopped` is set: no later picture is kept
     }
 

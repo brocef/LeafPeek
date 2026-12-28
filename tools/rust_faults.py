@@ -6,6 +6,7 @@
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
     python tools/rust_faults.py --package market --book evenings:market.jsonl.gz    the same with a book that another command of leafpeek-dev reads, named before it
+    python tools/rust_faults.py --package engine --book engine --book engine:engine_runs.jsonl.gz    the engine, with its parts' book and the runs of the whole of it
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -31,6 +32,7 @@ It writes nothing into the repository. It needs Rust, and nothing for Python but
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -52,7 +54,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek",)  # what the packages read beside rust/ while they are built: it is small, and lists of its parts went out of date
+NEEDED = ("leafpeek", "rust/books/pictures")  # what the packages read beside rust/ while they are built (it is small, and lists of its parts went out of date), and the pictures that books of sessions name
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -760,7 +762,7 @@ def cargo(rust: Path, faults: str, packages: tuple[str, ...], *, quick: bool) ->
         _write(rust / package / "src" / "faults.rs", faults)
     how = {} if quick else {"CARGO_PROFILE_RELEASE_LTO": "off", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16"}
     env = {**os.environ, "CARGO_TARGET_DIR": str(rust / "target"), **how}
-    command = ["cargo", "build", "--profile", "books", "--locked" if packages == PACKAGES else "--offline", "-p", "leafpeek-dev", "--message-format=json"]
+    command = ["cargo", "build", "--profile", "books", "--offline", "-p", "leafpeek-dev", "--message-format=json"]
     done = subprocess.run(command, cwd=rust, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     said = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     if done.returncode == 0:
@@ -826,6 +828,13 @@ def _env(number: int) -> dict[str, str]:
     return {**os.environ, "LEAFPEEK_FAULT": str(number)}
 
 
+def _lines(books: Path, name: str) -> list[str]:
+    """The lines of a book of single functions, which may be packed."""
+    if (packed := books / f"{name}.jsonl.gz").exists():
+        return gzip.decompress(packed.read_bytes()).decode("utf-8").splitlines()
+    return (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()
+
+
 class Books:
     """What the program is asked. For each fault only the pictures that ask for its place are read, since the others cannot tell of it."""
 
@@ -837,15 +846,15 @@ class Books:
         if alone:
             self._limits, self._by_functions = {}, set()
             if plain := [name for name in more if ":" not in name]:
-                first, *_ = (books / f"{plain[0]}.jsonl").read_text(encoding="utf-8").splitlines()
-                self._functions = self._written("functions", [first, *(line for name in plain for line in (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:])])
+                first, *_ = _lines(books, plain[0])
+                self._functions = self._written("functions", [first, *(line for name in plain for line in _lines(books, name)[1:])])
                 self._limits["functions"] = 600.0
                 self._pass("functions", self._functions)
                 self._by_functions = self._told(["functions", str(self._functions)])
             for command, name in (one.split(":", 1) for one in more if ":" in one):
                 self._limits[command] = 600.0
                 self._pass(command, books / name)
-                self._others.append((command, books / name, self._told([command, str(books / name)])))
+                self._others.append((command, books / name, self._told(self._command(command, books / name))))
             return
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
@@ -853,7 +862,7 @@ class Books:
             raise Failed(f"the pictures cannot be unpacked: {done.stderr}")
         first, *cases = (books / "functions.jsonl").read_text(encoding="utf-8").splitlines()
         for name in more:
-            cases += (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:]
+            cases += _lines(books, name)[1:]
         self._functions = self._written("functions", [first, *(case for case in cases if json.loads(case)["function"] != "constant")])
         self._first, *pictures = (books / "made.jsonl").read_text(encoding="utf-8").splitlines()
         # In an order spread over their kinds, so that most faults are noticed soon.
@@ -884,7 +893,8 @@ class Books:
         return file
 
     def _command(self, book: str, file: Path) -> list[str]:
-        return [book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
+        pictures = {"books": self._folder / "unpacked", "engine": ROOT, "commands": ROOT}.get(book)  # these read pictures too
+        return [book, str(file), "--first", *([] if pictures is None else ["--pictures", str(pictures)])]
 
     def _picture_told(self, number: int) -> set[int]:
         # A program of its own for each picture: what is worked out once and kept would else be put down to the first picture alone.

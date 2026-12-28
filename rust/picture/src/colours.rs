@@ -194,7 +194,9 @@ fn product(rows: &[[f64; 3]; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
 /// gets a colour blended between the blocks around it.
 ///
 /// For 38 colours the brightness lies exactly between two steps, so the last bit decides. NumPy on a Mac multiplies and adds in one step, rounded once, and
-/// so does this (`mul_add`). NumPy on another computer may round some of them the other way. No picture that comes with LeafPeek has one of them.
+/// so does this (`mul_add`). NumPy on Windows gives the same, for pictures of two columns or more, and here there are always more, as an edge is added.
+/// Multiplying and adding in two steps, each rounded, would differ for three colours (blue, green, red): (201, 21, 61), (139, 136, 95) and (44, 112, 208).
+/// No picture that comes with LeafPeek has one of the 38.
 pub fn as_sent(picture: View<'_>, down: usize, across: usize) -> Pixels {
     let (height, width) = (picture.height(), picture.width());
     if height == 0 || width == 0 {

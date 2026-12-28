@@ -1,0 +1,128 @@
+//! LeafPeek's own plugins, inside the page's program. What `leafpeek/plugins/` holds for Python.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use files::{Files, Memory};
+use host::driven::Speaks;
+use host::given::Log;
+use host::plugins::{Manifest, find};
+use plugin::{Around, Runner};
+use types::Json;
+
+/// Each plugin's folder with its plugin.yaml, which Python and Rust share.
+const MANIFESTS: [(&str, &str); 4] = [
+    ("debugger", include_str!("../../../leafpeek/plugins/debugger/plugin.yaml")),
+    ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
+    ("party_quester", include_str!("../../../leafpeek/plugins/party_quester/plugin.yaml")),
+    ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
+];
+
+/// What the plugins are, as the host finds them in a folder.
+pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
+    let (files, folder) = (Memory::new(|| 0.0), PathBuf::from("/plugins"));
+    for (name, yaml) in MANIFESTS {
+        let its = folder.join(name);
+        files.make_folders(&its).and_then(|()| files.write(&its.join("plugin.yaml"), yaml.as_bytes())).map_err(|error| error.to_string())?;
+    }
+    Ok(find(&files, &[folder], Path::new("python"), log))
+}
+
+/// A plugin that stays on its thread: unlike `Speaks`, it need not be `Send`.
+trait Answers {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
+    fn broke(&self) -> Vec<String>;
+}
+
+impl<P: plugin::Plugin> Answers for Runner<P> {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        Self::receive(self, message)
+    }
+
+    fn broke(&self) -> Vec<String> {
+        Self::broke(self).to_vec()
+    }
+}
+
+#[derive(Default)]
+struct Running {
+    last: usize,
+    plugins: BTreeMap<usize, Box<dyn Answers>>,
+}
+
+thread_local! {
+    /// The plugins that run. The host is written for several threads and wants to hold only what can go from one to another, but the Market Analyzer
+    /// shares its parts in a way that cannot. A worker has one thread, so the plugins stay here and the host gets their number.
+    static RUNNING: RefCell<Running> = RefCell::default();
+}
+
+/// A plugin's number. When it is dropped, so is the plugin with all that it holds.
+struct Here(usize);
+
+impl Speaks for Here {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        // It is taken out while it works, so that nothing is borrowed meanwhile
+        let mut plugin = RUNNING.with_borrow_mut(|running| running.plugins.remove(&self.0)).ok_or("the plugin runs on another thread")?;
+        let sent = plugin.receive(message);
+        RUNNING.with_borrow_mut(|running| running.plugins.insert(self.0, plugin));
+        sent
+    }
+
+    fn broke(&self) -> Vec<String> {
+        RUNNING.with_borrow(|running| running.plugins.get(&self.0).map(|plugin| plugin.broke()).unwrap_or_default())
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        // The plugin itself is dropped after the borrow. Nothing is left to do once the thread itself is ending
+        let plugin = RUNNING.try_with(|running| running.try_borrow_mut().ok().and_then(|mut running| running.plugins.remove(&self.0)));
+        drop(plugin);
+    }
+}
+
+fn kept(plugin: Box<dyn Answers>) -> Box<dyn Speaks> {
+    Box::new(Here(RUNNING.with_borrow_mut(|running| {
+        running.last += 1;
+        running.plugins.insert(running.last, plugin);
+        running.last
+    })))
+}
+
+/// The clocks that some plugins are given when they are made.
+pub struct Clocks {
+    /// The date and time now with its zone, to the second.
+    pub date: Arc<dyn Fn() -> String + Send + Sync>,
+    /// Seconds since 1970.
+    pub seconds: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
+
+/// Starts the plugin of this name. None for one that is not in this program.
+pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speaks>> {
+    Some(match name {
+        "debugger" => kept(Box::new(Runner::new(debugger::Debugger::default(), around))),
+        "market_analyzer" => {
+            let clock = clocks.seconds.clone();
+            kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
+        }
+        "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(true), around))),
+        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: true }), around))),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_a_plugin_broke_reaches_the_host() {
+        let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0) };
+        let mut plugin = made("debugger", Around::for_tests(), &clocks);
+        let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
+        assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");
+    }
+}

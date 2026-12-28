@@ -123,7 +123,7 @@ const FOLDER: &str = "/data";
 
 /// A drawing with each part, and each value of the data, under a key of its own.
 fn flat(drawing: &Json) -> Option<Object> {
-    if drawing.get("shapes")?.list()? != [] || drawing.object()?.names().any(|name| !["type", "shapes", "panel", "overview", "data"].contains(&name)) {
+    if !drawing.get("shapes")?.list()?.is_empty() || drawing.object()?.names().any(|name| !["type", "shapes", "panel", "overview", "data"].contains(&name)) {
         return None;
     }
     let mut found = Object::new();

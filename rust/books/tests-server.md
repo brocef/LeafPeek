@@ -4,6 +4,8 @@ Where each test function of this part is covered. "book" is followed by the func
 
 In other files: `tests/test_item_icons.py` (which picture an item has, and the command that makes the list), `tests/test_item_icons_host.py` and `tests/test_item_icons_overlay.py` belong to the tables, the host and the overlay. What `diagnostics.py` decides is in the book under watcher and notice; its tests in `tests/test_run.py` and `tests/test_clips.py` go through the program and the recorder.
 
+These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for_what_is_being_told`, `after_closing_nothing_is_told_any_more`, `the_overlay_s_random_bytes_are_new_each_time`, `who_has_joined_stays_beyond_the_time_for_proving`, `joining_by_the_key_writes_no_new_one_and_leaves_the_code`, `a_request_may_come_letter_by_letter_but_not_in_a_line_without_end`. `item_icons/tests.rs`: `a_kept_icon_that_is_a_pipe_stops_no_other`, `of_a_kept_icon_no_more_is_read_than_an_icon_may_have`, `a_folder_that_became_read_only_is_said_though_an_older_icon_is_there`. The book, message: a text whose letters are the bytes of UTF-16 or UTF-32.
+
 ## tests/test_page_link.py
 
 | Test | Where |
@@ -23,25 +25,25 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_a_wrong_proof_ends_the_connection_and_nothing_is_drawn` | `link.rs`: `a_wrong_proof_ends_the_connection_and_is_logged_once_without_it` |
 | `test_anything_else_than_a_proof_ends_the_connection` | `link.rs`: `a_wrong_proof_ends_the_connection_and_is_logged_once_without_it` |
 | `test_a_wrong_greeting_gets_no_answer` | `link.rs`: `a_wrong_greeting_gets_no_answer_and_who_has_no_secret_learns_nothing`; book: message |
-| `test_who_has_no_secret_cannot_tell_whether_the_overlay_has_one` | `link.rs`: `a_wrong_greeting_gets_no_answer_and_who_has_no_secret_learns_nothing`; book: message |
+| `test_who_has_no_secret_cannot_tell_whether_the_overlay_has_one` | `link.rs`: `a_wrong_greeting_gets_no_answer_and_who_has_no_secret_learns_nothing`, also that no secret that can be guessed stands in its place; book: message |
 | `test_a_failed_joining_leaves_the_old_key` | `link.rs`: `a_wrong_proof_ends_the_connection_and_is_logged_once_without_it` |
 | `test_who_proves_nothing_in_time_is_out` | `link.rs`: `who_proves_nothing_in_time_is_out_whatever_it_did` |
 | `test_the_seconds_count_for_the_whole_joining_and_not_for_each_message` | `link.rs`: `who_proves_nothing_in_time_is_out_whatever_it_did` |
 | `test_who_never_reads_the_answers_is_out_in_time_and_the_page_joins` | `link.rs`: `who_never_reads_the_answers_is_out_in_time` |
 | `test_the_places_are_free_in_time_even_where_a_cut_ends_nothing` | Not needed: it holds the package `websockets`, which Rust does not use |
 | `test_the_overlay_ends_in_time_while_others_say_nothing` | `link.rs`: `closing_sends_what_waits_and_gives_the_port_back` |
-| `test_no_thread_and_no_socket_is_left_of_who_says_nothing_once_the_time_is_over` | `link.rs`: `who_proves_nothing_in_time_is_out_whatever_it_did` |
+| `test_no_thread_and_no_socket_is_left_of_who_says_nothing_once_the_time_is_over` | `link.rs`: `who_proves_nothing_in_time_is_out_whatever_it_did`; `page_link/tests.rs`: `an_ended_connection_is_forgotten_with_its_socket` |
 | `test_the_package_still_has_what_cut_wakes_its_reading_thread_with` | Not needed: it holds the package `websockets`, which Rust does not use |
 | `test_a_connection_that_is_cut_while_it_is_being_made_ends` | Not needed: a connection is counted, and can be cut, before anything is read from it |
 | `test_only_four_at_once_may_have_proved_nothing` | `link.rs`: the same name |
 | `test_what_a_page_says_is_told_and_what_the_overlay_says_is_sent` | `link.rs`: `what_a_page_says_is_told_and_what_the_overlay_says_is_sent` |
-| `test_what_is_no_message_ends_the_connection` | book: message; `link.rs`: `what_is_no_message_ends_the_connection` |
+| `test_what_is_no_message_ends_the_connection` | book: message; `link.rs`: `what_is_no_message_ends_the_connection`, `a_message_may_have_one_megabyte_and_not_a_byte_more` |
 | `test_a_number_that_is_none_is_no_message` | book: message; `link.rs`: `what_is_no_message_ends_the_connection` |
 | `test_a_view_that_can_be_drawn_fits` | book: message (`fits`) |
 | `test_any_other_does_not` | book: message (`fits`) |
 | `test_a_view_that_does_not_fit_is_passed_over_and_logged_once` | `link.rs`: `what_a_page_says_is_told_and_what_the_overlay_says_is_sent` |
 | `test_a_view_of_nearly_one_megabyte_arrives` | `link.rs`: the same name |
-| `test_a_page_that_reads_nothing_more_is_gone_in_time` | `link.rs`: `a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up` |
+| `test_a_page_that_reads_nothing_more_is_gone_in_time` | `link.rs`: `a_page_that_does_not_take_a_message_in_time_is_cut_off` |
 | `test_the_overlay_ends_in_time_while_a_page_reads_nothing` | `link.rs`: `closing_does_not_wait_long_for_a_page_that_reads_nothing` |
 | `test_the_overlay_does_not_wait_long_for_a_page_that_does_not_answer` | `link.rs`: `closing_does_not_wait_long_for_a_page_that_reads_nothing` |
 | `test_the_page_that_joins_last_takes_over_and_the_first_is_told` | `link.rs`: the same name |
@@ -59,9 +61,9 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_a_damaged_file_of_keys_knows_nobody_and_is_written_anew` | `link.rs`: `a_damaged_file_of_keys_knows_nobody_is_logged_once_and_is_written_anew` |
 | `test_a_damaged_file_of_keys_is_logged_once_in_a_run` | `link.rs`: `a_damaged_file_of_keys_knows_nobody_is_logged_once_and_is_written_anew` |
 | `test_what_an_overlay_that_was_stopped_while_writing_left_is_deleted_once_the_port_is_taken` | `link.rs`: `what_an_overlay_that_was_stopped_while_writing_left_is_deleted` |
-| `test_what_is_deleted_has_the_name_that_writing_gives` | **Not covered yet**: both names are in `page_link/secrets.rs` |
+| `test_what_is_deleted_has_the_name_that_writing_gives` | `page_link/secrets.rs`: `tidying_looks_for_the_name_that_writing_gives` |
 | `test_a_file_of_keys_that_cannot_be_read_is_not_written_over` | `link.rs`: `a_file_of_keys_that_cannot_be_read_is_not_written_over_and_joins_nobody` |
-| `test_it_listens_on_this_computer_alone` | Not needed: `PageLink::new` takes the port at 127.0.0.1 and has no other address |
+| `test_it_listens_on_this_computer_alone` | `link.rs`: `it_listens_on_this_computer_alone`, by the address that is asked for, so that no test opens a port on another |
 | `test_a_second_overlay_does_not_get_the_port` | `link.rs`: `a_second_overlay_does_not_get_the_port`; `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
 | `test_nor_does_an_overlay_get_the_port_of_another_program` | `link.rs`: `a_second_overlay_does_not_get_the_port`; `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
 | `test_no_other_program_gets_the_port_while_the_overlay_runs` | `link.rs`: `a_second_overlay_does_not_get_the_port`; `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
@@ -94,11 +96,11 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_without_a_list_the_server_is_bound_to_this_computer_only` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`; `pages.rs`: `with_a_list_the_address_that_a_connection_arrived_at_is_known` |
 | `test_with_a_list_the_server_is_bound_everywhere` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`; `pages.rs`: `with_a_list_the_address_that_a_connection_arrived_at_is_known` |
 | `test_everywhere_is_every_ipv4_address` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`; `pages.rs`: `with_a_list_the_address_that_a_connection_arrived_at_is_known` |
-| `test_a_listed_peer_and_this_computer_are_answered` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in` |
-| `test_a_peer_not_listed_is_closed_without_an_answer` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`, by its decision alone: a test has only connections from this computer |
-| `test_without_a_list_a_network_peer_is_closed_without_an_answer` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`, by its decision alone: a test has only connections from this computer |
-| `test_the_peer_check_never_raises` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`, by its decision alone: a test has only connections from this computer |
-| `test_the_peer_comes_from_the_connection_not_from_a_header` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`, by its decision alone: a test has only connections from this computer |
+| `test_a_listed_peer_and_this_computer_are_answered` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
+| `test_a_peer_not_listed_is_closed_without_an_answer` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
+| `test_without_a_list_a_network_peer_is_closed_without_an_answer` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
+| `test_the_peer_check_never_raises` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
+| `test_the_peer_comes_from_the_connection_not_from_a_header` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
 | `test_the_extra_name_is_asked_only_with_a_list_and_a_failure_gives_none` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`; `pages.rs`: `with_a_list_the_address_that_a_connection_arrived_at_is_known` |
 
 ## tests/test_web_page.py
@@ -140,9 +142,9 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_a_web_folder_that_cannot_be_opened_leaves_the_view_answered_and_the_page_404` | book: page |
 | `test_a_body_shorter_than_its_length_is_closed_without_an_answer` | `pages.rs`: `a_connection_that_stops_sending_is_closed_without_an_answer` |
 | `test_a_connection_that_sends_nothing_is_closed` | `pages.rs`: `a_connection_that_stops_sending_is_closed_without_an_answer` |
-| `test_every_leafpeek_server_limits_each_connection_to_ten_seconds` | `pages.rs`: `a_connection_that_stops_sending_is_closed_without_an_answer` |
+| `test_every_leafpeek_server_limits_each_connection_to_ten_seconds` | `pages.rs`: `a_connection_that_stops_sending_is_closed_without_an_answer`, `who_does_not_read_the_answer_is_given_up`; `sending.rs`: `the_time_is_for_all_of_it_and_not_for_each_part` |
 | `test_a_time_out_is_ordinary_and_prints_nothing` | `pages.rs`: `a_connection_that_stops_sending_is_closed_without_an_answer` |
-| `test_without_a_list_the_page_is_on_this_computer_only_and_closes_a_network_peer` | `quiet_server.rs`: `only_this_computer_and_those_listed_get_in`, by its decision alone |
+| `test_without_a_list_the_page_is_on_this_computer_only_and_closes_a_network_peer` | `quiet_server.rs`: `a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer`, `only_this_computer_and_those_listed_get_in` |
 | `test_a_listed_computer_gets_the_whole_page_at_this_computer_s_address` | book: page |
 | `test_a_listed_computer_is_still_held_to_the_page_s_own_names` | book: page |
 | `test_every_other_name_is_refused_with_a_list` | book: page |
@@ -173,7 +175,7 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 |---|---|
 | `test_a_program_on_all_addresses_of_the_port_stops_a_start` | `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
 | `test_a_program_on_this_computer_s_own_address_stops_a_start_on_all_addresses` | `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
-| `test_a_start_on_all_addresses_also_asks_the_network_address` | `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
+| `test_a_start_on_all_addresses_also_asks_the_network_address` | `quiet_server.rs`: `a_served_port_is_looked_for_at_every_address_that_the_server_would_have` |
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `pages.rs`: `it_answers_from_start_to_stop_and_gives_the_port_back` |
 | `test_what_counts_as_served` | `quiet_server.rs`: the same name |
 | `test_no_connection_is_tried_where_it_says_nothing` | **Not covered yet** |
@@ -195,7 +197,7 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises` | book: log line, log file |
 | `test_a_log_whose_folder_becomes_writable_is_written_again_a_minute_later` | book: log line, log file |
 | `test_when_a_new_file_cannot_be_begun_lines_go_on_up_to_twice_the_size_then_are_dropped` | book: log line, log file |
-| `test_a_disk_that_fails_while_writing_never_raises` | book: log line, log file |
+| `test_a_disk_that_fails_while_writing_never_raises` | book: log line, log file; `rust/telling/tests/logs.rs`: `a_log_that_failed_is_opened_again_a_minute_later` |
 | `test_the_sizes_are_the_declared_defaults_where_the_values_have_none` | Host |
 | `test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_stops` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
 | `test_a_line_logged_before_the_start_is_printed_at_once_and_follows_the_first_lines` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
@@ -211,6 +213,8 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_when_a_later_renaming_fails_the_full_file_is_put_back_and_no_line_is_lost` | book: log line, log file |
 | `test_a_half_moved_file_is_moved_first_and_never_written_over` | book: log line, log file |
 | `test_the_first_line_describes_the_system_as_the_platform_layer_does_and_reads_as_before_on_a_mac` | book: started, without Python's version, which Rust does not name |
+
+No test in Python: a log's file stays open between two lines, so another program that wants it for itself is refused and no line is lost. `rust/telling/tests/logs.rs`: `another_program_that_wants_a_log_for_itself_costs_no_line`, `a_full_log_moves_on_where_no_open_file_can_be_moved`, `a_log_whose_older_file_is_held_writes_on_in_the_full_one`; on Windows itself `on_windows_no_line_is_lost_to_another_program`, and in `rust/files/tests/held.rs` `a_file_that_is_open_here_is_kept_from_others`.
 
 ## tests/test_readings_file.py
 
@@ -292,23 +296,23 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_a_file_that_unpacks_to_much_more_is_not_unpacked` | book: picture |
 | `test_the_address_is_osms_s_and_no_other` | book: icon address |
 | `test_an_icon_is_fetched_kept_and_given_out` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
-| `test_the_request_holds_nothing_of_the_player` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
+| `test_the_request_holds_nothing_of_the_player` | `rust/mac/src/web.rs` on a Mac: the same name |
 | `test_no_thread_starts_before_an_icon_is_asked_for` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
 | `test_an_item_that_is_not_in_the_table_causes_no_request` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
-| `test_a_redirect_is_not_followed` | `item_icons/tests.rs`: `what_an_answer_is_worth`; the rest is the system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
+| `test_a_redirect_is_not_followed` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac/src/web.rs` on a Mac: `a_redirect_is_the_answer_and_is_not_followed` |
 | `test_a_bad_answer_is_neither_kept_nor_given_out_nor_asked_for_again` | `item_icons/tests.rs`: `a_bad_picture_is_neither_kept_nor_asked_for_again` |
-| `test_the_size_is_limited_also_when_the_server_does_not_say_it` | `item_icons/tests.rs`: `what_an_answer_is_worth`; the rest is the system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
-| `test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
-| `test_an_answer_that_goes_on_past_the_time_limit_is_given_up` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
+| `test_the_size_is_limited_also_when_the_server_does_not_say_it` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
+| `test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest` | `rust/mac/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
+| `test_an_answer_that_goes_on_past_the_time_limit_is_given_up` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
 | `test_a_server_that_never_answers_is_given_up` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
 | `test_a_connection_that_ends_early_is_tried_again` | `item_icons/tests.rs`: `what_an_answer_is_worth` |
 | `test_whatever_a_server_sends_the_downloads_go_on` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
-| `test_a_download_ends_within_its_limit_however_slowly_the_other_side_goes_on` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
-| `test_a_silence_is_cut_off_at_the_limit_of_the_whole_download` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
+| `test_a_download_ends_within_its_limit_however_slowly_the_other_side_goes_on` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
+| `test_a_silence_is_cut_off_at_the_limit_of_the_whole_download` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
 | `test_the_certificate_exchange_gets_only_what_is_left` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
 | `test_a_slow_answer_does_not_stop_the_others` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
 | `test_a_name_that_is_slow_to_look_up_does_not_stop_the_others` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
-| `test_a_look_up_that_hangs_is_left_after_the_limit_by_the_real_clock` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
+| `test_a_look_up_that_hangs_is_left_after_the_limit_by_the_real_clock` | `item_icons/tests.rs`: `the_limit_of_a_download_ends_the_wait` |
 | `test_a_picture_that_comes_after_the_limit_is_not_used` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
 | `test_every_address_of_a_name_is_tried_within_the_limit` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
 | `test_closing_ends_a_download_at_the_next_thing_that_arrives` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |

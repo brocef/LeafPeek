@@ -1,6 +1,5 @@
 //! `leafpeek overlay` and `leafpeek run --overlay` with a made canvas: no window opens, and what would be drawn is only noted.
 
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
@@ -166,4 +165,16 @@ fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
         flat(&shown().shapes).iter().find_map(|shape| if let Shape::Button(button) = shape { button.text.starts_with("Click again").then(|| button.text.clone()) } else { None });
     shown().press = text;
     ended(run);
+}
+
+#[test]
+fn where_nothing_can_be_drawn_it_says_so_and_nothing_starts() {
+    for words in [&["run", "--overlay", "--port", "0"][..], &["overlay", "--page", "https://example.org", "--port", "0"]] {
+        let folder = Folder::new();
+        let run = run_with(&folder.0, words, Box::new(std::io::empty()), || Err("drawing over the game is not supported on this system yet".to_owned()));
+        assert_eq!(run.ended.join().unwrap(), 1);
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains("drawing over the game is not supported on this system yet") && errors.lines().count() == 1, "{errors}");
+        assert!(!folder.0.join("overlay-join.html").exists() && !folder.0.join("plugin-data").exists());
+    }
 }

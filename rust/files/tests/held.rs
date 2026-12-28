@@ -71,10 +71,11 @@ impl Drop for Folder {
 type Does = fn(&Path, &Path) -> io::Result<()>;
 
 /// What is done to the file `f` in the folder `d`.
-const DOES: [(&str, Does); 11] = [
+const DOES: [(&str, Does); 12] = [
     ("read", |f, _| Disk.read(f).map(drop)),
     ("write", |f, _| Disk.write(f, b"n")),
     ("append", |f, _| Disk.append(f, b"n")),
+    ("open and add", |f, _| Disk.open(f, false)?.add(b"n")),
     ("append_line", |f, _| Disk.append_line(f, b"n\n")),
     ("replace it", |f, d| Disk.replace(&d.join("new"), f)),
     ("replace with it", |f, d| Disk.replace(f, &d.join("other"))),
@@ -86,7 +87,7 @@ const DOES: [(&str, Does); 11] = [
 ];
 
 /// Does each of `DOES` to a file in this state. `wanted` has the numbers of Windows' refusals, 0 where it works. All that differ are told at once.
-fn each(name: &str, how: &How, wanted: [i32; 11]) -> Tried {
+fn each(name: &str, how: &How, wanted: [i32; 12]) -> Tried {
     let mut differ = Vec::new();
     for (number, ((does, run), wanted)) in DOES.iter().zip(wanted).enumerate() {
         let folder = Folder::new(&format!("{name}-{number}"))?;
@@ -114,37 +115,59 @@ fn each(name: &str, how: &How, wanted: [i32; 11]) -> Tried {
 
 #[test]
 fn a_file_open_for_another_program_alone() -> Tried {
-    each("alone", &How::Open(NOTHING), [SHARED, SHARED, SHARED, SHARED, REFUSED, SHARED, SHARED, SHARED, SHARED, 0, REFUSED])
+    each("alone", &How::Open(NOTHING), [SHARED, SHARED, SHARED, SHARED, SHARED, REFUSED, SHARED, SHARED, SHARED, SHARED, 0, REFUSED])
 }
 
 #[test]
 fn a_file_that_others_may_only_read() -> Tried {
-    each("reading", &How::Open(READING), [0, SHARED, SHARED, SHARED, REFUSED, SHARED, SHARED, SHARED, SHARED, 0, REFUSED])
+    each("reading", &How::Open(READING), [0, SHARED, SHARED, SHARED, SHARED, REFUSED, SHARED, SHARED, SHARED, SHARED, 0, REFUSED])
 }
 
 /// Python is refused when it replaces the file; Rust is not. It can be moved away and replaced here though it cannot be read: whoever takes "cannot be read" for
 /// "is damaged" loses what it holds.
 #[test]
 fn a_file_that_others_may_only_delete() -> Tried {
-    each("deleting", &How::Open(DELETING), [SHARED, SHARED, SHARED, SHARED, 0, 0, 0, 0, 0, 0, REFUSED])
+    each("deleting", &How::Open(DELETING), [SHARED, SHARED, SHARED, SHARED, SHARED, 0, 0, 0, 0, 0, 0, REFUSED])
 }
 
 /// Python is refused when it replaces the file; Rust is not.
 #[test]
 fn a_file_with_everything_shared() -> Tried {
-    each("shared", &How::Open(ALL), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, REFUSED])
+    each("shared", &How::Open(ALL), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, REFUSED])
 }
 
 /// Python is refused when it replaces the file; Rust is not.
 #[test]
 fn a_file_with_its_content_locked() -> Tried {
-    each("locked", &How::Locked, [LOCKED, LOCKED, LOCKED, LOCKED, 0, 0, 0, 0, 0, 0, REFUSED])
+    each("locked", &How::Locked, [LOCKED, LOCKED, LOCKED, LOCKED, LOCKED, 0, 0, 0, 0, 0, 0, REFUSED])
 }
 
 /// Python is refused when it moves the file (and leaves it under both names), or removes it, alone or with its folder; Rust is not.
 #[test]
 fn a_file_that_may_only_be_read() -> Tried {
-    each("read-only", &How::ReadOnly, [0, REFUSED, REFUSED, REFUSED, REFUSED, 0, 0, 0, 0, 0, 0])
+    each("read-only", &How::ReadOnly, [0, REFUSED, REFUSED, REFUSED, REFUSED, REFUSED, 0, 0, 0, 0, 0, 0])
+}
+
+/// A log that is being written: others can read it, and none can take it for itself, rename it or delete it. As with a file that Python has open.
+#[test]
+fn a_file_that_is_open_here_is_kept_from_others() -> Tried {
+    let folder = Folder::new("open")?;
+    let (file, new) = (folder.0.join("core.log"), folder.0.join("new"));
+    Disk.write(&new, b"new")?;
+    let mut open = Disk.open(&file, false)?;
+    open.add(b"one\n")?;
+    let number = |done: io::Result<()>| done.err().and_then(|error| error.raw_os_error());
+    for share in [NOTHING, READING, DELETING] {
+        assert_eq!(number(OpenOptions::new().read(true).share_mode(share).open(&file).map(drop)), Some(SHARED), "sharing {share}");
+    }
+    assert_eq!(number(Disk.replace(&file, &folder.0.join("core.log.1"))), Some(SHARED));
+    assert_eq!(number(Disk.replace(&new, &file)), Some(REFUSED));
+    assert_eq!(number(Disk.remove(&file)), Some(SHARED));
+    open.add(b"two\n")?;
+    assert_eq!((Disk.read(&file)?, open.size()), (b"one\ntwo\n".to_vec(), 8));
+    drop(open);
+    Disk.replace(&file, &folder.0.join("core.log.1"))?;
+    Ok(())
 }
 
 /// Python is refused; Rust puts the folder in the place of an empty one, and not in that of one that holds something.
@@ -196,7 +219,7 @@ fn the_numbers_of_windows_have_python_s_classes() {
 #[test]
 fn the_stand_in_for_windows_answers_as_the_disk() -> Tried {
     type Does = fn(&dyn Files, &Path) -> io::Result<()>;
-    let does: [(&str, Does); 30] = [
+    let does: [(&str, Does); 32] = [
         ("read a folder", |on, d| on.read(d).map(drop)),
         ("read what is missing", |on, d| on.read(&d.join("none")).map(drop)),
         ("read in a missing folder", |on, d| on.read(&d.join("none").join("a")).map(drop)),
@@ -206,6 +229,8 @@ fn the_stand_in_for_windows_answers_as_the_disk() -> Tried {
         ("write below a file", |on, d| on.write(&d.join("file").join("a"), b"")),
         ("write_new_private on a file", |on, d| on.write_new_private(&d.join("file"), b"")),
         ("append to a folder", |on, d| on.append(d, b"a")),
+        ("open a folder", |on, d| on.open(d, false).map(drop)),
+        ("open anew in a missing folder", |on, d| on.open(&d.join("none").join("a"), true).map(drop)),
         ("append below a file", |on, d| on.append(&d.join("file").join("a"), b"a")),
         ("replace with what is missing", |on, d| on.replace(&d.join("none"), &d.join("b"))),
         ("replace a folder by a file", |on, d| on.replace(&d.join("file"), &d.join("full"))),

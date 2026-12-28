@@ -17,6 +17,7 @@ pub use memory::{Found, Memory};
 pub use words::{as_text, decoded, kind, meant, read_text, reason, said, windows_number};
 
 use std::fmt::Debug;
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -44,17 +45,44 @@ pub enum Kind {
     Other,
 }
 
+/// A file that is kept open to write at its end, as Python's `open(path, "a")`: a log. On Windows nobody can rename or delete it until this is dropped, and
+/// a program that would share it with nobody is refused; others can read it meanwhile.
+pub trait Open: Debug + Send {
+    /// How long the file is, as after the last call of this or of `add`.
+    fn size(&self) -> u64;
+    /// Writes all of this at the end. When it fails, a part can have been written.
+    fn add(&mut self, data: &[u8]) -> io::Result<()>;
+    /// `os.fsync` of the open file, as `Files::sync` by its path. A file that was deleted meanwhile (not on Windows) is no error.
+    fn sync(&mut self) -> io::Result<()>;
+}
+
+/// A file that this alone holds (`Files::hold`), until this is dropped or the program ends, however it does.
+#[derive(Debug)]
+pub struct Hold {
+    /// The system's lock goes with the open file. None for the files in memory, which end with the program.
+    _file: Option<File>,
+}
+
 /// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
 /// kind.
 pub trait Files: Debug + Send + Sync {
     /// `path.read_bytes()`
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    /// The first `most` bytes at most, of a regular file alone: a named pipe would let its reader wait, and a device might never end. As `_kept` of
+    /// `leafpeek/host/item_icons.py` reads, with `S_ISREG` and `file.read(most)`.
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        let mut data = self.read(path)?;
+        data.truncate(most);
+        Ok(data)
+    }
     /// `path.write_bytes(data)`: makes the file, or writes it anew. When it fails, a part can have been written.
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Makes a file that must not be there yet, which only its owner may read and write: `os.open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)`.
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Writes at the end of the file, in one call of the system, and makes the file when there is none: `os.open(path, O_WRONLY | O_APPEND | O_CREAT)`.
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()>;
+    /// Opens a file for `Open`, and makes it when there is none: `open(path, "a")`, or `open(path, "w")` with `anew`, which empties it.
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>>;
     /// Adds a line, which has its own end. Where the last one is only half there, since the computer stopped, it begins on a line of its own. When not all of it can
     /// be written, the file gets its old length back and the error is "the disk is full". As the Progression Tracker writes `sessions.jsonl`. Two threads that call it
     /// for one file at once can lose lines, in Python too: it looks for the end, and then writes there.
@@ -77,6 +105,20 @@ pub trait Files: Debug + Send + Sync {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>>;
     /// `os.fsync` of the file: it returns once what was written is on the disk itself, and outlives a computer that stops. Nothing in memory.
     fn sync(&self, path: &Path) -> io::Result<()>;
+    /// The same for the names in a folder: which files it has. Nothing in memory, and nothing on Windows, which keeps a journal of them by itself.
+    fn sync_folder(&self, _folder: &Path) -> io::Result<()> {
+        Ok(())
+    }
+    /// Holds an empty file against everybody else, in this program and in others, so that they can see that its maker is still at work. `new`: makes it, and
+    /// it must not be there yet; else it must be there. `WouldBlock` while somebody else holds it, `Unsupported` on a disk that cannot do this. In
+    /// memory whoever made such a file still holds it, since it ends with the program.
+    fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        if new {
+            self.write_new_private(path, b"")?;
+            return Ok(Hold { _file: None });
+        }
+        Err(if self.exists(path) { io::ErrorKind::WouldBlock } else { io::ErrorKind::NotFound }.into())
+    }
     /// `path.stat()`
     fn about(&self, path: &Path) -> io::Result<About>;
 
@@ -93,7 +135,7 @@ pub trait Files: Debug + Send + Sync {
         self.about(path).map(|about| if about.folder { Kind::Folder } else { Kind::File })
     }
 
-    /// `path.stat().st_nlink`: how many names the file has. On Windows Rust cannot tell yet, and says 1.
+    /// `path.stat().st_nlink`: how many names the file has. In memory each has one.
     fn names(&self, path: &Path) -> io::Result<u64> {
         self.about(path).map(|_| 1)
     }

@@ -953,3 +953,45 @@ fn number_anew(sight: &mut Sight, count: Option<i64>, pages: i64) {
         sight.earlier.pages = Some(pages);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Checks, Picture, Row, Sight, Small, Spot};
+    use crate::later::{Earlier, Shown};
+    use crate::spot::Page;
+
+    /// As the Python test of the same name: only what a visit saw of the list in sight is counted anew with the number of its pages.
+    #[test]
+    fn what_it_showed_of_another_list_keeps_its_old_numbers() {
+        let unread = |certain| Shown { what: None, certain, check: None };
+        let sight = |page, pages, certain| Sight {
+            at: Small::from_iter([(Spot { page, row: 0 }, unread(true))]),
+            earlier: Earlier { slots: [(7, unread(certain))].into(), pages, gives: false, ..Earlier::default() },
+        };
+        let blue = Row { name: "Blue Avenger".to_owned(), id: None, category: "Equip".to_owned(), price: 5, per_bundle: 1, count: 1, sold: false };
+        let mut checks = Checks::default();
+        let see = |checks: &mut Checks, place, now, pages| {
+            let page = Page::At(place);
+            checks.see(&Picture {
+                rows: &[Some(blue.clone())],
+                whole: false,
+                spots: &[Some(Spot { page, row: 0 })],
+                now,
+                page: Some(page),
+                pages: Some(pages),
+                number: None,
+                followed: true,
+                taken: true,
+            });
+        };
+        let old = sight(Page::At(93), Some(3), true);
+        see(&mut checks, 93, 1.0, 3);
+        checks.sights.push(old.clone());
+        see(&mut checks, 62, 2.0, 4); // the list has another length
+        see(&mut checks, 93, 3.0, 3);
+        let early = sight(Page::Bottom, None, false); // from before the number of pages was known
+        checks.sights.extend([old.clone(), early.clone()]);
+        see(&mut checks, 46, 4.0, 5);
+        assert_eq!(checks.sights, [old.clone(), old, early]);
+    }
+}

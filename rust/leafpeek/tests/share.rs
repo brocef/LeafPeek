@@ -1,6 +1,5 @@
 //! `leafpeek browser-share` and `leafpeek browser-app` together: a page sends pictures, and the app reads them.
 
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
@@ -9,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, Run, asked, run, sent};
+use common::{Folder, PATIENCE, Run, TAKEN, asked, run, sent};
 use types::Json;
 
 fn line(run: &Run) -> String {
@@ -138,8 +137,8 @@ fn what_cannot_start_is_one_line() {
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
     for (words, says) in [
-        (vec!["browser-share", "--port", &port], format!("browser-share cannot show its page on port {port}: Address already in use.")),
-        (vec!["browser-app", "--port", &port], format!("browser-app cannot show the plugins' page on port {port}: Address already in use.")),
+        (vec!["browser-share", "--port", &port], format!("browser-share cannot show its page on port {port}: {TAKEN}.")),
+        (vec!["browser-app", "--port", &port], format!("browser-app cannot show the plugins' page on port {port}: {TAKEN}.")),
         (vec!["browser-share", "--port", "0", "--network", "8.8.8.8"], "browser-share cannot start: ".to_owned()),
     ] {
         let run = run(&folder.0, &words);
@@ -148,4 +147,36 @@ fn what_cannot_start_is_one_line() {
         assert!(errors.starts_with(&says) && errors.lines().count() == 1, "{errors}");
     }
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
+fn a_share_that_refuses_the_check_ends_it() {
+    use std::io::{Read, Write};
+    let folder = Folder::new();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let answers = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        _ = stream.read(&mut [0; 4096]).unwrap();
+        stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
+    });
+    let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "5"]);
+    assert_eq!(check.ended.join().unwrap(), 1);
+    answers.join().unwrap();
+    let told: String = check.lines.iter().collect();
+    assert!(told.contains(&format!("Reading the share at {address}: it refused this reader (403).")) && !told.contains("Nothing answers"), "{told}");
+}
+
+#[test]
+fn the_apps_page_shuts_it_down() {
+    let folder = Folder::new();
+    let app = run(&folder.0, &["browser-app", "--port", "0", "--share", "127.0.0.1:9"]);
+    let port: u16 = loop {
+        let line = line(&app);
+        if let Some((_, rest)) = line.split_once("http://127.0.0.1:") {
+            break rest.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
+        }
+    };
+    assert_eq!(status(&asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0), 204);
+    assert_eq!(app.ended.join().unwrap(), 0);
 }

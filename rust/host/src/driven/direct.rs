@@ -9,7 +9,7 @@ use types::protocol::{Hello, send};
 use types::{Json, Object};
 
 use crate::core::{as_json, locked};
-use crate::given::{Clock, PluginLog};
+use crate::given::{Clock, Level, Log, PluginLog, say};
 use crate::plugins::{Intake, LONGEST, Manifest, Run, Start, Starts};
 
 /// Bytes of one line of what a plugin prints that are kept; the log cuts it shorter: `LINE_BYTES` in `leafpeek/host/plugins.py`.
@@ -19,6 +19,8 @@ const LINE_BYTES: usize = 8000;
 pub trait Speaks: Send {
     /// What it sends for this message. An error ends the run, as it would end a program.
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
+    /// Where in LeafPeek's program the new errors of the last message were made (`Runner::broke`).
+    fn broke(&self) -> Vec<String>;
 }
 
 impl<P: Plugin> Speaks for Runner<P>
@@ -27,6 +29,10 @@ where
 {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
         Self::receive(self, message)
+    }
+
+    fn broke(&self) -> Vec<String> {
+        Self::broke(self).to_vec()
     }
 }
 
@@ -62,6 +68,8 @@ impl Starts for InProgram {
             pictures_from: None, // nothing can be collected here
         };
         let run = Direct {
+            name: start.manifest.name.clone(),
+            core_log: start.core_log.clone(),
             intake: Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock),
             plugin: Mutex::new(Some(plugin)),
             how: Mutex::new(None),
@@ -91,6 +99,8 @@ impl Output {
 
 /// One run of a plugin in the host's own program.
 pub struct Direct {
+    name: String,
+    core_log: Log,
     intake: Intake,
     /// None once it has ended, so that nothing holds what it had open.
     plugin: Mutex<Option<Box<dyn Speaks>>>,
@@ -102,24 +112,32 @@ pub struct Direct {
 impl Direct {
     fn receive(&self, message: &Json) {
         // The lock is let go before the answers are read: handling one can send the plugin another message
-        let sent = {
+        let (sent, places) = {
             let mut plugin = locked(&self.plugin);
             let Some(plugin) = plugin.as_mut() else { return };
-            plugin.receive(message)
+            (plugin.receive(message), plugin.broke())
         };
-        match sent {
+        let sent = match sent {
+            Err(why) => {
+                self.output.line(&why);
+                None
+            }
             Ok(sent) => {
-                for message in sent {
+                for message in &sent {
                     let mut line = message.written().into_bytes();
                     line.push(b'\n');
                     line.truncate(LONGEST);
                     self.intake.read_line(&line);
                 }
+                Some(sent)
             }
-            Err(why) => {
-                self.output.line(&why);
-                self.over("stopped with exit code 1");
-            }
+        };
+        if !places.is_empty() {
+            // The plugin's own log can stay where only the player sees it. A page that reports a problem takes the places out of this line, so keep its words
+            say(&self.core_log, Level::Warning, "host.driven", format!("the plugin {} broke at {}", self.name, places.join(" ")));
+        }
+        if sent.is_none() {
+            self.over("stopped with exit code 1");
         }
     }
 

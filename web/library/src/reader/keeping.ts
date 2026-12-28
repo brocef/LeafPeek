@@ -136,6 +136,12 @@ export class Keeping {
     } else if (this.clock() >= this.due) this.save();
   }
 
+  /** As `look`, but does not wait until a save is due. */
+  soon(): void {
+    this.due = 0;
+    this.look();
+  }
+
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
    * Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {

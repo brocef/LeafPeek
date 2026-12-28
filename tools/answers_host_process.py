@@ -26,7 +26,7 @@ from leafpeek.host.host import Host
 from leafpeek.host.process import Broken, Process
 
 ROOT = Path(__file__).parents[1]
-RUST = ROOT / "rust" / "target" / "debug" / "leafpeek-dev"
+RUST = ROOT / "rust" / "target" / "debug" / ("leafpeek-dev.exe" if sys.platform == "win32" else "leafpeek-dev")
 ENVIRONMENT = {"LEAFPEEK_PYTHON": sys.executable, "LEAFPEEK_PLUGINS": str(ROOT / "leafpeek" / "plugins")}
 counts = {"messages": 0, "questions": 0, "pictures read": 0, "programs": 0}
 
