@@ -225,8 +225,8 @@ def value(kind: str, given: Any) -> Any:
     return host_plugins.plain(of(given))
 
 
-def message(kind: str, **given: Any) -> Any:
-    """A message as LeafPeek's own code sends it to a plugin, whose program is only pretended here."""
+def message(kind: str, **given: Any) -> str:
+    """A message as LeafPeek's own code sends it to a plugin, whose program is only pretended here. As text, so that how it is written is compared too."""
     sent: list[Any] = []
     process = SimpleNamespace(send=sent.append, send_state=lambda state: None, stepped=lambda now: None, waiting=0, stuck=False, running=True)
     running = SimpleNamespace(_process=process, _pass=sent.append, _hide=None, closed=False, on=True, problem="", own_settings=lambda: given["settings"])
@@ -261,10 +261,11 @@ def message(kind: str, **given: Any) -> Any:
         host_plugins.Running.configure(running)
     else:
         getattr(host_plugins.Running, {"handed": "hand"}.get(kind, kind))(running, *given.values())
-    return sent[0]
+    return json.dumps(sent[0])
 
 
-ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside, message)} | {"value": lambda kind, json: json}  # its cases have Python's JSON already (`with_values`)
+json_text = json.dumps  # where an argument is called `json`
+ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside, message)} | {"value": lambda kind, json: json_text(json)}  # its cases have Python's JSON already (`with_values`)
 
 
 def with_values(given: Iterator[Case]) -> Iterator[Case]:
