@@ -161,7 +161,12 @@ fn a_share_that_refuses_the_check_ends_it() {
     let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
     let answers = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        _ = stream.read(&mut [0; 4096]).unwrap();
+        // All of it: closing with a part unread would take the answer back on Windows
+        let (mut asked, mut byte) = (Vec::new(), [0]);
+        while !asked.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            asked.push(byte[0]);
+        }
         stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
     });
     let check = run(&folder.0, &["browser-check", "--shared", "--share", &address, "--seconds", "5"]);

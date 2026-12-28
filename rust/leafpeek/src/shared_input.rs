@@ -65,7 +65,9 @@ pub fn latest(address: &str, after: i64, patience: f64) -> Result<Found, Failure
     let mut stream = TcpStream::connect_timeout(&place, patience)?;
     stream.set_read_timeout(Some(patience))?;
     stream.set_write_timeout(Some(patience))?;
-    write!(stream, "GET /latest?after={after} HTTP/1.1\r\nHost: {address}\r\nAccept-Encoding: identity\r\nX-LeafPeek: {READER}\r\n\r\n")?;
+    // In one piece: a share that answers and closes after the first of several would, on Windows, take its answer back
+    let asked = format!("GET /latest?after={after} HTTP/1.1\r\nHost: {address}\r\nAccept-Encoding: identity\r\nX-LeafPeek: {READER}\r\n\r\n");
+    stream.write_all(asked.as_bytes())?;
     let mut from = BufReader::new(stream);
     let mut head = Vec::new();
     loop {

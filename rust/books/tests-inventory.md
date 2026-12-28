@@ -100,14 +100,17 @@ Asked: all that ask `pointer.search`. `functions.jsonl`, f:hands has the limits 
 
 ## Planted faults that nothing notices, and why
 
-`python tools/rust_faults.py inventory slots pointer items item_pictures icons colours --book inventory`, with the 956 pictures as Chrome sends them besides (f:as_sent, outside the repository): 937 faults planted, 782 noticed. The rest:
+`python tools/rust_faults.py inventory slots pointer items item_pictures icons colours --book inventory --book descriptions`: 937 faults planted, 803 noticed. (The first run, with the inventory's book alone and the 956 pictures as Chrome sends them besides, f:as_sent, outside the repository, noticed 782.) The rest:
 
-- **They change no answer.** The room kept for a list or in the memory of answers; a mask's 255 or 254; what stands in a list before it is filled, or for an empty one; a part of the window that is cut a little larger than what is looked at; an outline of a side that lies outside the window, where nothing is seen; 0.48 or 0.5 of 32 pixels, which both ask for 16.
-- **A first, quicker test whose places are all tested in full afterwards**: in `pointer.rs` the fewest pixels of the hand, the share 1.0, the dark limit, and the limit of near colours a step up.
+- **They change no answer.** The number that stands for an unknown start in the memory's key; the room kept for a list or in the memory of answers; a mask's 255 or 254; what stands in a list before it is filled, or for an empty one; a part of the window that is cut a little larger than what is looked at; an outline of a side that lies outside the window, where nothing is seen; 0.48 or 0.5 of 32 pixels, which both ask for 16.
+- **A first, quicker test whose places are all tested in full afterwards**: in `pointer.rs` the two early exits when the whole window has fewer than 8 pixels of the hand's colours, the share 1.0, the dark limit, and the limit of near colours a step up. The full tests ask for 8 of a form's own pixels again: f:hands_in_turn "too few of its own pixels in sight" (made after that run; planted by hand, 8 as 7 is noticed).
 - **A size that is compared although only one can come**: the pieces of the scroll bar, the cape's picture, the tiers' icons.
 - **In the game's own pictures, the rule on the hand's colours beside a blue** (`slots.rs`, `!browser ||`): there a pixel beside a blue does not count for the hand at all.
-- **`SOLID_COMPARED`** (40): of every kept picture, under a band from any row, fewer than 34 or more than 46 pixels are compared, so the limit itself is never met.
 - **The cape's picture beside a count** (`known_plain`): in a browser's picture, and outside its columns, the answer is the same with it and without it.
 - **As Chrome sends a picture** (`as_sent`): rows and columns made round the picture that are cut off again.
 - **The rows below the window** in which the inventory's reader looks for the hand (0): f:dragged has them with other numbers.
-- **Asked for by other parts alone**: `lies_on` in `pointer.rs`, and the inks in `colours.rs`, by the descriptions and the gain messages. The engine's memory needs a start that is not known, which the comparison has no memory for.
+- **Asked for by other parts**: `lies_on` in `pointer.rs` is asked for by the descriptions, whose book notices every fault in it. Of the inks (`in_inks` in `colours.rs`) it notices all but one, that an ink which must be redder also fits a pixel as blue as it is red: unit `an_ink_that_must_be_redder_does_not_fit_a_pixel_as_blue_as_it_is_red`. `restored` and `restored_by_rows` are asked for by a player's shop, whose book notices all eight faults in their rules.
+
+`SOLID_COMPARED` (40) is held by f:cooled_alike and f:engine_learner with 39 and 40 pixels. No kept picture comes near it (under a band from any row, fewer than 34 or more than 46 of its pixels are compared), but an item learned in play can.
+
+The memory of slots (`whole_slot`) is held by f:slot_in_turn, which asks about the same pixels several times with one memory. Its key was planted with one part left out at a time, by hand, since the tool does not plant that: the column, the row, the tab, the start's row, its column, the hand's mask, and whether the picture is a browser's. Each was noticed.

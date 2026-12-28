@@ -284,7 +284,7 @@ pub fn item_drawn(line: &Line, letters: LetterSet) -> Result<Option<GainLine>, F
     let whole = whole.get(PAD as usize..PAD as usize + WIDTH).unwrap_or(&[]);
     let lights: Vec<f64> = line.under(whole).map(faintest).collect();
     let strength = (percentile(&lights, 5.0).ok_or(Fault("a line without ink"))? / 255.0).min(1.0);
-    Ok(Some(GainLine { kind: GainKind::Item, amount: amount.into(), item: found.text.clone(), category: category.name().to_owned(), strength, drawn: true }))
+    Ok(Some(GainLine { kind: GainKind::Item.into(), amount: amount.into(), item: found.text.clone(), category: category.name().to_owned(), strength, drawn: true }))
 }
 
 // For the comparison with Python only (`constants.rs`).

@@ -16,7 +16,7 @@ use reader::panels::{Context, Fault, Panel};
 use reader::tables::item_pictures::{EMPTY, FINGERPRINT, Fingerprint, SIZE, cooled_alike};
 use reader::tables::{items, straight};
 use reader::{pointer, slots};
-use types::{Data, Description, Event, Inventory, ReadArea, Reading, Shop, ShopItem, Slot, Value};
+use types::{Data, Description, Event, Inventory, ReadArea, Reading, Shop, ShopItem, Slot, Value, Word};
 
 use crate::seen::{LearnedPictures, NewItem, SeenItems};
 
@@ -164,7 +164,7 @@ pub struct Learner {
     /// How often each picture was seen with its slot's whole frame.
     whole: HashMap<Fingerprint, u32>,
     /// What each slot of the open tab showed when nothing covered it, by tab and place.
-    plain: HashMap<(Option<&'static str>, (i64, i64)), Pixels>,
+    plain: HashMap<(Option<Word>, (i64, i64)), Pixels>,
     /// The slot under the mouse in the last picture, and its description's name.
     pointed: Option<Pointed>,
 }
@@ -229,7 +229,7 @@ impl Learner {
                 continue;
             }
             let now = pixels.view().cut(slot_area(corner.0 + at.0, corner.1 + at.1));
-            let kept = self.plain.get(&(value.tab, at)).map(Pixels::view); // the hand may cover it now
+            let kept = self.plain.get(&(value.tab.clone(), at)).map(Pixels::view); // the hand may cover it now
             let whole = |shown: &View| (shown.height(), shown.width()) == (SIZE, SIZE);
             let shows = |shown: &View| whole(shown) && shows(std::iter::once(&large), *shown);
             match [Some(now), kept].into_iter().flatten().find(shows) {
@@ -308,7 +308,7 @@ impl Learner {
     }
 
     fn shop(&mut self, pixels: &Pixels, corner: (i64, i64), value: &Shop, free: bool, new: &mut Vec<NewItem>) {
-        let own_tab = value.own_tab.map(capitalized);
+        let own_tab = value.own_tab.as_deref().map(capitalized);
         let sides: [(&[Option<ShopItem>], Option<&str>); 2] = [(&value.stock, None), (&value.own, own_tab.as_deref())];
         for (rows, category) in sides {
             for item in rows.iter().flatten() {
@@ -336,7 +336,7 @@ impl Learner {
             let mut hidden = HashSet::new();
             for slot in &value.slots {
                 if names_beside_the_hand(slot, window, false)?.is_none() {
-                    hidden.insert((value.tab, place(slot)));
+                    hidden.insert((value.tab.clone(), place(slot)));
                 }
             }
             self.plain.retain(|at, _| hidden.contains(at));
@@ -346,25 +346,25 @@ impl Learner {
             let at = (corner.0 + its.0, corner.1 + its.1);
             let picture = pixels.view().cut(slot_area(at.0, at.1));
             if free && !slot.empty {
-                self.plain.entry((value.tab, its)).or_insert_with(|| picture.copied());
+                self.plain.entry((value.tab.clone(), its)).or_insert_with(|| picture.copied());
             }
             if let Some((_, name)) = pointed.as_ref().filter(|(place, _)| *place == its) {
                 done.push(if slot.name.as_ref() == Some(name) {
                     slot.clone()
                 } else {
                     let band = slots::count_covered(slots::cooldown_top(picture, false));
-                    pointed_at(slot, name, value.tab, window.count(picture, band, its)?)
+                    pointed_at(slot, name, value.tab.as_deref(), window.count(picture, band, its)?)
                 });
                 continue;
             }
             let slot = if in_doubt(slot, &doubted) { window.unnamed(its)? } else { slot.clone() };
-            done.push(if slot.name.is_none() && !slot.empty { self.unknown((pixels, at), picture, slot, value.tab, window, free)? } else { slot });
+            done.push(if slot.name.is_none() && !slot.empty { self.unknown((pixels, at), picture, slot, value.tab.as_deref(), window, free)? } else { slot });
         }
         Ok(Inventory { slots: done, ..value.clone() })
     }
 
     /// One slot that has no name: named by what was learned, or recorded.
-    fn unknown(&mut self, (pixels, at): (&Pixels, (i64, i64)), picture: View, slot: Slot, tab: Option<&'static str>, window: &Window, free: bool) -> Result<Slot, Fault> {
+    fn unknown(&mut self, (pixels, at): (&Pixels, (i64, i64)), picture: View, slot: Slot, tab: Option<&str>, window: &Window, free: bool) -> Result<Slot, Fault> {
         let its = place(&slot);
         let fingerprint = Fingerprint::of_slot(picture);
         if let Some(top) = slots::cooldown_top(picture, false) {
@@ -465,7 +465,7 @@ pub fn name_learned(pixels: &Pixels, readings: &Readings, areas: &Areas, learned
         }
         let name = found.filter(|(_, kept)| !under_hand(picture, kept.view())).and_then(|(fingerprint, _)| learned.named(fingerprint)).filter(|name| !name.is_empty());
         done.push(match name {
-            Some(name) => called(window.unnamed(its)?, name, value.tab, window.count(picture, slots::count_covered(top), its)?),
+            Some(name) => called(window.unnamed(its)?, name, value.tab.as_deref(), window.count(picture, slots::count_covered(top), its)?),
             None if slot.name.is_some() || !slot.could_be.is_empty() => window.unnamed(its)?,
             None => slot.clone(),
         });
@@ -518,7 +518,7 @@ fn names_beside_the_hand(slot: &Slot, window: &Window, by_mask: bool) -> Result<
 /// the window stays open at the same tab. Follows `Pointing`.
 #[derive(Default)]
 pub struct Pointing {
-    tab: Option<&'static str>,
+    tab: Option<Word>,
     /// By the slot's place in the window: its names when it last read.
     read: HashMap<(i64, i64), Names>,
     /// The item under the mouse, and its reader's area's corner.
@@ -541,7 +541,7 @@ impl Pointing {
             return Ok(None);
         };
         if value.tab != self.tab {
-            *self = Self { tab: value.tab, ..Self::default() };
+            *self = Self { tab: value.tab.clone(), ..Self::default() };
         }
         self.see(readings, areas)?;
         let part = cut_smaller(pixels, area, area.x, area.width);
@@ -553,7 +553,7 @@ impl Pointing {
             self.last.clone_from(&found);
         }
         let Some((at, name)) = found.filter(|found| self.sure && Some(found) == self.last.as_ref()) else { return Ok(None) };
-        let named = value.slots.iter().map(|slot| if place(slot) == at { named(slot, &name, value.tab, &window) } else { Ok(slot.clone()) });
+        let named = value.slots.iter().map(|slot| if place(slot) == at { named(slot, &name, value.tab.as_deref(), &window) } else { Ok(slot.clone()) });
         Ok(Some(read(Inventory { slots: named.collect::<Result<_, _>>()?, ..value.clone() })))
     }
 
