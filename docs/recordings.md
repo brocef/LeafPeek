@@ -9,7 +9,7 @@ A recording that it makes by itself leaves out the screens before play (the logi
 
 To collect single pictures (for example of each map, for the minimap's letters), use **Capture** rather than a recording: on the Controls page of `leafpeek run`'s web page, or in the overlay's settings window with `leafpeek run --overlay`. Each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the page says the name and the folder, or the overlay the name for a few seconds. The recording's notes say which of the two saved it. To capture what shows only while the mouse is on something, such as an item's description, set a delay (up to 30 seconds; with ▾ and ▴ beside the overlay's button), click Capture, go back to the game, and put the mouse there before the countdown ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`cargo dev minimap-font`, `recording describe`) read them the same way.
 
-LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unless `settings/core.yaml` says otherwise): after each capture, and when `leafpeek run` starts, it deletes the oldest of them by the time in their names, at most 10 at a time, and names each one it deletes in `logs/core.log` in the data folder. Only captures without a category are counted, so **give a category to each capture you want to keep**, and do so before any test, code or work item names it (nothing checks this any more, so look for it in a review). A capture whose folder was renamed, or that holds anything besides its picture (for example labels), is kept too. Captures marked `to-remove` have a category, so they are not counted, and are still deleted by hand (step 6 below). Captures copied in from another computer should be sorted there first, or given a category as soon as they are copied in: unsorted ones are counted, and the oldest deleted at the next capture or start.
+LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unless `settings/core.yaml` says otherwise): after each capture, and when `leafpeek run` starts, it deletes the oldest of them by the time in their names, at most 10 at a time, and names each one it deletes in `logs/core.log` in the data folder. Only captures without a category are counted, so **give a category to each capture you want to keep**, and do so before any test, code or work item names it (`tests/test_capture_names.py` checks that every capture the repository names exists and has one). A capture whose folder was renamed, or that holds anything besides its picture (for example labels), is kept too. Captures marked `to-remove` have a category, so they are not counted, and are still deleted by hand (step 6 below). Captures copied in from another computer should be sorted there first, or given a category as soon as they are copied in: unsorted ones are counted, and the oldest deleted at the next capture or start.
 
 `leafpeek …` is the program that a player has. In a working copy of the repository it is `cargo run --release -p leafpeek -- …`, in the folder `rust/`; the commands that make LeafPeek's own letters and labels are `cargo dev …`, there too. In examples, `NAME` is a recording's name.
 
@@ -151,9 +151,9 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10). A
    picture that shows players' names and must sit inside the repository's folders (beside a test, for example) is named
    `<name>.untracked.png`: Git ignores that ending, a test fails if such a file is tracked, and a test that uses one asks for
-   it says that it was left out, and why, where the picture is absent. Whole frames still
+   it through `untracked_picture` (tests/untracked_pictures.py) so it skips where the picture is absent. Whole frames still
    stay in the data folder. The README's pictures are the one exception: they may show the real game with every name and all
-   chat under full black, and only the tool named there makes them ([its rules](screenshots/README.md#names)).
+   chat under full black, and only `tools/readme_pictures.py` makes them ([its rules](screenshots/README.md#names)).
 
 5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
    capture or recording (saved, failed or refused), one for each discard, and one more when a task's count of results reaches
@@ -266,8 +266,8 @@ read from that same picture, for an agent to look into.
   folder and handle any report they missed. The session on the computer where the report was made handles it: look at the
   picture and `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader
   (`tcw work comment`) or file a new one, cut any crop a test needs (names blurred), then delete the report's folder and say so.
-  A `hover` report says why the Market Analyzer made no check: `plugins.market_analyzer.reason`, one of the codes in `rust/market/src/hovers.rs`, or `one_picture`, `no_row_can_be_it`, `row_never_seen`, `needs_no_check` or
-  `row_has_its_check`, where the player is told nothing. For a report from before 2026-12-26, or to try a change, give its picture to the analyzer three times, a moment apart, and see `Places.why`. Where the picture alone makes a check,
+  A `hover` report says why the Market Analyzer made no check: `plugins.market_analyzer.reason`, one of the codes in `leafpeek/plugins/market_analyzer/hovers.py`, or `one_picture`, `no_row_can_be_it`, `row_never_seen`, `needs_no_check` or
+  `row_has_its_check`, where the player is told nothing. For a report from before 2026-12-26, or to try a change, give its picture to the analyzer three times, a moment apart, and see `Places.why`. For a folder of a browser's pictures `tools/count_hovers.py` counts the reasons. Where the picture alone makes a check,
   what came before it mattered, and a recording is needed.
   A report to keep for later is moved into `recordings/` and given a category there instead.
 
