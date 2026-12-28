@@ -314,13 +314,6 @@ pub fn put_back(files: &Memory, folder: &Path, path: &str, bytes: &[u8]) -> Resu
     files.write(&path, bytes).map_err(|error| said(&error, &path))
 }
 
-/// 20261227-174500, for the name of a damaged file's copy.
-fn stamp(now: Moment) -> String {
-    let digits: String = now.stamp().chars().take(19).filter(char::is_ascii_digit).collect();
-    let (day, time) = digits.split_at_checked(8).unwrap_or((&digits, ""));
-    format!("{day}-{time}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
