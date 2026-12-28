@@ -510,6 +510,26 @@ fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
     end(begin()); // the file that is left over holds nothing
 }
 
+/// The first one goes on with the settings that it has read, and the second one finds the new data folder free.
+#[test]
+fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_same() {
+    let (folder, other) = (Folder::new(), Folder::new());
+    let first = run(&folder.0, &["run", "--port", "0"]);
+    first.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&first.lines.recv_timeout(PATIENCE).unwrap());
+    let message = types::Object::new().with("type", "setting").with("owner", "core").with("name", "data_folder").with("value", other.0.to_str().unwrap());
+    assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
+    let settings = folder.0.join("settings/core.yaml");
+    let name = other.0.file_name().unwrap().to_str().unwrap();
+    when("the new folder is not saved", || std::fs::read_to_string(&settings).is_ok_and(|text| text.contains(name)).then_some(()));
+    let second = run(&folder.0, &["run", "--port", "0"]);
+    assert_eq!(second.ended.join().unwrap(), 1);
+    assert!(second.errors.lock().unwrap().starts_with("LeafPeek already runs with the folder ~, "), "{}", second.errors.lock().unwrap());
+    assert!(!other.0.join("logs").exists(), "the second one wrote something");
+    first.asked.store(true, Ordering::SeqCst);
+    assert_eq!(first.ended.join().unwrap(), 0);
+}
+
 /// As some disks of a network are.
 #[test]
 fn a_disk_that_knows_no_locks_stops_nobody() {
