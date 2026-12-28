@@ -34,6 +34,8 @@ use crate::making::{self, LogOpen, Running, Wants};
 use crate::watching::{Recorder, Watching};
 use crate::web_app;
 
+/// Pictures a second until the player chooses. `leafpeek read` and `events` keep to `engine::inputs::RATE`.
+const RATE: i64 = 10;
 /// The time from one drawing over the game to the next, when the player set no limit. Else it is `PACE`.
 const NO_LIMIT: Duration = Duration::from_nanos(1_000_000_000 / 30);
 /// Seconds between two steps without an overlay, where nothing is drawn.
@@ -194,6 +196,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     }
     let icons = making::icons(around, &logs, folder.join("item-icons"));
     let drawn = canvas(given.is("overlay"), clicked, || elsewhere::over_the_game(&platform, true), &around.out)?;
+    // Without a number of its own, so that the pace comes through `set_rate` alone, which never makes looks faster than 5 a second
     let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
     let clips = recorder.clips.clone();
     let tasks = collecting::asked(around, &logs);
@@ -206,6 +209,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
         browser: false,
         local: true,
         showing: true,
+        usual_rate: Some(RATE),
         font_set: given.text("font_set").map(str::to_owned),
         learned: None,
         icons: Some(icons.clone()),

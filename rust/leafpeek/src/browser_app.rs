@@ -30,6 +30,7 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
         browser: true,
         local: false,
         showing: false,
+        usual_rate: None,
         font_set: None,
         learned: Some(folder.join("items")),
         icons: Some(making::icons(around, &logs, folder.join("item-icons"))), // the same for everyone, so `leafpeek run` uses them too

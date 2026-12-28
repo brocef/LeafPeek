@@ -86,6 +86,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
         browser: given.is("browser"),
         local: false,
         showing: false,
+        usual_rate: None,
         font_set: None,
         learned: None,
         icons: None,
