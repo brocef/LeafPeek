@@ -139,6 +139,17 @@ fn who_goes_on_sending_after_the_answer_is_given_up_after_a_time_and_after_an_am
     }
 }
 
+#[test]
+fn a_connection_that_is_still_read_after_its_answer_does_not_keep_the_port() {
+    let (server, _stream) = refused(Duration::from_secs(3600));
+    server.stop();
+    let began = Instant::now();
+    while let Err(error) = QuietServer::bound(&Here, server.port(), Vec::new()) {
+        assert!(began.elapsed() < LONG, "the server has ended, and its port is still taken: {error}");
+        std::thread::yield_now();
+    }
+}
+
 /// Answers with more than the system keeps for a reader, and says when nobody answers for it any more.
 struct Large(Sender<()>);
 

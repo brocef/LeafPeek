@@ -226,10 +226,10 @@ impl QuietServer {
         let (server, site) = (Arc::clone(self), Arc::clone(site));
         // Without a thread there is no answer. Whoever goes away in the middle of one is no error either.
         let _ = thread::Builder::new().name("leafpeek page".to_string()).spawn(move || {
-            let answered = server.handle(&connection, from, &*site);
-            drop(site); // what comes now is not for it
+            let (answered, lingers) = (server.handle(&connection, from, &*site), server.lingers);
+            drop((server, site)); // what comes now is not for them, and the port must be free as soon as the server has ended
             if matches!(answered, Ok(true)) {
-                let _ = sending::read_off(&connection, MOST_DROPPED, server.lingers);
+                let _ = sending::read_off(&connection, MOST_DROPPED, lingers);
             }
         });
     }
