@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use market::proof::store::{Run, answer, opening};
 use types::Json;
@@ -10,7 +11,7 @@ use crate::book;
 use crate::visits::differences;
 
 /// The bytes of a text in base64.
-fn bytes(text: &str) -> Option<Vec<u8>> {
+pub fn bytes(text: &str) -> Option<Vec<u8>> {
     const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut found = Vec::new();
     let (mut held, mut bits) = (0_u32, 0);
@@ -55,7 +56,7 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
             word("function")
         } else if line.get("opening").is_some() {
             let data = bytes(&word("file")).ok_or_else(|| at("a file that is none".to_owned()))?;
-            let (only_read, ours) = opening(&data, &folder.join("opened")).map_err(at)?;
+            let (only_read, ours) = opening(&data, &folder.join("opened"), Arc::new(files::Disk)).map_err(at)?;
             differences(line.get("read_only").unwrap_or(&null), &only_read, "read_only", &mut found);
             differences(expected, &ours, "answer", &mut found);
             format!("opening {}", word("opening"))

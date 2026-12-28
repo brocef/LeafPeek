@@ -4,6 +4,34 @@
 export const BGR = 3;
 export const RGBA = 4;
 
+/**
+ * The four things that SQLite, which is written in C, asks of its surroundings: the names and the numbers are those of Rust's package `sqlite-wasm-rs`. The
+ * answer goes to an address in the program's memory. A program without SQLite asks for none of them.
+ */
+function forSqlite(memory) {
+  return {
+    /** Milliseconds since 1970. */
+    sqlite_wasm_now_ms(to) {
+      new DataView(memory()).setBigInt64(to >>> 0, BigInt(Date.now()), true);
+      return 0;
+    },
+    /** SQLite waits for a lock of another program. In a page the database is in this program's own memory, so nobody else holds one. */
+    sqlite_wasm_sleep() {},
+    sqlite_wasm_random(to, length) {
+      const most = 65536; // for one call
+      const bytes = new Uint8Array(memory(), to >>> 0, length >>> 0);
+      for (let from = 0; from < bytes.length; from += most) crypto.getRandomValues(bytes.subarray(from, from + most));
+      return 0;
+    },
+    /** Seconds between UTC and the time here, at a moment in seconds since 1970. */
+    sqlite_wasm_tz_offset(moment, to) {
+      const minutes = new Date(Number(moment) * 1000).getTimezoneOffset();
+      new DataView(memory()).setInt32(to >>> 0, -minutes * 60, true);
+      return 0;
+    },
+  };
+}
+
 /** Reads pictures that follow each other. `program` is the WebAssembly.Module; one can serve several readers, each with a memory of its own. */
 export class Reader {
   #program;
@@ -21,7 +49,8 @@ export class Reader {
   }
 
   #start() {
-    this.#exports = new WebAssembly.Instance(this.#program, { worker: { now: () => performance.now() } }).exports;
+    const env = forSqlite(() => this.#exports.memory.buffer);
+    this.#exports = new WebAssembly.Instance(this.#program, { worker: { now: () => performance.now() }, env }).exports;
   }
 
   /** The answer as text: JSON in the form of an answer book, with the time that each step took. */

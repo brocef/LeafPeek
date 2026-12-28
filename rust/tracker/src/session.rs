@@ -234,8 +234,9 @@ impl Session {
                 self.fall = (None, 0);
             }
             "mesos_gained" => {
-                self.mesos += amount.unwrap_or(0);
-                self.meso_rate.add(event.time, amount.unwrap_or(0) as f64, &self.left_out);
+                let Some(amount) = amount else { return };
+                self.mesos += amount;
+                self.meso_rate.add(event.time, amount as f64, &self.left_out);
             }
             "item_gained" => {
                 let text = |name| event.data.get(name).and_then(Json::text);
@@ -272,8 +273,26 @@ impl Session {
         let kept = kept::check(saved)?;
         let mut session = Self::new(kept.started.to_owned());
         (session.seconds, session.mesos) = (kept.seconds.max(0.0), kept.mesos);
-        (session.net, session.lost) = (kept.exp - kept.exp_lost, kept.exp_lost);
+        (session.net, session.lost) = (kept.net, kept.exp_lost);
         session.things.keep(kept.items);
         Some(session)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The old EXP was read at 9.5; the event of that very reading arrives after the click, and the gain after it is the one left out. After the Python
+    /// test of this name.
+    #[test]
+    fn an_event_the_state_at_the_click_already_held_does_not_use_up_the_old_exp() {
+        let mut session = Session::new(String::new());
+        session.resume(10.0, Some(Current { value: 1400.into(), read_at: 9.5, visible: true }), true);
+        for (sequence, (time, amount)) in (1..).zip([(9.5, 400), (10.25, 70), (10.5, 5)]) {
+            let data = Object::new().with("amount", amount).with("across_gap", false);
+            session.add(&Event { kind: "exp_progress".to_owned(), stint: 1, time, sequence, data });
+        }
+        assert_eq!(session.exp(), 5);
     }
 }

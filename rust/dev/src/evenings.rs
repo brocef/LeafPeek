@@ -1,4 +1,4 @@
-//! Compares the Market Analyzer with its book of evenings (`tools/answers_market.py`): what it draws and what it writes after every message.
+//! Compares the Market Analyzer with its book of evenings (`tools/answers_market.py`), or that of hard ones (`tools/answers_market_held.py`): what it draws and what it writes after every message.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -9,7 +9,7 @@ use types::{Json, Object};
 use crate::book;
 use crate::visits::differences;
 
-const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
+pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
 /// Evenings that Rust answers otherwise, and why that is right.
 const OTHERWISE: [(&str, &str); 1] = [(
@@ -29,6 +29,7 @@ impl Playing {
     /// What differs after a step.
     fn step(&mut self, line: &Json) -> Result<Vec<(String, String)>, String> {
         let at = line.get("at").and_then(Json::number).ok_or("no time")?;
+        self.evening.hold(line.get("held").and_then(Json::text))?;
         let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?;
         let mut found = Vec::new();
         match (line.get("draw").and_then(Json::object), &gave) {
@@ -43,6 +44,10 @@ impl Playing {
                 }
             }
         }
+        let log: Json = self.evening.log().into();
+        if let Some(python) = line.get("log") {
+            differences(python, &log, "log", &mut found);
+        }
         let database = self.evening.changes()?;
         differences(line.get("database").unwrap_or(&Json::Null), &database, "database", &mut found);
         Ok(found)
@@ -54,7 +59,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     // By the part that differs first: how many evenings, and the first of them
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut playing: Option<Playing> = None;
-    for (number, text) in (2..).zip(&book::lines(file, "market")?) {
+    for (number, text) in (2..).zip(&book::lines(file, "market").or_else(|_| book::lines(file, "market-held"))?) {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if let Some(name) = line.get("evening").and_then(Json::text) {
             equal += usize::from(playing.take().is_some());

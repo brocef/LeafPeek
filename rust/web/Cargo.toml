@@ -21,12 +21,13 @@ engine = { workspace = true, optional = true }
 system = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
 helpers = { workspace = true, optional = true }
+market = { workspace = true, optional = true, features = ["proof"] }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system", "dep:look", "dep:overlay", "dep:python"]
+proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system", "dep:market", "dep:look", "dep:overlay", "dep:python"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

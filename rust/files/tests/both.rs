@@ -3,7 +3,9 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, reason, said, windows_number};
+#[cfg(unix)]
+use leafpeek_files::reason;
+use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, said, windows_number};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -212,7 +214,8 @@ fn as_on_windows_a_file_that_another_program_holds_is_refused_with_windows_numbe
     assert_eq!(numbers(Refusal::Denied), refused([5; 5]));
     files.refuse(&file, Some(Refusal::Held));
     let error = files.read(&file).err().ok_or("it was read")?;
-    assert_eq!(said(&error, &file), "[WinError 32] The process cannot access the file because it is being used by another process: '/data/core.yaml'");
+    // `/` as it stands: a path put together on Windows itself has the other sign
+    assert_eq!(said(&error, Path::new("/data/core.yaml")), "[WinError 32] The process cannot access the file because it is being used by another process: '/data/core.yaml'");
     files.refuse(&file, None);
     assert_eq!(files.read(&file)?, b"a");
     files.refuse(&file, Some(Refusal::Locked));
@@ -236,4 +239,11 @@ fn as_on_windows_capital_and_small_letters_are_one_name() -> Tried {
     files.replace(&folder.join("plugins/a"), &folder.join("plugins/A"))?;
     assert_eq!(names(&files, &folder.join("plugins"))?, ["A", "b", "C", "Z"], "only the spelling changed");
     Ok(())
+}
+
+/// As Python gives it, so that `/` and `..` still work behind it.
+#[test]
+fn a_resolved_path_has_no_sign_of_windows_before_it() {
+    let found = Disk.resolved(&std::env::temp_dir().join("not there").join("nor this"));
+    assert!(found.is_absolute() && found.ends_with("not there/nor this") && !found.to_string_lossy().starts_with(r"\\?\"), "{found:?}");
 }
