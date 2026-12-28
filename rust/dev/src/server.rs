@@ -13,7 +13,7 @@ use server::diagnostics::{self, Keep, Seen, Watcher};
 use server::item_icons;
 use server::page_link::{self, Asked, By, Code, Hello};
 use server::quiet_server::{self, Place};
-use server::web_page::{Controls, Host, Refused, WebPage};
+use server::web_page::{App, Controls, Host, Refused, WebPage};
 use telling::logs::{self, Around, Failures, Hiding, Level, Lines, LogFile, Moment, Record};
 use telling::now::{self, ItemRead, Known, Looked, Now, Part, Told, Values};
 use telling::readings_file::{self, Kept};
@@ -150,6 +150,12 @@ impl Folder {
         Ok(made)
     }
 
+    /// A message without the folder's own name, which is another one each time; within an error Python doubles each `\\`.
+    fn hidden(&self, text: &str) -> String {
+        let own = self.0.display().to_string();
+        text.replace(&own.replace('\\', r"\\"), "<folder>").replace(&own, "<folder>")
+    }
+
     fn below(&self, path: &Path) -> String {
         path.strip_prefix(&self.0).unwrap_or(path).display().to_string()
     }
@@ -166,9 +172,14 @@ fn link(target: &str, path: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, path)
 }
 
-#[cfg(not(unix))]
-fn link(_: &str, _: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
+/// Windows lets only few users make a link. Without it the page's cases are asked all the same; the few that ask for a link then differ, and only they.
+#[cfg(windows)]
+fn link(target: &str, path: &Path) -> io::Result<()> {
+    const NOT_ALLOWED: i32 = 1314;
+    match std::os::windows::fs::symlink_file(target.replace('/', "\\"), path) {
+        Err(error) if error.raw_os_error() == Some(NOT_ALLOWED) => Ok(()),
+        made => made,
+    }
 }
 
 fn told<E: std::fmt::Display>(error: E) -> String {
@@ -243,7 +254,7 @@ fn page(of: Given) -> Answer {
         taken: Mutex::default(),
     });
     let controls = of.is("controls").then(|| Arc::clone(&keeps) as Arc<dyn Controls>);
-    let site = WebPage { host: Arc::clone(&keeps) as Arc<dyn Host>, controls, app: folder.0.join("app") };
+    let site = WebPage { host: Arc::clone(&keeps) as Arc<dyn Host>, controls, app: App::Folder(folder.0.join("app")) };
     let place = Place { port: 8770, here: of.0.get("here") != Some(&Json::Bool(false)), also: of.maybe("also").and_then(|also| also.parse().ok()) };
     let sent = quiet_server::answered(&mut bytes(of.text("request")?).as_slice(), place, &site).map_err(told)?.unwrap_or_default();
     let taken = std::mem::take(&mut *keeps.taken.lock().unwrap_or_else(PoisonError::into_inner));
@@ -373,7 +384,7 @@ fn log_file(of: Given) -> Answer {
     for path in all_files(&folder.0).map_err(told)? {
         there.set(folder.below(&path), short(&std::fs::read(&path).map_err(told)?));
     }
-    let said: Vec<_> = said.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|text| text.replace(&folder.0.display().to_string(), "<folder>")).collect();
+    let said: Vec<_> = said.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|text| folder.hidden(text)).collect();
     Ok(Object::new().with("files", there).with("said", said).into())
 }
 

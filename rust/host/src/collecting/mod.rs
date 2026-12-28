@@ -4,8 +4,11 @@
 //! Only `leafpeek run` in development mode makes a collector, and the host passes it requests only from the Development plugin.
 
 mod discard;
+mod joined;
 mod report;
 pub mod results;
+
+pub use joined::OfEngine;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -396,7 +399,7 @@ impl Inner {
     fn last(&self, task: &str) -> u128 {
         let path = self.folder.join(task).join(LAST);
         let found = match self.files().read(&path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return 0,
+            Err(error) if files::meant(&error) == io::ErrorKind::NotFound => return 0,
             Err(error) => Err(files::said(&error, &path)),
             Ok(data) => files::read_text(&data).and_then(|text| whole(text.trim())),
         };
@@ -425,7 +428,7 @@ impl Inner {
         let done = match undo {
             Undo::Last(before) => files.write(&last, &before).map_err(|error| files::said(&error, &last)),
             Undo::Folders(made) => match files.remove(&last) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(files::said(&error, &last)),
+                Err(error) if files::meant(&error) != io::ErrorKind::NotFound => Err(files::said(&error, &last)),
                 // A folder is empty unless something else wrote there meanwhile, in which case it stays
                 _ => made.iter().try_for_each(|made| files.remove_folder(made).map_err(|error| files::said(&error, made))),
             },

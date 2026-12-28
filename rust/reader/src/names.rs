@@ -128,4 +128,75 @@ mod tests {
         }
         assert_eq!(item_name("lron Ore", None).as_deref(), Some("Iron Ore"));
     }
+
+    #[test]
+    fn of_two_known_readings_neither_is_taken() {
+        let both = |name: &str| ["Vl Hat", "VI Hat"].contains(&name);
+        assert_eq!(item_name_among("Vl Hat", both), None);
+        assert_eq!(item_name_among("Vl Hat", |name| name == "VI Hat").as_deref(), Some("VI Hat"));
+        assert_eq!(known_readings_among("Vl Hat", both), ["Vl Hat", "VI Hat"]);
+        // A name that the table lacks keeps the usual guess, so that it can be told as unknown.
+        assert_eq!(item_name_among("Blue lnky Shirt", |_| false).as_deref(), Some("Blue Inky Shirt"));
+    }
+
+    /// The empty columns between the text's pieces of ink.
+    fn gaps(ink: &[crate::line_ink::Column]) -> Vec<usize> {
+        let runs = crate::line_ink::runs(ink);
+        runs.iter().zip(runs.iter().skip(1)).map(|(one, next)| next.start - one.end).collect()
+    }
+
+    #[test]
+    fn the_gaps_around_some_letters_are_the_game_s() -> Result<(), crate::panels::Fault> {
+        let font = FONT.of(LetterSet::Crossover);
+        let measured: [(&str, &[usize]); 12] = [
+            ("p Ju", &[4, 2]),
+            ("k Ju", &[3, 2]),
+            ("n Je", &[4, 2]),
+            ("nJa", &[1, 2]),
+            ("hJo", &[1, 2]),
+            ("JR", &[2]),
+            ("h Va", &[4, 2]),
+            ("Ve", &[2]),
+            ("Vi", &[2]),
+            ("V-", &[1]),
+            ("1 f", &[6]),
+            ("1,", &[4]),
+        ];
+        for (text, seen) in measured {
+            let ink = crate::line_ink::drawn(font, text, font.advance(text)?.unsigned_abs() as usize + 1, 0)?;
+            assert_eq!(gaps(&ink), seen, "{text}");
+            assert_eq!(font.texts(crate::line_ink::mask(&ink).view(), None, None)?, [text]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_ends_of_letters_are_the_game_s() {
+        // (letters, their empty columns on the left), then the same on the right, as `test_names_font.py` has them from the owner's recordings.
+        let before = [("012345679ABCDEFGHKLMNOPRSabcdeghiklmnopqrsu'+,.:", 1), ("JTVWXYZftvwxyz-", 0)];
+        let after = [("02345679ABCDEFGHJNOPRSVYabcdeghilnopquvxyz+,-.:", 1), ("1", 3), ("M", 2), ("KLTWZkmrstw'", 0), ("f", -1)];
+        let font = FONT.of(LetterSet::Crossover);
+        let of = |letter: char| font.glyph(&letter.to_string());
+        for (letters, columns) in before {
+            letters.chars().for_each(|letter| assert_eq!(of(letter).map(|glyph| glyph.before), Some(columns), "before {letter}"));
+        }
+        for (letters, columns) in after {
+            letters.chars().for_each(|letter| assert_eq!(of(letter).map(|glyph| glyph.after), Some(columns), "after {letter}"));
+        }
+    }
+
+    #[test]
+    fn light_can_make_these_letters_from_others() {
+        let font = FONT.of(LetterSet::Crossover);
+        let few = |letter: &str| {
+            let mut from = font.lit_from(letter);
+            from.retain(|(_, added)| *added <= 3);
+            from.sort();
+            from.into_iter().map(|(letter, added)| format!("{letter}{added}")).collect::<Vec<_>>().join(" ")
+        };
+        let changed: Vec<_> = font.letters().map(|(letter, _)| (letter.to_owned(), few(letter))).filter(|(letter, from)| letter != " " && !from.is_empty()).collect();
+        let mut changed: Vec<_> = changed.iter().map(|(letter, from)| (letter.as_str(), from.as_str())).collect();
+        changed.sort_unstable();
+        assert_eq!(changed, [(",", ".2"), (":", ".1"), ("O", "C3"), ("Q", "O3"), ("h", "n2"), ("j", "i2"), ("l", "!1 i1"), ("t", "l3"), ("y", "v2")]);
+    }
 }

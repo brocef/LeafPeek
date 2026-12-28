@@ -1,6 +1,7 @@
 """Writes Python's answers for the settings, the plugins and their processes. The Rust host then has to give the same.
 
-    python tools/answers_host_plugins.py write           writes rust/books/host-plugins.jsonl
+    python tools/answers_host_plugins.py write           answers the cases of rust/books/host-plugins.jsonl.gz anew
+    python tools/answers_host_plugins.py add <file>      puts the cases of a file into that book: of answers_host_harvest.py, or made up by `random`
     python tools/answers_host_plugins.py check           says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_host_plugins.py random <count> [--seed 1] [--to <file>]   made-up cases in great number, for a book outside the repository
 
@@ -18,8 +19,10 @@ import argparse
 import contextlib
 import dataclasses
 import datetime
+import gzip
 import json
 import random
+import re
 import struct
 import sys
 import tempfile
@@ -37,24 +40,55 @@ import leafpeek  # noqa: E402
 from leafpeek import platform  # noqa: E402
 from leafpeek.host import settings  # noqa: E402
 
-BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl"
+BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl.gz"
 FORMAT = 1
 Case = tuple[str, str, dict[str, Any]]  # the function, what the case is about, the arguments
 
 
 class NotRead(yaml.YAMLError):
-    """A file's content is a text, or `{"hex": …}` when it is no UTF-8.
-What PyYAML reads and Rust refuses on purpose."""
+    """What PyYAML reads and Rust refuses on purpose."""
+
+
+TAGS = ("!!str", "!!int", "!!float", "!!bool", "!!null")
 
 
 class Loader(yaml.SafeLoader):
-    """PyYAML's, but that it stops where Rust does: at a tag, a directive and a merging name."""
+    """PyYAML's, but for what `rust/yaml/src/lib.rs` lists: it stops at other tags than TAGS, at %TAG and at a merging name; whole pairs of codes are
+    their letter and halves are U+FFFD; and what ends PyYAML with an error of its own is a ValueError."""
 
     def fetch_tag(self) -> None:
+        length = 0
+        while self.peek(length) not in "\0 \t\r\n\x85\u2028\u2029":
+            length += 1
+        if self.prefix(length) not in TAGS or self.peek(length) == "\t":
+            raise NotRead
+        super().fetch_tag()
+
+    def scan_tag_directive_value(self, start_mark: Any) -> Any:
         raise NotRead
 
-    def fetch_directive(self) -> None:
-        raise NotRead
+    def construct_scalar(self, node: yaml.Node) -> str:
+        return text(super().construct_scalar(node))
+
+    def construct_yaml_bool(self, node: yaml.Node) -> Any:
+        try:
+            return super().construct_yaml_bool(node)
+        except KeyError:
+            raise ValueError(f"{self.construct_scalar(node)!r} is neither true nor false") from None
+
+    def _number(self, node: yaml.Node, read: Any) -> Any:
+        try:
+            return read(node)
+        except IndexError:
+            raise ValueError(f"{self.construct_scalar(node)!r} is no number") from None
+        except OverflowError as error:  # a fraction in very many sixtieths
+            raise ValueError(str(error)) from None
+
+    def construct_yaml_int(self, node: yaml.Node) -> Any:
+        return self._number(node, super().construct_yaml_int)
+
+    def construct_yaml_float(self, node: yaml.Node) -> Any:
+        return self._number(node, super().construct_yaml_float)
 
     def flatten_mapping(self, node: yaml.MappingNode) -> None:
         if any(name.tag == "tag:yaml.org,2002:merge" for name, _ in node.value):
@@ -62,8 +96,13 @@ class Loader(yaml.SafeLoader):
         super().flatten_mapping(node)
 
 
+for _tag in ("bool", "int", "float"):
+    Loader.add_constructor(f"tag:yaml.org,2002:{_tag}", getattr(Loader, f"construct_yaml_{_tag}"))
+
+
 def text(value: str) -> str:
-    return "".join("\ufffd" if "\ud800" <= letter <= "\udfff" else letter for letter in value)
+    """The text as Rust can hold it."""
+    return re.sub("[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]", lambda found: found[0].encode("utf-16", "surrogatepass").decode("utf-16") if len(found[0]) == 2 else "\ufffd", value)
 
 
 def held(value: Any, seen: dict[int, int]) -> Any:
@@ -105,11 +144,10 @@ def yaml_round(arguments: dict[str, Any]) -> Any:
     except (yaml.YAMLError, ValueError, RecursionError, OverflowError) as problem:
         return error(problem)
     answer = {"holds": held(value, {})}
-    if "\\u" not in arguments["text"] and "\\U" not in arguments["text"]:  # half letters are written in another way
-        try:
-            answer["written"] = yaml.safe_dump(value, allow_unicode=True, default_flow_style=False, sort_keys=False, width=arguments["width"])
-        except (yaml.YAMLError, ValueError) as problem:
-            answer["written"] = {"error": type(problem).__name__}
+    try:
+        answer["written"] = yaml.safe_dump(value, allow_unicode=True, default_flow_style=False, sort_keys=False, width=arguments["width"])
+    except (yaml.YAMLError, ValueError) as problem:
+        answer["written"] = {"error": type(problem).__name__}
     return answer
 
 
@@ -252,7 +290,7 @@ SCALARS = ("a", "on", "Yes", "no", "null", "~", "1", "0", "-0", "010", "08", "0x
            "|", ">", "{", "}", "[", "]", ",", "", "\\", "\t", "a\tb", "a\nb", "a\n\nb", "\n", "a\n", "a \nb", "a\n b", "\r", "\x07", "\x85", "a\u2028b", "\ufeff", "\xa0", "word " * 30, "x" * 130, "1" * 25,
            "very long text with 'quotes' and: signs " * 4, "é " * 60, "\U0010ffff", "\ufffe")
 PIECES = ("- ", "-", "? ", ": ", ":", "\n", "\n  ", "\n    ", "\n- ", " ", "  ", "#c", " # c\n", "[", "]", "{", "}", ", ", ",", "'", '"', "&a ", "&b ", "*a", "*b", "|\n", ">\n", "|-\n  ", ">+\n  ", "|2\n",
-          "|1-\n", "---\n", "--- ", "...\n", "%YAML 1.1\n", "!!str ", "! ", "a", "b: ", "a: ", "a:\n", "1", "yes", "x y", "\t", "\\n", "\\x41", "\\u00e9", "\\", "\r\n", "\x85", "\u2028", "\ufeff", "é", "<<: ", "''", "0")
+          "|1-\n", "---\n", "--- ", "...\n", "%YAML 1.1\n", "%YAML 1.1\n--- ", "%YAML 2.0\n", "%YAML 1", "%X y\n", "%TAG ! x\n", "!!str ", "!!int ", "!!float ", "!!bool ", "!!null ", "!!set ", "! ", "=: ", "08", "0o17", "maybe", '"\\ud83c\\udf41"', '"\\ud83c"', "\\udf41", "\\U0001f341", "a", "b: ", "a: ", "a:\n", "1", "yes", "x y", "\t", "\\n", "\\x41", "\\u00e9", "\\", "\r\n", "\x85", "\u2028", "\ufeff", "é", "<<: ", "''", "0")
 
 
 def value(chance: random.Random, depth: int, made: list[Any]) -> Any:
@@ -400,8 +438,26 @@ def random_cases(count: int, seed: int, kinds: list[str]) -> Iterator[Case]:
         yield ways[chance.choice(kinds)]()
 
 
-def cases() -> Iterator[Case]:
-    yield from ()
+def read(file: Path) -> str:
+    data = file.read_bytes()
+    return (gzip.decompress(data) if file.suffix == ".gz" else data).decode("utf-8")
+
+
+def cases(file: Path) -> Iterator[Case]:
+    """The cases of a book, or of a file that `answers_host_harvest.py` wrote: the book is its own list of what is asked."""
+    for line in filter(None, read(file).split("\n")):  # not `splitlines`, which also ends a line at U+2028
+        one = json.loads(line)
+        if "function" in one:
+            yield one["function"], one["case"], one["arguments"]
+
+
+def each_once(found: Iterable[Case]) -> Iterator[Case]:
+    seen = set()
+    for one in found:
+        text = json.dumps([one[0], one[2]])
+        if text not in seen:
+            seen.add(text)
+            yield one
 
 
 def lines(found: Iterable[Case]) -> Iterator[str]:
@@ -416,8 +472,8 @@ def lines(found: Iterable[Case]) -> Iterator[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("write", "check", "random"))
-    parser.add_argument("count", type=int, nargs="?", default=10_000)
+    parser.add_argument("what", choices=("write", "check", "random", "add"))
+    parser.add_argument("count", nargs="?", default="10000", help="how many; for `add` the file with the cases")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--to", type=Path)
     parser.add_argument("--kinds", default="yaml,declared,excerpt,file,manifests,drawing,plugins")
@@ -426,13 +482,17 @@ def main() -> int:
         if given.to is None:
             parser.error("random needs --to")
         with given.to.open("w", encoding="utf-8", newline="\n") as file:
-            file.writelines(lines(random_cases(given.count, given.seed, given.kinds.split(","))))
+            file.writelines(lines(random_cases(int(given.count), given.seed, given.kinds.split(","))))
         return 0
-    now = "".join(lines(cases()))
-    if given.what == "write":
-        BOOK.write_text(now, "utf-8", newline="\n")
+    before = read(BOOK) if BOOK.exists() else ""
+    known = list(cases(BOOK)) if before else []
+    if given.what == "add":
+        known = list(each_once([*known, *cases(Path(given.count))]))
+    now = "".join(lines(known))
+    if given.what in ("write", "add"):
+        BOOK.write_bytes(gzip.compress(now.encode("utf-8"), 9, mtime=0))
         return 0
-    same = BOOK.read_text("utf-8") == now
+    same = before == now
     print("Python still answers so." if same else "Python answers otherwise now.")
     return 0 if same else 1
 

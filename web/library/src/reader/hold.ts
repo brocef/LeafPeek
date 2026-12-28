@@ -1,5 +1,5 @@
 // Which reader of a browser holds the data of one player: a Web Lock, which the browser gives to one holder at a time, and frees when that one is gone in any way.
-// The reader's worker holds it (worker.ts); a page asks here whether another one does. Nobody takes it by force: the holder is asked, and lets it go itself.
+// The reader's worker holds it (work.ts); a page asks here whether another one does. Nobody takes it by force: the holder is asked, and lets it go itself.
 
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 const PATIENCE = 5000; // milliseconds

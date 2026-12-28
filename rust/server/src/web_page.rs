@@ -4,6 +4,7 @@
 //! No other web site can use it through your browser: every request must name one of the server's own addresses, and a message must come from the
 //! server's own page (`quiet_server::own_host`, `own_post`). That is asked before anything else.
 
+use std::borrow::Cow;
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -77,8 +78,40 @@ pub trait Controls: Send + Sync {
 pub struct WebPage {
     pub host: Arc<dyn Host>,
     pub controls: Option<Arc<dyn Controls>>,
-    /// The folder with the built app.
-    pub app: PathBuf,
+    pub app: App,
+}
+
+/// Where the built app is.
+pub enum App {
+    /// While LeafPeek is worked on: read anew for each request, so a rebuild shows with the next load.
+    Folder(PathBuf),
+    /// In a release: each file by its path in that folder, the build's list among them.
+    Inside(&'static [(&'static str, &'static [u8])]),
+}
+
+impl App {
+    /// The build's list or a file that it lists; None when it cannot be read.
+    fn read(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+        match self {
+            Self::Folder(folder) => std::fs::read(folder.join(path)).ok().map(Cow::Owned),
+            Self::Inside(files) => files.iter().find(|(name, _)| *name == path).map(|(_, data)| Cow::Borrowed(*data)),
+        }
+    }
+
+    /// Whether a path can only name a file of the app; what is inside the program has no other.
+    fn holds(&self, path: &str) -> bool {
+        match self {
+            Self::Folder(folder) => is_inside(folder, path),
+            Self::Inside(_) => true,
+        }
+    }
+
+    /// The build's files; None when the list is missing, cannot be read, or is no such list.
+    fn outputs(&self) -> Option<Object> {
+        let record = Json::parse(std::str::from_utf8(&self.read(RECORD)?).ok()?).ok()?;
+        let outputs = record.get("outputs")?.object()?;
+        outputs.iter().all(|(_, hashed)| matches!(hashed, Json::Text(_) | Json::HalfLetter(_))).then(|| outputs.clone())
+    }
 }
 
 impl Site for WebPage {
@@ -133,17 +166,17 @@ impl WebPage {
     }
 
     /// One of the build's files, or 404 for a path that the build did not list; 500 when the list or the file cannot be read, and when the list lacks a
-    /// file that is `needed`. The list is read anew each time, so a rebuild shows with the next load.
+    /// file that is `needed`.
     fn app_file(&self, path: &str, needed: bool) -> Answer {
         let missing = || Answer::new(500, MISSING, TEXT);
-        let Some(outputs) = outputs(&self.app) else { return missing() };
+        let Some(outputs) = self.app.outputs() else { return missing() };
         if !outputs.has(path) {
             return if needed { missing() } else { Answer::empty(404) };
         }
-        if !is_inside(&self.app, path) {
+        if !self.app.holds(path) {
             return Answer::empty(404);
         }
-        std::fs::read(self.app.join(path)).map_or_else(|_| missing(), |body| Answer::new(200, body, kind(path)).with("Content-Security-Policy", CSP))
+        self.app.read(path).map_or_else(missing, |body| Answer::new(200, body, kind(path)).with("Content-Security-Policy", CSP))
     }
 
     /// A plugin's own page, shut off from everything but its scripts; 404 for a name that does not decode or that nobody has, for a plugin without a page
@@ -190,16 +223,9 @@ fn icon_asked(path: &str) -> Option<(i64, &str)> {
     Some((item.parse().ok().filter(|_| fits)?, version))
 }
 
-/// The build's files, by their paths below `app`; None when the list is missing, cannot be read, or is no such list.
-fn outputs(app: &Path) -> Option<Object> {
-    let record = Json::parse(&std::fs::read_to_string(app.join(RECORD)).ok()?).ok()?;
-    let outputs = record.get("outputs")?.object()?;
-    outputs.iter().all(|(_, hashed)| matches!(hashed, Json::Text(_) | Json::HalfLetter(_))).then(|| outputs.clone())
-}
-
 /// Whether a listed path names a file inside `app`: relative, with no `..`, `.` or empty part, no backslash and no colon (on Windows `C:` names a drive,
 /// and `name:stream` a file's hidden stream), and whose real place, links followed, is in `app`. A file that is not there is let through: reading it
-/// then fails.
+/// then fails. A link to nothing is refused, wherever it leads (Python answers 500 for one that leads into `app`).
 fn is_inside(app: &Path, path: &str) -> bool {
     if path.contains(['\\', ':']) || path.split('/').any(|part| matches!(part, "" | "." | "..")) {
         return false;
@@ -207,7 +233,7 @@ fn is_inside(app: &Path, path: &str) -> bool {
     let Ok(folder) = app.canonicalize() else { return false };
     match app.join(path).canonicalize() {
         Ok(place) => place.starts_with(folder),
-        Err(error) => error.kind() == io::ErrorKind::NotFound && !app.join(path).is_symlink(),
+        Err(error) => files::meant(&error) == io::ErrorKind::NotFound && !app.join(path).is_symlink(),
     }
 }
 

@@ -8,7 +8,7 @@ use types::{Json, Object, ToJson};
 use crate::{json_book, pictures, reading};
 
 pub fn compare(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool, String> {
-    json_book::compare(file, "showable", &|_, given| answer(folder, given), show, first)
+    json_book::compare(file, "showable", |_: &str, given: &types::Json| answer(folder, given), show, first)
 }
 
 fn answer(folder: &Path, given: &Json) -> Result<Json, String> {

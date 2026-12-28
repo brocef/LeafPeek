@@ -30,6 +30,13 @@ pub struct Around {
     pub log: Log,
 }
 
+impl Around {
+    /// The same for another part of LeafPeek, by whose name the log tells its lines.
+    pub fn of(self, part: &'static str) -> Self {
+        Self { log: self.log.of(part), ..self }
+    }
+}
+
 /// The fingerprint that a picture's key in the list stands for. The list allows keys of any length; one of another than LeafPeek's stands for none.
 fn fingerprint_of(key: &str) -> Option<Fingerprint> {
     u64::from_str_radix(key, 16).ok().filter(|_| key.len() == 16).map(Fingerprint)
@@ -82,14 +89,15 @@ fn check(kept: &Json) -> Result<(Object, Object), String> {
     Ok((names.clone(), pictures.clone()))
 }
 
-/// The list in this file, and why it cannot be used.
+/// The list in this file, and why it cannot be used: the name of Python's error and what it says. A list that is nested too deep has other words there.
 fn parsed(data: Vec<u8>) -> Result<(Object, Object), String> {
-    let text = String::from_utf8(data).map_err(|error| error.to_string())?;
-    check(&Json::parse(&text)?)
+    let text = files::read_text(&data).map_err(|why| format!("UnicodeDecodeError: {why}"))?;
+    let list = Json::parse(&text).map_err(|why| format!("{}: {why}", if why.contains("nested") { "RecursionError" } else { "JSONDecodeError" }))?;
+    check(&list).map_err(|why| format!("ValueError: {why}"))
 }
 
 fn is_missing(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+    matches!(files::meant(error), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 fn text<'a>(entry: &'a Object, name: &str) -> Option<&'a str> {
@@ -128,7 +136,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {}
             done => return done.map(|()| new),
         }
     }
@@ -157,7 +165,7 @@ impl SeenItems {
     pub fn new(folder: &Path, around: Around) -> io::Result<Self> {
         let mut found = Self {
             folder: folder.to_owned(),
-            around,
+            around: around.of("tables.seen"),
             names: Object::new(),
             pictures: Vec::new(),
             place: HashMap::new(),
@@ -370,7 +378,7 @@ impl SeenItems {
         let pictures: Object = self.pictures.iter().map(|(key, entry)| (key.as_str(), Json::Object(entry.clone()))).collect();
         let whole = Json::from(Object::new().with("names", self.names.clone()).with("pictures", pictures));
         let mut text = String::new();
-        indented(&whole, 0, &mut text);
+        indented(&whole, Json::written_in_letters, 0, &mut text);
         text.push('\n');
         let (new, path) = (self.folder.join("seen.json.new"), self.folder.join("seen.json"));
         files.write(&new, text.as_bytes()).map_err(said(&new))?;
@@ -380,8 +388,8 @@ impl SeenItems {
     }
 }
 
-/// As Python's `json.dumps(value, indent=1, ensure_ascii=False)` writes it.
-pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
+/// As Python's `json.dumps(value, indent=1)` writes it. `plain` writes what has no parts.
+pub fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
     let line = |out: &mut String, depth: usize| {
         out.push('\n');
         out.extend(std::iter::repeat_n(' ', depth));
@@ -394,10 +402,10 @@ pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
             }
             line(out, depth + 1);
             if let Some(name) = name {
-                out.push_str(&Json::from(name).written_in_letters());
+                out.push_str(&plain(&Json::from(name)));
                 out.push_str(": ");
             }
-            indented(value, depth + 1, out);
+            indented(value, plain, depth + 1, out);
         }
         line(out, depth);
         out.push(marks[1]);
@@ -405,7 +413,7 @@ pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
     match value {
         Json::Object(fields) if !fields.is_empty() => each(['{', '}'], fields.iter().map(|(name, value)| (Some(name), value)).collect()),
         Json::List(values) if !values.is_empty() => each(['[', ']'], values.iter().map(|value| (None, value)).collect()),
-        other => out.push_str(&other.written_in_letters()),
+        other => out.push_str(&plain(other)),
     }
 }
 
@@ -431,7 +439,7 @@ pub struct LearnedPictures {
 
 impl LearnedPictures {
     pub fn new(folder: &Path, around: Around) -> Self {
-        Self { folder: folder.to_owned(), around, read: None, art: HashMap::new(), told: false, held: Vec::new(), doubted: BTreeSet::new() }
+        Self { folder: folder.to_owned(), around: around.of("tables.seen"), read: None, art: HashMap::new(), told: false, held: Vec::new(), doubted: BTreeSet::new() }
     }
 
     /// The name of a picture held, or None when it has none (nobody named it yet, or two items share it).

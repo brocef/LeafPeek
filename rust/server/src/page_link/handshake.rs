@@ -4,7 +4,7 @@
 use tungstenite::handshake::derive_accept_key;
 
 /// Bytes in a line of the browser's request, its end included, and how many lines of headers it may have.
-const LONGEST_LINE: usize = 8192;
+pub(super) const LONGEST_LINE: usize = 8192;
 const MOST_HEADERS: usize = 128;
 
 /// The line to print for an address that is none. It does not repeat what was given: somebody may have pasted an address with a code in it.

@@ -6,6 +6,7 @@ import copy
 import json
 import random
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -326,6 +327,8 @@ def kit_cases() -> Iterator[Case]:
             yield case(f"{one} in the panel, {two} in the card", [first], click("Go"), overview=[second])
             yield case(f"{one} in the panel, {two} on the web", [first], click("Go"), web_panel=[second])
             yield case(f"{one} on the web, {two} in the card", [make("Notice", text="x")], click("Go"), web_panel=[first], overview=[second])
+    still = make("Chips", choices=[make("Choice", id="Go", text="A")])
+    yield case("a choice without an action in both", [still], click("Go"), overview=[still])
     yield case("two of one id in the card", [go], overview=[go, go])
     yield case("the data fails", [go], click("Go"), data=make("Error", kind="LookupError", text="no data"), web_panel=[other], overview=[go])
     yield case("the data", [], data={"a": [1, 2.0, None, "é"], "b": {}})
@@ -345,6 +348,117 @@ def kit_cases() -> Iterator[Case]:
                 yield "set_aside", f"{path} {list(there)} {companions}", {"files": files | there, "path": path, "companions": companions}
 
 
+def values() -> Iterator[Case]:
+    """Each kind of value that a reader gives, with something in every field and with as little as it can have."""
+    stat = [make("Stat", name="Weapon Attack", total=5, added=-2), make("Stat", name="STR", total=1)]
+    equipment = make("Equipment", type="One-Handed Sword", attack_speed="Fast", requirements=[["level", 10], ["str", 0]], jobs=["warrior", "thief"], stats=stat, enhancements=7)
+    place = [1, -2, 3, 4]
+    row = make("PlayerShopRow", name="Red Potion", id=2000000, category="use", count=3, per_bundle=100, price=5, sold=False, place=place)
+    item = make("ShopItem", name="Leaf", price=5, count=2, id=4000011, place=place)
+    of = {
+        "Inventory": [make("Inventory", tab="use", slots=[make("Slot"), make("Slot", name="Leaf", count=3, id=4000011, place=place), make("Slot", empty=True), make("Slot", covered=True, could_be=["Blue Potion", "Red Potion"]),
+                                                         make("Slot", covered=False)], mesos=5678), make("Inventory", tab=None, slots=[], mesos=None)],
+        "PlayerShop": [make("PlayerShop", title="t é", seller="s", rows=[row, None, row | {"id": None, "category": None, "place": None, "sold": True}], first_row_visible=True, last_row_visible=False, scroll_position=9,
+                            covered=[None, True, False], price_end_covered=[True, False, False], text_in_view=[False, True, True], own_open=True), make("PlayerShop", title=None, seller=None, rows=[])],
+        "Shop": [make("Shop", stock=[item, None], own=[make("ShopItem", name="Apple", price=1)], own_tab="etc", buy_back=False, mesos=7, covered=[None, True, False]),
+                 make("Shop", stock=[], own=[], own_tab=None, buy_back=None, mesos=None)],
+        "Descriptions": [[make("Description", name="Sword", improved=3, gender="M", id=1302000, equipment=equipment, place=place, at_edge=True), make("Description", name="Leaf", gender="F",
+                          equipment=equipment | {"attack_speed": None, "requirements": [], "jobs": [], "stats": []}), make("Description", name="x")], []],
+        "EquipmentNumbers": [[make("EquipmentNumbers", stats=stat, enhancements=7, type="Cape", name="Cape", improved=1, gender="F", place=place, at_edge=True, mouse=[-5, 6]),
+                              make("EquipmentNumbers", stats=None, enhancements=None, type=None, name=None, improved=None, gender=None, place=place, at_edge=False)]],
+        "Gains": [[make("GainLine", kind="exp", amount=5), None, make("GainLine", kind="party_exp", amount=0, strength=0.25), make("GainLine", kind="mesos", amount=7, strength=0.1),
+                   make("GainLine", kind="item", amount=2, item="Leaf", category="Etc", strength=0.0, drawn=True)]],
+        "Map": [make("Map", id=100000000, name="Henesys", street="Victoria Road", region="Victoria Island", town=True)],
+        "MapTitle": [make("MapTitle", street="a", name="b", ids=[1, 2])],
+        "ChannelWindow": [make("ChannelWindow", server="Windia", channel=20)],
+    }
+    for kind, all_of in of.items():
+        for number, one in enumerate(all_of):
+            yield "value", f"{kind} {number}", {"kind": kind, "given": one}
+
+
+def messages() -> Iterator[Case]:
+    """What the host says to a plugin."""
+    def one(name: str, kind: str, **given: Any) -> Case:
+        return "message", name, {"kind": kind, **given}
+
+    settings = {"b": 1, "a": 0.5, "text": "é", "on": True, "none": None, "list": [1, "x"]}
+    hello = {"leafpeek": "0.3.0", "data_folder": "/x/y", "settings": settings, "tasks_folder": None, "pictures_from": None}
+    yield one("hello", "hello", **hello)
+    yield one("hello with tasks", "hello", **hello | {"settings": {}, "tasks_folder": "/tasks"})
+    yield one("hello with tasks of a mac", "hello", **hello | {"tasks_folder": "/tasks", "pictures_from": "mac"})
+    yield one("goodbye", "goodbye")
+    yield one("click", "click", id="é \"x\"")
+    yield one("input", "input", id="x", text="a\nb")
+    yield one("page", "page", id="x", offset=20)
+    yield one("handed", "handed", data={"b": [1, 2.0, None], "a": {}})
+    yield one("settings", "settings", settings=settings)
+    data = {"old": None, "new": "é", "truth": False, "whole": -3, "fraction": 0.1, "numbers": [1, 2], "counts": {"b": 2, "a": 1}, "values": {"exp": 5, "exp_percent": None}}
+    yield one("event", "event", event={"kind": "value_changed", "stint": 2, "time": 12.0, "sequence": 7, "data": data, "frequent": True})
+    yield one("event with nothing", "event", event={"kind": "stint_started", "stint": 1, "time": 0.25, "sequence": 0, "data": {}})
+    empty = {"time": 1.0, "picture_time": None, "new_picture_time": None, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0, "unread": []}
+    yield one("state with nothing", "state", **empty)
+    unread = [{"reader": "descriptions", "part": "stat", "code": "value_unread", "facts": [["line", 4], ["stat", "STR"]], "place": [1, 2, 3, 4]}, {"reader": "shop", "part": "row", "code": "covered", "facts": [], "place": None}]
+    yield one("state", "state", **empty | {
+        "picture_time": 0.75, "new_picture_time": 0.5, "values": {"level": [30, 0.75, True], "name": ["é", 0.5, False]}, "scale": 2, "text_size": 1.25,
+        "areas": {"level_and_exp": [1, -2, 30, 40, "", 2, 1, 1], "a": [0, 0, 5, 6, "covered"]}, "unread": unread})
+
+
+def at_bounds() -> Iterator[Case]:
+    """Texts exactly as long as they may be and one letter longer, and numbers beside where they stop being taken."""
+    def panel(name: str, part: dict[str, Any]) -> Case:
+        return "check_panel", name, {"panel": [part]}
+
+    def shown(name: str, part: dict[str, Any]) -> Case:
+        return "read", name, {"plugin": {"panel": [part]}, "chosen": {}}
+
+    for length in (40, 41):
+        text = "x" * length
+        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": text, "id": "b"}]})
+        yield panel(f"a cell's button of {length} letters", {"type": "stat", "label": "l", "value": {"button": {"id": "b", "text": text}}})
+        yield panel(f"an input's button of {length} letters", {"type": "input", "id": "i", "button": text})
+        yield panel(f"a range of {length} letters", {"type": "chart", "series": [], "ranges": [{"text": text, "seconds": 60}]})
+    for length in (500, 501):
+        text = "x" * length
+        yield panel(f"a title of {length} letters", {"type": "table", "columns": [text], "rows": []})
+        yield "check_shape", f"a label of {length} letters", {"shape": {"shape": "label", "x": 0, "y": 0, "text": text}}
+        yield "check_shape", f"today's text of {length} letters", {"shape": {"shape": "text", "x": 0, "y": 0, "text": text, "colour": "#ffffff"}}
+        for name, of in (("word", [text, "b", "c"]), ("fact's name", ["a", "b", "c", {text: 1}]), ("fact", ["a", "b", "c", {"d": text}])):
+            yield "check_explains", f"a {name} of {length} letters", {"given": [{"at": 0, "of": [of]}], "parts": 1}
+    for number in (-0.02, 0.0, 0.02, 0.98, 1.0, 1.02):
+        for name, part in (("price", {"type": "stat", "label": "l", "value": {"price": number}}), ("low price", {"type": "stat", "label": "l", "value": {"price_range": [number, 1.0]}}),
+                           ("fraction", {"type": "progress", "label": "l", "fraction": number})):
+            yield panel(f"the {name} {number}", part)
+            yield shown(f"the {name} {number}", part)
+    for number in (-0.02, 0, 0.02):
+        yield "read", f"the size {number}", {"plugin": {"shapes": [{"shape": "label", "x": 0, "y": 0, "text": "x", "size": number}]}, "chosen": {}}
+        yield shown(f"a range of {number} seconds", {"type": "chart", "series": [], "ranges": [{"text": "x", "seconds": number}]})
+    for number in (-1, 0, 3, 4):
+        yield shown(f"{number} decimals", {"type": "stat", "label": "l", "value": {"number": 1.23456, "decimals": number}})
+        yield shown(f"the strength {number}", {"type": "stat", "label": "l", "value": {"text": "x", "strength": number}})
+    for total, offset in ((BIGGEST, 0), (BIGGEST + 1, 0), (BIGGEST, BIGGEST), (BIGGEST, BIGGEST + 1), (-1, 0), (0, -1), (0, 0), (1, 1)):
+        yield shown(f"the page at {offset} of {total}", {"type": "table", "columns": ["A"], "rows": [], "id": "t", "total": total, "offset": offset})
+    for depth in (3, 4):
+        part: dict[str, Any] = {"type": "notice", "text": "x"}
+        for _ in range(depth):
+            part = {"type": "section", "title": "s", "parts": [part]}
+        for name in ("web_panel", "overview"):
+            yield "read", f"sections {depth} deep in {name}", {"plugin": {name: [part]}, "chosen": {}}
+    yield "plugin", "a row with a mark alone", {"messages": [HELLO, STATE], "draw": [make("Row", parts=["a"], mark="up")]}
+    for number in (float(BIGGEST), float(BIGGEST + 1)):
+        yield panel(f"the number {number}", {"type": "stat", "label": "l", "value": {"number": number}})
+    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16, float("inf"), float("-inf")):  # where Python begins to write an exponent
+        yield "message", f"the number {number}", {"kind": "handed", "data": number}
+    for month in range(1, 13):  # around the ends of the months, and of February in years of each kind
+        first = datetime(2025, month, 1, tzinfo=timezone.utc)
+        for time in (first - timedelta(seconds=1), first):
+            yield "times", str(time.date()), {"time": int(time.timestamp()), "ahead": 900}
+    for year in (1600, 1900, 2000, 2004, 2100, 2400):
+        for days in (-1, 0):
+            time = datetime(year, 3, 1, tzinfo=timezone.utc) + timedelta(days=days)
+            yield "times", str(time.date()), {"time": int((time - datetime(1970, 1, 1, tzinfo=timezone.utc)).total_seconds()), "ahead": 900}
+
+
 def cases() -> Iterator[Case]:
     yield from of_messages()
     for case in shared("display")["cases"]:
@@ -353,6 +467,9 @@ def cases() -> Iterator[Case]:
     yield from with_odd()
     yield from formats()
     yield from kit_cases()
+    yield from values()
+    yield from messages()
+    yield from at_bounds()
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------- the random ones

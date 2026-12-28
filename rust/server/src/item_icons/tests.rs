@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use files::{Disk, Memory};
+use files::{About, AsWindows, Disk, Memory, Refusal};
 use host::given::{CoreLog, Line};
 
 use super::*;
@@ -111,12 +111,17 @@ impl Test {
     }
 
     fn on(files: Arc<dyn Files>, folder: impl Into<PathBuf>) -> Self {
-        let (web, log, clock) = (Arc::new(Site::default()), Arc::new(Kept::default()), Arc::new(Mutex::new((1000.0, 1_800_000_000.0))));
+        let clock = Arc::new(Mutex::new((1000.0, 1_800_000_000.0)));
         let (now, today) = (Arc::clone(&clock), Arc::clone(&clock));
         let time = Time { now: Arc::new(move || now.lock().unwrap().0), today: Arc::new(move || today.lock().unwrap().1), by_hand: true };
+        Self::with(files, folder.into(), time, WHOLE, clock)
+    }
+
+    fn with(files: Arc<dyn Files>, folder: PathBuf, time: Time, whole: f64, clock: Arc<Mutex<(f64, f64)>>) -> Self {
+        let (web, log) = (Arc::new(Site::default()), Arc::new(Kept::default()));
         let known = Arc::new(|item| (RED..RED + 100).contains(&item));
-        let given = Given { folder: folder.into(), files: Arc::clone(&files), known, web: web.clone(), time, log: log.clone() };
-        Self { icons: ItemIcons::new(given), web, files, clock, log }
+        let given = Given { folder, files: Arc::clone(&files), known, web: web.clone(), time, log: log.clone() };
+        Self { icons: ItemIcons::with_limit(given, whole), web, files, clock, log }
     }
 
     /// Another run on the same folder and day.
@@ -370,16 +375,170 @@ fn what_a_crash_left_half_written_is_removed_and_nothing_else() {
     assert!(others.iter().all(|name| there(name)));
 }
 
+/// The system's folder for what is not kept, with a place of this test's own in it.
+struct Place(PathBuf);
+
+impl Place {
+    fn new() -> Self {
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        Self(std::env::temp_dir().join(format!("leafpeek-icons-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed))))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const UNWRITTEN: &str = "item icons cannot be kept in their folder, so they are downloaded again at the next start: ";
+
 #[test]
 fn a_folder_that_cannot_be_written_is_said_once_and_icons_stay_in_memory() {
-    static NUMBER: AtomicU64 = AtomicU64::new(0);
-    let file = std::env::temp_dir().join(format!("leafpeek-icons-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
-    std::fs::write(&file, "a file is here").unwrap();
-    let test = Test::on(Arc::new(Disk), &file);
+    let file = Place::new();
+    std::fs::write(&file.0, "a file is here").unwrap();
+    let test = Test::on(Arc::new(Disk), &file.0);
     test.wants(RED..RED + 5);
-    std::fs::remove_file(&file).unwrap();
-    let said = "item icons cannot be kept in their folder, so they are downloaded again at the next start: FileExistsError";
-    assert_eq!((test.ready().len(), test.logged()), (5, vec![said.to_string()]));
+    assert_eq!((test.ready().len(), test.logged()), (5, vec![format!("{UNWRITTEN}FileExistsError")]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_became_read_only_is_said_though_an_older_icon_is_there() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Place::new();
+    let first = Test::on(Arc::new(Disk), &folder.0);
+    first.wants([RED]);
+    std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let again = first.again();
+    again.clock.lock().unwrap().1 = 4_000_000_000.0; // the kept one is old
+    again.wants([RED]);
+    std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!((again.web.asked(), again.logged()), (vec![RED], vec![format!("{UNWRITTEN}PermissionError")]));
+}
+
+/// Windows, while another LeafPeek reads its own copy.
+#[test]
+fn an_icon_that_another_leafpeek_holds_stays_and_nothing_is_said() {
+    let disk = AsWindows::new(|| 1.8e12);
+    let path = Path::new("/icons/2000000.png");
+    disk.make_folders(Path::new("/icons")).unwrap();
+    disk.write(path, b"theirs").unwrap();
+    disk.refuse(path, Some(Refusal::Held));
+    let test = Test::on(Arc::new(disk.clone()), "/icons");
+    test.wants([RED]);
+    assert_eq!((test.ready(), test.logged().len()), (vec![RED], 0));
+    assert_eq!(disk.list(Path::new("/icons")).unwrap(), [path]); // the new one's file is gone
+    disk.refuse(path, None);
+    assert_eq!(disk.read(path).unwrap(), b"theirs");
+}
+
+/// A pipe that nobody writes into would hold the thread that looks for all icons.
+#[cfg(unix)]
+#[test]
+fn a_kept_icon_that_is_a_pipe_stops_no_other() {
+    let folder = Place::new();
+    std::fs::create_dir(&folder.0).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(folder.0.join(format!("{RED}.png"))).status().unwrap().success());
+    let test = Test::on(Arc::new(Disk), &folder.0);
+    test.wants([RED, RED + 1]);
+    assert_eq!(test.ready(), [RED, RED + 1]);
+}
+
+/// Files in memory that note how much of one is asked for, and never give a whole one.
+#[derive(Debug)]
+struct Noted(Memory, Mutex<Vec<usize>>);
+
+impl Files for Noted {
+    fn read(&self, _: &Path) -> io::Result<Vec<u8>> {
+        Err(io::Error::other("a kept icon is read whole, whatever its size"))
+    }
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        self.1.lock().unwrap().push(most);
+        self.0.read_start(path, most)
+    }
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.0.write(path, data)
+    }
+    fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.0.write_new_private(path, data)
+    }
+    fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.0.append(path, data)
+    }
+    fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
+        self.0.append_line(path, line)
+    }
+    fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.0.replace(from, to)
+    }
+    fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.0.move_new(from, to)
+    }
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        self.0.remove(path)
+    }
+    fn make_folders(&self, path: &Path) -> io::Result<()> {
+        self.0.make_folders(path)
+    }
+    fn make_folder(&self, path: &Path) -> io::Result<()> {
+        self.0.make_folder(path)
+    }
+    fn remove_folder(&self, path: &Path) -> io::Result<()> {
+        self.0.remove_folder(path)
+    }
+    fn remove_all(&self, path: &Path) -> io::Result<()> {
+        self.0.remove_all(path)
+    }
+    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        self.0.list(path)
+    }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.0.sync(path)
+    }
+    fn about(&self, path: &Path) -> io::Result<About> {
+        self.0.about(path)
+    }
+}
+
+#[test]
+fn of_a_kept_icon_no_more_is_read_than_an_icon_may_have() {
+    let first = Test::new();
+    first.wants([RED]);
+    let noted = Arc::new(Noted(Memory::new(|| 1.8e12), Mutex::default()));
+    let path = Path::new("/icons/2000000.png");
+    noted.make_folders(Path::new("/icons")).unwrap();
+    noted.write(path, &first.files.read(path).unwrap()).unwrap();
+    let test = Test::on(noted.clone(), "/icons");
+    test.wants([RED]);
+    assert_eq!((test.ready(), test.web.asked().len(), &noted.1.lock().unwrap()[..]), (vec![RED], 0, &[MOST + 1][..]));
+}
+
+/// With the computer's own clock, on which the wait itself has to end.
+#[test]
+fn the_limit_of_a_download_ends_the_wait() {
+    let began = std::time::Instant::now();
+    let time = Time { now: Arc::new(move || began.elapsed().as_secs_f64()), today: Arc::new(|| 1.8e9), by_hand: false };
+    let test = Test::with(Arc::new(Memory::new(|| 1.8e12)), "/icons".into(), time, 0.2, Arc::default());
+    test.web.shut(true);
+    test.icons.want([RED]);
+    test.until(|state| state.pause > 0.0 && state.downloads == 0);
+    assert!(test.logged()[0].ends_with(": the download took too long"));
+    assert_eq!(
+        ItemIcons::new(Given {
+            folder: PathBuf::new(),
+            files: Arc::new(Disk),
+            known: Arc::new(|_| false),
+            web: test.web.clone(),
+            time: test.icons.0.time.clone(),
+            log: test.log.clone()
+        })
+        .0
+        .whole,
+        10.0
+    );
 }
 
 #[test]
@@ -423,4 +582,15 @@ fn closing_ends_the_threads_while_a_download_hangs() {
     test.icons.want([RED + 5]);
     test.settled();
     assert_eq!((test.web.asked().len(), test.logged().len()), (2, 0));
+}
+
+#[test]
+fn a_kept_icon_is_shown_during_a_pause() {
+    let first = Test::new();
+    first.wants([RED]);
+    let again = first.again();
+    *again.web.usual.lock().unwrap() = Some(status(500));
+    again.wants([RED + 1]);
+    again.wants([RED]);
+    assert_eq!((again.ready(), again.web.asked()), (vec![RED], vec![RED + 1]));
 }

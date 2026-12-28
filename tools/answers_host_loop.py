@@ -3,7 +3,7 @@ JSON that comes in and goes out there. Rust has to give the same (`leafpeek-dev 
 
     python tools/answers_host_loop.py write            the book: rust/books/host-loop.jsonl
     python tools/answers_host_loop.py check            whether Python still gives the answers of the book; writes nothing
-    python tools/answers_host_loop.py random PART N FILE    N more cases of `json` or `collecting` from a random generator, into a file that is not kept"""
+    python tools/answers_host_loop.py random PART N FILE    N more cases of `json`, `collecting`, `evening` or `screen` from a random generator, into a file that is not kept"""
 
 from __future__ import annotations
 
@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]  # this tree's LeafPeek, and the tools beside this file
 
 import answers_host_collecting as collecting  # noqa: E402
+import answers_host_evenings as evenings  # noqa: E402
+import answers_host_report as reports  # noqa: E402
+import answers_host_screen as screens  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek.host import process  # noqa: E402
 
@@ -96,12 +99,15 @@ def random_json(count: int, seed: int = 1) -> Iterator[Case]:
         yield "read_json", f"random {number}", {"content": content.hex(), "strict": bool(number % 3)}
 
 
-ASKED: dict[str, Callable[..., Any]] = {"read_json": read_json, "collecting": collecting.run}
+ASKED: dict[str, Callable[..., Any]] = {"read_json": read_json, "collecting": collecting.run, "evening": evenings.run, "page": evenings.page, "screen": screens.run, "report": reports.report}
 
 
 def cases() -> Iterator[Case]:
     yield from json_cases()
     yield from collecting.cases()
+    yield from evenings.cases()
+    yield from screens.cases()
+    yield from reports.cases()
 
 
 def lines(given: Iterator[Case]) -> Iterator[str]:
@@ -113,14 +119,14 @@ def lines(given: Iterator[Case]) -> Iterator[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=("write", "check", "random"))
-    parser.add_argument("part", nargs="?", choices=("json", "collecting"))
+    parser.add_argument("part", nargs="?", choices=("json", "collecting", "evening", "screen"))
     parser.add_argument("count", nargs="?", type=int)
     parser.add_argument("file", nargs="?", type=Path)
     given = parser.parse_args()
     if given.what == "random":
         if given.count is None or given.file is None:
             parser.error("random needs a part, a number and a file")
-        given.file.write_text("".join(lines({"json": random_json, "collecting": collecting.random_cases}[given.part or "json"](given.count))), encoding="ascii")
+        given.file.write_text("".join(lines({"json": random_json, "collecting": collecting.random_cases, "evening": evenings.random_cases, "screen": screens.random_cases}[given.part or "json"](given.count))), encoding="ascii")
         return 0
     book = "".join(lines(cases()))
     if given.what == "write":

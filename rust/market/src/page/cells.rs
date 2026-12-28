@@ -159,11 +159,8 @@ pub fn stats_words(check: Option<&Check>) -> String {
 }
 
 pub fn ago(time: f64, now: f64) -> String {
-    match prices::whole_days(now - time) {
-        ..1 => "today".to_owned(),
-        1 => "1 day ago".to_owned(),
-        days => format!("{days} days ago"),
-    }
+    let days = prices::whole_days(now - time);
+    if days < 1.0 { "today".to_owned() } else { format!("{days:.0} day{} ago", if days == 1.0 { "" } else { "s" }) }
 }
 
 /// "2 shops list 320K to 410K, newest 12 days ago", the age from one day on: the list's "Last seen" is of any piece of the name.
@@ -181,8 +178,8 @@ pub fn pieces<'a>(lines: impl Iterator<Item = &'a Line> + Clone) -> String {
 
 /// The sold and the listed value of a price group, each with the pieces it rests on; else its few prices, or why there is none, `none_checked` where nothing was
 /// checked. Follows `_of_pieces`.
-pub fn of_pieces(found: &Pieces, now: f64, none_checked: &str) -> [Cell; 2] {
-    let GroupPrices { values, few: some } = prices::of_group(Some(found), None);
+pub fn of_pieces(found: &Pieces, now: f64, none_checked: &str) -> Answer<[Cell; 2]> {
+    let GroupPrices { values, few: some } = prices::of_group(Some(found), None)?;
     let any = found.every().next().is_some();
     let cell = |what: What, value: Option<MarketValue>, some: Option<Few>, lines: &[Line]| match (value, some) {
         (Some(value), _) => {
@@ -193,7 +190,7 @@ pub fn of_pieces(found: &Pieces, now: f64, none_checked: &str) -> [Cell; 2] {
         // "none checked" is wrong where one of the other kind was
         (None, None) => none().note(if any { format!("no {} one checked", what.word()) } else { none_checked.to_owned() }),
     };
-    [cell(What::Sold, values.sold, some.sold, &found.sold), cell(What::Listed, values.listed, some.listed, &found.listed)]
+    Ok([cell(What::Sold, values.sold, some.sold, &found.sold), cell(What::Listed, values.listed, some.listed, &found.listed)])
 }
 
 /// The lowest price among a price group's pieces for sale, with its own age from one day on: the newest one, of which "Listed" tells, can be another shop's.
@@ -205,13 +202,13 @@ pub fn lowest(listed: &[Line], now: f64) -> Cell {
 
 /// What the pieces of a price group cost, in few words: below a button that sets it. What they sold for, or else what shops ask, always with its word: an item's
 /// details are no shop, and there both stand in the figures.
-pub fn leads_to(found: &Pieces, now: f64, none_checked: &str) -> String {
-    let GroupPrices { values, few: some } = prices::of_group(Some(found), None);
+pub fn leads_to(found: &Pieces, now: f64, none_checked: &str) -> Answer<String> {
+    let GroupPrices { values, few: some } = prices::of_group(Some(found), None)?;
     if let Some(value) = values.sold.or(values.listed) {
         let old = value.seen.filter(|seen| now - seen >= DAY).map(|seen| format!(", newest {}", ago(seen, now)));
-        return format!("{} {}{}", value.what.word(), short(value.price), old.unwrap_or_default());
+        return Ok(format!("{} {}{}", value.what.word(), short(value.price), old.unwrap_or_default()));
     }
-    some.sold.or(some.listed).map_or_else(|| none_checked.to_owned(), |some| few(&some, now))
+    Ok(some.sold.or(some.listed).map_or_else(|| none_checked.to_owned(), |some| few(&some, now)))
 }
 
 /// The Type of a piece whose name several kinds of equipment have (Blue Moon is a top and an earring), else None.

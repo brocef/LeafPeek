@@ -2,7 +2,9 @@
 //! asks. Panels and readers themselves are in the package `reader`.
 //!
 //! Python also checks, when an extension is made, that its names are texts and its words plain (`Extension.__post_init__`, `Reasons.__post_init__`).
-//! Here a wrong one does not compile, or a test over LeafPeek's own lists finds it (`Reasons::fault`).
+//! Here a wrong one does not compile, or a test over a list finds it (`Reasons::fault`). The engine in Rust asks no `Reasons` while it runs, where Python leaves out
+//! what was not declared: a part, a code and a fact are words of the program itself by their type, so no text of the game can stand there. LeafPeek's own readers
+//! say in Rust only what `REASONS` in their Python files declares; a reader written later has to keep to that by itself.
 
 use crate::{Fact, Unread, Value, Values};
 
@@ -146,6 +148,13 @@ mod tests {
         assert!(!one("stat", "value_unread", &[("stat", Fact::Whole(4))]));
         assert!(!one("stat", "value_unread", &[("other", Fact::Whole(4))]));
         assert_eq!(reasons.fault(), None);
+        const LONGEST: &str = "a234567890123456789012345678901234567890";
+        const TOO_LONG: &str = "a2345678901234567890123456789012345678901";
+        assert_eq!(Reasons { parts: &[(LONGEST, &["b_2"])], facts: &[] }.fault(), None);
+        for wrong in [TOO_LONG, "2a", "a b", "aB", "_a", ""] {
+            let parts: [(&'static str, &'static [&'static str]); 1] = [(wrong, &[])];
+            assert_eq!(Reasons { parts: Box::leak(Box::new(parts)), facts: &[] }.fault(), Some(wrong));
+        }
         assert_eq!(Reasons { parts: &[("stat", &["Value"])], facts: &[] }.fault(), Some("Value"));
         assert_eq!(Reasons { parts: &[], facts: &[("stat", Some(&[""]))] }.fault(), Some("stat"));
     }

@@ -1,0 +1,155 @@
+"""The files with which a web page runs LeafPeek's reader in Rust, for `python tools/build_reader.py --rust` (docs/browser-reader.md, "The reader in Rust").
+
+There are two that a player's browser loads: leafpeek.wasm, which cargo builds here, and worker.js. Beside them lie packages.json and licences.txt, as for Python's reader.
+What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+import subprocess
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import build_reader
+from build_reader import Stop
+
+WORKER = "web/library/reader-rust/worker.js"  # built and committed, as Python's (`npm run build:reader`)
+PROGRAM, TARGET, FEATURE = "leafpeek-web", "wasm32-unknown-unknown", "page"
+FILE = "leafpeek.wasm"
+CARGO_S = "https://crates.io/crates/"
+# In the program besides cargo's packages. LeafPeek's data and the game's stand in reader-packages.json, for Python's reader too.
+SQLITE = {"name": "SQLite", "licence": "blessing", "source": "https://sqlite.org", "note": "Inside sqlite-wasm-rs."}
+
+
+def _tool(name: str) -> str:
+    found = shutil.which(name) or str(Path.home() / ".cargo" / "bin" / name)
+    if not Path(found).is_file():
+        raise Stop(f"The program in Rust is built here, which needs {name}. docs/browser-reader.md says how to get Rust.")
+    return found
+
+
+def _asked(tree: Path, name: str, *words: str) -> str:
+    done = subprocess.run([_tool(name), *words], cwd=tree / "rust", stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+    if done.returncode:
+        raise Stop(f"{name} {words[0]} failed:\n{done.stderr.strip()}")
+    return done.stdout
+
+
+def _number(data: bytes, at: int) -> tuple[int, int]:
+    """A whole number as WebAssembly writes it, and where it ends."""
+    value = shift = 0
+    while True:
+        byte, at = data[at], at + 1
+        value, shift = value | (byte & 127) << shift, shift + 7
+        if byte < 128:
+            return value, at
+
+
+def bare(wasm: bytes) -> bytes:
+    """Without what only tells developers about the program, such as the names of its functions: the sections of kind 0."""
+    if wasm[:8] != b"\0asm\1\0\0\0":
+        raise Stop(f"cargo built no WebAssembly for {FILE}.")
+    kept, at = [wasm[:8]], 8
+    while at < len(wasm):
+        size, inside = _number(wasm, at + 1)
+        if wasm[at]:
+            kept.append(wasm[at:inside + size])
+        at = inside + size
+    return b"".join(kept)
+
+
+def built(tree: Path) -> bytes:
+    """The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder."""
+    home = Path(_asked(tree, "rustc", "--print", "sysroot").strip())
+    folders = {tree: "leafpeek", Path.home() / ".cargo" / "registry" / "src": "packages", home: "rust"}
+    flags = json.dumps([f"--remap-path-prefix={folder}={name}" for folder, name in folders.items()])
+    said = _asked(tree, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", FEATURE, "--target", TARGET,
+                  "--config", f"target.{TARGET}.rustflags={flags}")
+    made = [file for line in said.splitlines() if line.startswith("{") for file in json.loads(line).get("filenames") or [] if file.endswith("leafpeek_web.wasm")]
+    if not made:
+        raise Stop("cargo did not say where it put the program.")
+    wasm = bare(Path(made[-1]).read_bytes())
+    if found := next((str(folder) for folder in (tree, Path.home()) if str(folder).encode() in wasm), None):
+        raise Stop(f"{FILE} would tell everybody of the folder {found} on this computer.")
+    return wasm
+
+
+def crates(tree: Path) -> list[dict[str, Any]]:
+    """The packages from outside that are in the program, as cargo describes them. One that only runs while building is not in it."""
+    lines = _asked(tree, "cargo", "tree", "--locked", "-p", PROGRAM, "--features", FEATURE, "--target", TARGET, "-e", "normal,no-proc-macro", "--prefix", "none", "-f", "{p}").splitlines()
+    inside = {tuple(re.match(r"(\S+) v(\S+)", line).groups()) for line in lines if line.strip()}
+    known = json.loads(_asked(tree, "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET))["packages"]
+    approved = tomllib.loads((tree / "rust" / "approved.toml").read_text(encoding="utf-8"))["packages"]
+    found = [crate for crate in known if crate["source"] and (crate["name"], crate["version"]) in inside]
+    if lost := sorted(crate["name"] for crate in found if crate["name"] not in approved):
+        raise Stop(f"rust/approved.toml does not name {', '.join(lost)}, which would be in {FILE}.")
+    return sorted(found, key=lambda crate: (crate["name"], crate["version"]))
+
+
+def own_texts(crate: Mapping[str, Any]) -> str:
+    files = sorted(path for path in Path(crate["manifest_path"]).parent.iterdir() if re.match(r"(licen[cs]e|copying|notice|unlicense)", path.name, re.IGNORECASE) and path.is_file())
+    return "\n\n".join(f"----- {path.name} -----\n\n{build_reader._text(path.read_bytes())}" for path in files)
+
+
+def texts_of(found: list[dict[str, Any]]) -> dict[tuple[str, str], str]:
+    """The licence of each package. One that has no text of its own takes that of another from the same source and under the same licence."""
+    texts = {(crate["name"], crate["version"]): own_texts(crate) for crate in found}
+    for crate in found:
+        name = crate["name"], crate["version"]
+        if texts[name]:
+            continue
+        same = [other for other in found if crate["repository"] and (other["repository"], other["license"]) == (crate["repository"], crate["license"]) and own_texts(other)]
+        if not same:
+            raise Stop(f"There is no licence text in {name[0]} {name[1]}.")
+        texts[name] = f"Its package holds no text. This is that of {same[0]['name']}, from the same source and under the same licence.\n\n{own_texts(same[0])}"
+    return texts
+
+
+def of_rust_itself(tree: Path) -> tuple[dict[str, Any], str]:
+    """Rust's own library, which is in every program: the notice that comes with the compiler."""
+    version = re.search(r"^release: (\S+)", _asked(tree, "rustc", "-vV"), re.MULTILINE)
+    notice = Path(_asked(tree, "rustc", "--print", "sysroot").strip()) / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
+    if not (version and notice.is_file()):
+        raise Stop(f"The compiler does not bring the licences of Rust's own library: {notice} is missing.")
+    page = re.sub(r"(?s)<(style|script|head)\b.*?</\1>", "", notice.read_text(encoding="utf-8"))
+    text = re.sub(r"\n\s*\n\s*(\n\s*)+", "\n\n", html.unescape(re.sub(r"(?s)<[^>]+>", "", page))).strip()
+    return {"name": "Rust's standard library", "version": version[1], "licence": "MIT OR Apache-2.0, and others for parts of it", "source": "https://github.com/rust-lang/rust"}, text
+
+
+def make(tree: Path, listed: Mapping[str, Any]) -> tuple[str, dict[str, bytes]]:
+    """The version, and every file of it by name, as `build_reader.make` gives them for Python's reader."""
+    files = {FILE: built(tree), "worker.js": (tree / WORKER).read_bytes().replace(b"\r\n", b"\n")}
+    ours = [{**package, "in": [FILE, *(["worker.js"] if "worker.js" in package["in"] else [])]} for package in listed["packages"] if "leafpeek.zip" in package["in"]]
+    texts = {package["name"]: build_reader._text((tree / "LICENSE").read_bytes()) if package["name"] == "LeafPeek" else build_reader.NO_TEXT.get(package["licence"], "") for package in ours}
+    beside = build_reader.texts_beside(tree, listed["packages"])
+    parts = [(package, beside.get(package["name"]) or texts[package["name"]]) for package in ours]
+    parts.append(of_rust_itself(tree))
+    found = crates(tree)
+    its = texts_of(found)
+    for crate in found:
+        name = crate["name"], crate["version"]
+        parts.append(({"name": name[0], "version": name[1], "licence": crate["license"], "source": crate["repository"] or CARGO_S + name[0]}, its[name]))
+        if name[0] == "sqlite-wasm-rs":
+            parts.append(({**SQLITE, "version": sqlite_s(crate)}, build_reader.NO_TEXT["blessing"]))
+    out = ["The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n"]
+    for package, text in parts:
+        package.setdefault("in", [FILE])
+        if not text.strip():
+            raise Stop(f"There is no licence text for {package['name']}.")
+        facts = [f"{what}: {package[key]}" for what, key in (("Licence", "licence"), ("Source", "source"), ("Note", "note")) if key in package]
+        out.append("\n".join([build_reader.LINE, f"{package['name']} {package['version']}", *facts, build_reader.LINE, "", f"{text}\n"]))
+    files["packages.json"], files["licences.txt"] = build_reader._json([package for package, _ in parts]), "\n".join(out).encode("utf-8")
+    return build_reader.version_of(tree, files), files
+
+
+def sqlite_s(crate: Mapping[str, Any]) -> str:
+    """The version of SQLite in this package, from SQLite's own source there."""
+    for header in sorted(Path(crate["manifest_path"]).parent.rglob("sqlite3.h")):
+        if found := re.search(r'^#define SQLITE_VERSION\s+"([^"]+)"', header.read_text(encoding="utf-8", errors="replace"), re.MULTILINE):
+            return found[1]
+    raise Stop("sqlite-wasm-rs does not say which SQLite it holds.")

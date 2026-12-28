@@ -18,3 +18,4 @@ python.workspace = true
 reader.workspace = true
 system.workspace = true
 types.workspace = true
+yaml.workspace = true
