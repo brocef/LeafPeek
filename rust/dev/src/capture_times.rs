@@ -6,18 +6,25 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use mac::grab::Shot;
-use mac::stream::{Lasting, Sign, Word, processor_time};
-use system::{Clock, Frame, GameWindow, Platform};
+use mac::posix::PosixStopRequests;
+use mac::stream::{Lasting, Sign, Taken, Word, processor_time, thread_time};
+use system::{Clock, Frame, GameWindow, Platform, StopRequests};
 
 const GRAB: Duration = Duration::from_secs(1);
 /// The most pictures a second that are asked for: the highest number of the setting, and what a screen usually shows.
 const ASKED: [u32; 2] = [20, 60];
 /// So many a second, at the setting 20, make the lasting capture worth it (the item's spec).
 const ENOUGH: f64 = 15.0;
+/// How often, in seconds, a wait for the capture looks whether to stop.
+const LOOK: f64 = 0.1;
+
+/// Set by Ctrl+C. A second one ends the program at once.
+static STOP: AtomicBool = AtomicBool::new(false);
 
 /// Seconds for each way, and how many seconds the player has for minimising the game and moving it.
 struct Spans {
@@ -53,76 +60,183 @@ impl Runs for Lasting {
     }
 }
 
-pub fn run() -> Result<bool, String> {
-    let begun = Instant::now();
-    let clock: Clock = Arc::new(move || begun.elapsed().as_secs_f64());
-    measure(&mac::platform(clock.clone()), &Here(clock.clone()), &clock, &Spans { each: 20.0, watched: 30 }, &mut |line| println!("{line}")).map(|()| true)
+/// What time is told by, and whether to stop.
+struct Watch<'a> {
+    clock: Clock,
+    /// Seconds that the processor worked for this program, and for this thread alone.
+    program: &'a dyn Fn() -> f64,
+    thread: &'a dyn Fn() -> f64,
+    stop: &'a AtomicBool,
 }
 
-fn measure(platform: &Platform, lasting: &impl Starts, clock: &Clock, spans: &Spans, say: &mut dyn FnMut(String)) -> Result<(), String> {
+impl Watch<'_> {
+    fn stops(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    /// A picture's mark. The work for it is counted apart, since only this measurement compares pictures.
+    fn mark(&self, frame: &Frame, comparing: &mut f64) -> u64 {
+        let begun = (self.thread)();
+        let mark = mark(frame.pixels().view().rows().map(<[_]>::as_flattened));
+        *comparing += (self.thread)() - begun;
+        mark
+    }
+}
+
+pub fn run() -> Result<bool, String> {
+    PosixStopRequests.handle(&STOP).map_err(|error| error.to_string())?;
+    let begun = Instant::now();
+    let clock: Clock = Arc::new(move || begun.elapsed().as_secs_f64());
+    let watch = Watch { clock: clock.clone(), program: &processor_time, thread: &thread_time, stop: &STOP };
+    measure(&mac::platform(clock.clone()), &Here(clock), &watch, &Spans { each: 20.0, watched: 30 }, &mut |line| println!("{line}")).map(|()| true)
+}
+
+fn measure(platform: &Platform, lasting: &impl Starts, watch: &Watch, spans: &Spans, say: &mut dyn FnMut(String)) -> Result<(), String> {
     if let Some(missing) = platform.permissions.missing() {
         return Err(missing);
     }
+    let clock = &watch.clock;
     let window = platform.windows.find_game_window().map_err(|error| error.to_string())?.ok_or("The game's window was not found. Open the game first.")?;
     let grab = || platform.frames.grab(&window, GRAB).map_err(|failure| format!("{} {}", failure.reason.word(), failure.detail));
     grab().map_err(|why| format!("No picture could be taken: {why}"))?; // the first one also searches for the window
-    say(format!("The game draws at {} x {}. Play on as usual for {:.0} seconds.", window.drawing.width, window.drawing.height, 3.0 * spans.each));
-
-    let (from, worked) = (clock(), processor_time());
-    let to = from + spans.each;
-    let alone = std::iter::from_fn(|| {
-        let asked = clock();
-        (asked < to).then(|| match grab() {
-            Ok(frame) => Seen { at: clock(), word: "new".to_owned(), mark: Some(mark(frame.pixels().view().rows().map(<[_]>::as_flattened))), seconds: Some(clock() - asked) },
-            Err(why) => Seen { at: clock(), word: format!("failed ({why})"), mark: None, seconds: None },
-        })
-    });
-    let counted = Counted::of(from, to, alone);
-    say(format!("\nOne picture at a time, as today:\n{}", counted.told("time for one, until it is ready to read", processor_time() - worked)));
+    say(format!("The game draws at {} x {}. Play on as usual for {:.0} seconds. Ctrl+C ends the measurement.", window.drawing.width, window.drawing.height, 3.0 * spans.each));
+    say(format!("\nOne picture at a time, as today:\n{}", alone(&grab, watch, spans.each).told("time for one, until it is ready to read")));
+    go_on(watch)?;
 
     for per_second in ASKED {
         let (sender, signs) = mpsc::channel();
-        let (asked, worked) = (clock(), processor_time());
+        let asked = clock();
         let capture = lasting.start(&window, per_second, sender)?;
-        let from = clock();
-        let mut last = None;
-        let counted = Counted::of(from, from + spans.each, heard(&signs, clock, from + spans.each, &mut last));
-        say(format!("\nOne lasting capture, asked for {per_second} a second (started in {:.2} s):", from - asked));
-        say(counted.told("age when copied, since the screen showed it", processor_time() - worked));
-        if per_second == 20 {
+        let mut hearing = Hearing::new(&signs, &*capture, watch);
+        say(format!("\nOne lasting capture, asked for {per_second} a second (started in {:.2} s):", hearing.begun - asked));
+        let counted = hearing.until(hearing.begun + spans.each);
+        if !watch.stops() {
+            say(counted.told("age when copied, since the screen showed it"));
+        }
+        if per_second == 20 && !watch.stops() {
             let enough = if counted.a_second() >= ENOUGH { "yes" } else { "no" };
             say(format!("  At least {ENOUGH:.0} a second: {enough}"));
         }
-        say(match grab() {
-            Ok(frame) => format!("  A picture taken alone meanwhile: came{}", compared(&frame, last.as_ref().map(|shot| capture.frame(shot)))),
-            Err(why) => format!("  A picture taken alone meanwhile: failed ({why})"),
-        });
+        if !watch.stops() {
+            say(match grab() {
+                Ok(frame) => format!("  A picture taken alone meanwhile: came{}", compared(&frame, hearing.last.as_ref())),
+                Err(why) => format!("  A picture taken alone meanwhile: failed ({why})"),
+            });
+        }
         let stopping = clock();
-        let stopped = capture.stop().map_or_else(|why| format!("not stopped: {why}"), |()| "stopped".to_owned());
-        say(format!("  {stopped}, after {:.2} s", clock() - stopping));
+        stop(&*capture)?;
+        say(format!("  stopped, after {:.2} s", clock() - stopping));
+        go_on(watch)?;
     }
-    watch(&window, lasting, clock, spans, say)
+    minimised(&window, lasting, watch, spans, say)
 }
 
 /// A line for each second in which the player minimises the game and moves it, to see whether the capture goes on by itself.
-fn watch(window: &GameWindow, lasting: &impl Starts, clock: &Clock, spans: &Spans, say: &mut dyn FnMut(String)) -> Result<(), String> {
+fn minimised(window: &GameWindow, lasting: &impl Starts, watch: &Watch, spans: &Spans, say: &mut dyn FnMut(String)) -> Result<(), String> {
     say(format!("\nNow, within {} seconds: minimise the game, wait 3 seconds, and bring it back. With a second screen, drag it there too.", spans.watched));
     let (sender, signs) = mpsc::channel();
     let capture = lasting.start(window, 20, sender)?;
-    let begun = clock();
-    for second in 0..spans.watched {
-        let from = begun + second as f64;
-        let counted = Counted::of(from, from + 1.0, heard(&signs, clock, from + 1.0, &mut None));
-        say(format!("  second {}: {}", second + 1, counted.words()));
+    let mut hearing = Hearing::new(&signs, &*capture, watch);
+    for second in 1..=spans.watched {
+        let counted = hearing.until(hearing.begun + second as f64);
+        if watch.stops() {
+            break;
+        }
+        say(format!("  second {second}: {}", counted.words()));
     }
-    capture.stop()
+    stop(&*capture)?;
+    go_on(watch)
 }
 
-/// What the capture says until the moment `to`. `last` is its last picture.
-fn heard<'a>(signs: &'a Receiver<Sign>, clock: &'a Clock, to: f64, last: &'a mut Option<Shot>) -> impl Iterator<Item = Seen> + 'a {
-    std::iter::from_fn(move || {
-        let sign = signs.recv_timeout(Duration::try_from_secs_f64(to - clock()).unwrap_or_default()).ok()?;
-        let word = match sign.word {
+fn go_on(watch: &Watch) -> Result<(), String> {
+    if watch.stops() { Err("Ended before all was measured, as you asked. No capture runs any more.".to_owned()) } else { Ok(()) }
+}
+
+/// Nothing is measured beside a capture that may still run, so the error ends the program.
+fn stop(capture: &dyn Runs) -> Result<(), String> {
+    capture.stop().map_err(|why| {
+        format!(
+            "macOS did not say that the capture stopped ({why}). The measurement ends here. Look whether macOS still shows its sign for screen recording, and tell of it if so."
+        )
+    })
+}
+
+/// One picture after the other for so many seconds, and until the last of them is there.
+fn alone(grab: &dyn Fn() -> Result<Frame, String>, watch: &Watch, seconds: f64) -> Counted {
+    let clock = &watch.clock;
+    let (from, worked, mut comparing) = (clock(), (watch.program)(), 0.0);
+    let mut tally = Tally::new(from);
+    loop {
+        let asked = clock();
+        if asked >= from + seconds || watch.stops() {
+            break;
+        }
+        let taken = grab();
+        let at = clock();
+        tally.add(match taken {
+            Ok(frame) => Seen { at, word: "new".to_owned(), mark: Some(watch.mark(&frame, &mut comparing)), seconds: Some(at - asked), dropped: false },
+            Err(why) => Seen { at, word: format!("failed ({why})"), mark: None, seconds: None, dropped: false },
+        });
+    }
+    let (to, worked) = (clock(), (watch.program)() - worked);
+    tally.counted(to, worked - comparing, comparing)
+}
+
+/// Hears a lasting capture, in one stretch of time after the other. Each begins where the one before ended, and what came is counted in the one in which it came.
+struct Hearing<'a> {
+    signs: &'a Receiver<Sign>,
+    capture: &'a dyn Runs,
+    watch: &'a Watch<'a>,
+    begun: f64,
+    from: f64,
+    /// It came after the end of the last stretch.
+    next: Option<Sign>,
+    /// The last picture.
+    last: Option<Frame>,
+}
+
+impl<'a> Hearing<'a> {
+    fn new(signs: &'a Receiver<Sign>, capture: &'a dyn Runs, watch: &'a Watch<'a>) -> Self {
+        let begun = (watch.clock)();
+        Self { signs, capture, watch, begun, from: begun, next: None, last: None }
+    }
+
+    /// Counts until the moment `to`, or a little later when a picture is just being cut. The time, the count and the work are those of the same stretch.
+    fn until(&mut self, to: f64) -> Counted {
+        let clock = &self.watch.clock;
+        let (worked, mut comparing) = ((self.watch.program)(), 0.0);
+        let mut tally = Tally::new(self.from);
+        while !self.watch.stops() {
+            let left = to - clock();
+            if left <= 0.0 {
+                break;
+            }
+            let next = self.next.take().map_or_else(|| self.signs.recv_timeout(Duration::from_secs_f64(left.min(LOOK))), Ok);
+            match next {
+                Ok(sign) => self.count(sign, &mut tally, &mut comparing),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let (end, worked, compared) = (clock(), (self.watch.program)() - worked, comparing);
+        // What came before the end and still waits belongs to this stretch. The work for it does not.
+        while let Some(sign) = self.next.take().or_else(|| self.signs.try_recv().ok()) {
+            if sign.at >= end {
+                self.next = Some(sign);
+                break;
+            }
+            self.count(sign, &mut tally, &mut comparing);
+        }
+        self.from = end;
+        tally.counted(end, worked - compared, compared)
+    }
+
+    fn count(&mut self, sign: Sign, tally: &mut Tally, comparing: &mut f64) {
+        let Sign { at, word, picture, dropped, age } = sign;
+        if at < self.begun {
+            return; // it came while the capture was still starting
+        }
+        let mut word = match word {
             Word::New => "new".to_owned(),
             Word::Started => "first after the start".to_owned(),
             Word::Idle => "idle".to_owned(),
@@ -132,21 +246,24 @@ fn heard<'a>(signs: &'a Receiver<Sign>, clock: &'a Clock, to: f64, last: &'a mut
             Word::Unsaid => "without a word".to_owned(),
             Word::Ended(why) => format!("ended by itself ({why})"),
         };
-        let mark = sign.shot.as_ref().map(|shot| mark(shot.bytes.chunks(shot.bytes_per_row.max(1)).map(|row| row.get(..4 * shot.width).unwrap_or(row))));
-        if sign.shot.is_some() {
-            *last = sign.shot;
+        let frame = picture.and_then(|Taken { shot, place }| {
+            let frame = self.capture.frame(&shot);
+            drop((shot, place)); // the next picture may be copied now
+            frame.inspect_err(|why| word = format!("not to be cut ({why})")).ok()
+        });
+        let mark = frame.as_ref().map(|frame| self.watch.mark(frame, comparing));
+        tally.add(Seen { at, word, mark, seconds: age, dropped });
+        if frame.is_some() {
+            self.last = frame;
         }
-        Some(Seen { at: sign.at, word, mark, seconds: sign.age })
-    })
-    .take_while(move |seen| seen.at <= to)
+    }
 }
 
 /// How many pixels of the two are the same. The game may have drawn anew between them.
-fn compared(alone: &Frame, lasting: Option<Result<Frame, String>>) -> String {
+fn compared(alone: &Frame, lasting: Option<&Frame>) -> String {
     match lasting {
         None => ", and the lasting capture gave none to compare with".to_owned(),
-        Some(Err(why)) => format!(", and the lasting capture's last one could not be cut: {why}"),
-        Some(Ok(lasting)) => {
+        Some(lasting) => {
             let (one, other) = (alone.pixels().view(), lasting.pixels().view());
             if (one.width(), one.height()) != (other.width(), other.height()) {
                 return ", in another size than the lasting capture's last one".to_owned();
@@ -173,12 +290,15 @@ struct Seen {
     mark: Option<u64>,
     /// What macOS told of its age, or how long it took.
     seconds: Option<f64>,
+    /// A new picture that was not copied, since others still waited.
+    dropped: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]
 struct Counted {
     span: f64,
     pictures: usize,
+    dropped: usize,
     /// Those that differ from the one before.
     different: usize,
     /// The longest time without a picture, that to the first and after the last with it.
@@ -187,30 +307,51 @@ struct Counted {
     silence: f64,
     seconds: Vec<f64>,
     words: BTreeMap<String, usize>,
+    /// Seconds that the processor worked for this program in this time: for the pictures, and for comparing them.
+    worked: f64,
+    comparing: f64,
 }
 
-impl Counted {
-    fn of(from: f64, to: f64, all: impl Iterator<Item = Seen>) -> Self {
-        let mut counted = Self { span: to - from, ..Self::default() };
-        let (mut picture, mut sign, mut before) = (from, from, None);
-        for Seen { at, word, mark, seconds } in all {
-            counted.silence = counted.silence.max(at - sign);
-            sign = at;
-            *counted.words.entry(word).or_default() += 1;
-            if mark.is_some() {
-                counted.pictures += 1;
-                counted.different += usize::from(mark != before);
-                counted.gap = counted.gap.max(at - picture);
-                (picture, before) = (at, mark);
-            }
-            counted.seconds.extend(seconds);
+/// Counts what came since a moment.
+struct Tally {
+    from: f64,
+    /// When the last picture came, and the last picture or word.
+    picture: f64,
+    sign: f64,
+    before: Option<u64>,
+    counted: Counted,
+}
+
+impl Tally {
+    fn new(from: f64) -> Self {
+        Self { from, picture: from, sign: from, before: None, counted: Counted::default() }
+    }
+
+    fn add(&mut self, Seen { at, word, mark, seconds, dropped }: Seen) {
+        let counted = &mut self.counted;
+        counted.silence = counted.silence.max(at - self.sign);
+        self.sign = at;
+        *counted.words.entry(word).or_default() += 1;
+        counted.dropped += usize::from(dropped);
+        if mark.is_some() {
+            counted.pictures += 1;
+            counted.different += usize::from(mark != self.before);
+            counted.gap = counted.gap.max(at - self.picture);
+            (self.picture, self.before) = (at, mark);
         }
-        counted.gap = counted.gap.max(to - picture);
-        counted.silence = counted.silence.max(to - sign);
+        counted.seconds.extend(seconds);
+    }
+
+    fn counted(self, to: f64, worked: f64, comparing: f64) -> Counted {
+        let mut counted = Counted { span: to - self.from, worked, comparing, ..self.counted };
+        counted.gap = counted.gap.max(to - self.picture);
+        counted.silence = counted.silence.max(to - self.sign);
         counted.seconds.sort_by(f64::total_cmp);
         counted
     }
+}
 
+impl Counted {
     fn a_second(&self) -> f64 {
         self.pictures as f64 / self.span
     }
@@ -227,25 +368,29 @@ impl Counted {
         self.words.iter().map(|(word, count)| format!("{count} {word}")).collect::<Vec<_>>().join(", ")
     }
 
-    /// `seconds` says what its times are, and `worked` how long the processor worked for this program.
-    fn told(&self, seconds: &str, worked: f64) -> String {
+    /// `seconds` says what its times are.
+    fn told(&self, seconds: &str) -> String {
         let times = match (self.within(50), self.within(95), self.within(100)) {
             (Some(middle), Some(most), Some(slowest)) => {
                 format!("middle {:.0} ms, 95 of 100 within {:.0} ms, longest {:.0} ms", 1000.0 * middle, 1000.0 * most, 1000.0 * slowest)
             }
             _ => "macOS does not tell".to_owned(),
         };
+        let share = |worked: f64| 100.0 * worked / self.span;
         format!(
-            "  {:.1} pictures a second ({} in {:.0} s, {} of them other than the one before)\n  slowest gap between two pictures: {:.0} ms\n  {seconds}: {times}\n  \
-             what came: {}; longest time without any of it: {:.0} ms\n  this program's work: {:.0}% of one processor core",
+            "  {:.1} pictures a second ({} in {:.1} s, {} of them other than the one before)\n  dropped, since this program was behind: {}\n  longest time without a \
+             picture: {:.0} ms\n  {seconds}: {times}\n  what came: {}; longest time without any of it: {:.0} ms\n  this program's work, of one processor core: {:.1}% \
+             for the pictures, and {:.1}% for comparing them, which only this measurement does",
             self.a_second(),
             self.pictures,
             self.span,
             self.different,
+            self.dropped,
             1000.0 * self.gap,
             self.words(),
             1000.0 * self.silence,
-            100.0 * worked / self.span,
+            share(self.worked),
+            share(self.comparing),
         )
     }
 }
@@ -256,13 +401,20 @@ mod tests {
     use std::io;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    use mac::stream::Places;
     use picture::Pixels;
     use system::{Canvas, CaptureFailure, FrameSource, Permissions, Rect, Size, WindowFinder};
 
     use super::*;
 
     fn seen(at: f64, word: &str, mark: Option<u64>, seconds: Option<f64>) -> Seen {
-        Seen { at, word: word.to_owned(), mark, seconds }
+        Seen { at, word: word.to_owned(), mark, seconds, dropped: false }
+    }
+
+    fn counted(from: f64, to: f64, all: impl IntoIterator<Item = Seen>) -> Counted {
+        let mut tally = Tally::new(from);
+        all.into_iter().for_each(|seen| tally.add(seen));
+        tally.counted(to, 0.5, 0.1)
     }
 
     #[test]
@@ -273,23 +425,31 @@ mod tests {
             seen(10.5, "idle", None, None),
             seen(10.9, "new", Some(2), Some(0.02)),
             seen(11.0, "new", Some(1), Some(0.04)),
+            Seen { dropped: true, ..seen(11.0, "new", None, None) },
         ];
-        let counted = Counted::of(10.0, 12.0, all.into_iter());
-        assert_eq!((counted.pictures, counted.different, counted.a_second()), (4, 3, 2.0));
+        let counted = counted(10.0, 12.0, all);
+        assert_eq!((counted.pictures, counted.different, counted.dropped, counted.a_second()), (4, 3, 1, 2.0));
         assert!((counted.gap - 1.0).abs() < 1e-9 && (counted.silence - 1.0).abs() < 1e-9); // nothing came in the last second
         assert_eq!([50, 95, 100].map(|part| counted.within(part)), [Some(0.02), Some(0.04), Some(0.04)]);
-        assert_eq!(counted.words(), "1 idle, 4 new");
-        let told = counted.told("age", 0.5);
-        assert!(told.contains("2.0 pictures a second (4 in 2 s, 3 of them other") && told.contains("slowest gap between two pictures: 1000 ms"), "{told}");
-        assert!(told.contains("age: middle 20 ms, 95 of 100 within 40 ms, longest 40 ms") && told.contains("25% of one"), "{told}");
+        assert_eq!(counted.words(), "1 idle, 5 new");
+        let told = counted.told("age");
+        for words in [
+            "2.0 pictures a second (4 in 2.0 s, 3 of them other",
+            "was behind: 1\n",
+            "longest time without a picture: 1000 ms",
+            "age: middle 20 ms, 95 of 100 within 40 ms, longest 40 ms",
+            "25.0% for the pictures, and 5.0% for comparing",
+        ] {
+            assert!(told.contains(words), "{words} is not in: {told}");
+        }
     }
 
     #[test]
     fn a_word_is_no_picture_but_ends_the_silence() {
-        let counted = Counted::of(0.0, 1.0, [seen(0.2, "new", Some(1), None), seen(0.6, "idle", None, None)].into_iter());
-        assert!((counted.gap - 0.8).abs() < 1e-9 && (counted.silence - 0.4).abs() < 1e-9);
-        assert!(counted.told("age", 0.0).contains("age: macOS does not tell"));
-        let nothing = Counted::of(0.0, 1.0, std::iter::empty());
+        let one = counted(0.0, 1.0, [seen(0.2, "new", Some(1), None), seen(0.6, "idle", None, None)]);
+        assert!((one.gap - 0.8).abs() < 1e-9 && (one.silence - 0.4).abs() < 1e-9);
+        assert!(one.told("age").contains("age: macOS does not tell"));
+        let nothing = counted(0.0, 1.0, []);
         assert_eq!((nothing.pictures, nothing.gap, nothing.silence, nothing.words()), (0, 1.0, 1.0, "nothing came".to_owned()));
     }
 
@@ -355,15 +515,18 @@ mod tests {
         (made.clone(), Platform { windows: made.clone(), frames: made.clone(), permissions: made, overlay })
     }
 
-    /// Lasting captures that hand over two pictures at once, and how many were started and stopped.
+    /// Lasting captures that hand over two pictures at once, and how many were started and stopped. `stuck`: stopping fails.
     #[derive(Default)]
     struct Captures {
         clock: Option<Clock>,
         started: Cell<usize>,
         stopped: Arc<AtomicUsize>,
+        stuck: bool,
+        /// Ctrl+C comes while this one is being started.
+        interrupted: Option<(usize, Arc<AtomicBool>)>,
     }
 
-    struct Running(Arc<AtomicUsize>, GameWindow);
+    struct Running(Arc<AtomicUsize>, GameWindow, bool);
 
     impl Runs for Running {
         fn frame(&self, _: &Shot) -> Result<Frame, String> {
@@ -372,25 +535,40 @@ mod tests {
 
         fn stop(&self) -> Result<(), String> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(())
+            if self.2 { Err("no answer".to_owned()) } else { Ok(()) }
         }
     }
 
     impl Starts for Captures {
         fn start(&self, window: &GameWindow, _per_second: u32, to: Sender<Sign>) -> Result<Box<dyn Runs>, String> {
             self.started.set(self.started.get() + 1);
-            for _ in 0..2 {
-                let at = self.clock.as_ref().map_or(0.0, |clock| clock());
-                let shot = Shot { bytes: vec![4; 16], height: 2, width: 2, bytes_per_row: 8, bits_per_pixel: 32, arranged: 0x2002, time: at };
-                let _ = to.send(Sign { at, word: Word::New, shot: Some(shot), age: Some(0.01) });
+            if let Some((_, stop)) = self.interrupted.as_ref().filter(|(at, _)| *at == self.started.get()) {
+                stop.store(true, Ordering::SeqCst);
             }
-            Ok(Box::new(Running(self.stopped.clone(), window.clone())))
+            // The capture has started once this ends, and these come within the next hundredths of a second.
+            let now = self.clock.as_ref().map_or(0.0, |clock| clock());
+            for later in [0.02, 0.03] {
+                let _ = to.send(sign(now + later, true));
+            }
+            Ok(Box::new(Running(self.stopped.clone(), window.clone(), self.stuck)))
         }
+    }
+
+    /// A new picture, or "idle".
+    fn sign(at: f64, new: bool) -> Sign {
+        let picture = new.then(|| {
+            let shot = Shot { bytes: vec![4; 16], height: 2, width: 2, bytes_per_row: 8, bits_per_pixel: 32, arranged: 0x2002, time: at };
+            Taken { shot, place: Places::default().take().unwrap_or_else(|| unreachable!("the first place is free")) }
+        });
+        Sign { at, word: if new { Word::New } else { Word::Idle }, picture, dropped: false, age: Some(0.01) }
     }
 
     fn told(made: &(Arc<Made>, Platform), captures: &Captures) -> (Result<(), String>, String) {
         let mut lines = Vec::new();
-        let ended = measure(&made.1, captures, &made.0.clock, &Spans { each: 0.2, watched: 1 }, &mut |line| lines.push(line));
+        let never = Arc::<AtomicBool>::default();
+        let stop = captures.interrupted.as_ref().map_or(&never, |(_, stop)| stop);
+        let watch = Watch { clock: made.0.clock.clone(), program: &|| 0.0, thread: &|| 0.0, stop };
+        let ended = measure(&made.1, captures, &watch, &Spans { each: 0.2, watched: 1 }, &mut |line| lines.push(line));
         (ended, lines.join("\n"))
     }
 
@@ -415,8 +593,108 @@ mod tests {
         let (ended, told) = told(&made, &captures);
         assert_eq!((ended, captures.started.get(), captures.stopped.load(Ordering::SeqCst)), (Ok(()), 3, 3), "{told}");
         assert!(!made.0.requested.load(Ordering::SeqCst));
-        for words in ["as today", "asked for 20 a second", "asked for 60 a second", "At least 15 a second", "100.0% of its pixels", "2 new", "minimise the game", "second 1:"] {
+        for words in [
+            "as today",
+            "asked for 20 a second",
+            "asked for 60 a second",
+            "At least 15 a second",
+            "longest time without a picture",
+            "100.0% of its pixels",
+            "2 new",
+            "minimise the game",
+            "second 1:",
+        ] {
             assert!(told.contains(words), "{words} is not in: {told}");
         }
+    }
+
+    #[test]
+    fn nothing_is_measured_beside_a_capture_that_may_still_run() {
+        let made = made(true, true);
+        let captures = Captures { clock: Some(made.0.clock.clone()), stuck: true, ..Captures::default() };
+        let (ended, _) = told(&made, &captures);
+        assert!(ended.is_err_and(|why| why.contains("did not say that the capture stopped (no answer)")));
+        assert_eq!((captures.started.get(), captures.stopped.load(Ordering::SeqCst)), (1, 1));
+    }
+
+    #[test]
+    fn asked_to_end_it_stops_the_capture_that_runs_and_starts_no_other() {
+        for at in 1..=3 {
+            let made = made(true, true);
+            let captures = Captures { clock: Some(made.0.clock.clone()), interrupted: Some((at, Arc::default())), ..Captures::default() };
+            let (ended, _) = told(&made, &captures);
+            assert!(ended.is_err_and(|why| why.contains("as you asked")));
+            assert_eq!((captures.started.get(), captures.stopped.load(Ordering::SeqCst)), (at, at));
+        }
+    }
+
+    #[test]
+    fn each_sign_counts_in_the_stretch_in_which_it_came() {
+        let (made, stopped) = (made(true, true).0, Arc::default());
+        let window = made.window.clone().unwrap_or_else(|| unreachable!("it is there"));
+        let capture = Running(stopped, window, false);
+        let now = Arc::new(std::sync::Mutex::new(10.0));
+        let time = now.clone();
+        let stop = AtomicBool::new(false);
+        // Each look at the clock takes a tenth of a second.
+        let clock: Clock = Arc::new(move || {
+            let mut now = time.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            *now += 0.1;
+            *now
+        });
+        let watch = Watch { clock, program: &|| 0.0, thread: &|| 0.0, stop: &stop };
+        let (to, signs) = mpsc::channel();
+        let mut hearing = Hearing::new(&signs, &capture, &watch); // it begins at 10.1
+        for at in [9.0, 10.15, 10.2, 10.25, 10.3, 11.5, 11.55] {
+            let _ = to.send(sign(at, true));
+        }
+        let first = hearing.until(10.35); // looks at 10.2, 10.3 and 10.4, and ends at 10.5
+        assert_eq!((first.pictures, (first.span * 10.0).round()), (4, 4.0));
+        let second = hearing.until(10.55); // ends at 10.7, before the next one came
+        assert_eq!((second.pictures, (second.span * 10.0).round()), (0, 2.0));
+        let third = hearing.until(11.65);
+        assert_eq!(third.pictures, 2); // the first of them had been taken out of the line before
+        assert!((third.gap - (11.5 - 10.7)).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_work_of_comparing_is_not_counted_for_the_pictures() {
+        // Each comparison takes a quarter of a second of work, and nothing else takes any.
+        let (work, calls) = (Cell::new(0.0), Cell::new(0));
+        let thread = || {
+            calls.set(calls.get() + 1);
+            work.set(work.get() + if calls.get() % 2 == 0 { 0.25 } else { 0.0 });
+            work.get()
+        };
+        let (made, stop) = (made(true, true).0, AtomicBool::new(false));
+        let watch = Watch { clock: made.clock.clone(), program: &|| work.get(), thread: &thread, stop: &stop };
+        let window = made.window.clone().unwrap_or_else(|| unreachable!("it is there"));
+        let one = alone(&|| Ok(frame(&window)), &watch, 0.1);
+        assert!(one.pictures > 0);
+        assert_eq!((one.worked, one.comparing), (0.0, 0.25 * one.pictures as f64));
+        let capture = Running(Arc::default(), window, false);
+        let (to, signs) = mpsc::channel();
+        let mut hearing = Hearing::new(&signs, &capture, &watch);
+        (1..=3).for_each(|at| drop(to.send(sign(hearing.begun + 0.001 * f64::from(at), true))));
+        drop(to); // nothing more comes, so nothing is waited for
+        let lasting = hearing.until(hearing.begun + 0.5);
+        assert_eq!((lasting.pictures, lasting.worked, lasting.comparing), (3, 0.0, 0.75));
+    }
+
+    #[test]
+    fn the_time_for_a_picture_ends_before_it_is_compared() {
+        let now = Arc::new(AtomicUsize::new(0)); // in milliseconds
+        let time = now.clone();
+        let clock: Clock = Arc::new(move || time.load(Ordering::SeqCst) as f64 / 1000.0);
+        let thread = || now.fetch_add(500, Ordering::SeqCst) as f64;
+        let stop = AtomicBool::new(false);
+        let watch = Watch { clock, program: &|| 0.0, thread: &thread, stop: &stop };
+        let window = made(true, true).0.window.clone().unwrap_or_else(|| unreachable!("it is there"));
+        let grab = || {
+            now.fetch_add(80, Ordering::SeqCst);
+            Ok(frame(&window))
+        };
+        let one = alone(&grab, &watch, 1.0);
+        assert!(one.within(100).is_some_and(|longest| (longest - 0.08).abs() < 1e-9), "{one:?}");
     }
 }

@@ -9,7 +9,8 @@
 
 use std::ffi::c_void;
 use std::marker::{PhantomData, PhantomPinned};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ use crate::grab::{Placed, Shot};
 const START: Duration = Duration::from_secs(5);
 /// How long it may take to stop.
 const STOP: Duration = Duration::from_secs(1);
+/// So many copied pictures wait at most for whoever uses them. Each can take 60 MB.
+const WAITING: usize = 2;
 /// The arrangement of a pixel's four bytes: blue, green, red, and one without meaning here. Apple writes it as these four letters.
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 /// The same as Core Graphics writes it (`CGBitmapInfo`), which `Shot` goes by.
@@ -126,26 +129,64 @@ pub struct Sign {
     /// When the picture was copied and could be used, or when the word came.
     pub at: f64,
     pub word: Word,
-    pub shot: Option<Shot>,
+    pub picture: Option<Taken>,
+    /// It was a new picture, but `WAITING` others were not used yet, so it was not copied.
+    pub dropped: bool,
     /// Seconds from when macOS showed the picture on the screen until it was copied; None when macOS does not say.
     pub age: Option<f64>,
+}
+
+/// The places for copied pictures that wait.
+#[derive(Clone, Default)]
+pub struct Places(Arc<AtomicUsize>);
+
+impl Places {
+    /// A place, or None when all are taken. It never waits for one.
+    pub fn take(&self) -> Option<Place> {
+        let one_more = |taken: usize| (taken < WAITING).then_some(taken + 1);
+        self.0.try_update(Ordering::SeqCst, Ordering::SeqCst, one_more).ok().map(|_| Place(self.0.clone()))
+    }
+}
+
+/// Given back when it is let go of.
+pub struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A copied picture, and the place that it takes until it was used.
+pub struct Taken {
+    pub shot: Shot,
+    pub place: Place,
 }
 
 /// Whom macOS calls, on a thread of its own.
 struct Heard {
     clock: Clock,
     to: Sender<Sign>,
+    places: Places,
+    /// Whether the capture is over, by itself or because it was stopped.
+    over: Arc<AtomicBool>,
 }
 
 impl Heard {
-    /// The picture is copied before macOS' call ends, since macOS uses its memory for a later picture afterwards.
+    /// The picture is copied before macOS' call ends, since macOS uses its memory for a later picture afterwards. Only what macOS calls complete is a
+    /// picture. This never waits: words are small, and without a free place the picture is only counted.
     fn sample(&self, sample: &CMSampleBuffer) {
         let (word, shown) = told(sample);
-        // SAFETY: the sample is alive, and so is the picture in it, which is not used after this call.
-        let shot = unsafe { CMSampleBufferGetImageBuffer(sample).as_ref() }.and_then(copied);
+        let place = (word == Word::New).then(|| self.places.take());
+        let dropped = matches!(place, Some(None));
+        let picture = place.flatten().and_then(|place| {
+            // SAFETY: the sample is alive, and so is the picture in it, which is not used after this call.
+            let shot = unsafe { CMSampleBufferGetImageBuffer(sample).as_ref() }.and_then(copied)?;
+            Some(Taken { shot, place })
+        });
         let at = (self.clock)();
-        let age = shown.filter(|_| shot.is_some()).map(since);
-        self.say(Sign { at, word, shot: shot.map(|shot| Shot { time: at, ..shot }), age });
+        let age = shown.filter(|_| picture.is_some()).map(since);
+        self.say(Sign { at, word, picture, dropped, age });
     }
 
     fn say(&self, sign: Sign) {
@@ -236,7 +277,8 @@ define_class!(
         #[unsafe(method(stream:didStopWithError:))]
         fn ended(&self, _: &SCStream, error: &NSError) {
             let heard = self.ivars();
-            heard.say(Sign { at: (heard.clock)(), word: Word::Ended(said(Some(error))), shot: None, age: None });
+            heard.over.store(true, Ordering::SeqCst);
+            heard.say(Sign { at: (heard.clock)(), word: Word::Ended(said(Some(error))), picture: None, dropped: false, age: None });
         }
     }
 );
@@ -269,7 +311,7 @@ fn settings(width: usize, height: usize, per_second: u32) -> Retained<SCStreamCo
 pub struct Lasting {
     stream: Retained<SCStream>,
     placed: Placed,
-    stopped: AtomicBool,
+    over: Arc<AtomicBool>,
     /// macOS does not say that it keeps whom it tells of the end.
     _listener: Retained<Listener>,
 }
@@ -285,7 +327,8 @@ impl Lasting {
             let windows = answer.recv_timeout(START).map_err(|_| "macOS did not list the windows in time")??;
             let known = u32::try_from(window.id).ok().and_then(|id| windows.get(&id)).ok_or("ScreenCaptureKit does not list the window")?;
             let (width, height) = placed.size();
-            let listener = Listener::new(Heard { clock, to });
+            let over = Arc::<AtomicBool>::default();
+            let listener = Listener::new(Heard { clock, to, places: Places::default(), over: over.clone() });
             // SAFETY: the filter for this one window, the settings above, and an object that hears of the end.
             let stream = unsafe {
                 let settings = settings(width, height, per_second);
@@ -297,7 +340,7 @@ impl Lasting {
             let added: Result<(), Retained<NSError>> =
                 unsafe { msg_send![&stream, addStreamOutput: output, type: SCStreamOutputType::Screen, sampleHandlerQueue: std::ptr::null_mut::<AnyObject>(), error: _] };
             added.map_err(|error| said(Some(&error)))?;
-            let lasting = Self { stream, placed, stopped: AtomicBool::new(false), _listener: listener };
+            let lasting = Self { stream, placed, over, _listener: listener };
             // Where this fails, `lasting` is let go of, which stops it.
             // SAFETY: the handler takes an error or null, as the header says, and holds only a sender, which may be used on any thread.
             answered(START, |handler| unsafe { lasting.stream.startCaptureWithCompletionHandler(Some(handler)) })?;
@@ -310,23 +353,34 @@ impl Lasting {
         self.placed.clone().frame(shot).map_err(why)
     }
 
-    /// Stops it and waits until macOS says that it has, for a second at most.
+    /// Stops it and waits until macOS says that it has, for a second at most. After an error it may still run.
     pub fn stop(&self) -> Result<(), String> {
-        if self.stopped.swap(true, Ordering::SeqCst) {
-            return Ok(());
-        }
         // SAFETY: as for the start.
-        autoreleasepool(|_| answered(STOP, |handler| unsafe { self.stream.stopCaptureWithCompletionHandler(Some(handler)) }))
+        autoreleasepool(|_| end(&self.over, || answered(STOP, |handler| unsafe { self.stream.stopCaptureWithCompletionHandler(Some(handler)) })))
     }
 }
 
 impl Drop for Lasting {
+    /// Asks once more where stopping did not succeed, without waiting for the answer.
     fn drop(&mut self) {
-        if !self.stopped.load(Ordering::SeqCst) {
+        let _ = end(&self.over, || {
             // SAFETY: it takes no handler as well.
             unsafe { self.stream.stopCaptureWithCompletionHandler(None) };
-        }
+            Ok(())
+        });
     }
+}
+
+/// Ends what is not over yet. It is over only once `ask` succeeded, or when it ended by itself meanwhile.
+fn end(over: &AtomicBool, ask: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    if over.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let asked = ask();
+    if asked.is_ok() {
+        over.store(true, Ordering::SeqCst);
+    }
+    if over.load(Ordering::SeqCst) { Ok(()) } else { asked }
 }
 
 /// Calls `ask` with a handler, and waits until macOS calls that.
@@ -355,12 +409,19 @@ pub fn processor_time() -> f64 {
     seconds(used.ru_utime) + seconds(used.ru_stime)
 }
 
+/// The same for the thread that asks, alone.
+pub fn thread_time() -> f64 {
+    let mut used = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: it only writes into `used`, which lives until the call is over.
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &raw mut used) };
+    used.tv_sec as f64 + used.tv_nsec as f64 / 1e9
+}
+
 /// None of these starts a capture or asks for a picture of the screen: the pictures are made in memory.
 #[cfg(test)]
 mod tests {
     use std::ffi::CStr;
     use std::ptr;
-    use std::sync::Arc;
 
     use objc2::runtime::{AnyClass, Sel};
     use objc2::{ClassType, ffi, sel};
@@ -420,9 +481,13 @@ mod tests {
         }
     }
 
+    fn hearer(to: Sender<Sign>) -> Heard {
+        Heard { clock: Arc::new(|| 7.0), to, places: Places::default(), over: Arc::default() }
+    }
+
     fn heard(sample: &CMSampleBuffer) -> Sign {
         let (to, signs) = mpsc::channel();
-        Heard { clock: Arc::new(|| 7.0), to }.sample(sample);
+        hearer(to).sample(sample);
         signs.try_recv().unwrap_or_else(|_| unreachable!("each sample gives a sign"))
     }
 
@@ -446,16 +511,54 @@ mod tests {
         // SAFETY: two constant texts of ScreenCaptureKit.
         let (status, shown) = unsafe { (SCStreamFrameInfoStatus, SCStreamFrameInfoDisplayTime) };
         for (number, word) in [(0, Word::New), (1, Word::Idle), (2, Word::Blank), (3, Word::Suspended), (4, Word::Started), (5, Word::Stopped), (99, Word::Unsaid)] {
-            assert_eq!(heard(sample(made(BGRA), &[(status, number)])).word, word);
+            let sign = heard(sample(made(BGRA), &[(status, number)]));
+            assert_eq!((sign.picture.is_some(), sign.dropped), (word == Word::New, false), "{word:?}"); // each sample has pixels
+            assert_eq!(sign.word, word);
         }
         #[allow(deprecated)]
         // SAFETY: it only reads the clock.
         let now = unsafe { libc::mach_absolute_time() };
         let sign = heard(sample(made(BGRA), &[(status, 0), (shown, now)]));
         assert!(sign.age.is_some_and(|age| (0.0..5.0).contains(&age)), "{:?}", sign.age);
-        assert_eq!((sign.at, sign.shot.map(|shot| shot.time)), (7.0, Some(7.0)));
+        assert_eq!(sign.at, 7.0);
         let plain = heard(sample(made(BGRA), &[]));
         assert_eq!((plain.word, plain.age), (Word::Unsaid, None));
+    }
+
+    #[test]
+    fn pictures_that_nobody_uses_are_dropped_and_counted() {
+        let (to, signs) = mpsc::channel();
+        let hearer = hearer(to);
+        // SAFETY: a constant text of ScreenCaptureKit.
+        let status = unsafe { SCStreamFrameInfoStatus };
+        let (new, idle) = (sample(made(BGRA), &[(status, 0)]), sample(made(BGRA), &[(status, 1)]));
+        [new, new, new, idle, new].into_iter().for_each(|sample| hearer.sample(sample));
+        let mut all: Vec<_> = signs.try_iter().collect();
+        let told = |all: &[Sign]| all.iter().map(|sign| (sign.picture.is_some(), sign.dropped)).collect::<Vec<_>>();
+        assert_eq!(told(&all), [(true, false), (true, false), (false, true), (false, false), (false, true)]);
+        all.remove(0); // one was used
+        [new, new].into_iter().for_each(|sample| hearer.sample(sample));
+        assert_eq!(told(&signs.try_iter().collect::<Vec<_>>()), [(true, false), (false, true)]);
+    }
+
+    #[test]
+    fn a_capture_is_over_only_once_stopping_succeeded_or_it_ended_by_itself() {
+        let (over, asked) = (AtomicBool::new(false), std::cell::Cell::new(0));
+        let ask = |answer: Result<(), String>| {
+            end(&over, || {
+                asked.set(asked.get() + 1);
+                answer
+            })
+        };
+        assert_eq!(ask(Err("late".to_owned())), Err("late".to_owned()));
+        assert_eq!((ask(Ok(())), asked.get()), (Ok(()), 2)); // it was asked again
+        assert_eq!((ask(Err("late".to_owned())), asked.get()), (Ok(()), 2)); // and now no more
+        let by_itself = AtomicBool::new(false);
+        let ended = end(&by_itself, || {
+            by_itself.store(true, Ordering::SeqCst);
+            Err("it does not run".to_owned())
+        });
+        assert_eq!(ended, Ok(()));
     }
 
     #[test]
@@ -495,7 +598,7 @@ mod tests {
     #[test]
     fn what_is_declared_by_hand_is_what_macos_has() {
         let (to, _signs) = mpsc::channel();
-        let listener = Listener::new(Heard { clock: Arc::new(|| 0.0), to });
+        let listener = Listener::new(hearer(to));
         assert!(listener.respondsToSelector(sel!(stream:didOutputSampleBuffer:ofType:)) && listener.respondsToSelector(sel!(stream:didStopWithError:)));
         // Yes or no; an object, a whole number, an object, and the place for an error.
         assert_eq!(types(SCStream::class(), sel!(addStreamOutput:type:sampleHandlerQueue:error:)), "B@:@q@^@");
