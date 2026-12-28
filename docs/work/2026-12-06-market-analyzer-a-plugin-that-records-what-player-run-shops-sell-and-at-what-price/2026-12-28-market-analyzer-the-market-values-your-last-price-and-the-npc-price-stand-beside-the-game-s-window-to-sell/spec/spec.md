@@ -45,7 +45,7 @@ NPC 100
 - **What is not known has no line,** but for `market -`. With no line below the name, nothing is shown.
 - **A name that different items share,** such as Leaf, has no market values and no `yours`, as beside a row, since they can be the other item's. The NPC price stands there where all items of the name have the same.
 
-**Bundles.** With the box on, all prices say "each": `market sold 130, listed 150 each`, `yours 124 each`, `NPC 100 each`. With the box off, or where that does not read, they do not. Equipment and throwing stars never say it, though their box is always on: there one piece, or one stack, is sold.
+**Bundles.** With the box on, all prices say "each": `market sold 130, listed 150 each`, `yours 124 each`, `NPC 100 each`. So they do where the box does not read, since the values are for one in every case. With the box off they do not. Equipment and throwing stars never say it, though their box is always on: there one piece, or one stack, is sold.
 
 **Equipment that can be scrolled** has the prices of its price group, as beside a row, and no line `yours`, as there. The last price is kept by the name alone, and nothing says which piece it was for:
 
@@ -104,14 +104,14 @@ The slot itself still shows the item while it is dragged. So this is compared wi
 
 The Market Analyzer goes from picture to picture.
 
-1. **Noted.** A description reads, and the mouse's point is on a slot of the inventory. Noted are the slot, the tab, the name, the stats and the item's picture. Any other open description ends the note: one over no slot, or one that does not read.
+1. **Noted.** A description reads, and the mouse's point is on a slot of the inventory. Noted are the slot, the tab with the part of it in sight, the name, the stats and the item's picture. Any other open description ends the note: one over no slot, or one that does not read.
 2. **Dragged.** No description is open and the hand is closed.
    - The noted slot fits, and it shows the picture from the description: the item is confirmed.
    - The hand or the item covers the noted slot: nothing is said yet.
-   - Anything else ends the note: the slot is empty, does not fit, shows another picture, or the tab is another one. For equipment also a tab that was scrolled since.
+   - Anything else ends the note: the slot is empty, does not fit, shows another picture, the tab is another one, or it was scrolled since. Two scrolls of one kind have one picture, so the picture alone does not tell that.
 3. **Which slot.** The item is certain in one of two ways, for every kind of item:
-   - The first picture after the description shows the closed hand with the mouse's point inside the noted slot.
-   - Or every other slot of the inventory is ruled out: it is empty, or it did not fit in a picture in which nothing lay over it.
+   - The first picture after the description shows the closed hand with the mouse's point inside the noted slot. **At the picture's edge** this counts only when two pictures in a row had the description, with the same name, stats and slot. The game moves the box away from the mouse there, so in one picture it can still be the box of the item before.
+   - Or every other slot of the inventory is ruled out in the drag's last picture: it is empty, or it does not fit, with nothing over any part of it. Each picture judges anew, since what is dragged can have changed.
 4. **Anything else ends the note at once:** the hand is not closed and no window opens, or the inventory is not in sight.
 5. **The window opens.** The item is known if it was confirmed and is certain, and the box does not disagree. A box that does not read says nothing. The note is used up, so the next window needs a new drag.
 6. **Two pictures more than 0.6 seconds apart end everything,** the known item of an open window too. In less time nobody presses CANCEL, brings another item and lets it go.
@@ -135,7 +135,7 @@ The Market Analyzer goes from picture to picture.
 - **A quarter, half and three quarters missed** at random, 27,000 runs: none wrong.
 - **The same with four places** tried on the Mac's pictures: every number above is the same, and none is wrong.
 
-**Seventeen made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the same with the other Bazlud covered in the only picture of the drag, the box off for a piece, a window without a drag.
+**Twenty-two made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, a drag in another tab, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the same with the other Bazlud covered in the only picture of the drag, a Bazlud at the picture's edge described in one picture alone, the box of the one Bazlud still drawn with the hand on the other, a second slot that fits again in the last picture, the box off for a piece, a window without a drag.
 
 ### The cases asked about
 
@@ -143,17 +143,17 @@ The Market Analyzer goes from picture to picture.
 |---|---|
 | A slot never pointed at | The game always opens a description under the mouse. If no picture has it, nothing is shown |
 | The inventory was moved | Slots are counted from its place in the same picture. In `to-sell-items` it was moved before the third drag: right |
-| A scrolled list | Scrolled before the description: right, the Lupin Doll came from such a tab. Scrolled after it: the slot shows another picture, and nothing is shown |
+| A scrolled list | Scrolled before the description: right, the Lupin Doll came from such a tab. Scrolled after it: nothing is shown, whatever the slot shows |
 | Two stacks of one item | The hand must be seen on the noted slot, though the prices would be the same. One rule for all is simpler |
 | LeafPeek starts while the window is open | Nothing is shown |
 
 ## Design
 
-- **A new panel `dragged_item`,** found with the inventory's window, with one value of that name:
+- **A new panel `dragged_item`,** found with the inventory's window while a player's shop is in the picture too, with one value of that name:
   - the hand's form and the slot that the mouse points at;
   - the tab, and which part of it is in sight;
   - while the hand is closed, each slot that fits, with its item's picture, and each slot of which this is not known.
-- **A slot is ruled out only in plain sight:** at least half of the frame round it has the frame's colour. Items that reach over their frame leave 72%.
+- **A slot is ruled out only in plain sight:** its four corners have their own colours. They did in some 2,480 slots of eight recordings, whatever item was in them. A window that covers a part of a slot covers a corner, and a cooldown's band darkens the lower two.
   - whether a description is open, and then the item's picture in it, at normal size.
 - **A picture is a text** of 3,024 letters: 18 rows of 28 colours. It is sent only while a description is open, or an item is dragged.
 - **A panel of its own,** so that the Market Analyzer need not have the whole inventory read in each picture.
@@ -164,20 +164,21 @@ The Market Analyzer goes from picture to picture.
 ## Acceptance criteria
 
 1. The three recordings, played through the released reader and the rule: at every picture 6 of 6 openings are known, at every second picture at least 11 of 12, and nothing is wrong at any rate, with one picture missed, or with any one stretch missed.
-2. `dragged_item` agrees with `resources/facts.jsonl` in each of the 436 pictures.
-3. Each of the seventeen made sequences names its item, or none, as written there. So do sequences with a Red and an Orange Potion side by side, dragged with and without the hand seen on the slot.
+2. `dragged_item` agrees with `resources/facts.jsonl` in each of the 436 pictures, but for the two in which "To sell" lies on what the shop is found by: there it has no value.
+3. Each of the made sequences names its item, or none, as written there. So do sequences with a Red and an Orange Potion side by side, dragged with and without the hand seen on the slot.
 4. An item with NPC price 100, sold value 130, listed value 150 and a last own price of 124 three days ago gives the four lines above, in this order, above the window.
-5. The same with the box on: every price says "each". A throwing star and a piece of equipment do not. Where the box does not read, nothing says it.
+5. The same with the box on, and where it does not read: every price says "each". A throwing star and a piece of equipment do not.
 6. A piece with a price group, a group with too few sales and one whose stats did not read give the lines of the spec. None has `yours`. Leaf has neither market values nor `yours`. In an open shop, and where no shop reads, nothing has `yours`.
 7. With "Values" hidden only the name and `yours` are left. With "Own prices" hidden `yours` is gone and the rest stays. With both hidden there is nothing.
 8. A window at the picture's top has the lines below it; one with no room above and below has none. In no case does a line's box touch the window. Tried at text sizes 1 and 2, and at the doubled interface.
 9. In the picture in which the window has moved no line is drawn.
 10. After the window closes, the lines are gone in the next picture, and a window that opens without a new drag has none.
-11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for. **Run there on 2026-12-28 with the script as it is now:** 12 openings, 7 known; after 6 of them the shop had a row more, each with the item's name; a slot fitted in 23 pictures of a drag, and the noted slot was never ruled out. The Rust reader and rule still have to run there.
-12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program. **Measured:** 0.5 ms and 0.7 ms in half of the pictures. In more than 5 of 100 it takes 7 ms, since no other reader has looked for the hand in that picture before.
+11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for. **Run there on 2026-12-28 with the script as it is now:** 12 openings, 7 known; after 6 of them the shop had a row more, each with the item's name; a slot fitted in 23 pictures of a drag, and the noted slot was never ruled out. The mends of the code review came after that, so the script and the Rust test still have to run there.
+12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program. **Measured:** 0.4 ms and 0.5 ms in half of the pictures. In more than 5 of 100 it takes 6 ms, since no other reader has looked for the hand in that picture before; accepted on 2026-12-28. Without a player's shop in the picture the new panel costs 0.3 ms in all.
 
 ## Risks
 
+- **A name misread in one single picture,** away from the picture's edge, brings the prices of the other item. It needs exactly the letters of that item's whole name, and the name stands above the lines, so the player sees it. Accepted.
 - **The mouse goes from one item to another that also fits, and takes that one back over the first,** all within 0.6 seconds and with one picture just then. Then the first item's prices would show, with its name above them.
 - **An item that looks like many others,** or stands in two slots, needs the picture of the hand on its slot. A quick drag has no prices then.
 - **Another window over the inventory** hides slots. They are not ruled out, so the hand must be seen on the slot.

@@ -5,8 +5,8 @@ use leafpeek_reader::analysis::{Asked, analyse_in_steps};
 use leafpeek_reader::dragged_item::DraggedItemPanel;
 use leafpeek_reader::panels::Panel;
 use leafpeek_reader::slots::FRAME;
-use leafpeek_reader::tables::item_pictures::EMPTY;
-use leafpeek_reader::tables::templates::{INVENTORY, ITEM_PICTURES, POINTER_HANDS};
+use leafpeek_reader::tables::item_pictures::{EMPTY, cooled};
+use leafpeek_reader::tables::templates::{INVENTORY, ITEM_PICTURES, PLAYER_SHOP, POINTER_HANDS};
 use picture::{LetterSet, Pixels};
 use types::dragged_item::{PICTURE_COLUMNS, PICTURE_ROWS};
 use types::{DraggedItem, Value};
@@ -14,6 +14,7 @@ use types::{DraggedItem, Value};
 static ONLY: &[&dyn Panel] = &[&DraggedItemPanel];
 /// The inventory's corner, as x and y.
 const AT: (usize, usize) = (400, 100);
+const EDGE: [u8; 3] = [190, 201, 206];
 const RED_POTION: &str = "8551b2da3b5633d1";
 const ORANGE_POTION: &str = "8188f1cb47fa02a3";
 const LEATHER: &str = "1c0eab8caa98a47c";
@@ -46,6 +47,8 @@ impl Made {
         made.fill(AT.0 - 6, AT.1 - 4, 200, 290, FRAME);
         let title = INVENTORY.colours();
         made.lay(&title, AT.1 as i64, AT.0 as i64, |_, its| Some(its));
+        // The coin by which a player's shop is found
+        made.lay(&PLAYER_SHOP.colours(), 40, 60, |_, its| Some(its));
         for slot in 0..30 {
             let (x, y) = corner(slot);
             made.fill(x, y, 32, 32, EMPTY);
@@ -53,6 +56,12 @@ impl Made {
         for (slot, item) in items {
             let (x, y) = corner(*slot);
             made.lay(item, y as i64, x as i64, |_, its| Some(its));
+        }
+        // The upper and the left edge of a slot are darker
+        for slot in 0..30 {
+            let (x, y) = corner(slot);
+            made.fill(x, y, 32, 1, EDGE);
+            made.fill(x, y, 1, 32, EDGE);
         }
         made
     }
@@ -176,6 +185,31 @@ fn a_slot_under_the_hand_or_a_window_or_with_too_few_pixels_is_not_known() {
     }
 }
 
+/// Its item does not fit there, yet it can be the one that is dragged: ruled out, the prices of the other one would show.
+#[test]
+fn a_slot_of_which_anything_covers_a_part_is_not_known() {
+    let scimitar = item(SCIMITAR);
+    let (x, y) = corner(7);
+    let told = |change: &dyn Fn(&mut Made)| {
+        let mut made = Made::new(&[(7, &scimitar), (22, &scimitar)]);
+        change(&mut made);
+        let told = read(&made.dragging(&scimitar, AWAY, USUAL, 0));
+        (fits(&told), told.unknown.contains(&7))
+    };
+    assert_eq!(told(&|_| ()), (vec![7, 22], false));
+    // A window from each side over a third of it, in its own colours or in those round the slots
+    for colour in [[70, 60, 50], FRAME, EMPTY] {
+        for (left, top) in [(x + 21, y - 14), (x - 49, y - 14), (x - 14, y + 21), (x - 14, y - 49)] {
+            assert_eq!(told(&|made| made.fill(left, top, 60, 60, colour)), (vec![22], true), "{colour:?} at {left}, {top}");
+        }
+    }
+    // A cooldown's band
+    for first in [4, 16, 28] {
+        let band = |made: &mut Made| (y + first..y + 32).for_each(|row| made.0.row_mut(row)[x..x + 32].iter_mut().for_each(|pixel| *pixel = cooled(*pixel)));
+        assert_eq!(told(&band), (vec![22], true), "from row {first}");
+    }
+}
+
 #[test]
 fn at_double_size_the_item_can_stand_one_pixel_further() {
     let scimitar = item(SCIMITAR);
@@ -199,10 +233,14 @@ fn the_mouse_points_at_a_slot_by_the_tip_of_its_hand() {
 }
 
 #[test]
-fn nothing_is_read_without_the_inventory_or_from_a_browser() {
+fn nothing_is_read_without_the_inventory_or_a_player_s_shop_or_from_a_browser() {
     let made = Made::new(&[(3, &item(SCIMITAR))]).dragging(&item(SCIMITAR), AWAY, USUAL, 0);
     assert_eq!(told(&made.0, true), None);
     let mut without = Made::new(&[]);
     without.fill(AT.0, AT.1, 170, 20, [0; 3]);
     assert_eq!(told(&without.0, false), None);
+    let mut no_shop = Made::new(&[]);
+    assert!(told(&no_shop.0, false).is_some());
+    no_shop.fill(60, 40, 40, 40, [0; 3]);
+    assert_eq!(told(&no_shop.0, false), None);
 }

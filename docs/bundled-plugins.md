@@ -78,14 +78,14 @@ NPC 100
 
 - **The name comes first,** so that you see which item LeafPeek takes it for. Equipment that takes scrolls has its stats behind the name, and the prices of pieces like it.
 - **`yours`** is the last price you listed it for, before this shop. It is not there once your shop is open, nor for equipment that takes scrolls: that price depends on the piece's stats, and the last one may have been for another piece.
-- **With "SELL IN A BUNDLE" ticked** all prices are for one item and say `each`. Equipment and throwing stars never say it.
+- **All prices are for one item.** With "SELL IN A BUNDLE" ticked, or while the mouse hides that, they say `each`. Equipment and throwing stars never say it.
 - **While you move the window** the lines are gone.
 - **To hide them on the game,** turn off "Values" (market and NPC) or "Own prices" (`yours`).
 
 The game does not write which item the window is for, so LeafPeek follows your drag. Where it is not certain, it shows nothing rather than another item's prices. If no lines come:
 
 - Hold the mouse on the item for a moment before you drag it, until its description is open. The NPC price needs a little longer than the others.
-- Drag it to your shop without a stop on the way, and let go there. Take it up anew for each window.
+- Drag it to your shop without scrolling or changing the tab, and let go there. Take it up anew for each window.
 - LeafPeek must see the game at least twice a second, as it does by itself.
 - From a browser it does not work.
 

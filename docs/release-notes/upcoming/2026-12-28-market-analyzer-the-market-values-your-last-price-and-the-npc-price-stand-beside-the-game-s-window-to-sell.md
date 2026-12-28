@@ -4,4 +4,4 @@
 
 ## For plugin authors
 
-- New value `dragged_item`, on the Mac: while the inventory is open, which slots the item at the closed hand can come from. Name the panel `dragged_item` in `reads` to get it. It is not read from a browser. See "What your plugin reads" in docs/plugins.md.
+- New value `dragged_item`, on the Mac: while the inventory is open and a player's shop is in sight, which slots the item at the closed hand can come from. Name the panel `dragged_item` in `reads` to get it. It is not read from a browser. See "What your plugin reads" in docs/plugins.md.

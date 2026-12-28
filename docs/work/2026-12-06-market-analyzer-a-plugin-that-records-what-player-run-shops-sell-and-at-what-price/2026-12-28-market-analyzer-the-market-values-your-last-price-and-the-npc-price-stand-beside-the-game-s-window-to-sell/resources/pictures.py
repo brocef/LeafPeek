@@ -29,6 +29,7 @@ EMPTY = np.array([213, 223, 225])  # an empty slot, as blue, green, red
 # rounded apart, each by one pixel at most, when the mouse stands on an odd pixel
 ITEM = {1: [(-4, -5)], 2: [(-4, -5), (-5, -5), (-4, -6), (-5, -6)]}
 LEAST = 30  # pixels to compare
+CORNERS = [(0, 0, (190, 201, 206)), (0, 31, (190, 201, 206)), (31, 0, (190, 201, 206)), (31, 31, (213, 223, 225))]  # of a slot: row, column, colour
 HAND = np.argwhere(pointer.solid("closed"))
 SHOWN = 20, (4, 5)  # where a description draws its item, doubled: rows, and columns, from the reader's corner
 WINDOW = (232, 142)
@@ -76,9 +77,8 @@ def fits_at(picture, top, left, slot, place):
 
 
 def in_sight(picture, x, y):
-    """Whether nothing lies over the slot: half of the frame round it has the frame's colour. Some items reach over it, and leave 72% at least."""
-    sides = picture[y - 1, x:x + 32], picture[y + 32, x:x + 32], picture[y:y + 32, x - 1], picture[y:y + 32, x + 32]
-    return bool(np.mean([(side == slots.FRAME).all(-1).mean() for side in sides]) >= 0.5)
+    """Whether nothing lies over the slot, not even a cooldown's band: its four corners have their own colours, which no item reaches."""
+    return all((picture[y + row, x + column] == colour).all() for row, column, colour in CORNERS)
 
 
 def found(picture, piece):
@@ -138,12 +138,13 @@ def facts(given, pieces, looks, letters):
         fact["mouse"] = slot_at((hand[2] + TIPS[hand[0]][0], hand[1] + TIPS[hand[0]][1]))
     if values["descriptions"].reason != "not_open":
         numbers = values["equipment_numbers"].value
-        fact["description"] = {"name": None, "improved": 0, "boxed": None, "slot": None}
+        fact["description"] = {"name": None, "improved": 0, "boxed": None, "slot": None, "edge": True, "numbers": None}
         if values["descriptions"].value:
             one, (left, top) = values["descriptions"].value[0], at["descriptions"]
             mouse = numbers and numbers[0].mouse
             boxed = inventory is not None and inventory.tab in ("equip", "deco") or one.id is not None and 2_070_000 <= one.id <= 2_079_999
-            fact["description"] = {"name": one.name, "improved": one.improved, "boxed": boxed, "slot": slot_at(mouse and (left + mouse[0], top + mouse[1]))}
+            fact["description"] = {"name": one.name, "improved": one.improved, "boxed": boxed, "slot": slot_at(mouse and (left + mouse[0], top + mouse[1])),
+                                   "edge": one.at_edge or not numbers or numbers[0].at_edge, "numbers": numbers and str((numbers[0].stats, numbers[0].enhancements))}
             icons = [picture[top + SHOWN[0]:top + SHOWN[0] + 64:2, left + column:left + column + 64:2] for column in SHOWN[1]]
             icons = [icon for icon in icons if icon.shape == (32, 32, 3)]
     elif inventory and hand and hand[0] == "closed":
@@ -154,9 +155,10 @@ def facts(given, pieces, looks, letters):
             x, y = at["inventory"][0] + number % 5 * 36, at["inventory"][1] + 44 + number // 5 * 34
             slot = picture[y:y + 32, x:x + 32]
             under = x + 34 >= left - 6 and x <= left + 34 and y + 34 >= top - 6 and y <= top + 34
-            if not under and slot.shape == (32, 32, 3) and slots.is_empty(slot):
+            under = under or slot.shape != (32, 32, 3) or not in_sight(picture, x, y)
+            if not under and slots.is_empty(slot):
                 continue
-            fit = None if under or not in_sight(picture, x, y) else fits(picture, top, left, slot, ITEM[some.scale])
+            fit = None if under else fits(picture, top, left, slot, ITEM[some.scale])
             if fit is not False:
                 fact["slots"][number] = "covered" if fit is None else looks.number(slot)
     return fact, icons

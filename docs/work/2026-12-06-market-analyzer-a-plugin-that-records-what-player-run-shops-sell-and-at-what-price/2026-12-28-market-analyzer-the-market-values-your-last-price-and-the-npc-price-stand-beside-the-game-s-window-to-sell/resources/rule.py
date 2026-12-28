@@ -27,19 +27,21 @@ def play(pictures, apart=APART):
             said.append((one, item))
         elif description:
             view = (one["tab"], one["part"]) if one["part"] is not None else view
-            note = None
+            last, note = note, None
             if description["name"] and description["slot"] is not None:
-                note = {**description, "tab": one["tab"], "view": view, "first": True, "seen": False, "confirmed": False, "others": set(range(30))}
+                # At the picture's edge the box can be of another moment than the hand, unless two pictures in a row say the same
+                same = last and last["first"] and all(last[key] == description[key] for key in ("name", "improved", "numbers", "slot"))
+                note = {**description, "view": view, "first": True, "sure": same or not description["edge"], "seen": False, "confirmed": False, "others": set(range(30))}
         elif note and one["hand"] == "closed" and one["slots"] is not None:
             slot = note["slot"]
             look = slots.get(slot)
-            moved = one["tab"] != note["tab"] or note["tab"] == "equip" and (one["tab"], one["part"]) != note["view"]
+            moved = (one["tab"], one["part"]) != note["view"]
             if look is None or moved or look != "covered" and look not in note["shows"]:
                 note = None
             else:
-                note["seen"] |= note["first"] and look == "covered" and one["mouse"] == slot
+                note["seen"] |= note["first"] and note["sure"] and look == "covered" and one["mouse"] == slot
                 note["confirmed"] |= look != "covered"
-                note["others"] &= slots.keys() - {slot}
+                note["others"] = slots.keys() - {slot}
                 note["first"] = False
         else:
             note = None
@@ -111,6 +113,11 @@ def sequences(items, pieces):
     def also_fits(one):
         one["slots"] = one["slots"] and {**one["slots"], "11": next((look for look in one["slots"].values() if look != "covered"), "covered")}
 
+    def on_the_other(one):
+        one["mouse"] = 9
+        if one["description"]:
+            one["description"]["slot"] = 9
+
     def twin_covered(one):
         assert one["mouse"] != 9
         one["slots"] = {**one["slots"], "8": "covered"}
@@ -122,6 +129,8 @@ def sequences(items, pieces):
         "a cancelled one and the next": (joined(of("items", 6, 24), of("items", 126, 135)), scimitar),
         "the tab changed before the drag": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(tab="use"))), None),
         "scrolled before the drag, a piece": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(part=40))), None),
+        "scrolled before the drag, in another tab": (joined(of("items", 37, 38), changed(of("items", 39, 48), lambda one: one.update(part=one["part"] and 40))), None),
+        "another tab as it was": (joined(of("items", 37, 48)), ("Lupin Doll", 0)),
         "sorted: another item in the slot": (joined(of("items", 126, 127), changed(of("items", 128, 135), look_changed)), None),
         "the slot is empty": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(slots=one["slots"] and {}))), None),
         "a description that does not read": (joined(of("items", 126, 127), changed(of("items", 127, 127), lambda one: one.update(description=unread)), of("items", 128, 135)), None),
@@ -130,7 +139,10 @@ def sequences(items, pieces):
         "another item fits, the hand was not seen on the slot": (joined(of("items", 126, 127), changed(of("items", 129, 135), also_fits)), None),
         "twins, the clean one pointed at, the other dragged": (joined(of("equipment", 12, 14), of("equipment", 25, 50)), None),
         "twins, one drag picture, and the hand's item covers the other": (joined(of("equipment", 12, 14), changed(of("equipment", 27, 27), twin_covered), of("equipment", 45, 50)), None),
-        "twins, dragged as it was": (joined(of("equipment", 24, 50)), plus),
+        "twins, dragged as it was": (joined(of("equipment", 23, 50)), plus),
+        "twins, the box at the picture's edge in one picture alone": (joined(of("equipment", 24, 50)), None),
+        "twins, the box of the one is still drawn with the hand on the other": (joined(changed(of("equipment", 24, 26), on_the_other), of("equipment", 27, 50)), None),
+        "another item fits again in the drag's last picture": (joined(of("items", 126, 127), of("items", 129, 130), changed(of("items", 131, 131), also_fits), of("items", 132, 135)), None),
         "the last piece": (joined(of("equipment", 133, 145)), clean),
         "the box is off for a piece": (joined(changed(of("items", 126, 135), lambda one: one.update(bundle=one["window"] and False))), None),
         "the window closes and opens without a drag": (joined(of("items", 126, 135), of("items", 24, 25), of("items", 132, 135)), None),

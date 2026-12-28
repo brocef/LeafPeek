@@ -9,7 +9,7 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use leafpeek_market::to_sell::{Following, Picture};
+use leafpeek_market::to_sell::{Following, Picture, same_item};
 use picture::{LetterSet, Pixels};
 use reader::analysis::{ALL, Asked, Wanted, analyse_wanted};
 use types::protocol::{Area, Current, State};
@@ -25,6 +25,8 @@ struct Seen {
     picture: Picture,
     /// The names in the shop's list, None where one of them or the list does not read.
     rows: Option<Vec<String>>,
+    /// Whether the shop's window was found.
+    shop: bool,
 }
 
 fn recording(name: &str) -> PathBuf {
@@ -77,7 +79,12 @@ fn read(name: &str, times: &mut BTreeMap<String, Vec<f64>>) -> Vec<Seen> {
         let state = state(&opened(&file), time, times);
         let rows = state.value("player_shop").and_then(|shop| shop.get("rows")).and_then(Json::list);
         let rows = rows.and_then(|rows| rows.iter().map(|row| Some(row.get("name")?.text()?.to_owned())).collect());
-        found.push(Seen { number: file.file_stem().unwrap().to_str().unwrap().parse().unwrap(), picture: Picture::of(&state).unwrap(), rows });
+        found.push(Seen {
+            number: file.file_stem().unwrap().to_str().unwrap().parse().unwrap(),
+            picture: Picture::of(&state).unwrap(),
+            rows,
+            shop: state.areas.has("player_shop"),
+        });
     }
     found
 }
@@ -172,6 +179,80 @@ fn the_owner_s_drags_are_known_and_never_taken_for_another_item() {
     println!("one picture missed: {same} of 436 as before; {stretches} stretches and {runs} runs with pictures missed at random, none wrong");
     assert!(same >= 435);
     tell(times);
+}
+
+/// The file `facts.jsonl` of the work item, which a script made from the same pictures with Python's readers.
+fn facts() -> Vec<Json> {
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/work")];
+    while let Some(folder) = folders.pop() {
+        if let Ok(text) = std::fs::read_to_string(folder.join("resources/facts.jsonl")) {
+            return text.lines().map(|line| Json::parse(line).unwrap()).collect();
+        }
+        folders.extend(std::fs::read_dir(&folder).unwrap().map(|one| one.unwrap().path()).filter(|path| path.is_dir()));
+    }
+    panic!("facts.jsonl is nowhere under docs/work");
+}
+
+/// Two programs with nothing in common but the rules read the same of each picture. The script numbers the looks of the items, so each number must be one picture.
+#[test]
+#[ignore = "it needs the owner's recordings to-sell-items, to-sell-bundle and to-sell-equipment"]
+fn every_picture_shows_what_the_script_wrote_down() {
+    let mut pictures = Vec::new();
+    for name in ["to-sell-items", "to-sell-bundle", "to-sell-equipment"] {
+        pictures.extend(read(name, &mut BTreeMap::new()).into_iter().map(|one| (name, one)));
+    }
+    let facts = facts();
+    assert_eq!((facts.len(), pictures.len()), (436, 436));
+    let mut looks: BTreeMap<i64, String> = BTreeMap::new();
+    let (mut fitted, mut covered, mut left_out) = (0, 0, 0);
+    for (fact, (name, seen)) in facts.iter().zip(&pictures) {
+        let at = format!("{name} {}", seen.number);
+        let known = |field: &str| fact.get(field).filter(|value| **value != Json::Null);
+        assert_eq!((known("recording").and_then(Json::text), known("picture").and_then(Json::whole)), (Some(*name), Some(seen.number as i64)));
+        assert_eq!(seen.picture.window, known("window").map(|_| known("bundle").and_then(Json::truth)), "{at}: the window");
+        let Some(inventory) = &seen.picture.inventory else {
+            // "To sell" was moved over the coin by which the shop is found, and without a shop nothing is looked for; or the inventory is closed
+            assert!(!seen.shop && seen.picture.window.is_some() || known("tab").is_none() && known("slots").is_none(), "{at}: the inventory");
+            left_out += usize::from(!seen.shop);
+            continue;
+        };
+        let text = |field: &str| known(field).and_then(Json::text).map(str::to_owned);
+        assert_eq!(inventory.hand.as_deref().map(str::to_owned), text("hand"), "{at}: the hand");
+        assert_eq!(inventory.mouse, known("mouse").and_then(Json::whole), "{at}: the mouse");
+        assert_eq!(inventory.tab.as_deref().map(str::to_owned), text("tab"), "{at}: the tab");
+        let part = known("part").map(|part| part.text().map_or_else(|| part.whole().unwrap().to_string(), str::to_owned));
+        assert_eq!(inventory.part, part, "{at}: the part in sight");
+        assert_eq!(seen.picture.description, known("description").is_some(), "{at}: a description");
+        let slots = known("slots").and_then(Json::object);
+        let of = |number: &str| number.parse::<i64>().unwrap();
+        let unknown: BTreeSet<i64> = slots.iter().flat_map(|slots| slots.iter()).filter(|(_, look)| look.text().is_some()).map(|(slot, _)| of(slot)).collect();
+        let fits: BTreeMap<i64, i64> = slots.iter().flat_map(|slots| slots.iter()).filter_map(|(slot, look)| Some((of(slot), look.whole()?))).collect();
+        assert_eq!(inventory.unknown.iter().copied().collect::<BTreeSet<_>>(), unknown, "{at}: the slots of which it is not known");
+        assert_eq!(inventory.fits.iter().map(|one| one.slot).collect::<Vec<_>>(), fits.keys().copied().collect::<Vec<_>>(), "{at}: the slots that fit");
+        for one in &inventory.fits {
+            assert_eq!(looks.entry(fits[&one.slot]).or_insert_with(|| one.picture.clone()), &one.picture, "{at}: the look of slot {}", one.slot);
+        }
+        (fitted, covered) = (fitted + fits.len(), covered + unknown.len());
+    }
+    let mut descriptions = 0;
+    for (fact, (name, seen)) in facts.iter().zip(&pictures) {
+        let Some(description) = fact.get("description").filter(|value| **value != Json::Null) else { continue };
+        let at = format!("{name} {}", seen.number);
+        descriptions += 1;
+        let item = seen.picture.described.as_ref();
+        assert_eq!(item.map(|item| item.name.as_str()), description.get("name").and_then(Json::text), "{at}");
+        assert_eq!(item.map(|item| item.improved), description.get("improved").and_then(Json::whole), "{at}");
+        assert_eq!(item.map(|item| item.whole), description.get("boxed").and_then(Json::truth), "{at}");
+        assert_eq!(Some(seen.picture.at_edge), description.get("edge").and_then(Json::truth), "{at}");
+        let inventory = seen.picture.inventory.as_ref().unwrap();
+        assert_eq!(inventory.mouse, description.get("slot").and_then(Json::whole), "{at}");
+        let shown = inventory.described.as_ref().unwrap();
+        let shows: Vec<i64> = looks.iter().filter(|(_, look)| same_item(shown, look)).map(|(number, _)| *number).collect();
+        assert_eq!(shows, description.get("shows").and_then(Json::list).unwrap().iter().filter_map(Json::whole).collect::<Vec<_>>(), "{at}");
+    }
+    assert_eq!(left_out, 2, "pictures without a shop");
+    println!("436 pictures: {fitted} slots that fit, {covered} not known, {} looks, {descriptions} descriptions", looks.len());
+    assert_eq!(looks.values().collect::<BTreeSet<_>>().len(), looks.len());
 }
 
 fn tell(times: BTreeMap<String, Vec<f64>>) {

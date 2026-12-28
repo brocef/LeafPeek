@@ -272,6 +272,8 @@ fn these_recordings_show_it() {
 #[test]
 #[ignore = "it reads every other recording"]
 fn no_other_recording_shows_it() {
+    let one_with_it = recordings().unwrap().join("to-sell-items/frames/000047.png");
+    assert!(read(&opened(&one_with_it), false).areas.contains_key("to_sell"), "it is not even found where it is");
     let (mut looked, mut shown) = (0, Vec::new());
     for folder in std::fs::read_dir(recordings().unwrap()).unwrap().map(|one| one.unwrap().path()) {
         let name = folder.file_name().unwrap().to_string_lossy().into_owned();

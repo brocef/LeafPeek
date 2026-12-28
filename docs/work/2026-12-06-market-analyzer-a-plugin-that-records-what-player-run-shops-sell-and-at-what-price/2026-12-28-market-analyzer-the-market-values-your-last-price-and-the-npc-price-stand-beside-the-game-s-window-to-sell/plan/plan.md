@@ -21,7 +21,7 @@ The riskiest step, and nothing uses it yet.
 - `market/src/lib.rs`: its name.
 - Whether the box must be on: for equipment, and for what `stacks::whole_stack` names.
 - `same_item(described, slot)`: whether the slot shows the described picture, at each pixel that is the slot's own.
-- Tests beside the code: one for each line of "The rule" and of "The cases asked about", the seventeen sequences of `resources/rule.py`, the two potions, and criterion 10.
+- Tests beside the code: one for each line of "The rule" and of "The cases asked about", the sequences of `resources/rule.py`, the two potions, and criterion 10.
 
 **Done when** these tests pass.
 

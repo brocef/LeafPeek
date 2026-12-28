@@ -14,6 +14,7 @@ use types::{DraggedItem, Fitting, Reading, Value};
 use crate::descriptions::{DescriptionPanel, TIPS};
 use crate::inventory::{COLUMNS, FIRST, InventoryPart, InventoryWindow, PITCH, ROWS, TAB_ROW, tab};
 use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::player_shop::PlayerShopWindow;
 use crate::pointer::{self, Placed};
 use crate::slots;
 use crate::tables::item_pictures::{EMPTY, SIZE};
@@ -33,8 +34,9 @@ const AFTER: i64 = 34;
 const OWN: Area = Area { top: 2, left: 2, height: PICTURE_ROWS, width: PICTURE_COLUMNS };
 /// The fewest pixels to compare.
 const LEAST: usize = 30;
-/// At least this share of the frame round a slot in plain sight has the frame's colour. Some items reach over it, and leave 0.72.
-const IN_SIGHT: f64 = 0.5;
+/// The corners of each slot, as row, column and colour. No item reaches them, and whatever lies over a part of a slot covers one: another window is larger than a
+/// slot, and a cooldown's band darkens the lower two.
+const CORNERS: [(usize, usize, [u8; 3]); 4] = [(0, 0, [190, 201, 206]), (0, SIZE - 1, [190, 201, 206]), (SIZE - 1, 0, [190, 201, 206]), (SIZE - 1, SIZE - 1, EMPTY)];
 /// How dark a shadow can make the empty colour, and how far it may be from that.
 const SHADED: std::ops::RangeInclusive<f64> = 0.4..=1.001;
 const NEAR_SHADED: f64 = 1.5;
@@ -50,7 +52,12 @@ impl Panel for DraggedItemPanel {
     }
 
     fn locate(&self, context: &Context) -> Result<PanelPlace, NotFound> {
-        if context.browser { Err(NotFound::because("not_open")) } else { InventoryWindow.locate(context) }
+        if context.browser {
+            return Err(NotFound::because("not_open"));
+        }
+        // Only over a player's shop does it matter which item is dragged
+        PlayerShopWindow.locate(context)?;
+        InventoryWindow.locate(context)
     }
 
     fn only_when_needed(&self) -> bool {
@@ -171,13 +178,11 @@ fn slots_that_fit(context: &Context, corner: (i64, i64), hand: Placed, found: &m
         let (x, y) = (corner.0 + (FIRST.0 + number % COLUMNS * PITCH.0) as i64, corner.1 + (FIRST.1 + number / COLUMNS * PITCH.1) as i64);
         let near = |slot: i64, hand: i64| slot + AFTER >= hand - BEFORE && slot <= hand + AFTER;
         let covered = near(x, hand.left) && near(y, hand.top);
-        let slot = cut(context.whole, x, y, SIZE, SIZE);
-        if !covered && slot.is_some_and(|slot| slots::is_empty(slot, false)) {
+        let slot = cut(context.whole, x, y, SIZE, SIZE).filter(|slot| !covered && in_sight(*slot));
+        if slot.is_some_and(|slot| slots::is_empty(slot, false)) {
             continue;
         }
-        let fit = slot
-            .filter(|_| !covered && in_sight(context.whole, x, y))
-            .map(|slot| (slot, drawn.iter().map(|(drawn, place)| fits(slot, (*drawn)?, solid.view(), *place)).collect::<Vec<_>>()));
+        let fit = slot.map(|slot| (slot, drawn.iter().map(|(drawn, place)| fits(slot, (*drawn)?, solid.view(), *place)).collect::<Vec<_>>()));
         match fit {
             Some((slot, fit)) if fit.contains(&Some(true)) => found.fits.push(Fitting { slot: number as i64, picture: written(slot, true) }),
             Some((_, fit)) if !fit.contains(&None) => {}
@@ -186,11 +191,9 @@ fn slots_that_fit(context: &Context, corner: (i64, i64), hand: Placed, found: &m
     }
 }
 
-/// Whether nothing lies over the slot whose corner is here: half of the frame round it has the frame's colour, as a mean of its four sides.
-fn in_sight(whole: View, x: i64, y: i64) -> bool {
-    let sides = [(x, y - 1, SIZE, 1), (x, y + SIZE as i64, SIZE, 1), (x - 1, y, 1, SIZE), (x + SIZE as i64, y, 1, SIZE)];
-    let sides = sides.map(|(x, y, width, height)| cut(whole, x, y, width, height).map(|side| side.rows().flatten().filter(|pixel| **pixel == slots::FRAME).count()));
-    sides.into_iter().sum::<Option<usize>>().is_some_and(|frame| frame as f64 / (4 * SIZE) as f64 >= IN_SIGHT)
+/// Whether nothing lies over any part of the slot, not even a cooldown's band.
+fn in_sight(slot: View) -> bool {
+    CORNERS.iter().all(|(row, column, colour)| slot.pixel(*row, *column) == Some(*colour))
 }
 
 /// Whether what is drawn here can be the slot's item over something, with the hand over a part of it; None with too few pixels to tell. `solid`: the hand's pixels.

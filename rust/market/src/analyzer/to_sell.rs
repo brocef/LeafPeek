@@ -95,7 +95,7 @@ impl Analyzer {
     pub(super) fn beside_the_window(&self, store: &Store, state: &State, days: i64) -> Answer<Vec<Drawn<Action>>> {
         let value = state.values.get("to_sell").filter(|value| value.visible).and_then(|value| ToSell::from_json(&value.value));
         let (Some(item), Some(window), Some(value)) = (self.to_sell.item(), state.areas.get("to_sell"), value) else { return Ok(Vec::new()) };
-        let lines = self.lines(store, state, item, value.bundle == Some(true) && !item.whole, days)?;
+        let lines = self.lines(store, state, item, value.bundle != Some(false) && !item.whole, days)?;
         Ok(by_choice((0..CHOICES).map(|choice| {
             let [_, values, own_prices, _] = shown(choice);
             let is_shown = |line: &Line| line.of.is_none_or(|of| if of == Of::Values { values } else { own_prices });

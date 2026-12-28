@@ -210,12 +210,15 @@ fn four_lines_stand_above_the_window() {
 }
 
 #[test]
-fn in_bundles_every_price_says_each_and_a_box_that_does_not_read_says_nothing() {
+fn in_bundles_and_where_the_box_does_not_read_every_price_says_each() {
     let mut evening = dolls("each");
     evening.drag(LUPIN, USUAL);
     evening.see(None, None, Some((USUAL, Some(true))));
-    assert_eq!(evening.lines(), [DOLL, "market sold 130, listed 150 each", "yours 124 each, 3d ago", "NPC 100 each"]);
+    let each = [DOLL, "market sold 130, listed 150 each", "yours 124 each, 3d ago", "NPC 100 each"];
+    assert_eq!(evening.lines(), each);
     evening.see(None, None, Some((USUAL, None)));
+    assert_eq!(evening.lines(), each, "every price is for one all the same");
+    evening.see(None, None, Some((USUAL, Some(false))));
     assert_eq!(evening.lines(), [DOLL, "market sold 130, listed 150", "yours 124, 3d ago", "NPC 100"]);
     let mut evening = Evening::new("stars", STARS.name, Some((130_000, 150_000)), Some(140_000));
     evening.drag(STARS, USUAL);
