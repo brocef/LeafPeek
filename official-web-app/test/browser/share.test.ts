@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
+import { READER } from "../../shared/which-reader.ts";
 import { newPlayer } from "../discord.ts";
 import { makeHangingReader, makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
@@ -17,7 +18,7 @@ import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
 const SIGN_IN = "https://play.example/sign-in";
-/** For whatever waits for the reader, which loads Python first: about 5 seconds, more beside other programs. */
+/** For whatever waits for the reader. The one in Python loads for about 5 seconds, more beside other programs. */
 const LIMIT = 20_000;
 
 const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site, unless you add one to a problem report.";
@@ -39,6 +40,15 @@ const NO_ANSWER = "The other tab does not answer. It may not be able to save; lo
 const THE_CHECK = "What LeafPeek sees in this window";
 const ENDED = "Sharing has ended. The last values stay.";
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
+
+/** What differs between the two readers: `LOADS`, some of their files in the order in which they are loaded, each with what the page says until it is there; the file with LeafPeek itself; and those without which none can start. */
+const { LOADS, ITSELF, NEEDED } = {
+  rust: { LOADS: [["worker.js", "LeafPeek is loading."], ["leafpeek.wasm", "LeafPeek is loading."]] as const, ITSELF: "leafpeek.wasm", NEEDED: ["leafpeek.wasm"] },
+  python: {
+    LOADS: [["worker.js", "LeafPeek is loading: Python (1 of 3)"], ["numpy", "LeafPeek is loading: its packages (2 of 3)"], ["leafpeek.zip", "LeafPeek is loading: LeafPeek itself (3 of 3)"]] as const,
+    ITSELF: "leafpeek.zip", NEEDED: ["pyodide.asm.wasm", "python_stdlib.zip", "opencv_python", "leafpeek.zip"],
+  },
+}[READER];
 
 const skipped = whySkipped();
 let folder: string;
@@ -116,6 +126,12 @@ const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash
 const running = (page: Page) => page.evaluate(() => window.stand.running());
 const calls = (page: Page) => page.evaluate(() => window.stand.calls);
 const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
+/** The whole reader was asked for, and of the one in Rust nothing besides. */
+function askedForAllOfIt(): void {
+  const files = askedReader().map((what) => what.split("/").at(-1)!);
+  if (READER === "rust") expect(files.sort()).toEqual(["leafpeek.wasm", "worker.js"]);
+  else expect(files.length).toBeGreaterThan(5);
+}
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(HOME);
@@ -227,7 +243,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
   // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
   expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
-  expect(askedReader().length).toBeGreaterThan(5);
+  askedForAllOfIt();
 }, 120_000);
 
 it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
@@ -277,7 +293,7 @@ it("where no game is seen Start stays off and the page says what to do, and anot
 it("the chooser opens within the press however slowly the reader loads, which goes on when the chooser is closed", async () => {
   const page = await signedIn();
   /** Holds back the files whose names hold this, until the test lets them go. */
-  const held = ["worker.js", "numpy", "leafpeek.zip"].map((name) => ({ name, ...Promise.withResolvers<void>() }));
+  const held = LOADS.map(([name]) => ({ name, ...Promise.withResolvers<void>() }));
   front.holds = (what) => held.find(({ name }) => what.includes("/reader/") && what.includes(name))?.promise;
   try {
     await set(page, { chooser: "waits" });
@@ -292,8 +308,8 @@ it("the chooser opens within the press however slowly the reader loads, which go
     await press(page, "Share the game");
     expect(await calls(page)).toEqual([1, 2].map(() => ({ inPress: true, readers: 1 }))); // the same reader
     await sideBarSays(page, "LeafPeek is loading");
-    for (const [place, part] of ["Python (1 of 3)", "its packages (2 of 3)", "LeafPeek itself (3 of 3)"].entries()) {
-      await says(page, `LeafPeek is loading: ${part}`);
+    for (const [place, [, sentence]] of LOADS.entries()) {
+      await says(page, sentence);
       held[place]!.resolve();
     }
     await says(page, LEVEL);
@@ -364,9 +380,9 @@ describe("two tabs", () => {
     await canPress(winner, "Start", true);
     expect([await running(winner), await running(loser)]).toEqual([1, 0]);
     expect(await loser.evaluate(() => window.stand.view)).toBeNull(); // no host was made there
-    // Nor was Python loaded there. Of two downloads of one large file at once the browser can break one off, and that can be the winner's.
+    // Nor was anything more loaded there. Of two downloads of one large file at once the browser can break one off, and that can be the winner's.
     expect(loaded[tabs.indexOf(loser)]!.filter((file) => file !== "worker.js")).toEqual([]);
-    expect(loaded[tabs.indexOf(winner)]).toContain("pyodide.asm.wasm");
+    expect(loaded[tabs.indexOf(winner)]).toContain(NEEDED[0]);
     await winner.close();
     await toTheCheck(loser);
   }, 120_000);
@@ -505,7 +521,7 @@ describe("two tabs", () => {
     await set(page, { chooser: "waits" });
     await useItHere(page);
     await page.waitForFunction(() => window.stand.loading === "leafpeek");
-    await expect.poll(() => page.workers()[0]!.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith("/leafpeek.zip"))), { timeout: LIMIT }).toBe(true);
+    await expect.poll(() => page.workers()[0]!.evaluate((file) => performance.getEntriesByType("resource").some(({ name }) => name.endsWith(file)), `/${ITSELF}`), { timeout: LIMIT }).toBe(true);
   }
   const asksNow = (page: Page) => page.evaluate(() => window.stand.choose("canvas"));
   /** Changes the setting to 14 days, and right after a save to 21. The next save is due only a second later, so the other tab must ask before that: when it has asked, there must be no more
@@ -694,7 +710,7 @@ it("a second visit in the same browser loads no file of the reader again but wor
     await signIn(page);
     front.asked.length = 0;
     await toTheCheck(page);
-    expect(askedReader().length).toBeGreaterThan(5);
+    askedForAllOfIt();
     await page.reload();
     front.asked.length = 0;
     await toTheCheck(page);
@@ -752,7 +768,7 @@ it("a reader that cannot be loaded is told with what to do, and the next press m
   expect(await calls(page)).toEqual([{ inPress: true, readers: 1 }, { inPress: true, readers: 2 }]);
 }, 90_000);
 
-it.each(["pyodide.asm.wasm", "python_stdlib.zip", "opencv_python", "leafpeek.zip"])("a reader whose %s breaks off while it is loaded is told too, and does not load for ever", async (name) => {
+it.each(NEEDED)("a reader whose %s breaks off while it is loaded is told too, and does not load for ever", async (name) => {
   const page = await signedIn();
   front.cuts = (what) => what.includes("/reader/") && what.includes(name);
   try {
@@ -1088,7 +1104,7 @@ describe("what LeafPeek keeps in this browser", () => {
     front.holds = (what) => (what.includes("/reader/") && what.includes("worker.js") ? held.promise : undefined);
     try {
       await press(page, "Share the game");
-      await says(page, "LeafPeek is loading: Python (1 of 3)");
+      await says(page, LOADS[0][1]);
       await deleteTheDatabase(page, "old page");
     } finally {
       front.holds = () => undefined;

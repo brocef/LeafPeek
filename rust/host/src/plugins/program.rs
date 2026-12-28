@@ -18,7 +18,7 @@ use types::Json;
 use types::protocol::send;
 
 use super::flag::Flag;
-use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked};
+use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked, threads};
 use crate::given::{Clock, Level, Log, PluginLog, say};
 
 /// Seconds for which a plugin may read nothing.
@@ -120,14 +120,37 @@ fn is_cut(line: &[u8], longest: usize) -> bool {
     line.len() == longest && !line.ends_with(b"\n")
 }
 
-/// Reads and drops the rest of a line that was cut. How many bytes that were.
-fn drop_rest(from: &mut impl BufRead, longest: usize) -> std::io::Result<usize> {
-    let mut dropped = 0;
+/// Reads and drops the rest of a line that was cut.
+fn drop_rest(from: &mut impl BufRead, longest: usize) -> std::io::Result<()> {
     loop {
         let rest = read_line(from, longest)?;
-        dropped += rest.len();
         if rest.is_empty() || rest.ends_with(b"\n") {
-            return Ok(dropped);
+            return Ok(());
+        }
+    }
+}
+
+/// `_read`: each line as it arrives, within the limits of the last renewal; past them it waits for the next, and the plugin on its full pipe. Once the run is
+/// ending, what it still writes is read and dropped, so that it can read its goodbye.
+fn read(intake: &Intake, clock: &Clock, mut output: impl BufRead) -> std::io::Result<()> {
+    loop {
+        drop(intake.wait_until(|shared| shared.ending || shared.room()));
+        let line = read_line(&mut output, LONGEST)?;
+        if line.is_empty() {
+            return Ok(());
+        }
+        if intake.shared().ending {
+            continue;
+        }
+        intake.read_line(&line);
+        // Reading the rest of a line that is too long is work like any other, piece by piece, so that also one that never ends stays within its share
+        let mut goes_on = is_cut(&line, LONGEST);
+        while goes_on {
+            drop(intake.wait_until(|shared| shared.ending || shared.room()));
+            let start = clock();
+            let rest = read_line(&mut output, LONGEST)?;
+            goes_on = is_cut(&rest, LONGEST);
+            intake.dropped_rest(clock() - start, rest.len());
         }
     }
 }
@@ -137,12 +160,12 @@ impl Running {
         let (input, output, errors) = (self.child.take_input(), self.child.take_output(), self.child.take_errors());
         let start = |work: Box<dyn FnOnce(&Self) + Send>| {
             let run = self.clone();
-            thread::Builder::new().name(format!("leafpeek plugin {}", self.name)).spawn(move || work(&run)).map(drop)
+            threads::started(Box::new(move || work(&run)), format!("leafpeek plugin {}", self.name)).map(drop).map_err(|(error, _)| error)
         };
         start(Box::new(|run| run.write(input)))?;
         start(Box::new(|run| {
             if let Some(output) = output {
-                let _ = run.read(BufReader::with_capacity(65_536, output)); // a pipe that breaks is one that has ended
+                let _ = read(&run.intake, &run.clock, BufReader::with_capacity(65_536, output)); // a pipe that breaks is one that has ended
             }
             run.intake.change(|shared| shared.reading_done = true);
         }))?;
@@ -180,29 +203,6 @@ impl Running {
         }
     }
 
-    /// `_read`: each line as it arrives, within the limits of the last renewal; past them it waits for the next, and the plugin on its full pipe. Once the run is
-    /// ending, what it still writes is read and dropped, so that it can read its goodbye.
-    fn read(&self, mut output: impl BufRead) -> std::io::Result<()> {
-        loop {
-            drop(self.intake.wait_until(|shared| shared.ending || shared.room()));
-            let line = read_line(&mut output, LONGEST)?;
-            if line.is_empty() {
-                return Ok(());
-            }
-            if self.intake.shared().ending {
-                continue;
-            }
-            // Reading the rest of a line that is too long is work like any other, so that a plugin writing a huge line each step stays within its share
-            let (mut spent, mut dropped) = (0.0, 0);
-            if is_cut(&line, LONGEST) {
-                let start = (self.clock)();
-                dropped = drop_rest(&mut output, LONGEST)?;
-                spent = (self.clock)() - start;
-            }
-            self.intake.read_long_line(&line, spent, dropped);
-        }
-    }
-
     /// `_read_errors`: each line of its standard error into its log. Bytes that are not UTF-8 become replacement marks. It reads on whatever happens, so the plugin
     /// never waits. Once the run is silenced it writes nothing more, and goes on reading until the pipe closes.
     fn read_errors(&self, mut errors: impl BufRead) -> std::io::Result<()> {
@@ -212,7 +212,7 @@ impl Running {
                 return Ok(());
             }
             let cut = is_cut(&line, LINE_BYTES);
-            let rest = if cut { drop_rest(&mut errors, LINE_BYTES).map(drop) } else { Ok(()) };
+            let rest = if cut { drop_rest(&mut errors, LINE_BYTES) } else { Ok(()) };
             let text = String::from_utf8_lossy(&line);
             if let Some(log) = locked(&self.log).as_ref() {
                 log.line(&format!("| {}", text.trim_end_matches(['\r', '\n'])), true, cut);
@@ -310,7 +310,7 @@ impl Run for Running {
     }
 
     fn aside(&self, work: Box<dyn FnOnce() + Send>, name: String) -> Option<JoinHandle<()>> {
-        thread::Builder::new().name(name).spawn(work).ok()
+        threads::aside(work, name)
     }
 }
 
@@ -318,6 +318,7 @@ impl Run for Running {
 mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::mpsc::{Sender, channel};
 
     use super::super::VERSION;
     use super::*;
@@ -365,6 +366,10 @@ mod tests {
     impl Tried {
         /// A run of these words, in a folder of its own. `clock` is what it takes for the time.
         fn new(command: &[&str], clock: Clock) -> Self {
+            Self::with(Arc::new(mac::posix::PosixProcesses), command, clock)
+        }
+
+        fn with(processes: Arc<dyn Processes>, command: &[&str], clock: Clock) -> Self {
             static NUMBER: AtomicU64 = AtomicU64::new(0);
             let folder = std::env::temp_dir().join(format!("leafpeek-host-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
             let (log, core) = (Arc::new(Told::default()), Arc::new(Told::default()));
@@ -374,8 +379,7 @@ mod tests {
             if let Some(manifest) = &mut manifest {
                 manifest.command = command.iter().map(|&word| word.to_string()).collect();
             }
-            let programs =
-                Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)) };
+            let programs = Programs { processes, files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)) };
             let data = folder.join("data").join("one");
             let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
                 programs.start(Start {
@@ -426,6 +430,58 @@ mod tests {
         }
     }
 
+    /// Starts programs of which it is told, once nobody holds them any more, whether they still ran.
+    struct Watched(Mutex<Sender<bool>>);
+
+    struct Program(Box<dyn Child>, Sender<bool>);
+
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = self.1.send(self.0.running());
+            let _ = self.0.end_all();
+        }
+    }
+
+    impl Child for Program {
+        fn id(&self) -> u32 {
+            self.0.id()
+        }
+        fn take_input(&self) -> Option<File> {
+            self.0.take_input()
+        }
+        fn take_output(&self) -> Option<File> {
+            self.0.take_output()
+        }
+        fn take_errors(&self) -> Option<File> {
+            self.0.take_errors()
+        }
+        fn returncode(&self) -> Option<i32> {
+            self.0.returncode()
+        }
+        fn running(&self) -> bool {
+            self.0.running()
+        }
+        fn wait(&self, timeout: Duration) -> std::io::Result<Option<i32>> {
+            self.0.wait(timeout)
+        }
+        fn end_all(&self) -> std::io::Result<bool> {
+            self.0.end_all()
+        }
+        fn ask_to_stop(&self) -> std::io::Result<()> {
+            self.0.ask_to_stop()
+        }
+    }
+
+    impl Processes for Watched {
+        fn start(&self, program: system::Program) -> std::io::Result<Box<dyn Child>> {
+            let child = mac::posix::PosixProcesses.start(program)?;
+            Ok(Box::new(Program(child, locked(&self.0).clone())))
+        }
+    }
+
+    /// It ends neither when its input closes nor when it is asked to.
+    const STAYS: [&str; 3] = ["/bin/sh", "-c", "trap '' TERM HUP; while :; do sleep 1000; done"];
+
     fn real() -> Clock {
         let begun = std::time::Instant::now();
         Arc::new(move || begun.elapsed().as_secs_f64())
@@ -464,6 +520,103 @@ mod tests {
         // Its child held its output open, so that this ends only once the child is gone too
         assert!(tried.run().output_ended(PATIENCE), "{child} still runs");
         assert!(locked(&tried.core.0).is_empty(), "{:?}", locked(&tried.core.0));
+    }
+
+    #[test]
+    fn a_program_whose_threads_cannot_start_is_not_left_running() {
+        for started in 0..4 {
+            let (tell, told) = channel();
+            threads::refusing::after(Some(started));
+            let tried = Tried::with(Arc::new(Watched(Mutex::new(tell))), &STAYS, real());
+            threads::refusing::after(None);
+            assert!(tried.run.as_ref().err().is_some_and(|why| why.starts_with("can't start new thread: ")), "{started}");
+            assert_eq!(told.recv_timeout(Duration::from_secs_f64(PATIENCE)), Ok(false), "with {started} threads it still ran");
+        }
+    }
+
+    #[test]
+    fn work_for_a_run_is_done_at_once_when_no_thread_can_start() {
+        let tried = Tried::new(&STAYS, real());
+        let run = tried.run().clone();
+        threads::refusing::after(Some(0));
+        let thread = tried.run().aside(Box::new(move || assert!(run.end(0.0))), "end".to_owned());
+        threads::refusing::after(None);
+        assert!(thread.is_none() && !tried.run().running());
+    }
+
+    /// Each look at the clock takes a second here, so each piece of the line costs one. After each step one piece is read.
+    #[test]
+    fn a_line_that_never_ends_is_told_at_once_and_counts_as_work_while_it_is_read() {
+        let now = Arc::new(AtomicU64::new(0));
+        let clock = now.clone();
+        let tried = Tried::new(
+            &["/bin/sh", "-c", "head -c 2500000 /dev/zero | tr '\\0' a; read hello; read more; read bye"],
+            Arc::new(move || clock.fetch_add(1, Ordering::SeqCst) as f64),
+        );
+        let read = |step: f64| {
+            tried.run().stepped(step);
+            let begun = std::time::Instant::now();
+            while tried.run().intake().shared().room() {
+                assert!(begun.elapsed().as_secs_f64() < PATIENCE, "nothing more was read");
+                thread::yield_now();
+            }
+        };
+        read(100.0);
+        assert!(tried.run().intake().refused().contains("too long"), "{}", tried.run().intake().refused());
+        read(200.0);
+        assert_eq!(tried.run().intake().shared().spent(), 1.0);
+        tried.run().stepped(204.9);
+        assert!(!tried.run().intake().shared().room(), "a second is more than a fifth of 4.9");
+        tried.run().stepped(205.0);
+        assert!(tried.run().intake().shared().room());
+    }
+
+    /// One line of so many bytes, which notes how often it is read while the plugin's share is used up.
+    struct OneLine<'a> {
+        intake: &'a Intake,
+        left: usize,
+        greedy: usize,
+    }
+
+    impl Read for OneLine<'_> {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::Unsupported.into()) // a line is read by `fill_buf`
+        }
+    }
+
+    impl BufRead for OneLine<'_> {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            static LETTERS: [u8; 50_000] = [b'a'; 50_000];
+            self.greedy += usize::from(self.left > 0 && !self.intake.shared().room());
+            Ok(LETTERS.get(..self.left.min(LETTERS.len())).unwrap_or_default())
+        }
+        fn consume(&mut self, amount: usize) {
+            self.left -= amount;
+        }
+    }
+
+    #[test]
+    fn each_piece_of_a_long_line_waits_until_the_plugin_may_be_read_again() -> Result<(), &'static str> {
+        let log: Log = Arc::new(Told::default());
+        let manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/one"), Path::new("python"), &log).map_err(|(kind, _)| kind)?;
+        let clock: Clock = Arc::new(|| 0.0);
+        let intake = Intake::new(&manifest, Arc::new(|_| ()), None, log, clock.clone());
+        let mut line = OneLine { intake: &intake, left: 20 * LONGEST, greedy: 0 };
+        let begun = std::time::Instant::now();
+        thread::scope(|scope| {
+            let reading = scope.spawn(|| read(&intake, &clock, &mut line));
+            let mut now = 0.0;
+            while !reading.is_finished() && begun.elapsed().as_secs_f64() < PATIENCE {
+                if !intake.shared().room() {
+                    now += 1.0;
+                    intake.stepped(now);
+                }
+                thread::yield_now();
+            }
+            intake.change(|shared| shared.ending = true);
+        });
+        assert_eq!((line.left, line.greedy), (0, 0));
+        Ok(())
     }
 
     #[test]

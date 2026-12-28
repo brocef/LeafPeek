@@ -224,6 +224,15 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
     Run { lines, errors, asked, ended }
 }
 
+/// A port of this computer that nobody uses just now.
+pub fn free_port() -> u16 {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
+}
+
+pub fn is_served(port: u16) -> bool {
+    TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
+}
+
 /// The first line and the body of the answer, once the whole of it is there.
 pub fn asked(port: u16, request: &str, body: &str) -> (String, String) {
     let (head, body) = sent(port, request, "Content-Type: application/json\r\n", body.as_bytes());
