@@ -262,9 +262,9 @@ What a browser kept stays readable by both, as long as `KEPT_FORMAT` is the same
 - **To stay on 0.3 on purpose:** `git fetch --tags` and `git checkout v0.3.0` once. From then on `git pull` changes nothing and says that one is on no branch.
 - **Turned down:** a small `leafpeek/cli.py` that stays behind and explains it. It would be the one Python program left, for the few who read none of the words below.
 
-**The words that say it beforehand,** in 0.4.0's release notes, near the top, and in the README under "If you come from 0.3". They take the place of the first paragraph there in the spec of "Build and give out", which was written for a `main` without Python:
+**The words that say it beforehand,** in 0.4.0's release notes, near the top, and in the README under "If you come from 0.3". They name no version, since a mend may take the number 0.4.1 first:
 
-> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** With the next version, 0.4.1, the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run these two lines there once:
+> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** In some weeks the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run these two lines there once:
 >
 > ```sh
 > git fetch --tags
@@ -333,7 +333,7 @@ Both files are the owner's, and hold the same text. Everything that is not named
 
 ## The documents
 
-`rust-next-switch-docs` is split in two, neither joined yet. The second stands on the first. **The rule:** what is true of 0.4.0 belongs to B; what is only true once the Python files are gone, or names a tool that does not exist yet, belongs to C.
+The branch `rust-next-switch-docs` is split in two, neither joined yet. The second stands on the first and ends with the same texts as the undivided branch. **The rule:** what is true of 0.4.0 belongs to B; what is only true once the Python files are gone, or names a tool that does not exist yet, belongs to C.
 
 | Document | `rust-next-switch-docs-b` | `rust-next-switch-docs-c` |
 |---|---|---|

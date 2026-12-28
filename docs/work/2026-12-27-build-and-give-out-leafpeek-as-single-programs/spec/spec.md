@@ -278,7 +278,7 @@ This takes the place of "Install", from "You need git" to the end of "Updating".
 >
 > ### If you come from 0.3
 >
-> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** With the next version, 0.4.1, the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run `git fetch --tags` and then `git checkout v0.3.0` there once. If it is already gone, the same two lines bring it back.
+> **Your old folder with LeafPeek 0.3 goes on working. Do not run `git pull` in it any more.** In some weeks the old LeafPeek leaves the repository, and `git pull` would then remove it from your folder too. To keep it as it is, run `git fetch --tags` and then `git checkout v0.3.0` there once. If it is already gone, the same two lines bring it back.
 >
 > 1. Shut the old LeafPeek down. Never run the old and the new one at the same time.
 > 2. In your home folder, copy everything in `LeafPeekData` but `recordings`, `debug` and `item-icons` to a safe place. If you chose another folder for the data (`data_folder` in `settings/core.yaml`), copy that one in the same way.
