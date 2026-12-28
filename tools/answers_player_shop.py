@@ -296,7 +296,7 @@ def _scrolled() -> Iterator[Case]:
     draw = np.random.default_rng(1)
     for name, near, light in (("inside the limits", 24, 6), ("inside the arrows' limits", 40, 9), ("outside them", 70, 12)):
         for shown in (_bar_window(93, arrows=BLUE), _bar_window(arrows=GREY))[:2 if near == 40 else 1]:
-            only, bar = np.zeros_like(shown), np.s_[166:394, 202:228]
+            only, bar = np.zeros_like(shown), np.s_[154:393, 204:229]
             only[bar] = np.clip(shown[bar].astype(int) + _off(draw, shown[bar].shape, near, light), 0, 255)
             yield _case("player_shop_scrolled", f"a browser's, {name}", only, ("windows", (0, 0)))
     left, top = player_shop.TRACK[:2]

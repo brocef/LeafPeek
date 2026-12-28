@@ -46,9 +46,16 @@ impl Session {
     }
 
     fn send(&mut self, given: &Json) -> Result<Json, String> {
-        let folder = self.folder.to_string_lossy();
-        let answers = self.plugin.receive(&Json::parse(&given.written().replace("{folder}", &folder)).map_err(message)?)?;
-        Json::parse(&Json::from(answers).written().replace(&*folder, "{folder}")).map_err(message)
+        // As it stands within a JSON text: on Windows with each `\` twice.
+        let folder = Json::from(self.folder.to_string_lossy().into_owned()).written();
+        let folder = folder.trim_matches('"');
+        let answers = self.plugin.receive(&Json::parse(&given.written().replace("{folder}", folder)).map_err(message)?)?;
+        let answers = Json::from(answers).written().replace(folder, "{folder}");
+        // Windows' own mark between folders, and its own error for a folder that is read as a file; Python there gives the same as Rust.
+        #[cfg(windows)]
+        let answers =
+            answers.replace(r"{folder}\\tasks", "{folder}/tasks").replace("folder.yaml: it cannot be read: PermissionError", "folder.yaml: it cannot be read: IsADirectoryError");
+        Json::parse(&answers).map_err(message)
     }
 }
 

@@ -5,6 +5,7 @@
 use std::io::{Read, Write};
 use std::net::SocketAddrV4;
 use std::path::Path;
+use std::sync::mpsc::RecvTimeoutError;
 
 use files::Memory;
 use host::given::{CoreLog, Line};
@@ -47,4 +48,19 @@ fn an_ended_connection_is_forgotten_with_its_socket() {
     let (state, late) = link.link.ended.wait_timeout_while(state, LONG, |state| !state.open.is_empty() || !state.unproved.is_empty()).unwrap();
     assert!(!late.timed_out());
     drop(state);
+}
+
+/// Else a page whose key could not be saved would hear by chance one of two codes.
+#[test]
+fn a_page_that_did_not_join_ends_without_a_word_of_its_own() {
+    let listener = TcpListener::bind((HERE, 0)).unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let wire = Arc::new(Wire::new(listener.accept().unwrap().0, LIMITS));
+    let Page { messages, done, .. } = Page::new(Arc::clone(&wire)).unwrap();
+    drop(messages);
+    assert_eq!(held(&done).recv_timeout(LONG), Err(RecvTimeoutError::Disconnected)); // its thread has ended
+    wire.close(Some(REFUSED));
+    let mut said = [0; 4];
+    client.read_exact(&mut said).unwrap();
+    assert_eq!(said, [0x88, 2, 0x03, 0xf0]); // 1008
 }

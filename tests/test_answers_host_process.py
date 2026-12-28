@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parents[1]
-RUST = ROOT / "rust" / "target" / "debug" / "leafpeek-dev"
+RUST = ROOT / "rust" / "target" / "debug" / ("leafpeek-dev.exe" if sys.platform == "win32" else "leafpeek-dev")
 FILES = [f"tests/test_host_process{more}.py" for more in ("", "_less", "_server")]
 OTHERS = "time_zone or times_are_in"  # the time zone belongs to the program `leafpeek`, not to this process
 

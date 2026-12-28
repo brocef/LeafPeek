@@ -347,6 +347,7 @@ dependencies = [
  "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
+ "leafpeek-windows",
  "leafpeek-yaml",
  "miniz_oxide 0.9.1",
  "png",

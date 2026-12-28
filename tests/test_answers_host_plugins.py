@@ -17,7 +17,7 @@ from leafpeek.host import plugins as bridge
 from test_same_drawings import MESSAGES, STEPS, WALL, clock, events_at, seeded, state_at  # noqa: F401  (`clock` is a fixture)
 
 ROOT = Path(__file__).parents[1]
-RUST = ROOT / "rust" / "target" / "debug" / "leafpeek-dev"
+RUST = ROOT / "rust" / "target" / "debug" / ("leafpeek-dev.exe" if sys.platform == "win32" else "leafpeek-dev")
 IN_RUST = ("debugger", "market_analyzer", "party_quester", "progression_tracker")
 
 
