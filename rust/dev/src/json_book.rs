@@ -24,6 +24,12 @@ pub fn told_here(answer: String) -> String {
     told
 }
 
+/// Whether two texts are the same as they are compared.
+pub fn same_here(python: &str, rust: &str) -> bool {
+    let told = |text: &str| told_here(Json::from(text).written());
+    python == rust || told(python) == told(rust)
+}
+
 /// Prints for each function how many cases are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<Json, String>, show: bool, first: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;

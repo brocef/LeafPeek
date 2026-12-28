@@ -240,3 +240,10 @@ fn as_on_windows_capital_and_small_letters_are_one_name() -> Tried {
     assert_eq!(names(&files, &folder.join("plugins"))?, ["A", "b", "C", "Z"], "only the spelling changed");
     Ok(())
 }
+
+/// As Python gives it, so that `/` and `..` still work behind it.
+#[test]
+fn a_resolved_path_has_no_sign_of_windows_before_it() {
+    let found = Disk.resolved(&std::env::temp_dir().join("not there").join("nor this"));
+    assert!(found.is_absolute() && found.ends_with("not there/nor this") && !found.to_string_lossy().starts_with(r"\\?\"), "{found:?}");
+}
