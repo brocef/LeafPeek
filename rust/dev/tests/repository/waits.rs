@@ -7,8 +7,11 @@
 use crate::{read, top, tracked};
 
 /// The file, what stands in the line, and why it has to be.
-const ALLOWED: [(&str, &str, &str); 2] = [
-    ("rust/leafpeek/tests/common/mod.rs", "pause: Arc::new(|seconds| std::thread::sleep(", "the pause that the program itself asks for, not the test"),
+const ALLOWED: [(&str, &str, &str); 5] = [
+    ("rust/leafpeek/tests/common/mod.rs", "let waits = |seconds| std::thread::sleep(", "the pause that the program itself asks for, not the test"),
+    ("rust/leafpeek/tests/breaks.rs", "from_secs_f64(seconds)", "the pause that the program itself asks for, not the test"),
+    ("rust/leafpeek/tests/run.rs", "from_secs_f64(seconds)", "the pause that the program itself asks for, not the test"),
+    ("rust/leafpeek/tests/run.rs", "std::thread::sleep(longest);", "the pace of the overlay's loop on a made canvas, which nothing there wakes"),
     ("rust/windows/tests/here.rs", "std::thread::sleep(Duration::from_millis(5));", "a program that is asked to stop, which nothing else can wake"),
 ];
 
