@@ -8,6 +8,7 @@ mod development;
 mod drive;
 mod engine;
 mod evenings;
+mod faults;
 mod functions;
 mod guides;
 mod gzip;
@@ -34,6 +35,7 @@ mod rules;
 mod screens;
 mod server;
 mod showable;
+mod side_by_side;
 mod small_plugins;
 #[cfg(test)]
 mod strips;
@@ -73,6 +75,8 @@ leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
 leafpeek-dev making <book.jsonl.gz> [--show] [--first]
     The same for the book of the commands that make tables and letters (tools/answers_making.py).
+leafpeek-dev cutting <book.jsonl.gz> [--show] [--first]
+    The same for the book of the commands that cut the items' pictures and the pointer's hand from recordings (tools/answers_cutting.py).
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
     The same for the book of the Development plugin (tools/answers_development.py).
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
@@ -159,6 +163,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "test" {
         return testing::run(&words.collect::<Vec<_>>());
     }
+    if command == "faults" {
+        return faults::run(&words.collect::<Vec<_>>());
+    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -178,7 +185,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
-        "making" => making_book::compare(one_file()?, given.show, given.first),
+        "making" | "cutting" => making_book::compare(one_file()?, &command, given.show, given.first),
         "development" => development::compare(one_file()?, given.show, given.first),
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
@@ -209,7 +216,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}\n{}\n{HELP}", testing::HELP, look_files::HELP)),
+        _ => Err(format!("{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, faults::HELP)),
     }
 }
 

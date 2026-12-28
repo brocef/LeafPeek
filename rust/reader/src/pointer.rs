@@ -172,6 +172,11 @@ pub fn hand_over(area: View, dragging: bool, context: &Context) -> Result<Option
     Ok(mask_of(&finds(area, context)?, area, dragging, context.browser))
 }
 
+/// `hand_over` that searches this area alone, whatever hand another window showed: as Python does it outside of the reading of a picture, for the developers' tools.
+pub fn hand_over_alone(area: View, context: &Context) -> Result<Option<Mask>, Fault> {
+    Ok(mask_of(&search(area, context)?, area, false, context.browser))
+}
+
 /// The same for a window at this place of the picture over whose sides an item can be dragged; the mask is the window's. The item reaches in from a hand
 /// that is outside the window but for a few pixels, so the hand is looked for `beside` the window too, so many columns left and right, and so many rows
 /// `below` it. `pixels` is `context.whole` or a cut-out of it. Follows `hand_dragging`, whose usual `beside` is `BESIDE`, and `below` 0.
