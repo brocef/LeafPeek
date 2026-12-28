@@ -1,1 +1,1 @@
-Plugins connecting to the core through the plugin protocol and the Python plugin kit.
+Plugins connecting to the core through the plugin protocol, in any language.
