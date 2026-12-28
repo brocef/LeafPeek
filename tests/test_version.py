@@ -1,5 +1,6 @@
-"""Every place that tells a person LeafPeek's version says the same one (CONTRIBUTING.md, "Making a version"): the number in
-`leafpeek/__init__.py`, the package built from pyproject.toml, the README, and the version's release notes."""
+"""Every place that tells a person the version of LeafPeek in Python says the same one: the number in `leafpeek/__init__.py`, the package
+built from pyproject.toml, and the version's release notes. It stays at 0.3. The README speaks of LeafPeek in Rust, and
+`rust/dev/tests/repository/version.rs` asks for its number."""
 
 from __future__ import annotations
 
@@ -33,12 +34,6 @@ def test_the_built_package_takes_its_version_from_the_one_place_it_is_written():
     written = [statement.value for statement in ast.parse(text("leafpeek/__init__.py")).body if isinstance(statement, ast.Assign)
                and any(isinstance(target, ast.Name) and target.id == "__version__" for target in statement.targets)]
     assert [value.value for value in written if isinstance(value, ast.Constant)] == [leafpeek.__version__] and len(written) == 1
-
-
-def test_the_readme_names_this_version_and_its_release_notes():
-    readme = text("README.md")
-    assert set(re.findall(r"\bversion (\d+\.\d+\.\d+)", readme)) == {leafpeek.__version__}
-    assert set(re.findall(r"docs/release-notes/v[^)\s]*", readme)) == {NOTES.format(leafpeek.__version__)}
 
 
 def test_this_version_has_release_notes_under_its_own_number():

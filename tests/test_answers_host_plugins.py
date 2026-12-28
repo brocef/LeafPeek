@@ -69,7 +69,7 @@ def test_python_s_plugins_show_and_keep_the_same_under_the_rust_host(tmp_path, c
         python.plugins.close()
         rust.close()
     assert drawings > 2 * STEPS
-    kept = [json.loads(json.dumps(way.files()).replace(f"LeafPeek {version}", "LeafPeek")) for way, version in ((python, leafpeek.__version__), (rust, "0.4.0-dev"))]
+    kept = [json.loads(json.dumps(way.files()).replace(f"LeafPeek {version}", "LeafPeek")) for way, version in ((python, leafpeek.__version__), (rust, "0.4.0"))]
     assert kept[1] == kept[0]
 
 
