@@ -142,6 +142,7 @@ test("both forms make the same files, byte for byte", { skip: why, timeout: 900_
   const folder = folderFor(t);
   for (const [program, words, to] of [[process.execPath, [join(TREE, "tools", "build-reader.mjs")], "node"], [python, [OLD.build, "--rust"], "python"]]) {
     const done = spawnSync(program, [...words, "--to", join(folder, to)], { encoding: "utf8" });
+    if (done.stderr.includes('failed to find tool "clang"')) return t.skip("there is no clang on this computer, which builds SQLite for the reader in Rust");
     assert.equal(done.status, 0, done.stderr);
   }
   const [version, ...others] = readdirSync(join(folder, "node"));

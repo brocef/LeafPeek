@@ -50,6 +50,8 @@ def rust_built(tree=TREE):
         try:
             return rust_reader.make(tree, build_reader.the_list()), ""
         except build_reader.Stop as stop:
+            if 'failed to find tool "clang"' in str(stop):
+                return None, "there is no clang on this computer, which builds SQLite for the reader in Rust"
             if not NOT_FETCHED.search(str(stop)):
                 raise
             return None, "cargo's packages are not on this computer: run `cargo fetch` in rust/ once (docs/browser-reader.md)"

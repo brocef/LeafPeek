@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 import answers_ground as book  # noqa: E402
@@ -13,6 +15,7 @@ import answers_ground_cases as made  # noqa: E402
 from leafpeek.host import ui_parts  # noqa: E402
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
 def test_python_gives_the_books_answers():
     kept = book.BOOK.read_text(encoding="ascii").splitlines()[1:]
     now = list(book.lines(made.cases()))[1:]
