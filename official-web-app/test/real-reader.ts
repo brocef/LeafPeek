@@ -35,9 +35,11 @@ export function whySkipped(which: Which = READER): string | null {
   return why;
 }
 
-/** Makes the files of a reader in this folder, and gives their version. */
-export function makeRealReader(folder: string, which: Which = READER): string {
-  makeReader(folder, undefined, which);
+/** Makes the files of a reader in this folder, and gives their version.
+ * @param made a folder where they are already, which is copied: `inject("readerInRust")` (build-reader.ts) */
+export function makeRealReader(folder: string, which: Which = READER, made?: string): string {
+  if (made && which === "rust") cpSync(made, folder, { recursive: true });
+  else makeReader(folder, undefined, which);
   const version = latestIn(folder);
   if (!version) throw new Error("The reader could not be made. The reason stands above.");
   return version;
@@ -69,7 +71,8 @@ const HANG_IN_RUST = `{
     constructor(module, imports) {
       const { exports } = new Instance(module, imports);
       const [path, content] = ["settings/plugins/debugger.yaml", "started: true\\n"].map((text) => new TextEncoder().encode(text));
-      new Uint8Array(exports.memory.buffer, exports.page_room(path.length + content.length) >>> 0).set([...path, ...content]);
+      const room = exports.page_room(path.length + content.length) >>> 0; // first: the memory can grow by it, and its buffer is another one then
+      new Uint8Array(exports.memory.buffer, room).set([...path, ...content]);
       exports.page_put_back(path.length);
       const looked = (call) => (...given) => {
         const length = call(...given), view = JSON.parse(new TextDecoder().decode(new Uint8Array(exports.memory.buffer, exports.page_answer() >>> 0, length)) || "null")?.view;
@@ -92,31 +95,34 @@ export function makeHangingReader(folder: string, from: string, version: string)
 
 const putBefore = (file: string, code: string) => writeFileSync(file, code + readFileSync(file, "utf8"));
 
-/** Put before the worker of the reader in Rust, breaks the program when the test's page says "break" on the channel "breaks": while it reads the next picture it asks JavaScript for the time, and is then called a second time, which it
- * does not allow. So it breaks off by a real fault of its own, as in tests/reader_page/breaks.mjs. */
+/** Put before the worker of the reader in Rust, breaks the program when the test's page says so on the channel "breaks": at the next "picture", or at the "close". While it works on that it asks JavaScript for something, such as the time, and is then called a second time, which
+ * it does not allow. So it breaks off by a real fault of its own, as in tests/reader_page/breaks.mjs. */
 const BREAK = `{
   const { Instance } = WebAssembly;
-  let wanted = false, reads = false;
-  new BroadcastChannel("breaks").onmessage = () => { wanted = true; };
+  let wanted = null, does = null;
+  new BroadcastChannel("breaks").onmessage = ({ data }) => { wanted = data; };
   WebAssembly.Instance = class {
     constructor(module, imports) {
-      const now = () => {
-        if (wanted && reads) {
-          wanted = false;
+      const asked = (name, real) => (name === "broke" ? real : (...given) => {
+        if (does !== null && does === wanted) {
+          wanted = null;
           exports.page_call();
         }
-        return imports.worker.now();
-      };
-      const { exports } = new Instance(module, { ...imports, worker: { ...imports.worker, now } });
-      const page_picture = (...given) => {
-        reads = true;
+        return real(...given);
+      });
+      const { exports } = new Instance(module, { ...imports, worker: Object.fromEntries(Object.entries(imports.worker).map(([name, real]) => [name, asked(name, real)])) });
+      const working = (what, call) => (...given) => {
+        does = what();
         try {
-          return exports.page_picture(...given);
+          return call(...given);
         } finally {
-          reads = false;
+          does = null;
         }
       };
-      this.exports = { ...exports, page_picture };
+      let room = [0, 0];
+      const page_room = (bytes) => (room = [exports.page_room(bytes), bytes])[0];
+      const called = () => JSON.parse(new TextDecoder().decode(new Uint8Array(exports.memory.buffer, room[0] >>> 0, room[1])))[0];
+      this.exports = { ...exports, page_room, page_call: working(called, exports.page_call), page_picture: working(() => "picture", exports.page_picture) };
     }
   };
 }

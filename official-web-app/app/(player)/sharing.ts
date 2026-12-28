@@ -1,7 +1,7 @@
 // The way of the player from "Share the game" to reading, as a state without React. It opens the browser's chooser, makes and ends LeafPeek's readers, and is
 // the connection for the library's `App`: until the player presses Start it says that no game is shared, so no page can draw the game or a plugin before.
 import { readView, type Connection, type Snapshot } from "@leafpeek/web";
-import type { Answer, Keeping, PictureAnswer, PictureWish, Slow } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, type Answer, type Keeping, type PictureAnswer, type PictureWish, type Slow } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import type { Source, STAGES, TROUBLES } from "../../shared/feedback.ts";
 import { Quiet } from "./quiet.ts";
@@ -617,7 +617,7 @@ export class Sharing {
     const state = this.#look();
     // Only while something is not kept, or while the last save for another tab goes on: else a page that is closed loses seconds, and a question each time teaches players to press it away.
     // A listener that always stands would also keep browsers from storing the page.
-    const asks = this.#runs && this.#run!.readyAt !== null && (this.#handsOver || (state.keeping !== null && NOT_KEPT.has(state.keeping.state)));
+    const asks = this.#runs && this.#run!.readyAt !== null && this.#leaving?.why !== BROKE_AT_ITS_END && (this.#handsOver || (state.keeping !== null && NOT_KEPT.has(state.keeping.state)));
     if (asks !== this.#asks) (asks ? addEventListener : removeEventListener)("beforeunload", askFirst);
     this.#asks = asks;
     if (JSON.stringify(state) !== JSON.stringify(this.#state)) this.#state = state;
