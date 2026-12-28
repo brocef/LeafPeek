@@ -16,6 +16,7 @@ use types::Json;
 
 use crate::keeping_out::KeepingOut;
 use crate::making::repository::Repository;
+use crate::players_files::Listed;
 
 pub const HELP: &str = "leafpeek-dev test [<package>...] [--at-once <number>]
     Runs all tests in Rust, then those that measure times, alone, compares all answer books, and lets no warning of clippy pass. With packages (overlay, market, ...) it runs their tests only,
@@ -281,6 +282,10 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         jobs.extend(books.into_iter().map(|job| Job { command: kept.around(&job.command, false), ..job }));
     }
     println!("{} test programs and {compared} books, {} side by side", tests.len(), asked.at_once);
+    let before = if kept.by_the_system() { None } else { Some(Listed::now()?) };
+    if let Some(before) = &before {
+        println!("{}", before.told());
+    }
     let mut ran = run_all(jobs, asked.at_once);
     let alone = run_all(tests.iter().map(|program| test(program, &[TIMING, "--test-threads=1"], &kept)).collect(), 1);
     let times = count(&alone, "passed");
@@ -305,7 +310,11 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     if !written.is_empty() {
         println!("FAILED: a test wrote into the home folder, which is the player's outside this command: {}", written.join(", "));
     }
-    Ok(failed.is_empty() && written.is_empty() && !nothing)
+    let changed = before.map(|before| Ok::<_, String>(Listed::now()?.since(&before))).transpose()?.flatten();
+    if let Some((told, _)) = &changed {
+        println!("{told}");
+    }
+    Ok(failed.is_empty() && written.is_empty() && !nothing && !changed.is_some_and(|(_, fails)| fails))
 }
 
 #[cfg(test)]

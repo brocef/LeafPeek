@@ -53,6 +53,22 @@ fn a_look_with_a_mistake_writes_nothing() {
     assert_eq!(read(&copy.0.join("leafpeek/look/look.css")), read(&top().join("leafpeek/look/look.css")));
 }
 
+#[test]
+fn without_the_document_or_with_a_key_written_twice_the_command_writes_nothing() {
+    let copy = copied("look-no-document");
+    copy.write("leafpeek/look/look.json", read(&copy.0.join("leafpeek/look/look.json")).replacen("\"#17211E\"", "\"#102030\"", 1));
+    std::fs::remove_file(copy.0.join("docs/look.md")).unwrap();
+    let (well, said) = look(&[], &copy);
+    assert!(!well && said.contains("look.md"), "{said}");
+    assert!(!copy.0.join("docs/look.md").exists() && !read(&copy.0.join("leafpeek/look/look.css")).contains("#102030"));
+
+    let copy = copied("look-twice");
+    copy.write("leafpeek/look/look.json", read(&copy.0.join("leafpeek/look/look.json")).replacen("\"canopy\":", "\"canopy\": \"#102030\", \"canopy\":", 1));
+    let (well, said) = look(&[], &copy);
+    assert!(!well && said.contains("look.json: ") && said.contains("canopy is written twice"), "{said}");
+    assert_eq!(read(&copy.0.join("leafpeek/look/look.css")), read(&top().join("leafpeek/look/look.css")));
+}
+
 /// How much lighter one of two colours is, as the web's rules for readable text (WCAG 2) count it: from 1, the same, to 21, black on white.
 fn contrast(one: look::Colour, other: look::Colour) -> f64 {
     let part = |value: u8| {

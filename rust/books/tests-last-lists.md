@@ -4,7 +4,7 @@ Where each test function of these files is covered. The first part goes function
 
 `f:` names a function of a book, and the words after it are in the case's name. "Planted" means that the fault was put into Rust, and the test or book named beside it noticed.
 
-`cargo dev test` runs `rust/dev/tests/repository/lists.rs`, which fails for a file `tests/test_*.py` that no list names.
+The Python files are at the tag `last-python`. While they stood here, a test failed for each file `tests/test_*.py` that no list named; it went with them.
 
 ## tests/test_glyphs.py
 

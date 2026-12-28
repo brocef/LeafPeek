@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -12,9 +13,9 @@ use engine::subscriptions::Subscriptions;
 use engine::view::Shown;
 use files::{Files, Memory};
 use leafpeek_host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
-use leafpeek_host::core::{Host, Icons, Options, Reads, Refused, Reporting, Subscribed, locked};
+use leafpeek_host::core::{Host, Icons, Logs, Options, Reads, Refused, Reporting, Subscribed, locked};
 use leafpeek_host::driven::{Driven, InProgram, Speaks};
-use leafpeek_host::given::{Clock, CoreLog, Line};
+use leafpeek_host::given::{Clock, CoreLog, Hide, Line};
 use leafpeek_host::held::Shelf;
 use leafpeek_host::joining::{CoreLogs, Places, Prints, Sentences};
 use leafpeek_host::plugins::{Collector, find};
@@ -247,6 +248,188 @@ fn the_view_can_be_asked_for_and_the_stop_waits_only_so_long_while_a_step_is_stu
     let log = running.log()?;
     assert!(log.contains("the host's own thread was still busy 5 seconds after it was asked to stop; stopping anyway"), "{log}");
     Ok(())
+}
+
+/// Three plugins, whose settings files another program holds from the moment that it is told so, and what each pause and goodbye was, in their order.
+struct HeldUpFiles {
+    files: Arc<Memory>,
+    options: Options,
+    held: Arc<AtomicBool>,
+    done: Arc<Mutex<Vec<Result<f64, String>>>>,
+}
+
+fn three_with_held_files() -> Result<HeldUpFiles, Box<dyn std::error::Error>> {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    for name in ["one", "two", "three"] {
+        let folder = Path::new("/data/plugins").join(name);
+        files.make_folders(&folder)?;
+        files.write(&folder.join("plugin.yaml"), format!("title: {name}\ncommand: [python, main.py]\nreads: []\n").as_bytes())?;
+    }
+    let (held, done) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+    let holds = held.clone();
+    let hook: Hook = Box::new(move |_, path| {
+        let refused = holds.load(Ordering::SeqCst) && path.parent().is_some_and(|folder| folder.ends_with("settings/plugins"));
+        if refused { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
+    });
+    let (mut options, _, _) = options(Arc::new(Hooked { files: files.clone(), hook }));
+    options.shelf.may_not_read = Arc::new(|_, _| false); // held by another program, as on Windows, and not forbidden
+    let (pauses, goodbyes) = (done.clone(), done.clone());
+    options.opening_pause = Arc::new(move |seconds| locked(&pauses).push(Ok(seconds)));
+    options.starts =
+        Arc::new(InProgram { makes: Box::new(move |_, _| Some(Box::new(SaysGoodbye(goodbyes.clone())))), version: "0".to_owned(), files: files.clone(), time: Arc::new(|| 1.8e9) });
+    Ok(HeldUpFiles { files, options, held, done })
+}
+
+/// Notes when it is told goodbye, which is when a plugin saves.
+struct SaysGoodbye(Arc<Mutex<Vec<Result<f64, String>>>>);
+
+impl Speaks for SaysGoodbye {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        if message.get("type").and_then(Json::text) == Some("goodbye") {
+            locked(&self.0).push(Err("goodbye".to_owned()));
+        }
+        Ok(Vec::new())
+    }
+
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Python's `test_several_held_files_wait_for_one_second_together`. No plugin starts whose file nobody could read: the player may have turned it off.
+#[test]
+fn at_the_start_several_held_files_wait_for_one_second_together() -> Tried {
+    let HeldUpFiles { options, held, done, .. } = three_with_held_files()?;
+    held.store(true, Ordering::SeqCst);
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    let waited: f64 = locked(&done).iter().flatten().sum();
+    assert!((waited - 1.0).abs() < 1e-9, "{waited}");
+    let view = host.view();
+    let on: Vec<Option<bool>> = view.get("plugins").and_then(Json::list).unwrap_or_default().iter().map(|plugin| plugin.get("on")?.truth()).collect();
+    assert_eq!(on, [Some(false); 3]);
+    Ok(())
+}
+
+/// Python's `test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together`.
+#[test]
+fn at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together() -> Tried {
+    let HeldUpFiles { files, options, held, done } = three_with_held_files()?;
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.one_step();
+    held.store(true, Ordering::SeqCst);
+    for name in ["one", "two", "three"] {
+        host.send(&Json::parse(&format!(r#"{{"type": "setting", "owner": "{name}", "name": "started", "value": false}}"#))?)?;
+    }
+    // One of them goes on, so that somebody has something to save
+    host.send(&Json::parse(r#"{"type": "turn", "plugin": "three", "on": true}"#)?)?;
+    host.one_step();
+    locked(&done).clear();
+    host.stop();
+    let done = locked(&done);
+    assert_eq!(done.first(), Some(&Err("goodbye".to_owned())), "{done:?}");
+    let waited: f64 = done.iter().flatten().sum();
+    assert!(waited > 0.5 && waited <= 1.0 + 1e-9, "{done:?}");
+    let there = String::from_utf8(files.read(Path::new("/data/host/settings/plugins/one.yaml"))?)?;
+    assert!(there.contains("started: true"), "a held file is left as it is: {there}");
+    Ok(())
+}
+
+/// Python's `test_the_files_of_a_host_whose_thread_is_stuck_are_left_to_it`: two threads would otherwise write one file.
+#[test]
+fn a_change_that_waits_is_not_written_by_the_stop_while_a_step_is_stuck() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins/tells"))?;
+    files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\nreads: []\n")?;
+    let held = Arc::new(AtomicBool::new(false));
+    let (holds, writes) = (held.clone(), Arc::new(Mutex::new(Vec::new())));
+    let written = writes.clone();
+    let hook: Hook = Box::new(move |what, path| {
+        let own = path.ends_with("settings/plugins/tells.yaml");
+        if own && holds.load(Ordering::SeqCst) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if own && what != "about" {
+            locked(&written).push(format!("{what} on {}", std::thread::current().name().unwrap_or("another thread")));
+        }
+        Ok(())
+    });
+    let (mut options, heard, go) = options(Arc::new(Hooked { files: files.clone(), hook }));
+    options.shelf.may_not_read = Arc::new(|_, _| false);
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.start()?;
+    let running = Running { host, files, heard, go };
+    running.next("state")?;
+    held.store(true, Ordering::SeqCst);
+    running.host.send(&turn(true))?;
+    running.host.send(&Json::parse(r#"{"type": "setting", "owner": "tells", "name": "started", "value": false}"#)?)?;
+    running.host.send(&turn(true))?;
+    running.next("state")?;
+    running.host.send(&click("wait"))?;
+    running.next("click")?;
+    held.store(false, Ordering::SeqCst);
+    locked(&writes).clear();
+    running.host.stop(); // which gives up on the step after `STOP_WAIT`
+    let touched = locked(&writes).clone();
+    running.go.send(())?;
+    assert!(running.log()?.contains("still busy"));
+    assert_eq!(touched, Vec::<String>::new());
+    Ok(())
+}
+
+/// Python's `test_the_sizes_come_from_core_yaml_on_the_player_s_computer_and_from_the_arguments_elsewhere`, for the core's log and the plugins'.
+#[test]
+fn the_logs_sizes_come_from_the_settings_here_and_from_the_program_elsewhere() -> Tried {
+    let set = "log_file_kb: 10\nlog_files_kept: 1\n";
+    for (local, set, given, wanted) in [(true, set, None, (10, 1)), (true, "", None, (1024, 3)), (false, set, None, (1024, 3)), (false, set, Some((20, 0)), (20, 0))] {
+        let files = Arc::new(Memory::new(|| 1.8e12));
+        files.make_folders(Path::new("/data/plugins/tells"))?;
+        files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\nreads: []\n")?;
+        files.make_folders(Path::new("/data/host/settings"))?;
+        files.write(Path::new("/data/host/settings/core.yaml"), set.as_bytes())?;
+        let (mut options, _heard, _go) = options(files);
+        (options.local, options.log_file_kb, options.log_files_kept) = (local, given.map(|(size, _)| size), given.map(|(_, kept)| kept));
+        let sizes = Arc::new(Mutex::new(Vec::new()));
+        let (plugins, core) = (sizes.clone(), Arc::new(Opened { logs: options.logs.clone(), sizes: sizes.clone() }));
+        options.plugin_log = Box::new(move |_, sizes| {
+            locked(&plugins).push(sizes);
+            None
+        });
+        options.logs = core;
+        let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+        host.start()?;
+        host.stop();
+        assert_eq!((host.log_sizes(), locked(&sizes).as_slice()), (wanted, [wanted; 2].as_slice()));
+    }
+    Ok(())
+}
+
+/// Notes the sizes with which the core's log is opened.
+struct Opened {
+    logs: Arc<dyn Logs>,
+    sizes: Arc<Mutex<Vec<(i64, i64)>>>,
+}
+
+impl Logs for Opened {
+    fn started_line(&self, short: bool) -> String {
+        self.logs.started_line(short)
+    }
+
+    fn shown(&self, path: &Path) -> String {
+        self.logs.shown(path)
+    }
+
+    fn open(&self, path: &Path, sizes: (i64, i64), hide: Option<Hide>, first: &[String]) {
+        locked(&self.sizes).push(sizes);
+        self.logs.open(path, sizes, hide, first);
+    }
+
+    fn close(&self) {
+        self.logs.close();
+    }
+
+    fn tell_operator(&self, lines: &[String]) {
+        self.logs.tell_operator(lines);
+    }
 }
 
 /// Python's `test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views`.

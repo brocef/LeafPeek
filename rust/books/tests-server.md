@@ -120,15 +120,15 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_message_of_exactly_ten_thousand_bytes_is_still_taken` | book: page |
 | `test_a_message_the_host_takes_and_the_page_itself_are_unchanged` | book: page |
 | `test_a_reason_holding_half_a_letter_is_still_answered` | book: page |
-| `test_the_every_part_plugin_draws_all_ten_types` | Host |
-| `test_many_rows_fills_the_drawing_to_just_under_every_limit` | Host |
-| `test_many_rows_stays_under_every_limit_after_a_search_and_paging` | Host |
-| `test_many_rows_is_drawn_with_no_problem` | Host |
-| `test_the_web_tests_copy_of_the_core_s_declarations_is_the_host_s` | Host |
-| `test_the_web_tests_copy_of_the_kill_counter_s_panel_is_what_it_draws` | Host |
-| `test_run_reaches_the_plugin_s_file` | Host |
-| `test_each_kind_of_setting_the_form_sends_reaches_its_file` | Host |
-| `test_what_the_server_gives_in_each_connection_state` | Host |
+| `test_the_every_part_plugin_draws_all_ten_types` | `rust/dev/tests/repository/copies.rs`: `the_web_tests_panels_are_ones_that_the_host_would_send`. The plugin itself was written in Python and is gone; its panel is the file that this test reads |
+| `test_many_rows_fills_the_drawing_to_just_under_every_limit` | None, because the test plugin that drew them was written in Python and is gone. That the host counts all parts of a drawing together and refuses what is over a limit: `rust/host/tests/drawings.rs`: `the_limits_count_all_three_together` |
+| `test_many_rows_stays_under_every_limit_after_a_search_and_paging` | None, because the test plugin that drew them was written in Python and is gone. That the host counts all parts of a drawing together and refuses what is over a limit: `rust/host/tests/drawings.rs`: `the_limits_count_all_three_together` |
+| `test_many_rows_is_drawn_with_no_problem` | None, because the test plugin that drew them was written in Python and is gone. That the host counts all parts of a drawing together and refuses what is over a limit: `rust/host/tests/drawings.rs`: `the_limits_count_all_three_together`. A drawing that reaches the limits and is taken: book host-loop, evening "at the limits" |
+| `test_the_web_tests_copy_of_the_core_s_declarations_is_the_host_s` | `rust/dev/tests/repository/copies.rs`: `the_web_tests_copy_of_the_core_s_settings_is_the_host_s` |
+| `test_the_web_tests_copy_of_the_kill_counter_s_panel_is_what_it_draws` | `rust/dev/tests/repository/copies.rs`: `the_web_tests_panels_are_ones_that_the_host_would_send`. That a plugin draws this very panel is asked no more: the kill counter was written in Python and is gone |
+| `test_run_reaches_the_plugin_s_file` | `rust/leafpeek/tests/run.rs`: `what_the_page_s_switch_and_form_send_reaches_each_file` |
+| `test_each_kind_of_setting_the_form_sends_reaches_its_file` | `rust/leafpeek/tests/run.rs`: `what_the_page_s_switch_and_form_send_reaches_each_file`; every kind of setting: book host-loop, evening "settings" |
+| `test_what_the_server_gives_in_each_connection_state` | Reading waits without pictures: book host-loop, evening "nothing at all". A stopped server: `rust/server/tests/pages.rs`: `it_answers_from_start_to_stop_and_gives_the_port_back`. No answer in time: the client's own wait, `web/library/test/connection.test.ts` |
 | `test_the_app_is_served_with_no_node` | book: page |
 | `test_only_a_plugin_s_own_page_is_served` | book: page |
 | `test_nothing_else_names_a_file` | book: page |
@@ -198,18 +198,18 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_log_whose_folder_becomes_writable_is_written_again_a_minute_later` | book: log line, log file |
 | `test_when_a_new_file_cannot_be_begun_lines_go_on_up_to_twice_the_size_then_are_dropped` | book: log line, log file |
 | `test_a_disk_that_fails_while_writing_never_raises` | book: log line, log file; `rust/telling/tests/logs.rs`: `a_log_that_failed_is_opened_again_a_minute_later` |
-| `test_the_sizes_are_the_declared_defaults_where_the_values_have_none` | Host |
-| `test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_stops` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
-| `test_a_line_logged_before_the_start_is_printed_at_once_and_follows_the_first_lines` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
-| `test_the_sizes_come_from_core_yaml_on_the_player_s_computer_and_from_the_arguments_elsewhere` | Host |
-| `test_with_another_data_folder_the_logs_are_in_its_logs_folder` | Host |
-| `test_an_error_nothing_caught_in_a_thread_or_the_main_program_reaches_the_core_s_log` | Host |
-| `test_no_log_keeps_other_players_names_shop_titles_or_chat` | Host |
-| `test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_line` | Host |
+| `test_the_sizes_are_the_declared_defaults_where_the_values_have_none` | `rust/host/tests/threads.rs`: `the_logs_sizes_come_from_the_settings_here_and_from_the_program_elsewhere` |
+| `test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_stops` | `rust/telling/tests/logs.rs`: `a_record_goes_to_each_attached_log_from_information_on_and_warnings_are_printed`; book: started; the first and last lines of a host's own log: book host-loop, evenings, such as "a plugin plays" |
+| `test_a_line_logged_before_the_start_is_printed_at_once_and_follows_the_first_lines` | `rust/telling/tests/logs.rs`: `a_record_goes_to_each_attached_log_from_information_on_and_warnings_are_printed`; book: started; in the program's own log: `rust/leafpeek/tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
+| `test_the_sizes_come_from_core_yaml_on_the_player_s_computer_and_from_the_arguments_elsewhere` | `rust/host/tests/threads.rs`: `the_logs_sizes_come_from_the_settings_here_and_from_the_program_elsewhere` |
+| `test_with_another_data_folder_the_logs_are_in_its_logs_folder` | `rust/leafpeek/tests/run.rs`: `collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved` |
+| `test_an_error_nothing_caught_in_a_thread_or_the_main_program_reaches_the_core_s_log` | `rust/leafpeek/tests/breaks.rs`: `a_break_is_in_the_log_with_its_place_and_without_its_words_and_one_of_the_main_loop_ends_leafpeek_in_order` |
+| `test_no_log_keeps_other_players_names_shop_titles_or_chat` | `rust/leafpeek/tests/names_in_logs.rs`: `no_log_keeps_other_players_names_shop_titles_or_chat`. Its engine is a stand-in that gives the names out, so it does not ask what the real engine logs |
+| `test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_line` | book host-loop, evenings "a plugin plays" (found, and the size) and "notices" (lost) |
 | `test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere` | book: place |
 | `test_a_name_that_is_not_a_plain_one_never_names_a_file` | book: place |
-| `test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder` | Host |
-| `test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own` | Host |
+| `test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder` | `rust/leafpeek/tests/overlay.rs`: `it_draws_what_comes_on_standard_input_and_says_what_is_clicked`, and `the_player_closes_the_overlay_and_its_output_holds_its_messages_alone` for a warning. A warning from another thread is not asked by itself: there is one log for the program, whatever thread writes to it |
+| `test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own` | `rust/leafpeek/tests/run.rs`: `a_logs_folder_that_cannot_be_written_is_said_once_and_stops_nothing` |
 | `test_when_a_later_renaming_fails_the_full_file_is_put_back_and_no_line_is_lost` | book: log line, log file |
 | `test_a_half_moved_file_is_moved_first_and_never_written_over` | book: log line, log file |
 | `test_the_first_line_describes_the_system_as_the_platform_layer_does_and_reads_as_before_on_a_mac` | book: started, without Python's version, which Rust does not name |
@@ -274,17 +274,17 @@ No test in Python: a log's file stays open between two lines, so another program
 | `test_a_part_that_is_marked_tells_only_of_itself` | book: now, sentences |
 | `test_two_rows_of_a_shop_with_one_code_are_told_each_by_itself` | book: now, sentences |
 | `test_no_plugin_speaks_for_the_worn_item` | book: now, sentences |
-| `test_a_plugin_marks_the_part_of_its_panel_that_tells_it` | Host |
-| `test_a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others` | Host |
-| `test_an_older_host_draws_a_marked_part_as_before` | Host |
-| `test_only_a_part_of_the_panel_can_tell_it` | Host |
-| `test_buttons_in_a_marked_part_work` | Host |
-| `test_a_drawing_that_fails_tells_nothing` | Host |
-| `test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it` | Host |
-| `test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run` | Host |
-| `test_the_view_says_that_the_last_picture_could_not_be_taken` | Host |
-| `test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now` | Host |
-| `test_nothing_read_from_the_game_is_in_it` | Host |
+| `test_a_plugin_marks_the_part_of_its_panel_that_tells_it` | book `ground.jsonl`, f:plugin explains; from a plugin to the view: book host-loop, evening "what does not read now" |
+| `test_a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others` | `rust/dev/tests/repository/copies.rs`: `a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others` |
+| `test_an_older_host_draws_a_marked_part_as_before` | book `ground.jsonl`, f:plugin explains: the mark stands beside the panel, in a key of its own, and the part is sent as without it |
+| `test_only_a_part_of_the_panel_can_tell_it` | None, because it cannot be written: `Drawn::explains` takes a part, and only the panel's list holds what it gives. A mark of what is no part, sent by another program: f:check_explains |
+| `test_buttons_in_a_marked_part_work` | `rust/plugin/tests/marked.rs`: `a_button_in_a_marked_part_works` |
+| `test_a_drawing_that_fails_tells_nothing` | `rust/plugin/tests/marked.rs`: `a_drawing_that_fails_tells_nothing` |
+| `test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it` | book `ground.jsonl`, f:check_explains, with the text of each refusal |
+| `test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run` | book host-loop, evening "what does not read now" |
+| `test_the_view_says_that_the_last_picture_could_not_be_taken` | book host-loop, evening "what does not read now" |
+| `test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now` | book host-loop, evening "what does not read now" |
+| `test_nothing_read_from_the_game_is_in_it` | None, because it cannot happen: `telling::now::Values` is told only whether a seller or an item was read, and a fact of an unread part is a whole number or a word that stands in the code (`types::readings::Fact`) |
 
 ## tests/test_item_icons_fetching.py
 

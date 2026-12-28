@@ -8,6 +8,7 @@
 
 mod apart;
 mod built;
+mod copies;
 mod debugger;
 mod look;
 mod pictures;

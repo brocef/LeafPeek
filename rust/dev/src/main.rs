@@ -25,6 +25,7 @@ mod on_and_off;
 mod overlay;
 mod own;
 mod pictures;
+mod players_files;
 mod plugin_program;
 mod plugins;
 mod process;
@@ -48,37 +49,39 @@ mod words;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show] [--first]
+const HELP: &str = "The answer books are in rust/books. Python wrote them, with scripts that are at the tag last-python (tools/answers*.py); no command here writes one.
+
+leafpeek-dev books <book.jsonl> --pictures <folder> [--show] [--first]
     Reads every picture of an answer book and compares with what Python read. It prints how many differ and the pictures' numbers (their place in
     the book, from 1). The values themselves are printed with --show only: a book of recorded pictures holds the names of players.
-    With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
+    With --first it stops at the first picture that differs: for `leafpeek-dev faults`, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
 leafpeek-dev together <book.jsonl.gz> [--show] [--first]
-    The same for several LeafPeeks on one database (tools/answers_market_together.py).
+    The same for several LeafPeeks on one database.
 leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
-    The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
+    The same for what is asked of the Market Analyzer's store, prices and page.
 leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
     The same for runs of the whole engine: after each observation its events, values and all else that it says.
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
-    The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
+    The same for the runs of the Market Analyzer's visits. It tells of a run that differs the first step that does.
 leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
-    The same for whole evenings of the Market Analyzer (tools/answers_market.py, tools/answers_market_held.py): what it draws, and what its database then holds. It tells of an evening that
+    The same for whole evenings of the Market Analyzer: what it draws, and what its database then holds. It tells of an evening that
     differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev hidden <book.jsonl.gz> [--show] [--first]
-    The same for what stays on the game while groups of drawings are hidden (tools/answers_hidden.py).
+    The same for what stays on the game while groups of drawings are hidden.
 leafpeek-dev guides <book.jsonl> [--show] [--first]
-    The same for how collection guides are read (tools/answers_guides.py).
+    The same for how collection guides are read.
 leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
-    The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
+    The same for the book of recordings, clips, labels and pictures sent as differences.
 leafpeek-dev making <book.jsonl.gz> [--show] [--first]
-    The same for the book of the commands that make tables and letters (tools/answers_making.py).
+    The same for the book of the commands that make tables and letters.
 leafpeek-dev cutting <book.jsonl.gz> [--show] [--first]
-    The same for the book of the commands that cut the items' pictures and the pointer's hand from recordings (tools/answers_cutting.py).
+    The same for the book of the commands that cut the items' pictures and the pointer's hand from recordings.
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
-    The same for the book of the Development plugin (tools/answers_development.py).
+    The same for the book of the Development plugin.
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
     The same for the book of the Debugger or of Party Quester: each of its runs is played again.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -86,19 +89,19 @@ leafpeek-dev ground <book.jsonl> [--show] [--first]
 leafpeek-dev server <book.jsonl> [--show] [--first]
     The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
 leafpeek-dev overlay <book.jsonl.gz> [--show] [--first]
-    The same for the book of the overlay (tools/answers_overlay.py).
+    The same for the book of the overlay.
 leafpeek-dev screens <book.jsonl> --pictures <folder>
-    The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
+    The same for the book of recorded pictures of the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
-    The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
+    The same for the book of the settings and the plugins.
 leafpeek-dev commands <book.jsonl.gz> --pictures <repository> [--show] [--first]
-    The same for the book of what the commands print and write (tools/answers_commands.py).
+    The same for the book of what the commands print and write.
 leafpeek-dev rules <book.jsonl> [--show] [--first]
-    The same for the book of what check-rules finds (tools/answers_rules.py).
+    The same for the book of what check-rules finds.
 leafpeek-dev words <book.jsonl> [--show] [--first]
-    The same for the book of the words behind `leafpeek` (tools/answers_words.py).
+    The same for the book of the words behind `leafpeek`.
 leafpeek-dev host-books <book.jsonl.gz> [--show] [--first]
-    The same for the books settings, plugin-protocol and host-process (tools/answers_host.py).
+    The same for the books settings, plugin-protocol and host-process.
 leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev windows <book.jsonl.gz> [--show]

@@ -231,13 +231,13 @@ For each test the place was chosen by what the test is about; that its every lin
 | `test_the_engine_starts_and_leaves_a_held_list_alone` | the engine and its list |
 | `test_items_says_in_one_line_that_the_list_is_held` | the program `leafpeek` and its list |
 | `test_a_plugin_that_the_player_turned_off_does_not_start_while_its_file_is_held` | book, from the test: declarations, file, parse |
-| `test_a_change_that_waits_for_a_held_file_is_saved_when_leafpeek_stops` | the host's loop and its list |
+| `test_a_change_that_waits_for_a_held_file_is_saved_when_leafpeek_stops` | `rust/leafpeek/tests/run.rs`: `a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_is_told_before` |
 | `test_no_host_is_made_while_the_core_s_file_is_held` | book, from the test: file |
-| `test_several_held_files_wait_for_one_second_together` | the host's loop and its list |
+| `test_several_held_files_wait_for_one_second_together` | `rust/host/tests/threads.rs`: `at_the_start_several_held_files_wait_for_one_second_together` |
 | `test_a_driven_host_is_made_though_the_core_s_file_is_held_for_a_moment` | book, from the test: file, parse |
-| `test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together` | the host's loop and its list |
+| `test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together` | `rust/host/tests/threads.rs`: `at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together` |
 | `test_at_the_stop_writes_that_fail_share_the_same_second` | book, from the test: file, parse |
-| `test_the_files_of_a_host_whose_thread_is_stuck_are_left_to_it` | the host's loop and its list |
+| `test_the_files_of_a_host_whose_thread_is_stuck_are_left_to_it` | `rust/host/tests/threads.rs`: `a_change_that_waits_is_not_written_by_the_stop_while_a_step_is_stuck` |
 | `test_following_the_game_goes_on_when_only_the_letters_and_the_rate_are_not_known` | book, from the test: parse |
 | `test_an_edit_saved_between_two_tries_is_taken_in` | book: file; `settings.jsonl.gz` |
 | `test_what_another_program_has_half_written_between_two_tries_is_left_alone` | book, from the test: parse |

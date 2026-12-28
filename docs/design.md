@@ -3077,9 +3077,10 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
-with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
-repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
-`leafpeek/plugins/`, and a packaged release leaves `leafpeek/devtools/` out (pyproject.toml), so a player cannot turn it on. It
+with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only when the program itself
+lies in a copy of the repository, whose `tasks/` folder it needs. The program that players download holds the plugin's code too, but
+lies in no such copy, so there the setting turns nothing on and the core's log says why (`rust/leafpeek/tests/run.rs`:
+`a_program_that_lies_in_no_copy_of_the_repository_has_no_development_mode`). Somebody who puts the program into a copy of the repository can turn it on. It
 shows the collection tasks in the repository's `tasks/` folder that fit where the game's pictures come from, one at a time, and asks the host to record or capture for them
 (docs/recordings.md, "Collection tasks"). For that the protocol has two more messages, honoured **only for this plugin**: `collect`
 (plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`; with `capture` and `record`, `amount`,

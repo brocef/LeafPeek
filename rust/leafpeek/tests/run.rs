@@ -375,8 +375,14 @@ fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_bef
     assert!(settings.contains("screenshots_kept: 900"), "{settings}");
     assert!(elsewhere.0.join("plugin-data/market_analyzer").is_dir() && !elsewhere.0.join("settings").exists());
     assert!(folder.0.join("recordings/old").is_dir() && !folder.0.join("plugin-data").exists(), "nothing that is there moves, and nothing is added");
+    assert_eq!(names(&elsewhere.0.join("logs/plugins")), ["market_analyzer.log", "party_quester.log", "progression_tracker.log"]);
+    assert!(!folder.0.join("logs").exists());
     let log = std::fs::read_to_string(elsewhere.0.join("logs/core.log")).unwrap();
     assert!(log.contains("LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on"), "{log}");
+    // It was said before the log's file was open, and stands behind the first lines
+    let lines: Vec<&str> = log.lines().collect();
+    assert!(lines[0].contains(" started") && lines[1].contains("settings in "), "{log}");
+    assert!(lines[2].contains("LEAFPEEK_DEVELOPMENT") && lines.last().unwrap().ends_with("LeafPeek shut down"), "{log}");
 }
 
 #[test]
@@ -711,6 +717,62 @@ fn development_mode_needs_the_tasks_folder_of_the_repository() {
     assert_eq!(run.ended.join().unwrap(), 0);
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.contains("LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at "), "{log}");
+}
+
+/// What is given out holds the Development plugin too, so where the program lies is all that keeps a player from turning it on.
+#[test]
+fn a_program_that_lies_in_no_copy_of_the_repository_has_no_development_mode() {
+    let folder = Folder::new();
+    let program = folder.0.join(if cfg!(windows) { "LeafPeek.exe" } else { "LeafPeek" });
+    std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
+    let run = run_on(&folder.0.join("data"), &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"], Given { program, ..Given::default() });
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with Market Analyzer, ") && !running.contains("Development"), "{running}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("data/logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 1, but this program lies in no copy of LeafPeek's repository, so development mode is off"), "{log}");
+}
+
+/// Python's `test_run_reaches_the_plugin_s_file` and `test_each_kind_of_setting_the_form_sends_reaches_its_file`.
+#[test]
+fn what_the_page_s_switch_and_form_send_reaches_each_file() {
+    let folder = Folder::new();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    let sent = [
+        (r#"{"type": "turn", "plugin": "party_quester", "on": false}"#, "plugins/party_quester.yaml", "started: false"),
+        (r#"{"type": "setting", "owner": "market_analyzer", "name": "lookback_days", "value": 12}"#, "plugins/market_analyzer.yaml", "lookback_days: 12"),
+        (r#"{"type": "setting", "owner": "core", "name": "debug_pictures", "value": false}"#, "core.yaml", "debug_pictures: false"),
+        (r#"{"type": "setting", "owner": "core", "name": "font_set", "value": "windows"}"#, "core.yaml", "font_set: windows"),
+    ];
+    for (message, ..) in sent {
+        set(port, message);
+    }
+    for (message, file, line) in sent {
+        let there = || std::fs::read_to_string(folder.0.join("settings").join(file)).unwrap_or_default();
+        when(message, || there().lines().any(|one| one == line).then_some(()));
+    }
+    let refused = asked(port, "POST /send", r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 0}"#);
+    assert_eq!((refused.0.contains(" 400 "), refused.1.as_str()), (true, "core's screenshots_kept must be a whole number from 1 to 100000, not 0"));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// Python's `test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own`.
+#[test]
+fn a_logs_folder_that_cannot_be_written_is_said_once_and_stops_nothing() {
+    let folder = Folder::new();
+    std::fs::write(folder.0.join("logs"), "a file where the folder should be").unwrap();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    set(port, r#"{"type": "turn", "plugin": "debugger", "on": true}"#); // one log more in that folder
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let errors = run.errors.lock().unwrap();
+    assert_eq!(errors.matches("cannot be written").count(), 1, "{errors}");
 }
 
 /// `tests/web_cases/answers.json` says what the page's server answers. The web library's `answers.test.ts` gives the same answers to its side, so that the two

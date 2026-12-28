@@ -90,9 +90,13 @@ fn size(bytes: Option<u64>) -> String {
     }
 }
 
-/// The folder `tasks` of the copy of the repository that this program was built in or that the shell is in; None for a release.
+/// The folder `tasks` of the copy of the repository in which this program lies; None for a player's.
 pub fn beside() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
+    of_the_copy_with(&std::env::current_exe().ok()?)
+}
+
+/// The same for the program at this path.
+pub fn of_the_copy_with(program: &Path) -> Option<PathBuf> {
     program.ancestors().find(|folder| folder.join("rust/Cargo.toml").is_file()).map(|top| top.join("tasks"))
 }
 
