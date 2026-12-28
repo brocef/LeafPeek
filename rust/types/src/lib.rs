@@ -32,5 +32,5 @@ pub use maps::{Map, MapTitle};
 pub use player_shop::{PlayerShop, PlayerShopRow};
 pub use python::json::fraction_text;
 pub use readings::{Analysis, Fact, Place, ReadArea, Reading, Unread, UnreadPart, Value};
-pub use record::{FromJson, ToJson, word};
+pub use record::{FromJson, Known, ToJson, Word};
 pub use shop::{Shop, ShopItem};

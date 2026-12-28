@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Build and give out LeafPeek as single programs
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-27-write-leafpeek-s-core-in-rust-in-place-of-python

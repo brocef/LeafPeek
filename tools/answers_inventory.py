@@ -729,6 +729,13 @@ def _hands() -> Iterator[Case]:
         picture = fakes.pasted(ground, *fakes.hand(form), 30, 40)
         yield "hands_in_turn", f"{form}, cut off column by column", {"picture": picture, "windows": [[0, 0, 90, 120], *([0, n, 90, 120 - n] for n in range(56, 74))], "browser": False}
         yield "hands_in_turn", f"{form}, cut off row by row", {"picture": picture, "windows": [[0, 0, 90, 120], *([n, 0, 90 - n, 120] for n in range(48, 64)), [0, 0, 32, 120], [0, 0, 36, 120]], "browser": False}
+    # A hand of which one pixel too few of its own is in sight, while other pixels of the hand's colours are elsewhere in the window
+    for form, top, left in (("leaning", 62, 50), ("open", 30, 115)):
+        picture = fakes.pasted(ground, *fakes.hand(form), top + 20 * (form == "leaning"), left)
+        picture[10, 5:12] = slots.HAND[0]
+        if _reading({"browser": False}, lambda: pointer.search(picture)):  # noqa: B023
+            raise ValueError(f"{form} is found")
+        yield "hands_in_turn", f"{form} with too few of its own pixels in sight", {"picture": picture, "windows": [[0, 0, 90, 120]], "browser": False}
     # Two whole hands: neither is taken as the pointer. And a hand over black, where other forms fit too
     two = fakes.pasted(fakes.pasted(ground, *fakes.hand("open"), 4, 4), *fakes.hand("closed"), 50, 70)
     yield "hands_in_turn", "two hands", {"picture": two, "windows": [[0, 0, 90, 120], *windows], "browser": False}
