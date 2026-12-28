@@ -38,7 +38,7 @@ from leafpeek.engine.analysis import analyse  # noqa: E402
 from leafpeek.engine.glyphs import TEMPLATES, Font  # noqa: E402
 from leafpeek.extend import PanelPlace, Reading  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
-from leafpeek.tables import items  # noqa: E402
+from leafpeek.tables import equipment as equipment_table, items  # noqa: E402
 
 WORKERS = 3
 BOOK = BOOKS / "descriptions.jsonl"
@@ -111,6 +111,8 @@ ASKED: dict[str, Callable[..., Any]] = {
     "in_inks": lambda pixels, inks, sender: colours.in_inks(pixels, [colours.Ink(tuple(c), light, channel, redder) for c, light, channel, redder in inks],
                                                             None if sender is None else colours.LIGHT_MAC if sender == "mac" else colours.LIGHT),
     "line_boxes": lambda pixels: d._near_line_boxes(pixels) if extend.from_browser() else d._white_line_boxes(pixels),
+    "value_labels": lambda name, gender, lines: d.value_labels(name, gender, [d.ValueLine(label, np.zeros((1, 1), bool), changed, base, change, (0, 0), total)
+                                                                              for label, changed, base, change, total in lines]),
     "goes_on": d._goes_on,
     "requirement": d._requirement,
     "base_and_change": base_and_change,
@@ -416,7 +418,7 @@ def by_chance(n: int) -> Case:
 
 def wide(n: int) -> Case:
     """A case of any kind, for a comparison outside the repository."""
-    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked, far_hand, unseen, two, slotted, exacted, lined, going_on, required, changed)[n % 18](n)
+    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked, far_hand, unseen, two, slotted, exacted, lined, going_on, required, changed, labelled, glowing)[n % 20](n)
 
 
 def small(n: int) -> Case:
@@ -768,10 +770,11 @@ def exacted(n: int) -> Case:
     for row in rows:
         for column in columns:
             if 0 <= row < height and column < width and draw.random() < 0.6:
-                pixels[row, column] = np.clip(inks[draw.randrange(len(inks))] + rng.integers(-4, 5), 0, 255)
+                off = draw.choice(([draw.randint(-4, 4)] * 3, [draw.randint(-4, 4)] * 3, [draw.randint(-45, 45), 0, 0], [draw.randint(-45, 45), draw.randint(-4, 4), 0]))
+                pixels[row, column] = np.clip(inks[draw.randrange(len(inks))] + off, 0, 255)
     if draw.random() < 0.6:  # orange as one system sends it, for telling which it was
         for column in range(20, 20 + draw.choice((1, 2, 9))):
-            pixels[jobs + draw.choice((0, 3, 7 - 1)), column] = [np.clip(c, 0, 255) for c in draw.choice(((0, 170, 255), (0, 153, 255), (40, 150, 240), (60, 150, 255), (0, 160, 240)))]
+            pixels[jobs + draw.choice((0, 3, 7 - 1)), column] = [np.clip(c, 0, 255) for c in draw.choice(((0, 170, 255), (0, 153, 255), (40, 150, 240), (60, 150, 255), (0, 160, 240), (120, 140, 255), (170, 170, 170), (255, 150, 170), (180, 160, 180)))]
     # The marks of the lines of stats, each with some inks along its borders
     for k in range(3):
         top = stats + k * d.PITCH
@@ -878,6 +881,51 @@ def changed(n: int) -> Case:
             column = int(columns[-1]) + draw.choice((0, 1, 2)) if draw.random() < 0.7 else int(columns[0]) - draw.choice((1, 2))
             pixels[draw.randrange(d.HEIGHT), min(max(column, 0), pixels.shape[1] - 1)] = draw.choice((d.CREAM, d.CREAM, d.MORE, d.LESS))
     return "base_and_change", f"changed {n}", {"pixels": pixels, "letters": letters, "browser": False, "start": None}
+
+
+PIECES = sorted((piece for name in sorted({item.name for item in items.table()}) for piece in equipment_table.of(name)), key=lambda piece: (piece.name, piece.gender or "", piece.kind))
+_NAMES = {item.name for item in items.table()}
+BEGUN = sorted((name[:at], name) for name in _NAMES for at in range(2, len(name)) if name[at] == " " and name[:at] in _NAMES)  # a name, and a longer one it begins
+
+
+def labelled(n: int) -> Case:
+    """What the value of each stat line can show, by the item's name and gender: the table's stats, and some that are not."""
+    draw = random.Random(f"labelled {n}")
+    piece = draw.choice(PIECES)
+    lines: list[list[Any]] = [["Type", False, None, None, None], ["Attack Speed", False, None, None, None]]
+    for label, value in [*piece.stats.items(), (draw.choice(("Knockback Chance", "", "No Such Stat", "Remaining Enhancements", "STR", "Weapon ATT")), draw.randint(0, 9))]:
+        change = draw.choice((None, 0, 2, -1, -value, -value - 1, 1 - value))
+        base = draw.choice((value, value, value, value + 1, None))
+        total = draw.choice((None, value, (base or 0) + (change or 0), (base or 0) + (change or 0)))
+        lines.append([label, change is not None or draw.random() < 0.1, base if change is not None else None, change, total])
+    return "value_labels", f"labelled {n}", {"name": draw.choice((piece.name, piece.name, piece.name, "Leaf", "No Such Item", None)),
+                                             "gender": draw.choice((piece.gender, piece.gender, piece.gender, None, "F", "M")), "lines": lines}
+
+
+def glowing(n: int) -> Case:
+    """A name whose first words are another item's whole name, and whose further letters, or one of its letters, are a little off their colour."""
+    draw = random.Random(f"glowing {n}")
+    letters = draw.choice(("crossover", "windows"))
+    short, long = draw.choice(BEGUN)
+    colour = d.WHITE if draw.random() < 0.7 else d.ORANGE
+    improved = "" if colour == d.WHITE else " (+3)"
+    with extend._reading_as(False, letters):
+        first, ink = drawn(short, colour, None, None), drawn(long + improved, colour, None, None if draw.random() < 0.5 else draw.choice((225, 277)))
+    shown = np.flatnonzero((first == colour).all(-1)[:, d.NAME:].any(0))
+    from_ = d.NAME + int(shown.max() if len(shown) else 0) + draw.choice((1, 1, 1, 2, -4, 9))
+    until = ink.shape[1] if draw.random() < 0.7 else from_ + draw.choice((1, 3, 8))
+    by = draw.choice((1, 6, d.UNDER_GLOW, d.UNDER_GLOW, d.UNDER_GLOW + 1, 40))
+    part = ink[:, from_:until]
+    part[(part == colour).all(-1)] = [abs(c - by) for c in colour]
+    if draw.random() < 0.15:  # the letters begin farther from the box's edge
+        by = draw.choice((d.GAP - 1, d.GAP, d.GAP + 1, d.GAP + 2))
+        ink[:, d.NAME + by:] = ink[:, d.NAME:-by].copy()
+        ink[:, d.NAME:d.NAME + by] = 0
+    if draw.random() < 0.3:  # the tip of the item's picture under them
+        ink[draw.choice((9, 10, 11, 12)), draw.randint(d.NAME, ink.shape[1] - 1)] = colour
+    pixels = np.full((90, ink.shape[1] + 40, 3), 130, np.uint8)
+    put(pixels, ink[:80], 6, 5, False)
+    return "described", f"glowing {n}", {"pixels": pixels, "letters": letters, **way(draw.choice((None, None, "mac", "windows")), draw.choice(STARTS))}
 
 
 def draw_share(n: int) -> int:
