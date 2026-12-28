@@ -206,7 +206,7 @@ fn line(area: View, context: &Context) -> Result<(Option<StatLine>, Option<Why>)
         return read(0);
     }
     match base_and_change(&parts, context)? {
-        Some((base, change)) if base + change == total => read(change),
+        Some((base, change)) if base.checked_add(change) == Some(total) => read(change),
         Some(_) => gave_up("sum_differs", label),
         None => gave_up("change_unread", label),
     }
