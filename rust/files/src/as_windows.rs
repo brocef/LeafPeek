@@ -59,6 +59,11 @@ impl Open for Opened {
         }
         self.file.add(data)
     }
+
+    /// Never refused here. Whether Windows does it while another program has locked the content was not tried.
+    fn sync(&mut self) -> io::Result<()> {
+        self.file.sync()
+    }
 }
 
 impl Drop for Opened {

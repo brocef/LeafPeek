@@ -142,8 +142,18 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     Ok((host, reader))
 }
 
-/// Stops what was begun, however the command ends: the page is told, then the host stops, and only then does the server give its port back, so that until then
-/// the page can say that LeafPeek is shutting down.
+/// Closes the core's log, however the command ends. Made before `Running`, so that it goes after it, and after recordings that are still being written then:
+/// one that fails is told in the log.
+pub struct LogOpen(pub Arc<Host>);
+
+impl Drop for LogOpen {
+    fn drop(&mut self) {
+        self.0.close_log();
+    }
+}
+
+/// Stops what was begun, but for the log (`LogOpen`), however the command ends: the page is told, then the host stops, and only then does the server give its
+/// port back, so that until then the page can say that LeafPeek is shutting down.
 pub struct Running<'a> {
     pub around: &'a Around,
     pub host: Arc<Host>,
@@ -153,7 +163,7 @@ pub struct Running<'a> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         self.controls.stop();
-        self.host.stop();
+        self.host.stop_all_but_the_log();
         self.around.ignore_stops();
     }
 }

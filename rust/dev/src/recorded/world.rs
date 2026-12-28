@@ -54,7 +54,7 @@ impl Files for Shaky {
     }
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         if self.full.load(Ordering::SeqCst) && data.starts_with(b"\x89PNG") {
-            return Err(io::Error::other("the disk is full"));
+            return Err(io::Error::new(io::ErrorKind::StorageFull, "the disk is full"));
         }
         self.disk.write(path, data)
     }
@@ -99,6 +99,12 @@ impl Files for Shaky {
     }
     fn sync(&self, path: &Path) -> io::Result<()> {
         self.disk.sync(path)
+    }
+    fn sync_folder(&self, folder: &Path) -> io::Result<()> {
+        self.disk.sync_folder(folder)
+    }
+    fn hold(&self, path: &Path, new: bool) -> io::Result<files::Hold> {
+        self.disk.hold(path, new)
     }
     fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.disk.link(from, to)

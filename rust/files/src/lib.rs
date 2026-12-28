@@ -17,6 +17,7 @@ pub use memory::{Found, Memory};
 pub use words::{as_text, decoded, kind, meant, read_text, reason, said, windows_number};
 
 use std::fmt::Debug;
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -51,6 +52,15 @@ pub trait Open: Debug + Send {
     fn size(&self) -> u64;
     /// Writes all of this at the end. When it fails, a part can have been written.
     fn add(&mut self, data: &[u8]) -> io::Result<()>;
+    /// `os.fsync` of the open file, as `Files::sync` by its path. A file that was deleted meanwhile (not on Windows) is no error.
+    fn sync(&mut self) -> io::Result<()>;
+}
+
+/// A file that this alone holds (`Files::hold`), until this is dropped or the program ends, however it does.
+#[derive(Debug)]
+pub struct Hold {
+    /// The system's lock goes with the open file. None for the files in memory, which end with the program.
+    _file: Option<File>,
 }
 
 /// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
@@ -95,6 +105,20 @@ pub trait Files: Debug + Send + Sync {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>>;
     /// `os.fsync` of the file: it returns once what was written is on the disk itself, and outlives a computer that stops. Nothing in memory.
     fn sync(&self, path: &Path) -> io::Result<()>;
+    /// The same for the names in a folder: which files it has. Nothing in memory, and nothing on Windows, which keeps a journal of them by itself.
+    fn sync_folder(&self, _folder: &Path) -> io::Result<()> {
+        Ok(())
+    }
+    /// Holds an empty file against everybody else, in this program and in others, so that they can see that its maker is still at work. `new`: makes it, and
+    /// it must not be there yet; else it must be there. `WouldBlock` while somebody else holds it, `Unsupported` on a disk that cannot do this. In
+    /// memory whoever made such a file still holds it, since it ends with the program.
+    fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        if new {
+            self.write_new_private(path, b"")?;
+            return Ok(Hold { _file: None });
+        }
+        Err(if self.exists(path) { io::ErrorKind::WouldBlock } else { io::ErrorKind::NotFound }.into())
+    }
     /// `path.stat()`
     fn about(&self, path: &Path) -> io::Result<About>;
 
