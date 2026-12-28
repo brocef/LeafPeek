@@ -154,8 +154,9 @@ pub fn seen(told: &Value, pixels: &Arc<Pixels>) -> Option<Observation> {
     let window = maybe(told.get("window")?, window)?;
     let look = match maybe(told.get("reason")?, |reason| reason_named(reason.as_str()?))? {
         Some(reason) => Look::Nothing { reason, window },
-        // The tests have pictures without a window, which no input gives.
+        // The tests have pictures without a window, which no input gives. Python then goes on as with the window of before, so one window stands for all of them.
         None => {
+            let window = window.or_else(|| self::window(&json!([0, 1, 1])));
             let parts = maybe(told.get("parts")?, parts)?.map(Arc::new);
             Look::Picture(Picture { window: window?, pixels: pixels.clone(), again: told.get("again")?.as_bool()?, parts, surface: None })
         }
@@ -313,7 +314,8 @@ fn screen(told: &Value) -> Option<world_channel::Seen> {
 
 fn play(told: &Value) -> Option<InPlay> {
     let text = |told: &Value| told.as_str().map(str::to_owned);
-    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, text(map.get(1)?)?)))?;
+    // Some tests give a map one name alone; only whether two are the same counts.
+    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, map.get(1).map_or(Some(String::new()), text)?)))?;
     Some(InPlay { bright: told.get(0)?.as_bool()?, map, window: maybe(told.get(2)?, |window| channel_window(window.get(0)?, window.get(1)?))? })
 }
 

@@ -414,7 +414,8 @@ def at_bounds() -> Iterator[Case]:
 
     for length in (40, 41):
         text = "x" * length
-        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": {"id": "b", "text": text}}]})
+        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": text, "id": "b"}]})
+        yield panel(f"a cell's button of {length} letters", {"type": "stat", "label": "l", "value": {"button": {"id": "b", "text": text}}})
         yield panel(f"an input's button of {length} letters", {"type": "input", "id": "i", "button": text})
         yield panel(f"a range of {length} letters", {"type": "chart", "series": [], "ranges": [{"text": text, "seconds": 60}]})
     for length in (500, 501):
@@ -444,7 +445,9 @@ def at_bounds() -> Iterator[Case]:
         for name in ("web_panel", "overview"):
             yield "read", f"sections {depth} deep in {name}", {"plugin": {name: [part]}, "chosen": {}}
     yield "plugin", "a row with a mark alone", {"messages": [HELLO, STATE], "draw": [make("Row", parts=["a"], mark="up")]}
-    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16):  # where Python begins to write an exponent
+    for number in (float(BIGGEST), float(BIGGEST + 1)):
+        yield panel(f"the number {number}", {"type": "stat", "label": "l", "value": {"number": number}})
+    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16, float("inf"), float("-inf")):  # where Python begins to write an exponent
         yield "message", f"the number {number}", {"kind": "handed", "data": number}
     for month in range(1, 13):  # around the ends of the months, and of February in years of each kind
         first = datetime(2025, month, 1, tzinfo=timezone.utc)

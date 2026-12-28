@@ -2,8 +2,16 @@
 //! keep to is said at `system::web::Web`.
 //!
 //! Each download has a session of its own, as Python makes an opener for each, so that a changed proxy is seen and nothing stays behind.
+//!
+//! Two limits remain, found by trying. Both need the one site that is asked to turn hostile, and nothing simple in NSURLSession ends them:
+//!
+//! - **An answer whose headers never end:** `get` gives up after `ANSWER` seconds, but macOS may keep the connection, go on reading headers from it, with up
+//!   to about half a processor and with memory for each new header, and hold up the next `get` until its time is over too. This lasts until the site stops or
+//!   LeafPeek ends. Cancelling the task before the session, suspending it, or giving up before macOS' own limit changes nothing.
+//! - **A packed answer** is refused at its head, but macOS unpacks what came together with the head before it asks. That was mostly about 40 MB of memory,
+//!   and once in a while several hundred, for zeros sent without a pause by a server on the same computer.
 
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +29,8 @@ use objc2_foundation::{
 use system::web::{ANSWER, Answer, HEADERS, MOST, SITE, WHOLE, Web};
 
 const TOO_LONG: &str = "no answer in time";
+const PACKED: &str = "the answer is packed, which was not asked for";
+const MANY: &str = "more than one answer came";
 /// Beside `HEADERS`: what Python's own library says, and an empty line where macOS would by itself name the player's language.
 const PLAIN: [(&str, &str); 2] = [("Accept-Encoding", "identity"), ("Accept-Language", "")];
 
@@ -55,8 +65,7 @@ impl Web for SystemWeb {
             let listener = Listener::new(sender);
             let session = self.session(&listener);
             session.dataTaskWithRequest(&request(&url)).resume();
-            // macOS keeps to the limits itself; this holds should it not.
-            let got = came.recv_timeout(Duration::from_secs_f64(self.whole)).unwrap_or_else(|_| Err(TOO_LONG.to_owned()));
+            let got = self.wait(&came);
             session.invalidateAndCancel(); // hangs up, and lets go of the listener
             got
         })
@@ -64,9 +73,14 @@ impl Web for SystemWeb {
 }
 
 impl SystemWeb {
+    /// macOS keeps to the limits itself; this holds should it not.
+    fn wait(&self, came: &Receiver<Result<Answer, String>>) -> Result<Answer, String> {
+        came.recv_timeout(Duration::from_secs_f64(self.whole)).unwrap_or_else(|_| Err(TOO_LONG.to_owned()))
+    }
+
     /// A session that keeps nothing: no cookies, no passwords, no answers.
     fn session(&self, listener: &Listener) -> Retained<NSURLSession> {
-        let how = NSURLSessionConfiguration::ephemeralSessionConfiguration();
+        let how = off_the_disk();
         how.setHTTPCookieStorage(None);
         how.setHTTPShouldSetCookies(false);
         how.setHTTPCookieAcceptPolicy(NSHTTPCookieAcceptPolicy::Never);
@@ -79,6 +93,11 @@ impl SystemWeb {
         // SAFETY: without a queue macOS makes one that calls the listener once at a time, on a thread of its own; the listener may be used on any.
         unsafe { NSURLSession::sessionWithConfiguration_delegate_delegateQueue(&how, Some(ProtocolObject::from_ref(listener)), None) }
     }
+}
+
+/// What a session begins with: macOS' kind that writes nothing to the disk. The ordinary kind makes folders in the player's Library, whatever is set later.
+fn off_the_disk() -> Retained<NSURLSessionConfiguration> {
+    NSURLSessionConfiguration::ephemeralSessionConfiguration()
 }
 
 fn request(url: &NSURL) -> Retained<NSMutableURLRequest> {
@@ -103,12 +122,21 @@ impl Heard {
     }
 
     /// The head of the answer came. Whether what follows it is wanted.
-    fn head(&self, answer: Answer) -> bool {
+    ///
+    /// macOS unpacks a packed answer whether or not it was asked for, and one that is small on its way can fill the memory; so none is taken. An answer of
+    /// many parts (`multipart/x-mixed-replace`) comes with a head for each part, and each would have the whole size to itself; so a second head ends it.
+    fn head(&self, answer: Answer, packed: bool) -> bool {
+        let mut heard = self.answer.lock().unwrap_or_else(PoisonError::into_inner);
+        let refused = if packed { Some(PACKED) } else { heard.is_some().then_some(MANY) };
+        if let Some(why) = refused {
+            self.tell(Err(why.to_owned()));
+            return false;
+        }
         let wanted = answer.status == 200 && answer.length.is_none_or(|length| length <= MOST as u64);
         if !wanted {
             self.tell(Ok(answer.clone()));
         }
-        *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+        *heard = Some(answer);
         wanted
     }
 
@@ -130,6 +158,12 @@ impl Heard {
 /// 0 for one that is no number of an answer, which counts as a failure.
 fn status(response: &NSURLResponse) -> u16 {
     response.downcast_ref::<NSHTTPURLResponse>().and_then(|response| u16::try_from(response.statusCode()).ok()).unwrap_or_default()
+}
+
+/// Whether the answer says that it is packed in any way.
+fn packed(response: &NSURLResponse) -> bool {
+    let how = response.downcast_ref::<NSHTTPURLResponse>().and_then(|response| response.valueForHTTPHeaderField(&NSString::from_str("Content-Encoding")));
+    how.is_some_and(|how| !how.to_string().trim().eq_ignore_ascii_case("identity"))
 }
 
 /// An error in words that hold nothing of what the site or a proxy sent.
@@ -179,7 +213,8 @@ define_class!(
             // SAFETY: a text that macOS never changes.
             let certificate = asked.protectionSpace().authenticationMethod().isEqualToString(unsafe { NSURLAuthenticationMethodServerTrust });
             if let Some(question) = asked.failureResponse().filter(|_| !certificate) {
-                self.ivars().tell(Ok(Answer { status: status(&question), length: None, data: Vec::new() }));
+                let got = if packed(&question) { Err(PACKED.to_owned()) } else { Ok(Answer { status: status(&question), length: None, data: Vec::new() }) };
+                self.ivars().tell(got);
                 return answer.call((NSURLSessionAuthChallengeDisposition::CancelAuthenticationChallenge, std::ptr::null_mut()));
             }
             let how = if certificate { NSURLSessionAuthChallengeDisposition::PerformDefaultHandling } else { NSURLSessionAuthChallengeDisposition::RejectProtectionSpace };
@@ -197,7 +232,7 @@ define_class!(
         #[unsafe(method(URLSession:dataTask:didReceiveResponse:completionHandler:))]
         fn answered(&self, _: &NSURLSession, _: &NSURLSessionDataTask, response: &NSURLResponse, go_on: &DynBlock<dyn Fn(NSURLSessionResponseDisposition)>) {
             let length = u64::try_from(response.expectedContentLength()).ok(); // -1 when it does not say
-            let wanted = self.ivars().head(Answer { status: status(response), length, data: Vec::new() });
+            let wanted = self.ivars().head(Answer { status: status(response), length, data: Vec::new() }, packed(response));
             go_on.call((if wanted { NSURLSessionResponseDisposition::Allow } else { NSURLSessionResponseDisposition::Cancel },));
         }
 
@@ -222,6 +257,10 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::thread::{self, JoinHandle};
+    use std::time::Instant;
+
+    use block2::RcBlock;
+    use objc2_foundation::{NSURLAuthenticationChallengeSender, NSURLAuthenticationMethodClientCertificate, NSURLAuthenticationMethodNTLM, NSURLProtectionSpace};
 
     use super::*;
 
@@ -319,6 +358,106 @@ mod tests {
         let (got, _) = asked(&[b"HTTP/1.1 200 OK\r\n\r\n", &vec![b'x'; MOST]], true)?;
         assert_eq!(got.map(|answer| (answer.length, answer.data.len())), Ok((None, MOST)));
         Ok(())
+    }
+
+    /// "icon", packed by gzip. macOS would unpack it.
+    const GZIP: [u8; 24] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 203, 76, 206, 207, 3, 0, 219, 41, 148, 101, 4, 0, 0, 0];
+
+    #[test]
+    fn a_packed_answer_is_refused() -> Done {
+        for how in ["gzip", "GZIP", "x-gzip", "gzip, gzip", "identity, gzip", "identity\r\nContent-Encoding: gzip", "unknown"] {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Encoding: {how}\r\nContent-Length: {}\r\n\r\n", GZIP.len());
+            assert_eq!(asked(&[head.as_bytes(), &GZIP], false)?.0, Err("the answer is packed, which was not asked for".to_owned()), "{how}");
+        }
+        for status in ["404 x", "401 x\r\nWWW-Authenticate: Basic realm=\"a\""] {
+            let head = format!("HTTP/1.1 {status}\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n\r\n", GZIP.len());
+            assert_eq!(asked(&[head.as_bytes(), &GZIP], false)?.0, Err("the answer is packed, which was not asked for".to_owned()), "{status}");
+        }
+        for how in ["identity", "Identity"] {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\nabc");
+            assert_eq!(asked(&[head.as_bytes()], false)?.0, answer(200, Some(3), b"abc"), "{how}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_answer_of_many_parts_is_refused() -> Done {
+        let head = b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=B\r\n\r\n";
+        let part = b"--B\r\nContent-Type: image/png\r\n\r\nabc\r\n";
+        assert_eq!(asked(&[head, part, part, b"--B--\r\n"], true)?.0, Err("more than one answer came".to_owned()));
+        Ok(())
+    }
+
+    /// No download is made here. Asking an ordinary session would write into the Library folder of whoever runs the tests.
+    #[test]
+    fn the_session_keeps_nothing_and_knows_the_limits() {
+        assert!(off_the_disk().URLCache().is_none_or(|cache| cache.diskCapacity() == 0)); // the ordinary kind has room on the disk
+        let session = SystemWeb::new().session(&Listener::new(mpsc::channel().0));
+        let how = session.configuration();
+        session.invalidateAndCancel();
+        assert!(how.HTTPCookieStorage().is_none() && !how.HTTPShouldSetCookies());
+        assert_eq!(how.HTTPCookieAcceptPolicy(), NSHTTPCookieAcceptPolicy::Never);
+        assert!(how.URLCredentialStorage().is_none());
+        assert!(how.URLCache().is_none());
+        assert_eq!(how.requestCachePolicy(), NSURLRequestCachePolicy::ReloadIgnoringLocalCacheData);
+        assert_eq!((how.timeoutIntervalForRequest(), how.timeoutIntervalForResource()), (ANSWER, WHOLE));
+    }
+
+    /// macOS' own limits are held by the test above.
+    #[test]
+    fn leafpeek_itself_gives_up_should_macos_say_nothing() {
+        let (_sender, came) = mpsc::channel(); // held, so that it is the time that ends it
+        let began = Instant::now();
+        assert_eq!(SystemWeb { whole: 0.05, ..SystemWeb::new() }.wait(&came), Err(TOO_LONG.to_owned()));
+        assert!(began.elapsed() < Duration::from_secs_f64(WHOLE));
+    }
+
+    /// What the listener answers to a question of this kind that came without an answer of the site.
+    fn answered(kind: &NSString) -> Option<(NSURLSessionAuthChallengeDisposition, bool)> {
+        let space = NSURLProtectionSpace::initWithHost_port_protocol_realm_authenticationMethod(
+            NSURLProtectionSpace::alloc(),
+            &NSString::from_str("127.0.0.1"),
+            443,
+            Some(&NSString::from_str("https")),
+            None,
+            Some(kind),
+        );
+        let nobody: Option<&ProtocolObject<dyn NSURLAuthenticationChallengeSender>> = None;
+        // SAFETY: the types are those of the method. A session's questions are answered through the handler, so nobody asks for the sender.
+        let question: Retained<NSURLAuthenticationChallenge> = unsafe {
+            msg_send![
+                NSURLAuthenticationChallenge::alloc(),
+                initWithProtectionSpace: &*space,
+                proposedCredential: None::<&NSURLCredential>,
+                previousFailureCount: 0_isize,
+                failureResponse: None::<&NSURLResponse>,
+                error: None::<&NSError>,
+                sender: nobody
+            ]
+        };
+        let listener = Listener::new(mpsc::channel().0);
+        let session = SystemWeb::new().session(&listener);
+        let url = NSURL::URLWithString(&NSString::from_str("https://127.0.0.1/"))?;
+        let task = session.dataTaskWithURL(&url); // never begun
+        let (said, says) = mpsc::channel();
+        let answer = RcBlock::new(move |how, credential: *mut NSURLCredential| {
+            let _ = said.send((how, credential.is_null()));
+        });
+        // SAFETY: all of them live until the method ends, and the handler takes what the method gives it.
+        unsafe { listener.URLSession_task_didReceiveChallenge_completionHandler(&session, &task, &question, &answer) };
+        session.invalidateAndCancel();
+        says.try_recv().ok()
+    }
+
+    /// With macOS' own handling it would look for a certificate or a password of the player's.
+    #[test]
+    fn only_the_site_s_certificate_is_left_to_macos() {
+        // SAFETY: texts that macOS never changes.
+        let (site, player, password) = unsafe { (NSURLAuthenticationMethodServerTrust, NSURLAuthenticationMethodClientCertificate, NSURLAuthenticationMethodNTLM) };
+        assert_eq!(answered(site), Some((NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, true)));
+        for kind in [player, password] {
+            assert_eq!(answered(kind), Some((NSURLSessionAuthChallengeDisposition::RejectProtectionSpace, true)));
+        }
     }
 
     #[test]

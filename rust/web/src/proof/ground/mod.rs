@@ -58,8 +58,8 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "plugin" => recipes::plugin(given)?,
         "same_name" => plugin::same_name(get("name").text(), get("folded").text()).to_json(),
         "set_aside" => set_aside(given)?,
-        "value" => value(get("kind").text().unwrap_or_default(), get("json"))?,
-        "message" => messages::message(given)?,
+        "value" => value(get("kind").text().unwrap_or_default(), get("json"))?.written().into(),
+        "message" => messages::message(given)?.written().into(),
         _ => return Err("Rust does not know this function".to_owned()),
     })
 }

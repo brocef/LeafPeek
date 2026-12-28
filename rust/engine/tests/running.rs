@@ -1,5 +1,5 @@
 //! The engine at work: its thread, its inputs, errors, stopping and the kept picture. Follows `tests/test_engine.py`, `tests/test_channel_hurry.py`,
-//! `tests/test_picture_rate.py` and `tests/test_reading_status.py`. What it reads and tells is compared with Python by `rust/books/engine_runs.jsonl`.
+//! `tests/test_picture_rate.py` and `tests/test_reading_status.py`. What it reads and tells is compared with Python by `rust/books/engine_runs.jsonl.gz`.
 
 use std::collections::VecDeque;
 use std::io;
@@ -229,7 +229,9 @@ fn stop_returns_soon_while_a_capture_and_a_function_are_stuck() -> Done {
     let started = Instant::now();
     engine.stop();
     assert!(started.elapsed() < PATIENCE / 2); // it has limits of its own, 0.8 seconds each
+    assert!(!engine.wait(Some(0.0)) && !engine.wait(Some(0.05))); // its thread still waits for the picture, so it has not ended
     drop((release, held));
+    assert!(engine.wait(Some(PATIENCE.as_secs_f64())) && engine.wait(None));
     Ok(())
 }
 

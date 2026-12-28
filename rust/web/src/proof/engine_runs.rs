@@ -26,13 +26,13 @@ pub type Load<'a> = dyn FnMut(&str) -> Result<Arc<Pixels>, String> + 'a;
 
 /// Has no pictures of its own: they are handed to `Engine::process`. It keeps how many a second were asked for.
 struct Input {
-    system: Option<System>,
+    system: Mutex<Option<System>>,
     asked: Mutex<Vec<Option<f64>>>,
 }
 
 impl FrameInput for Input {
     fn pictures_from(&self) -> Option<System> {
-        self.system
+        *self.system.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn hurry(&self, rate: Option<f64>) {
@@ -91,21 +91,27 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     });
     let around = Around { log, ..around() };
     let files = around.files.clone();
-    let system = match run.get("from").and_then(Value::as_str) {
+    let from = |told: &Value| match told.as_str() {
         Some("windows") => Some(System::Windows),
         Some("mac") => Some(System::Mac),
         _ => None,
     };
+    let system = Mutex::new(run.get("from").and_then(from));
     let truth = |name| run.get(name).and_then(Value::as_bool).ok_or_else(wrong);
     let (input, asking) = (Arc::new(Input { system, asked: Mutex::default() }), Arc::new(Asking::default()));
     let (browser, items) = (truth("browser")?, Some(PathBuf::from(FOLDER)));
     let learn = items.clone().filter(|_| !browser);
-    let engine = Engine::new(input.clone(), Options { browser, learn, learned: items, asking: Some(asking.clone()), ..Options::new(around) })?;
+    let helpers: Vec<&str> = run.get("helpers").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let engine =
+        Engine::new(input.clone(), Options { helpers: (helpers::BUILT_IN, &helpers), browser, learn, learned: items, asking: Some(asking.clone()), ..Options::new(around) })?;
     let (mut values, mut looked, mut found) = (Told::default(), Map::new(), Vec::new());
     for step in run.get("steps").and_then(Value::as_array).ok_or_else(wrong)? {
         let time = step.get("time").and_then(number).ok_or_else(wrong)?;
         if let Some(told) = step.get("items") {
             write(&*files, told).ok_or_else(wrong)?; // another program learned something
+        }
+        if let Some(told) = step.get("from") {
+            *input.system.lock().unwrap_or_else(PoisonError::into_inner) = from(told);
         }
         if let Some(need) = step.get("need") {
             let names: Option<BTreeSet<&str>> = need.as_array().map(|names| names.iter().filter_map(Value::as_str).collect());

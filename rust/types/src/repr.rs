@@ -42,3 +42,17 @@ fn repr_letters(letters: &[u32]) -> String {
     found.push(quote);
     found
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::Json;
+
+    /// What Python writes of a text with half a letter beside one kind of quotation mark, and beside both.
+    #[test]
+    fn half_a_letter_stands_in_the_quotation_marks_that_python_takes() {
+        let half = |rest: &str| Json::HalfLetter([0xd83d].into_iter().chain(rest.chars().map(u32::from)).collect());
+        assert_eq!(half("'").repr(), r#""\ud83d'""#);
+        assert_eq!(half("'\"").repr(), r#"'\ud83d\'"'"#);
+        assert_eq!(half("\"").repr(), r#"'\ud83d"'"#);
+    }
+}
