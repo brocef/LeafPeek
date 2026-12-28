@@ -70,6 +70,14 @@ fn fill(db: &Connection, database: &Json) -> Result<(), Wrong> {
     Ok(())
 }
 
+/// Writes a book's database to a new file.
+pub fn make(path: &Path, database: &Json) -> Result<(), Wrong> {
+    let db = Connection::open(path).map_err(refused)?;
+    db.execute_batch("pragma foreign_keys = off").map_err(refused)?;
+    fill(&db, database)?;
+    db.close().map_err(|(_, error)| refused(error))
+}
+
 impl Run {
     /// `folder`: for the files of a store that is opened for reading alone.
     pub fn new(head: &Json, folder: &Path) -> Result<Self, Wrong> {
@@ -81,9 +89,7 @@ impl Run {
         let store = if read_only {
             let path = folder.join("only-read.sqlite3");
             let _ = std::fs::remove_file(&path); // of the run before
-            let db = Connection::open(&path).map_err(refused)?;
-            fill(&db, field(head, "database")?)?;
-            db.close().map_err(|(_, error)| refused(error))?;
+            make(&path, field(head, "database")?)?;
             Store::read_only(&path, outside).map_err(|error| format!("{error:?}"))?
         } else {
             let db = Connection::open_in_memory().map_err(refused)?;
@@ -133,7 +139,6 @@ impl Run {
             "counts" => store.counts().map(|(visits, rows)| vec![visits, rows].into()),
             "listing_count" => store.listing_count().map(Json::from),
             "last_seen" => store.last_seen().map(Json::from),
-            "worlds" => store.worlds().map(texts),
             "worlds_of" => store.worlds_of(text("seller")?).map(texts),
             "newest_world" => store.newest_world().map(Json::from),
             "items" => store.items(since()?).map(|items| all(items.iter().map(told_item))),
@@ -154,13 +159,6 @@ impl Run {
                 all(sales.iter().map(|one| sale(one).into()))
             }),
             "identity" => store.identity(text("name")?).map(|(id, category)| all([told_field(&id), told_field(&category)])),
-            "own_listings" => store.own_listings(text("name")?, world).map(|found| {
-                found.map_or(Json::Null, |(seen, rows)| {
-                    let row =
-                        |one: &crate::store::OwnRow| all([told_field(&one.price), told_field(&one.per_bundle), one.sold.into(), one.category.as_str().into(), told_field(&one.id)]);
-                    all([seen.into(), all(rows.iter().map(row))])
-                })
-            }),
             "_had" => store.had(text("seller")?, text("name")?).map(Json::from),
             "previous" => store.previous(&visit(field(given, "visit")?)?).map(|found| found.as_ref().map_or(Json::Null, told_record)),
             "earlier" => store.earlier(&visit(field(given, "visit")?)?).map(|found| all(found.iter().map(told_earlier))),

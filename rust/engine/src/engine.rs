@@ -549,7 +549,7 @@ impl Core {
         if analysis.areas.contains_key(player_shop::NAME) && !left_out.contains(player_shop::NAME) {
             // Python counts by the computer's clock, for the whole program.
             if let Some(line) = self.refusals.count(refused, time) {
-                self.shared.log.info(&line);
+                self.shared.log.of("builtin.player_shop").info(&line);
             }
         }
         let (mut readings, areas, unread) = (analysis.readings, analysis.areas, analysis.unread);
@@ -674,7 +674,7 @@ impl Core {
     fn tell_faults(&mut self, faults: &[(&'static str, Fault)]) {
         for (reader, Fault(why)) in faults {
             if self.told.readers.insert((reader, why)) {
-                self.shared.log.error(&format!("the reader {reader} failed ({why}); its values are given as failed, and this is said once"));
+                self.shared.log.of("engine.analysis").error(&format!("the reader {reader} failed ({why}); its values are given as failed, and this is said once"));
             }
         }
     }

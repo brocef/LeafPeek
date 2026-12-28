@@ -19,7 +19,7 @@ use system::{Button, Event, Place, ScrollArea, Shape};
 use types::{Json, Object};
 
 use super::collecting::Lines;
-use crate::overlay::made;
+use web::proof::overlay::made;
 
 /// The time of day when the clock shows 0.
 const DAY: f64 = 1_780_000_000.0 - 1000.0;

@@ -4,6 +4,7 @@
     python tools/answers_tracker.py check              says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_tracker.py keep <file> --lines 2 7    makes that book from these sequences (the first is 1) of a file that the next two wrote. Those in it were
                                                        chosen so that each fault of tools/rust_faults.py that one of 3,000 sequences notices is noticed by the book
+    python tools/answers_tracker.py hand <file>        the sequences written by hand (answers_tracker_limits.py), which `keep` puts into the book as well
     python tools/answers_tracker.py tests <file>       all sequences of the tests
     python tools/answers_tracker.py many <file> [--first 0] [--seeds 200] [--steps 400]
                                                        evenings for a comparison that is too large to be kept. The same numbers give the same evenings
@@ -54,6 +55,7 @@ def in_order() -> None:
 in_order()
 
 from answers_tracker_evenings import bag_evening, plugin_evening  # noqa: E402
+from answers_tracker_limits import limits  # noqa: E402
 
 from leafpeek.host.plugins import plain  # noqa: E402
 from leafpeek.plugin import State  # noqa: E402
@@ -384,8 +386,10 @@ def from_the_tracker_tests(of: list[str]) -> Iterator[Case]:
 
     recorder, tests = PluginRecorder(), ROOT / "tests"
     with recorder.tracker(), contextlib.redirect_stdout(sys.stderr):
-        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
-                    plugins=[recorder])
+        failed = pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
+                             plugins=[recorder])
+    if failed:
+        raise SystemExit("a test failed while it was written down")
     said: set[str] = set()
     for test, given in recorder.found:
         if len(given["steps"]) == 1:  # only opened: so that it says what it found, it draws once and begins a session
@@ -432,6 +436,11 @@ def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
         yield "tracker", f"evening {seed}", as_changes(plugin_evening(seed, steps))
 
 
+def by_hand() -> Iterator[Case]:
+    for case, files, steps in limits():
+        yield "tracker", case, as_changes({"web": False, "files": files, "steps": [["hello", {}], *steps]})
+
+
 def apart(every: int = 1) -> list[str]:
     """The cases of the book, or each so-many-th of them, to which Python now gives another answer."""
     asked = BOOK.read_text(encoding="utf-8").splitlines()[1:][::every]
@@ -440,7 +449,7 @@ def apart(every: int = 1) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["keep", "write", "check", "tests", "many"])
+    parser.add_argument("what", choices=["keep", "hand", "write", "check", "tests", "many"])
     parser.add_argument("files", nargs="*", type=Path)
     parser.add_argument("--every", type=int, default=1, help="check: only each so-many-th sequence")
     parser.add_argument("--first", type=int, default=0)
@@ -461,7 +470,9 @@ def main() -> int:
     elif given.what == "keep":
         rows = given.files[0].read_text(encoding="utf-8").splitlines()
         kept = [json.loads(rows[place]) for place in given.lines]
-        file, cases = BOOK, ((one["function"], one["case"], one["arguments"]) for one in kept)
+        file, cases = BOOK, chain(by_hand(), ((one["function"], one["case"], one["arguments"]) for one in kept))
+    elif given.what == "hand":
+        file, cases = given.files[0], by_hand()
     else:
         file = given.files[0]
         cases = chain(from_the_tests() if "bag" in given.only else (), from_the_tracker_tests([name for name in given.only if name != "bag"])) if given.what == "tests" else many(given.first, given.seeds, given.steps)

@@ -32,7 +32,7 @@ pub fn same_here(python: &str, rust: &str) -> bool {
 
 /// Prints for each function how many cases are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<Json, String>, show: bool, first: bool) -> Result<bool, String> {
-    let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let text = crate::gzip::text(file)?;
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;
     if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some(book), Some(1)) {

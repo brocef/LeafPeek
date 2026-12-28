@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from collections.abc import Iterator
 from typing import Any
+from unittest import mock
 
 from leafpeek.host import overlay_layout as layout
 from leafpeek.host import placing
@@ -26,27 +27,36 @@ def _placed(one: layout.Placed | None) -> Any:
     return None if one is None else [rect(one.rect), one.dimmed, one.cap, one.folded, one.opened]
 
 
+class _Named(set[str]):
+    """A set that gives, joined with another, the names in their order."""
+
+    def __or__(self, other: Any) -> Any:
+        return sorted(set(self) | set(other))
+
+
 def _layout(steps: list[dict[str, Any]]) -> list[Any]:
     """One layout through several pictures, called as the screen does."""
-    memory, found = layout.Layout(), []
-    for step in steps:
-        view, now = step["view"], step["now"]
-        picture = (step["picture"][0], step["picture"][1])
-        sizes = layout.Sizes(step["scale"], step["text_size"])
-        seen, right_now = layout.view_areas(view), layout._number(view.get("minimap_right"))
-        areas, minimap_right = memory.steady.update(seen, right_now, now)
-        # Python leaves the order of areas that are new together to chance, and the search for a place can depend on it. Rust has the order of their names.
-        areas = dict(sorted(areas.items()))
-        held = memory.minimap_picture.update(seen.get("minimap"), right_now, layout._number(view.get("minimap_bottom")), sizes, picture, now)
-        keep = layout.keep_out(view, sizes, picture, areas, minimap_right, held)
-        cards = [layout.CardBox(one["name"], one["width"], lambda cap, one=one: _height(one, cap, False), one["units"], one["folded"], one["more_open"], None if one["dragged"] is None else (one["dragged"][0], one["dragged"][1]), one["unfold"],
-                                (lambda cap, one=one: _height(one, cap, True))) for one in step["cards"]]
-        pair = lambda given: None if given is None else (given[0], given[1])  # noqa: E731
-        window = None if step["window"] is None else layout.Rect(*step["window"])
-        placed = memory.place(picture, keep, sizes, (step["dock"][0], step["dock"][1]), pair(step["dock_dragged"]), minimap_right, pair(step["notices"]), cards, window, now)
-        found.append({"keep": [[rect(one.rect), one.name, one.dims, one.dims_dragged] for one in keep], "beside": [rect(one.rect) for one in layout.beside_the_minimap(keep, minimap_right, sizes)], "dock": _placed(placed.dock),
-                      "notices": _placed(placed.notices), "cards": {name: _placed(one) for name, one in placed.cards.items()}})
-    return found
+    memory = layout.Layout()
+    # Python leaves the order of areas that are new together to chance, and the search for a place can depend on it. Rust has the order of their names.
+    with mock.patch.object(layout, "set", _Named, create=True):
+        return [_step(memory, step) for step in steps]
+
+
+def _step(memory: layout.Layout, step: dict[str, Any]) -> dict[str, Any]:
+    view, now = step["view"], step["now"]
+    picture = (step["picture"][0], step["picture"][1])
+    sizes = layout.Sizes(step["scale"], step["text_size"])
+    seen, right_now = layout.view_areas(view), layout._number(view.get("minimap_right"))
+    areas, minimap_right = memory.steady.update(seen, right_now, now)
+    held = memory.minimap_picture.update(seen.get("minimap"), right_now, layout._number(view.get("minimap_bottom")), sizes, picture, now)
+    keep = layout.keep_out(view, sizes, picture, areas, minimap_right, held)
+    cards = [layout.CardBox(one["name"], one["width"], lambda cap, one=one: _height(one, cap, False), one["units"], one["folded"], one["more_open"], None if one["dragged"] is None else (one["dragged"][0], one["dragged"][1]), one["unfold"],
+                            (lambda cap, one=one: _height(one, cap, True))) for one in step["cards"]]
+    pair = lambda given: None if given is None else (given[0], given[1])  # noqa: E731
+    window = None if step["window"] is None else layout.Rect(*step["window"])
+    placed = memory.place(picture, keep, sizes, (step["dock"][0], step["dock"][1]), pair(step["dock_dragged"]), minimap_right, pair(step["notices"]), cards, window, now)
+    return {"keep": [[rect(one.rect), one.name, one.dims, one.dims_dragged] for one in keep], "beside": [rect(one.rect) for one in layout.beside_the_minimap(keep, minimap_right, sizes)], "dock": _placed(placed.dock),
+                  "notices": _placed(placed.notices), "cards": {name: _placed(one) for name, one in sorted(placed.cards.items())}}
 
 
 def _window(given: dict[str, Any]) -> GameWindow:
@@ -151,6 +161,62 @@ def _random_layout(chance: random.Random, most: int) -> Case:
     return "layout", "", {"steps": steps}
 
 
+def _dense_layout(chance: random.Random) -> Case:
+    """Columns so full that title bars stand past their ends, cards that the player folds and unfolds again and again, and areas that come one after another."""
+    u = chance.choice([1, 1, 1.5, 2])
+    width, height = (side * u for side in chance.choice([(800, 600), (1024, 768), (1280, 720)]))
+    text_size, now = chance.choice([1, 1, 0.6, 1.3225]), 0.0
+    cards = [{"name": name, "width": chance.choice([180, 360, chance.uniform(180, 360)]) * text_size * u, "units": chance.choice([1, 2, 5, 9, 20]), "bar": 24 * u * text_size, "line": chance.choice([16, 17.3]) * u * text_size,
+              "foot": 28 * u, "folded": chance.random() < 0.5, "more_open": chance.random() < 0.2, "unfold": False, "dragged": None} for name in chance.sample([*NAMES, "zeta", "eta"], chance.randrange(1, 7))]
+    areas: dict[str, Any] = {}
+    steps, notices = [], None
+    for _ in range(chance.randrange(4, 30)):
+        if chance.random() < 0.3:
+            name = chance.choice(["shop", "inventory", "minimap", "gain", "party", "descriptions"])
+            if name in areas and chance.random() < 0.5:
+                areas = {other: area for other, area in areas.items() if other != name}
+            else:
+                areas = {**areas, name: [round(chance.uniform(-20, width * 0.9), 1), round(chance.choice([0, 90, 150, 200, chance.uniform(0, height)]), 1), chance.choice([100, 370, 400, chance.uniform(20, 900)]) * u,
+                                         chance.choice([20, 60, 200, 400, chance.uniform(5, 500)]) * u]}
+        cards = [dict(one) for one in cards]
+        for one in cards:
+            roll = chance.random()
+            if roll < 0.12:
+                one["folded"] = not one["folded"]
+                one["unfold"] = not one["folded"] and chance.random() < 0.6
+            elif roll < 0.2:
+                one["units"] = max(0, one["units"] + chance.choice([-3, -1, 1, 3]))
+            elif roll < 0.23:
+                one["dragged"] = None if one["dragged"] else [chance.uniform(0, width), chance.uniform(0, height)]
+        if chance.random() < 0.15:
+            notices = chance.choice([None, [chance.uniform(80, 400) * u, chance.uniform(20, 150) * u]])
+        view: dict[str, Any] = {"areas": areas}
+        if chance.random() < 0.9:
+            view["status_bar"] = height - 34 * u
+        if "minimap" in areas:
+            x, y, wide, high = areas["minimap"]
+            view |= {"minimap_right": x + wide, "minimap_bottom": y + high * 1.3}
+        steps.append({"view": view, "now": now, "picture": [width, height], "scale": u, "text_size": text_size, "dock": [300 * u, 26 * u], "dock_dragged": None, "notices": notices, "cards": [one for one in cards if chance.random() > 0.02], "window": None})
+        now += chance.choice([0.1, 0.25, 0.6, 0.6, 1, 2.9, 3])
+    return "layout", "", {"steps": steps}
+
+
+def _by_hand() -> Iterator[Case]:
+    def card(name: str, units: int, **more: Any) -> dict[str, Any]:
+        return {"name": name, "width": 360, "units": units, "bar": 24, "line": 16, "foot": 28, "folded": False, "more_open": False, "unfold": False, "dragged": None, **more}
+
+    def step(now: float, areas: dict[str, Any], cards: list[Any], notices: Any = None) -> dict[str, Any]:
+        return {"view": {"areas": areas, "status_bar": 566}, "now": now, "picture": [800, 600], "scale": 1, "text_size": 1, "dock": [200, 26], "dock_dragged": None, "notices": notices, "cards": cards, "window": None}
+
+    alpha, folded, opened = card("alpha", 3, folded=True), card("beta", 9, folded=True), card("beta", 9, unfold=True)
+    full = {"inventory": [0, 200, 370, 220], "shop": [380, 100, 400, 500]}
+    gap = {**full, "shop": [380, 190, 400, 410]}  # leaves room for a title bar only above it
+    yield "layout", "a title bar past its column's end is opened, and folded again", {"steps": [
+        step(0, full, [alpha, folded]), step(0.6, full, [alpha, folded]), step(1, full, [alpha, opened]), *(step(now, gap, [alpha, opened]) for now in (1.1, 2, 3, 4.2)), step(4.3, gap, [alpha, folded]), step(4.4, gap, [alpha, folded])]}
+    shop, inventory = [182, 0, 118, 20], [190, 0, 112, 20]
+    yield "layout", "the shop came before the inventory", {"steps": [step(0, {"shop": shop}, [], [200, 30]), *(step(now, {"shop": shop, "inventory": inventory}, [], [200, 30]) for now in (1, 2))]}
+
+
 def _random_share(chance: random.Random) -> Case:
     scale = chance.choice([None, 1, 2, 1.5, 0])
     frame = chance.choice([None, [10, 20, 1024, 796], [-30.5, 0, 640, 508]])
@@ -168,9 +234,10 @@ def _random_share(chance: random.Random) -> Case:
 
 def random_cases(chance: random.Random, count: int, most: int = 30) -> Iterator[Case]:
     for number in range(count):
-        function, _, arguments = _random_share(chance) if number % 4 == 3 else _random_layout(chance, most)
+        function, _, arguments = _random_share(chance) if number % 4 == 3 else _dense_layout(chance) if number % 4 == 1 else _random_layout(chance, most)
         yield function, f"random {number}", arguments
 
 
 def cases() -> Iterator[Case]:
+    yield from _by_hand()
     yield from random_cases(random.Random(3), 70, 12)

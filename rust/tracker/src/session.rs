@@ -76,7 +76,7 @@ impl Session {
     }
 
     pub fn exp(&self) -> i64 {
-        self.net + self.lost
+        self.net.saturating_add(self.lost)
     }
 
     /// `pictures`: whether the game is in sight; no time counts before it is. `old_exp`: the accepted EXP when it is not up to date. The next gain is
@@ -222,20 +222,21 @@ impl Session {
         match event.kind.as_str() {
             "exp_progress" => {
                 let Some(amount) = amount.filter(|_| !is_of_the_old_exp) else { return }; // that one was partly gained before the session was resumed
-                self.net += amount;
+                self.net = self.net.saturating_add(amount);
                 if amount < 0 {
-                    self.fall = (Some(event.time), -amount);
+                    self.fall = (Some(event.time), amount.saturating_neg());
                     self.exp_rate.add(event.time, 0.0, &self.left_out); // starts the clock, so that what a death gives back below is not taken for a gain
                 }
             }
             // The fall that was counted just now, from the same picture, was this death's
             "died" | "death_updated" if self.fall.0 == Some(event.time) => {
-                self.lost += self.fall.1;
+                self.lost = self.lost.saturating_add(self.fall.1);
                 self.fall = (None, 0);
             }
             "mesos_gained" => {
-                self.mesos += amount.unwrap_or(0);
-                self.meso_rate.add(event.time, amount.unwrap_or(0) as f64, &self.left_out);
+                let Some(amount) = amount else { return };
+                self.mesos = self.mesos.saturating_add(amount);
+                self.meso_rate.add(event.time, amount as f64, &self.left_out);
             }
             "item_gained" => {
                 let text = |name| event.data.get(name).and_then(Json::text);
@@ -247,7 +248,7 @@ impl Session {
             _ => {}
         }
         if self.exp() != before {
-            self.exp_rate.add(event.time, (self.exp() - before) as f64, &self.left_out);
+            self.exp_rate.add(event.time, self.exp().saturating_sub(before) as f64, &self.left_out);
         }
     }
 
@@ -272,7 +273,7 @@ impl Session {
         let kept = kept::check(saved)?;
         let mut session = Self::new(kept.started.to_owned());
         (session.seconds, session.mesos) = (kept.seconds.max(0.0), kept.mesos);
-        (session.net, session.lost) = (kept.exp - kept.exp_lost, kept.exp_lost);
+        (session.net, session.lost) = (kept.net, kept.exp_lost);
         session.things.keep(kept.items);
         Some(session)
     }

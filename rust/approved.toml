@@ -4,6 +4,7 @@
 [packages]
 # Approved by name
 block2 = "On a Mac alone: hands macOS a function to call when a picture is ready. Of the objc2 family"
+jiff = "What the clocks show where the player lives, with summer time. The files' names and the logs need it, and Rust's library lacks it"
 libc = "On macOS and Linux: names of the system's own calls for programs, groups of them and signals, which Rust's library lacks"
 objc2 = "On a Mac alone: calls to macOS' own libraries. The package's own family follows"
 objc2-app-kit = "On a Mac alone: the overlay's windows and what is drawn in them"
@@ -16,6 +17,14 @@ rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself 
 serde = "Turns values into JSON and back"
 serde_json = "Reads and writes JSON"
 tungstenite = "The overlay's connection with a page in the browser: reads and writes WebSocket's frames"
+# Brought by jiff
+jiff-core = "Brought by jiff: its dates and its reading of time zones"
+jiff-static = "Brought by jiff: named by it, and not used by LeafPeek"
+jiff-tzdb = "Brought by jiff: the list of time zones, for Windows, which has none in this form"
+jiff-tzdb-platform = "Brought by jiff: chooses whether that list is needed"
+portable-atomic = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
+portable-atomic-util = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
+windows-link = "Brought by jiff: asks Windows for its time zone"
 # Brought by png
 adler2 = "Brought by png: the checksum in a PNG's data"
 bitflags = "Brought by png: sets of flags"
@@ -84,7 +93,14 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"
+"server/src/page_link/tests.rs" = "The tests of what cannot be seen from outside of that connection: a page of their own at 127.0.0.1"
 "server/src/page_link/wire.rs" = "Reads and writes that connection"
+"leafpeek/src/pages.rs" = "Names the kind of address that --network lets in; the connections are server/src/quiet_server.rs's"
+"leafpeek/src/share.rs" = "Names the kind of address that --network lets in; the connections are server/src/quiet_server.rs's"
+"leafpeek/src/shared_input.rs" = "Asks leafpeek browser-share for pictures, on this computer or the one that --share names"
+"leafpeek/tests/common/mod.rs" = "Tests ask the page that a command of theirs shows on this computer"
+"leafpeek/tests/run.rs" = "Tests take a port of this computer, and see that a page is gone"
+"leafpeek/tests/share.rs" = "Tests take a port of this computer, on which nothing answers"
 "server/src/quiet_server.rs" = "The local page's server: listens on 127.0.0.1, or in the home network once the player turns that on"
 "server/src/sending.rs" = "Writes to those two within a time limit"
 "server/src/web_page.rs" = "Names the kinds of address that a request can come from; its connections are quiet_server.rs's"
