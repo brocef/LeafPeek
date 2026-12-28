@@ -14,7 +14,7 @@ use std::sync::Arc;
 use files::{About, Disk, Files};
 use folder::{Chance, Folder};
 use leafpeek_market::rows::{Row, Sale};
-use leafpeek_market::store::{Closed, OpenError, Outside, Store, USUAL_WAIT};
+use leafpeek_market::store::{Closed, Outside, Store, USUAL_WAIT};
 use leafpeek_market::visit::Visit;
 
 const START: f64 = 1_000_000.0;
@@ -301,7 +301,7 @@ fn a_database_that_may_not_be_written_is_refused_and_not_called_damaged() {
     if fs::OpenOptions::new().write(true).open(&path).is_ok() {
         return; // the system's administrator may write anyway
     }
-    assert!(matches!(Store::open(&path, USUAL_WAIT, outside(Disk)), Err(OpenError::Refused(_))));
+    assert!(matches!(Store::open(&path, USUAL_WAIT, outside(Disk)), Err(leafpeek_market::store::OpenError::Refused(_))));
     let (_, notice) = Store::opened(&path, USUAL_WAIT, outside(Disk)).unwrap();
     assert!(notice.starts_with("scans.sqlite3 could not be opened ("), "{notice}");
     assert_eq!(folder.names(), ["scans.sqlite3"]);

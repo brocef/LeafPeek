@@ -1,6 +1,6 @@
 //! A report of a drawn picture that an engine read, with nothing stood in for. Follows `tools/answers_host_report.py`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use engine::inputs::PushInput;
@@ -13,7 +13,6 @@ use frames::keeping::Keeper;
 use host::collecting::{Local, OfEngine, TaskCollector, Tools};
 use host::core::{Reporting, locked};
 use host::joining::Reader;
-use host::plugins::Collector;
 use picture::Pixels;
 use system::{GameWindow, Rect, Size};
 use types::{Json, Object};
