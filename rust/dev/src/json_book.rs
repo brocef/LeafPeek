@@ -68,3 +68,47 @@ pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<J
     }
     Ok(!functions.is_empty() && functions.values().all(|(_, different)| different.is_empty()))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use types::Json;
+
+    /// The text without the spaces between its values, which Python leaves out in the books, and with every letter beyond the plain ones as `\u` and its number, as some of the
+    /// books have them and others do not.
+    fn compact(text: &str) -> String {
+        let (mut out, mut inside, mut after) = (String::with_capacity(text.len()), false, false);
+        for letter in text.chars() {
+            if !(' '..='~').contains(&letter) {
+                letter.encode_utf16(&mut [0; 2]).iter().for_each(|half| out += &format!("\\u{half:04x}"));
+            } else if inside || letter != ' ' {
+                out.push(letter);
+            }
+            inside ^= letter == '"' && !after;
+            after = inside && letter == '\\' && !after;
+        }
+        out
+    }
+
+    /// `compare` writes Python's answer again before it compares, so a fault in how Rust writes would stand on both sides. Here each line of each book has to
+    /// come out as Python wrote it.
+    #[test]
+    fn every_line_of_the_books_is_written_as_python_wrote_it() -> Result<(), String> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../books");
+        let files = std::fs::read_dir(&folder).map_err(|error| error.to_string())?.filter_map(|file| Some(file.ok()?.path()));
+        let books: Vec<PathBuf> = files.filter(|file| file.to_string_lossy().trim_end_matches(".gz").ends_with(".jsonl")).collect();
+        let (mut lines, mut different) = (0, Vec::new());
+        for book in &books {
+            for (number, line) in (1..).zip(crate::gzip::text(book)?.lines()) {
+                lines += 1;
+                if compact(line) != compact(&Json::parse(line)?.written()) {
+                    different.push(format!("{} {number}", book.file_name().unwrap_or_default().display()));
+                }
+            }
+        }
+        assert!(books.len() > 30 && lines > 10_000, "{} books, {lines} lines", books.len());
+        assert!(different.is_empty(), "{} lines: {:?}", different.len(), different.iter().take(20).collect::<Vec<_>>());
+        Ok(())
+    }
+}

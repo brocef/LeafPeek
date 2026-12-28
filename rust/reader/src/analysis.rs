@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use picture::{Area, LetterSet, Pixels, View, every_other};
+use types::rules::Reasons;
 use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
@@ -72,6 +73,8 @@ pub struct Found {
     pub lost: BTreeSet<&'static str>,
     /// The readers that had a fault in LeafPeek itself, and what it was: for a log. Their values have the reason `failed`.
     pub faults: Vec<(&'static str, Fault)>,
+    /// The readers that said something of an unread part that their panel does not declare (`Panel::reasons`). It was left out.
+    pub undeclared: BTreeSet<&'static str>,
     /// Why the seller's name of an open player shop was left unread, for the log alone.
     pub refused: Option<Refused>,
 }
@@ -128,10 +131,10 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
     done("search");
 
     let mut found = Analysis { scale: size.scale, readings: BTreeMap::new(), areas: BTreeMap::new(), unread: Vec::new() };
-    let (mut unseen, mut faults) = (BTreeSet::new(), Vec::new());
+    let (mut unseen, mut faults, mut undeclared) = (BTreeSet::new(), Vec::new(), BTreeSet::new());
     for (panel, place) in &places {
         if let (Err(missing), Some(reader), false) = (place, panel.readers().first(), unneeded(*panel)) {
-            found.unread.extend(passed_on(reader.name(), &missing.unread, (0, 0), size));
+            found.unread.extend(passed_on(reader.name(), &missing.unread, &panel.reasons(), (0, 0), size, &mut undeclared));
         }
     }
     for (panel, place) in &places {
@@ -148,7 +151,7 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
             if let Ok(place) = place {
                 let said: Vec<Unread> = readings.iter().flat_map(|reading| reading.unread.iter().cloned()).collect();
                 let area = reader.area();
-                found.unread.extend(passed_on(reader.name(), &said, (place.x + area.x, place.y + area.y), size));
+                found.unread.extend(passed_on(reader.name(), &said, &panel.reasons(), (place.x + area.x, place.y + area.y), size, &mut undeclared));
             }
             for (name, reading) in reader.produces().iter().copied().zip(readings) {
                 if unnamed || left_out {
@@ -196,7 +199,7 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
             found.areas.insert(reader.name(), read);
         }
     }
-    Found { analysis: found, unseen, lost, faults, refused: refused.get() }
+    Found { analysis: found, unseen, lost, faults, undeclared, refused: refused.get() }
 }
 
 /// What the readers are given of a picture that was sent in parts. Whoever put it together repeated each pixel of the interface, so every other one is
@@ -272,11 +275,15 @@ fn read(reader: &dyn Reader, place: PanelPlace, context: &Context) -> Result<Vec
     Ok(found)
 }
 
-/// What is passed on of unread parts, each once, with their places in the picture's own pixels. `corner`: where the places are counted from, in
-/// the interface's pixels. Follows `_unread`.
-fn passed_on(reader: &'static str, said: &[Unread], corner: (i64, i64), size: Size) -> Vec<UnreadPart> {
+/// What is passed on of unread parts, each once, with their places in the picture's own pixels: all that `reasons` allow. A reader that says something
+/// else goes to `undeclared`. `corner`: where the places are counted from, in the interface's pixels. Follows `_unread`.
+fn passed_on(reader: &'static str, said: &[Unread], reasons: &Reasons, corner: (i64, i64), size: Size, undeclared: &mut BTreeSet<&'static str>) -> Vec<UnreadPart> {
     let mut found: Vec<UnreadPart> = Vec::new();
     for one in said {
+        if !reasons.allow(one) {
+            undeclared.insert(reader);
+            continue;
+        }
         let place = one.place.map(|(x, y, width, height)| {
             let (x, y) = size.in_the_picture(corner.0 + x, corner.1 + y);
             (x, y, size.scale * width, size.scale * height)

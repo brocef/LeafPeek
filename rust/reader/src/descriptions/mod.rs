@@ -28,7 +28,7 @@ use types::{Description, EquipmentNumbers, Fact, Place, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{self, with_curly};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
 use crate::tables::items::{self, Category};
 use name::Name;
 use stats::Lines;
@@ -284,6 +284,21 @@ impl Panel for DescriptionPanel {
 
     fn values(&self) -> &'static [ValueDefinition] {
         const { &[ValueDefinition::quiet("descriptions"), ValueDefinition::quiet("equipment_numbers")] }
+    }
+
+    /// What each word means is told beside `REASONS` in `leafpeek/builtin/descriptions.py`, and in `leafpeek/reasons.yaml`.
+    fn reasons(&self) -> Reasons {
+        Reasons {
+            parts: &[
+                ("box", &["covered", "no_dot", "gave_up", "normal_size"]),
+                ("name", &["covered", "no_ink", "letters_unread", "several_texts", "no_such_item", "wrong_colour", "end_hidden"]),
+                ("stat", &["label_unread", "no_value", "value_unread", "change_unread", "sum_differs", "word_unread"]),
+                ("stats", &["no_type", "no_last_line"]),
+                ("requirement", &["unread"]),
+                ("jobs", &["unread"]),
+            ],
+            facts: &[("box", None), ("line", None), ("lines", None), ("read", None), ("stat", Some(&stats::LABELS)), ("need", Some(&REQUIREMENTS))],
+        }
     }
 }
 
