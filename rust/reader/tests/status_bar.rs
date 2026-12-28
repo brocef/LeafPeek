@@ -120,6 +120,37 @@ fn a_doubled_interface_is_read_and_its_areas_are_the_picture_s_own() -> Tested {
     Ok(())
 }
 
+/// Follows `tests/test_halved_pieces.py::test_the_size_and_the_bar_are_found_as_before`: with a little noise at each of the four starts, for the bar alone, for its
+/// badge covered, for a bar above the black bars of full screen, and for no bar at all.
+#[test]
+fn a_nearly_doubled_bar_is_found_at_each_start() -> Tested {
+    let clean = window("level-41", 1280, 720)?;
+    let (y, x) = badge(&clean);
+    let covered = with(&clean, plain(30, 50).view(), 690, 240);
+    let high = with(&Pixels::by_rows(720, 1280, |_, _| ()), clean.view().cut(Area { top: 80, left: 0, height: 640, width: 1280 }), 0, 0);
+    for (name, one, bar) in [("clean", &clean, Some(y)), ("covered", &covered, None), ("high", &high, Some(y - 80)), ("none", &plain(720, 1280), None)] {
+        for (down, across) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let mut random = 2_u32;
+            let shown = Pixels::by_rows(1442, 2562, |row, values| {
+                let from = one.view().row((row.saturating_sub(down) / 2).min(719));
+                for (column, value) in values.iter_mut().enumerate() {
+                    let pixel = from.get((column.saturating_sub(across) / 2).min(1279)).copied().unwrap_or_default();
+                    *value = pixel.map(|value| {
+                        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        (i32::from(value) + (random >> 16) as i32 % 5 - 2).clamp(0, 255) as u8
+                    });
+                }
+            });
+            let found = read(&shown, true)?;
+            let area = found.pointer("/areas/level_badge");
+            let place = |area: &Value| ["x", "y", "down", "across"].map(|name| area.get(name).and_then(Value::as_u64));
+            let its = bar.map(|y| [2 * (x + 33) + across, 2 * y + down, down, across].map(|number| Some(number as u64)));
+            assert_eq!((found.get("scale"), area.map(place)), (Some(&json!(if bar.is_some() { 2 } else { 1 })), its), "{name} {down} {across}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_covered_bar_and_no_bar_are_told_apart() -> Tested {
     let pixels = window("level-41", 1366, 768)?;
