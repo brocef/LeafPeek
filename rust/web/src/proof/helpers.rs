@@ -171,7 +171,7 @@ fn remembered_shop(arguments: &Map<String, Value>) -> Option<Value> {
         for (at, one) in shop.rows.iter().enumerate() {
             let row = one.entry.as_ref().map(|entry| {
                 let read_at = if one.read_at == looked { json!("now") } else { optional(one.read_at) };
-                json!([place_of(&rows, entry), read_at, optional(one.covered_since), one.left, one.by_bar])
+                json!([place_of(&rows, entry), read_at, optional(one.covered_since), one.left, one.by_bar, one.remembered()])
             });
             now.as_object_mut()?.insert(at.to_string(), row.unwrap_or(Value::Null));
         }
@@ -202,7 +202,11 @@ fn slots(arguments: &Map<String, Value>) -> Option<Value> {
 
 fn there(arguments: &Map<String, Value>) -> Option<Value> {
     let time = |name| arguments.get(name).and_then(number);
-    let (mut there, mut held, mut told) = (Presence::after(time("time")?, time("away_after")?), Held::new(&[]), Differences::default());
+    let (mut there, mut held, mut told) = (
+        time("away_after").map_or_else(|| Some(Presence::new(time("time")?)), |away_after| Some(Presence::after(time("time")?, away_after)))?,
+        Held::new(&[]),
+        Differences::default(),
+    );
     for (what, given) in list(arguments, "steps")?.iter().map(step).collect::<Option<Vec<_>>>()? {
         let ended = match what {
             "event" => {
@@ -247,9 +251,10 @@ fn stretches(arguments: &Map<String, Value>) -> Option<Value> {
 }
 
 fn rate(arguments: &Map<String, Value>) -> Option<Value> {
-    let window = arguments.get("window").and_then(number)?;
+    let window = arguments.get("window").and_then(number);
     let own = arguments.get("own")?.as_bool()?;
-    let (mut its, mut rate, mut left_out, mut found) = (OwnRate::new(window), RateTracker::new(window), Stretches::default(), Vec::new());
+    let (mut its, mut rate, mut left_out, mut found) =
+        (window.map_or_else(OwnRate::default, OwnRate::new), window.map_or_else(RateTracker::default, RateTracker::new), Stretches::default(), Vec::new());
     for (what, given) in list(arguments, "steps")?.iter().map(step).collect::<Option<Vec<_>>>()? {
         let time = |at: usize| given.get(at).and_then(number);
         found.push(match what {
@@ -440,7 +445,7 @@ fn whereabouts_or_table(function: &str, arguments: &Map<String, Value>) -> Optio
             json!([names.len(), shown.collect::<Value>()])
         }
         "table_same_builds" => {
-            let pairs = equipment::every().iter().flat_map(|one| equipment::of(one.name, None, None).map(move |other| (one, other)));
+            let pairs = equipment::every().iter().flat_map(|one| equipment::every().iter().map(move |other| (one, other)));
             pairs.filter(|(one, other)| one.id < other.id && one.same_build(other)).map(|(one, other)| json!([one.id, other.id])).collect()
         }
         _ => return None,

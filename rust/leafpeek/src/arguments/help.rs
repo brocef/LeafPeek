@@ -23,7 +23,7 @@ fn values(argument: &Argument) -> String {
     let one = stand_in(argument);
     match argument.count {
         Count::None => String::new(),
-        Count::One => one,
+        Count::One | Count::Exactly(_) => one,
         Count::Optional => format!("[{one}]"),
         Count::Any => format!("[{one} ...]"),
         Count::Some => format!("{one} [{one} ...]"),

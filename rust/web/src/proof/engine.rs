@@ -9,7 +9,7 @@ use engine::before_play::BeforePlay;
 use engine::observation::reason_named;
 use engine::reading_status::PictureRate;
 use engine::state::{Beside, GameState};
-use engine::whereabouts::{InPlay, Shows, Whereabouts};
+use engine::whereabouts::{InPlay, Shows, Whereabouts, bright};
 use engine::{Data, Event, GameWindow, Look, Observation, Picture, Snapshot, Values};
 use picture::Pixels;
 use reader::analysis::{ALL, Parts};
@@ -39,6 +39,7 @@ pub fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, S
         "engine_asking" => steps().and_then(asking),
         "engine_rate" => steps().and_then(rate),
         "engine_display" => steps().and_then(display),
+        "engine_bright" => play_shows(arguments),
         "engine_learner" => learning::learner(arguments),
         "engine_learned" => learning::learned(arguments),
         "engine_pointing" => learning::pointing(arguments),
@@ -310,6 +311,20 @@ fn screen(told: &Value) -> Option<world_channel::Seen> {
     let world = maybe(told.get("world")?, |world| world.as_str().map(word))?;
     let truth = |name| told.get(name)?.as_bool();
     Some(world_channel::Seen { screen, scroll, world, connecting: truth("connecting")?, grid: truth("grid")?, ring: maybe(told.get("ring")?, Value::as_i64)? })
+}
+
+/// Whether a black picture with these spots shows the game as in play.
+fn play_shows(arguments: &Map<String, Value>) -> Option<Value> {
+    let [height, width] = wholes(arguments.get("size")?)?;
+    let spots: Vec<[i64; 5]> = arguments.get("spots")?.as_array()?.iter().map(wholes).collect::<Option<_>>()?;
+    let inside = |at: usize, from: i64, length: i64| (from..from + length).contains(&(at as i64));
+    let pixels = Pixels::by_rows(height as usize, width as usize, |row, into| {
+        for &[_, left, _, wide, grey] in spots.iter().filter(|[top, _, high, ..]| inside(row, *top, *high)) {
+            into.iter_mut().enumerate().filter(|(column, _)| inside(*column, left, wide)).for_each(|(_, pixel)| *pixel = [grey as u8; 3]);
+        }
+    });
+    let parts = maybe(arguments.get("parts")?, parts)?;
+    Some(json!(bright(&pixels, parts.as_ref())))
 }
 
 fn play(told: &Value) -> Option<InPlay> {

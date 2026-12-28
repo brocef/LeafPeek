@@ -74,7 +74,7 @@ static DIGITS: PerSet<Vec<(char, Mask)>> = PerSet::new(|letters| {
 });
 
 /// The number of one requirement, or None. Follows `_requirement`.
-fn requirement(row: View, context: &Context) -> Option<i64> {
+pub(super) fn requirement(row: View, context: &Context) -> Option<i64> {
     let ink = [MET, NOT_NEEDED, NOT_MET].into_iter().map(|colour| is(row, &[colour])).find(lit)?;
     let runs = columns(ink.view());
     let same = |one: View<1>, other: View<1>| (one.height(), one.width()) == (other.height(), other.width()) && one.rows().eq(other.rows());

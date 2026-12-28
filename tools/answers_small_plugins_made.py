@@ -185,6 +185,12 @@ def parties() -> Iterator[Run]:
     for note in ("", "A note", " " * 3 + "x" * 300, "y" * 200, "z" * 201, "line\nbreak", 5, None, True, ["x"]):
         world.message(handed(member("Ann", you=True), note=note)).message({"type": "handed", "data": {"party": None, "note": note}})
     yield "made: names and notes that a page hands over", False, world.sent
+    # Letters of two, three and four bytes, at the length where a name is cut on the card (12 and "…", from 14 on) and everywhere (20)
+    world = dust_known(quester_world())
+    for letter in ("\u00e9", "\u4e2d", "\U0001f341"):
+        for few, more in ((12, 13), (14, 19), (20, 21)):
+            world.message(handed(member(letter * few, [count(DUST, 1)]), member(letter * more), member("x" + letter * (more - 1))))
+    yield "made: names of letters with several bytes", False, world.sent
 
     good = count(DUST, 9)
     world = dust_known(quester_world())
@@ -285,11 +291,32 @@ def quest_evening(seed: int, steps: int) -> Run:
     return f"made: evening {seed}", seed % 11 == 0, world.sent
 
 
+def edges() -> Iterator[Run]:
+    """The first and the last map of each quest, and those beside them: outside, the number is forgotten."""
+    for name, inside, outside in (("Kerning City", (80000000, 80000001, 80000400, 80000401, 80000599, 80000600), (79999999, 80000601)),
+                                  ("Forgotten Hollow", (80004000, 80004001, 80004400, 80004500, 80004501, 80004899, 80004900), (80003999, 80004901))):
+        for end in outside:
+            world = dust_known(quester_world())
+            for place in (*inside, end, inside[-1]):
+                world.later().give("map", {"id": place, "street": "Street", "name": "Map"}).state()
+            yield f"made: the edges of a quest, {name}, {end}", False, world.sent
+    for size in (0, 24, 29, 30, 31):  # only a whole tab without the dust says that there is none
+        world = tab(quester_world(), {0: looks("Leaf", 3)}, size=size).state()
+        yield f"made: a tab of {size} slots without the dust", False, tab(world.later(), {0: looks("Leaf", 3)}, size=size).state().sent
+    world = dust_known(quester_world())  # a clock that goes back makes no number younger than it was handed over
+    for age in (59, 60, 61, 62, 65, 121):
+        world.later().state().message(handed(member("Ann", you=True), member("Ben", [count(DUST, 9, age)])))
+        for seconds in (0.0, -0.5, -1.5, -4.0, -30.0):
+            world.state(seconds)
+    yield "made: a clock that goes back", False, world.sent
+
+
 def quester_runs() -> Iterator[Run]:
     yield from ages()
+    yield from edges()
     yield from typing()
     yield from parties()
-    for seed in range(1, 43):
+    for seed in range(1, 39):
         yield quest_evening(seed, 40)
 
 

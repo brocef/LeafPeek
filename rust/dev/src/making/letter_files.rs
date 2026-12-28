@@ -14,9 +14,7 @@ pub fn set_of(given: &Given) -> Result<LetterSet, String> {
     match given.text("font_set") {
         Some("windows") => Ok(LetterSet::Windows),
         Some(_) => Ok(LetterSet::Crossover),
-        None if cfg!(windows) => {
-            Err("on Windows, say which font set the letters are for with --font-set (windows, for letters measured from Windows pictures)".to_owned())
-        }
+        None if cfg!(windows) => Err("on Windows, say which font set the letters are for with --font-set (windows, for letters measured from Windows pictures)".to_owned()),
         None => Ok(LetterSet::Crossover),
     }
 }
@@ -107,7 +105,7 @@ impl LetterFile<'_> {
         let differ: Object = differ.map(|(letter, entry)| (letter, entry.clone())).collect();
         let mut left_out: Vec<&str> = old.names().filter(|letter| !new.has(letter)).collect();
         left_out.sort_unstable();
-        let mut content = Object::new().with("letters", differ).with("left_out", left_out.into_iter().collect::<Json>());
+        let mut content = Object::new().with("letters", differ).with("left_out", left_out.into_iter().map(Json::from).collect::<Json>());
         if nested.is_some() {
             content.update(learned.iter().filter(|(name, _)| *name != "letters").map(|(name, value)| (name, value.clone())).collect());
         }
