@@ -971,6 +971,85 @@ def many_boxes() -> Iterator[Case]:
             yield "line_boxes", f"{count} lines, jobs {jobs}, browser {browser}", {"pixels": pixels, "letters": "crossover", "browser": browser, "start": [0, 0] if browser else None}
 
 
+# Colours exactly as far off in brightness as a limit allows, as the reader counts it: of all colours that are, found once by trying every one, a few.
+AT_DOT = ((150, 220, 107), (204, 236, 55), (226, 165, 186), (252, 217, 74))  # 4 off the dot's
+AT_AROUND = ((49, 240, 133), (142, 151, 192), (253, 234, 67))  # 12 off it
+AT_ORANGE = ((0, 139, 174), (20, 156, 133), (109, 127, 156), (9, 108, 220), (81, 115, 172), (135, 110, 194))  # 2.5 off CAN by the weights of Windows, then of a Mac
+NEAR_ORANGE = ((100, 95, 245), (140, 116, 160), (150, 115, 160))  # by a Mac's weights: no greener than blue, though redder; at the limit in a channel; and beyond that
+AT_LINE = ((241, 241, 241), (195, 255, 255), (194, 255, 255), (255, 255, 195), (255, 255, 194))  # at the line's limit in brightness, and at and beyond that in a channel
+JUST_BEYOND = ((0, 48, 171), (14, 30, 201), (21, 21, 216), (34, 47, 160), (48, 3, 243), (55, 20, 205), (71, 20, 178), (82, 28, 179))  # 3 to 3.12 off NOT_MET
+LONG = (("crossover", "Pink Celebration Hanbok Dress"), ("crossover", "Viking Sword for Transformation"))  # whose names end 221 and 229 columns after the box begins
+
+
+def at_limits() -> Iterator[Case]:
+    """Colours and shares exactly at a limit, which chance does not meet."""
+    given: dict[str, Any] = {"letters": "crossover", "browser": True, "start": [0, 0]}
+
+    def dot(rows: int = 84) -> np.ndarray:
+        pixels = np.full((10 + rows, 12, 3), 20, np.uint8)
+        pixels[4:9, 6:11][d.DOT_SHAPE] = d.DOT
+        pixels[10:, 3:5] = (100, 45, 45)
+        return pixels
+
+    for colour in AT_DOT:
+        pixels = dot()
+        pixels[4:9, 6:11][d.DOT_SHAPE] = colour
+        yield "dots", f"a dot of {colour}", {"pixels": pixels, **given}
+        pixels = dot()
+        pixels[6, 8] = colour
+        yield "dots", f"a dot with {colour} in it", {"pixels": pixels, **given}
+    for colour in AT_AROUND:
+        pixels = dot()
+        for n, (row, column) in enumerate(np.argwhere(~d.DOT_SHAPE).tolist()):
+            pixels[4 + row, 6 + column] = colour if n < d.FEWEST_AROUND else d.DOT
+        yield "dots", f"a dot in {colour}", {"pixels": pixels, **given}
+    for rows in (5, 10, 15, 20):
+        for less in (0, 1):  # exactly the least share of the margin, and one pixel less
+            pixels = dot(rows)
+            margin = np.full((2 * rows, 3), 20, np.uint8)
+            margin[:3 * rows // 5 - less] = (100, 45, 45)
+            pixels[10:, 3:5] = margin.reshape(rows, 2, 3)
+            yield "dots", f"a margin of {rows} rows, {less} less", {"pixels": pixels, **given}
+
+    line = d.LINE.start
+    box = np.full((line + 1, d.WIDTH, 3), (90, 45, 45), np.uint8)
+    box[line] = d.WHITE
+    box[line - 90, 143:145] = (255, 255, 215), (255, 240, 255)  # each white enough by one system's weights only, so they show which system was chosen
+    for colour in (*AT_ORANGE, *NEAR_ORANGE):
+        pixels = box.copy()
+        pixels[line - 14, 60] = colour
+        yield "in_exact_colours", f"a job of {colour}", {"pixels": pixels, **given, "off": 0}
+    for grey in (127, 136):  # as bright as the orange by one system's weights, but not redder than blue, so it says nothing of the system
+        pixels = box.copy()
+        pixels[line - 14, 60:64] = grey
+        yield "in_exact_colours", f"jobs with the grey {grey}", {"pixels": pixels, **given, "off": 0}
+    for colour in AT_LINE:
+        pixels = box.copy()
+        pixels[line, 50] = colour
+        yield "in_exact_colours", f"a line with {colour}", {"pixels": pixels, **given, "off": 0}
+    pixels = box.copy()
+    pixels[line - 90, 143:143 + len(JUST_BEYOND)] = JUST_BEYOND
+    yield "in_exact_colours", "reds just too bright or too dark", {"pixels": pixels, **given, "off": 0}
+
+    # Equipment whose long name ends near its box's border, behind which the box's own colour goes on and then ends in something bright
+    for letters, name in LONG:
+        with extend._reading_as(False, letters):
+            ink = drawn(name, d.WHITE, Kit(lines=(("Type", "Hat"), ("Remaining Enhancements", "7")), line_at=line), 236)
+        for beyond in (229, 230, 236):
+            pixels = np.full((ink.shape[0] + 8, 6 + beyond + 14, 3), (90, 45, 45), np.uint8)
+            pixels[:, 6 + beyond:] = (230, 180, 120)
+            inside = pixels[4:4 + ink.shape[0], 6:6 + beyond]
+            lit = ink[:, :beyond].any(-1)
+            inside[:, :ink.shape[1]][lit] = ink[:, :beyond][lit]
+            yield "described", f"{name}, bright from {beyond} on", {"pixels": pixels, "letters": letters, **way(None if beyond % 2 else "mac")}
+
+    # As many dots as are read at most (MOST_BOXES); with one more Rust gives up
+    pixels = np.full((100, 100, 3), 130, np.uint8)
+    for n in range(d.MOST_BOXES):
+        pixels[13 + 10 * n:18 + 10 * n, 10 + 9 * n:15 + 9 * n][d.DOT_SHAPE] = d.DOT
+    yield "described", "as many dots as are read", {"pixels": pixels, "letters": "crossover", **way(None)}
+
+
 def cases() -> Iterator[Case]:
     for name in CONSTANTS:
         yield "constant", name, {"name": f"descriptions:{name}"}
@@ -979,6 +1058,7 @@ def cases() -> Iterator[Case]:
     for text in TEXTS:
         yield "candidates", text, {"text": text}
     yield from many_boxes()
+    yield from at_limits()
     for made, count in MADE:
         yield from (made(n) for n in sorted({*range(count), *SHARP.get(made, ())}))
 

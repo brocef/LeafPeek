@@ -8,6 +8,8 @@ use python::json::repr_text;
 use crate::{Json, Object};
 
 /// How deep lists and objects may stand in each other. Python's own limit depends on its version and its stack; nothing of LeafPeek comes near.
+/// A worker of a page has less stack than a program: in Chromium and in Firefox, on a Mac, the program for web pages reads 896 of them in each way that a page can
+/// send it something (27 December 2026, `release`).
 const DEEPEST: usize = 900;
 /// The most digits of a whole number that Python reads.
 const MOST_DIGITS: usize = 4300;
@@ -192,6 +194,7 @@ impl Reader<'_> {
     fn object(&self, place: usize, depth: usize) -> Found<Json> {
         let (mut found, mut place) = (Vec::<(String, Json)>::new(), self.past_space(place));
         let mut places: HashMap<String, usize> = HashMap::new();
+        let mut halves: Vec<usize> = Vec::new(); // the fields whose name has half a letter
         if self.at(place) == Some('}') {
             return Ok((Json::Object(Object::new()), place + 1));
         }
@@ -214,7 +217,12 @@ impl Reader<'_> {
             }
             // Of two with one name the last value counts, at the place of the first
             let before = if found.len() < MANY { found.iter().position(|(own, _)| *own == name) } else { places.get(&name).copied() };
+            if half {
+                halves.push(before.unwrap_or(found.len()));
+            }
             match before.and_then(|number| found.get_mut(number)) {
+                // With U+FFFD for the half letter two different names can look alike. The field then stays one that cannot be sent on, as Python refuses both
+                Some(_) if !half && before.is_some_and(|number| halves.contains(&number)) => {}
                 Some(entry) => entry.1 = value,
                 None => {
                     if found.len() >= MANY {

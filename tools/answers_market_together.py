@@ -5,7 +5,7 @@
     python tools/answers_market_together.py all <file> [<pytest's words>]     every one of these tests
     python tools/answers_market_together.py mixed <book> <leafpeek-dev>       the book once more, where every second LeafPeek of an evening is the one in Rust
 
-The evenings are those of tests/test_market_two_writers.py and tests/test_market_locked_start.py. The book is gzip, UTF-8, an object in each line, the head first. An
+The evenings are those of `TESTS`; `write` keeps all of `KEPT`. The book is gzip, UTF-8, an object in each line, the head first. An
 evening is a line `{"together": name}`, followed by a line for each step. Each has `at`, what the clock says, and one of these:
 
 - `{"store": number, "file": number, "opened": true or false, "wait": milliseconds, "waits": [the usual one, the short one], "bytes": ...}`: a store is opened, by
@@ -46,7 +46,8 @@ import answers_market as evenings  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-together.jsonl.gz"
 FORMAT = 1
-TESTS = ("tests/test_market_two_writers.py", "tests/test_market_locked_start.py")
+KEPT = "tests/test_market_two_beside.py"  # each of these is there for a rule, whichever branches it takes
+TESTS = ("tests/test_market_two_writers.py", "tests/test_market_locked_start.py", KEPT)
 RECORDING = "LEAFPEEK_TOGETHER"
 Step = dict[str, Any]
 Evening = tuple[dict[str, Any], list[Step]]
@@ -412,7 +413,8 @@ def main() -> int:
     them, path = (recorded(words[1:]), Path(words[0])) if given.do == "all" else (recorded(words or [*TESTS, "-k", "not every_order"]), BOOK)
     if given.do == "write":
         with ProcessPoolExecutor(max_workers=4) as pool:
-            them = [them[number] for number in evenings.fewest(list(pool.map(branches, them, chunksize=4)))]
+            few = {*evenings.fewest(list(pool.map(branches, them, chunksize=4)))}
+        them = [one for number, one in enumerate(them) if number in few or one[0]["together"].startswith(Path(KEPT).name)]
     write(them, path)
     print(f"{len(them)} evenings, {sum(len(steps) for _, steps in them)} steps, {path.stat().st_size / 1000:.0f} kB")
     return 0

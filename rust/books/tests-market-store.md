@@ -18,7 +18,7 @@ Where each test function of this part is covered. The other tests of the Market 
 
 `tools/answers_market_store.py write` makes the book anew. It runs all of the plugin's tests (6 minutes with four processes) and keeps as few runs as take every branch of Python's files. So a new test comes into the book only when it takes a new branch.
 
-**In `market-together.jsonl.gz`** (`leafpeek-dev together <book>`): write a test in `tests/test_market_two_writers.py` or `tests/test_market_locked_start.py` with several stores or games on one file. `tools/answers_market_together.py all <file> <the test's file> -k <its name>` writes it down, `write` makes the book anew, and `mixed <book> <leafpeek-dev>` plays it with every second LeafPeek in Rust.
+**In `market-together.jsonl.gz`** (`leafpeek-dev together <book>`): write a test in `tests/test_market_two_writers.py`, `tests/test_market_two_beside.py` (all of whose evenings are kept) or `tests/test_market_locked_start.py` with several stores or games on one file. `tools/answers_market_together.py all <file> <the test's file> -k <its name>` writes it down, `write` makes the book anew, and `mixed <book> <leafpeek-dev>` plays it with every second LeafPeek in Rust.
 
 ## What is known to differ
 

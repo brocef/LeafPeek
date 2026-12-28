@@ -66,6 +66,12 @@ impl Moment {
         format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{thousandth:03} {}", self.ahead(""))
     }
 
+    /// `20261208-140312`, for the name of a file: Windows allows no `:` in one.
+    pub fn in_a_name(self) -> String {
+        let [year, month, day, hour, minute, second, _] = self.parts();
+        format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
+    }
+
     /// `2026-12-08T14:03:12-05:00`
     pub fn iso(self) -> String {
         let [year, month, day, hour, minute, second, _] = self.parts();

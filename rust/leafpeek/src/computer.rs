@@ -88,7 +88,7 @@ pub fn around() -> Around {
         to.flush()
     });
     let errors = print(|text| std::io::stderr().lock().write_all(text));
-    let stamp = Arc::new(|| now().stamp());
+    let stamp = Arc::new(|| now().in_a_name());
     let platform = clock.clone();
     Around {
         out,
