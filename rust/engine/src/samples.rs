@@ -43,6 +43,18 @@ struct Left {
     defect_said: bool,
 }
 
+/// The thread that writes a kind of samples, if one does. Whoever stops the engine waits for it.
+#[derive(Clone, Default)]
+pub struct Writer(Arc<Mutex<Option<JoinHandle<()>>>>);
+
+impl Writer {
+    /// Waits for the sample being written, if any.
+    pub fn wait(&self, patience: Duration) {
+        let thread = locked(&self.0).take(); // in a line of its own, so that the lock is not held while waiting
+        ended_within(thread.into_iter().collect(), patience);
+    }
+}
+
 /// What both kinds of samples share: their folder, the keys of those kept, and the one thread that writes them. Follows `_Kept`.
 struct Writing {
     folder: PathBuf,
@@ -50,12 +62,12 @@ struct Writing {
     what: &'static str,
     around: Around,
     left: Arc<Mutex<Left>>,
-    thread: Option<JoinHandle<()>>,
+    thread: Writer,
 }
 
 impl Writing {
     fn new(folder: &Path, size: &str, what: &'static str, around: Around) -> Self {
-        Self { folder: folder.join(size), what, around: around.of("engine.samples"), left: Arc::default(), thread: None }
+        Self { folder: folder.join(size), what, around: around.of("engine.samples"), left: Arc::default(), thread: Writer::default() }
     }
 
     /// Whether this sample is known to be kept, or no more are.
@@ -70,7 +82,7 @@ impl Writing {
     /// Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for. After a write failed, nothing
     /// more is tried until LeafPeek starts again. Follows `_start` and `_writing_all`.
     fn start(&mut self, samples: Vec<Sample>) -> bool {
-        if locked(&self.left).failed || self.thread.as_ref().is_some_and(|thread| !thread.is_finished()) {
+        if locked(&self.left).failed || locked(&self.thread.0).as_ref().is_some_and(|thread| !thread.is_finished()) {
             return false;
         }
         let (folder, what, around, left) = (self.folder.clone(), self.what, self.around.clone(), self.left.clone());
@@ -88,13 +100,10 @@ impl Writing {
                 Err(_) => log.error(&format!("a sample of {what} was not kept because of a defect in LeafPeek (not a problem with {shown}); samples go on being kept")),
             }
         };
-        self.thread = thread::Builder::new().name("leafpeek-sample".to_owned()).spawn(write).ok();
-        self.thread.is_some()
-    }
-
-    /// Waits for the sample being written, if any.
-    fn wait(&mut self, patience: Duration) {
-        ended_within(self.thread.take().into_iter().collect(), patience);
+        let thread = thread::Builder::new().name("leafpeek-sample".to_owned()).spawn(write).ok();
+        let begun = thread.is_some();
+        *locked(&self.thread.0) = thread;
+        begun
     }
 }
 
@@ -220,8 +229,12 @@ impl Samples {
         self.last = None;
     }
 
-    pub fn wait(&mut self, patience: Duration) {
-        self.writing.wait(patience);
+    pub fn wait(&self, patience: Duration) {
+        self.writing.thread.wait(patience);
+    }
+
+    pub fn writer(&self) -> Writer {
+        self.writing.thread.clone()
     }
 }
 
@@ -257,7 +270,11 @@ impl ValueSamples {
         Ok(!new.is_empty() && !self.0.is_full() && self.0.start(new))
     }
 
-    pub fn wait(&mut self, patience: Duration) {
-        self.0.wait(patience);
+    pub fn wait(&self, patience: Duration) {
+        self.0.thread.wait(patience);
+    }
+
+    pub fn writer(&self) -> Writer {
+        self.0.thread.clone()
     }
 }

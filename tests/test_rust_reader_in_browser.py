@@ -40,7 +40,7 @@ MAC, WINDOWS = "Google Chrome 159 on MacIntel", "Microsoft Edge 159 on Win32"
 def rust_or_skip():
     """The files of the reader in Rust, built once for each run of the tests."""
     if not (shutil.which("cargo") or (Path.home() / ".cargo" / "bin" / "cargo").is_file()):
-        pytest.skip("there is no cargo on this computer, which builds the reader in Rust (CONTRIBUTING.md)")
+        pytest.skip("there is no cargo on this computer, which builds the reader in Rust (docs/browser-reader.md)")
     return rust_reader.make(TREE, build_reader.the_list())
 
 
@@ -128,6 +128,8 @@ def plain(step):
     answer = step["answer"]
     if isinstance(answer, str) and answer[:1] in "{[n\"":
         answer = json.loads(answer)
+    if isinstance(answer, dict) and "failed" in answer:  # a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
+        answer["failed"] = answer["failed"].removeprefix("ValueError: ")
     if isinstance(answer, dict) and isinstance(answer.get("view"), str):
         answer["view"] = json.loads(answer["view"])
     return {"answer": answer, "lines": [[how, without_the_version(line)] for how, line in step["lines"]], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3")) else 0 for path, file in step["files"].items()}}

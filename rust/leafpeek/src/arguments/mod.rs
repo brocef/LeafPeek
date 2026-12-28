@@ -26,6 +26,8 @@ pub enum Count {
     Optional,
     Any,
     Some,
+    /// So many, no more and no less. An option's stand-in names them all.
+    Exactly(usize),
     /// The name of a command, and everything behind it.
     Command,
 }
@@ -220,6 +222,7 @@ fn rows(argument: &Argument) -> Vec<Row> {
             Count::Optional => (b"A", 0, 1),
             Count::Any => (b"A", 0, MANY),
             Count::Some | Count::Command => (b"A", 1, MANY),
+            Count::Exactly(count) => (b"A", count, count),
         }];
     }
     match argument.count {
@@ -228,6 +231,7 @@ fn rows(argument: &Argument) -> Vec<Row> {
         Count::Optional => vec![dashes, (b"A", 0, 1), dashes],
         Count::Any => vec![dashes, (b"A-", 0, MANY)],
         Count::Some => vec![dashes, (b"A", 1, 1), (b"A-", 0, MANY)],
+        Count::Exactly(count) => vec![(b"A-", count, count)],
         Count::Command => vec![dashes, (b"A", 1, 1), (b"-AO", 0, MANY)],
     }
 }
@@ -248,6 +252,7 @@ fn taken_by(argument: &Argument, looks: &[Look]) -> Result<usize, Stop> {
     match fit(&rows(argument), looks) {
         Some(taken) => Ok(taken.iter().sum()),
         None if argument.count == Count::One => wrong_with(argument, "expected one argument"),
+        None if let Count::Exactly(count) = argument.count => wrong_with(argument, format!("expected {count} arguments")),
         None => wrong_with(argument, "expected at least one argument"),
     }
 }
@@ -548,7 +553,7 @@ impl<'a> Reading<'a> {
                 value
             }
             (Count::Any, []) if argument.names.is_empty() => Value::Many(Vec::new()),
-            (Count::Any | Count::Some, words) => {
+            (Count::Any | Count::Some | Count::Exactly(_), words) => {
                 let many = words.iter().map(|word| value_of(argument, word)).collect::<Result<Vec<_>, _>>()?;
                 words.iter().try_for_each(|word| check(argument, word))?;
                 Value::Many(many)

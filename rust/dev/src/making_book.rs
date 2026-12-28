@@ -2,12 +2,14 @@
 //! a folder of its own.
 
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use types::{Json, Object};
 
 use crate::book;
+use crate::making::{collecting, taught};
 use crate::visits::differences;
 
 fn said(error: impl ToString) -> String {
@@ -22,8 +24,15 @@ fn bytes(hex: &str) -> Option<Vec<u8>> {
     hex.as_bytes().chunks(2).map(|two| u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok()).collect()
 }
 
-fn hex(data: &[u8]) -> String {
-    data.iter().map(|byte| format!("{byte:02x}")).collect()
+/// A picture's size, and its values as the book writes them.
+fn pixels(data: &[u8]) -> Option<Json> {
+    let pixels = engine::png_files::decoded(data)?;
+    let mut hex = String::with_capacity(pixels.width() * pixels.height() * 6);
+    for value in pixels.view().rows().flat_map(<[[u8; 3]]>::as_flattened) {
+        _ = write!(hex, "{value:02x}");
+    }
+    let size: Json = [pixels.height(), pixels.width()].into_iter().map(|side| Json::from(side as i64)).collect();
+    Some(Object::new().with("size", size).with("pixels", hex).into())
 }
 
 fn git(folder: &Path) -> Result<(), String> {
@@ -40,11 +49,26 @@ fn git(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Copies a folder of the repository with everything in it.
+fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(said)?;
+    for one in std::fs::read_dir(from).map_err(|error| format!("{}: {error}", from.display()))? {
+        let one = one.map_err(said)?;
+        let (path, to) = (one.path(), to.join(one.file_name()));
+        if path.is_dir() { copy(&path, &to)? } else { _ = std::fs::copy(&path, &to).map_err(said)? }
+    }
+    Ok(())
+}
+
 fn lay(case: &Json, folder: &Path) -> Result<(), String> {
     for (name, what) in case.get("files").and_then(Json::object).into_iter().flat_map(Object::iter) {
         let path = folder.join(name);
         if what.get("folder").is_some() {
             std::fs::create_dir_all(&path).map_err(said)?;
+            continue;
+        }
+        if let Some(from) = what.get("copies").and_then(Json::text) {
+            copy(&repository().join(from), &path)?;
             continue;
         }
         let of = |kind: &str| what.get(kind).and_then(Json::text);
@@ -83,6 +107,9 @@ fn held(folder: &Path, within: &str, found: &mut BTreeMap<String, Vec<u8>>) -> R
 }
 
 fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
+    if case.get("learn").is_some() {
+        return taught::answer(case).ok_or_else(|| "the case cannot be read".to_owned());
+    }
     _ = std::fs::remove_dir_all(folder);
     std::fs::create_dir_all(folder).map_err(said)?;
     let folder = &folder.canonicalize().map_err(said)?;
@@ -90,18 +117,42 @@ fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
     let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
     held(folder, "", &mut before)?;
     let place = folder.to_string_lossy();
-    let words = case.get("command").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(|word| word.replace("{folder}", &place));
-    let mut program = Command::new(std::env::current_exe().map_err(said)?);
-    let done = program.args(words).current_dir(folder).env("LEAFPEEK_DATA", folder.join("data")).env("COLUMNS", "80").output().map_err(said)?;
+    let mut answer = if case.get("collect").is_some() {
+        collecting::play(case, folder).ok_or("the case cannot be read")?
+    } else {
+        let words = case.get("command").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(|word| word.replace("{folder}", &place));
+        let mut program = Command::new(std::env::current_exe().map_err(said)?);
+        let done = program.args(words).current_dir(folder).env("LEAFPEEK_DATA", folder.join("data")).env("COLUMNS", "80").output().map_err(said)?;
+        let text = |data: &[u8]| String::from_utf8_lossy(data).into_owned();
+        Object::new().with("exit", i64::from(done.status.code().unwrap_or(-1))).with("out", text(&done.stdout)).with("errors", text(&done.stderr))
+    };
     held(folder, "", &mut after)?;
-    let plain = |data: &[u8]| String::from_utf8_lossy(data).replace(&*place, "{folder}");
+    let plain = |text: &str| text.replace(&*place, "{folder}");
     let mut files = Object::new();
     for (name, data) in after.iter().filter(|(name, data)| before.get(*name) != Some(data)) {
-        files.set(name, if name.ends_with(".png") { hex(data) } else { plain(data) });
+        // Python and Rust pack the same picture differently
+        if name.ends_with(".png") && before.get(name).is_some_and(|before| pixels(before) == pixels(data)) {
+            continue;
+        }
+        if name.ends_with(".png") {
+            files.set(name, pixels(data).unwrap_or(Json::Null));
+            continue;
+        }
+        let mut text = plain(&String::from_utf8_lossy(data));
+        if name.ends_with("/recording.jsonl")
+            && let Some((header, entries)) = text.split_once('\n')
+        {
+            let notes = Json::parse(header)?.get("notes").and_then(Json::text).unwrap_or_default().to_owned();
+            text = format!("{notes}\n{entries}");
+        }
+        files.set(name, text);
     }
     before.keys().filter(|name| !after.contains_key(*name)).for_each(|name| files.set(name, Json::Null));
-    let answer = Object::new().with("exit", i64::from(done.status.code().unwrap_or(-1))).with("out", plain(&done.stdout));
-    Ok(answer.with("errors", plain(&done.stderr)).with("files", files).into())
+    for name in ["out", "errors"] {
+        let text = plain(answer.get(name).and_then(Json::text).unwrap_or_default());
+        answer.set(name, text);
+    }
+    Ok(answer.with("files", files).into())
 }
 
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {

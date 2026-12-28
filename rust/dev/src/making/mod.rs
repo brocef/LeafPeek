@@ -2,13 +2,26 @@
 //! the repository that this program was built from.
 
 mod asking;
+mod bold_learning;
+mod collect;
+pub mod collecting;
+mod description_font;
+mod groups;
+mod label;
+mod letter_files;
+mod minimap_font;
+mod repository;
 mod shared_icons;
+mod sources;
 mod tables;
+pub mod taught;
+mod templates;
 mod words;
 
-use std::path::PathBuf;
-
 use commands::arguments::Given;
+use commands::around::Around;
+use commands::computer;
+use types::Json;
 
 /// Ends a command: what it prints on standard error, and the exit code is 1.
 pub type Done = Result<i32, String>;
@@ -19,8 +32,7 @@ pub fn main(words: &[String]) -> Option<i32> {
     if !words.first().is_some_and(|first| words::NAMES.contains(&first.as_str())) {
         return None;
     }
-    let width = std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80);
-    let given = match parser.parse(words, width) {
+    let given = match parser.parse(words, computer::width()) {
         Ok(given) => given,
         Err(exit) => {
             print!("{}", exit.output);
@@ -28,34 +40,30 @@ pub fn main(words: &[String]) -> Option<i32> {
             return Some(exit.code);
         }
     };
-    Some(run(&given).unwrap_or_else(|why| {
+    Some(run(&given, &computer::around()).unwrap_or_else(|why| {
         eprintln!("{why}");
         1
     }))
 }
 
-fn run(given: &Given) -> Done {
+fn run(given: &Given, around: &Around) -> Done {
     match given.text("command").unwrap_or_default() {
         "tables" => tables::run(given),
-        other => Err(format!("leafpeek-dev {other}: not written yet")),
+        "collect" => collect::run(given, around),
+        "label" => label::run(given, around),
+        "minimap-font" => minimap_font::run(given, around),
+        "description-font" => description_font::run(given, around),
+        "build-templates" => templates::run(given, around),
+        other => Err(format!("leafpeek-dev {other}: no such command")),
     }
 }
 
-/// A folder of the repository, which these commands write into. The error: the working folder is in another copy of LeafPeek, whose files somebody means then.
-/// What is written there has to be made by that copy's own code. Follows `leafpeek/own_tree.py`.
-fn beside(place: &str) -> Result<PathBuf, String> {
-    let top = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let top = top.canonicalize().map_err(|error| format!("nothing was changed: {}: {error}", top.display()))?;
-    let here = std::env::current_dir().and_then(|here| here.canonicalize());
-    let here = here.map_err(|_| "nothing was changed: the working folder no longer exists. Go to a folder that does, and run this again.")?;
-    match here.ancestors().find(|folder| folder.join("rust/dev/Cargo.toml").is_file()) {
-        Some(other) if other != top => Err(format!(
-            "nothing was changed: this program was built in {}, but the working folder is in the LeafPeek copy {}. To run that copy's own code, begin the command with\n  \
-             cargo run --manifest-path {}/rust/Cargo.toml -p leafpeek-dev --",
-            top.display(),
-            other.display(),
-            other.display()
-        )),
-        _ => Ok(top.join(place)),
+/// Python's `==`: 1 equals 1.0 and true, and the order of an object's names does not count.
+pub fn same(one: &Json, other: &Json) -> bool {
+    let number = |value: &Json| value.truth().map(|truth| f64::from(u8::from(truth))).or_else(|| value.number());
+    match (one, other) {
+        (Json::List(ours), Json::List(theirs)) => ours.len() == theirs.len() && ours.iter().zip(theirs).all(|(one, other)| same(one, other)),
+        (Json::Object(ours), Json::Object(theirs)) => ours.len() == theirs.len() && ours.iter().all(|(name, one)| theirs.get(name).is_some_and(|other| same(one, other))),
+        _ => one == other || number(one).is_some_and(|one| number(other) == Some(one)),
     }
 }
