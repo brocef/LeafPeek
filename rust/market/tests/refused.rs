@@ -7,6 +7,7 @@ mod folder;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use files::Disk;
 use folder::Folder;
@@ -145,4 +146,44 @@ fn a_wrong_clock_ends_no_shop() {
     assert_eq!(of_one_shop(&[("Wares", 100.0, 105.0), ("Wares", 1.0, 1.0), ("Wares", 110.0, 110.0)]).0, [3, 2, 1]);
     assert_eq!(of_one_shop(&[("Wares", 100.0, 100.0), ("", 105.0, 105.0), ("Wares", 110.0, 110.0)]).0, [3, 2]);
     assert_eq!(of_one_shop(&[("Wares", 100.0, 100.0), ("", 1.0, 1.0), ("Wares", 101.0, 101.0)]), (vec![3, 2, 1], vec![100.0, 100.0, 101.0]));
+}
+
+/// How long another program's lock is waited for: as long as usual until the database refused, then shorter, and as before again after that. Python's test asks
+/// SQLite for the number; here the waiting is measured, and only that it is not shorter than it has to be.
+#[test]
+fn a_lock_is_waited_for_shorter_after_a_refusal() {
+    const USUAL: u32 = 60;
+    let folder = Folder::new("waits");
+    let path = folder.database();
+    let outside = Outside { waits: (USUAL, 0), ..Outside::new(Rc::new(|| 2000.0), Arc::new(Disk)) };
+    let store = Store::open(&path, USUAL, outside).map_err(|error| format!("{error:?}")).unwrap();
+    assert!(write(&store, &mut visit("Seller Z", 1), true));
+    let holder = held(&path, "begin immediate");
+    let refused = || {
+        let begun = Instant::now();
+        assert!(!write(&store, &mut visit("Seller A", 1), true));
+        begun.elapsed()
+    };
+    let usual = Duration::from_millis(USUAL.into());
+    assert!(refused() >= usual);
+    store.hurry();
+    store.hurry();
+    let shortest = (0..20).map(|_| refused()).min().unwrap();
+    store.unhurry();
+    store.unhurry();
+    assert!(refused() >= usual && shortest < usual);
+    drop(holder);
+}
+
+/// Else the read that follows in the same drawing would wait too.
+#[test]
+fn a_write_waits_for_a_database_that_cannot_be_read_once_only() {
+    let folder = Folder::new("unread");
+    let path = folder.database();
+    let store = open(&path);
+    let holder = Connection::open(&path).unwrap();
+    holder.execute_batch("begin exclusive").unwrap();
+    assert!(!write(&store, &mut visit("Seller A", 1), true));
+    assert_eq!(store.unread().as_deref(), Some("database is locked"));
+    drop(holder);
 }
