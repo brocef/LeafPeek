@@ -125,10 +125,14 @@ impl Overlay {
         Ok(log)
     }
 
-    /// Shows the overlay until the program ends it, with a drawing each `interval`. The canvas is closed in any case.
+    /// Shows the overlay until the program ends it, with a drawing each `interval`. The canvas is closed in any case. Before that it is hidden, which ends a
+    /// drag that is still under way, and the program is told so: a card would else not keep its place.
     pub fn run(&mut self, interval: Duration, program: &mut dyn Program) -> io::Result<()> {
         let done = self.draw_until_it_ends(interval, program);
+        self.canvas.get_mut().hide();
+        self.wait(Duration::ZERO, &mut |event| program.act(event));
         self.close();
+        self.tell_troubles(program);
         done
     }
 
@@ -143,8 +147,16 @@ impl Overlay {
                 program.log(&text);
             }
             self.wait(interval, &mut |event| program.act(event));
+            self.tell_troubles(program); // after the wait, in which a canvas can draw too
         }
         Ok(())
+    }
+
+    /// Hands what the canvas says of its own troubles to the log: on standard error nobody sees it after a double click.
+    fn tell_troubles(&mut self, program: &mut dyn Program) {
+        for trouble in self.canvas.get_mut().troubles() {
+            program.log(&trouble);
+        }
     }
 
     /// Waits while the system draws, and hands on what the player does.
@@ -186,7 +198,7 @@ fn checked(shapes: Vec<Shape>) -> Result<Vec<Shape>, Mistake> {
 mod tests {
     use std::sync::Mutex;
 
-    use system::{Dot, Rect, Size};
+    use system::{Dot, Drag, Dragged, Rect, Size};
 
     use super::*;
 
@@ -209,6 +221,7 @@ mod tests {
         }
     }
 
+    /// Notes what it is asked. While it is hidden for the first time a drag ends, as in the Windows canvas; and it has a trouble with its first drawing.
     #[derive(Clone, Default)]
     struct Told(Arc<Mutex<Vec<&'static str>>>);
 
@@ -229,8 +242,18 @@ mod tests {
             self.tell("hide");
         }
 
-        fn wait(&mut self, _: Duration, _: &mut dyn FnMut(Event)) {
+        fn wait(&mut self, _: Duration, act: &mut dyn FnMut(Event)) {
+            let ended = self.0.lock().is_ok_and(|told| told.last() == Some(&"hide"));
             self.tell("wait");
+            if ended {
+                act(Event::Dragged { drag: Drag { what: Dragged::Dock, x: 0.0, y: 0.0, scale: 1.0 }, dx: 1.0, dy: 2.0, done: true });
+            }
+        }
+
+        fn troubles(&mut self) -> Vec<String> {
+            let first = self.0.lock().is_ok_and(|told| *told == ["show", "wait"]);
+            self.tell("troubles");
+            first.then(|| "no picture could be made".to_string()).into_iter().collect()
         }
 
         fn close(&mut self) {
@@ -246,7 +269,7 @@ mod tests {
         }
     }
 
-    /// Ends after so many drawings.
+    /// Ends after so many drawings, and notes what it is to log and what the player did.
     struct Short(u32, Vec<String>);
 
     impl Program for Short {
@@ -263,7 +286,11 @@ mod tests {
             Err(Mistake { kind: "ValueError".to_string(), text: "a secret".to_string(), at: "here".to_string() })
         }
 
-        fn act(&mut self, _: Event) {}
+        fn act(&mut self, event: Event) {
+            if let Event::Dragged { dx, dy, done, .. } = event {
+                self.1.push(format!("dragged by {dx} and {dy}, done: {done}"));
+            }
+        }
 
         fn log(&mut self, text: &str) {
             self.1.push(text.to_string());
@@ -281,16 +308,17 @@ mod tests {
     fn it_ends_and_closes_its_canvas() {
         let (ended, told, log) = run(1);
         assert!(ended.is_ok());
-        assert_eq!(told, ["show", "wait", "close"]);
-        // Without the words, which can hold what was to be drawn.
-        assert_eq!(log, ["the overlay's shapes could not be made: ValueError at here"]);
+        assert_eq!(told, ["show", "wait", "troubles", "hide", "wait", "close", "troubles"]);
+        // The mistake without its words, which can hold what was to be drawn; the canvas's trouble; and the end of a drag that was under way.
+        assert_eq!(log, ["the overlay's shapes could not be made: ValueError at here", "no picture could be made", "dragged by 1 and 2, done: true"]);
     }
 
     #[test]
     fn a_system_that_does_not_measure_ends_it_and_the_canvas_is_closed() {
-        let (ended, told, _) = run(2);
+        let (ended, told, log) = run(2);
         assert!(ended.is_err());
-        assert_eq!(told, ["show", "wait", "close"]);
+        assert_eq!(told, ["show", "wait", "troubles", "hide", "wait", "close", "troubles"]);
+        assert_eq!(log.last().map(String::as_str), Some("dragged by 1 and 2, done: true"));
     }
 
     #[test]
