@@ -183,3 +183,50 @@ impl Drop for Waiting {
         self.end();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use engine::{Look, Picture};
+    use picture::Pixels;
+    use system::{GameWindow, Rect, Size};
+
+    use super::*;
+
+    #[test]
+    fn a_full_room_takes_nothing_until_half_of_it_is_free() {
+        let room = Room::new(100);
+        assert_eq!([50, 50, 1].map(|bytes| room.take(bytes)), [true, true, false]);
+        room.give_back(49);
+        assert!(!room.take(1), "51 are left");
+        room.give_back(1);
+        assert!(room.take(50), "50 are left");
+        let small = Room::new(10);
+        assert_eq!([50, 1].map(|bytes| small.take(bytes)), [true, false], "a picture larger than the room goes in alone");
+    }
+
+    /// Else a recording that failed would keep its room for good.
+    #[test]
+    fn a_reader_that_goes_gives_back_the_room_of_what_still_waits() {
+        let window = GameWindow {
+            id: 7,
+            owner: String::new(),
+            title: String::new(),
+            screen: Rect { x: 0.0, y: 0.0, width: 4.0, height: 3.0 },
+            drawing: Size { width: 4, height: 3 },
+            frame: None,
+        };
+        let look = Look::Picture(Picture { window, pixels: Arc::new(Pixels::by_rows(3, 4, |_, _| ())), again: false, parts: None, surface: None });
+        let (seen, room) = (Arc::new(Observation { time: 1.0, look }), Arc::new(Room::new(1000)));
+        let waiting = Waiting::new(room.clone());
+        waiting.put(seen.clone());
+        waiting.put(seen.clone());
+        assert_eq!(locked(&room.taken).bytes, 72);
+        waiting.end();
+        waiting.put(seen.clone()); // nobody would take it
+        assert_eq!(locked(&room.taken).bytes, 0);
+        let broken = Waiting::new(room.clone());
+        broken.put(seen);
+        drop(broken);
+        assert_eq!(locked(&room.taken).bytes, 0);
+    }
+}
