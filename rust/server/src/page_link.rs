@@ -28,7 +28,7 @@ mod tests;
 mod wire;
 
 use std::collections::{HashMap, HashSet};
-use std::io;
+use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -65,6 +65,8 @@ const SIDES: (f64, f64) = (1.0, 16_384.0);
 const PLUGINS: usize = 200;
 /// Messages that wait to be sent to a page; one more ends its connection.
 const WAITING: usize = 100;
+/// Connections one after the other that may end before they are taken; after one more the port counts as failed, so that an error that stays ends.
+const LOST: usize = 100;
 /// The name of this part in the log.
 const PART: &str = "host.page_link";
 
@@ -327,9 +329,9 @@ impl Drop for PageLink {
 }
 
 impl Link {
-    /// Takes connections until `close`. It stops for good at the first error of the port, so that is told.
+    /// Takes connections until `close`. It stops for good at the first error of the port (`taken`), so that is told.
     fn serve(self: Arc<Self>, listener: TcpListener) {
-        while let Ok((stream, _)) = listener.accept() {
+        while let Ok((stream, _)) = taken(|| listener.accept()) {
             if held(&self.state).closing {
                 return;
             }
@@ -489,6 +491,17 @@ impl Link {
         drop(state);
         page.put(None);
         say(&self.log, Level::Info, PART, "the page's connection has ended");
+    }
+}
+
+/// The next connection. An error that concerns one connection alone, which ended before it was taken, is passed over; any other is the port's.
+fn taken<T>(mut accept: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut lost = 0;
+    loop {
+        match accept() {
+            Err(error) if lost < LOST && matches!(error.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::Interrupted) => lost += 1,
+            found => return found,
+        }
     }
 }
 
