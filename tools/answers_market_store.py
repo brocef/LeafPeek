@@ -29,12 +29,13 @@ import json
 import os
 import pickle
 import random
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,7 @@ LARGEST = 1_500_000  # letters of a run: a few tests make thousands of visits
 RECORDING, MOST, WAYS = "LEAFPEEK_STORE", "LEAFPEEK_STORE_MOST", "LEAFPEEK_STORE_WAYS"
 FOLDER = str(evenings.MAIN.parent)
 Line = dict[str, Any]
+MADE_UP = re.compile(r"Gems, cheap|Last|(New s|S)hop|S{10}\d\d")  # what these tests' shops are called, besides `evenings.MADE_UP`
 
 
 # --- Plain forms ---
@@ -132,9 +134,9 @@ def same(one: Any) -> Any:
 # --- What the tests ask ---
 
 ASKED: dict[str, tuple[Any, Callable[[Any], Any]]] = {  # where it is, and the form of the answer
-    "counts": (store.Store, list), "listing_count": (store.Store, same), "last_seen": (store.Store, same), "worlds": (store.Store, sorted), "worlds_of": (store.Store, sorted),
+    "counts": (store.Store, list), "listing_count": (store.Store, same), "last_seen": (store.Store, same), "worlds_of": (store.Store, sorted),
     "newest_world": (store.Store, same), "items": (store.Store, same), "listings": (store.Store, lines), "checked_listings": (store.Store, lines), "sold": (store.Store, lines),
-    "sales": (store.Store, same), "identity": (store.Store, list), "own_listings": (store.Store, lambda found: found and [found[0], [list(one) for one in found[1]]]),
+    "sales": (store.Store, same), "identity": (store.Store, list),
     "_had": (store.Store, bool), "previous": (store.Store, record), "earlier": (store.Store, lambda found: [__import__("answers_market_visits").earlier(one) for one in found]),
     "values": (prices, lambda found: [value(one) for one in found]), "low": (prices, value), "own_last": (prices, own_last), "item": (prices, in_full), "checked": (prices, checked),
 }
@@ -702,6 +704,19 @@ def record_tests(words: list[str], most: int, file: Path) -> None:
         out.writelines(map(text, made_here()))
 
 
+def strange_names(lines_: Iterable[Line]) -> int:
+    """How many names of sellers and shops are not among the made-up ones. The names themselves are not told, since a message may be copied elsewhere."""
+    found, schema = set(), []
+    for line in lines_:
+        if "run" in line:
+            schema, rows = line["database"]["schema"], line["database"]["rows"]
+        else:
+            rows = {table: its["new"] for table, its in line.get("rows", {}).items() if its["new"]}
+        if rows:
+            found |= set(evenings.names({"database": {"schema": schema, "rows": rows}}, []))
+    return sum(not (evenings.MADE_UP.fullmatch(name) or MADE_UP.fullmatch(name)) for name in found)
+
+
 def write(words: list[str]) -> str:
     """The book, with only as few runs as take every way that all of them take."""
     runs = []
@@ -716,6 +731,8 @@ def write(words: list[str]) -> str:
                         runs.append((len(whole), steps[0]["run"], ways, whole))
     runs = sorted(run for run in runs if run[0] < LARGEST)  # the shorter one of two that take as many
     chosen = [runs[number] for number in evenings.fewest([ways for _, _, ways, _ in runs])]
+    if strange := sum(strange_names(map(json.loads, whole.splitlines())) for *_, whole in chosen):
+        raise ValueError(f"{strange} names of sellers or titles are not among the made-up ones. Nothing was written")
     every = text({"book": "market-store", "format": FORMAT}) + "".join(run[-1] for run in sorted(chosen, key=lambda run: run[1])) + "".join(map(text, made_here()))
     BOOK.write_bytes(gzip.compress(every.encode(), 9, mtime=0))
     return f"{len(chosen)} of {len(runs)} runs, {every.count(chr(10))} lines, {BOOK.stat().st_size / 1000:.0f} kB"

@@ -126,6 +126,8 @@ impl World {
         let folder = std::env::temp_dir().join(format!("leafpeek-dev-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
         let folder = std::fs::canonicalize(&folder).map_err(|error| error.to_string())?;
+        // Windows then writes a sign before it, and takes neither / nor .. behind that
+        let folder = folder.to_str().and_then(|name| name.strip_prefix(r"\\?\")).map_or(folder.clone(), PathBuf::from);
         let times = Arc::new(Mutex::new(Times { clock: 0.0, now: "2026-12-01T20:15:30+09:00".to_owned() }));
         let (log, disk) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Shaky::default()));
         let (lines, for_clock, for_local) = (log.clone(), times.clone(), times.clone());
@@ -224,7 +226,7 @@ impl World {
         match value {
             Json::Text(text) => {
                 let folder = self.folder.to_string_lossy();
-                let text = text.replace(&*folder, "{folder}");
+                let text = text.replace(&*folder, "{folder}").replace(&folder.replace('\\', r"\\"), "{folder}"); // within an error Python doubles each stroke
                 // The book has / between names, whichever system wrote it
                 if cfg!(windows) && text.contains("{folder}") { text.replace("\\\\", "/").replace('\\', "/").into() } else { text.into() }
             }

@@ -132,7 +132,19 @@ impl Files for Disk {
     fn resolved(&self, path: &Path) -> PathBuf {
         let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         // The nearest folder that is there, and after it the names that are not
-        let there = whole.ancestors().find_map(|folder| Some((fs::canonicalize(folder).ok()?, whole.strip_prefix(folder).ok()?)));
+        let there = whole.ancestors().find_map(|folder| Some((as_python(fs::canonicalize(folder).ok()?), whole.strip_prefix(folder).ok()?)));
         there.map_or_else(|| whole.clone(), |(folder, rest)| if rest.as_os_str().is_empty() { folder } else { folder.join(rest) })
     }
+}
+
+/// Without the sign for a long path that Windows writes before one that it resolved (`\\?\C:\a`), which Python leaves out too: behind it neither `/` nor `..` is taken.
+fn as_python(path: PathBuf) -> PathBuf {
+    if !cfg!(windows) {
+        return path;
+    }
+    let plain = path.to_str().and_then(|name| match name.strip_prefix(r"\\?\UNC\") {
+        Some(shared) => Some(format!(r"\\{shared}")),
+        None => name.strip_prefix(r"\\?\").map(str::to_owned),
+    });
+    plain.map_or(path, PathBuf::from)
 }
