@@ -332,10 +332,10 @@ fn in_places(old: &Pixels, difference: &Pixels, places: &[(&'static str, Place)]
         let area = old.view().cut(Area { top: side(top), left: side(left), height: side(height), width: side(width) }).area();
         let (old, more) = (old.view().cut(area), difference.view().cut(area));
         for row in 0..area.height {
-            for picture in [&mut new, &mut shown] {
-                let to = picture.row_mut(area.top + row).get_mut(area.left..area.left + area.width).unwrap_or_default();
-                add(to, old.row(row), more.row(row));
-            }
+            let across = area.left..area.left + area.width;
+            let (Some(to), Some(seen)) = (new.row_mut(area.top + row).get_mut(across.clone()), shown.row_mut(area.top + row).get_mut(across)) else { continue };
+            add(to, old.row(row), more.row(row));
+            seen.copy_from_slice(to);
         }
     }
     (Arc::new(new), Arc::new(shown))

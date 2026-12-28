@@ -1,0 +1,191 @@
+# What `leafpeek check-rules` looks for (design section 2). It stands here, and not in Rust source, so that the check finds nothing in itself.
+# A line that begins with # is a remark. A blank line, too, means nothing.
+
+# Names of system functions, packages and commands, found as whole words in Python and Rust. A Windows function that takes text ends in A or W,
+# so each is found with one of these behind it as well.
+[names]
+# reading or writing another process's memory, or attaching to it
+task_for_pid
+mach_vm_read
+mach_vm_write
+vm_read
+vm_write
+ReadProcessMemory
+WriteProcessMemory
+OpenProcess
+ptrace
+NtOpenProcess
+ZwOpenProcess
+VirtualQueryEx
+VirtualAllocEx
+VirtualProtectEx
+CreateRemoteThread
+NtReadVirtualMemory
+ZwReadVirtualMemory
+NtWriteVirtualMemory
+Toolhelp32ReadProcessMemory
+DebugActiveProcess
+# packages made to read and write another program's memory
+pymem
+ReadWriteMemory
+# attaches to another program and runs code inside it
+frida
+# asking the operating system about another process (only its windows may be asked about)
+QueryFullProcessImageName
+GetProcessImageFileName
+K32GetProcessImageFileName
+EnumProcesses
+K32EnumProcesses
+EnumProcessModules
+EnumProcessModulesEx
+K32EnumProcessModules
+GetModuleFileNameEx
+K32GetModuleFileNameEx
+CreateToolhelp32Snapshot
+Process32First
+Process32Next
+NtQueryInformationProcess
+NtQuerySystemInformation
+GetWindowThreadProcessId
+ProcessDiagnosticInfo
+# the Windows Runtime's Windows.System: every app's processes and their state
+AppDiagnosticInfo
+AppDiagnosticInfoWatcher
+# its Python names (pywinrt)
+request_info_for_app_async
+request_info_for_package_async
+# the module itself: every use through it (psutil.Process, psutil.pids) names it
+psutil
+# psutil's functions, imported on their own; its generic names (Process, pids) are left out
+process_iter
+memory_maps
+# commands that list processes, run through subprocess or PowerShell
+tasklist
+Get-Process
+# PowerShell's short name for Get-Process
+gps
+pgrep
+wmic
+# the WMI class the wmi package and Get-CimInstance ask for to list processes
+Win32_Process
+# asking about another process's network connections, or reading network traffic
+GetExtendedTcpTable
+GetExtendedUdpTable
+GetTcpTable
+GetTcpTable2
+GetTcp6Table
+GetTcp6Table2
+GetUdpTable
+GetUdp6Table
+# psutil's, for the whole computer or one process
+net_connections
+# commands that list network connections, with the program each belongs to
+netstat
+lsof
+# the Mac's network use per program
+nettop
+Get-NetTCPConnection
+# commands that capture network traffic
+tshark
+tcpdump
+dumpcap
+# packages that capture or divert network traffic
+scapy
+pyshark
+pydivert
+# sending input or messages to other programs
+CGEventPost
+CGEventPostToPid
+CGEventPostToPSN
+CGEventCreateKeyboardEvent
+CGEventCreateMouseEvent
+CGEventCreateScrollWheelEvent
+SendInput
+keybd_event
+mouse_event
+PostMessage
+SendMessage
+PostThreadMessage
+SendMessageTimeout
+SendNotifyMessage
+SendMessageCallback
+AttachThreadInput
+# it asks the window to draw itself into another picture: a message to the game
+PrintWindow
+# for another program's window it may send WM_GETTEXT; InternalGetWindowText reads the title instead
+GetWindowText
+# the same, WM_GETTEXTLENGTH
+GetWindowTextLength
+InputInjector
+inject_keyboard_input
+inject_mouse_input
+SetCursorPos
+BlockInput
+# packages made to send input: through SendInput or CGEventPost (pynput's listener also watches all
+pyautogui
+# input through SetWindowsHookEx)
+pynput
+pydirectinput
+pywinauto
+# watching input meant for the game (listening for the user's own hotkeys uses RegisterHotKey, which is allowed)
+SetWindowsHookEx
+
+# Those of the names above that are commands. Windows and PowerShell ignore capitals, and so does the question for Win32_Process, so these are found in any.
+[commands]
+tasklist
+Get-Process
+gps
+pgrep
+wmic
+Win32_Process
+netstat
+lsof
+nettop
+Get-NetTCPConnection
+tshark
+tcpdump
+dumpcap
+
+# Packages of Python whose names ordinary code uses as words: found only where an import names them.
+[imported]
+keyboard
+mouse
+wmi
+ahk
+
+# Rust alone: names that its own packages give to what is forbidden, and calls by an address or a number, which do not name what they call.
+[rust]
+mach_vm_read_overwrite
+vm_read_overwrite
+process_vm_readv
+process_vm_writev
+proc_pidinfo
+proc_pidfdinfo
+proc_pidpath
+proc_listpids
+proc_listallpids
+GetProcAddress
+dlsym
+link_ordinal
+
+# Programs that Rust code may not start: they list the running programs.
+[listing programs]
+ps
+
+# And these only in a file that may use the network.
+[network programs]
+curl
+wget
+
+# Regular expressions, as Python writes them: a name, the letter s where a point also stands for the end of a line, and the expression.
+[patterns]
+import - (?:^|[;:])\s*(?:import\s+(?P<modules>[A-Za-z_][\w.]*(?:\s+as\s+\w+)?(?:\s*,\s*[A-Za-z_][\w.]*(?:\s+as\s+\w+)?)*)|from\s+(?P<module>[A-Za-z_][\w.]*)\s+import\b)
+importer - (?<!\w)(?:__import__|import_module)\s*\(\s*(?:name\s*=\s*)?(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q>[\"'])(?P<module>[A-Za-z_][\w.]*)(?P=q)
+command_only - (?<![\w\])])\[\s*(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q1>[\"'])(?:(?:/usr)?/bin/)?(?P<w1>ps)(?P=q1)\s*[,\]]|(?<!\w)(?:run|Popen|call|check_call|check_output|getoutput|getstatusoutput|system|popen|create_subprocess_exec|create_subprocess_shell|start)\s*\(\s*(?:(?:args|command|cmd|program)\s*=\s*)?(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q2>[\"'])(?:(?:/usr)?/bin/)?(?P<w2>ps)(?P=q2)|(?P<q3>[\"'])(?:(?:/usr)?/bin/)?(?P<w3>ps)\s+[^\s\"']
+rust_names - \b({rust})\b|\b(CGEvent\s*::\s*(?:post\w*|new_(?:keyboard|mouse|scroll)\w*)|post_to_(?:pid|psn))\b|\b((?:global_|naked_)?asm!)|(/proc/[^\"\s]*/mem)\b
+network - \b((?:std|core)\s*::\s*(?:os\s*::\s*\w+\s*::\s*)?net|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|ToSocketAddrs|WinSock|WSA[SC]\w+|WinHttp\w+|InternetOpen\w*|URLDownloadToFile\w*|NSURLSession|NSURLConnection|tungstenite)\b|\bextern\s*\"[^\"]*\"\s*\{[^}]*?\bfn\s+(socket|connect|bind|recv|recvfrom|sendto|getaddrinfo)\b
+used_together - \b(?:std|core)\s*::\s*\{[^;]*?\b(net)\b[^;]*;
+started - \bCommand\s*::\s*new\s*\(\s*(?:r(?P<hashes>#*)"(?P<raw>[^"]*)"(?P=hashes)|"(?P<text>[^"]*)")
+taken - \b(?P<macro>include\s*!\s*[(\[{])\s*(?:(?:r(?P<hashes>#*)"(?P<raw>[^"]*)"(?P=hashes)|"(?P<text>[^"]*)"))?|#\s*!?\[\s*(?:cfg_attr\s*\([^\]]*?)?\bpath\s*=\s*(?:r(?P<hashes2>#*)"(?P<raw2>[^"]*)"(?P=hashes2)|"(?P<text2>[^"]*)")
+comment s r(#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\[^']*|[^'\\])'|(?P<comment>//[^\n]*|/\*.*?\*/)
+out_dir - \s*concat!\s*\(\s*env!\s*\(\s*"OUT_DIR"

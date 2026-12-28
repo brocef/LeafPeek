@@ -10,6 +10,9 @@ workspace = true
 
 [dependencies]
 files = { workspace = true, optional = true }
+look = { workspace = true, optional = true }
+overlay = { workspace = true, optional = true }
+python = { workspace = true, optional = true }
 plugin = { workspace = true, optional = true }
 types.workspace = true
 picture.workspace = true
@@ -24,7 +27,7 @@ miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system", "dep:market"]
+proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system", "dep:market", "dep:look", "dep:overlay", "dep:python"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -746,7 +746,7 @@ def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-    switched = "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)
+    switched = "".join(f"    ::{package}::faults::switch_on(on);\n" for package in packages)
     _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
     dev = rust / "dev" / "Cargo.toml"
     names = "".join(f"{package}.workspace = true\n" for package in packages if not re.search(rf"^{package}\b", _read(dev), re.MULTILINE))
@@ -760,7 +760,7 @@ def cargo(rust: Path, faults: str, packages: tuple[str, ...], *, quick: bool) ->
         _write(rust / package / "src" / "faults.rs", faults)
     how = {} if quick else {"CARGO_PROFILE_RELEASE_LTO": "off", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16"}
     env = {**os.environ, "CARGO_TARGET_DIR": str(rust / "target"), **how}
-    command = ["cargo", "build", "--release", "--locked" if packages == PACKAGES else "--offline", "-p", "leafpeek-dev", "--message-format=json"]
+    command = ["cargo", "build", "--profile", "books", "--locked" if packages == PACKAGES else "--offline", "-p", "leafpeek-dev", "--message-format=json"]
     done = subprocess.run(command, cwd=rust, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     said = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     if done.returncode == 0:

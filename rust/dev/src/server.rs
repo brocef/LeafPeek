@@ -150,6 +150,12 @@ impl Folder {
         Ok(made)
     }
 
+    /// A message without the folder's own name, which is another one each time; within an error Python doubles each `\\`.
+    fn hidden(&self, text: &str) -> String {
+        let own = self.0.display().to_string();
+        text.replace(&own.replace('\\', r"\\"), "<folder>").replace(&own, "<folder>")
+    }
+
     fn below(&self, path: &Path) -> String {
         path.strip_prefix(&self.0).unwrap_or(path).display().to_string()
     }
@@ -166,9 +172,14 @@ fn link(target: &str, path: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, path)
 }
 
-#[cfg(not(unix))]
-fn link(_: &str, _: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
+/// Windows lets only few users make a link. Without it the page's cases are asked all the same; the few that ask for a link then differ, and only they.
+#[cfg(windows)]
+fn link(target: &str, path: &Path) -> io::Result<()> {
+    const NOT_ALLOWED: i32 = 1314;
+    match std::os::windows::fs::symlink_file(target.replace('/', "\\"), path) {
+        Err(error) if error.raw_os_error() == Some(NOT_ALLOWED) => Ok(()),
+        made => made,
+    }
 }
 
 fn told<E: std::fmt::Display>(error: E) -> String {
@@ -373,7 +384,7 @@ fn log_file(of: Given) -> Answer {
     for path in all_files(&folder.0).map_err(told)? {
         there.set(folder.below(&path), short(&std::fs::read(&path).map_err(told)?));
     }
-    let said: Vec<_> = said.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|text| text.replace(&folder.0.display().to_string(), "<folder>")).collect();
+    let said: Vec<_> = said.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|text| folder.hidden(text)).collect();
     Ok(Object::new().with("files", there).with("said", said).into())
 }
 

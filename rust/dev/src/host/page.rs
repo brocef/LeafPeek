@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use files::{Files, Memory};
 use host::core::locked;
-use host::in_browser::{BrowserReader, Within};
+use host::in_browser::{BrowserReader, Within, what_may_be_shown};
 use host::plugins::find;
 use picture::Pixels;
 use telling::logs::Moment;
@@ -52,6 +52,10 @@ fn called(reader: &BrowserReader, call: &str, given: &[Json]) -> Result<Json, St
         "close" => {
             reader.close();
             return Ok(Json::Null);
+        }
+        "showable" => {
+            let told = reader.showable();
+            return if told.starts_with('{') { Json::parse(&told) } else { Ok(told.into()) };
         }
         "send" => return Ok(reader.send(text(0).unwrap_or_default()).into()),
         "hand" => return Ok(reader.hand(text(0).unwrap_or_default(), text(1).unwrap_or_default()).into()),
@@ -100,7 +104,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             let line = without_the_rest(line.lines().next().and_then(|line| line.get(30..)).unwrap_or_default());
             locked(&lines).push(vec![Json::from(how), line.into()].into());
         }),
-        showable: Box::new(|_, _| None),
+        showable: Box::new(what_may_be_shown),
         clock: Arc::new(move || *locked(&ticks)),
         now: Arc::new(|| Moment { seconds: 1.8e9, offset: -300 }),
         version: VERSION.to_owned(),
