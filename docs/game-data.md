@@ -5,7 +5,7 @@ name every item and map the game shows, not only those someone happened to see (
 
 | File | What it holds |
 | --- | --- |
-| `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, whether the Cash Shop sells it, and a mark where all the IDs of its name agree (below). |
+| `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, whether the Cash Shop sells it, a mark where all the IDs of its name agree, and what an NPC shop pays for it, where that is known (below). |
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
 | `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
 | `leafpeek/tables/shared-icons.json` | The names that several items have and whose items all have the same icon, with their IDs; and the IDs of the items of each icon that items of different names have. See "The items' icons" below. |
@@ -31,7 +31,8 @@ date of each file are kept in each table's `about` block.
 
 **What was changed** from OSMS's files (`items.json`, `cash_shop.json` and `maps.json`):
 - Only IDs, names, categories, sub-categories, streets, regions, whether a map is a town, and whether an item is sold in
-  the Cash Shop are kept. Descriptions, stats, prices, pictures, links, portals and everything else are left out.
+  the Cash Shop are kept, and what an NPC shop pays for an item. Descriptions, stats, pictures, links, portals and everything else are left out.
+- **What an NPC shop pays the player for one** (2026-12-28) is kept as `npc_price`, from the `price` in `items.json`; more under "What an NPC shop pays", below.
 - Names and streets have spaces and line breaks at their ends removed. Records with no name are left out (212 Cash
   Shop records, in the files of 2026-11-18 and in those of 2026-12-09); their number is recorded.
 - An item's category is taken from the first digit of its ID (1 Equip, 2 Use, 3 Setup, 4 Etc, 5 Cash), which is the
@@ -48,6 +49,22 @@ date of each file are kept in each table's `about` block.
   IDs of the equipment it is for, is its ID without the last two digits, less 20300. Requirements, attack speed and the
   rest are left out. One stat written as text in the files of 2026-12-09 (Ribboned Pig Headband's `incPDD` "26") is read as
   its number.
+
+### What an NPC shop pays
+
+`npc_price` in `items.json` is what the player gets for one item in an NPC shop, in mesos. It is not what such a shop asks. Only a record that has one has the field: 2,250 in the files of 2026-12-09.
+
+- **Which records have none:** those without a `price`, or with null or 0 (88), and those that OSMS marks `notSale: 1` (126, of which 113 have a price, for 111 of them 1 meso). An NPC probably refuses the marked ones; nobody
+  tried it in the game. Records of `cash_shop.json` never have one, since the Cash Shop's prices are not in mesos.
+- **What is taken:** a whole number from 1 to 999,999, also where it is written as text (Pink Jester, "1800"). Anything else stops the update and names the record. The highest is 38,000. The upper bound is there because the Market
+  Analyzer's line on the game has no room for more.
+- **Several items of one name:** `npc_price` in `rust/reader/src/tables/items.rs` gives a price by name only where all items of that name have the same. 14 names do not: Blue Moon, Hero's Gladius, Lie Detector Test, Jr. Sentinel
+  Shellpiece and Old Gold Watch, and 9 that an item of the Cash Shop shares, such as Leaf.
+- **Throwing stars** (IDs 2070000 to 2070010): the game pays this for the stack, and more for each star in it. The table has the first part alone.
+- **How it is known** (2026-12-28): in the owner's two recordings with an NPC shop, 51 of the 55 items on the player's side had exactly this price, and none of the 16 that the shop sold. The other four: Arrows for Bows and Arrows for
+  Crossbows, for which the game shows 0 and OSMS has no price; and two throwing stars, Kumbi (1,500 here, 1,527 in the game with 44 stars and 1,920 with 700) and Mokbi (1,000 here, 1,000 with 0 stars and 1,350 with 700).
+- **Stats and scrolls do not change it** (the owner, 2026-12-28).
+- **Who uses it:** the Market Analyzer, in the player's own shop ([bundled-plugins.md](bundled-plugins.md)).
 
 **The game's names are © Nexon.** No licence here covers them. LeafPeek is not made or endorsed by Nexon.
 

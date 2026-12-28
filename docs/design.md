@@ -2251,6 +2251,8 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
 - `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
   keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
+- **What an NPC shop pays for an item is kept too** (`npc_price`, decided by the owner 2026-12-28), from OSMS's `items.json`. It is a fact of the game and no market value, and OSMS stays the one source. An item without a price, or
+  marked as not for sale, has none, and nothing is shown for it, never 0. What was checked in the game stands in `docs/game-data.md`.
 - `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
@@ -2787,6 +2789,10 @@ prices only and always shown with its word. Before, there was one: what shops as
   The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.
 - **Another player's shop shows the sold value alone,** its few prices too, and the player's own shop shows both (the owner, 2026-12-22; `GroupPrices.beside`). The page's list and an item's details, which are no shop, have
   both everywhere. The verdict and `leafpeek price` go by prices of rows for sale all the same.
+- **The player's own shop shows what an NPC shop pays as well** (the owner, 2026-12-28; `npc.rs`), so that the player sees whether an item is worth a place in the shop. Beside a row it is added last and gives way to every other
+  label: it ends the upper line, or stands below the only line, which goes up for it, or is left out. The item under the mouse has a line on the card with it and the two market values, since an item in the inventory has no row yet.
+  No price below it is marked: that needs a colour of its own and rules for bundles and throwing stars. All that is known of a price by an item's name alone is asked in `analyzer/known.rs`. Work item
+  `2026-12-28-market-analyzer-in-the-own-shop-it-shows-what-an-npc-shop-pays-for-the-item-too`.
 - **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
   (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
