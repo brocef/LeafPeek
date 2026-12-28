@@ -9,7 +9,7 @@ use types::protocol::{PROTOCOL, send};
 use types::{Json, Object};
 
 use super::flag::Flag;
-use super::{Drawing, Manifest, PART, Run, Start, Starts, VERSION, locked};
+use super::{Drawing, Manifest, PART, Run, Start, Starts, VERSION, locked, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
 use crate::settings::{ADDED, Value};
@@ -113,7 +113,7 @@ struct State {
     refused: bool,
 }
 
-/// Sets a flag when it goes, also when the work that holds it never runs.
+/// Sets a flag when it goes, also when the work that holds it breaks down.
 struct Done(Arc<Flag>);
 
 impl Drop for Done {
@@ -198,7 +198,7 @@ impl Running {
         let name = format!("leafpeek log {}", self.manifest.name);
         match after {
             Some(run) => drop(run.aside(work, name)),
-            None => drop(std::thread::Builder::new().name(name).spawn(work)), // `done` is set also when no thread can be started
+            None => drop(threads::aside(work, name)),
         }
     }
 

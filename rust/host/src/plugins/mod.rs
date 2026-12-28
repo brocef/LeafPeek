@@ -7,6 +7,7 @@ mod manifest;
 mod program;
 mod run;
 mod running;
+mod threads;
 
 pub(crate) use drawing::MOST_BUTTONS;
 pub use drawing::{Drawing, Told};

@@ -18,7 +18,7 @@ use types::Json;
 use types::protocol::send;
 
 use super::flag::Flag;
-use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked};
+use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked, threads};
 use crate::given::{Clock, Level, Log, PluginLog, say};
 
 /// Seconds for which a plugin may read nothing.
@@ -120,14 +120,12 @@ fn is_cut(line: &[u8], longest: usize) -> bool {
     line.len() == longest && !line.ends_with(b"\n")
 }
 
-/// Reads and drops the rest of a line that was cut. How many bytes that were.
-fn drop_rest(from: &mut impl BufRead, longest: usize) -> std::io::Result<usize> {
-    let mut dropped = 0;
+/// Reads and drops the rest of a line that was cut.
+fn drop_rest(from: &mut impl BufRead, longest: usize) -> std::io::Result<()> {
     loop {
         let rest = read_line(from, longest)?;
-        dropped += rest.len();
         if rest.is_empty() || rest.ends_with(b"\n") {
-            return Ok(dropped);
+            return Ok(());
         }
     }
 }
@@ -137,7 +135,7 @@ impl Running {
         let (input, output, errors) = (self.child.take_input(), self.child.take_output(), self.child.take_errors());
         let start = |work: Box<dyn FnOnce(&Self) + Send>| {
             let run = self.clone();
-            thread::Builder::new().name(format!("leafpeek plugin {}", self.name)).spawn(move || work(&run)).map(drop)
+            threads::started(Box::new(move || work(&run)), format!("leafpeek plugin {}", self.name)).map(drop).map_err(|(error, _)| error)
         };
         start(Box::new(|run| run.write(input)))?;
         start(Box::new(|run| {
@@ -192,14 +190,16 @@ impl Running {
             if self.intake.shared().ending {
                 continue;
             }
-            // Reading the rest of a line that is too long is work like any other, so that a plugin writing a huge line each step stays within its share
-            let (mut spent, mut dropped) = (0.0, 0);
-            if is_cut(&line, LONGEST) {
+            self.intake.read_line(&line);
+            // Reading the rest of a line that is too long is work like any other, piece by piece, so that also one that never ends stays within its share
+            let mut goes_on = is_cut(&line, LONGEST);
+            while goes_on {
+                drop(self.intake.wait_until(|shared| shared.ending || shared.room()));
                 let start = (self.clock)();
-                dropped = drop_rest(&mut output, LONGEST)?;
-                spent = (self.clock)() - start;
+                let rest = read_line(&mut output, LONGEST)?;
+                goes_on = is_cut(&rest, LONGEST);
+                self.intake.dropped_rest((self.clock)() - start, rest.len());
             }
-            self.intake.read_long_line(&line, spent, dropped);
         }
     }
 
@@ -212,7 +212,7 @@ impl Running {
                 return Ok(());
             }
             let cut = is_cut(&line, LINE_BYTES);
-            let rest = if cut { drop_rest(&mut errors, LINE_BYTES).map(drop) } else { Ok(()) };
+            let rest = if cut { drop_rest(&mut errors, LINE_BYTES) } else { Ok(()) };
             let text = String::from_utf8_lossy(&line);
             if let Some(log) = locked(&self.log).as_ref() {
                 log.line(&format!("| {}", text.trim_end_matches(['\r', '\n'])), true, cut);
@@ -310,7 +310,7 @@ impl Run for Running {
     }
 
     fn aside(&self, work: Box<dyn FnOnce() + Send>, name: String) -> Option<JoinHandle<()>> {
-        thread::Builder::new().name(name).spawn(work).ok()
+        threads::aside(work, name)
     }
 }
 

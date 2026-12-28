@@ -23,6 +23,7 @@ import answers_host_evenings as evenings  # noqa: E402
 import answers_host_report as reports  # noqa: E402
 import answers_host_screen as screens  # noqa: E402
 import leafpeek  # noqa: E402
+from answers_host_wanted import as_in_rust  # noqa: E402
 from leafpeek.host import process  # noqa: E402
 
 BOOK = ROOT / "rust" / "books" / "host-loop.jsonl"
@@ -113,7 +114,9 @@ def cases() -> Iterator[Case]:
 def lines(given: Iterator[Case]) -> Iterator[str]:
     yield line({"book": "host-loop", "format": FORMAT, "leafpeek": leafpeek.__version__})
     for function, name, arguments in given:
-        yield line({"function": function, "case": name, "arguments": arguments, "answer": ASKED[function](**arguments)})
+        with as_in_rust():
+            answer = ASKED[function](**arguments)
+        yield line({"function": function, "case": name, "arguments": arguments, "answer": answer})
 
 
 def main() -> int:
