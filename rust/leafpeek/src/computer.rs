@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use files::Disk;
-use host::data_folder::from_home;
+use host::data_folder::leafpeek_folder;
 use host::held::Shelf;
 use jiff::tz::TimeZone;
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -78,10 +78,7 @@ pub fn around() -> Around {
     let begun = Instant::now();
     let clock: host::given::Clock = Arc::new(move || begun.elapsed().as_secs_f64());
     let home = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    let leafpeek = match std::env::var("LEAFPEEK_DATA") {
-        Ok(named) if !named.is_empty() => from_home(&named, &home),
-        _ => home.join("LeafPeekData"),
-    };
+    let leafpeek = leafpeek_folder(std::env::var("LEAFPEEK_DATA").ok().as_deref(), &home);
     let out = print(|text| {
         let mut to = std::io::stdout().lock();
         to.write_all(text)?;

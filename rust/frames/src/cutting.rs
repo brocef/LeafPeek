@@ -25,6 +25,15 @@ fn pictures_of(entry: &Json) -> Result<Vec<&str>, Problem> {
     entry.get("crops").and_then(Json::list).unwrap_or_default().iter().map(|crop| text(crop, "file")).collect()
 }
 
+/// Whether a recording's list may call a picture so: `frames/000001.png`, or a PNG file beside the list. Such a name leads neither out of the recording nor to
+/// the list, the labels or anything else that LeafPeek writes there, on any system: Windows takes both strokes, leaves out points and spaces at the end of a name,
+/// and has a meaning of its own for `:`.
+fn is_a_picture_s(name: &str) -> bool {
+    let plain = |part: &str| !part.is_empty() && !part.ends_with(['.', ' ']);
+    let is_png = name.rsplit_once('.').is_some_and(|(_, ending)| ending.eq_ignore_ascii_case("png"));
+    is_png && !name.contains(['\\', ':', '\0']) && name.split('/').all(plain)
+}
+
 /// Gives the file a second name, or copies it into a new file where a disk cannot do that. Where there is a file already it is refused: writing into that one
 /// would change every recording that shares it. Python copies the time of its last change too, which nobody reads.
 fn link(files: &dyn Files, from: &Path, to: &Path) -> Result<(), Problem> {
@@ -152,6 +161,11 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
     let (from, said) = (name_of(source), |time: f64| python::json::repr_number(time));
     if frames == 0 {
         return Err(Problem::Recording(format!("{from} has no frames between {} and {} seconds", said(start), said(end))));
+    }
+    // A second name for the list itself, or for a file elsewhere, would let what is written into the part change that file
+    if let Some(name) = wanted.iter().find(|name| !is_a_picture_s(name)) {
+        let name = python::json::repr_text(name);
+        return Err(Problem::Recording(format!("{from} is damaged: it calls a picture {name}, which is no name of a picture in it; nothing was cut")));
     }
     if files.exists(target) {
         return Err(taken(target));

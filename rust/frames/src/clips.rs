@@ -10,6 +10,7 @@ use engine::inputs::{FrameInput, Stopped};
 use engine::{Look, Observation, Picture};
 use system::System;
 use telling::logs::without_home;
+use types::broke::caught;
 
 use crate::failed::clear;
 use crate::gaps::{self, SLOW};
@@ -21,7 +22,7 @@ use crate::{Problem, Tools};
 /// Seconds before and after a moment that its recording holds.
 pub const BEFORE: f64 = 10.0;
 pub const AFTER: f64 = 15.0;
-/// Seconds for which `close` waits for each picture and recording that is still being written.
+/// Seconds for which `close` waits for all pictures and recordings together that are still being written. Python waits so long for each.
 const PATIENCE: f64 = 10.0;
 /// So many pictures one after the other may be refused, 5 seconds of them, before the recording that the player asked for ends with an error. Else it would go
 /// on for hours without anything in it, and nobody would be told.
@@ -90,8 +91,8 @@ struct Inner {
     writing: Option<Writing>,
     /// The threads that still write a recording, and what waits for each. Python knows the last one only, and waits for the others when the program ends.
     writers: Vec<(Arc<Stopped>, Arc<Waiting>)>,
-    /// The names of the moments' recordings that were begun: one can have its name before its folder is there.
-    named: HashSet<String>,
+    /// The folders of the moments' recordings and of the captures that were begun: one has its name before its folder is there, and keeps it while it is.
+    named: HashSet<PathBuf>,
     capturing: Vec<Arc<Stopped>>,
     failed: String,
     captured: Captured,
@@ -122,6 +123,7 @@ struct Captured {
     at: f64,
 }
 
+/// Nothing may ask the disk or write to the log while this is held: the overlay, the page and the engine need it too, and a disk can stand still.
 fn locked(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
     inner.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -143,6 +145,31 @@ impl Inner {
             return Err(ENDING);
         }
         self.kept.iter().rev().find(|kept| kept.seen.picture().is_some()).map(|kept| kept.seen.clone()).ok_or(NO_PICTURE)
+    }
+
+    /// Whether a task's recording can begin now, or why not.
+    fn to_record(&self) -> Result<(), String> {
+        if self.closed {
+            return Err(ENDING.to_owned());
+        }
+        match &self.writing {
+            Some(writing) if writing.until == f64::INFINITY && !writing.task => {
+                Err("LeafPeek is recording everything (--record); cut the part you need from that recording".to_owned())
+            }
+            Some(writing) => Err(format!("another recording is being saved ({}); try again when it ends", writing.name)),
+            None => Ok(()),
+        }
+    }
+
+    /// The first of these names that nothing of this run of LeafPeek has: the stem, then with -2, -3 and so on. Whether something on the disk has it, only the
+    /// thread that makes the folder finds out (`under_a_free_name`). Python gives such names to captures alone, and does not save the second of two moments
+    /// with one name.
+    fn take_name(&mut self, folder: &Path, stem: &str) -> PathBuf {
+        let numbered = (2..).map(|number: u64| format!("{stem}-{number}"));
+        let mut paths = std::iter::once(stem.to_owned()).chain(numbered).map(|name| folder.join(name));
+        let path = paths.find(|path| !self.named.contains(path)).unwrap_or_default();
+        self.named.insert(path.clone());
+        path
     }
 
     /// Hands an observation to the recording being written, if there is one, and ends it when its time is over. Without one, only the time counts. Gives
@@ -205,9 +232,38 @@ fn in_background(name: &str, work: impl FnOnce() + Send + 'static) -> Result<Arc
     thread::Builder::new().name(name.to_owned()).spawn(run).map(|_| ended).map_err(|error| error.to_string())
 }
 
-/// Fills a recording and closes it, also after an error. Gives also how many pictures it holds, whatever went wrong.
+/// Makes a new recording at this path. When something on the disk has the name already, it takes the next one, and tells `named` of it.
+fn under_a_free_name(
+    tools: &Tools,
+    shared: &Mutex<Inner>,
+    path: &mut PathBuf,
+    stem: &str,
+    make: impl Fn(&Path) -> Result<Writer, Problem>,
+    named: impl Fn(&mut Inner, String),
+) -> Result<Writer, Problem> {
+    loop {
+        match make(path) {
+            Err(why) if why.is_exists() && tools.files.exists(path) => {
+                let Some(folder) = path.parent().map(Path::to_path_buf).filter(|folder| !folder.as_os_str().is_empty()) else { return Err(why) };
+                let mut inner = locked(shared);
+                *path = inner.take_name(&folder, stem);
+                named(&mut inner, name_of(path));
+            }
+            made => return made,
+        }
+    }
+}
+
+/// A name that nothing has on the disk can be taken again.
+fn give_back(tools: &Tools, shared: &Mutex<Inner>, path: &Path) {
+    if !caught(|| tools.files.exists(path)).unwrap_or(true) {
+        locked(shared).named.remove(path);
+    }
+}
+
+/// Fills a recording and closes it, also after an error or when LeafPeek itself breaks off in it. Gives also how many pictures it holds, whatever went wrong.
 fn filled(mut writer: Writer, fill: impl FnOnce(&mut Writer) -> Result<(), Problem>) -> (usize, Result<(), Problem>) {
-    let done = fill(&mut writer);
+    let done = caught(|| fill(&mut writer)).unwrap_or_else(|why| Err(Problem::Broke(why)));
     let saved = writer.saved();
     let closed = writer.close();
     (saved, done.and(closed))
@@ -333,11 +389,9 @@ impl Clips {
         }
         // Worked out here, and not on the thread that writes, so that a change of the data folder meanwhile cannot move it
         let (folder, stem) = ((self.places.recordings)(), format!("auto-{what}-{}", (self.tools.local)().stamp));
-        let name = self.free_name(&folder, &stem, &inner.named);
-        inner.named.insert(name.clone());
-        let (path, waiting) = (folder.join(&name), Arc::new(Waiting::new(self.room.clone())));
+        let (path, waiting) = (inner.take_name(&folder, &stem), Arc::new(Waiting::new(self.room.clone())));
         let number = inner.begin();
-        let writing = Writing { number, name: name.clone(), waiting: waiting.clone(), until: until.max(0.0), whole: until_closed, task: false };
+        let writing = Writing { number, name: name_of(&path), waiting: waiting.clone(), until: until.max(0.0), whole: until_closed, task: false };
         // The seconds before a moment are in memory anyway, but not for one moment after the other while the disk stands still
         let alone = inner.writers.iter().all(|(thread, _)| thread.is_set());
         let mut left_out = None;
@@ -352,30 +406,31 @@ impl Clips {
             waiting.ask_for();
         }
         inner.writing = Some(writing);
-        if let Err(why) = self.write(inner, number, Recording { path, notes: format!("saved by itself: {what}"), task: None }, waiting) {
-            inner.named.remove(&name);
+        let recording = Recording { path: path.clone(), notes: format!("saved by itself: {what}"), kind: Kind::Moment { stem } };
+        if let Err(why) = self.write(inner, number, recording, waiting) {
+            inner.named.remove(&path);
             inner.failed = format!("no recording could be started: {why}");
         }
         drop(held);
         self.say(left_out);
     }
 
-    /// The first name of these that nothing has: the stem, then with -2, -3 and so on. Python gives such names to captures alone, and does not save the
-    /// second of two moments with one name.
-    fn free_name(&self, folder: &Path, stem: &str, named: &HashSet<String>) -> String {
-        let numbered = (2..).map(|number: u64| format!("{stem}-{number}"));
-        let mut names = std::iter::once(stem.to_owned()).chain(numbered);
-        names.find(|name| !named.contains(name) && !self.tools.files.exists(&folder.join(name))).unwrap_or_default()
-    }
-
     /// Starts the thread that writes a recording. The error says why there can be none; then nothing is being written.
     fn write(&self, inner: &mut Inner, number: u64, recording: Recording, waiting: Arc<Waiting>) -> Result<(), String> {
         let (tools, places, shared) = (self.tools.clone(), self.places.clone(), self.inner.clone());
         let to_write = waiting.clone();
-        let name = name_of(&recording.path);
         let write = move || {
-            recording.written(&tools, &places, &shared, number, &to_write);
-            locked(&shared).named.remove(&name); // its folder is there now, or the name is free again
+            let Recording { mut path, notes, kind } = recording;
+            let (told, kind) = match kind {
+                Kind::Moment { stem } => (None, Making::Moment(stem)),
+                Kind::Task { told, writer } => (Some(told), Making::Task(writer)),
+            };
+            let at_work = AtWork { tools: &tools, places: &places, shared: &shared, number, waiting: &to_write, told: told.as_ref() };
+            let done = caught(|| at_work.written(&mut path, &notes, kind)).unwrap_or_else(|why| Done::Failed { pictures: 0, why: Problem::Broke(why), ours: false });
+            _ = caught(|| at_work.tell(&path, done)); // whoever hears of it can break too
+            // Whatever happened: else no moment could be recorded again, and the pictures of this one would pile up in memory
+            at_work.over();
+            give_back(&tools, &shared, &path);
             to_write.end();
         };
         let ended = in_background("leafpeek clip", write).inspect_err(|_| inner.writing = None)?;
@@ -404,36 +459,38 @@ impl Clips {
             }
         };
         let (folder, stem) = ((self.places.recordings)(), format!("capture-{}", (self.tools.local)().stamp));
-        let name = self.free_name(&folder, &stem, &HashSet::new());
-        let path = folder.join(&name);
-        let writer = match self.writer_at(&path, note, seen.time) {
-            Ok(writer) => writer,
-            Err(text) => {
-                inner.captured = Captured { number, text, at };
-                return;
-            }
-        };
+        let path = inner.take_name(&folder, &stem);
+        let name = name_of(&path);
         inner.captured = Captured { number, text: format!("saving {name}"), at };
-        let (tools, places, shared) = (self.tools.clone(), self.places.clone(), self.inner.clone());
+        let (tools, places, shared, note, mut at_last) = (self.tools.clone(), self.places.clone(), self.inner.clone(), note.to_owned(), path.clone());
         let write = move || {
-            let text = match one_picture(&tools, &places, writer, &seen, &name) {
-                Err(text) => text,
-                Ok(()) => {
-                    // In the folder that was asked for with the capture, which a change of the data folder cannot move
-                    if let Err(why) = places.keeper.captures(&folder, (places.kept)(), Some(&name)) {
-                        tools.log.error(&format!("the screenshot limit could not be applied after the capture {name}: {why}"));
-                    }
-                    format!("saved {name}")
+            // Else a later capture says what it did, even one with the same name
+            let say = |inner: &mut Inner, text: String| {
+                if inner.captured.number == number {
+                    inner.captured.text = text;
                 }
             };
-            let mut inner = locked(&shared);
-            if inner.captured.number == number {
-                inner.captured.text = text; // else a later capture says what it did, even one with the same name
-            }
+            let capture = |path: &mut PathBuf| {
+                let make = |path: &Path| new_writer(&tools, path, &note, seen.time);
+                let writer = under_a_free_name(&tools, &shared, path, &stem, make, |inner, name| say(inner, format!("saving {name}")));
+                let name = name_of(path);
+                one_picture(&tools, &places, writer.map_err(|why| places.not_written(&name, &why))?, &seen, &name)?;
+                // In the folder that was asked for with the capture, which a change of the data folder cannot move
+                if let Err(why) = places.keeper.captures(&folder, (places.kept)(), Some(&name)) {
+                    tools.log.error(&format!("the screenshot limit could not be applied after the capture {name}: {why}"));
+                }
+                Ok(format!("saved {name}"))
+            };
+            let done = caught(|| capture(&mut at_last)).unwrap_or_else(|why| Err(places.not_written(&name_of(&at_last), &why)));
+            give_back(&tools, &shared, &at_last);
+            say(&mut locked(&shared), done.unwrap_or_else(|text| text));
         };
         match in_background("leafpeek capture", write) {
             Ok(ended) => Self::note(&mut inner, ended),
-            Err(why) => inner.captured.text = self.not_begun(&path, &why),
+            Err(why) => {
+                inner.named.remove(&path);
+                inner.captured.text = self.places.not_written(&name, &why);
+            }
         }
     }
 
@@ -446,8 +503,7 @@ impl Clips {
     /// began; the picture is written on a thread of its own, which then tells `saved` or `failed` and a line of text. The limit of the captures is not
     /// applied, and `captured` does not change.
     pub fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> String {
-        let mut inner = locked(&self.inner);
-        let seen = match inner.to_capture() {
+        let seen = match locked(&self.inner).to_capture() {
             Ok(seen) => seen,
             Err(why) => return why.to_owned(),
         };
@@ -455,17 +511,29 @@ impl Clips {
             Ok(writer) => writer,
             Err(why) => return why,
         };
+        let mut inner = locked(&self.inner);
+        if inner.closed {
+            drop((inner, writer)); // LeafPeek ended while the folder was made
+            self.unmake(path);
+            return ENDING.to_owned();
+        }
         let (tools, places, name) = (self.tools.clone(), self.places.clone(), name_of(path));
-        let write = move || match one_picture(&tools, &places, writer, &seen, &name) {
-            Ok(()) => told("saved", &format!("saved {name}")),
-            Err(why) => told("failed", &why),
+        let write = move || {
+            let done = caught(|| one_picture(&tools, &places, writer, &seen, &name)).unwrap_or_else(|why| Err(places.not_written(&name, &why)));
+            match done {
+                Ok(()) => told("saved", &format!("saved {name}")),
+                Err(why) => told("failed", &why),
+            }
         };
         match in_background("leafpeek capture", write) {
             Ok(ended) => {
                 Self::note(&mut inner, ended);
                 String::new()
             }
-            Err(why) => self.not_begun(path, &why),
+            Err(why) => {
+                drop(inner);
+                self.not_begun(path, &why)
+            }
         }
     }
 
@@ -473,31 +541,35 @@ impl Clips {
     /// `notes`. Gives why it was refused, or "" when it began. The thread that writes tells `started` before anything else, then `saved` or `failed`.
     /// While it runs a moment starts no recording of its own.
     pub fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> String {
-        let mut held = locked(&self.inner);
-        let inner = &mut *held;
-        if inner.closed {
-            return ENDING.to_owned();
-        }
-        let Some(first) = inner.kept.back().map(|kept| kept.seen.clone()) else { return NO_PICTURE.to_owned() };
-        if let Some(writing) = &inner.writing {
-            if writing.until == f64::INFINITY && !writing.task {
-                return "LeafPeek is recording everything (--record); cut the part you need from that recording".to_owned();
+        let first = {
+            let inner = locked(&self.inner);
+            let first = inner.kept.back().map(|kept| kept.seen.clone()).ok_or_else(|| NO_PICTURE.to_owned());
+            match if inner.closed { Err(ENDING.to_owned()) } else { first.and_then(|first| inner.to_record().map(|()| first)) } {
+                Ok(first) => first,
+                Err(why) => return why,
             }
-            return format!("another recording is being saved ({}); try again when it ends", writing.name);
-        }
+        };
         // Made here, so that the folder is there when this returns, and the next name chosen is another
         let writer = match self.writer_at(path, notes, first.time) {
             Ok(writer) => writer,
             Err(why) => return why,
         };
+        let mut held = locked(&self.inner);
+        let inner = &mut *held;
+        if let Err(why) = inner.to_record() {
+            drop((held, writer)); // something else began, or LeafPeek ended, while the folder was made
+            self.unmake(path);
+            return why;
+        }
         let waiting = Arc::new(Waiting::new(self.room.clone()));
         let (number, until) = (inner.begin(), first.time + longest);
-        waiting.put_at_once(first);
+        // With those that came while the folder was made
+        let since = inner.kept.iter().map(|kept| &kept.seen).filter(|seen| seen.time > first.time && seen.time <= until).cloned();
+        std::iter::once(first.clone()).chain(since).for_each(|seen| waiting.put_at_once(seen));
         inner.writing = Some(Writing { number, name: name_of(path), waiting: waiting.clone(), until, whole: true, task: true });
-        match self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), task: Some((told, writer)) }, waiting) {
-            Ok(()) => String::new(),
-            Err(why) => self.not_begun(path, &why),
-        }
+        let begun = self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), kind: Kind::Task { told, writer } }, waiting);
+        drop(held);
+        begun.map_or_else(|why| self.not_begun(path, &why), |()| String::new())
     }
 
     /// Ends a task's recording at the next picture. Whether one was running.
@@ -531,21 +603,36 @@ impl Clips {
         threads.iter().for_each(|thread| while !thread.wait(PATIENCE) {});
     }
 
+    /// Whether something is still being recorded or written.
+    pub fn is_writing(&self) -> bool {
+        let inner = locked(&self.inner);
+        inner.writing.is_some() || inner.threads().iter().any(|thread| !thread.is_set())
+    }
+
+    /// Removes the folder of a recording that did not begin.
+    fn unmake(&self, path: &Path) {
+        _ = self.tools.files.remove_all(path);
+    }
+
     /// For a recording whose folder is made and whose thread could not be started: removes it, and says why there is none.
     fn not_begun(&self, path: &Path, why: &str) -> String {
-        _ = self.tools.files.remove_all(path);
+        self.unmake(path);
         self.places.not_written(&name_of(path), &why)
     }
 
-    /// The writer of a new recording, or why there is none. What is half-made is removed, unless it is somebody else's.
+    /// The writer of a new recording for a task, or why there is none.
     fn writer_at(&self, path: &Path, notes: &str, start: f64) -> Result<Writer, String> {
-        Writer::new(&self.tools, path, notes, Some(start), Folder::New).map_err(|why| {
-            if !why.is_exists() {
-                _ = self.tools.files.remove_all(path);
-            }
-            self.places.not_written(&name_of(path), &why)
-        })
+        new_writer(&self.tools, path, notes, start).map_err(|why| self.places.not_written(&name_of(path), &why))
     }
+}
+
+/// The writer of a new recording. What is half-made is removed, unless it is somebody else's.
+fn new_writer(tools: &Tools, path: &Path, notes: &str, start: f64) -> Result<Writer, Problem> {
+    Writer::new(tools, path, notes, Some(start), Folder::New).inspect_err(|why| {
+        if !why.is_exists() {
+            _ = tools.files.remove_all(path);
+        }
+    })
 }
 
 fn name_of(path: &Path) -> String {
@@ -575,25 +662,73 @@ fn one_picture(tools: &Tools, places: &Places, writer: Writer, seen: &Observatio
 struct Recording {
     path: PathBuf,
     notes: String,
-    /// For a collection task: who hears of it, and its writer, which is there already.
-    task: Option<(Hears, Writer)>,
+    kind: Kind,
 }
 
-impl Recording {
+enum Kind {
+    /// It has no folder yet. The stem is its name without the number of a further one.
+    Moment { stem: String },
+    /// For a collection task: who hears of it, and its writer, which is there already.
+    Task { told: Hears, writer: Writer },
+}
+
+/// `Kind`, once it is known who hears of it.
+enum Making {
+    Moment(String),
+    Task(Writer),
+}
+
+/// How a recording ended.
+enum Done {
+    /// There was nothing to put into it.
+    Nothing,
+    Saved(usize),
+    /// `pictures`: those that are safely in it. `ours`: its folder was made by this recording, so it may be removed.
+    Failed {
+        pictures: usize,
+        why: Problem,
+        ours: bool,
+    },
+}
+
+/// What the thread that writes a recording needs.
+struct AtWork<'a> {
+    tools: &'a Tools,
+    places: &'a Places,
+    shared: &'a Mutex<Inner>,
+    number: u64,
+    waiting: &'a Waiting,
+    /// Who hears of a collection task's recording.
+    told: Option<&'a Hears>,
+}
+
+impl AtWork<'_> {
+    fn hears(&self, status: &str, text: &str) {
+        self.told.iter().for_each(|told| told(status, text));
+    }
+
     /// Writes what waits until None. Who asked for a task's recording is told `started` first, from this thread, so that no `failed` can reach them
-    /// before it. Its `failed` does not change what the overlay shows.
-    fn written(self, tools: &Tools, places: &Places, shared: &Mutex<Inner>, number: u64, waiting: &Waiting) {
-        let Self { path, notes, task } = self;
-        let name = name_of(&path);
-        let (told, writer) = task.map_or((None, None), |(told, writer)| (Some(told), Some(writer)));
-        let tell = |status: &str, text: String| told.iter().for_each(|told| told(status, &text));
-        tell("started", format!("recording {name}"));
-        let Some(first) = waiting.take() else {
-            tools.log.info(&format!("the recording {name} was not made: it would have held no picture of play"));
-            return;
+    /// before it.
+    fn written(&self, path: &mut PathBuf, notes: &str, making: Making) -> Done {
+        let Self { tools, shared, number, waiting, .. } = *self;
+        self.hears("started", &format!("recording {}", name_of(path)));
+        let Some(first) = waiting.take() else { return Done::Nothing };
+        let writer = match making {
+            Making::Task(writer) => Ok(writer),
+            Making::Moment(stem) => {
+                let make = |path: &Path| Writer::new(tools, path, notes, Some(first.time()), Folder::New);
+                under_a_free_name(tools, shared, path, &stem, make, |inner, name| {
+                    if let Some(writing) = inner.writing.as_mut().filter(|writing| writing.number == number) {
+                        writing.name = name;
+                    }
+                })
+            }
         };
-        let writer = writer.map_or_else(|| Writer::new(tools, &path, &notes, Some(first.time()), Folder::New), Ok);
-        let ours = !writer.as_ref().is_err_and(Problem::is_exists);
+        let writer = match writer {
+            Ok(writer) => writer,
+            Err(why) => return Done::Failed { pictures: 0, ours: !why.is_exists(), why },
+        };
+        let name = name_of(path);
         let mut refused = Refused { tools, name: &name, waiting, gap: None, told: false };
         let fill = |writer: &mut Writer| {
             let mut going = Some(first);
@@ -619,40 +754,51 @@ impl Recording {
             let done = fill();
             done.and(refused.note(writer))
         };
-        let (count, done) = writer.map_or_else(|why| (0, Err(why)), |writer| filled(writer, fill));
+        match filled(writer, fill) {
+            (pictures, Ok(())) => Done::Saved(pictures),
+            (pictures, Err(why)) => Done::Failed { pictures, why, ours: true },
+        }
+    }
+
+    /// Nothing more goes into this recording. Whether the player had asked for it; from here on nobody can ask for it any more.
+    fn over(&self) -> bool {
+        let mut inner = locked(self.shared);
+        _ = inner.writing.take_if(|writing| writing.number == self.number);
+        self.waiting.is_asked_for()
+    }
+
+    /// Says how it ended: in the log, on the displays, and to a task. A task's failure does not change what the overlay shows.
+    fn tell(&self, path: &Path, done: Done) {
+        let (tools, name) = (self.tools, name_of(path));
         match done {
-            Ok(()) => {
+            Done::Nothing => tools.log.info(&format!("the recording {name} was not made: it would have held no picture of play")),
+            Done::Saved(pictures) => {
                 tools.log.info(&format!("the recording {name} was saved"));
-                tell("saved", format!("saved {name}: {count} pictures"));
+                self.hears("saved", &format!("saved {name}: {pictures} pictures"));
             }
-            Err(why) => {
-                let text = places.not_written(&name, &why);
+            Done::Failed { pictures, why, ours } => {
+                let text = self.places.not_written(&name, &why);
                 tools.log.error(&format!("the recording {text}"));
-                let asked_for = {
-                    let mut inner = locked(shared);
-                    if told.is_none() {
-                        inner.failed.clone_from(&text);
-                    }
-                    // Else its pictures would pile up in memory, and no moment could be recorded again
-                    _ = inner.writing.take_if(|writing| writing.number == number);
-                    waiting.is_asked_for() // from here on nobody can ask for it any more
-                };
-                if ours && why.is_file() && told.is_none() && !asked_for {
-                    // As a capture does it. What the player or a task asked for is kept, as far as it goes
-                    clear(&*tools.files, &tools.log, &path, count, &why);
+                if self.told.is_none() {
+                    locked(self.shared).failed.clone_from(&text);
                 }
-                if told.is_some() {
+                let asked_for = self.over(); // else its pictures would pile up in memory, and no moment could be recorded again
+                if ours && (why.is_file() || why.is_broke()) && self.told.is_none() && !asked_for {
+                    // As a capture does it. What the player or a task asked for is kept, as far as it goes
+                    clear(&*tools.files, &tools.log, path, pictures, &why);
+                }
+                if self.told.is_some() {
                     // What was written before is kept, so its folder is named for whoever looks at the task's results
                     let place = path.display();
                     tools.log.warning(&format!("the task recording {name} failed part way; what was written before is kept in {place}"));
                 }
-                tell("failed", text);
+                self.hears("failed", &text);
             }
         }
     }
 }
 
-/// Pictures that the disk refused. A recording that the player asked for goes on without them, and says so where they are missing; every other one ends.
+/// Pictures that the disk refused, or at which LeafPeek itself broke off. A recording that the player asked for goes on without them, and says so where they are missing; every other one ends.
 struct Refused<'a> {
     tools: &'a Tools,
     name: &'a str,
@@ -667,7 +813,7 @@ impl Refused<'_> {
     /// Writes a picture into the recording, or leaves it out.
     fn picture_into(&mut self, writer: &mut Writer, picture: &Picture, time: f64) -> Result<(), Problem> {
         let name = writer.next_name();
-        match writer.picture(&name, &picture.pixels, &picture.window) {
+        match caught(|| writer.picture(&name, &picture.pixels, &picture.window)).unwrap_or_else(|why| Err(Problem::Broke(why))) {
             Ok(()) => {
                 self.note(writer)?; // before the picture that came after them
                 writer.framed(&name, time, &picture.window, None)
@@ -681,7 +827,8 @@ impl Refused<'_> {
     }
 
     fn goes_on(&self, writer: &Writer, why: &Problem) -> bool {
-        self.waiting.is_asked_for() && why.is_file() && !why.is_full() && self.tools.files.is_folder(&writer.path().join(FRAMES_FOLDER))
+        let one_alone = why.is_broke() || (why.is_file() && !why.is_full());
+        self.waiting.is_asked_for() && one_alone && self.tools.files.is_folder(&writer.path().join(FRAMES_FOLDER))
     }
 
     /// The error is `why` again, once there were too many.
@@ -761,8 +908,9 @@ impl FrameInput for Clips {
         self.ask();
         let threads = locked(&self.inner).close();
         self.source.close();
+        let until = (self.tools.clock)() + PATIENCE;
         for thread in threads {
-            thread.wait(PATIENCE);
+            thread.wait((until - (self.tools.clock)()).max(0.0));
         }
     }
 }

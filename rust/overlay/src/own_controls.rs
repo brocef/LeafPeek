@@ -18,7 +18,8 @@ use crate::settings::MOST_DELAY;
 const ELSEWHERE: &str = "Only a page on the computer that runs LeafPeek can do this.";
 const CANNOT: &str = "This LeafPeek cannot do that.";
 const NOT_UNDERSTOOD: &str = "Not a message LeafPeek understands.";
-const STOPPING: &str = "LeafPeek is shutting down.";
+/// Why nothing more is taken from a page or a display. The host says the same.
+pub const STOPPING: &str = "LeafPeek is shutting down.";
 const BUSY: &str = "A capture is already under way.";
 const NONE_WAITING: &str = "No capture is waiting.";
 const NOT_OPENED: &str = "A place could not be opened; LeafPeek's log says why.";

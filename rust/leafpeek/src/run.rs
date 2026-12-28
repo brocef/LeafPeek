@@ -28,6 +28,7 @@ use crate::around::{Around, Done, Ended, Print};
 use crate::collecting::{self, Development};
 use crate::controls::Controls;
 use crate::elsewhere::{self, PACE};
+use crate::ending::Ending;
 use crate::making::{self, LogOpen, Running, Wants};
 use crate::watching::{Recorder, Watching};
 use crate::web_app;
@@ -196,6 +197,8 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
         development,
         served: None,
     };
+    let written = clips.clone();
+    let ending = Ending::new(around, move || written.is_writing()); // before the rest, so that it is over last
     let _settings = around.hold_settings()?; // `making::host` holds the data folder, which can be another one
     let (host, reader, _held) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);
@@ -209,7 +212,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     let how = if drawn.is_some() { "in the settings window (the Settings button at the top of the game)" } else { "on the page's Controls" };
     around.out.line(format!("{} Ctrl+C, or Shut down {how}, stops it.", plugins(&host)));
     let _log = LogOpen(host.clone());
-    let running = Running { around, host: host.clone(), controls: controls.clone() };
+    let running = Running { around, host: host.clone(), controls: controls.clone(), ending: &ending };
     recorder.tidy(); // before the loop, which saves captures and debug pictures
     let peers = server.peers().to_vec();
     let app = web_app::app(around.variable("LEAFPEEK_DEVELOPMENT") == "1");
@@ -229,7 +232,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     });
     drop(running);
     serving.stop();
-    watching.finish(around);
+    watching.finish();
     done.map(|()| 0)
 }
 

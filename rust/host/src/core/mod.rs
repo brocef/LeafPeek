@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use engine::view::Looked;
+use overlay::own_controls::STOPPING;
 use types::{Data, Json, Object, ToJson};
 
 pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
@@ -150,6 +151,14 @@ struct Moving {
     unread: BTreeMap<String, String>,
 }
 
+/// What displays sent and nobody has handled yet.
+#[derive(Default)]
+struct Messages {
+    waiting: VecDeque<Sent>,
+    /// The host stops: nothing more is taken, since nobody would handle it.
+    over: bool,
+}
+
 /// `view` and `send` can be called from any thread.
 pub struct Host {
     folder: PathBuf,
@@ -171,7 +180,7 @@ pub struct Host {
     files: Mutex<Vec<(String, File)>>,
     owned: Arc<Mutex<BTreeMap<String, Owned>>>,
     moving: Mutex<Moving>,
-    messages: Mutex<VecDeque<Sent>>,
+    messages: Mutex<Messages>,
     changed: Signal,
     stopped: Signal,
     /// Whether the host's own thread runs, and whether it has ended.
@@ -454,6 +463,8 @@ impl Host {
         if let Some(icons) = &self.icons {
             icons.close();
         }
+        // Before the last look at them, so that none is taken and lost, and nobody who goes on sending keeps the host from its end
+        locked(&self.messages).over = true;
         self.stopped.set();
         self.changed.set();
         let settled = !*locked(&self.running) || self.ended.wait(stop_wait);
@@ -509,16 +520,21 @@ impl Host {
         }
     }
 
-    /// What somebody did at a display: see `Sent`. The error says why it is refused.
+    /// What somebody did at a display: see `Sent`. The error says why it is refused. What is taken is handled, also when the host stops right after.
     pub fn send(&self, message: &Json) -> Result<(), String> {
         let declared = |owner: &str| self.declared.iter().find(|(own, _)| own == owner).map(|(_, settings)| settings.as_slice());
-        self.queue(check(message, |name| self.knows(name), declared)?);
-        Ok(())
+        self.queue(check(message, |name| self.knows(name), declared)?)
     }
 
-    fn queue(&self, message: Sent) {
-        locked(&self.messages).push_back(message);
+    fn queue(&self, message: Sent) -> Result<(), String> {
+        let mut messages = locked(&self.messages);
+        if messages.over {
+            return Err(STOPPING.to_owned());
+        }
+        messages.waiting.push_back(message);
+        drop(messages);
         self.changed.set();
+        Ok(())
     }
 
     /// Ends the checking: the plugins saved as started are started, after everything sent before this. An error when the host is not checking, or no
@@ -527,8 +543,7 @@ impl Host {
         if !std::mem::replace(&mut locked(&self.moving).checking, false) {
             return Err("this host is not checking".to_owned());
         }
-        self.queue(Sent::Begin);
-        Ok(())
+        self.queue(Sent::Begin)
     }
 
     /// Whether this is the name of one of its plugins.
@@ -575,12 +590,18 @@ impl Host {
 
     /// The scale of the picture, or without a status bar the last one known, and the overlay's size of text. The log is told of each new size.
     fn take_scale(&self, looked: &Looked) -> (i64, Option<f64>) {
-        let mut moving = locked(&self.moving);
-        moving.scale = looked.areas.iter().map(|(_, area)| area.scale).max().unwrap_or(moving.scale);
-        let (scale, text_size) = (moving.scale, moving.text_size);
-        let new = looked.picture.filter(|picture| moving.seen != Some((*picture, scale)));
+        let (scale, text_size, new) = {
+            let mut moving = locked(&self.moving);
+            moving.scale = looked.areas.iter().map(|(_, area)| area.scale).max().unwrap_or(moving.scale);
+            let scale = moving.scale;
+            let new = looked.picture.filter(|picture| moving.seen != Some((*picture, scale)));
+            if let Some(size) = new {
+                moving.seen = Some((size, scale));
+            }
+            (scale, moving.text_size, new)
+        };
+        // Once nothing is locked: the log can be slow, and each drawing needs `moving`
         if let Some((width, height)) = new {
-            moving.seen = Some(((width, height), scale));
             self.say(Level::Info, format!("the game's picture is {width}×{height}, at scale {scale}"));
         }
         (scale, text_size)
@@ -613,7 +634,7 @@ impl Host {
     /// What the displays sent, in order. One that fails is logged, and the rest are still handled.
     fn handle_messages(&self) {
         loop {
-            let next = locked(&self.messages).pop_front();
+            let next = locked(&self.messages).waiting.pop_front();
             let Some(message) = next else { return };
             if !catch_unwind(AssertUnwindSafe(|| self.handle(message))).unwrap_or(false) {
                 self.say(Level::Error, "a message from a display could not be handled");

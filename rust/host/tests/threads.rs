@@ -599,3 +599,94 @@ fn a_report_that_breaks_down_is_answered_and_leaves_no_folder() -> Tried {
     assert!(files.list(Path::new("/data/reports"))?.is_empty());
     Ok(())
 }
+
+/// Holds the thread that writes this line until the test lets it go on, as a disk that stands still.
+struct HeldUp {
+    logs: Arc<dyn CoreLog>,
+    line: &'static str,
+    met: Sender<()>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl CoreLog for HeldUp {
+    fn take(&self, line: Line) {
+        if line.text.contains(self.line) {
+            _ = self.met.send(());
+            _ = locked(&self.go).recv_timeout(LONGEST);
+        }
+        self.logs.take(line);
+    }
+}
+
+/// An engine with a picture of this size.
+struct Sees(Nothing);
+
+impl Reads for Sees {
+    fn now(&self) -> Shown {
+        let looked = engine::view::Looked { picture: Some((1366, 768)), ..Default::default() };
+        Shown { looked: Arc::new(looked), ..Shown::default() }
+    }
+    fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed> {
+        self.0.subscribe(kinds)
+    }
+    fn need(&self, _: Option<BTreeSet<String>>) {}
+    fn set_rate(&self, _: i64) {}
+    fn start(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn stop(&self) {}
+}
+
+/// The overlay asks for the view before each drawing, so it would stand still with the log.
+#[test]
+fn the_view_does_not_wait_while_the_log_is_told_of_a_new_size() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins"))?;
+    let (mut options, _heard, _go) = options(files);
+    let ((met, meets), (goes, go)) = (channel(), channel());
+    options.log = Arc::new(HeldUp { logs: options.log.clone(), line: "the game's picture is 1366×768", met, go: Mutex::new(go) });
+    options.engine = Box::new(|_| Ok(Arc::new(Sees(Nothing(Subscriptions::new(engine::Log::default()))))));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    let steps = host.clone();
+    let stepping = std::thread::spawn(move || steps.one_step());
+    meets.recv_timeout(LONGEST).map_err(|_| "the size is not logged")?;
+    let (views, (tell, told)) = (host.clone(), channel());
+    std::thread::spawn(move || tell.send(views.view().get("scale").is_some()));
+    let seen = told.recv_timeout(LONGEST / 3);
+    goes.send(())?;
+    stepping.join().map_err(|_| "the step broke")?;
+    assert_eq!(seen, Ok(true), "the view waits for the log");
+    Ok(())
+}
+
+/// A page that sends without a pause. Whatever was taken is handled, and it neither keeps the end waiting nor loses a setting that it was told was taken.
+#[test]
+fn once_leafpeek_ends_nothing_more_is_taken_and_what_was_taken_is_done() -> Tried {
+    let running = started()?;
+    running.next("hello")?;
+    let (sends, (first, begun)) = (running.host.clone(), channel());
+    let page = std::thread::spawn(move || {
+        let until = Instant::now() + LONGEST;
+        for number in 0_u64.. {
+            let on = number % 2 == 0;
+            if let Err(why) = sends.send(&turn(on)) {
+                return Ok((why, !on)); // what was taken last
+            }
+            _ = first.send(());
+            if Instant::now() > until {
+                break;
+            }
+        }
+        Err("it is never refused")
+    });
+    begun.recv_timeout(LONGEST)?;
+    running.host.stop();
+    let (why, last) = page.join().map_err(|_| "the page broke")??;
+    assert_eq!(why, "LeafPeek is shutting down.");
+    let written = String::from_utf8(running.files.read(Path::new("/data/host/settings/plugins/tells.yaml"))?)?;
+    assert!(written.contains(&format!("started: {last}")), "{last}: {written}");
+    let log = running.log()?;
+    assert!(!log.contains("still busy") && log.trim_end().ends_with("LeafPeek shut down"), "{log}");
+    assert!(running.host.begin().is_err());
+    Ok(())
+}
