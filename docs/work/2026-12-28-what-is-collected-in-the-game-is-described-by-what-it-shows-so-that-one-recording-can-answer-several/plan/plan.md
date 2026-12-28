@@ -50,16 +50,17 @@ Tests pass after each step. Near tests while building, the full run once before 
 
 - **New** `leafpeek/src/showing.rs`: `shows`, `find` and `answer`. They look in `recordings/` and in the results of `tasks/`, without `discarded/`.
 - **Changed** `leafpeek/src/words.rs` (the arguments), `leafpeek/src/recording.rs` (the actions) and `leafpeek/src/lib.rs`.
-- `answer` hands `TaskCollector` (`host/src/collecting/mod.rs`) a `Clips` whose `capture_to` and `record_to` cut the moment into the path they are given. Numbers, `.last`, putting back after a refusal, and the lines of `events.jsonl` are then the ones that exist. All checks of criterion 4 come before it is asked.
+- **Changed** `host/src/collecting/mod.rs`: a function `answer` of `TaskCollector`, which is given the task, its amount and what makes the result at a path. It uses what exists for numbers, `.last`, putting back after a refusal, and the lines of `events.jsonl`, with the `kind` `answer`. `KINDS`, what a plugin may ask for, does not get it (criterion 15, with a test there).
+- The command `answer` makes the result with `cut`. All checks of criterion 4 come before.
 - `shows` writes `tasks/shown-<computer>.txt` when it runs in a copy of the repository, sorted, so that the same recordings give the same file. `--task-files` names another folder, as for `task-folders`.
-- **Tests** in new `leafpeek/tests/showing.rs`, with recordings that the test makes in a folder of its own: criteria 1 to 5; `answer` twice gives `-1` and `-2`; an answer whose name is taken meanwhile changes nothing. A test for criterion 10 beside the one for the task files.
+- **Tests** in new `leafpeek/tests/showing.rs`, with recordings that the test makes in a folder of its own: criteria 1 to 5 and 13; `answer` twice gives `-1` and `-2`; an answer whose name is taken meanwhile changes nothing. A test for criterion 10 beside the one for the task files.
 
 This is the step with the most risk, since it writes into the task folders. It comes after the parts it uses are tested.
 
 ## 5. The panel
 
-- **Changed** `leafpeek/src/development/panel.rs`: the rows of the spec; counting again every 10 seconds for the task shown, and on Previous and Next, but not while something is under way.
-- **Tests** in the same file: criterion 8; the row on a covered task before and after the other has a result; the count goes up when a result appears on the disk.
+- **Changed** `leafpeek/src/development/panel.rs`: the rows of the spec; every 10 seconds the task files are read again and the results of the task shown are counted, and counted on Previous and Next too, but not while something is under way. The task shown is kept by its id, not by its place in the list.
+- **Tests** in the same file: criteria 8 and 14; the row on a covered task before and after the other has a result; the count goes up when a result appears on the disk.
 - The comparison with the Python plugin's answers (`dev/src/development.rs`) stays as it is, if the switch kept it: its tasks have no `shows`, so their panel does not change, except that counts are taken more often. If that changes an answer in the book, the difference is named there.
 
 ## 6. The recordings there are
@@ -74,7 +75,8 @@ On the Mac, check criterion 11. Heavy runs take their turn as usual.
 
 ## 7. Documentation Sync
 
-- `docs/recordings.md` **[Recordings]**: a short section "What a recording shows" with the three commands and what the public lists may hold; the three fields in the table of a task; `find` as the first step of "Adding a task"; `shows` and `answer` in "On each line" for `saved`; the sentence on categories.
+- `docs/recordings.md` **[Recordings]**: a short section "What a recording shows" with the three commands and what the public lists may hold; the three fields in the table of a task; `find` as the first step of "Adding a task"; `shows` and `answer` in "On each line" for `saved`, and what a line of the `kind` `answer` means; in "Finishing", that a closed task's results stay until the merge; that the panel reads the task files again by itself; the sentence on categories.
+- `.claude/agents/collected-data-processor.md`: the changes that the spec lists (criterion 16). Read the file as it is then, since others may have changed it.
 - `docs/design.md` **[Design-Decision]**: the field `shows` in 14.2, the panel's rows in 12.5.
 - `README.md` **[Public-CLI-API]**: the new actions in the row for `leafpeek recording`.
 - `AGENTS.md` **[Agent-Rules]**: in the line on collection tasks, run `leafpeek recording find` before adding one.
@@ -93,8 +95,9 @@ What the tests cannot show:
 
 | Criterion | Step |
 |---|---|
-| 1 to 5, 10 | 4 |
+| 1 to 5, 10, 13, 15 | 4 |
 | 6, 7 | 1 |
-| 8 | 5 |
+| 8, 14 | 5 |
 | 9 | 2 and 3 |
 | 11, 12 | 6 |
+| 16 | 7 |

@@ -88,7 +88,7 @@ A task file gets three new fields:
 
 All three are actions of `leafpeek recording`.
 
-**`shows [NAME]`** reads every picture of the recording, keeps the words and prints them with their seconds. Then it names the open tasks that the recording may answer, with the seconds. Without a name it does this for every recording and task result.
+**`shows [NAME]`** reads every picture of the recording, keeps the words and prints them with their seconds. Then it names the open tasks that the recording may answer, with the seconds and their `besides`, and apart from them the tasks that it cannot judge, because they have no `shows`. Without a name it does this for every recording and task result.
 `shows NAME --add "to-sell equipment" --start 12 --end 21` keeps words that an agent saw.
 
 **`find "own-shop to-sell"`** or **`find --task ID`** searches before a task is written. It prints three lists:
@@ -99,13 +99,46 @@ All three are actions of `leafpeek recording`.
 
 **`answer TASK NAME --start S [--end E]`** gives a moment to a task, once the agent has looked at the picture. It cuts the moment into the task's own folder as its next result: for a capture the one picture nearest to S. It refuses when the words, the computer, the size or the kind do not fit, and says which.
 
-An answer is therefore an ordinary result. The panel counts it, `tasks/events.jsonl` gets the usual lines, and `task-folders` lists it. No second way of counting is needed.
+An answer is therefore an ordinary result. The panel counts it, and `task-folders` lists it. No second way of counting is needed.
+
+Its line in `tasks/events.jsonl` has the `kind` `answer`, not `capture` or `record`. Each other saved `result` line starts an agent that processes it; an answer was looked at already, so it starts none. A `complete` line follows as usual.
 
 ### Who confirms
 
 - **LeafPeek** only proposes. Neither `shows` nor `find` changes a task.
-- **An agent** looks at the picture, reads `besides` and the instructions, and runs `answer`. It looks at each new result today already (docs/recordings.md, "Watching for results").
+- **The agent `collected-data-processor`** (`.claude/agents/collected-data-processor.md`) is started for each result. It gives the words that LeafPeek cannot read, looks at the picture, reads `besides` and the instructions, and confirms with `answer`. It then closes the tasks, or narrows them to what is missing.
 - **The owner** confirms nothing. Discard Last still takes back a wrong answer.
+
+### Closing and narrowing
+
+| What the result shows | What the agent does |
+|---|---|
+| All that a task needs | `answer`, then it deletes the task's file |
+| Some of the amount, such as 3 of 5 | `answer` for each. The task stays as it is, and the panel says `3 of 5` |
+| Some of the lines of `shows`, or a part of `besides` | no `answer`, which would refuse a missing line. A new task with a new id asks for the rest, and the old file goes |
+| Nothing certain | the task stays |
+
+**A narrowed task keeps what was answered** in two places: the part that shows it stays in `recordings/` under a name of its own, with its words, and the comment in the new task's file and in the work item name that part. The new task counts from 0, for the rest only.
+
+**The results of a closed task stay until its file is gone from the owner's copy of the repository**, that is, until the merge. If they went earlier, the panel would fall back to `0 of 1` and ask again. Answers take no extra space meanwhile, since they share their pictures. After the merge `task-folders` lists the folder as one without a task file, and it is deleted as docs/recordings.md says.
+
+### What must change in the agent's file
+
+Once this is built, in `.claude/agents/collected-data-processor.md`:
+
+| Its step | Change |
+|---|---|
+| Description | one agent for each saved `result` line, **but none for the `kind` `answer`** |
+| 3, LeafPeek's readers | add: run `leafpeek recording shows <path>`, compare its words with the pictures, and add with `--add` what it misses, `to-sell` above all. A `read` word that is missing is also a finding |
+| 5, the other tasks | begin with the tasks that `shows` names, then read those that it says it cannot judge. For what is still missing, `leafpeek recording find --task <id>` in place of reading the notes in `recording list`. Its third list says whether to ask the other computer |
+| 8, sorting | after the words are given, since the cut part keeps them. The note no longer has to repeat them |
+| 10, tidying up | its rule, to leave the result folder until the task's file is gone from the owner's copy, holds for the folders of the other tasks it answered too |
+| Closing | run `answer` for each other task before deleting its file, so that the panel shows it at once |
+| Narrowing | not for an amount that is partly there: `answer` what there is, and keep the task. The new task's file has `shows`, `besides` and `size` for what is missing only |
+| Every condition counts | `answer` checks the words, the computer, the size and the kind. The agent still checks `besides`, the instructions, and that several results differ |
+| Finishing | commit `tasks/shown-<computer>.txt` with the rest, after reading it |
+
+The rest of the file stays: looking at the pictures itself, leaving a task when in doubt, and what it never does.
 
 ### In the panel
 
@@ -118,7 +151,7 @@ A task with `besides` is never named in these rows, because the words do not say
 
 On a task that another one covers, a row says `A result of "Adding an item" may answer this: an agent checks it`, once that other task has a result.
 
-The panel counts results again every 10 seconds for the task shown, and on Previous and Next, so an answer shows without a restart.
+Every 10 seconds, while nothing is under way, the panel reads the task files again and counts the results of the task shown; it also counts on Previous and Next. So an answer shows without a restart, and so does a task that was closed or narrowed, once the owner's copy of the repository has the change. The panel stays on its task while that task exists.
 
 ### The other computer
 
@@ -193,7 +226,7 @@ The design helps with windows and scenes, above all shops. It does not help wher
 ## Acceptance criteria
 
 1. With the three task files of the example and a test's recording of an own shop, `shows` names task B, and neither A nor C. After `--add "to-sell equipment"` over at least two pictures it names all three.
-2. After `answer` for B and C, each has the result `<id>-1` with one picture and the notes `task <id>`; the panel's count is 1 for both; `events.jsonl` has a `result` and a `complete` line for each.
+2. After `answer` for B and C, each has the result `<id>-1` with one picture and the notes `task <id>`; the panel's count is 1 for both; `events.jsonl` has a `result` line with the `kind` `answer` and a `complete` line for each.
 3. When the original recording is deleted after that, both results can still be read.
 4. `answer` changes nothing and exits 1, naming the reason, for each of: a missing word, the wrong computer, the wrong size, a one-picture recording for a recording task.
 5. `find "own-shop to-sell"` lists a recording with only `own-shop` under "Nobody has looked", and not under "Shows it".
@@ -204,12 +237,17 @@ The design helps with windows and scenes, above all shops. It does not help wher
 10. A test fails when a `tasks/shown-*.txt` holds anything but sizes, words of the list and counts.
 11. On the Mac, `shows` for `to-sell-equipment` finds `own-shop` at 12.2 seconds, and `find "own-shop bundles"` lists `own-shop-two-bundles`, `to-sell-bundle`, `to-sell-equipment` and `to-sell-items`.
 12. Every recording on both computers was read once, and both lists are committed.
+13. `shows` names a task that has only `besides` under those it cannot judge.
+14. With the panel open, a task file that is deleted is no longer listed within 10 seconds, and a new one is, without a restart; not while a recording, a countdown or a discard is under way.
+15. The Development plugin cannot ask for the `kind` `answer`: the host refuses it.
+16. The agent's file has the changes listed above.
 
 ## Risks
 
 - **Words that are too general** make many offers. `besides` keeps such tasks out of the panel, and `find` shows how many match before the task is written.
 - **An agent answers without looking.** The command cannot know. docs/recordings.md says it first, and the result is there for a reviewer to open.
 - **No agent is running.** B and C then stay open, and the row says what they wait for. The owner may still collect them.
+- **Two agents process two results at once.** Both may answer the same task. Each answer gets its own number, a name that is taken is refused, and one result too many does no harm. Both also write the computer's list: whoever merges second runs `shows` again.
 - **A list in the repository is old.** It is only a hint: the other computer searches its own recordings before it answers.
 - **A repeated `complete` line.** A running LeafPeek remembers its own count, so after an answer by the command it can write `complete` once more at the next result. It does no harm: by then the task is finished, or its file is gone.
 - **The public lists say what kind of scenes the owner recorded.** The task files and work items in the repository say more than that already.
