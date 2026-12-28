@@ -25,11 +25,27 @@ use crate::cases::Otherwise;
 
 type Answer = Result<Json, String>;
 
+/// The look's files name the command that writes them, and Python's is gone: it is `cargo dev look` now. Nothing else in them differs. Whoever changes the look puts the new sums here.
 /// Python wrote the book on a Mac, where `\` is a letter like any other and a plugin can be called `a\b`. On Windows it stands between two folders, so there is no such plugin.
-#[cfg(windows)]
-pub const OTHERWISE: &[Otherwise] = &[("place", r"'a\\b'", r#"{"error": "'a\\\\b' is not the name of a plugin"}"#)];
-#[cfg(not(windows))]
-pub const OTHERWISE: &[Otherwise] = &[];
+pub const OTHERWISE: &[Otherwise] = &[
+    (
+        "page",
+        "GET /look.css",
+        r#"{"first": "HTTP/1.0 200 OK", "headers": ["Content-Type: text/css; charset=utf-8", "Content-Length: 3027", "Cache-Control: no-store"], "body": {"sha256": "2fafd361aec2f330d0868a137457588f329c043e491eb68eba35860e107dd336", "length": 3027}, "taken": []}"#,
+    ),
+    (
+        "page",
+        "GET /look.json",
+        r#"{"first": "HTTP/1.0 200 OK", "headers": ["Content-Type: application/json; charset=utf-8", "Content-Length: 5324", "Cache-Control: no-store"], "body": {"sha256": "ac069d2d4506c41cee4dc3d1510491bf150745f0624c1bb6fe0d50019320b02c", "length": 5324}, "taken": []}"#,
+    ),
+    (
+        "page",
+        "GET /mark.svg",
+        r#"{"first": "HTTP/1.0 200 OK", "headers": ["Content-Type: image/svg+xml; charset=utf-8", "Content-Length: 590", "Cache-Control: no-store"], "body": {"sha256": "a102621e1bcc7c26de78dfb678aa31bd2d2804f4f3c96eb9ad2f6a4f1bb55e15", "length": 590}, "taken": []}"#,
+    ),
+    #[cfg(windows)]
+    ("place", r"'a\\b'", r#"{"error": "'a\\\\b' is not the name of a plugin"}"#),
+];
 
 pub fn answer(function: &str, given: &Json) -> Answer {
     let of = Given(given);
