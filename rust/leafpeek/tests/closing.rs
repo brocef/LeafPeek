@@ -96,3 +96,18 @@ fn a_closed_console_window_stops_leafpeek_in_order() {
     all_is_saved(&folder);
     window.0.wait().unwrap();
 }
+
+/// Whoever ends LeafPeek by force leaves its lock file behind, which blocks nobody.
+#[test]
+fn a_leafpeek_that_was_killed_does_not_block_the_next_one() {
+    let folder = Folder::new();
+    let begin = || {
+        let (words, port) = words();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek"));
+        let app = Ends(command.args(words).env("LEAFPEEK_DATA", &folder.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+        when("the page is not served", || is_served(port).then_some(()));
+        app
+    };
+    drop(begin()); // killed
+    drop(begin());
+}

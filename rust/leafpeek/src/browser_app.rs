@@ -35,7 +35,7 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
         development: None,
         served: None,
     };
-    let (host, _) = making::host(around, &logs, wants)?;
+    let (host, _, _held) = making::host(around, &logs, wants)?;
     let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;

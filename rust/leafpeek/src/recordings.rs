@@ -226,7 +226,7 @@ pub fn record(given: &Given, around: &Around) -> Done {
             return Ok(1);
         }
     };
-    if let Some(missing) = platform.permissions.missing() {
+    if let Some(missing) = around.not_allowed(&platform) {
         around.out.line(missing);
         return Ok(1);
     }

@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use engine::Engine;
 use engine::inputs::FrameInput;
+use files::Hold;
 use host::core::{Host, Icons, Options, Refused, Reporting, Wanted};
 use host::given::Log;
 use host::held::{Problem, TRIES};
@@ -86,8 +87,10 @@ pub fn python(around: &Around) -> PathBuf {
     found.unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// The host, and the engine that it reads with.
-pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<(Arc<Host>, Arc<Reader<I>>), Ended> {
+/// The host, and the engine that it reads with. The third holds the host's folder, and is kept until nothing is written there any more.
+pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<(Arc<Host>, Arc<Reader<I>>, Option<Hold>), Ended> {
+    let held = around.hold(&wants.folder)?; // before anything is written there
+
     let log: Log = logs.clone();
     let others = find(&*around.shelf.files, &wants.plugins, &python(around), &log);
     let (development, collector) = wants.development.map(|development| (development.plugins, development.collector)).unzip();
@@ -154,7 +157,7 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         Refused::Wrong(why) | Refused::StillHeld(_, why) => Ended(why),
     })?;
     let reader = made.get().cloned().ok_or_else(|| Ended("the host made no engine".to_owned()))?;
-    Ok((host, reader))
+    Ok((host, reader, held))
 }
 
 /// Closes the core's log, however the command ends. Made before `Running`, so that it goes after it, and after recordings that are still being written then:

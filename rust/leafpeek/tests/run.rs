@@ -143,6 +143,7 @@ impl Files for Held {
         fn remove_all(path: &Path) -> io::Result<()>;
         fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
         fn sync(path: &Path) -> io::Result<()>;
+        fn hold(path: &Path, new: bool) -> io::Result<files::Hold>;
         fn about(path: &Path) -> io::Result<About>;
     }
 }
@@ -442,4 +443,99 @@ fn a_canvas_that_breaks_ends_leafpeek_in_order_and_cuts_no_recording_off() {
     assert!(place("LeafPeek's own loop ended, since it broke at leafpeek/tests/run.rs:") < place(" INFO host.host: LeafPeek shut down\n"), "{log}");
     assert!(place(" INFO host.host: LeafPeek shut down\n") < place(" INFO frames.clips: the recording "), "{log}");
     assert!(!log.contains("SomePlayer") && !run.errors.lock().unwrap().contains("SomePlayer"), "{log}");
+}
+
+/// The made Mac has not been allowed to give pictures of its screen. It counts how often macOS would ask.
+#[derive(Default)]
+struct Forbidden(AtomicUsize);
+
+impl system::Permissions for Forbidden {
+    fn missing(&self) -> Option<String> {
+        Some("Turn it on for Terminal, then quit and reopen Terminal.".to_owned())
+    }
+
+    fn request(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn what_takes_pictures_lets_macos_ask_once_and_says_what_to_do_and_doctor_only_looks() {
+    use system::System;
+    let ends = |words: &[&str], system| {
+        let (folder, forbidden) = (Folder::new(), Arc::new(Forbidden::default()));
+        let run = run_on(&folder.0, words, Given { system, permissions: forbidden.clone(), ..Given::default() });
+        assert_eq!(run.ended.join().unwrap(), 1, "{words:?}");
+        assert_eq!(names(&folder.0), Vec::<String>::new(), "{words:?} starts nothing");
+        let said = run.lines.iter().collect::<String>() + &run.errors.lock().unwrap();
+        (said, forbidden.0.load(Ordering::SeqCst))
+    };
+    for words in [&["run", "--port", "0"][..], &["run", "--overlay", "--port", "0"], &["read"], &["events"], &["record", "x"]] {
+        let (said, asked) = ends(words, System::Mac);
+        assert_eq!(asked, 1, "{words:?}");
+        assert!(said.ends_with("Turn it on for Terminal, then quit and reopen Terminal. LeafPeek has just let macOS ask you for it, so it is in that list now.\n"), "{said}");
+        assert_eq!(ends(words, System::Windows).1, 0, "{words:?}");
+    }
+    let (said, asked) = ends(&["doctor"], System::Mac);
+    assert!(asked == 0 && said.ends_with("This command only looks. `leafpeek run` lets macOS ask you for it.\n"), "{said}");
+}
+
+#[test]
+fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
+    let folder = Folder::new();
+    let begin = || {
+        let run = run(&folder.0, &["run", "--port", "0"]);
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        run.lines.recv_timeout(PATIENCE).unwrap();
+        run
+    };
+    let end = |run: common::Run| {
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0);
+    };
+    let first = begin();
+    let second = run(&folder.0, &["run", "--port", "0"]);
+    assert_eq!(second.ended.join().unwrap(), 1);
+    let says = "LeafPeek already runs with the folder ~, and two would spoil each other's records: shut that one down first, then start this one again.\n";
+    assert_eq!(*second.errors.lock().unwrap(), says);
+    assert_eq!(run(&folder.0, &["items"]).ended.join().unwrap(), 0);
+    end(first);
+    assert!(folder.0.join("running.lock").is_file());
+    end(begin()); // the file that is left over holds nothing
+}
+
+/// As some disks of a network are.
+#[test]
+fn a_disk_that_knows_no_locks_stops_nobody() {
+    #[derive(Debug)]
+    struct NoLocks;
+    impl Files for NoLocks {
+        fn hold(&self, _: &Path, _: bool) -> io::Result<files::Hold> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        as_the_disk! {
+            fn read(path: &Path) -> io::Result<Vec<u8>>;
+            fn write(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+            fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
+            fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+            fn replace(from: &Path, to: &Path) -> io::Result<()>;
+            fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+            fn remove(path: &Path) -> io::Result<()>;
+            fn make_folders(path: &Path) -> io::Result<()>;
+            fn make_folder(path: &Path) -> io::Result<()>;
+            fn remove_folder(path: &Path) -> io::Result<()>;
+            fn remove_all(path: &Path) -> io::Result<()>;
+            fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+            fn sync(path: &Path) -> io::Result<()>;
+            fn about(path: &Path) -> io::Result<About>;
+        }
+    }
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
+    assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
 }

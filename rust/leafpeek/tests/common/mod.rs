@@ -57,7 +57,9 @@ impl FrameSource for Game {
     }
 }
 
-impl Permissions for Game {
+pub struct Allowed;
+
+impl Permissions for Allowed {
     fn missing(&self) -> Option<String> {
         None
     }
@@ -148,6 +150,9 @@ pub struct Given {
     pub now: f64,
     pub hear_breaks: fn(types::broke::Say),
     pub program: PathBuf,
+    /// The computer that the command takes this one for, and whether it allows pictures of the screen. No test asks the real system.
+    pub system: System,
+    pub permissions: Arc<dyn Permissions>,
     /// Alone in its console window, as after a double click on Windows. It then takes any free port in place of its usual one.
     pub alone: bool,
 }
@@ -166,13 +171,15 @@ impl Default for Given {
             now: 1_800_000_000.0,
             hear_breaks: |_| (),
             program: env!("CARGO_BIN_EXE_leafpeek").into(),
+            system: System::HERE,
+            permissions: Arc::new(Allowed),
             alone: false,
         }
     }
 }
 
 pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
-    let Given { input, overlay, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, alone } = given;
+    let Given { input, overlay, files, held, stops, opener, pause, sleep, now: seconds, hear_breaks, program, system, permissions, alone } = given;
     let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
@@ -206,8 +213,8 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             ahead: Arc::new(|_| Some(3600)),
             input: Box::new(move || input.lock().unwrap().take().unwrap()),
             messages: Box::new(|| Box::new(std::io::sink())),
-            system: System::HERE,
-            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
+            system,
+            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: permissions.clone(), overlay })),
             details: "a test".to_owned(),
             processes: Arc::new(OwnProcesses),
             opener,
@@ -301,6 +308,7 @@ impl Files for HeldSettings {
         fn remove_all(path: &Path) -> std::io::Result<()>;
         fn list(path: &Path) -> std::io::Result<Vec<PathBuf>>;
         fn sync(path: &Path) -> std::io::Result<()>;
+        fn hold(path: &Path, new: bool) -> std::io::Result<files::Hold>;
         fn about(path: &Path) -> std::io::Result<files::About>;
     }
 }
