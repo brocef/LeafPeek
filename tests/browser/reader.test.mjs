@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { PAGE, everything, listening, serverOf } from "../../tools/reader-page.mjs";
 import { TESTS, closed, filesOf, folderFor, givenOut, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, scripts } from "./page.mjs";
-import { pixelsOf } from "./pixels.mjs";
+import { pixelsOf } from "../../tools/pixels.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
 const LIMIT = 180; // seconds for one visit

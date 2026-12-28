@@ -167,7 +167,7 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 ## For developers
 
-You need git, Node 24.12 or a later 24, Docker, which must run, Python 3.13 or newer, Rust with a Clang that can make WebAssembly ([what the reader needs](../docs/browser-reader.md#the-reader-in-rust)), and Chrome or Edge.
+You need git, Node 24.12 or a later 24, Docker, which must run, Rust with a Clang that can make WebAssembly ([what the reader needs](../docs/browser-reader.md#the-reader-in-rust)), and Chrome or Edge.
 
 1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
 
@@ -180,7 +180,7 @@ You need git, Node 24.12 or a later 24, Docker, which must run, Python 3.13 or n
    **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
 3. Run `npm run dev`, and open `http://localhost:3000` in Chrome or Edge. It starts a database and Supabase's sign-in program in Docker, which only your own computer reaches, and stops both when you
    end it. You need no account at Supabase. Each start makes the files of LeafPeek's reader. The first one compiles it, which takes some minutes.
-   Without Python 3.13 or Rust the app starts all the same, and the terminal says what is missing; no game can be shared then.
+   Without Rust the app starts all the same, and the terminal says what is missing; no game can be shared then.
 4. Type any name and press "Sign in with this name". The same name is the same account each time.
 5. Press "Share the game", and choose the game's window. The page shows what LeafPeek sees in it. When that is right, press "Start".
 

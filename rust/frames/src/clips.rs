@@ -3,7 +3,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
 use engine::inputs::{FrameInput, Stopped};
@@ -94,6 +94,9 @@ struct Inner {
     /// The folders of the moments' recordings and of the captures that were begun: one has its name before its folder is there, and keeps it while it is.
     named: HashSet<PathBuf>,
     capturing: Vec<Arc<Stopped>>,
+    /// The times of the pictures that left `kept` since a task's recording was asked for, for each whose folder is still being made. Whoever makes it holds
+    /// the list, so that it is gone however that ends.
+    fallen: Vec<Weak<Mutex<Vec<f64>>>>,
     failed: String,
     captured: Captured,
     /// Recordings and captures that were begun, to tell one from another.
@@ -137,6 +140,23 @@ impl Inner {
 
     fn newest_time(&self) -> Option<f64> {
         self.kept.back().map(|kept| kept.seen.time)
+    }
+
+    /// A list that is told from now on of each picture that leaves `kept`, until it is dropped.
+    fn note_fallen(&mut self) -> Arc<Mutex<Vec<f64>>> {
+        let times = Arc::default();
+        self.fallen.retain(|list| list.strong_count() > 0);
+        self.fallen.push(Arc::downgrade(&times));
+        times
+    }
+
+    /// Lets go of what is older than this.
+    fn forget(&mut self, before: f64) {
+        while let Some(old) = self.kept.pop_front_if(|kept| kept.seen.time < before) {
+            if old.seen.picture().is_some() {
+                self.fallen.iter().filter_map(Weak::upgrade).for_each(|times| times.lock().unwrap_or_else(PoisonError::into_inner).push(old.seen.time));
+            }
+        }
     }
 
     /// The newest picture, or why none can be saved.
@@ -207,8 +227,11 @@ impl Writing {
     /// Gives a line for the log when this is the first picture for which there is no room.
     #[must_use]
     fn put(&self, seen: &Arc<Observation>) -> Option<String> {
-        let name = &self.name;
-        self.waiting.put(seen.clone()).then(|| format!("the disk is too slow for the recording {name}: pictures are left out of it, and it says where"))
+        self.waiting.put(seen.clone()).then(|| self.too_slow())
+    }
+
+    fn too_slow(&self) -> String {
+        format!("the disk is too slow for the recording {}: pictures are left out of it, and it says where", self.name)
     }
 }
 
@@ -285,6 +308,7 @@ impl Clips {
             writers: Vec::new(),
             named: HashSet::new(),
             capturing,
+            fallen: Vec::new(),
             failed: String::new(),
             captured,
             begun: 0,
@@ -476,7 +500,9 @@ impl Clips {
                 let name = name_of(path);
                 one_picture(&tools, &places, writer.map_err(|why| places.not_written(&name, &why))?, &seen, &name)?;
                 // In the folder that was asked for with the capture, which a change of the data folder cannot move
-                if let Err(why) = places.keeper.captures(&folder, (places.kept)(), Some(&name)) {
+                let cleared = caught(|| places.keeper.captures(&folder, (places.kept)(), Some(&name)));
+                // Also when LeafPeek itself breaks off in it: the capture is saved
+                if let Err(why) = cleared.unwrap_or_else(|why| Err(Problem::Broke(why))) {
                     tools.log.error(&format!("the screenshot limit could not be applied after the capture {name}: {why}"));
                 }
                 Ok(format!("saved {name}"))
@@ -541,11 +567,11 @@ impl Clips {
     /// `notes`. Gives why it was refused, or "" when it began. The thread that writes tells `started` before anything else, then `saved` or `failed`.
     /// While it runs a moment starts no recording of its own.
     pub fn record_to(&self, path: &Path, notes: &str, longest: f64, told: Hears) -> String {
-        let first = {
-            let inner = locked(&self.inner);
+        let (first, fallen) = {
+            let mut inner = locked(&self.inner);
             let first = inner.kept.back().map(|kept| kept.seen.clone()).ok_or_else(|| NO_PICTURE.to_owned());
             match if inner.closed { Err(ENDING.to_owned()) } else { first.and_then(|first| inner.to_record().map(|()| first)) } {
-                Ok(first) => first,
+                Ok(first) => (first, inner.note_fallen()),
                 Err(why) => return why,
             }
         };
@@ -563,12 +589,23 @@ impl Clips {
         }
         let waiting = Arc::new(Waiting::new(self.room.clone()));
         let (number, until) = (inner.begin(), first.time + longest);
-        // With those that came while the folder was made
-        let since = inner.kept.iter().map(|kept| &kept.seen).filter(|seen| seen.time > first.time && seen.time <= until).cloned();
-        std::iter::once(first.clone()).chain(since).for_each(|seen| waiting.put_at_once(seen));
-        inner.writing = Some(Writing { number, name: name_of(path), waiting: waiting.clone(), until, whole: true, task: true });
+        let writing = Writing { number, name: name_of(path), waiting: waiting.clone(), until, whole: true, task: true };
+        let is_in_it = |time: f64| time > first.time && time <= until;
+        waiting.put_at_once(first.clone());
+        // With those that came while the folder was made. When that took longer than pictures are kept, the first of them are gone
+        let gone = fallen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .copied()
+            .filter(|&time| is_in_it(time))
+            .fold(None, |gap: Option<Gap>, time| Some(gap.map_or(Gap { from: time, to: time, pictures: 1 }, |gap| Gap { to: time, pictures: gap.pictures + 1, ..gap })));
+        let left_out = gone.filter(|gap| waiting.leave_out(*gap)).map(|_| writing.too_slow());
+        inner.kept.iter().map(|kept| &kept.seen).filter(|seen| is_in_it(seen.time)).for_each(|seen| waiting.put_at_once(seen.clone()));
+        inner.writing = Some(writing);
         let begun = self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), kind: Kind::Task { told, writer } }, waiting);
         drop(held);
+        self.say(left_out);
         begun.map_or_else(|why| self.not_begun(path, &why), |()| String::new())
     }
 
@@ -760,11 +797,15 @@ impl AtWork<'_> {
         }
     }
 
-    /// Nothing more goes into this recording. Whether the player had asked for it; from here on nobody can ask for it any more.
+    /// Nothing more goes into this recording, and what still waits for it is let go. Whether the player had asked for it; from here on nobody can ask for it
+    /// any more.
     fn over(&self) -> bool {
         let mut inner = locked(self.shared);
         _ = inner.writing.take_if(|writing| writing.number == self.number);
-        self.waiting.is_asked_for()
+        let asked_for = self.waiting.is_asked_for();
+        drop(inner);
+        self.waiting.let_go();
+        asked_for
     }
 
     /// Says how it ended: in the log, on the displays, and to a task. A task's failure does not change what the overlay shows.
@@ -893,9 +934,7 @@ impl FrameInput for Clips {
             inner.unread = Some(seen.clone());
         }
         let mut told = None;
-        while inner.kept.front().is_some_and(|kept| kept.seen.time < seen.time - self.before) {
-            inner.kept.pop_front();
-        }
+        inner.forget(seen.time - self.before);
         if !left_out || inner.writing.as_ref().is_some_and(|writing| writing.whole) {
             told = inner.record(Some(&seen), seen.time);
         }

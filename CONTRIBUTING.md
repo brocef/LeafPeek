@@ -87,6 +87,13 @@ root's `package.json` or `package-lock.json`, run `npm run build:app` and commit
 The worker in which a web page runs the reader is built and committed too, as `web/library/reader-rust/worker.js`, and for the reader in Python as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
 first, so that one command is enough; `npm run build:reader` builds it alone. A test of `leafpeek-dev` fails when it is older than its sources.
 
+**The same tests in Node:** `npm run test:browser` tries LeafPeek in Rust in a real browser without a window, with no Python at all (`tests/browser/`). They take the place of the Python tests above once LeafPeek's Python is gone; until then
+both have to pass. They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
+look of the web app, or the page of `leafpeek browser-share`.
+
+- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them. `python tools/answers_in_browser.py check` says whether it still does.
+- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader-rust/worker.js`, run the test, and put the file back.
+
 ### On Windows
 
 The commands are the same. In PowerShell an environment variable is set by putting `$env:NAME = "value";` before the command.

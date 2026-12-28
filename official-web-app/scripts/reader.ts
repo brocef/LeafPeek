@@ -1,5 +1,5 @@
-// Makes the reader's files for `npm run dev` out of LeafPeek as it stands in this clone, with the repository's own tools/build_reader.py. That
-// can take some minutes: cargo compiles the reader in Rust. (The one in Python downloads 20 MB, and says so.)
+// Makes the reader's files for `npm run dev` out of LeafPeek as it stands in this clone, with the repository's own tool (shared/which-reader.ts). That
+// can take some minutes: cargo compiles the reader in Rust. (The one in Python needs a Python and downloads 20 MB, and says so.)
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,12 +22,13 @@ const wentWell = ([program, ...first]: string[], more: string[], stdio: "ignore"
 export const findPython = (pythons = PYTHONS): string[] | undefined => pythons.find((one) => wentWell(one, ["-c", IS_NEW_ENOUGH], "ignore"));
 
 /** Puts the reader's files into this folder. When that fails it says why, and what was made there before stays: the app can start all the same.
- * @param pythons the ways to call a Python, of which the first that is new enough is taken. The tool is written in it, whichever reader it makes */
-export function makeReader(folder: string, pythons = PYTHONS, which: Which = READER): void {
-  const python = findPython(pythons);
-  if (python && which === "rust") process.stdout.write("Building LeafPeek's reader. This can take some minutes.\n");
-  if (python && wentWell(python, [join(ROOT, "tools", "build_reader.py"), ...FACTS[which].options, "--to", folder], "inherit")) return;
-  const why = python ? "LeafPeek's reader could not be made; the reason stands above."
+ * @param pythons for the reader in Python, the ways to call one, of which the first that is new enough is taken
+ * @param tools the folder with the repository's tools */
+export function makeReader(folder: string, pythons = PYTHONS, which: Which = READER, tools = join(ROOT, "tools")): void {
+  const program = which === "rust" ? [process.execPath] : findPython(pythons);
+  if (which === "rust") process.stdout.write("Building LeafPeek's reader. This can take some minutes.\n");
+  if (program && wentWell(program, [join(tools, FACTS[which].tool), "--to", folder], "inherit")) return;
+  const why = program ? "LeafPeek's reader could not be made; the reason stands above."
     : "LeafPeek's reader could not be made: that needs Python 3.13 or newer, and none was found in .venv or on the PATH.";
   const old = latestIn(folder);
   process.stderr.write(`${why}\n${old ? `The app starts with the one that was made before, ${old}.` : "The app starts without one, so no game can be shared."}\n`);

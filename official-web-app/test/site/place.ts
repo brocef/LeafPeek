@@ -36,6 +36,10 @@ export class Place {
     this.write("package.json", "{}");
     this.write("official-web-app/package.json", "{}");
     this.write("tools/build_reader.py", "");
+    // The tool of the reader in Rust runs in this very Node, so it calls the stand-in itself
+    this.write("tools/build-reader.mjs", `import { spawnSync } from "node:child_process";
+process.exitCode = spawnSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL("programs.mjs", import.meta.url)))}, "node", ...process.argv.slice(1)], { stdio: "inherit" }).status;
+`);
     this.write("official-web-app/.env.production", "LEAFPEEK_DOMAIN=localhost\n");
     this.git("init", "--quiet", "--initial-branch=main");
     this.commit();

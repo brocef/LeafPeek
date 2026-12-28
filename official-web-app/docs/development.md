@@ -7,7 +7,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and Python 3.13 or newer for the reader; Rust too while `shared/which-reader.ts` says `rust` |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and for the reader Python 3.13 or newer, or Rust while `shared/which-reader.ts` says `rust` |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
@@ -28,7 +28,7 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
 - **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
 - One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
-- **For the tests of sharing** (`test/browser/share.test.ts`): Python 3.13 or newer, and what the reader in `shared/which-reader.ts` needs. The one in Rust needs Rust, which compiles it before the first of them (`test/build-reader.ts`). The one in Python needs its downloads, and so do the tests of a player who changes from it to the one in Rust: fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without what they need, tests are
+- **For the tests of sharing** (`test/browser/share.test.ts`): what the reader in `shared/which-reader.ts` needs. The one in Rust needs Rust, which compiles it before the first of them (`test/build-reader.ts`), and no Python. The one in Python needs Python 3.13 or newer and its downloads, and so do the tests of a player who changes from it to the one in Rust: fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without what they need, tests are
   skipped and say why. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
 - **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
@@ -77,7 +77,7 @@ Nor does a program read the reader's files there while `test/plain/keep-reader.t
 **A program that a test starts ends with the test**, also when the test's process is killed. Start one that starts others with `runTied` (`test/program.ts`): it and they hold a
 connection to the test, and end when that closes. None of them may wait for the standard input to end instead. They share it, and on Windows one that reads it holds up the others.
 
-**The tests of `npm run site`** (`test/two-builds/deploy.test.ts`, `test/plain/prepare.test.ts`) need only Node and `git`. `test/site/programs.mjs` stands in for `vercel`, `npm` and Python, and the repository is a made-up one,
+**The tests of `npm run site`** (`test/two-builds/deploy.test.ts`, `test/plain/prepare.test.ts`) need only Node and `git`. `test/site/programs.mjs` stands in for `vercel`, `npm`, Python and the tool of the reader in Rust, and the repository is a made-up one,
 so nothing reaches Vercel or Supabase and no `vercel` need be installed. When the command calls `vercel` in a new way, teach the stand-in the same. On Windows they are skipped: the command is made for a Mac.
 
 **What `test:container` does**

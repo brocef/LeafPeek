@@ -82,6 +82,8 @@ struct State {
     items: VecDeque<Option<(Item, u64)>>,
     /// The reader has nothing left to do, and waits for more.
     idle: bool,
+    /// The reader takes nothing more.
+    closed: bool,
     /// The reader has gone.
     ended: bool,
     /// The player asked for this recording; LeafPeek did not begin it by itself.
@@ -105,7 +107,7 @@ impl Waiting {
     pub fn put(&self, seen: Arc<Observation>) -> bool {
         let bytes = seen.picture().map_or(0, |picture| 3 * picture.pixels.width() as u64 * picture.pixels.height() as u64);
         let mut state = locked(&self.state);
-        if state.ended {
+        if state.closed {
             return false; // nobody takes it any more
         }
         if bytes == 0 || self.room.take(bytes) {
@@ -118,6 +120,14 @@ impl Waiting {
         } else {
             self.add(state, Some((Item::LeftOut(Gap { from: seen.time, to: seen.time, pictures: 1 }), 0)));
         }
+        first
+    }
+
+    /// Says that these pictures are missing here, which never came. True when nothing was left out before.
+    pub fn leave_out(&self, gap: Gap) -> bool {
+        let mut state = locked(&self.state);
+        let first = !std::mem::replace(&mut state.left_out, true);
+        self.add(state, Some((Item::LeftOut(gap), 0)));
         first
     }
 
@@ -161,13 +171,23 @@ impl Waiting {
         locked(&self.state).asked_for
     }
 
-    /// The reader has gone, and takes nothing more. What still waits is let go.
+    /// The reader takes nothing more, though it is not done yet. What still waits is let go, and its room is given back.
+    pub fn let_go(&self) {
+        self.empty(&mut locked(&self.state));
+    }
+
+    /// The reader has gone.
     pub fn end(&self) {
         let mut state = locked(&self.state);
+        self.empty(&mut state);
         state.ended = true;
+        self.changed.notify_all();
+    }
+
+    fn empty(&self, state: &mut State) {
+        state.closed = true;
         let bytes = state.items.drain(..).flatten().map(|(_, bytes)| bytes).sum();
         self.room.give_back(bytes);
-        self.changed.notify_all();
     }
 
     /// Waits until the reader has written all that it was given, or has gone.

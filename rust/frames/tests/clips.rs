@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::{Gate, Seconds, World, locked, seen};
 use engine::inputs::{FrameInput, Stopped};
+use engine::log::{Level, Log};
 use engine::{Look, Observation};
 use files::{Files, Memory};
 use leafpeek_frames::clips::{Clips, Places};
@@ -377,7 +378,11 @@ fn is_picture(what: &str, path: &Path, number: usize) -> bool {
 
 /// The entries of the first moment's recording, without the header.
 fn entries(world: &World) -> Vec<Json> {
-    read_entries(&*world.files, Path::new(FIRST)).skip(1).filter_map(Result::ok).collect()
+    entries_of(world, FIRST)
+}
+
+fn entries_of(world: &World, path: &str) -> Vec<Json> {
+    read_entries(&*world.files, Path::new(path)).skip(1).filter_map(Result::ok).collect()
 }
 
 /// Somebody describes it before the disk is full, or just while it is being removed.
@@ -590,8 +595,12 @@ fn ends(clips: &Arc<Clips>) -> Result<(), String> {
 
 /// What each entry is: its second, or the text of a note.
 fn told(world: &World) -> Vec<String> {
+    told_in(world, FIRST)
+}
+
+fn told_in(world: &World, path: &str) -> Vec<String> {
     let text = |entry: &Json| entry.get("text").and_then(Json::text).map(str::to_owned);
-    entries(world).iter().map(|entry| text(entry).unwrap_or_else(|| entry.get("t").map(Json::repr).unwrap_or_default())).collect()
+    entries_of(world, path).iter().map(|entry| text(entry).unwrap_or_else(|| entry.get("t").map(Json::repr).unwrap_or_default())).collect()
 }
 
 #[test]
@@ -875,5 +884,97 @@ fn the_end_of_reading_waits_once_for_all_recordings_and_not_for_each() -> Result
     clips.wait_until_written();
     assert!(!clips.is_writing() && took < Duration::from_secs(5), "{took:?}");
     assert_eq!(world.names("/data/recordings").len(), 2);
+    Ok(())
+}
+
+/// The capture is there and whole, so the player must not read that it could not be written.
+#[test]
+fn a_capture_is_saved_though_leafpeek_breaks_while_it_clears_old_ones() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1);
+    run(&clips, 1)?;
+    clips.capture_from_overlay();
+    clips.settle();
+    world.said();
+    world.files.when(|_, what, _| {
+        assert_ne!(what, "rename", "a made break");
+        Ok(())
+    });
+    clips.capture_from_overlay();
+    clips.settle();
+    assert_eq!(clips.captured().0, "saved capture-20261201-201530-2");
+    let said = world.said();
+    let line = format!("Error: the screenshot limit could not be applied after the capture capture-20261201-201530-2: {BROKE}");
+    assert!(said.iter().any(|said| said.starts_with(&line)), "{said:?}");
+    clips.close();
+    Ok(())
+}
+
+/// There is room for three pictures. Two wait for a recording that then fails, and the log stands still when it is told so.
+#[test]
+fn a_recording_that_failed_gives_its_room_back_before_the_log_has_answered() -> Result<(), String> {
+    let mut world = World::new();
+    let (disk, log) = (Arc::new(Gate::default()), Arc::new(Gate::default()));
+    let (lines, held) = (world.lines.clone(), log.clone());
+    world.tools.log = Log::to(move |level: Level, line: &str| {
+        locked(&lines).push(format!("{level:?}: {line}"));
+        if line.starts_with("the recording auto-item-") {
+            held.come();
+        }
+    });
+    let clips = clips(&world, 1000).with_room(3 * 36);
+    let held = disk.clone();
+    world.files.when(move |_, what, path| {
+        if is_picture(what, path, 1) && path.starts_with(FIRST) {
+            held.come();
+            return refused();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("item", false);
+    disk.wait_for_it();
+    run(&clips, 2)?;
+    disk.open();
+    log.wait_for_it();
+    clips.save("level", false);
+    log.open();
+    clips.close();
+    assert_eq!(world.names("/data/recordings/auto-level-20261201-201530/frames").len(), 3);
+    let said = world.said();
+    assert!(!said.iter().any(|line| line.contains("too slow")), "{said:?}");
+    Ok(())
+}
+
+/// Two seconds are kept, and the folder is made only after five more. What came after the longest time is not missing: the recording ends at the next picture.
+#[test]
+fn a_task_s_recording_says_which_pictures_fell_out_of_memory_while_its_folder_was_made() -> Result<(), String> {
+    for (longest, expected) in [
+        (60.0, vec!["0.0", "2 pictures were left out from here to 2.0 seconds, because the disk was too slow; the game itself went on", "3.0", "4.0", "5.0", "6.0"]),
+        (1.0, vec!["0.0", "1 picture was left out from here to 1.0 seconds, because the disk was too slow; the game itself went on", "6.0"]),
+    ] {
+        let world = World::new();
+        let clips = Arc::new(clips(&world, 1000));
+        run(&clips, 3)?; // the first two fall out too, and are not the recording's
+        let gate = Arc::new(Gate::default());
+        let held = gate.clone();
+        world.files.when(move |_, what, path| {
+            if what == "make" && path.ends_with("t-1") {
+                held.come();
+            }
+            Ok(())
+        });
+        let of_it = clips.clone();
+        let beginning = std::thread::spawn(move || of_it.record_to(Path::new("/data/tasks/t-1"), "", longest, Arc::new(|_, _| ())));
+        gate.wait_for_it();
+        run(&clips, 5)?;
+        gate.open();
+        assert_eq!(beginning.join().map_err(|_| "it broke")?, "");
+        run(&clips, 1)?;
+        clips.close();
+        assert_eq!(told_in(&world, "/data/tasks/t-1"), expected);
+        let line = "Warning: the disk is too slow for the recording t-1: pictures are left out of it, and it says where";
+        assert_eq!(world.said().iter().filter(|said| *said == line).count(), 1, "told once");
+    }
     Ok(())
 }
