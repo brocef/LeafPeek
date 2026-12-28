@@ -20,7 +20,7 @@ function filesOfPython(): string[] {
 }
 
 /** The same of the one in Rust. */
-const filesOfRust = () => [read("../tools/rust_reader.py").match(/^FILE = "([^"]+)"/m)![1]!, "licences.txt", "packages.json", "worker.js"];
+const filesOfRust = () => [read("../tools/build-reader.mjs").match(/^export const FILE = "([^"]+)"/m)![1]!, "licences.txt", "packages.json", "worker.js"];
 
 describe("the rule on the reader's files", () => {
   it("counts each of them, and has room for ten first visits", () => {

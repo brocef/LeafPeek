@@ -77,7 +77,7 @@ def answers() -> dict[str, Any]:
     places = showable.s.showable(pictures()["names-1.png"])
     assert places is not None
     return {"steps": STEPS, "format": first["start"]["format"], "colour": showable.s.COVER, "places": {"shown": places.shown, "hidden": places.hidden},
-            "runs": [{"name": name, "start": start, "steps": run["steps"]} for (name, start), run in zip([("first", {}), *starts], [first, *again], strict=True)]}
+            "runs": [{"name": name, "start": start, "steps": [{what: told for what, told in step.items() if what != "took"} for step in run["steps"]]} for (name, start), run in zip([("first", {}), *starts], [first, *again], strict=True)]}
 
 
 def written(found: dict[str, Any]) -> bytes:
