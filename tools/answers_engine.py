@@ -1,6 +1,6 @@
 """Writes Python's answers for the engine in Rust: what its parts that remember something say after each step of many sequences.
 
-    python tools/answers_engine.py write            rust/books/engine.jsonl
+    python tools/answers_engine.py write            rust/books/engine.jsonl.gz
     python tools/answers_engine.py asked <file> --steps-file <file>
                                                     the sequences that `tests` wrote down, asked again
     python tools/answers_engine.py check            says whether Python still gives the answers of that book, and writes nothing
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import dataclasses
+import gzip
 import json
 import random
 import sys
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(ROOT / "tests"), str(Path(__file__).resolve().parent), str(ROOT)]  # `conftest` is that of the tests
 
 import numpy as np  # noqa: E402
 import answers_engine_learning as learning  # noqa: E402
@@ -51,12 +52,25 @@ from leafpeek.extend import Reading  # noqa: E402
 from leafpeek.frames.parts import Parts  # noqa: E402
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size  # noqa: E402
 
-BOOK = ROOT / "rust" / "books" / "engine.jsonl"
+BOOK = ROOT / "rust" / "books" / "engine.jsonl.gz"
 Step = list[Any]
 Case = tuple[str, str, dict[str, Any]]  # the function, the case and its arguments
 TESTS = ("test_state", "test_parts_state", "test_exp_need", "test_events_command", "test_gains", "test_whereabouts", "test_channels_under_box", "test_before_play", "test_asking",
          "test_picture_rate", "test_reading_status", "test_status_bar")
 PIXEL = np.zeros((1, 1, 3), np.uint8)  # where only counts whether there is a picture
+
+
+
+def packed(file: Path, lines: Iterable[str]) -> int:
+    """Writes a book of the repository, as `answers.write` does, but packed: the same lines give the same bytes."""
+    text = list(lines)
+    file.write_bytes(gzip.compress("".join(text).encode("utf-8"), 9, mtime=0))
+    return len(text) - 1
+
+
+def lines_of(file: Path) -> list[str]:
+    return gzip.decompress(file.read_bytes()).decode("utf-8").splitlines()
+
 
 # The forms
 
@@ -435,7 +449,19 @@ def of_the_tests() -> list[Case]:
         if arguments["steps"] and text not in known:
             known.add(text)
             found.append((function, test, arguments))
-    return found
+    return list(thinned(found, MOST_AT_ALL))
+
+
+MOST_AT_ALL = 300  # sequences of one test function: that of the made evenings alone makes 45,000 that are nearly the same
+
+
+def thinned(cases: Iterable[Case], most: int) -> Iterator[Case]:
+    """At most so many of one part and one test function, spread over all that it makes."""
+    groups: dict[tuple[str, str], list[Case]] = {}
+    for one in cases:
+        groups.setdefault((one[0], one[1].split("[")[0]), []).append(one)
+    for found in groups.values():
+        yield from found[::max(1, -(-len(found) // most))]
 
 
 # Random sequences
@@ -684,21 +710,14 @@ def noted(file: Path, cases: list[Case]) -> list[Case]:
     return cases
 
 
-MOST_OF_A_TEST = 1  # cases of one test function and one part, spread over its parameters
-LARGEST = 4_000  # bytes of a case's steps. A larger one is only compared (`tests`)
-STILL_WHOLE = {"engine_pointing": 16_000}  # these have none as small as that
+MOST_OF_A_TEST = 4  # cases of one test function and one part, spread over its parameters
+LARGEST = 40_000  # bytes of a case's steps. A larger one is only compared (`tests`)
 
 
 def for_the_book(cases: Iterable[Case]) -> Iterator[Case]:
     """A choice of the tests' sequences, and some random ones."""
-    groups: dict[tuple[str, str], list[Case]] = {}
-    for function, case, arguments in cases:
-        if len(line(arguments)) <= STILL_WHOLE.get(function, LARGEST):
-            groups.setdefault((function, case.split("[")[0]), []).append((function, case, arguments))
-    for found in groups.values():
-        step = max(1, -(-len(found) // MOST_OF_A_TEST))
-        yield from found[::step]
-    yield from at_random(0, 2, 120)
+    yield from thinned((one for one in cases if len(line(one[2])) <= LARGEST), MOST_OF_A_TEST)
+    yield from at_random(0, 3, 160)
 
 
 def steps_of(file: Path) -> Iterator[Case]:
@@ -710,8 +729,7 @@ def steps_of(file: Path) -> Iterator[Case]:
 def check() -> None:
     """Asks Python again for every case of the book."""
     different = 0
-    with BOOK.open(encoding="utf-8") as book:
-        cases = [json.loads(text) for text in list(book)[1:]]
+    cases = [json.loads(text) for text in lines_of(BOOK)[1:]]
     for number_, case in enumerate(cases, 1):
         different += plain(json.loads(json.dumps(ASKED[case["function"]](**case["arguments"])))) != plain(case["answer"])
         if different == 1:
@@ -734,7 +752,7 @@ def main() -> None:
     file, cases = {"write": lambda: (BOOK, for_the_book(steps_of(given.steps_file) if given.steps_file else of_the_tests())), "tests": lambda: (given.file, noted(given.file, of_the_tests())),
                    "asked": lambda: (given.file, steps_of(given.steps_file)),
                    "many": lambda: (given.file, at_random(given.first, given.seeds, given.steps))}[given.what]()
-    write(file, [head("functions"), *lines(cases)])
+    (packed if file == BOOK else write)(file, [head("functions"), *lines(cases)])
 
 
 if __name__ == "__main__":

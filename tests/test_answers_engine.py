@@ -20,7 +20,7 @@ FUNCTIONS = ("engine_state", "engine_group", "engine_need", "engine_whereabouts"
 
 
 def cases(file: Path) -> list[dict]:
-    return [json.loads(text) for text in file.read_text(encoding="utf-8").splitlines()[1:]]
+    return [json.loads(text) for text in book.lines_of(file)[1:]]
 
 
 @pytest.mark.parametrize("function", FUNCTIONS)
