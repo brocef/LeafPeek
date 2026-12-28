@@ -4,6 +4,8 @@ given from one window to the next, pictures learned in play, and the tables of i
     python tools/answers_inventory.py write          writes rust/books/inventory.jsonl
     python tools/answers_inventory.py check          says whether Python still gives its answers, and writes nothing
     python tools/answers_inventory.py wide <file>    many more cases by chance (`--count`), into a file outside the repository: for `leafpeek-dev functions`
+    python tools/answers_inventory.py odd <file>     so many cases near the limits, of which the book has some (`ODD`)
+    python tools/answers_inventory.py tests <file>   what Python's own tests ask of these functions, at most `--count` of each function in each test
     python tools/answers_inventory.py kept           the slots, windows and scroll bars of the data folder's pictures, into rust-books/inventory.jsonl there
 
 The data folder's pictures show other players' names, so that book stays there and only counts are printed."""
@@ -12,9 +14,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -99,6 +103,19 @@ def slot(part: np.ndarray, x: int, y: int, tab: str | None, over: np.ndarray | N
     return _reading(given, lambda: inventory._whole_slot(part, x, y, tab, over, start))
 
 
+def located(picture: np.ndarray, browser: bool) -> list[int] | str:
+    """Where the window's title is found, or why it is not."""
+    found = _reading({"browser": browser}, lambda: inventory.InventoryWindow().locate(picture))
+    return found.reason if isinstance(found, extend.Reading) else [found.x, found.y]
+
+
+def panel() -> dict[str, Any]:
+    """Where each reader's part of the window is, and which values are announced when they change."""
+    areas = {reader.name: inventory.InventoryWindow.areas[reader.area] for reader in inventory.EXTENSION.readers}
+    return {"areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
+            "announced": {value.name: value.announced for value in inventory.EXTENSION.values}}
+
+
 def read_window(reader: str, picture: np.ndarray, window: list[int], **given: Any) -> dict[str, Any]:
     """What one of the two readers gives for its area at this place of the picture (top, left, height, width)."""
     given["start"], picture = _start(given["start"]), np.ascontiguousarray(picture)
@@ -119,6 +136,11 @@ def dragged(picture: np.ndarray, window: list[int], beside: list[int], below: in
     return _reading({"browser": browser}, lambda: pointer.hand_dragging(picture, *window, tuple(beside), below), None if alone else picture)
 
 
+def hand_over(picture: np.ndarray, browser: bool) -> list[Any]:
+    """`pointer.hand_over` as the NPC shop asks it, without an item that could be dragged; and each hand's own shape."""
+    return _reading({"browser": browser}, lambda: [pointer.hand_over(picture), [[name, pointer.solid(name)] for name, _, _ in pointer.search(picture)]])
+
+
 def counted(slot: np.ndarray, left: int, cooldown: bool, hand: np.ndarray | None, **given: Any) -> int | None:
     return _reading(given, lambda: slots.count(slot, left, cooldown, hand))
 
@@ -137,7 +159,9 @@ class Learned:
 def nearest(slot: np.ndarray, learned: np.ndarray | None, start: list[int] | None) -> list[Any]:
     """The fingerprint of the picture that a browser's slot is nearest to, the first row of a band, and whether the mouse covers the slot."""
     found, top = _reading({"browser": True}, lambda: inventory.nearest(slot, None if learned is None else Learned(learned), _start(start)))
-    return [found and found[0], top, found and _reading({"browser": True}, lambda: inventory.under_hand(slot, found[1]))]
+    # The picture itself only in the game's own colours: OpenCV's last digits are part of the others
+    own = found and start in (None, [0, 0], (0, 0))
+    return [found and found[0], top, found and _reading({"browser": True}, lambda: inventory.under_hand(slot, found[1])), found[1] if own else None]
 
 
 def _item(item: items.Item) -> list[Any]:
@@ -183,9 +207,12 @@ ASKED: dict[str, Callable[..., Any]] = {
     "inventory_tab": tab,
     "inventory_mesos": mesos,
     "inventory_slot": slot,
+    "located": located,
+    "panel": panel,
     "read_window": read_window,
     "hands_in_turn": hands_in_turn,
     "dragged": dragged,
+    "hand_over": hand_over,
     "counted": counted,
     "cooldown_top": lambda slot, browser: _reading({"browser": browser}, lambda: slots.cooldown_top(slot)),
     "nearest": nearest,
@@ -260,6 +287,7 @@ def _slots() -> Iterator[Case]:
             over[y, x] = True
             for item, art in (("unknown", made(1)), ("Red Potion", counted_art("Red Potion", "6"))):
                 yield slot_case(f"{its}, {item}, the hand {spot}", as_seen(framed(art), way), way, over=over)
+    yield from _plain()
     # The mouse over items of its own colours: how many pixels of the hand's colours still let the item be named
     for count in (18, 19, 20, 21, 22):
         art = kept("Red Potion")
@@ -268,6 +296,30 @@ def _slots() -> Iterator[Case]:
             art[y, x] = slots.HAND[0]
         yield slot_case(f"{count} pixels of the hand's colour", framed(art), (True, None))
         yield slot_case(f"exact, {count} pixels of the hand's colour", framed(art), (False, None))
+
+
+def _plain() -> Iterator[Case]:
+    """An unknown item exactly at the limits of plain view."""
+    dark = np.full((32, 32, 3), (40, 90, 160), np.uint8)
+    for count in (39, 40, 41):  # pixels of the empty colour, some of them in the last row and the last column
+        for side in ("last column", "last row"):
+            art = dark.copy()
+            spots = [(n, 31) for n in range(32)] if side == "last column" else [(31, n) for n in range(32)]
+            for y, x in (spots + [(5, n) for n in range(5, 20)])[:count]:
+                art[y, x] = EMPTY
+            for browser in (False, True):
+                yield slot_case(f"{count} pixels of the empty colour, {side}, {browser}", framed(art), (browser, None))
+    for y, x in ((7, 7), (7, 40), (40, 7), (40, 40)):  # a corner of the frame belongs to no side
+        pixels = framed(made(1))
+        pixels[y, x] = 90
+        for browser in (False, True):
+            yield slot_case(f"the frame's corner at {y}, {x} covered, {browser}", pixels, (browser, None))
+    for columns in (3, 4, 5):  # the hand's colours beside a blue: the item may still be covered
+        art = np.full((32, 32, 3), EMPTY)
+        art[3:10, 3:3 + columns], art[3:10, 3 + columns] = slots.HAND[0], (255, 120, 20)
+        art[12:18, 14:28] = (40, 90, 160)
+        for browser in (False, True):
+            yield slot_case(f"{columns} columns of the hand's colour beside a blue, {browser}", framed(art), (browser, None))
 
 
 SHARED_PICTURE = next(name for f in sorted(items._kept()[0]) if (name := items.pictured(f)) and icons.name_in_tab(name, "etc") is None and icons.name_in_tab(name, "use") is not None)
@@ -328,6 +380,22 @@ def _counts() -> Iterator[Case]:
                 slot, (its, edge) = dark("7"), _reading({"browser": browser}, slots._digits)["7"]
                 slot[top:top + its.shape[0], :its.shape[1]][its if inside else edge] = grey
                 yield case(f"{way}, the {'digit' if inside else 'outline'} {grey} bright", slot, browser)
+    cape, shown = np.full((32, 32, 3), EMPTY), slots._art()[0]
+    cape[top:top + 11, slots.ART_LEFT:slots.ART_LEFT + shown.shape[1]] = shown[:, :32 - slots.ART_LEFT]
+    for text in ("1", "7", "11", "17", "71", "77", "111", "117", "200", "444", "1111", "2000"):  # over the one picture that is known where a count ends
+        for browser in (False, True):
+            slot = counted_art(cape, text)
+            yield case(f"{text} over the cape, {browser}", slot, browser, cooldown=False)
+            yield case(f"{text} over the cape, 30 wide, {browser}", slot[:, :30], browser, cooldown=False)
+    for row in (4, 5, 7):  # two pixels of a digit's own colours, in the last column of the next digit's place and one further
+        for column in (20, 21):
+            slot = counted_art(np.full((32, 32, 3), EMPTY), "17")
+            slot[top + 1 + row:top + 3 + row, column] = slots.FILL[row:row + 2]
+            yield case(f"digits' colours at row {row}, column {column}", slot, False, cooldown=False)
+    for colour in ((0, 16, 0), (0, 17, 0), (0, 17, 2), (1, 17, 2), (0, 18, 0)):  # just darker and just brighter than anything under a band
+        slot = dark("17")
+        slot[after] = colour
+        yield case(f"sent, one pixel of {colour} after the count", slot, True)
     mask = np.zeros((32, 32), bool)
     for y, x in ((top, 13), (top - 1, 13), (top + 10, 20), (top + 11, 20), (top + 10, 21), (top, 12)):
         mask[:] = False
@@ -385,6 +453,15 @@ def _nearest() -> Iterator[Case]:
         for top, limit in ((None, limits[0]), (1, limits[1]), (9, limits[1])):
             for many in (limit, limit + 1):
                 yield "nearest", f"Screw, {many} pixels off, a band from {top}, start {start}", {"slot": _with_off(base, many, top), "learned": None, "start": start}
+    # The items that look most different from one start to another: each start has forms of its own
+    arts = items._kept()[1]
+    sent = {start: items.as_sent(arts, *start) for start in STARTS[1:]}
+    part = (slice(None), *items.FINGERPRINT)
+    for one_start, other in ((STARTS[1], STARTS[2]), (STARTS[1], STARTS[3]), (STARTS[2], STARTS[3])):
+        apart = (np.abs(sent[one_start][part].astype(int) - sent[other][part]).max(-1) > items.OFF).sum((1, 2))
+        for number in np.argsort(-apart, kind="stable")[:2].tolist():
+            for start in (one_start, other):
+                yield "nearest", f"as sent, picture {number}, start {start}", {"slot": sent[start][number], "learned": None, "start": start}
     one = made(1)
     for off in (31, 32, 33, 34):  # how far a pixel may be off, with one pixel fewer allowed
         slot = _with_off(own, 30, None)
@@ -503,6 +580,26 @@ def _bars() -> Iterator[Case]:
         yield case(f"a pixel of the lower arrow {change} off", bar, True)
 
 
+def _titles() -> Iterator[Case]:
+    yield "panel", "panel", {}
+    title = pictures.read(str(inventory.TEMPLATES / "inventory.png"))[..., :3]
+    height, width = title.shape[:2]
+    for browser in (False, True):
+        for name, places in {"one": [(9, 14)], "two": [(9, 14), (9 + height + 3, 20)], "none": [], "at the edge": [(0, 0)], "cut off": [(-1, 5)]}.items():
+            picture = np.full((2 * height + 30, width + 40, 3), 200, np.uint8)
+            for y, x in places:
+                its = title[max(0, -y):]
+                picture[max(0, y):max(0, y) + len(its), x:x + width] = its
+            yield "located", f"{name}, {browser}", {"picture": picture, "browser": browser}
+    # Every pixel 20 off gives just the limit, which is not near enough any more; of the others so many hundredths are 19 off
+    for hundredths in (0, 5, 30, 60, 100):
+        off = np.where(np.random.default_rng(1).random((height, width, 1)) * 100 < hundredths, 19, 20)
+        for more in (0, 1):
+            picture = np.full((height + 20, width + 20, 3), 200, np.uint8)
+            picture[8:8 + height, 7:7 + width] = np.where(title > 127, title.astype(int) - off - more, title.astype(int) + off + more)
+            yield "located", f"{hundredths} of 100 pixels {19 + more} off, the rest {20 + more}", {"picture": picture, "browser": True}
+
+
 def _windows() -> Iterator[Case]:
     def case(name: str, pixels: np.ndarray, way: tuple[bool, tuple[int, int] | None], place: tuple[int, int] = (100, 50), rows: int = 2, around: tuple[int, int] = (8, 24),
              letters: str = "crossover") -> Case:
@@ -514,6 +611,24 @@ def _windows() -> Iterator[Case]:
     contents = {n: one for n, one in CONTENTS.items() if n < 10} | {4: ("Orange Potion", "2000")}
     for way in WAYS[:4:3]:
         yield case(way_name(way), with_items(contents), way)
+    marked = with_items({7: ("Red Potion", "6")})[50:50 + 112, 92:92 + 200].copy()
+    for row in (32, 33, 34):  # the tab is told by one row alone, and by one pixel of it
+        pixels = marked.copy()
+        pixels[31:36, 8:182] = 240
+        pixels[row, 8 + inventory.TABS["use"]] = inventory.CHOSEN
+        yield "read_window", f"the chosen tab in row {row}", {"reader": "inventory", "picture": pixels, "window": [0, 8, 112, 174], "browser": False, "letters": "crossover", "start": None}
+    x, y = inventory.FIRST[0] + inventory.PITCH[0], inventory.FIRST[1] + inventory.PITCH[1]
+    for name, side in {"above": (y - 1, slice(x, x + 32)), "below": (y + 32, slice(x, x + 32)), "left": (slice(y, y + 32), x - 1), "right": (slice(y, y + 32), x + 32), "nothing": (0, 0)}.items():
+        pixels = marked.copy()  # an unknown item, and one side of its frame covered
+        pixels[y:y + 32, 8 + x:8 + x + 32] = made(1)
+        down, across = side
+        pixels[down, slice(across.start + 8, across.stop + 8) if isinstance(across, slice) else across + 8] = 90
+        yield "read_window", f"an unknown item covered {name}", {"reader": "inventory", "picture": pixels, "window": [0, 8, 112, 174], "browser": False, "letters": "crossover", "start": None}
+    colours, where = fakes.hand("closed")
+    for top in range(106, 112):  # a closed hand that leaves the window at its lower edge
+        pixels = np.concatenate([marked, np.full((30, 200, 3), slots.FRAME, np.uint8)])
+        yield "read_window", f"a closed hand from row {top}", {"reader": "inventory", "picture": fakes.pasted(pixels, colours, where, top, 60), "window": [0, 8, 112, 174], "browser": False,
+                                                               "letters": "crossover", "start": None}
     # A closed hand beside the window, whose item reaches a slot; and hands that carry nothing, or are too far
     for form in ("closed", "closed-thumb-out", "open"):
         colours, where = fakes.hand(form)
@@ -554,6 +669,11 @@ def _hands() -> Iterator[Case]:
                     continue
                 yield "dragged", f"{form} at {top}, {left}, {browser}, {alone}", {"picture": through_browser(picture) if browser else picture, "window": [10, 30, 60, 50], "beside": [4, 16], "below": 12,
                                                                                     "browser": browser, "alone": alone}
+    for form in sorted(fakes.HAND_FORMS):
+        for top, left in ((30, 52), (-6, 100)):
+            picture = fakes.pasted(ground, *fakes.hand(form), top, left)
+            yield "hand_over", f"{form} at {top}, {left}", {"picture": picture, "browser": False}
+        yield "hand_over", f"sent, {form}", {"picture": through_browser(fakes.pasted(ground, *fakes.hand(form), 30, 52)), "browser": True}
     picture = fakes.pasted(ground, *fakes.hand("closed"), 20, 100)
     for at, beside, below in (([10, 2, 60, 40], (4, 16), 0), ([10, 70, 60, 40], (4, 16), 0), ([10, 70, 60, 50], (4, 16), 0), ([50, 60, 60, 60], (0, 0), 12), ([10, 70, 60, 60], (4, 16), 0)):
         yield "dragged", f"{at}, {beside}, {below}", {"picture": picture, "window": at, "beside": list(beside), "below": below, "browser": False, "alone": False}
@@ -574,8 +694,9 @@ def cases() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
             yield "constant", f"{module}:{name}", {"name": f"{module}:{name}"}
-    for part in (_tables, _tabs, _mesos, _bands, _counts, _nearest, _slots, _under_the_hand, _bars, _hands, _windows):
+    for part in (_tables, _tabs, _mesos, _bands, _counts, _nearest, _slots, _under_the_hand, _bars, _hands, _titles, _windows):
         yield from part()
+    yield from map(odd, ODD)
 
 
 def by_chance(count: int, seed: int) -> Iterator[Case]:
@@ -608,6 +729,161 @@ def by_chance(count: int, seed: int) -> Iterator[Case]:
             top, left = draw.randrange(0, 20), draw.randrange(0, 40)
             yield "dragged", name, {"picture": seen, "window": [top, left, draw.randrange(20, 90), draw.randrange(20, 70)], "beside": [draw.randrange(20), draw.randrange(20)], "below": draw.randrange(14),
                                     "browser": way[0], "alone": draw.random() < 0.5}
+
+
+# Cases by chance near the limits. `odd` makes many; a planted fault (tools/rust_faults.py) that only some of these notice has one of them here, by its number.
+ODD = (32, 120, 128, 187, 254, 256, 540, 576, 584, 1091, 1132, 1491, 2052, 2466, 2597, 2697, 3590, 3651, 4067, 4646, 5567, 5692, 6818, 7110, 8790, 8930, 9242, 9452, 10074, 10210, 11387,
+       11922, 12306, 12417, 12718, 15165, 15436, 15678, 15907)
+
+
+def odd(n: int) -> Case:
+    """The case of this number: always the same one."""
+    draw = random.Random(n)
+    kind, name, browser = n % 8, f"odd {n}", draw.random() < 0.5
+    given = {"browser": browser, "letters": "crossover"}
+    near = lambda: draw.randrange(9) if draw.random() < 0.7 else draw.randrange(32)  # noqa: E731
+
+    def shifted(colour: Any, by: int) -> np.ndarray:
+        """The colour with each channel up to `by` off, and one of them by just that."""
+        moves = [draw.randint(-by, by) for _ in range(3)]
+        moves[draw.randrange(3)] = draw.choice((-by, by))
+        return np.clip(np.add(colour, moves), 0, 255).astype(np.uint8)
+
+    if kind == 0:  # an empty slot with one pixel that is not
+        slot = np.full((34, 34, 3), slots.FRAME, np.uint8)
+        slot[1:33, 1:33] = EMPTY
+        at = [draw.choice((0, 1, 2, 3, 15, 28, 29, 30, 31)) for _ in range(2)]
+        slot[1 + at[0], 1 + at[1]] = shifted(EMPTY, draw.choice((1, 7, 8, 9)))
+        return "inventory_slot", name, {"part": slot, "x": 1, "y": 1, "tab": "use", "over": None, "start": None, **given}
+    if kind in (1, 2):  # a count with pixels changed in and after it
+        cooldown, text = kind == 1, draw.choice(("7", "17", "96", "200", "554", "1111", "2000", "10"))
+        art = np.full((32, 32, 3), EMPTY) if draw.random() < 0.5 else kept(draw.choice(("Pet Food", SCROLL, "Red Potion")))
+        write_count(art, text)
+        slot = slots.cooled(art).astype(np.uint8) if cooldown else art
+        top = slots.DIGITS_TOP - 1
+        for _ in range(draw.choice((0, 1, 1, 2, 3, 12))):
+            y, x = draw.randrange(top, top + 11), draw.randrange(0, 32)
+            slot[y, x] = draw.choice((shifted(slot[y, x], draw.choice((1, 2, 3, 50, 51))), slots.HAND[draw.randrange(len(slots.HAND))], (draw.randrange(200, 256), 120, 20), (0, 0, 0), (255, 255, 255)))
+        if draw.random() < 0.4:  # a patch of the hand's colours with some blue at its side
+            y, x, side = draw.randrange(top, top + 8), draw.randrange(6, 28), draw.randrange(2, 7)
+            slot[y:y + side, x:x + side] = slots.HAND[draw.randrange(4)]
+            if draw.random() < 0.5:
+                slot[y, min(31, x + side)] = (255, 120, draw.randrange(120, 200))
+        hand = None
+        if draw.random() < 0.3:
+            hand = np.zeros((32, 32), bool)
+            hand[draw.randrange(top - 2, 32), draw.randrange(32)] = True
+        return "counted", name, {"slot": slot[:, :draw.choice((32, 32, 32, 31, 30, 29, 28, 27, 26, 25))], "left": 0, "cooldown": cooldown, "hand": hand, **given}
+    if kind == 3:  # an item without a name, its frame partly hidden, at the edge of what is seen
+        pixels = framed(made(draw.randrange(6)), around=8)
+        colour = draw.choice((shifted(slots.FRAME, draw.choice((0, 1, 11, 12, 13))), shifted((0, 0, 0), draw.choice((1, 24, 25))), np.array(slots.FRAME) * draw.uniform(0.3, 1.05) + draw.uniform(-9, 9),
+                              shifted(slots.FRAME, 90)))
+        many, across = draw.choice((0, 1, 14, 15, 16, 17, 31, 32)), draw.choice((7, 40))
+        side = np.s_[8:8 + many, across] if draw.random() < 0.5 else np.s_[across, 8:8 + many]
+        pixels[side] = np.clip(np.round(colour), 0, 255)
+        if draw.random() < 0.3:
+            pixels[side[0], side[1]] = np.clip(np.round(np.array(slots.FRAME) * draw.uniform(0.3, 1.0) + [draw.uniform(-9, 9) for _ in range(3)]), 0, 255)
+        cut = tuple(draw.choice((0, 1, 1, 1)) for _ in range(4))
+        _, _, its = slot_case(name, pixels, (browser, None), "use", None, "crossover", cut)  # type: ignore[arg-type]
+        return "inventory_slot", name, its
+    if kind == 4:  # a kept item under a band, with a pixel changed by its edge
+        art, row = draw.choice(items._kept()[1]).copy(), draw.randrange(1, 32)
+        slot = banded(cleared(art), row)
+        if draw.random() < 0.7:
+            y, x = min(31, max(0, row + draw.randrange(-4, 3))), draw.randrange(12, 30)
+            slot[y, x] = shifted(slot[y, x], draw.choice((1, 2)))
+        return slot_case(name, framed(slot), (browser, None))
+    if kind == 5:  # a slot near a learned picture or two, off by about the limits
+        one = kept(draw.choice(("Screw", "Pet Food"))) if draw.random() < 0.5 else made(draw.randrange(4))
+        start, top = draw.choice((None, *STARTS)), draw.choice((None, None, draw.randrange(1, 32)))
+        base = one if start in (None, (0, 0)) else items.as_sent(one[None], *start)[0]
+        slot = base.astype(np.int16)
+        if top is not None:
+            slot[top:] = slots.cooled(base[top:])
+        for spot in draw.sample(range(16 * 18), draw.choice((3, 16, 17, 18, 20, 21, 26, 27, 30, 31))):
+            y, x = items.FINGERPRINT[0].start + spot // 18, items.FINGERPRINT[1].start + spot % 18
+            by = draw.choice((31, 32, 33, 60)) if top is None or y < top else draw.choice((14, 15, 16, 30))
+            slot[y, x] += np.where(slot[y, x] > 127, -by, by)
+        return "nearest", name, {"slot": np.clip(slot, 0, 255).astype(np.uint8), "learned": np.array([one, made(5)]), "start": start}
+    height, width = draw.randrange(20, 70), draw.randrange(20, 70)  # the hand somewhere near a window's edge, its pixels a little off
+    picture = np.full((height + 60, width + 60, 3), draw.choice((slots.FRAME, slots.EMPTY, (0, 0, 0), (120, 90, 60))), np.uint8)
+    top, left = draw.choice((draw.randrange(0, 26), draw.randrange(height + 2, height + 30), draw.randrange(height + 28))), draw.choice((draw.randrange(0, 26), draw.randrange(width + 2, width + 30)))
+    picture = fakes.pasted(picture, *fakes.hand(draw.choice(sorted(fakes.HAND_FORMS))), top, left)
+    if browser:
+        off = np.random.default_rng(n).integers(-1, 2, picture.shape) * draw.choice((0, 8, 23, 24, 25))
+        few = np.random.default_rng(n + 1).random(picture.shape[:2]) < draw.choice((0.05, 0.1, 0.15, 0.2, 1.0))
+        picture = np.clip(picture + off * few[..., None], 0, 255).astype(np.uint8)
+    elif draw.random() < 0.3:
+        picture[min(height + 59, top + draw.randrange(32)), min(width + 59, left + draw.randrange(32))] = draw.choice(slots.HAND)
+    window = [30, 30, height, width]
+    if kind == 6:
+        return "hands_in_turn", name, {"picture": picture, "windows": [window, [0, 0, *picture.shape[:2]], window] if draw.random() < 0.7 else [window], "browser": browser}
+    return "dragged", name, {"picture": picture, "window": window, "beside": [draw.randrange(20), draw.randrange(20)], "below": draw.randrange(14), "browser": browser, "alone": draw.random() < 0.5}
+
+
+# What Python's own tests ask.
+
+TESTS = ("inventory", "browser_cooldown", "cooldown", "shared_pictures", "one_pointer_finder", "pointer_browser_search", "pointer_hand", "items", "chrome_like", "plain_view")
+
+
+class Notes:
+    """A plugin for pytest that writes down what the tests ask of the functions of this part, each question once. The answer is asked for again
+    afterwards, since some tests put other tables or other forms of the hand in the place of LeafPeek's own."""
+
+    def __init__(self, most: int) -> None:
+        self.most, self.lines, self._seen, self._asked = most, {}, set(), Counter()  # type: ignore[var-annotated]
+
+    def note(self, function: str, **arguments: Any) -> None:
+        its = self.lines.setdefault(function, [])
+        test = function, os.environ.get("PYTEST_CURRENT_TEST", "").split("[")[0].split(" ")[0]
+        if self._asked[test] >= self.most:
+            return
+        given = answers_packed.written(arguments)
+        key = hash((function, json.dumps(given)))
+        if key not in self._seen:
+            self._seen.add(key)
+            its.append(given)
+            self._asked[test] += 1
+
+    def written(self) -> Iterator[str]:
+        yield answers.head("functions")
+        for function, its in self.lines.items():
+            ask = ASKED.get(function) or answer_functions.ASKED[function]
+            for number, given in enumerate(its):
+                yield answers.line({"function": function, "case": str(number), "arguments": given, "answer": answers_packed.written(ask(**answers_packed.read_back(given)))})
+
+    def follow(self, owner: Any, name: str, function: str, asked: Callable[..., dict[str, Any] | None]) -> None:
+        own = getattr(owner, name)
+
+        def instead(*given: Any, **named: Any) -> Any:
+            its = asked(*given, **named)
+            if its is not None:
+                self.note(function, **its)
+            return own(*given, **named)
+
+        instead.__dict__.update(getattr(own, "__dict__", {}))
+        setattr(owner, name, instead)
+
+    def pytest_collection_finish(self) -> None:
+        read = lambda: {"browser": extend.from_browser(), "letters": extend.font_set()}  # noqa: E731
+        colours = lambda part: part.ndim == 3 and part.shape[2] == 3 and part.dtype == np.uint8  # noqa: E731
+        self.follow(inventory, "_whole_slot", "inventory_slot", lambda part, x, y, tab, over, start: {"part": part, "x": x, "y": y, "tab": tab, "over": over, "start": start, **read()})
+        self.follow(inventory, "_tab", "inventory_tab", lambda window: {"row": window[inventory.TAB_ROW:inventory.TAB_ROW + 1], "browser": extend.from_browser()})
+        x, y, width, height = inventory.TOTAL
+        self.follow(inventory, "_mesos", "inventory_mesos", lambda window: {"area": window[y:y + height, x:x + width], **read()})
+        self.follow(slots, "cooldown_top", "cooldown_top", lambda slot: {"slot": slot, "browser": extend.from_browser()} if slot.shape == (32, 32, 3) else None)
+        self.follow(slots, "count", "counted", lambda slot, left=0, cooldown=False, hand=None: {"slot": slot, "left": left, "cooldown": cooldown, "hand": hand, **read()} if colours(slot) else None)
+        self.follow(pointer, "search", "hands", lambda area: {"pixels": area, "browser": extend.from_browser()} if colours(area) else None)
+        self.follow(inventory.InventoryPart, "read", "read_window",
+                    lambda its, area: {"reader": "inventory_part", "picture": area, "window": [0, 0, *area.shape[:2]], "start": None, **read()} if area.shape == (BAR.height, BAR.width, 3) else None)
+        self.follow(inventory.InventoryWindow, "locate", "located", lambda its, pixels: {"picture": pixels, "browser": extend.from_browser()} if pixels.size < 1_500_000 else None)
+
+
+def noted(most: int) -> tuple[int, Notes]:
+    import pytest
+
+    notes = Notes(most)
+    return pytest.main(["-n", "0", "-q", "-p", "no:cacheprovider", *(str(ROOT / "tests" / f"test_{name}.py") for name in TESTS)], plugins=[notes]), notes
 
 
 def lines(found: Iterator[Case]) -> Iterator[str]:
@@ -662,7 +938,7 @@ def apart() -> list[str]:
 
 def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asked.add_argument("what", choices=("write", "check", "wide", "kept"))
+    asked.add_argument("what", choices=("write", "check", "wide", "kept", "odd", "tests"))
     asked.add_argument("file", nargs="?", type=Path)
     asked.add_argument("--count", type=int, default=2000)
     asked.add_argument("--seed", type=int, default=1)
@@ -673,10 +949,15 @@ def main() -> int:
     elif given.what == "check":
         different = apart()
         print(*different, f"{len(answers.lines_of(BOOK.name))} answers, {len(different)} differ", sep="\n")
-    elif given.what == "wide":
+    elif given.what in ("wide", "odd", "tests"):
         if given.file is None or given.file.resolve().is_relative_to(ROOT):
-            asked.error("wide needs a file outside the repository")
-        print(f"{answers.write(given.file, lines(by_chance(given.count, given.seed)))} answers")
+            asked.error("this needs a file outside the repository")
+        if given.what == "tests":
+            ended, notes = noted(given.count)
+            print(f"the tests ended with {ended}; {({name: len(its) for name, its in notes.lines.items()})}")
+            print(f"{answers.write(given.file, notes.written())} answers")
+            return int(ended)
+        print(f"{answers.write(given.file, lines(by_chance(given.count, given.seed) if given.what == 'wide' else map(odd, range(given.count))))} answers")
     else:
         print(f"{answers.write(data.leafpeek_folder() / 'rust-books' / BOOK.name, lines(recorded()))} answers")
     print(f"{time.monotonic() - start:.0f} s")

@@ -2,6 +2,7 @@
 
     python tools/build_reader.py                    into build/reader/<version>/
     python tools/build_reader.py --download-only    only fetches what is missing, for the tests that compare browser and desktop
+    python tools/build_reader.py --rust             the reader in Rust in place of Python's (rust_reader.py): for a page the two are the same
 
 docs/browser-reader.md says what is in them and how to give them out. What is downloaded, and every package in it with its licence, stands in
 reader-packages.json beside this file. The licences' texts go out too, in licences.txt. This needs nothing but Python's standard library and never imports `leafpeek`, so a plain Python can run it.
@@ -312,9 +313,20 @@ def main(arguments: list[str] | None = None) -> int:
     p.add_argument("--tracked", type=Path, metavar="FILE", help="where there is no Git: a file that holds what `git ls-files -z leafpeek tasks` gives")
     p.add_argument("--development", action="store_true", help="for LeafPeek's developers: the Development plugin and its tasks too")
     p.add_argument("--download-only", action="store_true", help="fetch what is missing, and make nothing")
+    p.add_argument("--rust", action="store_true", help="the reader in Rust, which is built here with cargo and needs no downloads")
     args = p.parse_args(arguments)
+    if args.rust and (args.development or args.download_only or args.tracked):
+        p.error("--rust knows none of the other options but --to")
     listed = the_list()
     try:
+        if args.rust:
+            sys.modules.setdefault("build_reader", sys.modules[__name__])  # rust_reader raises this very `Stop`, also when this file is the program
+            import rust_reader
+
+            version, files = rust_reader.make(TREE, listed)
+            target = put(files, version, args.to)
+            print(f"{target}: {len(files)} files, {sum(map(len, files.values())) / 1e6:.1f} MB. How to give them out: docs/browser-reader.md.")
+            return 0
         fetch(listed["downloads"], args.downloads)
         if args.download_only:
             print(f"The downloads are in {args.downloads}.")

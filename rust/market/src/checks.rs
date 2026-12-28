@@ -11,7 +11,7 @@ use crate::later::{Asked, Earlier, Question, Shown};
 use crate::rows::Row;
 use crate::slot_sales;
 pub use crate::slot_sales::{Kind, PAGE};
-use crate::small::{Counted, Ordered};
+use crate::small::{Counted, Small};
 use crate::spot::{Page, Spot, slot_of};
 
 /// A row and whether it was sold.
@@ -20,7 +20,7 @@ pub type Key = (Kind, bool);
 /// What a visit's slots showed: by place, and as an earlier visit has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sight {
-    pub at: Ordered<Spot, Shown>,
+    pub at: Small<Spot, Shown>,
     pub earlier: Earlier,
 }
 
@@ -167,21 +167,21 @@ pub struct Slot<'a> {
 
 /// What is known of the slots. It is kept once more as it was when the bar was last read (`Checks::sure`).
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Known {
+pub(crate) struct Known {
     /// The checks made by a hover in this visit.
-    held: Vec<Check>,
+    pub(crate) held: Vec<Check>,
     /// Hovered, and the numbers did not read or fit.
-    tried: Vec<(Option<Spot>, Key)>,
+    pub(crate) tried: Vec<(Option<Spot>, Key)>,
     /// What each slot showed last.
-    seen: Ordered<Spot, Key>,
+    pub(crate) seen: Small<Spot, Key>,
     /// The whole row as last read, and when; None: in sight, and never read.
-    rows: Ordered<Spot, (Option<Row>, f64)>,
+    pub(crate) rows: Small<Spot, (Option<Row>, f64)>,
     /// Sold ones whose slot shows something else now: they stay as they are, for no slot.
-    gone: Vec<Check>,
+    pub(crate) gone: Vec<Check>,
     /// Each slot's row as the last picture that read it had it.
-    last: Ordered<Spot, Row>,
+    pub(crate) last: Small<Spot, Row>,
     /// And as two pictures in a row last had it, by which sales are found (`slot_sales`).
-    firm: Ordered<Spot, Firm>,
+    pub(crate) firm: Small<Spot, Firm>,
 }
 
 impl Known {
@@ -228,21 +228,21 @@ pub struct Picture<'a> {
 /// bar was last read is undone, and the checks made since are kept as loose ones: their page is not certain.
 #[derive(Debug, Clone, Default)]
 pub struct Checks {
-    now: Known,
-    sure: Known,
+    pub(crate) now: Known,
+    pub(crate) sure: Known,
     /// When each page first surely showed a row.
-    first: BTreeMap<Page, f64>,
+    pub(crate) first: BTreeMap<Page, f64>,
     /// When each slot was first seen to show its row as sold, hovered or not.
-    sold_at: BTreeMap<Spot, f64>,
+    pub(crate) sold_at: BTreeMap<Spot, f64>,
     /// The slots in sight whose row only one picture so far had as sold.
     pub once: BTreeSet<Spot>,
     /// The page when the bar was last read.
-    page: Option<Page>,
+    pub(crate) page: Option<Page>,
     /// How many rows each page had.
-    lengths: BTreeMap<Page, usize>,
+    pub(crate) lengths: BTreeMap<Page, usize>,
     /// The pages that can show other rows now than when they were seen, and how many rows may have been taken out before each. Empty: a later page's rows moved
     /// up, so that a row can have gone from this one.
-    maybe: BTreeMap<Page, BTreeSet<usize>>,
+    pub(crate) maybe: BTreeMap<Page, BTreeSet<usize>>,
     /// How many the shop has, when known.
     pub pages: Option<i64>,
     /// Whether a row may have gone from the first page since it was last seen: what the visit knows of it is then not how it was at the end.
@@ -250,21 +250,21 @@ pub struct Checks {
     /// Whether it was seen with more than one page since the visit, or this part of the own shop's, began.
     pub many: bool,
     /// How many pages it had when that was last known.
-    count: Option<i64>,
+    pub(crate) count: Option<i64>,
     /// `ShopSlots::number`.
-    number: Option<i64>,
+    pub(crate) number: Option<i64>,
     /// Whether the shop was out of sight since some page past the first was seen.
-    apart: bool,
+    pub(crate) apart: bool,
     /// Whether the bar was read in the last picture.
-    bar: bool,
+    pub(crate) bar: bool,
     /// What `together` kept.
-    with_top: (Ordered<Spot, Row>, Ordered<Spot, Firm>, Option<i64>),
+    with_top: (Small<Spot, Row>, Small<Spot, Firm>, Option<i64>),
     /// What the shop's earlier visits saw, the newest first.
     pub earlier: Arc<Vec<Earlier>>,
     /// The title, map and world they were asked for with.
     pub earlier_of: Option<(String, Option<String>, Option<String>)>,
     /// The checks taken over from them, by the slot in which their piece stands now.
-    pub over: Ordered<Spot, Check>,
+    pub over: Small<Spot, Check>,
     /// What that was worked out from.
     pub asked: Option<(Asked, BTreeMap<i64, Spot>)>,
     /// What `later::seen_then` was last asked, and its answer.
@@ -272,7 +272,7 @@ pub struct Checks {
     /// What this visit's own slots showed before something in them changed: it speaks as an earlier visit does.
     pub sights: Vec<Sight>,
     /// So many of them, the first, can be of another list than the one in sight.
-    others: usize,
+    pub(crate) others: usize,
     /// And what they showed when the bar was last read.
     pub last: Option<Sight>,
 }
@@ -409,7 +409,7 @@ impl Checks {
     }
 
     /// One row of a new picture, in its slot. `shown`: what the slots showed before the picture. `surely`: whether it counts for the sales.
-    fn take_row(&mut self, row: &Row, spot: Spot, now: f64, shown: &Ordered<Spot, Key>, surely: bool) {
+    fn take_row(&mut self, row: &Row, spot: Spot, now: f64, shown: &Small<Spot, Key>, surely: bool) {
         let key = key_of(row);
         if row.sold && self.now.seen.get(&spot) != Some(&key) {
             self.sold_at.insert(spot, now);
@@ -719,7 +719,7 @@ impl Checks {
     }
 
     /// What each slot showed when it was last read, and when: on a page that can have changed since, too.
-    pub fn last_read(&self) -> Ordered<Spot, (Row, f64)> {
+    pub fn last_read(&self) -> Small<Spot, (Row, f64)> {
         self.now.rows.iter().filter_map(|(spot, (row, when))| Some((*spot, (row.clone()?, *when)))).collect()
     }
 
@@ -732,14 +732,14 @@ impl Checks {
     }
 
     /// What two pictures had alike on a full page, place by place.
-    fn firm_page(of: &Ordered<Spot, Firm>, page: Page) -> Vec<Option<&Row>> {
+    fn firm_page(of: &Small<Spot, Firm>, page: Page) -> Vec<Option<&Row>> {
         (0..PAGE).map(|row| of.get(&Spot { page, row }).map(|firm| &firm.row)).collect()
     }
 
     /// A row of this page that shows less than before can have been sold from. But where it and all after it show what the one below each could show now, the
     /// last one what the next page began with, a row may have been taken out and these have moved up. Then the later pages are not known, for the sales, until
     /// they are looked at again: else a stack that moved would stand there too. `length`: how many rows the picture has.
-    fn doubt_after(&mut self, page: Page, length: usize, before: &Ordered<Spot, Firm>) {
+    fn doubt_after(&mut self, page: Page, length: usize, before: &Small<Spot, Firm>) {
         let firm = &self.now.firm;
         let differs = |(spot, firm): &(&Spot, &Firm)| spot.page == page && before.get(spot).is_some_and(|was| !was.row.shows_as(&firm.row));
         let Some(changed) = firm.iter().filter(differs).map(|(spot, _)| spot.row).max() else { return };
@@ -763,7 +763,7 @@ impl Checks {
     /// The other way round: a full page that can be the one it was with every row moved up tells that a row went from a page before it. That page still counts
     /// as it was seen, with the row that is gone, so that it is not known until it is looked at again. A page between that became the last one is compared with
     /// itself. Pages with fewer rows than before are `follow_moves`'. Of several pages between, Python takes them in an order of chance; here it is the list's.
-    fn doubt_moved(&mut self, page: Page, length: usize, before: &Ordered<Spot, Firm>) {
+    fn doubt_moved(&mut self, page: Page, length: usize, before: &Small<Spot, Firm>) {
         if page == Page::Top || length < PAGE {
             return;
         }
@@ -825,7 +825,7 @@ impl Checks {
     /// What each slot surely showed last, by its number, and where it is; None for one that was in sight without a row that two pictures had alike. The numbers
     /// of a last page that are not certain are those of a shop with two pages.
     pub fn firm(&self) -> BTreeMap<i64, (Spot, Option<&Firm>)> {
-        let mut when: Ordered<Spot, f64> = Ordered::default();
+        let mut when: Small<Spot, f64> = Small::default();
         for spot in self.now.firm.keys().chain(self.now.rows.keys()).filter(|spot| !self.maybe.contains_key(&spot.page)) {
             when.insert(*spot, self.now.rows.get(spot).map_or(f64::NEG_INFINITY, |(_, when)| *when));
         }
@@ -951,5 +951,47 @@ fn number_anew(sight: &mut Sight, count: Option<i64>, pages: i64) {
     if let Some(slots) = numbered {
         sight.earlier.slots = slots;
         sight.earlier.pages = Some(pages);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Checks, Picture, Row, Sight, Small, Spot};
+    use crate::later::{Earlier, Shown};
+    use crate::spot::Page;
+
+    /// As the Python test of the same name: only what a visit saw of the list in sight is counted anew with the number of its pages.
+    #[test]
+    fn what_it_showed_of_another_list_keeps_its_old_numbers() {
+        let unread = |certain| Shown { what: None, certain, check: None };
+        let sight = |page, pages, certain| Sight {
+            at: Small::from_iter([(Spot { page, row: 0 }, unread(true))]),
+            earlier: Earlier { slots: [(7, unread(certain))].into(), pages, gives: false, ..Earlier::default() },
+        };
+        let blue = Row { name: "Blue Avenger".to_owned(), id: None, category: "Equip".to_owned(), price: 5, per_bundle: 1, count: 1, sold: false };
+        let mut checks = Checks::default();
+        let see = |checks: &mut Checks, place, now, pages| {
+            let page = Page::At(place);
+            checks.see(&Picture {
+                rows: &[Some(blue.clone())],
+                whole: false,
+                spots: &[Some(Spot { page, row: 0 })],
+                now,
+                page: Some(page),
+                pages: Some(pages),
+                number: None,
+                followed: true,
+                taken: true,
+            });
+        };
+        let old = sight(Page::At(93), Some(3), true);
+        see(&mut checks, 93, 1.0, 3);
+        checks.sights.push(old.clone());
+        see(&mut checks, 62, 2.0, 4); // the list has another length
+        see(&mut checks, 93, 3.0, 3);
+        let early = sight(Page::Bottom, None, false); // from before the number of pages was known
+        checks.sights.extend([old.clone(), early.clone()]);
+        see(&mut checks, 46, 4.0, 5);
+        assert_eq!(checks.sights, [old.clone(), old, early]);
     }
 }

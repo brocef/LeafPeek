@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::checks::{Check, Checks, Key, Kind, PAGE, Sight, kind, needs_hover};
-use crate::small::Ordered;
+use crate::small::Small;
 use crate::spot::{Page, Spot};
 
 /// Where a row can come from when it is no slot of then: put up since, or a slot that was not in sight.
@@ -46,6 +46,10 @@ impl Names {
         if !self.contains(&name) {
             self.0.push(name);
         }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Name> {
+        self.0.iter()
     }
 
     pub fn contains(&self, name: &Name) -> bool {
@@ -141,7 +145,7 @@ impl Question {
 
 /// Whether a row cannot be the piece it was then: another item or price, for sale after it was sold, or two hovers that read other numbers. A slot not seen or
 /// not read says nothing.
-fn changed(then: Option<&Shown>, now: Option<&Shown>) -> bool {
+pub(crate) fn changed(then: Option<&Shown>, now: Option<&Shown>) -> bool {
     let (Some(then), Some(now)) = (then, now) else { return false };
     let (Some((was, was_sold)), Some((is, is_sold))) = (&then.what, &now.what) else { return false };
     if was != is || (*was_sold && !is_sold) {
@@ -179,7 +183,7 @@ impl Table {
 }
 
 /// For each slot now the slots it can come from.
-type Origins = BTreeMap<i64, BTreeSet<i64>>;
+pub(crate) type Origins = BTreeMap<i64, BTreeSet<i64>>;
 
 fn last_of<T>(slots: &BTreeMap<i64, T>) -> i64 {
     slots.last_key_value().map_or(0, |(slot, _)| *slot)
@@ -188,7 +192,7 @@ fn last_of<T>(slots: &BTreeMap<i64, T>) -> i64 {
 /// The fewest changes between two lists, and for each slot now the slots it can come from in a way with so few (`NEW`: put up since). None when they are more
 /// than `most`. A row taken out, which moves those below it up, is a change, and so is each of `changed`; a sale and a row put up after the last one are none.
 /// `total`: the last slot now, or None while the list's end was not seen.
-fn ways(before: &BTreeMap<i64, &Shown>, now: &BTreeMap<i64, &Shown>, total: Option<i64>, most: i64) -> Option<(i64, Origins)> {
+pub(crate) fn ways(before: &BTreeMap<i64, &Shown>, now: &BTreeMap<i64, &Shown>, total: Option<i64>, most: i64) -> Option<(i64, Origins)> {
     let length = last_of(before);
     let end = total.filter(|total| *total != 0).unwrap_or_else(|| last_of(now).max(length));
     let cost = |then: i64, slot: i64| i64::from(changed(before.get(&then).copied(), now.get(&slot).copied()));
@@ -296,7 +300,7 @@ fn first_page(earlier: &Slots, now: &Slots, total: Option<i64>) -> Origins {
 ///
 /// `pages`: how many the shop has now, as far as known. The number is the fewest that fit the bar's places seen, so it can be too low, and then every number
 /// past the first page is. Where that visit counted with another one, a row past the first page can be any other (`first_page`).
-fn origins(earlier: &Earlier, now: &Slots, total: Option<i64>, pages: Option<i64>) -> Option<Origins> {
+pub(crate) fn origins(earlier: &Earlier, now: &Slots, total: Option<i64>, pages: Option<i64>) -> Option<Origins> {
     if earlier.pages.is_some_and(|counted| counted != 1 && Some(counted) != pages && (pages.is_some() || counted == NOT_STORED)) {
         return Some(first_page(&earlier.slots, now, total));
     }
@@ -423,8 +427,8 @@ fn says<'a>(earlier: &'a Earlier, now: &Slots, total: Option<i64>, pages: Option
 /// The checks of the earlier visits, the newest first, by the slot now in which their piece stands, each `sold` as it is now. `total`: the last slot now, or None
 /// while the list's end was not seen. `pages`: how many the shop has now, None while not known. `own`: this visit's own checks, those that ended too, which are
 /// never taken over. One that a visit has as sold is given to no row for sale, however old it is and wherever the visits say that it stood.
-pub fn taken_over(earlier: &[Earlier], now: &Slots, total: Option<i64>, own: &Names, pages: Option<i64>) -> Ordered<i64, Check> {
-    let mut given: Ordered<i64, Check> = Ordered::default();
+pub fn taken_over(earlier: &[Earlier], now: &Slots, total: Option<i64>, own: &Names, pages: Option<i64>) -> Small<i64, Check> {
+    let mut given: Small<i64, Check> = Small::default();
     let has_check = |visit: &Earlier| visit.slots.values().any(|shown| shown.check.is_some());
     // Those older than the oldest check have nothing to look for, and nothing to speak against
     let asked = earlier.iter().rposition(|visit| !visit.loose.is_empty() || has_check(visit)).map_or(0, |last| last + 1);
@@ -520,7 +524,7 @@ fn keep_sight(checks: &mut Checks, shown: Slots, spots: &BTreeMap<i64, Spot>) {
     if shown.is_empty() && !checks.is_empty() {
         return; // nothing is known now, which is no empty shop
     }
-    let at: Ordered<Spot, Shown> = shown.iter().filter_map(|(slot, one)| Some((*spots.get(slot)?, one.clone()))).collect();
+    let at: Small<Spot, Shown> = shown.iter().filter_map(|(slot, one)| Some((*spots.get(slot)?, one.clone()))).collect();
     let earlier = Earlier { slots: shown, pages: checks.pages, gives: false, ..Earlier::default() };
     let before = checks.last.replace(Sight { at: at.clone(), earlier });
     let Some(before) = before else { return };

@@ -8,7 +8,20 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# Says all that the visits know inside, for the comparison with Python's answers; the program itself is built without it.
+[features]
+proof = []
+
+[[test]]
+name = "reading"
+required-features = ["proof"]
+
 [dependencies]
+files.workspace = true
+helpers.workspace = true
+look.workspace = true
+plugin.workspace = true
+python.workspace = true
 reader.workspace = true
 rusqlite.workspace = true
-serde_json.workspace = true
+types.workspace = true

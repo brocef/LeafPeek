@@ -368,6 +368,9 @@ pub fn limits(drawn: [u8; 3], browser: bool) -> [([f32; 4], [f32; 4]); 3] {
 /// What the rule finds on its way, for the comparison with Python only, since the last answer hides how near each step was to its limit: whether an arrow
 /// is in sight; then of the best place its row, its look, `pro`, `con`, the pixels beside it, and how far it is ahead; and the least share beside it.
 pub fn steps(bar: View, browser: bool) -> Option<(bool, [i64; 6], f64)> {
+    if (bar.height(), bar.width()) != (HEIGHT, WIDTH) {
+        return None;
+    }
     let (known, seen) = (Known::of(browser), measured(bar));
     let track = Track::new(&seen, known);
     let best = track.best()?;

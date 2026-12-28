@@ -1,0 +1,383 @@
+//! What the book does not hold of the clips: their lines in the log, and recordings that end by an error. After `tests/test_clips.py`.
+
+mod common;
+
+use std::collections::VecDeque;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use common::{Seconds, World, locked, seen};
+use engine::inputs::{FrameInput, Stopped};
+use engine::{Look, Observation};
+use files::Files;
+use leafpeek_frames::clips::{Clips, Places};
+use leafpeek_frames::keeping::Keeper;
+use system::CaptureReason;
+
+fn clips(world: &World, kept: usize) -> Clips {
+    let keeper = Arc::new(Keeper::new(world.files.clone(), world.tools.log.clone()));
+    let places = Places { recordings: Arc::new(|| PathBuf::from("/data/recordings")), kept: Arc::new(move || kept), keeper };
+    Clips::new(Arc::new(Seconds::default()), world.tools.clone(), places).lasting(2.0, 2.0)
+}
+
+/// An input that gives these, and then the end.
+struct Script(Mutex<VecDeque<Observation>>);
+
+impl FrameInput for Script {
+    fn now(&self) -> f64 {
+        0.0
+    }
+
+    fn next(&self, _stopped: &Stopped) -> Result<Option<Observation>, String> {
+        Ok(locked(&self.0).pop_front())
+    }
+}
+
+/// Clips of these, as long before and after a moment as LeafPeek has them.
+fn clips_of(world: &World, given: impl IntoIterator<Item = Observation>) -> Clips {
+    let keeper = Arc::new(Keeper::new(world.files.clone(), world.tools.log.clone()));
+    let places = Places { recordings: Arc::new(|| PathBuf::from("/data/recordings")), kept: Arc::new(|| 1000), keeper };
+    Clips::new(Arc::new(Script(Mutex::new(given.into_iter().collect()))), world.tools.clone(), places)
+}
+
+fn run(clips: &Clips, pictures: usize) -> Result<(), String> {
+    for _ in 0..pictures {
+        clips.next(&Stopped::default())?;
+    }
+    Ok(())
+}
+
+/// The disk is full once so many pictures were written.
+fn full_after(world: &World, pictures: usize) {
+    let written = AtomicUsize::new(0);
+    world.files.when(move |_, what, path| {
+        let is_picture = what == "write" && path.extension().is_some_and(|ending| ending == "png");
+        if is_picture && written.fetch_add(1, Ordering::SeqCst) >= pictures { Err(io::Error::other("the disk is full")) } else { Ok(()) }
+    });
+}
+
+#[test]
+fn the_log_says_what_became_of_each_recording_and_capture() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    run(&clips, 3)?;
+    clips.save("item", false);
+    run(&clips, 3)?;
+    clips.capture_from_overlay();
+    clips.settle();
+    let mut said = world.said();
+    said.sort();
+    assert_eq!(said, ["Info: the capture capture-20261201-201530 was saved", "Info: the recording auto-item-20261201-201530 was saved"]);
+
+    clips.set_in_play(Arc::new(|_| false));
+    run(&clips, 6)?;
+    clips.save("item", false);
+    run(&clips, 3)?;
+    clips.close();
+    assert_eq!(world.said(), ["Info: the recording auto-item-20261201-201530-2 was not made: it would have held no picture of play"]);
+    Ok(())
+}
+
+#[test]
+fn a_moment_that_fails_leaves_nothing_and_what_was_asked_for_keeps_its_pictures() -> Result<(), String> {
+    let folder = "/data/recordings/auto-item-20261201-201530";
+    for (until_closed, left) in [(false, vec![]), (true, vec!["000001.png", "000002.png"])] {
+        let world = World::new();
+        let clips = clips(&world, 1000);
+        full_after(&world, 2);
+        run(&clips, 3)?;
+        clips.save("item", until_closed);
+        clips.settle();
+        assert_eq!(clips.failed(), "auto-item-20261201-201530 could not be written: the disk is full");
+        assert_eq!(clips.saving(), "");
+        assert_eq!(world.names(&format!("{folder}/frames")), left);
+        assert_eq!(world.files.exists(Path::new(folder)), until_closed);
+        assert_eq!(world.said(), ["Error: the recording auto-item-20261201-201530 could not be written: the disk is full"]);
+        clips.close();
+    }
+    Ok(())
+}
+
+/// The player starts `--record` while a moment is being saved: from then on the recording is theirs.
+#[test]
+fn a_moment_that_became_the_player_s_recording_keeps_its_pictures_too() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    run(&clips, 1)?;
+    clips.save("item", false);
+    clips.save("run", true);
+    clips.settle();
+    full_after(&world, 0);
+    run(&clips, 1)?;
+    clips.settle();
+    assert_eq!(world.names("/data/recordings/auto-item-20261201-201530/frames"), ["000001.png"]);
+    clips.close();
+    Ok(())
+}
+
+#[test]
+fn a_task_s_recording_that_fails_part_way_is_kept_and_the_log_names_its_folder() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    run(&clips, 1)?;
+    full_after(&world, 2);
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = told.clone();
+    assert_eq!(clips.record_to(Path::new("/data/tasks/t-1"), "task t", 60.0, Arc::new(move |status, text| locked(&heard).push(format!("{status}: {text}")))), "");
+    run(&clips, 3)?;
+    clips.settle();
+    assert_eq!(*locked(&told), ["started: recording t-1", "failed: t-1 could not be written: the disk is full"]);
+    assert_eq!(world.names("/data/tasks/t-1/frames"), ["000001.png", "000002.png"]);
+    let said = world.said();
+    assert_eq!(said.get(1).map(String::as_str), Some("Warning: the task recording t-1 failed part way; what was written before is kept in /data/tasks/t-1"), "{said:?}");
+    assert_eq!((clips.failed(), clips.saving()), (String::new(), String::new()));
+    clips.save("item", false); // moments are recorded again
+    assert_eq!(clips.saving(), "auto-item-20261201-201530");
+    clips.close();
+    Ok(())
+}
+
+#[test]
+fn a_capture_is_saved_though_an_old_one_cannot_be_deleted() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1);
+    run(&clips, 1)?;
+    clips.capture_from_overlay();
+    clips.settle();
+    world.said();
+    world.files.when(|_, what, _| if what == "rename" { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) });
+    clips.capture_from_overlay();
+    clips.settle();
+    assert_eq!(clips.captured(), ("saved capture-20261201-201530-2".to_owned(), 5.0));
+    assert_eq!(world.names("/data/recordings"), ["capture-20261201-201530", "capture-20261201-201530-2"]);
+    let said = world.said();
+    assert!(said.iter().any(|line| line.starts_with("Warning: could not delete the oldest captures: capture-20261201-201530 (")), "{said:?}");
+    clips.close();
+    Ok(())
+}
+
+/// Holds the thread that writes until the test lets it go on.
+#[derive(Default)]
+struct Gate(Mutex<(bool, bool)>, Condvar);
+
+impl Gate {
+    fn come(&self) {
+        let mut state = locked(&self.0);
+        state.0 = true;
+        self.1.notify_all();
+        drop(self.1.wait_while(state, |state| !state.1));
+    }
+
+    fn wait_for_it(&self) {
+        drop(self.1.wait_while(locked(&self.0), |state| !state.0));
+    }
+
+    fn open(&self) {
+        locked(&self.0).1 = true;
+        self.1.notify_all();
+    }
+}
+
+/// `--record` begins just while the folder of a failed moment is deleted: it is a recording of its own, and loses nothing.
+#[test]
+fn a_recording_asked_for_while_a_failed_one_is_removed_is_kept() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let (held, failed) = (gate.clone(), AtomicUsize::new(0));
+    world.files.when(move |_, what, path| {
+        let ending = path.extension().unwrap_or_default();
+        if what == "write" && ending == "png" && failed.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(io::Error::other("the disk is full"));
+        }
+        if what == "remove" {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 2)?;
+    clips.save("item", false);
+    gate.wait_for_it();
+    clips.save("item", true);
+    assert_eq!(clips.saving(), "auto-item-20261201-201530-2");
+    gate.open();
+    run(&clips, 1)?;
+    clips.close();
+    assert_eq!(world.names("/data/recordings"), ["auto-item-20261201-201530-2"]);
+    assert_eq!(world.names("/data/recordings/auto-item-20261201-201530-2/frames").len(), 3);
+    Ok(())
+}
+
+/// The disk is slow, and a second moment begins while the first is still being written.
+#[test]
+fn whoever_ends_the_program_can_wait_for_every_recording() -> Result<(), String> {
+    let world = World::new();
+    let clips = Arc::new(clips(&world, 1000));
+    let (gate, begun) = (Arc::new(Gate::default()), AtomicUsize::new(0));
+    let held = gate.clone();
+    world.files.when(move |_, what, _| {
+        if what == "write" && begun.fetch_add(1, Ordering::SeqCst) == 0 {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("first", false);
+    gate.wait_for_it();
+    run(&clips, 3)?; // the first one has all its pictures, and none is written yet
+    clips.save("second", false);
+    run(&clips, 3)?;
+    let (ending, ended) = (clips.clone(), Arc::new(Mutex::new(false)));
+    let done = ended.clone();
+    let waits = std::thread::spawn(move || {
+        ending.wait_until_written();
+        *locked(&done) = true;
+    });
+    assert!(!*locked(&ended));
+    gate.open();
+    waits.join().map_err(|_| "the thread that waits broke")?;
+    assert_eq!(world.names("/data/recordings/auto-first-20261201-201530/frames").len(), 3);
+    assert_eq!(world.names("/data/recordings/auto-second-20261201-201530/frames").len(), 5);
+    assert_eq!(world.said().len(), 2);
+    Ok(())
+}
+
+const FIRST: &str = "/data/recordings/auto-item-20261201-201530";
+
+#[test]
+fn a_moment_has_ten_seconds_before_it_and_fifteen_after() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips_of(&world, (0..200).map(|number| seen(f64::from(number) * 0.25)));
+    run(&clips, 60)?;
+    clips.save("item", false);
+    run(&clips, 1)?;
+    clips.settle();
+    assert_eq!(world.names(&format!("{FIRST}/frames")).len(), 40 + 1 + 1);
+    run(&clips, 58)?;
+    assert_ne!(clips.saving(), "");
+    run(&clips, 1)?;
+    assert_eq!(clips.saving(), "");
+    clips.close();
+    assert_eq!(world.names(&format!("{FIRST}/frames")).len(), 40 + 1 + 60);
+    Ok(())
+}
+
+#[test]
+fn the_newest_picture_of_play_is_neither_an_unread_one_nor_a_failure() -> Result<(), String> {
+    let world = World::new();
+    let failure = Observation { time: 3.0, look: Look::Nothing { reason: CaptureReason::Minimized, window: None } };
+    let clips = clips_of(&world, [seen(1.0), seen(2.0), failure, seen(4.0), seen(5.0)]);
+    clips.set_in_play(Arc::new(|time| time < 4.0));
+    let newest = || clips.latest_in_play().map(|seen| seen.time);
+    let mut found = Vec::new();
+    for _ in 0..5 {
+        run(&clips, 1)?;
+        found.push(newest());
+    }
+    // A picture is known to show play once the next one is asked for
+    assert_eq!(found, [None, Some(1.0), Some(2.0), Some(2.0), Some(2.0)]);
+    Ok(())
+}
+
+#[test]
+fn what_the_player_asks_for_holds_every_picture_once_and_a_moment_only_those_of_play() -> Result<(), String> {
+    for (asked, pictures) in [(&[true][..], 4), (&[true, true], 4), (&[false, true], 2), (&[false, true, true], 2), (&[false, false], 0)] {
+        let world = World::new();
+        let clips = clips(&world, 1000);
+        clips.set_in_play(Arc::new(|_| false));
+        run(&clips, 3)?;
+        asked.iter().for_each(|&until_closed| clips.save("item", until_closed));
+        run(&clips, 1)?;
+        clips.close();
+        assert_eq!(world.names(&format!("{FIRST}/frames")).len(), pictures, "{asked:?}");
+    }
+    Ok(())
+}
+
+/// The first one's folder is not made yet, since the disk is slow.
+#[test]
+fn a_second_moment_of_one_name_gets_another_before_the_first_has_its_folder() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let held = gate.clone();
+    world.files.when(move |_, what, path| {
+        if what == "make" && path.ends_with("auto-item-20261201-201530") {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("item", false);
+    gate.wait_for_it();
+    run(&clips, 3)?;
+    clips.save("item", false);
+    assert_eq!(clips.saving(), "auto-item-20261201-201530-2");
+    gate.open();
+    clips.close();
+    assert_eq!(world.names("/data/recordings"), ["auto-item-20261201-201530", "auto-item-20261201-201530-2"]);
+    Ok(())
+}
+
+#[test]
+fn the_line_shown_is_the_last_capture_s_though_an_earlier_one_ends_later() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let held = gate.clone();
+    world.files.when(move |_, what, path| {
+        if what == "write" && path.ends_with("capture-20261201-201530/frames/000001.png") {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.capture_from_overlay();
+    gate.wait_for_it();
+    clips.capture_from_overlay();
+    // Nothing tells when the line changes
+    let latest = Instant::now() + Duration::from_secs(20);
+    while clips.captured().0 != "saved capture-20261201-201530-2" && Instant::now() < latest {
+        std::thread::yield_now();
+    }
+    gate.open();
+    clips.settle();
+    assert_eq!(clips.captured().0, "saved capture-20261201-201530-2");
+    Ok(())
+}
+
+#[test]
+fn a_task_s_recording_without_an_end_is_not_taken_for_the_player_s() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    run(&clips, 1)?;
+    let begin = |name: &str| clips.record_to(&Path::new("/data/tasks").join(name), "", f64::INFINITY, Arc::new(|_, _| ()));
+    assert_eq!(begin("t-1"), "");
+    assert_eq!(begin("t-2"), "another recording is being saved (t-1); try again when it ends");
+    clips.close();
+    Ok(())
+}
+
+/// Another program has made a recording of this name since the name was chosen.
+#[test]
+fn a_moment_that_finds_its_folder_taken_leaves_it_alone() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    world.files.when(|files, what, path| {
+        if what == "make" && path.ends_with("auto-item-20261201-201530") {
+            files.make_folders(&path.join("frames"))?;
+            files.write(&path.join("recording.jsonl"), b"another program's\n")?;
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("item", false);
+    clips.settle();
+    assert_ne!(clips.failed(), "");
+    assert_eq!(world.files.read(&Path::new(FIRST).join("recording.jsonl")).ok().as_deref(), Some(&b"another program's\n"[..]));
+    clips.close();
+    Ok(())
+}

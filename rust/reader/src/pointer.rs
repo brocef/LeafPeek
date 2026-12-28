@@ -380,4 +380,49 @@ mod tests {
         let found = best(vec![(0.8, "a", at(0, 0, 0)), (0.9, "b", at(1, 5, 5)), (0.8, "c", at(2, 40, 0)), (0.8, "b", at(1, 41, 1))]);
         assert_eq!(found, [at(1, 5, 5), at(1, 41, 1)]);
     }
+
+    /// Python's `test_the_next_window_gets_the_part_of_the_hand_its_own_search_would_find` and `test_two_whole_hands_share_nothing`.
+    #[test]
+    fn one_whole_hand_is_given_from_window_to_window() -> Result<(), Fault> {
+        let form = FORMS.all.iter().find(|form| form.name == "closed").ok_or(Fault("no closed hand"))?;
+        let picture = window(form, 10, 20);
+        let pointer = std::cell::Cell::new(None);
+        let context = Context {
+            browser: false,
+            letters: picture::LetterSet::Crossover,
+            whole: picture.view(),
+            start: None,
+            kept: None,
+            pointer: &pointer,
+            refused: &std::cell::Cell::new(None),
+        };
+        let part = |left: usize, width: usize| picture.view().cut(Area { top: 0, left, height: 60, width });
+        // The first window shows no hand, so nothing is known yet; the second one shows it whole
+        assert_eq!((finds(part(60, 10), &context)?.len(), pointer.get()), (0, None));
+        assert!(finds(part(0, 60), &context)?.iter().any(|hand| (hand.name(), hand.top, hand.left) == ("closed", 10, 20)));
+        assert!(pointer.get().is_some());
+        assert_eq!(finds(part(30, 40), &context)?.iter().map(|hand| hand.left).collect::<Vec<_>>(), [-10]);
+        Ok(())
+    }
+
+    /// The square of an item that a closed hand can carry reaches into a window beside it; an open hand carries nothing.
+    #[test]
+    fn a_closed_hand_beside_a_window_covers_what_its_item_can_reach() -> Result<(), Fault> {
+        for (name, covers) in [("closed", true), ("open", false)] {
+            let form = FORMS.all.iter().find(|form| form.name == name).ok_or(Fault("no such hand"))?;
+            let picture = window(form, 10, 36);
+            let context = Context {
+                browser: false,
+                letters: picture::LetterSet::Crossover,
+                whole: picture.view(),
+                start: None,
+                kept: None,
+                pointer: &std::cell::Cell::new(None),
+                refused: &std::cell::Cell::new(None),
+            };
+            let window = Area { top: 0, left: 0, height: 60, width: 34 };
+            assert_eq!(hand_dragging(picture.view(), window, BESIDE, 0, &context)?.is_some(), covers, "{name}");
+        }
+        Ok(())
+    }
 }

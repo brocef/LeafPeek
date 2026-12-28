@@ -32,7 +32,7 @@ const AWAY: f64 = 5.0;
 /// Seconds from a full-size picture without one to the wish for the next; the last one repeats.
 const WAITS: [f64; 4] = [10.0, 20.0, 40.0, 60.0];
 /// The reader whose area tells where the status bar is.
-const BADGE_READER: &str = "level_badge";
+pub(crate) const BADGE_READER: &str = "level_badge";
 /// The full-size pixels of a check strip: the lowest rows, and the columns in the middle.
 const STRIP_ROWS: i64 = 128;
 const STRIP_COLUMNS: i64 = 1584;

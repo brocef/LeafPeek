@@ -1,6 +1,8 @@
 //! The status bar: level, EXP, HP, MP, the character's name and job. Follows `leafpeek/builtin/status_bar.py`, where the measurements behind the
 //! numbers are told. Positions are counted from the top left corner of the "LV." badge.
 
+pub mod learning;
+
 use std::sync::LazyLock;
 
 use picture::colours::{self, brightness_between};
@@ -31,16 +33,16 @@ const NEAR: i64 = 3;
 // Finding the bar.
 
 /// A label of the bar, and where it is, seen from the badge.
-struct Label {
-    picture: LazyLock<Pixels>,
-    x: i64,
-    y: i64,
+pub(crate) struct Label {
+    pub(crate) picture: LazyLock<Pixels>,
+    pub(crate) x: i64,
+    pub(crate) y: i64,
 }
 
-static LV: Label = Label { picture: LazyLock::new(|| templates::LV.colours()), x: 0, y: 0 };
-static HP: Label = Label { picture: LazyLock::new(|| templates::HP.colours()), x: 207, y: -6 };
-static MP: Label = Label { picture: LazyLock::new(|| templates::MP.colours()), x: 316, y: -6 };
-static EXP: Label = Label { picture: LazyLock::new(|| templates::EXP.colours()), x: 428, y: -6 };
+pub(crate) static LV: Label = Label { picture: LazyLock::new(|| templates::LV.colours()), x: 0, y: 0 };
+pub(crate) static HP: Label = Label { picture: LazyLock::new(|| templates::HP.colours()), x: 207, y: -6 };
+pub(crate) static MP: Label = Label { picture: LazyLock::new(|| templates::MP.colours()), x: 316, y: -6 };
+pub(crate) static EXP: Label = Label { picture: LazyLock::new(|| templates::EXP.colours()), x: 428, y: -6 };
 
 /// Where the badge is in a picture whose interface is at its normal size: the interface is 1024 wide, centred at the bottom.
 pub fn expected_place(source: Source) -> (i64, i64) {
@@ -212,7 +214,7 @@ fn lowest(pixel: &[u8; 3]) -> u8 {
 
 /// White characters and green brackets. The EXP area also holds the bright edge at the end of the EXP bar, which spans every row, while
 /// characters never reach the top or bottom row: columns whose ink does are left out. Follows `number_ink`.
-fn number_ink(area: View) -> Mask {
+pub(crate) fn number_ink(area: View) -> Mask {
     let ink = |pixel: &[u8; 3]| bright(pixel) > INK;
     let (first, last) = (area.row(0), area.row(area.height().saturating_sub(1)));
     Pixels::by_rows(area.height(), area.width(), |row, values| {
@@ -266,12 +268,12 @@ const JOBS: [&str; 23] = [
 // The bar behind a job or a name.
 
 /// One of the two texts whose background is checked, and the bar's colour (blue, green, red) behind each of its rows.
-struct Behind {
-    rows: [[f64; 3]; 11],
+pub(crate) struct Behind {
+    pub(crate) rows: [[f64; 3]; 11],
     name: bool,
 }
 
-const JOB: Behind = Behind {
+pub(crate) const JOB: Behind = Behind {
     rows: [
         [90.0, 86.0, 78.0],
         [86.0, 80.0, 72.0],
@@ -434,14 +436,14 @@ fn number_and_percentage(text: &str) -> Option<(i64, f64)> {
 }
 
 /// HP or MP: a bracket keeps one empty column on its left, so the text's space begins one column before the area.
-struct OfMost {
+pub(crate) struct OfMost {
     name: &'static str,
     area: AreaSpec,
     produces: &'static [&'static str],
 }
 
-static HP_TEXT: OfMost = OfMost { name: "hp_text", area: area(224, -7, 90, 12), produces: &["hp", "hp_max"] };
-static MP_TEXT: OfMost = OfMost { name: "mp_text", area: area(335, -7, 90, 12), produces: &["mp", "mp_max"] };
+pub(crate) static HP_TEXT: OfMost = OfMost { name: "hp_text", area: area(224, -7, 90, 12), produces: &["hp", "hp_max"] };
+pub(crate) static MP_TEXT: OfMost = OfMost { name: "mp_text", area: area(335, -7, 90, 12), produces: &["mp", "mp_max"] };
 
 impl Reader for OfMost {
     fn name(&self) -> &'static str {
@@ -463,7 +465,10 @@ impl Reader for OfMost {
     }
 }
 
-struct Exp;
+const EXP_AREA: AreaSpec = area(451, -7, 106, 12);
+const LEVEL_AREA: AreaSpec = area(LEVEL.0, LEVEL.1, 34, 13);
+
+pub(crate) struct Exp;
 
 impl Reader for Exp {
     fn name(&self) -> &'static str {
@@ -471,7 +476,7 @@ impl Reader for Exp {
     }
 
     fn area(&self) -> AreaSpec {
-        area(451, -7, 106, 12)
+        EXP_AREA
     }
 
     fn produces(&self) -> &'static [&'static str] {
@@ -485,7 +490,7 @@ impl Reader for Exp {
     }
 }
 
-struct Level;
+pub(crate) struct Level;
 
 /// The white ink of each of the level's two orange tiles, or None unless there are exactly two whole ones, as at levels 10 to 99. Follows
 /// `level_tiles`.
@@ -503,7 +508,7 @@ impl Reader for Level {
     }
 
     fn area(&self) -> AreaSpec {
-        area(LEVEL.0, LEVEL.1, 34, 13)
+        LEVEL_AREA
     }
 
     fn produces(&self) -> &'static [&'static str] {
@@ -517,7 +522,7 @@ impl Reader for Level {
     }
 }
 
-struct Job;
+pub(crate) struct Job;
 
 impl Reader for Job {
     fn name(&self) -> &'static str {

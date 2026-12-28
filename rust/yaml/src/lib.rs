@@ -6,21 +6,27 @@
 //! step by step: `scan` cuts the text into tokens, `load` finds what they hold, `plain` says what a text without quotes means, and `dump` writes.
 //!
 //! What PyYAML reads and this does not, since no file of LeafPeek has it. Each gives an error that names it (`Kind::NotRead`):
-//! - **Tags,** words that begin with `!`, such as `!!str 5`, `!!set` or `!!binary`.
-//! - **Directives,** lines that begin with `%`, such as `%YAML 1.1`.
+//! - **Tags,** words that begin with `!`, but for `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: such as `!!set`, `!!binary` or a single `!`.
+//! - **Lines that begin with `%TAG`.** `%YAML 1.1` is read, and other such lines are passed over.
 //! - **Merging,** the name `<<` without quotes.
 //!
-//! Two things come out in another way: half of a pair of codes (`"\ud83d"`), which no text in Rust can hold, becomes U+FFFD; and Python stops with an
-//! error of its own where lists are nested about 490 deep, this at 480 (`load::DEEPEST`).
+//! Some things come out in another way:
+//! - Half of a pair of codes without the other (`"\ud83d"`), which no text in Rust can hold, becomes U+FFFD. Python keeps the half, and cannot write it
+//!   to a file. A whole pair (`"\ud83c\udf41"`) becomes its letter.
+//! - Python stops with an error of its own where lists are nested about 490 deep, this at 480 (`load::DEEPEST`); and at a tag whose value does not fit
+//!   (`!!bool maybe`, `!!int ""`), which is refused here like any other fault.
+//! - `!!int` before a text that is a number only for Python's `int`: digits of other scripts, and sixtieths below zero (`"1:-5"`) or of ten digits, are refused.
 //!
 //! PyYAML is under the MIT licence: Copyright (c) 2017-2021 Ingy döt Net, Copyright (c) 2006-2016 Kirill Simonov. Its words are in `LICENSE-PyYAML`.
 
 mod data;
+mod dump;
 mod error;
 mod load;
 mod plain;
 mod scan;
 
 pub use data::{Data, Date, DateTime, Id, Item, MOST_DIGITS, Whole};
+pub use dump::dump;
 pub use error::{Error, Kind};
 pub use load::load;

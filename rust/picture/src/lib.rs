@@ -26,7 +26,7 @@ pub use masks::{Components, Neighbours, Piece, any, both, components, count, dil
 pub use matching::{Best, best_match, best_match_from, matched};
 pub use numbers::{first_largest, mean, median, order, percentile};
 pub use pixels::{Area, Mask, Pixels, View};
-pub use resize::{every_other, halved, resized, resized_doubles};
+pub use resize::{every_other, halved, resized, resized_doubles, resized_part};
 
 /// For the comparison with Python only.
 pub mod proof {

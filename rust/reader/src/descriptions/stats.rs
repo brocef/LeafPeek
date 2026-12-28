@@ -317,6 +317,19 @@ fn unread_lines(white: usize, tops: &[usize], lines: &[Option<StatLine>], why: &
     found
 }
 
+/// The words of a set of Python's, sorted.
+fn sorted<const N: usize>(mut words: [&'static str; N]) -> [&'static str; N] {
+    words.sort_unstable();
+    words
+}
+
+crate::constants::constants! {
+    "descriptions:TYPES" => sorted(TYPES),
+    "descriptions:SPEEDS" => sorted(SPEEDS),
+    "descriptions:LAST_LINE" => LAST_LINE,
+    "descriptions:LABELS" => sorted(LABELS),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

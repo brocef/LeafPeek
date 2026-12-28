@@ -1,6 +1,6 @@
 //! Pictures made smaller or larger, with the answers that OpenCV gives.
 
-use crate::{Grid, Pixels, View};
+use crate::{Area, Grid, Pixels, View};
 
 /// Each 2 x 2 block averaged into one pixel, a half rounded up, as `cv2.resize(…, interpolation=cv2.INTER_AREA)` halves a picture
 /// (`_halved` in `engine/analysis.py`). A last odd row or column is left out. For blocks that start elsewhere, cut the picture first.
@@ -60,14 +60,24 @@ fn across(old: usize, new: usize) -> Vec<(usize, usize, f32)> {
 /// That is the rule of OpenCV's own code, which runs in a browser. On a Mac, OpenCV hands this work to another library, which rounds after each of
 /// the two steps, so about one value in fourteen is 1 more or less there.
 pub fn resized<const N: usize>(picture: View<'_, N>, height: usize, width: usize) -> Pixels<N> {
+    resized_part(picture, height, width, Area { top: 0, left: 0, height, width })
+}
+
+/// What `resized` has at `part`, without working out the rest: much quicker for a few small places of a large picture.
+pub fn resized_part<const N: usize>(picture: View<'_, N>, height: usize, width: usize, part: Area) -> Pixels<N> {
     if picture.height() == 0 || picture.width() == 0 || height == 0 || width == 0 {
         return Pixels::default();
     }
     if picture.height() == 2 * height && picture.width() == 2 * width {
-        return halved(picture);
+        return halved(picture).view().cut(part).copied();
     }
     let in_2048ths = |share: f32| ((1.0 - share) * 2048.0).round_ties_even() as i32;
-    let columns: Vec<_> = across(picture.width(), width).into_iter().map(|(a, b, share)| (a, b, in_2048ths(share), (share * 2048.0).round_ties_even() as i32)).collect();
+    let columns: Vec<_> = across(picture.width(), width)
+        .into_iter()
+        .skip(part.left)
+        .take(part.width)
+        .map(|(a, b, share)| (a, b, in_2048ths(share), (share * 2048.0).round_ties_even() as i32))
+        .collect();
     let blended = |row: usize| -> Vec<[i32; N]> {
         let row = picture.row(row);
         let pixel = |at: usize| row.get(at).copied().unwrap_or([0; N]);
@@ -83,9 +93,10 @@ pub fn resized<const N: usize>(picture: View<'_, N>, height: usize, width: usize
             .collect()
     };
     let last = picture.height() - 1;
-    let mut values = Vec::with_capacity(height * width);
+    let rows = part.height.min(height.saturating_sub(part.top));
+    let mut values = Vec::with_capacity(rows * columns.len());
     let mut held: [(usize, Vec<[i32; N]>); 2] = [(usize::MAX, vec![]), (usize::MAX, vec![])];
-    for (first, share) in sources(picture.height(), height) {
+    for (first, share) in sources(picture.height(), height).skip(part.top).take(rows) {
         let rows = [first, first + 1].map(|row| usize::try_from(row).unwrap_or(0).min(last));
         if held[1].0 == rows[0] {
             held.swap(0, 1);
@@ -104,7 +115,7 @@ pub fn resized<const N: usize>(picture: View<'_, N>, height: usize, width: usize
             out
         }));
     }
-    Pixels::new(height, width, values).unwrap_or_default()
+    Pixels::new(rows, columns.len(), values).unwrap_or_default()
 }
 
 /// `resized` for one layer of 64-bit numbers, as `as_sent` in `engine/colours.py` spreads a browser's colour over its pixels.
@@ -126,4 +137,27 @@ pub fn resized_doubles(layer: &Grid<f64>, height: usize, width: usize) -> Grid<f
         values.extend(above.iter().zip(&below).map(|(above, below)| above * f64::from(1.0 - share) + below * f64::from(share)));
     }
     Grid::new(height, width, values).unwrap_or_else(|| Grid::filled(0, 0, 0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_has_the_same_pixels_as_the_whole() {
+        let picture = Pixels::by_rows(24, 40, |row, into| {
+            into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [row * 9, column * 5, row * column].map(|value| (value % 256) as u8))
+        });
+        // Smaller, larger, and exactly half the size, which is a case of its own
+        for (height, width) in [(13, 21), (50, 71), (12, 20)] {
+            let whole = resized(picture.view(), height, width);
+            // In the middle, at each edge, over the edge, and outside
+            for (top, left, rows, columns) in
+                [(3, 5, 4, 6), (0, 0, 2, width), (height - 2, width - 3, 2, 3), (height - 1, width - 1, 5, 5), (height + 1, 0, 3, 3), (0, 0, height, width)]
+            {
+                let part = Area { top, left, height: rows, width: columns };
+                assert_eq!(resized_part(picture.view(), height, width, part), whole.view().cut(part).copied(), "{part:?} of {height} x {width}");
+            }
+        }
+    }
 }

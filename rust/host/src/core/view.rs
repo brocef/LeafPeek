@@ -5,9 +5,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use types::{Json, Object, ToJson, Value};
+use engine::reading_status::ReadingStatus;
+use engine::view::{Looked, Shown};
+use types::{Json, Object, Snapshot, ToJson, Value};
 
-use super::{CORE, FONT_SETS, Host, Level, Looked, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
+use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
 use crate::plugins::{Drawing, Running};
 use crate::settings::{self, Setting, Type};
 
@@ -45,12 +47,40 @@ fn declaration(owner: &str, setting: &Setting) -> Json {
     found.into()
 }
 
+/// Each value with how many whole seconds ago it was last accepted, or None when it was accepted from the newest picture. One that was not read
+/// since this character's play began is left out.
+fn status_bar_values(shown: &Shown, now: f64) -> Object {
+    let (newest, values): (_, &Snapshot) = (shown.picture_time, &shown.values);
+    let mut found = Object::new();
+    for (name, accepted) in VALUES.into_iter().filter_map(|name| Some((name, values.get(name)?))) {
+        let current = newest.is_some_and(|newest| accepted.read_at >= newest);
+        let value = match &accepted.value {
+            Some(Value::Map(map)) => map.name.to_json(),
+            Some(Value::MapTitle(title)) => title.name.to_json(), // several maps share it
+            other => other.to_json(),
+        };
+        let age = (!current).then(|| ((now - accepted.read_at) as i64).max(0));
+        found.set(name, Object::new().with("value", value).with("age", age));
+    }
+    found
+}
+
+/// Where the minimap ends, in pixels of the picture: where its area begins and the reader's edge times the area's scale.
+fn minimap_edge(shown: &Shown, name: &str, start: impl Fn(&types::ReadArea) -> i64) -> Json {
+    let (Some(area), Some(edge)) = (shown.looked.area("minimap"), shown.values.get(name).and_then(|edge| edge.value.as_ref())) else { return Json::Null };
+    match edge {
+        Value::Whole(edge) => (start(area) + edge * area.scale).into(),
+        Value::Fraction(edge) => (start(area) as f64 + edge * area.scale as f64).into(),
+        _ => Json::Null,
+    }
+}
+
 impl Host {
     /// What every display shows now. Places are in pixels of the picture.
     pub fn view(&self) -> Object {
-        let looked = self.engine.looked(); // once: the engine replaces the whole record with each picture
-        let now = (self.clock)();
-        let reading = self.engine.reading();
+        let now = (self.clock)(); // before the values: in the other order, one just read would look old
+        let shown = self.engine.now();
+        let looked = &shown.looked;
         let (notices, scale, text_size, not_needed) = {
             let moving = locked(&self.moving);
             let mut notices: Vec<(String, &str)> = Vec::new();
@@ -70,14 +100,19 @@ impl Host {
         view.set("scale", scale);
         view.set("status_bar", area("exp_text").map(|area| area.y));
         view.set("areas", Json::Object(looked.areas.iter().map(|(name, area)| (*name, vec![area.x, area.y, area.width, area.height].into())).collect()));
-        view.set("minimap_right", self.minimap_edge(&looked, "minimap_edge", |area| area.x));
-        view.set("minimap_bottom", self.minimap_edge(&looked, "minimap_bottom", |area| area.y));
+        view.set("minimap_right", minimap_edge(&shown, "minimap_edge", |area| area.x));
+        view.set("minimap_bottom", minimap_edge(&shown, "minimap_bottom", |area| area.y));
         view.set("notices", notices.iter().map(|(text, tone)| Object::new().with("text", text.as_str()).with("tone", *tone).into()).collect::<Json>());
         view.set("notice", notices.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>().join("   "));
         view.set("settings", object(&self.values(CORE)));
-        view.set("values", self.status_bar_values(now));
-        let reads = reading.state == "reading";
-        let status = Object::new().with("state", reading.state).with("reason", reading.reason).with("per_second", reading.per_second);
+        view.set("values", status_bar_values(&shown, now));
+        let reads = shown.reading.is_reading();
+        let (reason, per_second) = match shown.reading {
+            ReadingStatus::Waiting => (None, None),
+            ReadingStatus::Reading { per_second } => (None, per_second),
+            ReadingStatus::NoPicture { reason } => (Some(reason.word()), None),
+        };
+        let status = Object::new().with("state", shown.reading.state()).with("reason", reason).with("per_second", per_second);
         view.set("reading", status.with("missed", reads && self.saying.missed()));
         let telling: Vec<(&str, &Drawing)> = plugins
             .iter()
@@ -89,13 +124,13 @@ impl Host {
         view.set("silent", self.plugins.silent());
         view.set("declarations", Json::Object(self.declared.iter().map(|(owner, own)| (owner.as_str(), own.iter().map(|one| declaration(owner, one)).collect())).collect()));
         view.set("plugins", plugins.iter().map(|(plugin, drawing)| self.plugin_view(plugin, drawing)).collect::<Json>());
-        let shown: BTreeSet<i64> = plugins.iter().flat_map(|(_, drawing)| drawing.items.iter().copied()).collect();
-        let icons = self.icons.as_ref().and_then(|icons| icons.versions(&shown));
+        let items: BTreeSet<i64> = plugins.iter().flat_map(|(_, drawing)| drawing.items.iter().copied()).collect();
+        let icons = self.icons.as_ref().and_then(|icons| icons.versions(&items));
         view.set("icons", icons.map(|icons| Json::Object(icons.into_iter().map(|(id, version)| (id.to_string(), version.into())).collect())));
         view.set("text_size", text_size);
         let (earlier, unsaved) = self.kept();
         view.set("earlier", earlier);
-        view.set("share", self.share(&looked));
+        view.set("share", self.share(looked));
         view.set("before_play", looked.before_play);
         view.set("unsaved", unsaved);
         view
@@ -145,36 +180,6 @@ impl Host {
         surface("unknown")
     }
 
-    /// Each value with how many whole seconds ago it was last accepted, or None when it was accepted from the newest picture. One that was not read
-    /// since this character's play began is left out.
-    fn status_bar_values(&self, now: f64) -> Object {
-        // The time first, then the values: if a picture is handled in between, its values are compared with an older time and are current
-        let newest = self.engine.picture_time();
-        let values = self.engine.values();
-        let mut found = Object::new();
-        for (name, accepted) in VALUES.into_iter().filter_map(|name| Some((name, values.get(name)?))) {
-            let current = newest.is_some_and(|newest| accepted.read_at >= newest);
-            let value = match &accepted.value {
-                Some(Value::Map(map)) => map.name.to_json(),
-                Some(Value::MapTitle(title)) => title.name.to_json(), // several maps share it
-                other => other.to_json(),
-            };
-            let age = (!current).then(|| ((now - accepted.read_at) as i64).max(0));
-            found.set(name, Object::new().with("value", value).with("age", age));
-        }
-        found
-    }
-
-    /// Where the minimap ends, in pixels of the picture: where its area begins and the reader's edge times the area's scale.
-    fn minimap_edge(&self, looked: &Looked, name: &str, start: impl Fn(&types::ReadArea) -> i64) -> Json {
-        let (Some(area), Some(edge)) = (looked.area("minimap"), self.engine.values().get(name).and_then(|edge| edge.value.clone())) else { return Json::Null };
-        match edge {
-            Value::Whole(edge) => (start(area) + edge * area.scale).into(),
-            Value::Fraction(edge) => (start(area) as f64 + edge * area.scale as f64).into(),
-            _ => Json::Null,
-        }
-    }
-
     /// One plugin's entry. `started` and `settings` come from the same values, so they always agree.
     fn plugin_view(&self, plugin: &Running, drawing: &Drawing) -> Json {
         let manifest = plugin.manifest();
@@ -210,7 +215,7 @@ impl Host {
         let own = self.plugin(plugin)?.manifest().folder.join("web").join("index.html");
         Some(match self.shelf.files.about(&own) {
             Ok(_) => Ok(Page::Own(own)),
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Page::Panel),
+            Err(error) if matches!(files::meant(&error), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Page::Panel),
             Err(error) => {
                 self.unread(plugin, &error, &own, None);
                 Err(error)

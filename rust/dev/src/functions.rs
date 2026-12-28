@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::{book, sha256};
+use python::sha256;
+
+use crate::book;
 
 /// The cases of one function.
 #[derive(Default)]

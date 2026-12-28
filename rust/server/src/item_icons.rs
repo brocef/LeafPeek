@@ -3,7 +3,7 @@
 //! This is the only part of LeafPeek that asks a web site for something by itself while it runs. It asks one address, `ADDRESS`, for the icon of an item in
 //! LeafPeek's own table that a display shows, and keeps the picture in a folder. The icons are the game's artwork, © Nexon.
 //!
-//! - **Asking is somebody else's:** Rust has no https of its own, so whoever makes `ItemIcons` hands in a `Web`, which says what it must keep to.
+//! - **Asking is somebody else's:** Rust has no https of its own, so whoever makes `ItemIcons` hands in a `system::web::Web`, which says what it must keep to.
 //! - **Every download ends in time,** whatever `Web` does: see `within_the_limit`.
 //! - **Nothing waits for it.** `want`, `versions`, `png` and `pixels` look only in memory. One thread reads the folder and two download, and no lock is
 //!   held meanwhile, so an icon kept earlier shows without waiting for the network.
@@ -26,13 +26,10 @@ use host::given::{Level, Log, say};
 
 use crate::sha256::{hex, sha256};
 use picture::TOO_LARGE;
-pub use picture::{BadPicture, Decoded, MOST, decoded, written_again};
+pub use picture::{BadPicture, Decoded, decoded, written_again};
+use system::web::{Answer, MOST, SITE, WHOLE, Web};
 
 const PART: &str = "host.item_icons";
-/// Seconds without anything arriving before a download is given up.
-pub const ANSWER: f64 = 5.0;
-/// Seconds a whole download may take, from looking up the site's name to the last byte.
-pub const WHOLE: f64 = 10.0;
 /// Seconds: the pause after a first failure, and the longest.
 const PAUSES: (f64, f64) = (60.0, 3600.0);
 /// Seconds after which a kept icon is downloaded again.
@@ -40,35 +37,9 @@ const RENEWED: f64 = 30.0 * 24.0 * 3600.0;
 /// Seconds after which a half-written file is one that a crash left, not one being written.
 const UNFINISHED: f64 = 3600.0;
 const AT_ONCE: usize = 2;
-/// What every request says: nothing of the player, and no version.
-pub const HEADERS: [(&str, &str); 2] = [("User-Agent", "LeafPeek"), ("Accept", "image/png")];
-
 /// Where an item's icon is. Design section 2: no other address without the owner's decision.
 pub fn address(item: i64) -> String {
-    format!("https://osmsdataexplorer.com/data/current/images/items/{item:08}.png")
-}
-
-/// What a site answered.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Answer {
-    pub status: u16,
-    /// The size that the answer says it has.
-    pub length: Option<u64>,
-    /// The first `MOST` + 1 bytes at most.
-    pub data: Vec<u8>,
-}
-
-/// Asks a web site over https. Whoever writes one keeps to this:
-///
-/// - It sends `GET` with `HEADERS` and nothing else that tells of the player or of LeafPeek: no cookies, no language, no other name of the program.
-/// - It checks the site's certificate and its name, and uses the system's proxy.
-/// - It follows no redirect: the answer is then the redirect's own.
-/// - It reads no more than `MOST` + 1 bytes, and none when the answer says that it has more than `MOST`.
-/// - It gives up after `ANSWER` seconds in which nothing arrives, and `WHOLE` seconds in all.
-/// - The error is in LeafPeek's own words or the name of an error's kind, and holds nothing that the site or a proxy sent: "no answer in time" for one that
-///   took too long, "the site's certificate is not accepted: ..." with the system's own words.
-pub trait Web: Send + Sync {
-    fn get(&self, address: &str) -> Result<Answer, String>;
+    format!("{SITE}data/current/images/items/{item:08}.png")
 }
 
 /// The time, and waiting for it.
@@ -152,6 +123,8 @@ struct Shared {
     known: Arc<dyn Fn(i64) -> bool + Send + Sync>,
     web: Arc<dyn Web>,
     time: Time,
+    /// Seconds that a download may take: `WHOLE`, but in a test.
+    whole: f64,
     log: Log,
     state: Mutex<State>,
     changed: Condvar,
@@ -174,8 +147,12 @@ pub struct Given {
 
 impl ItemIcons {
     pub fn new(given: Given) -> Self {
+        Self::with_limit(given, WHOLE)
+    }
+
+    fn with_limit(given: Given, whole: f64) -> Self {
         let Given { folder, files, known, web, time, log } = given;
-        Self(Arc::new(Shared { folder, files, known, web, time, log, state: Mutex::default(), changed: Condvar::new() }))
+        Self(Arc::new(Shared { folder, files, known, web, time, whole, log, state: Mutex::default(), changed: Condvar::new() }))
     }
 
     /// A display shows these items and has no icon for them.
@@ -324,8 +301,8 @@ impl Shared {
     /// The icon in the folder, checked as a downloaded one is, and whether it is old enough to download again. None for none, or one that cannot be used.
     fn kept(&self, item: i64) -> Option<(Icon, bool)> {
         let path = self.path(item);
-        let about = self.files.about(&path).ok().filter(|about| !about.folder && about.size <= MOST as u64)?;
-        let icon = Icon::of(&self.files.read(&path).ok()?).ok()?;
+        let about = self.files.about(&path).ok()?;
+        let icon = Icon::of(&self.files.read_start(&path, MOST + 1).ok()?).ok()?;
         Some((icon, ((self.time.today)() - about.changed / 1000.0).abs() > RENEWED)) // `abs`: a date far ahead is no date
     }
 
@@ -344,15 +321,15 @@ impl Shared {
         getrandom::fill(&mut random)?;
         let new = path.with_file_name(format!("{item}-{}.new", hex(&random)));
         self.files.make_folders(&self.folder)?;
-        let done = self.files.write(&new, png).and_then(|()| self.files.replace(&new, path));
+        let done = self.files.write(&new, png).and_then(|()| match self.files.replace(&new, path) {
+            // Windows, while another LeafPeek reads its own copy: that one does as well
+            Err(error) if files::meant(&error) == ErrorKind::PermissionDenied && self.files.exists(path) => self.files.remove(&new),
+            done => done,
+        });
         if done.is_err() {
             let _ = self.files.remove(&new); // the first error is the one to tell
         }
-        match done {
-            // Windows, while another LeafPeek reads its own copy: that one does as well
-            Err(error) if error.kind() == ErrorKind::PermissionDenied && self.files.exists(path) => Ok(()),
-            done => done,
-        }
+        done
     }
 
     // -------------------------------------------------------------------------------------------------- the downloads
@@ -441,10 +418,10 @@ impl Shared {
         self.changed.notify_all();
     }
 
-    /// What `download` gives, or a failure once `WHOLE` seconds are over or LeafPeek ends. Each download has a thread of its own. One that hangs is left
+    /// What `download` gives, or a failure once `whole` seconds are over or LeafPeek ends. Each download has a thread of its own. One that hangs is left
     /// alone, and does not keep the program from ending.
     fn within_the_limit(self: &Arc<Self>, item: i64) -> Result<Vec<u8>, Without> {
-        let until = (self.time.now)() + WHOLE;
+        let until = (self.time.now)() + self.whole;
         let came = Arc::new(Mutex::new(None));
         let (shared, to) = (Arc::clone(self), Arc::clone(&came));
         let run = move || {

@@ -65,12 +65,18 @@ fn below<'a>(all: &'a All, folder: &'a Path) -> impl Iterator<Item = (&'a PathBu
     all.range(folder.to_path_buf()..).take_while(move |(path, _)| path.starts_with(folder)).filter(move |(path, _)| path.as_path() != folder)
 }
 
+/// Why there is nothing at a path: also a folder above it is missing, or is a file.
+fn missing(all: &All, path: &Path) -> io::Error {
+    let below_a_file = path.ancestors().skip(1).any(|above| matches!(there(all, above), Some(Entry::File { .. })));
+    if below_a_file { ErrorKind::NotADirectory } else { ErrorKind::NotFound }.into()
+}
+
 /// An error unless what a path lies in is a folder.
 fn in_a_folder(all: &All, path: &Path) -> io::Result<()> {
     match path.parent().map(|parent| there(all, parent)) {
         None | Some(Some(Entry::Folder)) => Ok(()),
         Some(Some(Entry::File { .. })) => Err(ErrorKind::NotADirectory.into()),
-        Some(None) => Err(ErrorKind::NotFound.into()),
+        Some(None) => Err(missing(all, path)),
     }
 }
 
@@ -119,7 +125,7 @@ impl Memory {
     fn rename(&self, from: &Path, to: &Path, over: bool) -> io::Result<()> {
         let (from, to) = (plain(from), plain(to));
         let mut all = self.all();
-        let folder = matches!(there(&all, &from).ok_or(ErrorKind::NotFound)?, Entry::Folder);
+        let folder = matches!(there(&all, &from).ok_or_else(|| missing(&all, &from))?, Entry::Folder);
         in_a_folder(&all, &to)?;
         match there(&all, &to) {
             Some(_) if !over => return Err(ErrorKind::AlreadyExists.into()),
@@ -143,10 +149,11 @@ impl Memory {
 
 impl Files for Memory {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        match there(&self.all(), &plain(path)) {
+        let (path, all) = (plain(path), self.all());
+        match there(&all, &path) {
             Some(Entry::File { data, .. }) => Ok(data.clone()),
             Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
-            None => Err(ErrorKind::NotFound.into()),
+            None => Err(missing(&all, &path)),
         }
     }
 
@@ -180,13 +187,15 @@ impl Files for Memory {
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
-        match self.all().entry(plain(path)) {
+        let (path, mut all) = (plain(path), self.all());
+        let gone = missing(&all, &path);
+        match all.entry(path) {
             Place::Occupied(entry) if matches!(entry.get(), Entry::File { .. }) => {
                 entry.remove();
                 Ok(())
             }
             Place::Occupied(_) => Err(ErrorKind::IsADirectory.into()),
-            Place::Vacant(_) => Err(ErrorKind::NotFound.into()),
+            Place::Vacant(_) => Err(gone),
         }
     }
 
@@ -222,7 +231,7 @@ impl Files for Memory {
                 Ok(())
             }
             Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(ErrorKind::NotFound.into()),
+            None => Err(missing(&all, &path)),
         }
     }
 
@@ -234,7 +243,7 @@ impl Files for Memory {
                 Ok(())
             }
             Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(ErrorKind::NotFound.into()),
+            None => Err(missing(&all, &path)),
         }
     }
 
@@ -243,15 +252,20 @@ impl Files for Memory {
         match there(&all, &path) {
             Some(Entry::Folder) => Ok(below(&all, &path).map(|(one, _)| one).filter(|one| one.parent() == Some(&path)).cloned().collect()),
             Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(ErrorKind::NotFound.into()),
+            None => Err(missing(&all, &path)),
         }
     }
 
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.about(path).map(drop)
+    }
+
     fn about(&self, path: &Path) -> io::Result<About> {
-        match there(&self.all(), &plain(path)) {
+        let (path, all) = (plain(path), self.all());
+        match there(&all, &path) {
             Some(Entry::File { data, changed }) => Ok(About { folder: false, size: data.len() as u64, changed: *changed }),
             Some(Entry::Folder) => Ok(About { folder: true, size: 0, changed: 0.0 }),
-            None => Err(ErrorKind::NotFound.into()),
+            None => Err(missing(&all, &path)),
         }
     }
 }

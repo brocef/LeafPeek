@@ -6,7 +6,15 @@
 #[cfg(all(target_arch = "wasm32", not(target_feature = "simd128")))]
 compile_error!("start cargo inside rust/, so that it reads rust/.cargo/config.toml, which turns the vector instructions on");
 
+// The single reader, for the comparisons and the measuring; a page gets the whole host in its place
+#[cfg(any(not(feature = "page"), feature = "proof"))]
 mod exports;
+#[cfg(feature = "page")]
+pub mod page;
+#[cfg(feature = "page")]
+mod page_exports;
+#[cfg(feature = "page")]
+mod plugins;
 #[cfg(feature = "proof")]
 pub mod proof;
 mod reading;

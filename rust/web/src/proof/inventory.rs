@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use picture::{Area, LetterSet, Mask, Pixels};
-use reader::panels::{Context, Fault, Reader};
+use reader::panels::{Context, Fault, NotFound, Panel, Reader};
 use reader::tables::icons;
 use reader::tables::item_pictures::{Fingerprint, ItemPicture, Start};
 use reader::tables::items::{self, Category, Item};
@@ -23,9 +23,12 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Answer> {
         "inventory_tab" => tab(given),
         "inventory_mesos" => mesos(given),
         "inventory_slot" => slot(given),
+        "located" => located(given),
+        "panel" => Ok(panel()),
         "read_window" => read_window(given),
         "hands_in_turn" => hands_in_turn(given),
         "dragged" => dragged(given),
+        "hand_over" => hand_over(given),
         "counted" => counted(given),
         "cooldown_top" => cooldown_top(given),
         "nearest" => nearest(given),
@@ -74,7 +77,7 @@ fn area([top, left, height, width]: [usize; 4]) -> Area {
 
 /// Asks about this picture as if it were the whole one, with nothing remembered.
 fn about<T>(whole: &Pixels, browser: bool, letters: LetterSet, start: Option<Start>, ask: impl FnOnce(&Context) -> T) -> T {
-    ask(&Context { browser, letters, whole: whole.view(), start, kept: None, pointer: &Cell::new(None) })
+    ask(&Context { browser, letters, whole: whole.view(), start, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }
 
 /// The tab's name as the reader has it.
@@ -97,6 +100,20 @@ fn slot(given: &Arguments) -> Answer {
     let at = (given.whole("x")?, given.whole("y")?);
     let ask = |context: &Context| inventory::whole_slot(part.view(), at, tab, over.as_ref().map(Mask::view), context);
     Ok(json!(about(&part, given.truth("browser")?, letters(given)?, start(given)?, ask).map_err(told)?))
+}
+
+fn located(given: &Arguments) -> Answer {
+    let picture = given.pixels::<3>("picture")?;
+    match about(&picture, given.truth("browser")?, LetterSet::Crossover, None, |context| inventory::InventoryWindow.locate(context)) {
+        Ok(place) => Ok(json!([place.x, place.y])),
+        Err(NotFound { reason, .. }) => Ok(json!(reason)),
+    }
+}
+
+fn panel() -> Value {
+    let part = |reader: &&dyn Reader| (reader.name().to_owned(), json!([reader.area().x, reader.area().y, reader.area().width, reader.area().height]));
+    let announced: serde_json::Map<_, _> = inventory::InventoryWindow.values().iter().map(|value| (value.name.to_owned(), json!(value.announced))).collect();
+    json!({"areas": inventory::InventoryWindow.readers().iter().map(part).collect::<serde_json::Map<_, _>>(), "announced": announced})
 }
 
 fn read_window(given: &Arguments) -> Answer {
@@ -128,6 +145,17 @@ fn dragged(given: &Arguments) -> Answer {
     Ok(found.map_err(told)?.map_or(Value::Null, |mask| Array::from_marks(&mask).written()))
 }
 
+fn hand_over(given: &Arguments) -> Answer {
+    let picture = given.pixels::<3>("picture")?;
+    let written = |mask: &Mask| Array::from_marks(mask).written();
+    about(&picture, given.truth("browser")?, LetterSet::Crossover, None, |context| {
+        let hands = pointer::search(picture.view(), context).map_err(told)?;
+        let shapes: Vec<Value> = hands.iter().map(|hand| json!([hand.name(), written(&hand.solid())])).collect();
+        let over = pointer::hand_over(picture.view(), false, context).map_err(told)?;
+        Ok(json!([over.as_ref().map(written), shapes]))
+    })
+}
+
 fn counted(given: &Arguments) -> Answer {
     let (slot, hand) = (given.pixels::<3>("slot")?, mask(given, "hand")?);
     let found = slots::count(slot.view(), given.whole("left")?, given.truth("cooldown")?, hand.as_ref().map(Mask::view), letters(given)?, given.truth("browser")?);
@@ -151,9 +179,12 @@ fn nearest(given: &Arguments) -> Answer {
         };
         array.bytes.as_chunks::<3>().0.chunks(32 * 32).map(picture).collect()
     })?;
-    let (found, top) = inventory::nearest(slot.view(), &learned.iter().collect::<Vec<_>>(), start(given)?);
+    let start = start(given)?;
+    let (found, top) = inventory::nearest(slot.view(), &learned.iter().collect::<Vec<_>>(), start);
     let hidden = found.as_ref().map(|(_, kept)| inventory::under_hand(slot.view(), kept.view()));
-    Ok(json!([found.map(|(fingerprint, _)| fingerprint.to_string()), top, hidden]))
+    // The picture itself only in the game's own colours: OpenCV's last digits are part of the others
+    let own = found.as_ref().filter(|_| matches!(start, None | Some((0, 0)))).map(|(_, kept)| Array::from_pixels(kept).written());
+    Ok(json!([found.map(|(fingerprint, _)| fingerprint.to_string()), top, hidden, own]))
 }
 
 /// Not in the book, since OpenCV's last digits are part of it: only for a comparison on one computer.

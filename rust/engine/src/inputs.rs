@@ -34,9 +34,18 @@ const ONE_WAIT: f64 = 0.1;
 pub struct Stopped {
     set: Mutex<bool>,
     changed: Condvar,
+    pause: Option<Pause>,
 }
 
+/// Waits so many seconds.
+pub type Pause = Arc<dyn Fn(f64) + Send + Sync>;
+
 impl Stopped {
+    /// One that waits by calling `pause`, for a clock that only moves when somebody waits. It is not woken when it is set.
+    pub fn pausing(pause: Pause) -> Self {
+        Self { pause: Some(pause), ..Self::default() }
+    }
+
     pub fn set(&self) {
         *locked(&self.set) = true;
         self.changed.notify_all();
@@ -48,11 +57,15 @@ impl Stopped {
 
     /// Waits so many seconds, or until it is set. Whether it is.
     pub fn wait(&self, seconds: f64) -> bool {
+        if let Some(pause) = self.pause.as_ref().filter(|_| seconds > 0.0) {
+            pause(seconds);
+            return self.is_set();
+        }
         let set = locked(&self.set);
         if *set || seconds <= 0.0 {
             return *set; // without asking for the time, which a browser's WebAssembly does not have
         }
-        *self.changed.wait_timeout_while(set, Duration::from_secs_f64(seconds), |set| !*set).unwrap_or_else(PoisonError::into_inner).0
+        *self.changed.wait_timeout_while(set, Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX), |set| !*set).unwrap_or_else(PoisonError::into_inner).0
     }
 }
 
@@ -189,6 +202,9 @@ impl FrameInput for LocalCapture {
 /// The observations of a recording, one after the other. The package that reads recordings gives them.
 pub type Recorded = Box<dyn Iterator<Item = Result<Observation, String>> + Send>;
 
+/// The longest that Python can wait, in seconds: what fits into 64 bits as billionths of a second.
+const LONGEST: f64 = 9_223_372_036.0;
+
 /// A recording: as fast as it can be read, or paced as it was recorded.
 pub struct Replay {
     from: Option<System>,
@@ -230,6 +246,9 @@ impl FrameInput for Replay {
             });
             (seen, wait)
         };
+        if wait.is_some_and(|wait| wait > LONGEST) {
+            return Err("OverflowError: timestamp out of range for C PyTime_t".to_owned()); // a time that a damaged recording has: Python's words for it
+        }
         if wait.is_some_and(|wait| stopped.wait(wait)) {
             return Ok(None);
         }
@@ -251,6 +270,14 @@ pub struct PushInput {
     most_waiting: usize,
     pushed: Mutex<Pushed>,
     arrived: Condvar,
+}
+
+/// A picture that is being unpacked.
+struct Arriving {
+    number: u64,
+    shown: u64,
+    at: f64,
+    surface: Option<Arc<str>>,
 }
 
 /// A picture that waits for the engine.
@@ -304,19 +331,28 @@ impl PushInput {
     /// count), sent again because the game's window did not change. Gives the pixels it took, also when a newer picture overtook this one: handed over again
     /// with `again`, they need no second unpacking. The error says why it is refused.
     pub fn submit(&self, picture: Given, again: bool, parts: Option<Arc<Parts>>) -> Result<Arc<Pixels>, String> {
-        let (number, shown, at, surface) = {
-            let mut pushed = locked(&self.pushed);
-            pushed.arrived += 1;
-            let number = pushed.arrived;
-            let last = pushed.unpacking.values().next_back().copied().unwrap_or(pushed.shown);
-            let shown = if again && last > 0 { last } else { number };
-            pushed.unpacking.insert(number, shown);
-            (number, shown, (self.clock)(), pushed.surface.clone())
-        };
+        let arriving = self.arriving(again);
         let pixels = match picture {
             Given::Png(data) => handed_over(data).map(Arc::new),
             Given::Pixels(pixels) => Ok(pixels),
         };
+        self.unpacked(arriving, pixels, parts)
+    }
+
+    /// The first half of `submit`: the picture gets its number, before it is unpacked.
+    fn arriving(&self, again: bool) -> Arriving {
+        let mut pushed = locked(&self.pushed);
+        pushed.arrived += 1;
+        let number = pushed.arrived;
+        let last = pushed.unpacking.values().next_back().copied().unwrap_or(pushed.shown);
+        let shown = if again && last > 0 { last } else { number };
+        pushed.unpacking.insert(number, shown);
+        Arriving { number, shown, at: (self.clock)(), surface: pushed.surface.clone() }
+    }
+
+    /// The second half of `submit`. Another picture may have come and gone since the first.
+    fn unpacked(&self, arriving: Arriving, pixels: Result<Arc<Pixels>, String>, parts: Option<Arc<Parts>>) -> Result<Arc<Pixels>, String> {
+        let Arriving { number, shown, at, surface } = arriving;
         let pixels = pixels.and_then(|pixels| match pixels.height() * pixels.width() {
             1..=LARGEST => Ok(pixels),
             _ => Err("this is not a picture that can be read".to_owned()),
@@ -388,5 +424,203 @@ impl FrameInput for PushInput {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+
+    /// A clock that stands where it is put.
+    #[derive(Clone, Default)]
+    struct Hands(Arc<AtomicU64>);
+
+    impl Hands {
+        fn put(&self, time: f64) {
+            self.0.store(time.to_bits(), Ordering::SeqCst);
+        }
+
+        fn clock(&self) -> Clock {
+            let hands = self.0.clone();
+            Arc::new(move || f64::from_bits(hands.load(Ordering::SeqCst)))
+        }
+    }
+
+    fn shade(shade: u8) -> Arc<Pixels> {
+        Arc::new(Pixels::by_rows(20, 30, |_, row| row.fill([shade; 3])))
+    }
+
+    fn waiting(most: usize) -> PushInput {
+        PushInput::new(Hands::default().clock(), most, None)
+    }
+
+    /// Hands a picture over that is unpacked at once.
+    fn hand(frames: &PushInput, shown: u8, again: bool) -> Result<(), String> {
+        frames.submit(Given::Pixels(shade(shown)), again, None).map(drop)
+    }
+
+    /// The shade of the picture that the engine reads next, and whether it is a repeat.
+    fn read(frames: &PushInput) -> Option<(u8, bool)> {
+        let seen = frames.poll()?;
+        let picture = seen.picture()?;
+        Some((picture.pixels.view().rows().flatten().next()?[0], picture.again))
+    }
+
+    fn shown(frames: &PushInput, one: u8, again: bool) -> Result<Option<(u8, bool)>, String> {
+        hand(frames, one, again)?;
+        Ok(read(frames))
+    }
+
+    #[test]
+    fn the_oldest_goes_when_too_many_wait() -> Result<(), String> {
+        let frames = waiting(MOST_WAITING);
+        (1..7).try_for_each(|one| hand(&frames, one, false))?;
+        assert_eq!([(); 5].map(|()| read(&frames)), [Some((3, false)), Some((4, false)), Some((5, false)), Some((6, false)), None]);
+        let frames = waiting(1);
+        assert_eq!(shown(&frames, 1, false)?, Some((1, false)));
+        (2..5).try_for_each(|one| hand(&frames, one, false))?;
+        assert_eq!([read(&frames), read(&frames)], [Some((4, false)), None]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_repeat_is_new_when_the_engine_never_read_what_it_repeats() -> Result<(), String> {
+        let frames = waiting(1);
+        hand(&frames, 1, false)?;
+        hand(&frames, 2, false)?;
+        assert_eq!(shown(&frames, 2, true)?, Some((2, false))); // it took the place of the unread picture 2
+        assert_eq!(shown(&frames, 2, true)?, Some((2, true)));
+        assert_eq!(shown(&frames, 2, true)?, Some((2, true))); // a repeat of a repeat of what it read
+        hand(&frames, 1, false)?;
+        hand(&frames, 1, true)?;
+        assert_eq!(shown(&frames, 2, true)?, Some((2, false)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_refused_picture_is_not_what_a_repeat_means() -> Result<(), String> {
+        let frames = waiting(MOST_WAITING);
+        assert_eq!(shown(&frames, 1, false)?, Some((1, false)));
+        let cut = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0; 40]].concat();
+        let large = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0; 8], &4001_u32.to_be_bytes(), &4000_u32.to_be_bytes()].concat();
+        for (wrong, why) in [(b"GIF89a".as_slice(), "PNG"), (&cut, "not a picture"), (&large, "4001 x 4000 is too large"), (b"", "PNG")] {
+            assert!(frames.submit(Given::Png(wrong), false, None).is_err_and(|said| said.contains(why)));
+            assert_eq!(shown(&frames, 1, true)?, Some((1, true)));
+        }
+        let empty = Pixels::new(0, 30, Vec::new()).map(Arc::new).ok_or("an empty picture can be made")?;
+        assert!(frames.submit(Given::Pixels(empty), false, None).is_err());
+        assert_eq!(shown(&frames, 1, true)?, Some((1, true)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_repeat_that_overtakes_its_first_copy_is_new_however_that_one_ends() -> Result<(), String> {
+        for late in [Err("refused".to_owned()), Ok(shade(2))] {
+            let frames = waiting(MOST_WAITING);
+            assert_eq!(shown(&frames, 1, false)?, Some((1, false)));
+            let first = frames.arriving(false);
+            assert_eq!(shown(&frames, 2, true)?, Some((2, false)));
+            assert_eq!(frames.unpacked(first, late.clone(), None), late); // given back also when a newer one overtook it
+            assert_eq!(read(&frames), None);
+            assert_eq!(shown(&frames, 2, true)?, Some((2, true)));
+            assert_eq!(shown(&frames, 3, false)?, Some((3, false)));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_repeat_means_the_newest_picture_though_an_older_one_is_still_being_unpacked() -> Result<(), String> {
+        let frames = waiting(MOST_WAITING);
+        let first = frames.arriving(false);
+        assert_eq!(shown(&frames, 2, false)?, Some((2, false)));
+        assert_eq!(shown(&frames, 2, true)?, Some((2, true)));
+        frames.unpacked(first, Ok(shade(1)), None)?;
+        assert_eq!(shown(&frames, 2, true)?, Some((2, true)));
+        Ok(())
+    }
+
+    #[test]
+    fn after_several_that_were_refused_at_once_a_repeat_means_the_last_one_taken() -> Result<(), String> {
+        for turned in [false, true] {
+            let frames = waiting(MOST_WAITING);
+            assert_eq!(shown(&frames, 1, false)?, Some((1, false)));
+            let mut both = [frames.arriving(false), frames.arriving(false)];
+            if turned {
+                both.reverse();
+            }
+            for one in both {
+                assert!(frames.unpacked(one, Err("refused".to_owned()), None).is_err());
+            }
+            assert_eq!(shown(&frames, 1, true)?, Some((1, true)));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn that_pictures_stopped_is_told_every_three_seconds() -> Result<(), String> {
+        let hands = Hands::default();
+        hands.put(10.0);
+        let frames = PushInput::new(hands.clock(), 1, Some(System::Windows));
+        assert!(frames.poll().is_none() && frames.pictures_from() == Some(System::Windows));
+        hand(&frames, 1, false)?;
+        frames.set_surface(Some("window")); // for the pictures after it
+        hands.put(11.0);
+        let seen = frames.poll().ok_or("the picture waits")?;
+        let picture = seen.picture().ok_or("it is a picture")?;
+        assert_eq!((seen.time, picture.window.drawing, picture.surface.as_deref()), (10.0, Size { width: 30, height: 20 }, None));
+        hand(&frames, 1, true)?;
+        assert_eq!(frames.poll().and_then(|seen| seen.picture().and_then(|picture| picture.surface.clone())).as_deref(), Some("window"));
+        hands.put(13.9);
+        assert!(frames.poll().is_none());
+        hands.put(14.0);
+        let lost = frames.poll().ok_or("the pictures stopped")?;
+        assert_eq!((lost.time, lost.reason()), (14.0, Some(CaptureReason::StreamLost)));
+        assert!(frames.poll().is_none());
+        hands.put(17.0);
+        assert!(frames.poll().is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn the_system_is_known_from_what_the_page_tells() {
+        let of = |text| system_of(Some(text));
+        assert_eq!([of("Google Chrome 159 on Win32"), of("Safari on this on MacIntel"), of("Firefox on Linux x86_64")], [Some(System::Windows), Some(System::Mac), None]);
+        assert_eq!([of("Win32"), of(""), of("Chrome on "), system_of(None)], [None; 4]);
+    }
+
+    #[test]
+    fn a_wait_ends_at_once_when_it_is_stopped() {
+        let stopped = Arc::new(Stopped::default());
+        assert!(!stopped.wait(0.0) && !stopped.wait(-1.0));
+        let other = stopped.clone();
+        let waits = std::thread::spawn(move || other.wait(60.0));
+        stopped.set();
+        assert!(waits.join().is_ok_and(|set| set) && stopped.wait(60.0));
+    }
+
+    #[test]
+    fn a_replay_can_keep_the_recorded_pace() -> Result<(), String> {
+        let (hands, waits) = (Hands::default(), Arc::new(Mutex::new(Vec::new())));
+        let moved = (hands.clone(), waits.clone());
+        let stopped = Stopped::pausing(Arc::new(move |seconds| {
+            locked(&moved.1).push(seconds);
+            moved.0.put((moved.0.clock())() + seconds);
+        }));
+        let nothing = |time| Ok(Observation { time, look: Look::Nothing { reason: CaptureReason::Minimized, window: None } });
+        let all = [nothing(5.0), nothing(5.25), nothing(7.0), Err("the file is cut off".to_owned()), nothing(1e300), nothing(f64::INFINITY)];
+        hands.put(100.0);
+        let replay = Replay::new(Box::new(all.into_iter()), Some(System::Mac), Some(hands.clock()));
+        for time in [5.0, 5.25, 7.0] {
+            assert_eq!((replay.next(&stopped)?.map(|seen| seen.time), replay.now()), (Some(time), time));
+        }
+        assert_eq!(*locked(&waits), [0.25, 1.75]);
+        assert_eq!(replay.next(&stopped).err().as_deref(), Some("the file is cut off"));
+        for _ in 0..2 {
+            assert_eq!(replay.next(&stopped).err().as_deref(), Some("OverflowError: timestamp out of range for C PyTime_t"));
+        }
+        assert!(replay.next(&stopped)?.is_none());
+        Ok(())
     }
 }

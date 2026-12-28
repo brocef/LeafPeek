@@ -6,7 +6,7 @@ use reader::{Asked, Kept, analyse_in_steps};
 use types::Analysis;
 
 /// What a book calls the letters of a system. None for any other name.
-fn letters_of(name: &str) -> Option<LetterSet> {
+pub fn letters_of(name: &str) -> Option<LetterSet> {
     match name {
         "crossover" => Some(LetterSet::Crossover),
         "windows" => Some(LetterSet::Windows),

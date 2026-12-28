@@ -4,7 +4,7 @@
 use tungstenite::handshake::derive_accept_key;
 
 /// Bytes in a line of the browser's request, its end included, and how many lines of headers it may have.
-const LONGEST_LINE: usize = 8192;
+pub(super) const LONGEST_LINE: usize = 8192;
 const MOST_HEADERS: usize = 128;
 
 /// The line to print for an address that is none. It does not repeat what was given: somebody may have pasted an address with a code in it.
@@ -32,7 +32,7 @@ pub fn page_address(given: &str) -> Option<String> {
     };
     let inside = name.strip_suffix('.').unwrap_or(name);
     let fits = !inside.is_empty() && inside.bytes().all(|letter| matches!(letter, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-'));
-    let fits = fits && !inside.starts_with(['.', '-']) && !inside.ends_with('-');
+    let fits = fits && !inside.starts_with(['.', '-']) && !inside.ends_with(['.', '-']);
     fits.then(|| if port == usual { format!("{scheme}://{name}") } else { format!("{scheme}://{name}:{port}") })
 }
 
@@ -73,7 +73,8 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
     loop {
         let end = rest.iter().take(LONGEST_LINE).position(|&byte| byte == b'\n');
         let Some((line, after)) = end.and_then(|end| rest.split_at_checked(end + 1)) else {
-            return if rest.len() > LONGEST_LINE { Asked::Silent } else { Asked::More };
+            let wrong = !lines.is_empty() && Request::of(&lines).is_none(); // no need to wait for the others
+            return if wrong || rest.len() > LONGEST_LINE { Asked::Silent } else { Asked::More };
         };
         let Some(line) = line.strip_suffix(b"\r\n") else { return Asked::Silent };
         rest = after;
@@ -85,7 +86,7 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
         }
         lines.push(line.iter().map(|&byte| char::from(byte)).collect::<String>());
     }
-    let Some(request) = Request::of(&lines) else { return Asked::Silent };
+    let Some(request) = Request::of(&lines).filter(Request::is_bodiless) else { return Asked::Silent };
     if request.all("Host") != [format!("127.0.0.1:{port}")] || request.all("Origin") != [address] || request.path != "/" {
         return Asked::NotAllowed;
     }
@@ -93,6 +94,11 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
         Some(key) => Asked::Taken(derive_accept_key(key.as_bytes()), sent.len() - rest.len()),
         None => Asked::Wrong,
     }
+}
+
+/// Whether HTTP allows this as the name of a header or of a protocol.
+fn is_name(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"-!#$%&'*+.^_`|~".contains(&letter))
 }
 
 /// The browser's request, taken apart.
@@ -104,24 +110,26 @@ struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
-    /// None for lines that are no request, and for one with a body.
+    /// None for lines that begin no request.
     fn of(lines: &'a [String]) -> Option<Self> {
         let (first, others) = lines.split_first()?;
         let mut words = first.splitn(3, ' ');
         let (method, path, protocol) = (words.next()?, words.next()?, words.next()?);
-        let is_name = |letter: u8| letter.is_ascii_alphanumeric() || b"-!#$%&'*+.^_`|~".contains(&letter);
         let mut headers = Vec::new();
         for line in others {
             let (name, value) = line.split_once(':')?;
             let value = value.trim_matches([' ', '\t']);
-            if name.is_empty() || !name.bytes().all(is_name) || value.chars().any(|letter| letter != '\t' && letter.is_ascii_control()) {
+            if !is_name(name) || value.chars().any(|letter| letter != '\t' && letter.is_ascii_control()) {
                 return None;
             }
             headers.push((name, value));
         }
-        let found = Self { method, path, protocol, headers };
-        let bodiless = found.all("Transfer-Encoding").is_empty() && found.all("Content-Length").iter().all(|length| *length == "0");
-        (bodiless && matches!(protocol, "HTTP/1.1" | "HTTP/1.0") && method.is_ascii() && path.is_ascii()).then_some(found)
+        let fits = matches!(protocol, "HTTP/1.1" | "HTTP/1.0") && method.is_ascii() && path.is_ascii();
+        fits.then_some(Self { method, path, protocol, headers })
+    }
+
+    fn is_bodiless(&self) -> bool {
+        self.all("Transfer-Encoding").is_empty() && self.all("Content-Length").iter().all(|length| *length == "0")
     }
 
     /// Every header with this name, so that a second `Origin` cannot hide behind the first.
@@ -137,6 +145,8 @@ impl<'a> Request<'a> {
         let [key] = self.all("Sec-WebSocket-Key")[..] else { return None };
         let sixteen_bytes = key.len() == 24 && key.strip_suffix("==").is_some_and(|key| key.bytes().all(|one| one.is_ascii_alphanumeric() || matches!(one, b'+' | b'/')));
         let fits = self.method == "GET" && self.protocol == "HTTP/1.1" && self.all("Sec-WebSocket-Version") == ["13"];
+        let (asked, protocols) = (self.all("Sec-WebSocket-Protocol"), words("Sec-WebSocket-Protocol"));
+        let fits = fits && protocols.iter().all(|name| is_name(name)) && (asked.is_empty() || !protocols.is_empty());
         (fits && upgrades && to_websocket && sixteen_bytes).then_some(key)
     }
 }

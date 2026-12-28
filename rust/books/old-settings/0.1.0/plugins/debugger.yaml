@@ -1,0 +1,24 @@
+# Settings of Debugger. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: true)
+started: true
+# Whether its drawings on the game are shown. It keeps running when they are not. (true or false; default: true)
+shown: true
+
+# Outline each item in the inventory and list what it is. (true or false; default: true)
+show_inventory: true
+# Outline each item in an NPC shop and list what it is and its price. (true or false; default: true)
+show_shops: true
+# Outline each row of a player's shop and list its item, price and count. (true or false; default: true)
+show_player_shops: true
+# Outline the item description under the mouse and list what was read in it. (true or false; default: true)
+show_descriptions: true
+# Write beside each gain message at the bottom right what was read in it. (true or false; default: true)
+show_gain_messages: true
+# Draw a box around every other area LeafPeek reads, with its value or why it was not read. (true or false; default: true)
+show_read_areas: true
+# List the last things LeafPeek noticed, such as level-ups and deaths, in the Debugger's panel. (true or false; default: true)
+show_recent_events: true

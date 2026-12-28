@@ -12,9 +12,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use engine::view::Looked;
 use types::{Data, Json, Object, ToJson};
 
-pub use needs::{Icons, Logs, Looked, Reading, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
+pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
 pub use sent::{Sent, as_json, check, font_set_of};
 pub use signal::{Signal, locked};
 pub use view::Page;
@@ -64,7 +65,7 @@ pub struct Hidden {
 }
 
 pub type PluginLogs = Box<dyn Fn(&str, (i64, i64)) -> Option<Arc<dyn PluginLog>> + Send + Sync>;
-pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Arc<dyn Reads>>;
+pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Result<Arc<dyn Reads>, String>>;
 
 /// What a host is made with. Follows the arguments of `Host.__init__`, where each is explained. All folders are whole paths.
 pub struct Options {
@@ -254,7 +255,8 @@ impl Host {
             font_set: options.font_set.unwrap_or(chosen),
             learn: folder.join("items"),
             samples: options.collector.is_some().then(|| folder.join("samples")),
-        });
+        })
+        .map_err(Refused::Wrong)?;
         if let Some(Json::Whole(rate)) = core.value(RATE_SETTING).map(as_json) {
             engine.set_rate(rate);
         }
@@ -472,7 +474,12 @@ impl Host {
         };
         for (owner, file) in files.iter_mut().filter(|(_, file)| file.waits()) {
             let problems = file.finish(Some(&pause), Some(&|| (self.opening_pause)(settle)));
+            // The view goes on with the values of before, as in Python, which passes nothing on any more
+            let values = self.values(owner);
             self.take_over(owner, file);
+            if let Some(owned) = locked(&self.owned).get_mut(owner) {
+                owned.values = values;
+            }
             self.report(problems, Level::Warning);
         }
     }
@@ -508,8 +515,8 @@ impl Host {
         self.plugins.all.iter().find(|plugin| plugin.manifest().name == name)
     }
 
-    /// One step. Nothing that breaks down in it ends the host.
-    pub(crate) fn one_step(&self) {
+    /// One step, for a host that its owner steps in place of `start`. Nothing that breaks down in it ends the host.
+    pub fn one_step(&self) {
         if catch_unwind(AssertUnwindSafe(|| self.step((self.clock)()))).is_err() {
             self.say(Level::Error, "the host failed");
         }
@@ -530,9 +537,7 @@ impl Host {
         }
         self.need(); // before the state is taken: from the next picture on, a plugin that was just turned on has what it uses
         self.take_news();
-        // Before the values, as `status_bar_values` says
-        let (picture_time, new_picture_time) = (self.engine.picture_time(), self.engine.new_picture_time());
-        let (values, looked) = self.engine.of_one_picture();
+        let engine::view::Shown { values, looked, picture_time, new_picture_time, .. } = self.engine.now();
         self.saying.see(&looked, &values);
         let (scale, text_size) = self.take_scale(&looked);
         let text_size = text_size.filter(|size| *size != 0.0).unwrap_or(1.0);
@@ -548,7 +553,7 @@ impl Host {
         let mut moving = locked(&self.moving);
         moving.scale = looked.areas.iter().map(|(_, area)| area.scale).max().unwrap_or(moving.scale);
         let (scale, text_size) = (moving.scale, moving.text_size);
-        let new = self.engine.looked().picture.filter(|picture| moving.seen != Some((*picture, scale)));
+        let new = looked.picture.filter(|picture| moving.seen != Some((*picture, scale)));
         if let Some((width, height)) = new {
             moving.seen = Some(((width, height), scale));
             self.say(Level::Info, format!("the game's picture is {width}×{height}, at scale {scale}"));

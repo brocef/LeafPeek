@@ -158,15 +158,15 @@ pub trait Plugin {
     }
 }
 
-/// What a plugin runs in: the clocks, the files and the place for its log. It is handed in, so that a test can give others.
+/// What a plugin runs in: the clocks, the files and the place for its log. It is handed in, so that a test can give others. All of it can go to another thread, as the host in a browser asks.
 pub struct Around {
     /// Seconds that only go forward, from any beginning. Python's `time.monotonic()`.
-    pub steady: Box<dyn Fn() -> f64>,
+    pub steady: Box<dyn Fn() -> f64 + Send>,
     /// Seconds since 1970. Python's `time.time()`.
-    pub clock: Box<dyn Fn() -> f64>,
+    pub clock: Box<dyn Fn() -> f64 + Send>,
     pub files: Arc<dyn Files>,
     /// Takes one line for the plugin's log.
-    pub log: Box<dyn FnMut(&str)>,
+    pub log: Box<dyn FnMut(&str) + Send>,
 }
 
 impl Around {

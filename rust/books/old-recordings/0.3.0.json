@@ -1,0 +1,50 @@
+{
+ "debug/20261201-201530-000250-level.json": {
+  "text": "{\r\n \"at\": \"2026-12-01T20:15:30+09:00\",\r\n \"size\": [\r\n  8,\r\n  6\r\n ],\r\n \"failed\": {\r\n  \"level\": \"no text\"\r\n }\r\n}"
+ },
+ "debug/20261201-201530-000250-level.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003b49444154081d6dc1b10900201003c06418217b5867a2148f833989cb0882dddf31323a8c8c0e23d7d8f8d6997818b9c6c6b7cec4c3c8e830323a17acec0ba7bcf1e0190000000049454e44ae426082"
+ },
+ "recordings/capture-20261201-201530/frames/000001.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003c49444154081d6dc1310d00201003c0d64d3da084b9e9f47ad080127c9190b0fd1d23a3c3c8e830f21a1b5f9d898791d7d8f8ea4c3c8c8c0e23a37301adf40ba7549f150b0000000049454e44ae426082"
+ },
+ "recordings/capture-20261201-201530/recording.jsonl": {
+  "text": "{\"type\": \"header\", \"format\": 1, \"created\": \"2026-12-01T20:15:30+09:00\", \"clock\": \"monotonic\", \"leafpeek\": \"0.3.0\", \"platform\": \"windows\", \"os\": \"Windows-11 (AMD64)\", \"notes\": \"saved with the overlay's Capture button\"}\r\n{\"type\": \"frame\", \"t\": 0.0, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000001.png\"}\r\n"
+ },
+ "recordings/made-up-evening/about.json": {
+  "text": "{\"category\": \"building\", \"notes\": \"all of it\"}"
+ },
+ "recordings/made-up-evening/frames/000001.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003649444154081d6dc1a10d00300c03c137ed24c6d97f00a3e24e525c295259ee143352cc48317516dff6a529a6cee2dbbe34c58c14337aa9500ba75e00c9ae0000000049454e44ae426082"
+ },
+ "recordings/made-up-evening/frames/000002.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003a49444154081d6dc1a10d00201003c0d6a2d1d51d8739ab7e30349a8404f7778c850e63a1c358eb6c7c35261ec65a67e3ab31f130163a8c85ce05c2b80ba71a5f78e40000000049454e44ae426082"
+ },
+ "recordings/made-up-evening/frames/000003.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003c49444154081d6dc1310d00201003c0d603223a3357134a3abd309420828484edef18191d46468791d7d8f8ea4c3c8cbcc6c65767e261647418199d0bac200ba7c863d7510000000049454e44ae426082"
+ },
+ "recordings/made-up-evening/frames/000004.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003c49444154081d6dc1310d00201003c0d64d6794305744a797811894a0898484edef18191d46468791d7d8f8ea4c3c8cbcc6c65767e261647418199d0bad880ba749f54bde0000000049454e44ae426082"
+ },
+ "recordings/made-up-evening/labels.jsonl": {
+  "text": "{\"frame\": \"frames/000001.png\", \"display\": {\"ui_size\": \"default\", \"filter\": null}, \"values\": {}, \"covered\": [], \"uncertain\": [], \"blurred\": [], \"drafted_by\": \"draft\", \"checked_by\": null}\r\n{\"frame\": \"frames/000002.png\", \"display\": {\"ui_size\": \"default\", \"filter\": null}, \"values\": {\"level\": 31, \"exp_percent\": 12.5, \"character_name\": \"Hero A\"}, \"covered\": [\"job\"], \"uncertain\": [], \"blurred\": [], \"drafted_by\": \"draft\", \"checked_by\": \"a person\"}\r\n"
+ },
+ "recordings/made-up-evening/recording.jsonl": {
+  "text": "{\"type\": \"header\", \"format\": 1, \"created\": \"2026-12-01T20:15:30+09:00\", \"clock\": \"monotonic\", \"leafpeek\": \"0.3.0\", \"platform\": \"windows\", \"os\": \"Windows-11 (AMD64)\", \"notes\": \"an evening \u2014 made up\"}\r\n{\"type\": \"window_found\", \"t\": 0.0, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}}\r\n{\"type\": \"step\", \"t\": 0.1, \"id\": \"stand\", \"settings\": {\"ui_size\": \"default\", \"filter\": null}}\r\n{\"type\": \"frame\", \"t\": 0.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000001.png\"}\r\n{\"type\": \"frame\", \"t\": 1.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000002.png\", \"took\": 0.0123}\r\n{\"type\": \"frame\", \"t\": 2.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000003.png\", \"took\": 0.0123}\r\n{\"type\": \"frame\", \"t\": 3.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000004.png\", \"took\": 0.0123}\r\n{\"type\": \"capture_failure\", \"t\": 4.5, \"reason\": \"window_gone\", \"detail\": \"it was closed\"}\r\n{\"type\": \"window_lost\", \"t\": 4.5, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}}\r\n{\"type\": \"step_end\", \"t\": 4.75, \"id\": \"stand\"}\r\n{\"type\": \"note\", \"t\": 9.0, \"text\": \"done\"}\r\n"
+ },
+ "recordings/made-up-part/frames/000002.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003a49444154081d6dc1a10d00201003c0d6a2d1d51d8739ab7e30349a8404f7778c850e63a1c358eb6c7c35261ec65a67e3ab31f130163a8c85ce05c2b80ba71a5f78e40000000049454e44ae426082"
+ },
+ "recordings/made-up-part/frames/000003.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003c49444154081d6dc1310d00201003c0d603223a3357134a3abd309420828484edef18191d46468791d7d8f8ea4c3c8cbcc6c65767e261647418199d0bac200ba7c863d7510000000049454e44ae426082"
+ },
+ "recordings/made-up-part/frames/000004.png": {
+  "hex": "89504e470d0a1a0a0000000d4948445200000008000000060802000000716748ac0000003c49444154081d6dc1310d00201003c0d64d6794305744a797811894a0898484edef18191d46468791d7d8f8ea4c3c8cbcc6c65767e261647418199d0bad880ba749f54bde0000000049454e44ae426082"
+ },
+ "recordings/made-up-part/labels.jsonl": {
+  "text": "{\"frame\": \"frames/000002.png\", \"display\": {\"ui_size\": \"default\", \"filter\": null}, \"values\": {\"level\": 31, \"exp_percent\": 12.5, \"character_name\": \"Hero A\"}, \"covered\": [\"job\"], \"uncertain\": [], \"blurred\": [], \"drafted_by\": \"draft\", \"checked_by\": \"a person\"}\r\n"
+ },
+ "recordings/made-up-part/recording.jsonl": {
+  "text": "{\"type\": \"header\", \"format\": 1, \"created\": \"2026-12-01T20:15:30+09:00\", \"clock\": \"monotonic\", \"leafpeek\": \"0.3.0\", \"platform\": \"windows\", \"os\": \"Windows-11 (AMD64)\", \"notes\": \"two pictures\", \"category\": \"checking\", \"cut_from\": {\"recording\": \"made-up-evening\", \"start\": 1.0, \"end\": 3.5}}\r\n{\"type\": \"frame\", \"t\": 0.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000002.png\", \"took\": 0.0123}\r\n{\"type\": \"frame\", \"t\": 1.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000003.png\", \"took\": 0.0123}\r\n{\"type\": \"frame\", \"t\": 2.25, \"window\": 7, \"geometry\": {\"x\": 10.5, \"y\": 20, \"width\": 8, \"height\": 6}, \"drawing\": {\"width\": 8, \"height\": 6}, \"format\": \"png\", \"file\": \"frames/000004.png\", \"took\": 0.0123}\r\n"
+ }
+}

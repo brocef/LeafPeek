@@ -3,6 +3,7 @@
     python tools/answers_descriptions.py write             the book of the repository
     python tools/answers_descriptions.py check             says whether Python still gives its answers, and writes nothing
     python tools/answers_descriptions.py many <file> <n> [first]   n pictures made by chance, for a file outside the repository
+    python tools/answers_descriptions.py names <file>      every name of the tables, for a file outside the repository
     python tools/answers_descriptions.py kept [each]       the descriptions of the data folder's pictures (every so many of them), for a file there; only counts are printed
 
 A case's picture is the game's own. Where a browser's is wanted, both sides make it from that one in the same way (`sent`), so the book stays small."""
@@ -10,11 +11,9 @@ A case's picture is the game's own. Where a browser's is wanted, both sides make
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import random
 import sys
-import zlib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -27,16 +26,21 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
 
-from answers import BOOKS, WORKERS, head, line, write, written  # noqa: E402
+import answers  # noqa: E402
+import answers_packed  # noqa: E402
+from answer_functions import _parts  # noqa: E402
+from answers import BOOKS, head, line, write  # noqa: E402
 from chrome_like import STARTS, through_browser  # noqa: E402
 from leafpeek import extend  # noqa: E402
-from leafpeek.builtin import descriptions as d, pointer  # noqa: E402
+from leafpeek.builtin import descriptions as d, gain_messages, inventory, player_shop, pointer, shop, status_bar  # noqa: E402
 from leafpeek.engine import colours  # noqa: E402
-from leafpeek.engine.glyphs import Font  # noqa: E402
+from leafpeek.engine.analysis import analyse  # noqa: E402
+from leafpeek.engine.glyphs import TEMPLATES, Font  # noqa: E402
 from leafpeek.extend import PanelPlace, Reading  # noqa: E402
-from leafpeek.frames import pictures  # noqa: E402
+from leafpeek.frames import data, pictures  # noqa: E402
 from leafpeek.tables import items  # noqa: E402
 
+WORKERS = 4
 BOOK = BOOKS / "descriptions.jsonl"
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments; the picture is an array, or that and how it is sent
 
@@ -74,28 +78,57 @@ def described(pixels: np.ndarray) -> dict[str, Any]:
 
 _start: tuple[int, int] | None = None  # where a doubled interface begins, for `described`
 
+def analysed(pixels: np.ndarray) -> tuple[dict[str, Reading], dict[str, Any], str]:
+    """What is read in the game's own picture with the descriptions, both shops and the inventory, and its letters."""
+    areas: dict[str, Any] = {}
+    return analyse(pixels, PAIRED, areas=areas, font_set=extend.font_set()), areas, extend.font_set()
+
+
+def why_no_line(pixels: np.ndarray) -> Any:
+    return d.why_no_line(pixels, *analysed(pixels))
+
+
+def value_boxes(pixels: np.ndarray) -> list[Any]:
+    _, areas, letters = analysed(pixels)
+    return [[box.at, box.name, box.read, [_labelled(one) for one in box.lines], box.skipped] for box in d.value_boxes(pixels, areas, letters)]
+
+
+def _labelled(one: d.LabelledLine) -> list[Any]:
+    line = one.line
+    return [[line.label, line.ink, line.changed, line.base, line.change, line.at, line.total], one.texts, one.table, one.item, one.why]
+
+
+PAIRED = (d.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inventory.EXTENSION)
 ASKED: dict[str, Callable[..., Any]] = {
     "described": described,
     "in_exact_colours": d._in_exact_colours,
+    "dots": d._dots,
+    "in_inks": lambda pixels, inks, sender: colours.in_inks(pixels, [colours.Ink(tuple(c), light, channel, redder) for c, light, channel, redder in inks],
+                                                            None if sender is None else colours.LIGHT_MAC if sender == "mac" else colours.LIGHT),
+    "line_boxes": lambda pixels: d._near_line_boxes(pixels) if extend.from_browser() else d._white_line_boxes(pixels),
+    "box_touches_edge": lambda pixels, at, after, known: d._box_touches_edge(pixels, at[0], at[1], after, known),
+    "why_no_line": why_no_line,
+    "value_boxes": value_boxes,
+    "shown_forms": d.shown_forms,
+    "candidates": d.candidates,
+    "constant": lambda name: constant(name),
 }
 
 
-def answer(function: str, pixels: np.ndarray, how: list[Any] | None, browser: bool, letters: str, start: list[int] | None, **more: Any) -> Any:
+def answer(function: str, pixels: np.ndarray, how: list[Any] | None, browser: bool, letters: str, start: list[int] | None = None, **more: Any) -> Any:
     global _start
     _start = None if start is None else (start[0], start[1])
     with extend._reading_as(browser, letters):
-        return written(ASKED[function](sent(pixels, how).copy(), **more))
-
-
-def packed(pixels: np.ndarray) -> dict[str, Any]:
-    return {"zlib": base64.b64encode(zlib.compress(pixels.tobytes(), 9)).decode("ascii"), "shape": list(pixels.shape), "kind": "u1"}
+        return answers_packed.written(ASKED[function](sent(pixels, how).copy(), **more))
 
 
 def case_line(case: Case) -> str:
     function, name, given = case
     given = dict(given)
+    if "pixels" not in given:
+        return line({"function": function, "case": name, "arguments": given, "answer": answers_packed.written(ASKED[function](**given))})
     pixels, how = given.pop("pixels"), given.pop("sent", None)
-    arguments = {"picture": {"own": packed(pixels), "sent": how}, **given}
+    arguments = {"picture": {"own": answers_packed.written(pixels), "sent": how}, **given}
     return line({"function": function, "case": name, "arguments": arguments, "answer": answer(function, pixels, how, **given)})
 
 
@@ -110,6 +143,18 @@ def lines(cases: Iterator[Case]) -> Iterator[str]:
     yield head("functions")
     with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
         yield from workers.map(case_line, cases, chunksize=4)
+
+
+CONSTANTS = """DOT WHITE ORANGE CREAM MORE LESS MET NOT_NEEDED NOT_MET CAN CANNOT DOT_AT WIDTH GAP NAME_HEIGHT BORDER_FROM BESIDE OWNER ABOVE_NAME LINE REQUIREMENTS NUMBER
+JOBS STATS PITCH HEIGHT MOST_PLACES MOST_BOXES NAME ROW JOB_ROWS MARK RIM STILL HOVERED TIPS HAND_OFF HAND_ABOVE HAND_LEFT HAND_BELOW TINTED EDGE FOOT NARROWEST WIDEST UNDER_GLOW
+BELOW_LETTERS UNLABELLED ROW_DEPENDS_ON_OWNER N_WHITE N_CREAM N_ORANGE N_MORE N_WHITE_UNDER_GLOW N_ORANGE_UNDER_GLOW N_GREY N_CAN N_CANNOT N_LINE N_ANY_CAN N_ANY_CANNOT RED_CHANNEL
+RED_LIGHT SENDER_LIGHT N_DOT DOT_BLUER AROUND_DOT FEWEST_AROUND DOT_MARGIN DOT_TINT NEAR_TINT AFTER_TINT TYPES SPEEDS LAST_LINE LABELS""".split()
+
+
+def constant(name: str) -> list[float | str]:
+    """The numbers and texts of a constant of the reader, one after the other; a set's sorted."""
+    value = getattr(d, name.split(":")[1])
+    return list(_parts(sorted(value) if isinstance(value, (set, frozenset)) else value))
 
 
 # --- drawing a description ----------------------------------------------------------------------------------------------------------------------
@@ -144,9 +189,9 @@ def _text(font: Font, text: str) -> np.ndarray:
     return font.draw(text, 700, start=2)[:, :2 + font.advance(text)] if text.strip() else np.zeros((1, 0), bool)
 
 
-def drawn(name: str, colour: tuple[int, int, int] = d.WHITE, kit: Kit | None = None, width: int | None = None) -> np.ndarray:
+def drawn(name: str, colour: tuple[int, int, int] = d.WHITE, kit: Kit | None = None, width: int | None = None, rows: int = 30) -> np.ndarray:
     """The ink of a description in the current letters, from its name's top and its white line's left, black elsewhere."""
-    rows = 30 if kit is None else kit.line_at + d.STATS + d.PITCH * len(kit.lines) + 4
+    rows = rows if kit is None else kit.line_at + d.STATS + d.PITCH * len(kit.lines) + 4
     ink = np.zeros((rows, width or (d.NARROWEST - 5 if kit else d.WIDEST - 5), 3), np.uint8)
     ink[d.DOT_AT[1]:d.DOT_AT[1] + 5, d.DOT_AT[0]:d.DOT_AT[0] + 5][d.DOT_SHAPE] = d.DOT
     _over(ink, _text(d._bold(14), name), d.NAME, 0, colour)
@@ -258,7 +303,7 @@ def _ink(draw: random.Random, letters: str) -> np.ndarray:
     orange = "(+" in name or draw.random() < 0.05
     if not orange and draw.random() < 0.2:
         name, orange = f"{name} (+{draw.randint(1, 15)})", True
-    return drawn(name, d.ORANGE if orange else d.WHITE, _kit(draw) if draw.random() < 0.7 else None, draw.choice((None, None, None, 225, 320)))
+    return drawn(name, d.ORANGE if orange else d.WHITE, _kit(draw) if draw.random() < 0.7 else None, draw.choice((None, None, None, 225, 320)), draw.choice((30, 60, 75)))
 
 
 def _spoiled(pixels: np.ndarray, draw: random.Random, rng: np.random.Generator, at: tuple[int, int]) -> np.ndarray:
@@ -287,7 +332,53 @@ def _spoiled(pixels: np.ndarray, draw: random.Random, rng: np.random.Generator, 
     return pixels
 
 
+def window_rows(pixels: np.ndarray, at: tuple[int, int], rows: list[str], side: int | None = None) -> None:
+    """A shop's window with its corner there, as far as its rows' names: a player's shop, or, with `side`, the names of that side of an NPC's."""
+    wx, wy = at
+    own = player_shop if side is None else shop
+    coin = pictures.read(str(TEMPLATES / ("player-shop.png" if side is None else "shop.png")))
+    x, y = wx + own.COIN[0], wy + own.COIN[1]
+    pixels[y:y + coin.shape[0], x:x + coin.shape[1]] = coin
+    first, left, width, pitch = (player_shop.NAME_TOP, player_shop.TEXT_X, player_shop.TEXT_WIDTH, player_shop.PITCH) if side is None else (shop.FIRST, side, shop.WIDTH, shop.PITCH)
+    ink, ground = player_shop.FOR_SALE if side is None else (shop.INK, shop.PLAIN)
+    for n, text in enumerate(rows):
+        part = pixels[wy + first + n * pitch:wy + first + n * pitch + 11, wx + left:wx + left + width]
+        part[:] = ground
+        if part.shape[1] < width or not text:  # off the picture's right edge, or an empty row
+            continue
+        part[gain_messages.font().draw("".join(c for c in text.replace("I", "l") if c == " " or c in gain_messages.font().glyphs), 500, start=own.ROW_PEN)[:, :width]] = ink
+
+
+def paired(n: int) -> Case:
+    """A description beside the mouse, over a shop whose rows show names."""
+    draw, rng = random.Random(n), np.random.default_rng(n)
+    letters = draw.choice(("crossover", "windows"))
+    pixels = np.full((620, 900, 3), 90, np.uint8) if draw.random() < 0.5 else rng.integers(0, 120, (620, 900, 3), np.uint8)
+    names = [draw.choice(NAMES[4:]) if draw.random() < 0.4 else draw.choice(items.table()).name.replace("\u2019", "'") for _ in range(6)]
+    rows = [name if len(name) < 26 else name[:draw.randint(14, 24)] + "..." for name in names[:draw.randint(1, 6)]]
+    row, (wx, wy) = draw.randrange(len(rows)), (draw.randint(20, 200), draw.randint(20, 60))
+    side = draw.choice((None, None, shop.STOCK, shop.OWN))
+    with extend._reading_as(False, letters):
+        window_rows(pixels, (wx, wy), rows, side)
+        if draw.random() < 0.3:
+            rows[row] = draw.choice((*rows, ""))
+            window_rows(pixels, (wx, wy), rows, side)
+        first = player_shop.NAME_TOP if side is None else shop.FIRST
+        # Where the mouse points, and the name's top left as the game puts it there
+        x, y = wx + (side or 5) + draw.choice((-1, 0, 100, 150, 156, 157, 198, 199)), wy + first + 40 * row + draw.randint(-8, 34)
+        name = names[row] if draw.random() < 0.9 else draw.choice(NAMES)
+        ink = drawn(name, d.WHITE if draw.random() < 0.9 else d.ORANGE, _kit(draw) if draw.random() < 0.3 else None, rows=draw.choice((30, 75, 75, 75)))
+        put(pixels, ink, x - d.HOVERED[0] - d.DOT_AT[0], y - d.HOVERED[1] - d.DOT_AT[1], draw.random() < 0.8)
+        if draw.random() < 0.15:
+            put(pixels, drawn("Leaf", d.WHITE, _kit(draw)), x - d.HOVERED[0] - d.DOT_AT[0] + draw.choice((-1, 1)) * d.BESIDE, y - d.HOVERED[1] + draw.randint(-20, 20))
+    if draw.random() < 0.3:
+        pixels = under_hand(pixels, x - 8, y - 6, draw.choice(sorted(HANDS)))
+    return "why_no_line", str(n), {"pixels": pixels, "letters": letters, "browser": False}
+
+
 def by_chance(n: int) -> Case:
+    if n % 5 == 0:
+        return paired(n)
     draw, rng = random.Random(n), np.random.default_rng(n)
     letters = draw.choice(("crossover", "windows"))
     with extend._reading_as(False, letters):
@@ -310,28 +401,332 @@ def by_chance(n: int) -> Case:
             how["start"] = None
     if draw.random() < 0.1:
         letters = "windows" if letters == "crossover" else "crossover"
+    if not how["browser"] and draw.random() < 0.4 and pixels.shape[1] > d.NARROWEST:
+        return "value_boxes", str(n), {"pixels": pixels, "letters": letters, "browser": False}
     return "described", str(n), {"pixels": pixels, "letters": letters, **how}
 
 
+def wide(n: int) -> Case:
+    """A case of any kind, for a comparison outside the repository."""
+    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked)[n % 9](n)
+
+
+def small(n: int) -> Case:
+    """A description on plain ground in a small picture, so that it takes little room in the book."""
+    draw, rng = random.Random(f"small {n}"), np.random.default_rng(n)
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        ink = _ink(draw, letters)
+        x, y = draw.choice((0, 0, 3, 6, 20)), draw.choice((0, 2, 13, 13, 40))
+        height, width = y + ink.shape[0] + draw.choice((-3, 0, 6, 11, 14, 15, 30)), x + ink.shape[1] + draw.choice((-3, 0, 5, 12, 13, 14, 30))
+        pixels = np.full((max(height, 20), max(width, 20), 3), draw.choice(((90, 90, 90), (0, 0, 0), (200, 200, 200), (100, 45, 45), (230, 180, 120))), np.uint8)
+        put(pixels, ink, x, y, draw.random() < 0.8)
+    pixels = _spoiled(pixels, draw, rng, (x, y))
+    function = "described" if draw.random() < 0.8 or pixels.shape[1] <= d.NARROWEST else "value_boxes"  # as in `kitted`
+    how = way(draw.choice((None, "mac", "windows")) if function == "described" else None, draw.choice(STARTS))
+    if function == "value_boxes":
+        how = {"browser": False}
+    return function, f"small {n}", {"pixels": pixels, "letters": letters, **how}
+
+
+GROUNDS = ((90, 90, 90), (0, 0, 0), (200, 200, 200), (255, 255, 255), (100, 45, 45), (230, 180, 120), (150, 112, 110))
+
+
+def named(n: int) -> Case:
+    """A name alone, with something at the limits of what may be on it or after it."""
+    draw = random.Random(f"named {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        name = draw.choice(NAMES) if draw.random() < 0.75 else draw.choice(items.table()).name.replace("\u2019", "'")
+        orange = "(+" in name
+        ink = drawn(name, d.ORANGE if orange else d.WHITE, width=draw.choice((225, 277, 277, 330)), rows=draw.choice((12, 13, 20)))
+        colour = d.ORANGE if orange else d.WHITE
+        end = int(np.flatnonzero((ink == colour).all(-1)[:, d.NAME:].any(0)).max(initial=4)) + d.NAME + 1
+        x, y = draw.choice((0, 3, 6)), draw.choice((0, 3, 13))
+        width = max(40, draw.choice((x + ink.shape[1] + 8, x + ink.shape[1] + 8, x + end + draw.randint(-3, 20))))
+        pixels = np.full((y + ink.shape[0] + draw.choice((0, 8)), width, 3), draw.choice(GROUNDS), np.uint8)
+        put(pixels, ink, x, y, draw.random() < 0.8)
+    at = pixels[y:, x:]
+    for _ in range(draw.choice((0, 1, 1, 1, 2))):
+        what, row, height = draw.randrange(7), draw.randint(0, 12), draw.randint(1, 5)
+        if what == 0:  # a glow over a part of the name
+            left = draw.randint(d.NAME, end + 14)
+            under, part = at[row:row + height, left:left + draw.randint(2, 60)], draw.choice((0.05, 0.09, 0.1, 0.12, 0.2))
+            under[:] = np.round((1 - part) * under + part * np.array((200, 90, 105)))
+        elif what == 1:  # the tip of the item's picture, whose loose parts stand under the letters
+            left = draw.randint(d.NAME, end + 16)
+            at[draw.randint(8, 12):13, left:left + draw.randint(1, 12)][:height] = colour
+        elif what == 2:  # something as white as the name after it
+            left = end + draw.randint(8, 16)
+            at[row:row + height, left:left + draw.randint(1, 40)] = draw.choice((colour, tuple(max(0, c - draw.choice((20, 24, 25, 26, 40))) for c in colour)))
+        elif what == 3:  # a cover after the name
+            left = end + draw.randint(0, 24)
+            at[row:row + draw.randint(1, 13), left:left + draw.randint(1, 60)] = draw.choice(((90, 45, 45), (49, 40, 40), (50, 40, 40), (136, 92, 90), (137, 92, 90), (136, 93, 90), (136, 92, 91), (0, 0, 0), (255, 255, 255), (170, 150, 140)))
+        elif what == 4:  # a window behind the box, seen through its border
+            left = draw.randint(226, 232) if draw.random() < 0.6 else draw.randint(270, 284)
+            at[:draw.choice((13, 13, 12)), left:left + draw.choice((1, 1, 1, 2))] = colour
+        elif what == 5:  # one pixel
+            at[min(row, at.shape[0] - 1), min(draw.randint(d.NAME, end + 14), at.shape[1] - 1)] = draw.choice((d.WHITE, d.ORANGE, (240, 240, 240), (0, 0, 0)))
+        else:
+            left = draw.randint(d.NAME, end)
+            pixels = under_hand(pixels, x + left - 8, y + draw.randint(-10, 10), draw.choice(sorted(HANDS)))
+            at = pixels[y:, x:]
+    how = way(draw.choice((None, None, "mac", "windows")), draw.choice(STARTS))
+    return "described", f"named {n}", {"pixels": pixels, "letters": letters, **how}
+
+
+def kitted(n: int) -> Case:
+    """A piece of equipment with one of its parts changed a little."""
+    draw = random.Random(f"kitted {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        kit = _kit(draw)
+        ink = drawn(draw.choice(NAMES[:3]), d.WHITE, kit, 225)
+    ink, whole = ink.copy(), ink
+    line, wide = kit.line_at, draw.random() < 0.8
+    colours_there = (d.WHITE, d.CREAM, d.MORE, d.LESS, d.CAN, d.CANNOT, d.MET, d.NOT_MET, d.NOT_NEEDED, (1, 1, 1))
+    for _ in range(draw.choice((0, 1, 1, 2, 3))):
+        what, its = draw.randrange(6), draw.choice(colours_there)
+        if what == 0:  # the requirements' numbers
+            row, left = line + d.ROW[0] + 12 * draw.randrange(6) + draw.randint(-1, 7), draw.randint(140, 166)
+            ink[row, left:left + draw.randint(1, 4)] = its
+        elif what == 1:  # the jobs
+            left = draw.choice([edge for pair in d.JOBS.values() for edge in pair]) + draw.randint(-2, 1)
+            ink[line + draw.randint(-17, -8), left:left + draw.randint(1, 3)] = draw.choice((d.CAN, d.CANNOT, (0, 103, 255)))
+        elif what == 2:  # the line's ends, and the mark of a stat
+            left = draw.choice((0, 1, 223, 224, 100))
+            ink[line, left:left + 1] = draw.choice((d.WHITE, (254, 255, 255), (1, 1, 1)))
+        elif what == 3:
+            ink[min(len(ink) - 1, line + d.STATS + d.PITCH * draw.randrange(max(1, len(kit.lines))) + 4), draw.randint(3, 7)] = draw.choice((d.CAN, (1, 1, 1)))
+        elif what == 4:  # a stat's line
+            row, left = line + d.STATS + d.PITCH * draw.randrange(max(1, len(kit.lines))) + draw.randint(-1, 11), draw.randint(7, 223)
+            ink[min(row, len(ink) - 1), left:left + draw.randint(1, 5)] = its
+        else:  # the picture ends there
+            whole = ink[:line + d.STATS + d.PITCH * draw.randint(0, len(kit.lines)) + draw.randint(-6, 12)]
+    ink = ink[:len(whole)]
+    function = draw.choices(("described", "value_boxes", "line_boxes"), (6, 2, 1))[0]
+    # Python looks at no margin, and raises, where `value_boxes` gets a picture narrower than a box; no window of the game is
+    width = 236 if wide or function == "value_boxes" else draw.choice((223, 224, 225))
+    pixels = np.full((ink.shape[0] + draw.choice((0, 6, 20)), width, 3), draw.choice(GROUNDS), np.uint8)
+    put(pixels, ink, 0, 0, draw.random() < 0.8)
+    how = way(draw.choice((None, None, "mac", "windows")) if function != "value_boxes" else None, draw.choice(STARTS))
+    if function == "value_boxes":
+        how = {"browser": False}
+    return function, f"kitted {n}", {"pixels": pixels, "letters": letters, **how}
+
+
+def pointed(n: int) -> Case:
+    """The pointer's hand where the box puts it, or a little off, or over the box's dot, near an edge or not."""
+    draw = random.Random(f"pointed {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        kit = _kit(draw) if draw.random() < 0.6 else None
+        ink = drawn(draw.choice(NAMES[:3]), d.WHITE, kit, None, 75)
+    x, y = draw.choice((60, 60, 20)), draw.choice((90, 90, 70))
+    right, below = draw.choice((60, 60, 4, 12, 13, 14)), draw.choice((60, 60, 2, 8, 9, 10, 11))
+    pixels = np.full((y + ink.shape[0] + below, x + ink.shape[1] + right, 3), draw.choice(GROUNDS[:4]), np.uint8)
+    put(pixels, ink, x, y, draw.random() < 0.8)
+    form = draw.choice(sorted(HANDS))
+    off = draw.choice((0, 0, 1, 2, 3)) * draw.choice((-1, 1)), draw.choice((0, 0, 1, 2, 3)) * draw.choice((-1, 1))
+    tip = d.TIPS.get(form, (8, 6))
+    if draw.random() < 0.7:
+        left, top = x + d.DOT_AT[0] + d.HOVERED[0] - tip[0] + off[0], y + d.DOT_AT[1] + d.HOVERED[1] - tip[1] - draw.choice((0, 0, d.OWNER)) + off[1]
+    else:  # near the dot, or far from where it should be
+        left, top = x + draw.randint(-45, 60), y + draw.choice((draw.randint(-90, 20), draw.randint(-30, 20)))
+    pixels = under_hand(pixels, left, top, form)
+    if draw.random() < 0.15:
+        pixels = under_hand(pixels, left + draw.choice((40, -40)), top + 10, "open")
+    if kit and draw.random() < 0.4:  # the dot is not seen
+        pixels[y + d.DOT_AT[1] + 2, x + d.DOT_AT[0] + 2] = 0
+    how = way(draw.choice((None, None, None, "mac", "windows")), draw.choice(STARTS))
+    return "described", f"pointed {n}", {"pixels": pixels, "letters": letters, **how}
+
+
+def edged(n: int) -> Case:
+    """A box without a word, near the edges of the picture."""
+    draw = random.Random(f"edged {n}")
+    browser = draw.random() < 0.4
+    wide, tall = draw.choice((draw.randint(224, 236), draw.randint(276, 288), draw.randint(40, 300))), draw.choice((draw.randint(28, 48), draw.randint(60, 90), draw.randint(150, 250)))
+    after = draw.choice((None, draw.randint(60, 230)))
+    left, top = (0, 0) if after is not None and draw.random() < 0.8 else (draw.choice((0, 2, 6, 20)), draw.choice((0, 3, 13, 20)))
+    pixels = np.full((top + tall + draw.choice((draw.randint(0, 12), 40)), left + wide + draw.choice((draw.randint(0, 12), 60)), 3), draw.choice(GROUNDS[:4]), np.uint8)
+    tint = draw.choice(((90, 45, 45), (90, 45, 45), (90, 45, 45), (90, 45, 45), (50, 0, 0), (136, 92, 90), (44, 0, 0), (142, 98, 96), (49, 20, 20), (137, 20, 20)))
+    pixels[top:top + tall, left:left + wide] = tint
+    if draw.random() < 0.7:
+        pixels[top:top + tall, left + wide - 2] = pixels[-1, -1] if draw.random() < 0.8 else tint
+        pixels[top + tall - 2, left:left + wide] = pixels[-1, -1]
+    for _ in range(draw.choice((0, 0, 1, 2))):
+        a, b = draw.randint(0, pixels.shape[0] - 1), draw.choice((draw.randint(0, 8), draw.randint(215, 235), draw.randint(270, 290), draw.randint(0, 290)))
+        pixels[a:a + draw.randint(1, 36), b:b + draw.randint(1, 36)] = draw.choice((200, tint))
+    # The name's top is 13 rows below the box's
+    at = (left + (9 if after is None else 3), min(top + 15, len(pixels) - 1) if after is None else top + 2)
+    return "box_touches_edge", f"edged {n}", {"pixels": pixels, "browser": browser, "start": [0, 0] if browser else None, "letters": "crossover", "at": at, "after": after, "known": draw.random() < 0.4}
+
+
+def dotted(n: int) -> Case:
+    """A dot as a browser sends it, or nearly one: its colour, the pixels round it, or the box's left margin below it at a limit."""
+    draw = random.Random(f"dotted {n}")
+
+    def at_times(*others: Any, own: Any) -> Any:
+        return draw.choice(others) if draw.random() < 0.22 else own
+
+    def near(by: int) -> tuple[int, ...]:
+        return tuple(max(0, min(255, c + draw.randint(-by, by))) for c in d.DOT)
+
+    pixels = np.full((at_times(58, 62, 110, own=96), 24, 3), 20, np.uint8)
+    y, x = at_times(0, 1, own=4), at_times(0, 1, 2, 18, 19, own=3)
+    part = pixels[y:y + 5, x:x + 5]
+    colour = at_times(near(4), near(6), near(12), (255, 170, 215), (195, 204, 165), (194, 204, 165), (255, 204, 100), (145, 219, 85), (144, 219, 85), own=d.DOT)
+    shape = d.DOT_SHAPE[:, :part.shape[1]]
+    part[shape] = colour
+    off = at_times(*range(160, 201), own=60)
+    for k, (a, b) in enumerate(np.argwhere(~shape).tolist()):
+        part[a, b] = off if k < at_times(8, 9, 10, own=12) else colour
+    rows = at_times(24, 25, 26, 27, own=84)
+    begins = y + 5 + at_times(0, 2, own=1)
+    margin = at_times((44, 0, 0), (43, 0, 0), (142, 98, 96), (143, 98, 96), (142, 99, 96), (142, 98, 97), own=(100, 45, 45))
+    pixels[begins:begins + rows, max(0, x - 3):max(0, x - 1)] = margin
+    if draw.random() < 0.1:
+        pixels[begins:begins + rows, draw.choice((max(0, x - 3), max(0, x - 2)))] = 20
+    return "dots", f"dotted {n}", {"pixels": pixels, "letters": "crossover", "browser": draw.random() < 0.95, "start": [0, 0]}
+
+
+INKS = ((d.N_ORANGE, d.N_WHITE), (d.N_WHITE,), (d.N_WHITE, d.N_CREAM), (d.N_CAN, d.N_CANNOT), (d.N_WHITE, d.N_GREY), (d.N_MORE, d.N_CREAM), (d.N_LINE,),
+        (d.N_ANY_CAN, d.N_ANY_CANNOT), (d.N_DOT,), (d.N_WHITE_UNDER_GLOW,), (d.N_ORANGE_UNDER_GLOW,), (colours.Ink(d.NOT_MET, 3, 105, True), d.N_GREY), (colours.Ink(d.LESS, 3, 170, True),))
+
+
+def inked(n: int) -> Case:
+    """Colours round those of inks: at the limit in brightness, at the limit in a channel, as red as blue, and any."""
+    rng, inks = np.random.default_rng(n), INKS[n % len(INKS)]
+    rows = []
+    for ink in inks:
+        own = np.array(ink.colour)
+        rows.append(own + rng.integers(-ink.channel - 1, ink.channel + 2, (60, 3)))
+        even = rng.integers(-int(ink.light) - 2, int(ink.light) + 3, (60, 1))
+        rows.append(own + even + rng.integers(-1, 2, (60, 3)))
+        # Blue against red so that the brightness stays nearly the same
+        blue = rng.integers(-ink.channel - 2, ink.channel + 3, (60, 1))
+        rows.append(own + np.hstack([blue, rng.integers(-3, 4, (60, 1)), -blue // draw_share(n)]))
+    rows.append(rng.integers(0, 256, (60, 3)))
+    pixels = np.clip(np.stack(rows), 0, 255).astype(np.uint8)
+    return "in_inks", f"inked {n}", {"pixels": pixels, "letters": "crossover", "browser": True, "sender": (None, "mac", "windows")[n // len(INKS) % 3],
+                                     "inks": [[list(ink.colour), ink.light, ink.channel, ink.redder] for ink in inks]}
+
+
+def draw_share(n: int) -> int:
+    return (3, 1, -1)[n % 3]
+
+
+def many_boxes() -> Iterator[Case]:
+    """So many places that look like a box's line and mark, with and without its jobs."""
+    for count, jobs in ((8, True), (9, True), (64, False), (65, False), (64, True)):
+        pixels = np.zeros((280 + 16 * count, 228, 3), np.uint8)
+        for n in range(count):
+            line = 40 + 16 * n
+            pixels[line, 2:226] = d.WHITE
+            pixels[line + 15, 6:9] = d.CAN
+            if jobs:
+                for a, b in d.JOBS.values():
+                    pixels[line - 10, 2 + a:2 + b] = d.CAN
+        for browser in (False, True):
+            yield "line_boxes", f"{count} lines, jobs {jobs}, browser {browser}", {"pixels": pixels, "letters": "crossover", "browser": browser, "start": [0, 0] if browser else None}
+
+
+def cases() -> Iterator[Case]:
+    for name in CONSTANTS:
+        yield "constant", name, {"name": f"descriptions:{name}"}
+    for name in SHOWN:
+        yield "shown_forms", name, {"name": name}
+    for text in TEXTS:
+        yield "candidates", text, {"text": text}
+    yield from many_boxes()
+    for made, count in MADE:
+        yield from (made(n) for n in range(count))
+
+
+MADE = ((small, 50), (named, 460), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300), (inked, 78))
+SHOWN = ("Blue Calaf", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
+TEXTS = ("Blue Axe", "Earring Crit. Damage Scr...", "Leaf", "Zelya\u2019s Golden Statue", "Zelya's Go...", "No Such Item", "No Such I...", "Overall Armor...", "")
+
+
+def every_name() -> Iterator[Case]:
+    """Each name of the tables as its line shows it, in both kinds of letters, in the game's own picture and as both systems send it."""
+    ways = [(letters, system, start) for letters in ("crossover", "windows") for system, start in ((None, (0, 0)), ("mac", (0, 1)), ("windows", (1, 1)))]
+    for name in sorted({form for item in items.table() for form in d.shown_forms(item.name)}):
+        for letters, system, start in ways:
+            with extend._reading_as(False, letters):
+                ink = drawn(name, rows=20)
+            pixels = np.full((40, ink.shape[1] + 12, 3), 90, np.uint8)
+            put(pixels, ink, 6, 13)
+            yield "described", name, {"pixels": pixels, "letters": letters, **way(system, start)}
+
+
 def _of(n: int) -> str:
-    return case_line(by_chance(n))
+    return case_line(wide(n))
 
 
 def many(first: int, count: int) -> Iterator[str]:
     yield head("functions")
-    with ProcessPoolExecutor(initializer=cv2.setNumThreads, initargs=(1,)) as workers:
+    with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
         yield from workers.map(_of, range(first, first + count), chunksize=8)
+
+
+KEPT = (status_bar.EXTENSION, d.EXTENSION)  # the status bar decides the interface's size
+
+
+def kept_answer(job: answers.Job) -> str | None:
+    answers.EXTENSIONS = KEPT
+    return answers.answer(job)
+
+
+def kept(each: int) -> None:
+    """The book of every so many of the data folder's pictures. It stays there, and only its counts are printed."""
+    from compare_reader import kept_pictures
+
+    folder = data.leafpeek_folder()
+    jobs = dict.fromkeys((str(folder), path.relative_to(folder).as_posix(), one.browser, answers.LETTERS[computer]) for one in kept_pictures(folder) for path, computer in one.pictures)
+    first = {**json.loads(head("analyse")), "panels": [extension.name for extension in KEPT]}
+    with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
+        found = workers.map(kept_answer, list(jobs)[::each], chunksize=8)
+        count = write(folder / "rust-books" / "descriptions.jsonl", (one for one in (line(first), *found) if one is not None))
+    print(f"kept: {count} answers")
+
+
+def now(one: dict[str, Any]) -> bool:
+    """Whether Python still gives the answer of a book's case, from the case's own arguments."""
+    given = answers_packed.read_back(one["arguments"])
+    picture = given.pop("picture", None)
+    if picture is None:
+        return answers_packed.same(answers_packed.written(ASKED[one["function"]](**given)), one["answer"])
+    return answers_packed.same(answer(one["function"], picture["own"], picture["sent"], **given), one["answer"])
+
+
+def check() -> bool:
+    cases = [json.loads(one) for one in BOOK.read_text(encoding="utf-8").splitlines()[1:]]
+    with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
+        apart = [one["case"] for one, same in zip(cases, workers.map(now, cases, chunksize=8)) if not same]
+    print(*apart, f"{BOOK.name}: {len(cases)} answers, {len(apart)} differ", sep="\n")
+    return not apart
 
 
 def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asked.add_argument("what", choices=("write", "check", "many", "kept"))
+    asked.add_argument("what", choices=("write", "check", "many", "names", "kept"))
     asked.add_argument("more", nargs="*")
     given = asked.parse_args()
     if given.what == "many":
         print(f"many: {write(Path(given.more[0]), many(int(given.more[2]) if len(given.more) > 2 else 0, int(given.more[1])))} answers")
         return 0
-    raise SystemExit("not yet")
+    if given.what == "names":
+        print(f"names: {write(Path(given.more[0]), lines(every_name()))} answers")
+        return 0
+    if given.what == "kept":
+        kept(int(given.more[0]) if given.more else 1)
+        return 0
+    if given.what == "check":
+        return 0 if check() else 1
+    print(f"{BOOK.name}: {write(BOOK, lines(cases()))} answers")
+    return 0
 
 
 if __name__ == "__main__":

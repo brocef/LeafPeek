@@ -30,6 +30,7 @@ pub fn decoded(data: &[u8]) -> Option<Pixels> {
     let mut reader = decoder.read_info().ok()?;
     let mut bytes = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut bytes).ok()?;
+    reader.finish().ok()?; // a file that is cut off behind its pixels is none to OpenCV either
     bytes.truncate(info.buffer_size());
     let values = match info.color_type {
         ColorType::Rgb => bytes.as_chunks::<3>().0.iter().map(|&[red, green, blue]| [blue, green, red]).collect(),

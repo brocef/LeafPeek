@@ -81,6 +81,24 @@ impl From<&str> for Field {
     }
 }
 
+/// `one / other` of two whole numbers as Python has it: the fraction nearest to the true quotient, also where a number is too large for a fraction of its own.
+/// Nothing for a division by 0.
+pub fn divided(one: i64, other: i64) -> Option<f64> {
+    const EXACT: u64 = 1 << 53;
+    if other == 0 {
+        return None;
+    }
+    if one.unsigned_abs() <= EXACT && other.unsigned_abs() <= EXACT {
+        return Some(one as f64 / other as f64);
+    }
+    // more digits than needed, and a last one that says whether anything was left: then it is rounded once
+    let (above, below) = (u128::from(one.unsigned_abs()), u128::from(other.unsigned_abs()));
+    let room = above.leading_zeros().min(127);
+    let quotient = ((above << room) / below) | u128::from((above << room) % below != 0);
+    let found = quotient as f64 / 2.0_f64.powi(room.cast_signed());
+    Some(if (one < 0) == (other < 0) { found } else { -found })
+}
+
 /// A price for one item, or a moment, as part of a key: two are the same when their numbers are.
 #[derive(Debug, Clone, Copy)]
 pub struct Exact(pub f64);
@@ -118,44 +136,16 @@ impl Ord for Exact {
     }
 }
 
-/// A number with a fraction as Python's `json` writes it: the fewest digits that give it back, and an exponent below 0.0001 and from 10^16 on.
-pub fn written(number: f64) -> String {
-    let size = number.abs();
-    if number.is_nan() {
-        return "NaN".to_owned();
-    }
-    if number.is_infinite() {
-        return if number > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
-    }
-    if size == 0.0 || (1e-4..1e16).contains(&size) {
-        return format!("{number:?}");
-    }
-    let text = format!("{number:e}");
-    let (digits, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-    let (sign, exponent) = exponent.strip_prefix('-').map_or(('+', exponent), |less| ('-', less));
-    format!("{digits}e{sign}{exponent:0>2}")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Field, written};
+    use super::{Exact, Field, divided};
 
+    /// The answers are Python's.
     #[test]
-    fn numbers_are_written_as_python_writes_them() {
-        let said = [
-            (800.0, "800.0"),
-            (0.1, "0.1"),
-            (1e16, "1e+16"),
-            (9_999_999_999_999_998.0, "9999999999999998.0"),
-            (0.0001, "0.0001"),
-            (0.00001, "1e-05"),
-            (1.5e-7, "1.5e-07"),
-            (1e100, "1e+100"),
-            (-0.0, "-0.0"),
-        ];
-        for (number, text) in said {
-            assert_eq!(written(number), text);
-        }
+    fn a_quotient_is_rounded_once() {
+        assert_eq!(divided(9_007_199_254_740_993, 100), Some(90_071_992_547_409.94));
+        assert_eq!(divided(-9_223_372_036_854_775_807, 3), Some(-3_074_457_345_618_258_400.0));
+        assert_eq!((divided(1, 9_223_372_036_854_775_807), divided(7, 2), divided(7, 0)), (Some(1.084_202_172_485_504_4e-19), Some(3.5), None));
     }
 
     #[test]

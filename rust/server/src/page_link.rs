@@ -23,13 +23,15 @@
 
 mod handshake;
 mod secrets;
+#[cfg(test)]
+mod tests;
 mod wire;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -40,6 +42,7 @@ use types::{Json, Object};
 use crate::quiet_server::{self, HERE, Ports};
 use crate::sha256;
 
+use handshake::LONGEST_LINE;
 pub use handshake::{Asked, NOT_A_PAGE, asked, page_address};
 use secrets::Once;
 pub use secrets::{CODE_LASTS, Code, Keys, Secret, is_written, proof, random, read_back, write_private, written};
@@ -81,7 +84,7 @@ pub fn fits(view: &Json) -> bool {
 
 /// A message, or None for anything that is not one: every message is an object, and holds no number that is none.
 pub fn message(text: &str) -> Option<Object> {
-    if let Ok(Json::Object(found)) = Json::parse_strictly(text.as_bytes()) { Some(found) } else { None }
+    if let Ok(Json::Object(found)) = Json::parse_text_strictly(text) { Some(found) } else { None }
 }
 
 /// With which secret a page says that it can prove itself.
@@ -109,7 +112,13 @@ impl Hello {
             _ => return None,
         };
         let n = text("n").filter(|n| is_written(n) && text("type") == Some("hello"))?.to_string();
-        Some(Self { by, n, link: message.get("link")?.whole()? })
+        let link = match message.get("link")? {
+            Json::Whole(link) => *link,
+            Json::Huge(digits) if digits.starts_with('-') => i64::MIN,
+            Json::Huge(_) => i64::MAX,
+            _ => return None,
+        };
+        Some(Self { by, n, link })
     }
 }
 
@@ -146,7 +155,7 @@ pub type Tell = Box<dyn FnMut(Told) + Send>;
 /// A page that has proved itself. What is sent to it waits for a thread of its own, so that sending never holds up a drawing.
 struct Page {
     wire: Arc<Wire>,
-    /// None says that the connection is to end.
+    /// None says that the connection is to end. Without a page any more it is left as it is.
     messages: SyncSender<Option<String>>,
     /// Ends with the thread.
     done: Mutex<Receiver<()>>,
@@ -159,12 +168,12 @@ impl Page {
         let sending = Arc::clone(&wire);
         thread::Builder::new().name("leafpeek page".to_string()).spawn(move || {
             let _running = running;
-            while let Ok(Some(text)) = waiting.recv() {
+            for message in waiting {
+                let Some(text) = message else { return sending.close(Some(AWAY)) };
                 if sending.text(text).is_err() {
                     return; // it has been cut
                 }
             }
-            sending.close(Some(AWAY));
         })?;
         Ok(Self { wire, messages, done: Mutex::new(done) })
     }
@@ -187,7 +196,6 @@ impl Page {
 /// What changes. Its lock is also held around each `tell`, so that nothing of a page is told after another one's joining.
 struct State {
     tell: Tell,
-    current: Option<Arc<Page>>,
     /// Every connection, by its number.
     open: HashMap<u64, Arc<Wire>>,
     /// Those that have proved nothing.
@@ -207,6 +215,27 @@ struct Link {
     log: Log,
     once: Once,
     state: Mutex<State>,
+    /// Told when a connection has ended.
+    ended: Condvar,
+    /// The overlay's page. It changes only while `state` is held. Its own lock is held only to look at it or to change it, so that `send` never waits.
+    current: Mutex<Option<Arc<Page>>>,
+}
+
+/// One connection, counted from its beginning to its end, however its thread ends.
+struct Connection {
+    link: Arc<Link>,
+    number: u64,
+    wire: Arc<Wire>,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.wire.cut();
+        let mut state = held(&self.link.state);
+        state.open.remove(&self.number);
+        state.unproved.remove(&self.number);
+        self.link.ended.notify_all();
+    }
 }
 
 /// What a link is made of.
@@ -237,9 +266,10 @@ impl PageLink {
         let listener = quiet_server::listen(ports, HERE, given.port, None)?;
         let port = listener.local_addr()?.port();
         let Given { address, keys, code, clock, limits, log, .. } = given;
-        let state = State { tell: Box::new(|_| ()), current: None, open: HashMap::new(), unproved: HashSet::new(), last: 0, closing: false };
+        let state = State { tell: Box::new(|_| ()), open: HashMap::new(), unproved: HashSet::new(), last: 0, closing: false };
         let once = Once::new(Arc::clone(&log));
-        Ok(Self { link: Arc::new(Link { address, port, keys, code, clock, limits, log, once, state: Mutex::new(state) }), listener: Some(listener), thread: None })
+        let (state, ended, current) = (Mutex::new(state), Condvar::new(), Mutex::default());
+        Ok(Self { link: Arc::new(Link { address, port, keys, code, clock, limits, log, once, state, ended, current }), listener: Some(listener), thread: None })
     }
 
     /// The port taken, also when 0 was given.
@@ -263,31 +293,36 @@ impl PageLink {
 
     /// Hands a display's message to the page, if there is one. Never waits.
     pub fn send(&self, message: &Json) {
-        let page = held(&self.link.state).current.clone();
+        let page = self.link.page();
         if page.is_some_and(|page| !page.put(Some(&saying("send").with("message", message.clone()).into()))) {
             self.link.once.say("the page takes no messages any more, so its connection ends");
         }
     }
 
-    /// Sends what still waits, then ends every connection and gives the port back.
+    /// Sends what still waits, then ends every connection and gives the port back. Nothing is told after it. Not to be called from `tell`.
     pub fn close(&mut self) {
-        let page = {
-            let mut state = held(&self.link.state);
-            state.closing = true;
-            state.current.clone()
-        };
+        held(&self.link.state).closing = true; // from here on no page joins
         self.listener = None;
-        if let Some(page) = page.filter(|page| page.put(None)) {
+        if let Some(page) = self.link.page().filter(|page| page.put(None)) {
             page.sent(2 * self.link.limits.closing);
         }
-        let left: Vec<_> = held(&self.link.state).open.values().cloned().collect();
-        left.iter().for_each(|wire| wire.cut());
+        let state = held(&self.link.state);
+        state.open.values().for_each(|wire| wire.cut());
+        // Each thread stops at once, but on Windows one that sends may need this long
+        let ended = self.link.ended.wait_timeout_while(state, 2 * self.link.limits.taking, |state| !state.open.is_empty());
+        ended.unwrap_or_else(PoisonError::into_inner).0.tell = Box::new(|_| ());
         if let Some(thread) = self.thread.take() {
             // The thread waits for a connection, so it gets one
             if quiet_server::served(HERE, self.link.port) || thread.is_finished() {
                 let _ = thread.join(); // it returns nothing
             }
         }
+    }
+}
+
+impl Drop for PageLink {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -298,16 +333,9 @@ impl Link {
             if held(&self.state).closing {
                 return;
             }
-            let Some((number, wire)) = self.counted(stream) else { continue }; // it is closed unanswered
-            let link = Arc::clone(&self);
-            let begun = thread::Builder::new().name("leafpeek page link, one connection".to_string()).spawn(move || {
-                link.handle(number, &wire);
-                wire.cut();
-                link.forget(number);
-            });
-            if begun.is_err() {
-                self.forget(number);
-            }
+            let Some(connection) = self.counted(stream) else { continue }; // it is closed unanswered
+            // Without a thread the connection ends, as at the thread's end
+            let _ = thread::Builder::new().name("leafpeek page link, one connection".to_string()).spawn(move || connection.link.handle(connection.number, &connection.wire));
         }
         drop(listener); // so that a page is refused at once, and an overlay started anew gets the port
         let mut state = held(&self.state);
@@ -317,8 +345,16 @@ impl Link {
         }
     }
 
-    /// A connection with its number, counted from its beginning to its end; None when too many wait to prove themselves.
-    fn counted(&self, stream: TcpStream) -> Option<(u64, Arc<Wire>)> {
+    fn page(&self) -> Option<Arc<Page>> {
+        held(&self.current).clone()
+    }
+
+    fn is_current(&self, page: &Arc<Page>) -> bool {
+        self.page().is_some_and(|current| Arc::ptr_eq(&current, page))
+    }
+
+    /// None when too many wait to prove themselves.
+    fn counted(self: &Arc<Self>, stream: TcpStream) -> Option<Connection> {
         let mut state = held(&self.state);
         if state.closing || state.unproved.len() >= UNPROVED {
             return None;
@@ -328,13 +364,7 @@ impl Link {
         let number = state.last;
         state.open.insert(number, Arc::clone(&wire));
         state.unproved.insert(number);
-        Some((number, wire))
-    }
-
-    fn forget(&self, number: u64) {
-        let mut state = held(&self.state);
-        state.open.remove(&number);
-        state.unproved.remove(&number);
+        Some(Connection { link: Arc::clone(self), number, wire })
     }
 
     /// One connection, on a thread of its own.
@@ -349,10 +379,16 @@ impl Link {
 
     /// Reads the browser's request and answers it. What came behind it, or None when no connection came of it.
     fn opened(&self, wire: &Wire) -> Option<Vec<u8>> {
-        let (mut sent, mut part) = (Vec::new(), [0; 4096]);
+        let (mut sent, mut part, mut line) = (Vec::new(), [0; 4096], 0); // `line`: bytes of the last line, which has not ended
         loop {
             let count = wire.read(&mut part).ok().filter(|&count| count > 0)?;
-            sent.extend_from_slice(part.get(..count)?);
+            let part = part.get(..count)?;
+            sent.extend_from_slice(part);
+            let end = part.iter().rposition(|&byte| byte == b'\n');
+            line = end.map_or(line + count, |end| count - end - 1);
+            if end.is_none() && line <= LONGEST_LINE {
+                continue; // `asked` could say nothing new, and who sends letter by letter would keep it busy
+            }
             let found = asked(&sent, &self.address, self.port);
             if found == Asked::NotAllowed {
                 self.once.say("a connection was refused: it did not come from the page that this overlay serves");
@@ -401,7 +437,7 @@ impl Link {
             return None; // since the greeting the code was used or became too old, or another key was made
         }
         if hello.link != LINK {
-            if state.current.is_none() {
+            if self.page().is_none() {
                 (state.tell)(if hello.link > LINK { Told::OverlayTooOld } else { Told::PageTooOld });
             }
             return None;
@@ -418,7 +454,8 @@ impl Link {
         state.unproved.remove(&number);
         wire.stays();
         page.put(Some(&saying("joined").with("leafpeek", env!("CARGO_PKG_VERSION")).into()));
-        if let Some(before) = state.current.replace(Arc::clone(&page)).filter(|before| before.put(Some(&saying("replaced").into()))) {
+        let before = held(&self.current).replace(Arc::clone(&page));
+        if let Some(before) = before.filter(|before| before.put(Some(&saying("replaced").into()))) {
             before.put(None);
         }
         (state.tell)(Told::Joined);
@@ -431,7 +468,7 @@ impl Link {
     fn listen(&self, reading: &mut Reading, page: &Arc<Page>) {
         while let Some(mut message) = next(reading) {
             let mut state = held(&self.state);
-            if !state.current.as_ref().is_some_and(|current| Arc::ptr_eq(current, page)) {
+            if !self.is_current(page) {
                 continue; // another page took over: this one is only being told so
             }
             match message.get("type").and_then(Json::text) {
@@ -445,8 +482,8 @@ impl Link {
             }
         }
         let mut state = held(&self.state);
-        if state.current.as_ref().is_some_and(|current| Arc::ptr_eq(current, page)) {
-            state.current = None;
+        if self.is_current(page) {
+            *held(&self.current) = None;
             (state.tell)(Told::Gone);
         }
         drop(state);
