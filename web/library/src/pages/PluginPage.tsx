@@ -1,14 +1,15 @@
 "use client";
 // A plugin's page: its title with Run, its problem as a banner, its parts on the 12-column grid (its parts for
 // web pages alone where it sends them, else its panel), and its own page in a card where it has one. Every group is drawn in the
-// plugin's one PartsContext, each part keyed by its place among the top-level parts, so what a part keeps (open rows, a sort, a
-// range, typed text) survives the next view.
+// plugin's one PartsContext, and each part and each card is found again in the next view (layout.ts), so what a part keeps (open
+// rows, a sort, a range, typed text) survives it.
 import { useMemo } from "react";
 import { PartsContext } from "../parts/context.js";
-import { PartList, partKey } from "../parts/Parts.js";
+import { useKept } from "../parts/keys.js";
+import { Part } from "../parts/Parts.js";
 import type { ViewPlugin } from "../read/view.js";
 import { Banner } from "./Banner.js";
-import { groups, type Group } from "./layout.js";
+import { place, type Placed } from "./layout.js";
 import { NOTHING } from "./Overview.js";
 import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
@@ -21,20 +22,17 @@ export function RunSwitch({ plugin, send }: { plugin: ViewPlugin; send: Sender |
   return <Switch label="Run" on={plugin.on || waitsToStart(plugin)} change={run} />;
 }
 
-function drawn(group: Group) {
-  const key = partKey(group.parts[0], group.start);
-  const list = (parts = group.parts, start = group.start) => <div className="lp-parts"><PartList parts={parts} start={start} /></div>;
-  if (group.kind === "tiles") {
-    return group.parts.map((part, place) => (
-      <div key={partKey(part, group.start + place)} className="lp-w3">{list([part], group.start + place)}</div>
-    ));
-  }
-  if (group.kind === "banner") return <div key={key} className="lp-w12">{list()}</div>;
-  return <div key={key} className={`lp-card lp-w${group.width}`}>{list()}</div>;
+function drawn({ groups, groupKeys, keys }: Placed) {
+  return groups.flatMap((group, at) => {
+    const parts = group.parts.map((part, inside) => <Part key={keys[group.start + inside]} part={part} />);
+    if (group.kind === "tiles") return parts.map((part) => <div key={part.key} className="lp-w3"><div className="lp-parts">{part}</div></div>);
+    const place = group.kind === "banner" ? "lp-w12" : `lp-card lp-w${group.width}`;
+    return <div key={groupKeys[at]} className={place}><div className="lp-parts">{parts}</div></div>;
+  });
 }
 
 export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
-  const placed = groups(plugin.web_panel ?? plugin.panel);
+  const placed = useKept(plugin.web_panel ?? plugin.panel, place);
   const partsSend = useMemo(() => forParts(send), [send]);
   return (
     <>
@@ -45,8 +43,8 @@ export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender 
       {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">
-          {placed.flatMap(drawn)}
-          {placed.length === 0 && !plugin.own_page && <p className="lp-empty lp-w12">{NOTHING}</p>}
+          {drawn(placed)}
+          {placed.groups.length === 0 && !plugin.own_page && <p className="lp-empty lp-w12">{NOTHING}</p>}
           {plugin.own_page && <OwnPage plugin={plugin} send={partsSend} />}
         </div>
       </PartsContext.Provider>

@@ -40,6 +40,7 @@ const BOOKS: [(&str, &str, Option<&str>); 37] = [
     ("ground.jsonl", "ground", None),
     ("guides.jsonl", "guides", None),
     ("helpers.jsonl", "functions", None),
+    ("hidden.jsonl.gz", "hidden", None),
     ("host-loop.jsonl", "host", None),
     ("host-plugins.jsonl.gz", "plugins", None),
     ("host-process.jsonl.gz", "host-books", None),
