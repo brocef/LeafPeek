@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Overlay, type OverlayNow } from "../../app/(player)/overlay.ts";
 import type { Kept } from "../../app/(player)/overlay-key.ts";
 import { OverlayPage } from "../../app/(player)/OverlayPage.tsx";
-import { CONNECT, CONNECT_WITH, FORGET, NOT_HERE, NOT_NOW, overlaySays, REFUSED, startLine, stripSays, UPDATE_IT, updateLines } from "../../app/(player)/overlay-words.ts";
+import { CONNECT, CONNECT_WITH, FORGET, NOT_HERE, NOT_NOW, overlaySays, REFUSED, startLine, stripSays, UPDATE_IT, UPDATING } from "../../app/(player)/overlay-words.ts";
 import { Sharing } from "../../app/(player)/sharing.ts";
 import { OVERLAY } from "../../shared/policy.ts";
 import { GAME, MadeUpReader, madeUpShare } from "../made-up-reader.ts";
@@ -565,8 +565,8 @@ describe("the words", () => {
   const fresh = (one: OverlayState): OverlayNow => ({ known: false, refused: false, link: null, fresh: one });
 
   it("the line to start the overlay ends in --join until this browser has a key, and where only a new code helps (criterion 19)", () => {
-    expect(startLine("https://leafpeek.app", true, true)).toBe(".venv/bin/leafpeek overlay --page https://leafpeek.app --join");
-    expect(startLine("https://leafpeek.app", false, false)).toBe(".venv\\Scripts\\leafpeek overlay --page https://leafpeek.app");
+    expect(startLine("https://leafpeek.app", true, true)).toBe("./leafpeek overlay --page https://leafpeek.app --join");
+    expect(startLine("https://leafpeek.app", false, false)).toBe(".\\leafpeek overlay --page https://leafpeek.app");
     expect(overlaySays({ known: false, refused: false, link: null, fresh: null }, false).joins).toBe(true);
     expect(overlaySays(fresh(state("apart")), false).joins).toBe(true);
     expect((Object.keys(SAYS) as Why[]).filter((why) => overlaySays(link(state("apart", why)), true).joins)).toEqual(["stranger", "not taken"]);
@@ -626,17 +626,18 @@ describe("the words", () => {
     expect(overlaySays(fresh(state("apart", "unanswered")), false).warns).toMatch(/press Connect the overlay again, and choose Allow/);
   });
 
-  it("an overlay that is too old is told with the lines that update it", () => {
+  it("an overlay that is too old is told with the way to update it", () => {
     expect(overlaySays(link(state("apart", "overlay too old")), true)).toMatchObject({ updates: true, warns: "This overlay is too old for this site.", press: false });
-    expect(updateLines(false)).toEqual(["git pull", '.venv\\Scripts\\python -m pip install -e ".[windows]"']);
-    for (const line of [...updateLines(false), ...updateLines(true)]) expect(README).toContain(line);
-    expect(UPDATE_IT).toMatch(/stop it and close the overlay\..+ then start the overlay again:$/); // the README's "Stop LeafPeek" too
+    expect(UPDATE_IT).toMatch(/stop it and close the overlay\. Download the new version, .+ then start the overlay again in the new folder\.$/);
+    expect(UPDATING).toMatch(/\/LeafPeek#updating$/);
+    const updating = README.split("### Updating\n")[1]!.split("\n### ")[0]!;
+    expect(updating).toMatch(/Shut LeafPeek down, and close an overlay.+download the new version/s);
   });
 
   it("the page starts the overlay as the README does, in a window that does not know `leafpeek` alone", () => {
     const beside = README.split("### Beside the official web app\n")[1]!.split("\n### ")[0]!;
     for (const onMac of [false, true]) expect(beside).toContain(`\`${startLine("https://leafpeek.app", false, onMac)}\``);
-    expect(README).toContain("give each command its full path instead, such as `.venv\\Scripts\\leafpeek doctor`");
+    expect(README).toContain("Where this page says `leafpeek`, write `./leafpeek` on a Mac and `.\\leafpeek` on Windows.");
   });
 
   it("the strip says nothing of an overlay that does not run, or that another page has", () => {

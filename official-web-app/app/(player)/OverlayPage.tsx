@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Alert } from "../Problem.tsx";
 import type { Overlay, OverlayNow, Refusal } from "./overlay.ts";
-import { ADDRESS, CONNECT, CONNECT_WITH, FORGET, HOW_TO_COPY, HOW_TO_INSTALL, INSTALL, NOT_HERE, NOT_NOW, overlaySays, PASTE_IT, REFUSED, startIt, startLine, TITLE, UPDATE_IT, updateLines, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
+import { ADDRESS, CONNECT, CONNECT_WITH, FORGET, HOW_TO_COPY, HOW_TO_INSTALL, HOW_TO_UPDATE, INSTALL, NOT_HERE, NOT_NOW, overlaySays, PASTE_IT, REFUSED, startIt, startLine, TITLE, UPDATE_IT, UPDATING, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
 import type { SharingState } from "./sharing.ts";
 import { CANNOT } from "./sharing-words.ts";
 
@@ -63,7 +63,7 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
         {updates && (
           <>
             <p className="site-promise">{UPDATE_IT}</p>
-            <Typed text={updateLines(onMac).join("\n")} />
+            <p className="lp-card-text"><a href={UPDATING} target="_blank" rel="noopener noreferrer">{HOW_TO_UPDATE}</a></p>
           </>
         )}
         {(press || drops || now.known) && (
