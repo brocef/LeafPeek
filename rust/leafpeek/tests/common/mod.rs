@@ -29,6 +29,9 @@ use mac::posix::PosixProcesses as OwnProcesses;
 /// A safety net: nothing here takes nearly so long.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
+/// How the system names a port that is taken.
+pub const TAKEN: &str = if cfg!(windows) { "Only one usage of each socket address (protocol/network address/port) is normally permitted" } else { "Address already in use" };
+
 struct Game;
 
 impl WindowFinder for Game {

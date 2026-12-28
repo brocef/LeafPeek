@@ -306,6 +306,7 @@ dependencies = [
  "leafpeek-telling",
  "leafpeek-tracker",
  "leafpeek-types",
+ "leafpeek-windows",
 ]
 
 [[package]]

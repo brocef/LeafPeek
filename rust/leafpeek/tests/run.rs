@@ -9,7 +9,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, asked, run};
+use common::{Folder, PATIENCE, TAKEN, asked, run};
 use types::Json;
 
 fn port_of(line: &str) -> u16 {
@@ -67,9 +67,6 @@ fn a_port_in_use_stops_it_before_anything_is_written() {
     let run = run(&folder.0, &["run", "--port", &port.to_string()]);
     assert_eq!(run.ended.join().unwrap(), 1);
     let errors = run.errors.lock().unwrap();
-    assert!(
-        errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: Address already in use. Another program, perhaps another LeafPeek, is using it;")),
-        "{errors}"
-    );
+    assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program, perhaps another LeafPeek, is using it;")), "{errors}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }

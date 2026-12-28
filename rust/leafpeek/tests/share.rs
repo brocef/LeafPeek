@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, Run, asked, run, sent};
+use common::{Folder, PATIENCE, Run, TAKEN, asked, run, sent};
 use types::Json;
 
 fn line(run: &Run) -> String {
@@ -137,8 +137,8 @@ fn what_cannot_start_is_one_line() {
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
     for (words, says) in [
-        (vec!["browser-share", "--port", &port], format!("browser-share cannot show its page on port {port}: Address already in use.")),
-        (vec!["browser-app", "--port", &port], format!("browser-app cannot show the plugins' page on port {port}: Address already in use.")),
+        (vec!["browser-share", "--port", &port], format!("browser-share cannot show its page on port {port}: {TAKEN}.")),
+        (vec!["browser-app", "--port", &port], format!("browser-app cannot show the plugins' page on port {port}: {TAKEN}.")),
         (vec!["browser-share", "--port", "0", "--network", "8.8.8.8"], "browser-share cannot start: ".to_owned()),
     ] {
         let run = run(&folder.0, &words);
