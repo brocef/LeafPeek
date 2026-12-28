@@ -1,12 +1,15 @@
 //! What of a picture may be shown to somebody else, for the book that Python wrote (`tools/answers_showable.py`).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use files::Memory;
-use picture::Pixels;
+use host::in_browser::what_may_be_shown;
+use picture::{LetterSet, Pixels};
+use reader::analysis::{Asked, analyse_in_steps};
 use reader::showable::{Rect, showable};
-use types::{Json, Object, ToJson};
+use types::{Json, Object, ToJson, Value};
 use web::page::{Page, Surroundings};
 
 use crate::{json_book, pictures, reading};
@@ -15,6 +18,7 @@ pub fn compare(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bo
     let answer = |function: &str, given: &Json| match function {
         "showable" => answer(folder, given),
         "page" => of_a_page(folder, given),
+        "counts" => by_count(folder, given),
         other => Err(format!("no function is named {other}")),
     };
     json_book::compare(file, "showable", answer, show, first)
@@ -76,28 +80,105 @@ fn of_a_page(folder: &Path, given: &Json) -> Result<Json, String> {
     Ok(told.into())
 }
 
+/// What is made of a picture for somebody else: `covered` and `nearlyWhole` in web/library/src/reader/covering.ts. `cover` is the colour of what is
+/// covered.
+fn made_of(pixels: &Pixels, shown: &[[i64; 4]], hidden: &[[i64; 4]], cover: [u8; 3]) -> [Pixels; 2] {
+    let (mut covered, mut nearly_whole) = (Pixels::by_rows(pixels.height(), pixels.width(), |_, row| row.fill(cover)), pixels.clone());
+    let rows = |place: &[i64; 4]| {
+        let [x, y, width, height] = place.map(|number| number as usize);
+        (y..y + height).map(move |row| (row, x..x + width))
+    };
+    for (row, columns) in shown.iter().flat_map(rows) {
+        if let (Some(to), Some(from)) = (covered.row_mut(row).get_mut(columns.clone()), pixels.view().row(row).get(columns)) {
+            to.copy_from_slice(from);
+        }
+    }
+    for (row, columns) in hidden.iter().flat_map(rows) {
+        for picture in [&mut covered, &mut nearly_whole] {
+            if let Some(to) = picture.row_mut(row).get_mut(columns.clone()) {
+                to.fill(cover);
+            }
+        }
+    }
+    [covered, nearly_whole]
+}
+
+/// Each value of its own, and each row and slot that reads, with its number in the list; and how many names were read. Follows `by_piece` and `_names` in
+/// `tests/test_showable.py`.
+fn by_piece(pixels: &Pixels, letters: LetterSet) -> Result<(BTreeMap<String, Json>, i64), String> {
+    let names = ["status_bar", "shop", "player_shop", "inventory"].map(str::to_owned);
+    let panels = web::panels_named(Some(&names))?;
+    let analysis = analyse_in_steps(pixels, &Asked { browser: true, letters, kept: None, panels: &panels }, &mut |_| ());
+    let (mut found, mut named) = (BTreeMap::new(), 0);
+    let mut put = |name: String, value: Json| {
+        // Where it stands does not count, as in Python
+        let plain =
+            value.object().map(|fields| fields.iter().filter(|(name, _)| *name != "place").map(|(name, value)| (name.to_owned(), value.clone())).collect::<Object>().into());
+        if !value.is_null() {
+            found.insert(name, plain.unwrap_or(value));
+        }
+    };
+    for (name, reading) in &analysis.readings {
+        match &reading.value {
+            Some(Value::Inventory(its)) => {
+                put("tab".to_owned(), its.tab.to_json());
+                put("mesos".to_owned(), its.mesos.to_json());
+                let known = its.slots.iter().enumerate().filter(|(_, slot)| slot.empty || slot.name.is_some());
+                known.for_each(|(n, slot)| put(format!("slot {n}"), slot.to_json()));
+            }
+            Some(Value::PlayerShop(its)) => {
+                put("place in the list".to_owned(), its.scroll_position.to_json());
+                its.rows.iter().enumerate().for_each(|(n, row)| put(format!("row {n}"), row.to_json()));
+                named += i64::from(its.title.as_ref().is_some_and(|title| !title.is_empty())) + i64::from(its.seller.as_ref().is_some_and(|seller| !seller.is_empty()));
+            }
+            Some(Value::Shop(its)) => {
+                [("own tab", its.own_tab.to_json()), ("buy back", its.buy_back.to_json()), ("own mesos", its.mesos.to_json())]
+                    .into_iter()
+                    .for_each(|(name, value)| put(name.to_owned(), value));
+                its.stock.iter().enumerate().for_each(|(n, row)| put(format!("stock {n}"), row.to_json()));
+                its.own.iter().enumerate().for_each(|(n, row)| put(format!("own {n}"), row.to_json()));
+            }
+            Some(_) if *name == "character_name" => named += 1,
+            Some(value) if !name.starts_with("character_name") => put((*name).to_owned(), value.to_json()),
+            _ => {}
+        }
+    }
+    Ok((found, named))
+}
+
+/// What is read in a picture and in the two that are made of it for somebody else, as numbers alone. Follows `by_count` in the generator.
+fn by_count(folder: &Path, given: &Json) -> Result<Json, String> {
+    let (pixels, letters) = (picture(folder, text(given, "picture")?)?, reading::letters_of(text(given, "letters")?).ok_or("letters of no known system")?);
+    let Some(found) = what_may_be_shown(&pixels, letters)? else { return Ok(Json::Null) };
+    let [red, green, blue] = found.cover;
+    let [covered, nearly_whole] = made_of(&pixels, &found.shown, &found.hidden, [blue, green, red]);
+    let ((before, in_whole), (after, in_covered), (_, in_nearly_whole)) = (by_piece(&pixels, letters)?, by_piece(&covered, letters)?, by_piece(&nearly_whole, letters)?);
+    let count = |number: usize| Json::from(number as i64);
+    Ok(Object::new()
+        .with("shown", count(found.shown.len()))
+        .with("hidden", count(found.hidden.len()))
+        .with("names", vec![Json::from(in_whole), in_covered.into(), in_nearly_whole.into()])
+        .with("read", count(before.len()))
+        .with("lost", count(before.keys().filter(|name| !after.contains_key(*name)).count()))
+        .with("other", count(after.iter().filter(|(name, value)| before.get(*name) != Some(value)).count()))
+        .into())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
     use super::*;
 
-    /// What somebody else would get: `covered` in web/library/src/reader/covering.ts.
-    fn covered(pixels: &Pixels, places: &Json) -> Result<Vec<[u8; 3]>, String> {
-        let numbers = |list: &Json| list.list().map(|list| list.iter().filter_map(|number| usize::try_from(number.whole()?).ok()).collect::<Vec<_>>()).unwrap_or_default();
-        let [red, green, blue] = numbers(places.get("cover").ok_or("no colour")?)[..] else { return Err("no colour".to_owned()) };
-        let cover = [blue as u8, green as u8, red as u8];
-        let mut made = vec![cover; pixels.width() * pixels.height()];
-        for which in ["shown", "hidden"] {
-            for place in places.get(which).and_then(Json::list).ok_or("no places")? {
-                let [x, y, width, height] = numbers(place)[..] else { return Err("no place".to_owned()) };
-                for (row, column) in (y..y + height).flat_map(|row| (x..x + width).map(move |column| (row, column))) {
-                    let seen = pixels.view().pixel(row, column).ok_or("a place reaches out of the picture")?;
-                    *made.get_mut(row * pixels.width() + column).ok_or("no such pixel")? = if which == "shown" { seen } else { cover };
-                }
-            }
-        }
-        Ok(made)
+    /// What somebody else would get of the picture, from the answer that the page gets.
+    fn covered(pixels: &Pixels, answer: &Json) -> Result<Pixels, String> {
+        let numbers = |list: &Json| list.list().map(|list| list.iter().filter_map(Json::whole).collect::<Vec<i64>>()).unwrap_or_default();
+        let [red, green, blue] = numbers(answer.get("cover").ok_or("no colour")?)[..] else { return Err("no colour".to_owned()) };
+        let places = |which| -> Result<Vec<[i64; 4]>, String> {
+            answer.get(which).and_then(Json::list).ok_or("no places")?.iter().map(|place| numbers(place).try_into().map_err(|_| "no place".to_owned())).collect()
+        };
+        let [covered, _] = made_of(pixels, &places("shown")?, &places("hidden")?, [blue as u8, green as u8, red as u8]);
+        Ok(covered)
     }
 
     /// Two pictures that differ in the names alone: players' plates, the chat, a shop's title and seller, an item's maker, the character. What is made of
