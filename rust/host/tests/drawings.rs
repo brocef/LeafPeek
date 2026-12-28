@@ -1,0 +1,71 @@
+//! What a drawing may hold is counted over its panel, its parts for web pages and its card together. Follows `test_the_limits_count_both_together` in
+//! `tests/test_web_panel.py`, and `test_the_limits_count_the_three_together` and `test_its_items_are_gathered_too` in `tests/test_overview_parts.py`.
+
+use leafpeek_host::plugins::Drawing;
+use types::Json;
+
+/// A drawing whose three lists have these parts.
+fn of(lists: [&[String]; 3]) -> Result<Drawing, String> {
+    let [panel, web, card] = lists.map(|parts| parts.join(","));
+    Drawing::of(&Json::parse(&format!(r#"{{"type": "draw", "shapes": [], "panel": [{panel}], "web_panel": [{web}], "overview": [{card}], "data": null}}"#))?, &[])
+}
+
+fn notices(count: usize, letters: usize) -> Vec<String> {
+    vec![format!(r#"{{"type": "notice", "text": "{}"}}"#, "x".repeat(letters)); count]
+}
+
+fn joined(count: usize, one: impl Fn(usize) -> String) -> String {
+    (0..count).map(one).collect::<Vec<_>>().join(",")
+}
+
+fn chart(points: usize) -> Vec<String> {
+    vec![format!(r#"{{"type": "chart", "series": [{{"name": "s", "points": [{}]}}]}}"#, joined(points, |n| format!("[{n}, 1]")))]
+}
+
+fn chips(first: &str, count: usize) -> Vec<String> {
+    vec![format!(r#"{{"type": "chips", "choices": [{}]}}"#, joined(count, |n| format!(r#"{{"id": "{first}{n}", "text": "x"}}"#)))]
+}
+
+fn buttons(first: &str, count: usize) -> Vec<String> {
+    vec![format!(r#"{{"type": "row", "pieces": [{}]}}"#, joined(count, |n| format!(r#"{{"button": "x", "id": "{first}{n}"}}"#)))]
+}
+
+fn old_rows(count: usize) -> Vec<String> {
+    vec![r##"{"parts": [], "colour": "#ffffff"}"##.to_owned(); count]
+}
+
+/// Some parts, whose ids begin with this text.
+type Makes = Box<dyn Fn(&str) -> Vec<String>>;
+
+#[test]
+fn the_limits_count_all_three_together() -> Result<(), String> {
+    // What is counted, a fifth of what is allowed (whose second and third fifths stand twice), and the least more of it
+    let limits: [(&str, Makes, Vec<String>); 6] = [
+        ("1,500 panel entries", Box::new(|_| notices(300, 0)), notices(1, 0)),
+        ("4,000 chart points", Box::new(|_| chart(800)), chart(1)),
+        ("20,000 letters", Box::new(|_| notices(8, 500)), notices(1, 1)),
+        ("200 ids", Box::new(|first| chips(first, 40)), chips("more", 1)),
+        ("30 buttons in rows", Box::new(|first| buttons(first, 6)), buttons("more", 1)),
+        ("2,000 shapes and pieces of today's rows together", Box::new(|_| old_rows(400)), old_rows(1)),
+    ];
+    for (what, fifth, more) in limits {
+        let lists = [fifth("a"), [fifth("b"), fifth("c")].concat(), [fifth("d"), fifth("e")].concat()];
+        let [panel, web, card] = &lists;
+        of([panel, web, card]).map_err(|why| format!("{what}: {why}"))?;
+        for place in 0..3 {
+            let mut lists = lists.clone();
+            lists.iter_mut().skip(place).take(1).for_each(|list| list.extend(more.clone()));
+            let [panel, web, card] = &lists;
+            assert_eq!(of([panel, web, card]).err(), Some(format!("too much to draw: more than {what}")), "in list {place}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_items_of_all_three_are_gathered() -> Result<(), String> {
+    let table = |item: &str| vec![format!(r#"{{"type": "table", "columns": ["Item"], "rows": [{{"cells": [{{"text": "x", "item": {item}}}]}}]}}"#)];
+    let drawing = of([&table("2000000"), &table("\"Blue Potion\""), &table("2000001")])?;
+    assert_eq!(drawing.items.into_iter().collect::<Vec<_>>(), [2000000, 2000001, 2000003]);
+    Ok(())
+}

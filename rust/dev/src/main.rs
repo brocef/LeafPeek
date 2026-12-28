@@ -20,6 +20,8 @@ mod mac;
 mod making;
 mod making_book;
 mod market_store;
+#[cfg(test)]
+mod on_and_off;
 mod overlay;
 mod own;
 mod pictures;
@@ -33,6 +35,8 @@ mod screens;
 mod server;
 mod showable;
 mod small_plugins;
+#[cfg(test)]
+mod strips;
 mod testing;
 mod time;
 mod together;
