@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: What is collected in the game is described by what it shows, so that one recording
+  can answer several collection tasks
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-27-the-switch-python-leaves-main-and-the-documents-speak-of-the-rust-version
