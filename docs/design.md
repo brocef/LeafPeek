@@ -2837,8 +2837,11 @@ prices only and always shown with its word. Before, there was one: what shops as
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
-- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
+  Since 2026-12-28 both numbers count the rows on **all pages** of a visit, by the places in the list that are stored with it (the table `slots`, `Store::in_places`). A listing alone says how many such rows one
+  picture showed, so the shop recorded on 2026-12-21, whose last two pages are the same, had 12 rows and not its 24. The larger of the two counts. What is stored did not change, nor do the sales, the prices and "listings kept" on
+  the panel. A visit from before the places were stored keeps its old number.
 - **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
   percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.
   The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.

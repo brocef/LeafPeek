@@ -33,8 +33,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   7 days, or 30 for equipment that can be scrolled, and count every shop, so they can differ from the one beside
   a row. A sold value is a low figure, since what sells was priced low, and can be older than what shops ask now; few items have one, since 3 shops must have been
   seen with it sold, and the others have no percent. When a sold row was sold is not known, only that it was seen so. A visit that saw only an item''s sold row, with another for sale further down the list, leaves that shop
-  out of the listed value, and a row that sells while another player''s shop is open counts as for sale until the next visit. Two equal stacks on different
-  parts of a shop''s list count as one on the page, and a stock drop hidden by a price change
+  out of the listed value, and a row that sells while another player''s shop is open counts as for sale until the next visit. Equal rows on different
+  pages of a shop''s list are each counted in "Seen listed" and "Seen sold", but too few where two full pages show the same wares and a ware stands only once on each; "listings kept" on the panel counts only as many as one picture showed. A stock drop hidden by a price change
   is not counted as a sale. A sale is counted by the places in the shop''s list, and only what surely sold: a place that both visits read alike in two pictures in a row
   and that has fewer left, or is shown sold. Where a row can have been taken out and one like it have moved up, the least that explains it counts, so some real sales are missed. A row taken out of the player''s own shop between two looks at its pages counts no sale, but it can when it stood in slot 6 and slot 7 has the same item at the same price with fewer left. Missed is also a sale at
   a place that one visit did not see, even when an earlier one did, and at times one whose row, or a row before it, is taken out while the shop is still in sight, or that is on a page not looked at again after a sale near the end of the page before it.
