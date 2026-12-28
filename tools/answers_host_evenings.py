@@ -77,7 +77,7 @@ def show(state: Any, shown: dict[str, Any]) -> None:
     unread = tuple(UnreadPart(reader, part, code, tuple((name, fact) for name, fact in facts), tuple(place) if place else None) for reader, part, code, facts, place in looked.get("unread", []))
     state._values = MappingProxyType({name: Accepted(value(kind, content), at, visible) for name, kind, content, at, visible in shown.get("values", [])})
     state._looked = Looked(areas=MappingProxyType(areas), picture=tuple(looked["picture"]) if looked.get("picture") else None, surface=looked.get("surface"), unread=unread,
-                           time=looked.get("time"), before_play=looked.get("before_play", False))
+                           time=looked.get("time"), before_play=looked.get("before_play", False), taken=looked.get("taken", True), over=looked.get("over", False))
     kind, reason, a_second = shown.get("reading", ["waiting", None, None])
     state.reading = WAITING if kind == "waiting" else ReadingStatus(kind, CaptureReason(reason) if reason else None, a_second)
     state.picture_time, state.new_picture_time = shown.get("picture_time"), shown.get("new_picture_time")
@@ -287,6 +287,13 @@ PLAYS = {"values": [["level", "plain", 41, 1000.5, True], ["exp", "plain", 1234,
          "looked": {"areas": AREAS, "picture": [1366, 768], "surface": "window", "time": 1000.5}, "reading": ["reading", None, 4], "picture_time": 1000.5, "new_picture_time": 1000.5}
 TWICE = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [[name, [2 * n for n in place], reason, 2] for name, place, reason, _ in AREAS], "picture": [2732, 1536]}}
 UNREAD = {**PLAYS, "looked": {**PLAYS["looked"], "areas": [*AREAS[1:], ["exp_text", [100, 700, 80, 10], "covered", 1]], "unread": [["exp_text", "exp", "covered", [], [100, 700, 80, 10]]]}}
+
+
+
+def unread(at: float, **more: Any) -> dict[str, Any]:
+    return {**UNREAD, "looked": {**UNREAD["looked"], "time": 1000 + at, **more}}
+
+
 GONE = {"reading": ["no_picture", "minimized", None], "looked": {"picture": [1366, 768], "surface": "window", "time": 1000.5}}
 EXPLAINS = panel("w", explains=[{"at": 0, "of": [["exp_text", "exp", "covered"]]}])
 STOP = {"stop": True}
@@ -311,9 +318,10 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "half a letter for a number": (ECHO, {}, [{}, {"do": [setting("count", "\ud800", "echo"), setting("word", "after", "echo")]}, {}, STOP]),
     "notices end": ({**ECHO, "plugins/bad/plugin.yaml": "title: 7\n"}, {}, [{}, {"later": 9.5}, {"later": 0.125}, {"later": 0.125}, {"later": 0.25}, {"later": 3, "files": {"host/settings/core.yaml": "pictures_per_second: 9\n"}}, {"later": 9.75}, {"later": 0.25}, {"later": 0.25}]),
     **{f"chosen earlier: {size}": ({**ECHO, "host/settings/core.yaml": f"text_size: {size}\ncapture_delay: 1\n"}, {}, [{}]) for size in ("0", "-0.02", "1000", "1000.5", "true", "a")},
-    "what does not read now": (ECHO, {}, [{}, {"shown": UNREAD}, {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"later": 1, "do": [hand(say=[{"type": "draw", "shapes": [], "panel": 7}])]}, {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"shown": {**UNREAD, "reading": ["no_picture", "minimized", None]}},
-                                      {"later": 1, "shown": UNREAD}, {"later": 1, "do": [send(type="turn", plugin="echo", on=False)]}, STOP]),
-    "what the host itself reads": (plugin("one", reads=["status_bar"]), {"reads": ["minimap"]}, [{}, STOP]),
+    "what does not read now": (ECHO, {}, [{}, {"shown": unread(1)}, {"later": 1, "shown": unread(2.5)}, {"later": 1, "do": [hand(say=[EXPLAINS])], "shown": unread(3.5)}, {"later": 1, "do": [hand(say=[{"type": "draw", "shapes": [], "panel": 7}])]},
+                                          {"later": 1, "do": [hand(say=[EXPLAINS])]}, {"shown": {**unread(4, taken=False), "reading": ["reading", None, 4]}}, {"shown": {**unread(4, taken=False), "reading": ["no_picture", "minimized", None]}}, {"shown": unread(4.5)}, {"shown": unread(5)},
+                                          {"shown": {**unread(5), "reading": ["no_picture", "minimized", None]}}, {"shown": unread(6)}, {"later": 1, "do": [send(type="turn", plugin="echo", on=False)]}, STOP]),
+    "what the host itself reads": (plugin("one", reads=["status_bar"]), {"reads": ["inventory"]}, [{}, STOP]),
     "a setting of the core's name": (plugin("echo", settings={"font_set": {"type": "text", "default": "a", "description": "Its own"}}), {}, [{}, {"do": [setting("font_set", "b", "echo")]}, STOP]),
     "text sizes": (ECHO, {}, [{"do": [send(type="text_size", size=size)]} for size in (1, 1.25, 0.01, 50, None, True)]),
     "turned off and on": (ECHO, {}, [{}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"do": [send(type="click", plugin="echo", id="go"), hand(say=[])]}, {"do": [send(type="turn", plugin="echo", on=True), send(type="turn", plugin="echo", on=1)]}, {},
@@ -455,6 +463,7 @@ def cases() -> Iterator[tuple[str, str, dict[str, Any]]]:
         yield "evening", name, {"files": files, "options": options, "steps": steps}
     for name, (checking, calls) in PAGES.items():
         yield "page", name, {"files": ECHO, "checking": checking, "steps": calls}
+    yield "page", "a damaged settings file", {"files": {**ECHO, "host/settings/plugins/echo.yaml": "count: ["}, "checking": False, "steps": [["step"], ["send", '{"type": "setting", "owner": "echo", "name": "count", "value": 4}'], ["handle"], ["close"]]}
     yield "page", "a damaged list of items", {"files": {**ECHO, "host/items/seen.json": "{"}, "checking": False, "steps": [["step"], ["close"]]}
 
 

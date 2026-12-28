@@ -252,6 +252,9 @@ fn shown(given: &Json) -> Result<Shown, String> {
         _ => None,
     };
     looked.surface = look.and_then(|look| look.get("surface")).and_then(Json::text).map(Arc::from);
+    let whether = |name: &str| look.and_then(|look| look.get(name)).and_then(Json::truth);
+    looked.taken = whether("taken").unwrap_or(true);
+    looked.over = whether("over").unwrap_or(false);
     looked.time = look.and_then(|look| look.get("time")).and_then(Json::number);
     looked.before_play = look.and_then(|look| look.get("before_play")) == Some(&Json::Bool(true));
     let mut values = Vec::new();
