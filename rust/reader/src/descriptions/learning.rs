@@ -371,7 +371,7 @@ mod tests {
         let slot = |name: &str, place| Slot { name: Some(name.to_owned()), place: Some(place), ..Slot::default() };
         let inventory = Inventory { tab: Some("etc"), slots: vec![slot("Leaf", (10, 20, 32, 30)), slot("Iron Ore", (42, 20, 32, 30))], mesos: None };
         let readings = BTreeMap::from([("inventory", Reading::of(Value::Inventory(inventory)))]);
-        let area = ReadArea { x: 100, y: 200, width: 100, height: 100, reason: "", scale: 1, down: 0, across: 0, browser: false };
+        let area = ReadArea { x: 100, y: 200, width: 100, height: 100, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: false };
         let areas = BTreeMap::from([("inventory", area)]);
         let (picture, pointer, refused) = (Pixels::by_rows(1, 1, |_, _| ()), Cell::new(None), Cell::new(None));
         let context = reading(picture.view(), LetterSet::Crossover, &pointer, &refused);
