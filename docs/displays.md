@@ -10,6 +10,8 @@ The core and the plugins can run in three places:
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
+**The examples in Python on this page are for version 0.3.** From 0.4 on LeafPeek is one program and no Python package, so there is no `leafpeek.Host` to import. A server or program of your own starts [a host in a process of its own](#a-host-in-a-process-of-its-own), `leafpeek host-process`, whatever it is written in. The view, the messages and the settings described here are the same in both.
+
 Anyone can build such a server or page as described here. Accounts, consent, privacy and encryption are up to whoever makes it. The pictures show other players' names and chat.
 
 ## The host
@@ -611,7 +613,7 @@ pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything in
 
 ## A host in a process of its own
 
-A program that is not written in Python, such as a web server in Node, can run each player's host as a process of its own:
+A program in any language, such as a web server in Node, can run each player's host as a process of its own:
 
 ```bash
 leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does

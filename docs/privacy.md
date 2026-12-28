@@ -62,7 +62,7 @@ This is LeafPeek's own site, https://leafpeek.app. It runs in your browser with 
 
 ### How your browser reads the game
 
-The page brings LeafPeek itself into your browser: Python, OpenCV and LeafPeek's readers, compiled to **WebAssembly**, a form of program that browsers can run. You choose the game's window in the browser's own
+The page brings LeafPeek itself into your browser: its readers and plugins, compiled to **WebAssembly**, a form of program that browsers can run. You choose the game's window in the browser's own
 chooser, and the page reads it there.
 
 - **No picture of the game is sent to the site,** unless you add one to a problem report. LeafPeek takes it when you ask, and covers all of it but the parts that it knows to be harmless: the level, the job, HP, MP and EXP, the rows of a player's shop, the game's own shop, and the inventory.
@@ -147,6 +147,6 @@ A plugin is a program. Those that come with LeafPeek keep to what this page says
 ## What LeafPeek never does
 
 It never reads the game's memory, its files or its network traffic, and never sends it a key or a click ([design, section 2](design.md#2-rules-that-cannot-be-broken)). A test looks through the source for functions
-that could, and `leafpeek check-rules FOLDER` does the same for a plugin's Python files. That is an early warning and no proof.
+that could, and `leafpeek check-rules FOLDER` does the same for a plugin's Python and Rust files. That is an early warning and no proof.
 
 This says what LeafPeek does. It is no promise that the game's owners permit its use ([Disclaimer](../README.md#disclaimer)).

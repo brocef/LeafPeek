@@ -2306,6 +2306,10 @@ against when it is known, and any credit required. The framework fetches nothing
 
 ## 12. Developer interface
 
+**What holds from version 0.4 on** (27 December 2026). LeafPeek is written in Rust and is no Python package any more. So of the three ways below the **plugin** stays, in any language and without the Python kit; an **embedding application** starts
+`leafpeek host-process` (`docs/displays.md`), in any language too; and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
+sections 12.2 to 12.8 is the interface of version 0.3. The plugin protocol, the host's rules and the overlay's are the same in both.
+
 ### 12.1 Three ways to build on LeafPeek
 
 | Way | What it is | Language | Can it stop other programs? | Added while running? |
@@ -2357,7 +2361,7 @@ engine.stop()
 ### 12.3 Plugins and the plugin protocol
 
 A plugin is a program that the host starts (section 12.5). The **plugin protocol** is JSON messages, one a line, on the
-plugin's standard input and output, so plugins can be written in any language. The Python kit (`rust/plugin/src/lib.rs`) wraps it:
+plugin's standard input and output, so plugins can be written in any language. In version 0.3 the Python kit (`leafpeek/plugin.py`) wraps it; LeafPeek's own plugins in Rust use `rust/plugin/src/lib.rs`, which does the same:
 
 ```python
 from leafpeek.plugin import Plugin, Row
@@ -3400,7 +3404,7 @@ analyzers, `engine.add_extension(...)`, and installing and turning one on in the
 **This is open:** goal 6 of the plugin architecture (the owner, 2026-12-08) says that readers are part of LeafPeek and not
 added from outside.
 
-**What exists now** (`rust/reader/src/panels.rs`) is smaller: extensions run inside the engine's process and see the interface at its normal
+**What exists in version 0.3** (`leafpeek/extend.py`; the built-in panels in Rust are in `rust/reader/src/panels.rs`) is smaller: extensions run inside the engine's process and see the interface at its normal
 size. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
 produces. A reading can also name the parts that did not read, in words that the extension declares in `reasons` (section 6.4). Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
@@ -3571,6 +3575,8 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 
 ## 13. Tools for program and extension authors
 
+The commands of `leafpeek` are for everybody. Those of `cargo dev` are for LeafPeek's own developers, in a working copy (CONTRIBUTING.md), and no player gets them.
+
 - `leafpeek run`: the host (section 12.5).
 - `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
@@ -3584,21 +3590,21 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 - `leafpeek events [recording]`: prints what changes in the running game or a recording, as it happens.
 - `leafpeek record`: saves a recording (section 14.2) for bug reports and tests, from local capture. Off by default.
 - `leafpeek recording`: says what a recording holds, lists them, and cuts out the parts worth keeping (`docs/recordings.md`).
-- `leafpeek items` and `leafpeek tables`: the tables of items and maps and what was seen that they lack, and bringing the tables
+- `leafpeek items` and `cargo dev tables`: the tables of items and maps and what was seen that they lack, and bringing the tables
   up to date (`docs/game-data.md`).
 - `leafpeek price`: what a scrolled piece of equipment costs to make (section 12.5).
-- `leafpeek collect <guide>`: guided data collection. A **collection guide** (YAML, kept in `guides/`)
+- `cargo dev collect <guide>`: guided data collection. A **collection guide** (YAML, kept in `guides/`)
   lists steps, each with instructions, the expected window size, the in-game settings the player confirms,
   a duration, a capture rate and a sampling rule. For each step the tool shows the instructions, waits until
   the window has the expected size, asks the player to confirm the settings, then records with a countdown;
   the player can end a step early, redo it or skip it. One guide makes one recording in the format of
   section 14.2. Afterwards it samples distinct frames, pre-fills their labels with the step's display settings
   and lists the recording in the data folder's `collection.yaml` under the building or checking set.
-- `leafpeek label`: a window (Tk) for viewing recorded frames and writing down or checking their correct
-  values. Labels can also be drafted by another program writing the same file; the window picks drafts up,
-  and a person marks each one checked. Tk does not come with every Python; the tool says how to get one.
-- `leafpeek minimap-font` and `leafpeek description-font`: learn letters from recordings and pictures (`docs/recordings.md`).
-- `leafpeek build-templates`: builds templates from labelled frames. It keeps the stored level digits that the frames do not show,
+- `cargo dev label`: a page on this computer for viewing recorded frames and writing down or checking their correct
+  values. Labels can also be drafted by another program writing the same file; the page picks drafts up,
+  and a person marks each one checked.
+- `cargo dev minimap-font` and `cargo dev description-font`: learn letters from recordings and pictures (`docs/recordings.md`).
+- `cargo dev build-templates`: builds templates from labelled frames. It keeps the stored level digits that the frames do not show,
   and refuses one that differs (if the game ever redraws its digits, remove them from `level.json` first). With `--levels-only` it only adds new level digits from labelled frames (a frame showing the status bar at its own size is used as it is; a
   tall frame of a doubled interface is halved when the badge is an exact double), keeping the stored ones (docs/recordings.md). A refusal is one line
   naming the frame and the reason, and nothing is written.

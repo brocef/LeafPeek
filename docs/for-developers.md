@@ -2,7 +2,7 @@
 
 LeafPeek turns pictures of MapleStory Classic World into values and events. If you have a tool that reads the screen, or want one, you can leave the reading to LeafPeek and write only what your tool does with it.
 
-It is under the [MIT licence](../LICENSE). You need not take all of it: the ways below go from ten lines of Python to a web page in which the player's own browser reads the game.
+It is under the [MIT licence](../LICENSE). You need not take all of it: the ways below go from a plugin of 15 lines to a web page in which the player's own browser reads the game.
 
 **To see LeafPeek at work first,** open https://leafpeek.app, its official web app. It runs in the browser with nothing to install, is in an early state, and asks for a sign-in with Discord.
 That site is for people, by hand in a browser: it offers no interface for other programs, and [its terms](https://leafpeek.app/terms) allow no bots and no scraping. To build something, take LeafPeek's source and run it yourself, in one of the ways below.
@@ -27,19 +27,18 @@ all the others lay under the mouse pointer or a description. Wrong readings rema
 
 | You want | Use | Language | Runs on |
 |---|---|---|---|
-| Values and events in a program of your own | [`leafpeek.Engine`](#in-your-python-program) | Python | the player's computer, or wherever pictures are sent |
-| A panel in LeafPeek, on the game and on its web page | [a plugin](#as-a-plugin) | any; for Python there is a library | the player's computer |
+| Values in a program of your own | [a host that your program starts](#in-a-program-of-your-own) | any | wherever your program has pictures |
+| A panel in LeafPeek, on the game and on its web page | [a plugin](#as-a-plugin) | any | the player's computer |
 | A web page with nothing to install, whose server gets no pictures | [the reader for web pages](#in-a-web-page-of-your-own) | JavaScript or TypeScript | the player's browser |
 | A server that reads for its players | [a host for each player](#on-a-server-of-your-own) | any | your server |
 | Another look for what the plugins show | [a display of your own](#a-display-of-your-own) | any | anywhere that your program can send the view to |
-| Something read that LeafPeek does not read | [an extension](#read-something-more) | Python | in your own `Engine` |
+| Something read that LeafPeek does not read | [a change to LeafPeek](#read-something-more) | Rust | wherever LeafPeek runs |
 
 ## Getting it
 
-Neither package is on PyPI or npm yet. You take LeafPeek from its repository:
+**From version 0.4 on LeafPeek is written in Rust, and is no Python package any more.** Whoever used `import leafpeek` can stay with version 0.3 (`git checkout v0.3.0`), or take one of the ways below, which work from Python too.
 
-- **Python:** follow [Install](../README.md#install). For a program with an environment of its own, name the folder in its `pip`: `pip install -e "<LeafPeek's folder>[mac]"`, or `[windows]`. Without the brackets it comes without taking pictures
-  itself, for a server.
+- **The program:** download it as [Install](../README.md#install) says, or build it with `cargo build --release -p leafpeek` in `rust/` ([CONTRIBUTING.md](../CONTRIBUTING.md#setting-up)). A server on Linux has to build it; nobody has tried that yet.
 - **The web library, `@leafpeek/web`:** with Node 24, in LeafPeek's folder:
 
   ```sh
@@ -50,33 +49,17 @@ Neither package is on PyPI or npm yet. You take LeafPeek from its repository:
 
   Then `npm install <path>/leafpeek-web-0.0.0.tgz` in your own project. Its components need React 19. The reader and the window chooser use no React.
 
-## In your Python program
+## In a program of your own
 
-This prints your EXP whenever it changes, from a recording. Without `frames` it reads the running game.
+Your program starts `leafpeek host-process FOLDER`, hands it pictures of the game's window, and gets what was read. ["On a server of your own"](#on-a-server-of-your-own) has the example, and it works on the player's computer in the same way.
 
-```python
-import leafpeek
-
-engine = leafpeek.Engine(frames=leafpeek.Replay("NAME"))
-
-
-@engine.on("value_changed:exp")
-def exp_changed(event):
-    print("EXP", event.data["new"]["exp"])
-
-
-engine.start()        # reads in the background
-engine.wait()         # until the recording ends
-engine.stop()
-```
-
-- **It needs** Python 3.13 or newer, and for the running game a Mac or Windows with [a supported window](../README.md#systems-and-screen-size).
-- **Limits:** on a Mac only one program at a time can take pictures of the game. Several engines in one program work.
-- **More:** [Using LeafPeek from Python](../README.md#using-leafpeek-from-python) lists the values and events, and [`examples/`](../examples/) has complete programs.
+- **What comes back** is the view: every value, and what the plugins show. Events go to plugins alone, so a program that wants them brings a small plugin of its own (`--plugins FOLDER`).
+- **It takes no pictures itself.** Where LeafPeek shall take them, write a plugin: then `leafpeek run` does.
+- **More:** [the README](../README.md#values-and-events) lists the values and events.
 
 ## As a plugin
 
-A plugin is a program that LeafPeek starts. It gets events and values, and says what to show. A folder in `~/LeafPeekData/plugins/` with two files is one. `plugin.yaml`:
+A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. A folder in `~/LeafPeekData/plugins/` with two files is one. `plugin.yaml`:
 
 ```yaml
 title: Map Log
@@ -90,30 +73,30 @@ reads: []
 `main.py`:
 
 ```python
-from leafpeek.plugin import Plugin, Row
+import json
+import sys
 
-plugin, visited = Plugin(), []
+visited = []
 
-@plugin.on("value_changed")
-def moved(event):
-    if event.data["new"]:
-        visited.append(event.data["new"]["map"]["name"])
-
-@plugin.draw
-def draw(state):
-    return [Row(f"{len(visited)} maps, now in {visited[-1]}" if visited else "No map read yet")]
-
-plugin.run()
+for line in sys.stdin:                                   # one message a line
+    message = json.loads(line)
+    if message["type"] == "event" and message["event"]["data"]["new"]:
+        visited.append(message["event"]["data"]["new"]["map"]["name"])
+    elif message["type"] == "state":                     # several times a second: say what to show now
+        text = f"{len(visited)} maps, now in {visited[-1]}" if visited else "No map read yet"
+        print(json.dumps({"type": "draw", "shapes": [], "panel": [{"type": "row", "pieces": [{"text": text}]}]}), flush=True)
+    elif message["type"] == "goodbye":
+        break
 ```
 
 - **It needs** `leafpeek run`. The panel is then on LeafPeek's web page, and with `--overlay` on the game too. The plugin can also give its own card for the page's Overview ([plugins.md](plugins.md#ui-parts), "The plugin's card on the Overview").
-- **In another language** it reads and writes one JSON object a line ([plugins.md](plugins.md#in-another-language)).
-- **Limits:** plugins run on the computer where LeafPeek runs, and players put the folder there by hand. In a web page, plugins run inside LeafPeek's own Python, and only those that come with it do so there today.
+- **In every language it is the same:** [plugins.md](plugins.md#in-another-language) has all messages. This one uses nothing but Python's own library. `python` in the command is the player's own Python, which has to be installed; a plugin that is a finished program needs none.
+- **Limits:** plugins run on the computer where LeafPeek runs, and players put the folder there by hand. In a web page only the plugins that come with LeafPeek run.
 - **More:** [plugins.md](plugins.md) has tables, buttons, charts, settings and marks on the game.
 
 ## In a web page of your own
 
-LeafPeek can run inside your page: Python, OpenCV and the readers, compiled to WebAssembly, in a worker of the page. The player chooses the game's window, and their browser reads it. Your server gives out files, and gets no picture and no value
+LeafPeek can run inside your page: its readers and plugins, compiled to WebAssembly, in a worker of the page. The player chooses the game's window, and their browser reads it. Your server gives out files, and gets no picture and no value
 unless your page sends one.
 
 ```html
@@ -126,7 +109,7 @@ unless your page sends one.
 import { BrowserReader } from "@leafpeek/web/reader";
 import { chooseWindow } from "@leafpeek/web/share";
 
-const reader = new BrowserReader("/reader/VERSION/worker.js");   // loads Python and LeafPeek from your own site
+const reader = new BrowserReader("/reader/VERSION/worker.js");   // loads LeafPeek from your own site
 const level = document.getElementById("level");
 
 reader.connection.subscribe(() => {
@@ -140,7 +123,7 @@ document.getElementById("share").onclick = async () => {
 };
 ```
 
-- **It needs** the reader's files on your site: `python tools/build_reader.py` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md)). A player's first visit downloads about 20 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
+- **It needs** the reader's files on your site: `node tools/build-reader.mjs` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md#the-reader-in-rust)). It needs Rust. A player's first visit downloads 2 to 3 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
   Vite puts the imports together.
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
@@ -175,19 +158,7 @@ flowchart LR
     Page <-->|"shown in, and clicks back"| View
 ```
 
-One host is LeafPeek with its plugins for one player:
-
-```python
-import leafpeek
-
-frames = leafpeek.PushInput(pictures_from="mac")        # or "windows": which letters the game's text has
-host = leafpeek.Host(frames, "players/17", reads=())     # everything that it writes goes into this folder; only what its plugins need is read
-host.start()
-
-frames.submit(open("game.png", "rb").read())            # again for each new picture, from any thread
-```
-
-`host.view()` then has what was read and what the plugins show. **From another language,** run `leafpeek host-process players/17` for each player, and talk to it through its input and output. In Node:
+One host is LeafPeek with its plugins for one player. Run `leafpeek host-process players/17` for each player, and talk to it through its input and output; everything that it writes goes into that folder. In Node:
 
 ```js
 import { spawn } from "node:child_process";
@@ -227,43 +198,40 @@ send("P", readFileSync("game.png"));        // a lossless picture of the game's 
 
 ## A display of your own
 
-Every display gets the same **view**, plain JSON, and sends messages back. With the `host` from above:
+Every display gets the same **view**, plain JSON, and sends messages back. With the `host` and `send` from above, inside `if (… === "V")`:
 
-```python
-print(host.view()["values"]["level"])                   # {'value': 41, 'age': None}
+```js
+console.log(view.values.level);                          // { value: 41, age: null }
 
-for plugin in host.view()["plugins"]:
-    print(plugin["title"], "on" if plugin["on"] else "off", plugin["problem"])
+for (const plugin of view.plugins) console.log(plugin.title, plugin.on ? "on" : "off", plugin.problem);
 
-host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+send("M", Buffer.from(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })));
 ```
 
 - **On a web page,** `@leafpeek/web` has the finished parts in React: single tables, charts and figures (`Parts`), or all pages (`App`).
 - **On the game,** `leafpeek overlay` draws the views that your program gives it ([displays.md](displays.md#the-overlay-for-a-host-somewhere-else)).
 - **Limits:** a display that ignores certain keys shows something wrong, such as an old value as a new one. [displays.md](displays.md#the-view-and-the-messages) names them.
-- **More:** [`examples/web_page.py`](../examples/web_page.py) shows the plugins on a web page while the overlay runs.
 
 ## Read something more
 
-An **extension** adds a part of the screen and a reader for it to an `Engine` of your own, through the interface that LeafPeek's own readers use. [design.md](design.md#126-writing-an-extension) has an example, a reader for a bar of buffs.
-
-- **Limits:** it runs inside the engine, so one that hangs stops the engine. `leafpeek run` loads none. Whether it ever will is open.
+In version 0.3 an **extension** in Python could add a part of the screen and a reader for it. Version 0.4 has none: its readers are part of the program, in `rust/reader/`. A new one is a change to LeafPeek itself
+([CONTRIBUTING.md](../CONTRIBUTING.md)). What only your tool needs, it can read beside LeafPeek from the same pictures.
 
 ## Moving a tool over
 
 You need not do it in one step.
 
-1. **Keep how you take pictures.** Hand them to `PushInput`, as PNG or as an array of blue-green-red pixels (OpenCV's order). They must be lossless and show the game's window in full size.
+1. **Keep how you take pictures.** Hand them to a [`leafpeek host-process`](#in-a-program-of-your-own), as PNG. They must be lossless and show the game's window in full size.
 2. **Compare.** Let LeafPeek read beside your own code, from the same pictures, and see which values agree.
-3. **Replace your reading** value by value: `engine.state.snapshot()` for what stands there now, `engine.on(...)` for what changes. Then drop your own way of taking pictures too, if LeafPeek's works for you.
+3. **Replace your reading** value by value, by what stands in the view. Then drop your own way of taking pictures too, if LeafPeek's works for you: as a plugin of `leafpeek run`.
 4. **Keep your window, or give it up.** Your program can go on drawing by itself. As a plugin it needs no window code: it says what to show, and LeafPeek draws it on the game and on the web page.
-5. **What LeafPeek does not read,** you go on reading yourself, or write as an extension.
+5. **What LeafPeek does not read,** you go on reading yourself.
 
 Not there today: whole pictures for a plugin, and plugins that connect from another computer.
 
 ## Without the game
 
-- **Record once:** `leafpeek record NAME`, with the game open. Then `leafpeek.Replay("NAME")` gives the recording to an `Engine` as often as you like, without the game. `leafpeek events NAME` prints every event in it.
+- **Record once:** `leafpeek record NAME`, with the game open. Then `leafpeek events NAME` prints every event in it, and `leafpeek read NAME` the status bar's values, as often as you like, without the game. The recording's pictures are PNG files, which your program can hand to a host.
 - **No recording comes with LeafPeek,** since whole pictures show other players' names and chat. Keep yours out of public places for the same reason ([recordings.md](recordings.md)).
 - **There is no kit yet** for testing a plugin against a made-up engine.
 
@@ -276,7 +244,7 @@ Other parts that you pass on have their own terms:
 | Part | What it asks |
 |---|---|
 | The item, map and equipment tables | Name OSMS Data Explorer, CC BY 4.0 ([game-data.md](game-data.md#source-and-credit)) |
-| The reader's files for a web page: Python, NumPy, OpenCV with FFmpeg, and others | Link to their licences and sources, which are made with the files ([browser-reader.md](browser-reader.md#what-we-give-out)) |
+| The reader's files for a web page, and the program itself, with the packages in them | Pass on their licence texts: `licences.txt`, which is made with the files ([browser-reader.md](browser-reader.md#the-reader-in-rust)), and `LICENCES.txt` beside the program |
 | The game's names and icons | They are Nexon's, and no licence here covers them |
 
 This is no legal advice.
@@ -287,7 +255,7 @@ LeafPeek's version begins with 0. **Until 1.0 the interfaces for plugins, displa
 
 ## The rules
 
-LeafPeek works from pictures of the screen alone. It reads no memory, no game files and no network traffic, and sends no input to the game ([design, section 2](design.md#2-rules-that-cannot-be-broken)). `leafpeek check-rules FOLDER` looks through Python files for functions that
+LeafPeek works from pictures of the screen alone. It reads no memory, no game files and no network traffic, and sends no input to the game ([design, section 2](design.md#2-rules-that-cannot-be-broken)). `leafpeek check-rules FOLDER` looks through Python and Rust files for functions that
 would break these rules.
 
 That is what LeafPeek does and does not do. It is no promise that the game's owners permit a tool built on it ([Disclaimer](../README.md#disclaimer)).

@@ -33,7 +33,7 @@ After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`;
 
 ## Setting up
 
-LeafPeek is written in Rust, and its web pages in TypeScript. Version 0.3, in Python, is still here for some weeks ([below](#version-03-in-python)).
+LeafPeek is written in Rust, and its web pages in TypeScript. Version 0.3, in Python, is still here until right after 0.4.0 ([below](#version-03-in-python)).
 
 1. Install Rust with [rustup](https://rustup.rs). The exact version stands in `rust/rust-toolchain.toml`, and rustup fetches it by itself at the first command.
 2. Get the repository with Git. On Windows, allow long file names first, for Windows and for Git: some paths in `docs/work/` are too long otherwise.
@@ -61,7 +61,7 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 
 ### Version 0.3, in Python
 
-The `.py` files are LeafPeek 0.3. They are frozen: only a fault that loses or falsifies records, or a change of the game that stops LeafPeek, is still mended there, and then in Rust as well. A later version deletes them.
+The `.py` files are LeafPeek 0.3. They are frozen: only a fault that loses or falsifies records, or a change of the game that stops LeafPeek, is still mended there, and then in Rust as well. They leave right after 0.4.0, as soon as their last tools have a successor.
 Some of them still do work for the Rust version: `tools/`, and the tests that start a browser. For these, at the repository's top:
 
 - **Set up** a virtual environment: `python3 -m venv .venv`, then `.venv/bin/pip install -e '.[mac,dev]'`, or on Windows `.venv\Scripts\python -m pip install -e ".[windows,dev]"`. It takes Python 3.13 or newer, with Tk.
@@ -268,7 +268,7 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems and the file for web pages, built from that commit on each computer, with their checksums.
+7. **The programs** for both systems, built from that commit on each computer ("Building LeafPeek in Rust as it is given out", above). Both zips go into one folder, where `shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt` makes the common file.
 8. **The tag and the GitHub release**, with these files, on the commit of `main` that was checked:
 
    ```sh
