@@ -46,12 +46,42 @@ Windows stay on that computer, like any other, and are sorted there.
 4. **Mark what is left over** with the category `to-remove`.
 
 5. **Check before deleting:**
+   - `leafpeek recording list` shows no `needed by` beside it. A recording with that is never deleted (below, "What a recording shows").
    - `grep -rn "NAME" tests tools leafpeek` finds nothing that reads it. Recordings that tests use must stay whole and keep their name.
    - Each part that was cut from it plays: `leafpeek events PART`.
 
 6. **Delete the leftovers.** Deleting cannot be undone, so do the checks in step 5 first. An agent does not need to ask the project owner (decided 2026-12-03), and says afterwards what it deleted.
 
 `leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
+
+## What a recording shows
+
+So that nobody has to look through every recording to learn whether something was collected already, each recording says which things its pictures show. A thing is named by one word of
+`tasks/words.txt`, such as `own-shop` or `inventory`. Words marked `read` are found by LeafPeek. Those marked `added` are said by whoever looked at the pictures.
+
+```bash
+leafpeek recording shows NAME                                            # reads each picture, and names the open tasks it may answer
+leafpeek recording shows NAME --add "to-sell equipment" --pictures 49-84  # what you saw yourself, also where LeafPeek missed a word
+leafpeek recording shows NAME --not-seen "to-sell"                       # you looked, and it is in no picture
+leafpeek recording shows                                                 # reads every recording that has a category
+```
+
+- **Do it after cutting and describing.** Only a recording in `recordings/` with a category keeps its words. For a task's result, and for a capture without a category, they are only printed.
+- **Reading again** replaces LeafPeek's own words and keeps the added ones. Do it after a change to a reader.
+- **A cut part** keeps the words of its pictures.
+- **A browser's pictures** are read as the game's own, so few words or none are found in them. Add what you see.
+
+**Searching:** `leafpeek recording find "own-shop to-sell"` names the recordings with a picture that shows all these words, or `find --task ID` those that an open task needs. It changes nothing, and prints three lists:
+
+- **Shows it:** the recording, its pictures and their size, the computer, and what rests on it.
+- **Nobody has looked:** the other words are there, and one was never looked for.
+- **Not read yet:** recordings, captures and results without words, and those that only another version of LeafPeek read.
+
+Each computer has its own recordings. Ask the session on the other one to search there, in a comment on the work item.
+
+**What rests on a recording:** when a work item or a test needs it to stay, say so with `leafpeek recording describe NAME --needed-by leafpeek.work/...`. Each call adds one, and `--needed-by ""` removes all. `list` and `find` show it.
+
+**A new word** names something on the game's screen that a task needs, never an item, a map or a person. Add it in `tasks/words.txt` with that task. A test allows at most 12.
 
 ## Debug pictures
 
@@ -70,9 +100,11 @@ Previous and Next, its title with the kind and amount, and "Mac only" or "Window
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
 delay). A recording runs from the moment Start Recording is pressed until Stop Recording or the task's longest time. It is
 refused while another recording is running (one that has ended can still be being written as the next one starts), and with
-`--record` (cut the part you need from that recording instead); while it runs, a level-up or death starts no recording of its own. To reread the task files, turn the plugin off and on in the
-settings window. The panel lists only the tasks that fit where the game's pictures come from (the computer LeafPeek captures
+`--record` (cut the part you need from that recording instead); while it runs, a level-up or death starts no recording of its own. The panel reads the task files again
+every 10 seconds while nothing is under way, so a new or deleted one is seen without a restart. The panel lists only the tasks that fit where the game's pictures come from (the computer LeafPeek captures
 the game on); a task for the other computer is not listed, and a row such as `Not shown: 1 task for Windows` counts them.
+The task whose result answers most of the others comes first. A task that another one's result answers says so, for example `A result of "Any item put up" answers this too`, with
+`, if it shows equipment` when one word more is needed; the other task then says `With equipment it answers "Price window with equipment" too`. Nothing is said of a task with `besides`.
 When LeafPeek cannot tell where the pictures come from, every task is listed, and if any of them is for one computer, a row
 says that where the pictures come from is not known.
 Beside Capture or Start Recording, **Discard Last** appears once the task has a result and nothing is under way (no countdown,
@@ -85,14 +117,13 @@ gives its buttons back; an answer that comes later is still shown and counted. A
 plugin is shown, and ends a wait of the current run only when it is for the same task (and, for a recording or discard, the
 same result); a report's ends one only while a report is being saved. LeafPeek never deletes a result.
 A row such as `Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)` counts the
-result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
-turned off and on.
+result folders left behind by finished tasks; it is worked out each time the task files are read.
 
 **Use a task or a guide?** A collection guide (`guides/`, `cargo dev collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
 the owner, collected inside `leafpeek run --overlay` with the overlay and the readers live, as recordings or captures.
 
-1. **Adding a task.** When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
+1. **Adding a task.** First search for what is there already: `leafpeek recording find "<words>"`, on both computers. When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
    the work item in `work`, and say in the item that it waits on the task. Write the instructions as short as they can be: one
    sentence that names the picture wanted, such as "Capture a hovered item with Very Fast attack speed" (the owner, 2026-12-22).
    Leave out how to get there and what the panel's buttons do. Use a numbered list only for steps that are peculiar or must be
@@ -109,11 +140,13 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
    | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
+   | `shows` | in this repository `shows`, `besides` or both | what must be seen: a list, of which each line is the words of `tasks/words.txt` that one picture must show together, such as `[own-shop to-sell]`. A recording must have a picture for each line |
+   | `besides` | as `shows` | one sentence of at most 200 letters: what the words cannot say, such as "a Pass in the Etc tab" |
    | `instructions` | yes | what to do in the game, as short steps in plain words, at most 1,000 letters. A line that begins with `1.` or `-` starts a new row in the panel; other line breaks are spaces |
 
    Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, `seconds` on
-   a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks
-   still work. A test of the package `leafpeek` checks that every task file loads and names a work item that exists.
+   a capture, `delay` on a recording or an unknown word in `shows` makes the file wrong: the panel lists it in red with the reason, and the other tasks
+   still work. A test of the package `leafpeek` checks that every task file loads, has `shows` or `besides`, and names a work item that exists.
 
 2. **Using the results.** In Claude Code, `.claude/agents/collected-data-processor.md` is an agent for this: give each result to one of its own (the owner, 2026-12-28). They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
    are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
@@ -125,7 +158,8 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    task recording it started, which is then saved as usual. Every recording tool takes their path:
    `leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
    `leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
-   cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
+   cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), run
+   `recording shows <new name>`, which names other open tasks it may answer, add the work item with `recording describe <new name> --needed-by`, and note in the
    work item which results and parts were used. The panel counts a result once it has at least one picture, unless it is
    discarded; taking more than `amount` is allowed, and the agent picks which to use.
    **Discarded results** (Discard Last on the panel) are in `tasks/<id>/discarded/<id>-<n>`: never counted, their numbers never

@@ -3099,6 +3099,10 @@ plugin ends while LeafPeek runs, turned off or crashed (`Running._forget`), so t
 stop it; it is then saved as usual. A task recording that fails part way keeps the pictures written before the failure, as a
 moment recording does, is counted by the panel once it holds a picture, and is named with its folder in the core's log.
 `leafpeek host-process` never looks for it.
+A task file can say what it needs to see, in words of `tasks/words.txt` (`shows`), and in one sentence what the words cannot say (`besides`; decided 2026-12-28; docs/recordings.md, "Collection
+tasks"). From these the panel puts the task whose result answers most of the others first, and says on a task which other one's result answers it. It never says so of a task with `besides`, for
+another computer, or that needs more results. A capture never answers a task for a recording. The panel only tells: counts and results stay as they are, and an agent closes a task after looking at
+the pictures. It reads the task files again every 10 seconds unless a recording, a countdown or a discard is under way.
 Its panel also has **Discard Last** (decided 2026-12-13; docs/recordings.md, "Collection tasks"): after a confirmation, the
 plugin sends `collect` with `kind` `discard`, the task, `name` (its newest result) and `amount`, and the collector moves that
 result into `<data folder>/tasks/<task>/discarded/`, where it is never counted and its number never given again, adds a
@@ -3687,6 +3691,10 @@ Recordings live in a data folder outside the repository (`~/LeafPeekData`, or th
 captures without a category (1000 unless changed): after each capture, and when `leafpeek run` starts, the oldest by
 the time in its name is deleted, at most 10 at a time. A capture with a category, a renamed one, one holding anything
 besides its picture, and every other recording are never deleted (`rust/frames/src/keeping.rs`).
+A recording's `about.json`, which holds what is said about it later, has two more fields (decided 2026-12-28). `shows` says which pictures show which of the things in `tasks/words.txt`: for each word
+that was looked for, ranges of the pictures' numbers, none when it was not seen. LeafPeek's own words and those of whoever looked stand apart, with the version of LeafPeek that read them. Several
+words count together only where one picture has them all. A cut part keeps the field, since its pictures keep their names. `needed_by` lists the work items and tests that rest on the recording, which
+is then not deleted; a cut part begins without it. A capture without a category gets neither from reading it, since a further file would take it out of the limit above.
 What the Development plugin collects for a collection task (12.5) is a recording in this format in `tasks/<task>/` in the
 data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
 `tasks/<task>/.last` before each result is started, so a number is never used again), with the

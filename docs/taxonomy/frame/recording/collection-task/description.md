@@ -1,1 +1,1 @@
-A request, kept as a file in the repository's `tasks/` folder and linked to one work item, for the project owner to collect recordings or captures in the game; its results are kept in a folder of their own in the data folder.
+A request, kept as a file in the repository's `tasks/` folder and linked to one work item, for the project owner to collect recordings or captures in the game. It names the [sights](tcw://leafpeek.taxonomy/frame/recording/sight) that it needs, and in a sentence what they cannot say; its results are kept in a folder of their own in the data folder.

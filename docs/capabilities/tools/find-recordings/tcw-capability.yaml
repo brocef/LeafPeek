@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: Find the recordings that show something
+Status: Supported
+Subject:
+- leafpeek.taxonomy/frame/recording/sight
+- leafpeek.taxonomy/recording-and-replay

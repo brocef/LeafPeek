@@ -1,0 +1,1 @@
+A thing on the game's screen that a picture can show, such as the player's own shop, named by one word of the fixed list in `tasks/words.txt`. LeafPeek finds some sights itself; others are said by whoever looked at the picture.

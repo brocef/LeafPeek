@@ -1,1 +1,1 @@
-As a tester, I can cut the key moments out of a recording, sort recordings by category, and delete the rest without losing the parts I kept.
+As a tester, I can cut the key moments out of a recording, sort recordings by category, note which work items and tests rest on one so that it is not deleted, and delete the rest without losing the parts I kept.
