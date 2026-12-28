@@ -57,7 +57,7 @@ The messages of `types::protocol::send` are f:message: Python's own code sends e
 
 | Test | Where |
 |---|---|
-| `test_what_is_not_declared_is_left_out_and_loses_no_reading`, `test_what_is_no_list_of_parts_loses_no_reading`, `test_a_panel_s_odd_answer_loses_no_picture`, `test_a_reader_of_an_extension_that_declares_nothing_says_nothing` | Not needed for what does not fit the types, such as text of the game or no list. `types::rules::Reasons::allow` has a test; the engine does not ask it (`rust/types/src/rules.rs`) |
+| `test_what_is_not_declared_is_left_out_and_loses_no_reading`, `test_what_is_no_list_of_parts_loses_no_reading`, `test_a_panel_s_odd_answer_loses_no_picture`, `test_a_reader_of_an_extension_that_declares_nothing_says_nothing` | What does not fit the types, such as text of the game or no list, cannot be written. All else that a panel does not declare (`Panel::reasons`), a number too, is left out in `analysis::passed_on`: `what_a_panel_does_not_declare_is_left_out_and_the_log_says_so_once` in `rust/engine/tests/running.rs`. A reader's own word that was forgotten there would be missing in the books' pictures |
 | `test_a_declaration_that_says_nothing_certain_is_refused_when_it_is_made` | `types::rules`, `Reasons::fault` |
 | `test_two_readings_are_equal_whatever_they_say_of_unread_parts` | `types::readings`, a test of the same name |
 | `test_an_extension_can_be_a_key` | Not needed: nothing in Rust takes an extension as a key |
