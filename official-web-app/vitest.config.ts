@@ -6,6 +6,7 @@
 import { defineConfig } from "vitest/config";
 
 const withSupabase = { globalSetup: "test/supabase.ts", testTimeout: 30_000, hookTimeout: 30_000 };
+const withReader = ["test/build-reader.ts", "test/supabase.ts"];
 
 export default defineConfig({
   test: {
@@ -13,8 +14,8 @@ export default defineConfig({
       { test: { name: "plain", include: ["test/plain/**/*.test.ts"] } },
       { test: { name: "build", include: ["test/two-builds/**/*.test.ts"], testTimeout: 120_000 } },
       { test: { name: "database", include: ["test/database/**/*.test.ts"], ...withSupabase } },
-      { test: { name: "browser", include: ["test/browser/**/*.test.ts"], ...withSupabase } },
-      { test: { name: "pictures", include: ["test/pictures/**/*.test.ts"], ...withSupabase } },
+      { test: { name: "browser", include: ["test/browser/**/*.test.ts"], ...withSupabase, globalSetup: withReader } },
+      { test: { name: "pictures", include: ["test/pictures/**/*.test.ts"], ...withSupabase, globalSetup: withReader } },
       { test: { name: "container", include: ["test/container/**/*.test.ts"], testTimeout: 600_000, hookTimeout: 900_000 } },
     ],
   },

@@ -512,7 +512,8 @@ describe("loading and the check", () => {
       reader().set({ loading });
       expect(sharing.current()).toMatchObject({ stage: "loading", loading });
     }
-    expect(loadingWords("packages")).toBe("LeafPeek is loading: its packages (2 of 3)");
+    expect(loadingWords("packages", "python")).toBe("LeafPeek is loading: its packages (2 of 3)");
+    for (const loading of ["python", "packages", "leafpeek"] satisfies Loading[]) expect(loadingWords(loading, "rust")).toBe("LeafPeek is loading."); // "python" stands there until the reader has said anything
     expect(sideBarSays(sharing.current())!.text).toBe("LeafPeek is loading");
     reader().set({ stage: "ready" });
     expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: false, blind: false });
