@@ -105,6 +105,7 @@ The slot itself still shows the item while it is dragged. So this is compared wi
 The Market Analyzer goes from picture to picture.
 
 1. **Noted.** A description reads, and the mouse's point is on a slot of the inventory. Noted are the slot, the tab with the part of it in sight, the name, the stats and the item's picture. Any other open description ends the note: one over no slot, or one that does not read.
+   - **A description that was drawn already before the inventory was scrolled or its tab changed counts for nothing.** The game can draw it a little longer, over another item that looks the same. It counts again once it is gone in one picture, or surely has another name, (+N) or stats.
 2. **Dragged.** No description is open and the hand is closed.
    - The noted slot fits, and it shows the picture from the description: the item is confirmed.
    - The hand or the item covers the noted slot: nothing is said yet.
@@ -135,7 +136,7 @@ The Market Analyzer goes from picture to picture.
 - **A quarter, half and three quarters missed** at random, 27,000 runs: none wrong.
 - **The same with four places** tried on the Mac's pictures: every number above is the same, and none is wrong.
 
-**Twenty-two made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, a drag in another tab, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the same with the other Bazlud covered in the only picture of the drag, a Bazlud at the picture's edge described in one picture alone, the box of the one Bazlud still drawn with the hand on the other, a second slot that fits again in the last picture, the box off for a piece, a window without a drag.
+**Twenty-seven made sequences,** put together from the recordings, each with the item it must name, or none. Named: a drag as it was, one after a cancelled one, both Bazluds, a drag in another tab, a drag after a scroll with the box gone in between or with another item's box, and a second slot that fits while the hand was seen on the noted one. Nothing: the tab changed, scrolled, sorted, the slot empty, a description that does not read, the inventory closed, let go before the window came, a second slot that fits while the hand was not seen, the clean Bazlud pointed at and the (+7) dragged, the same with the other Bazlud covered in the only picture of the drag, a Bazlud at the picture's edge described in one picture alone, the box of the one Bazlud still drawn with the hand on the other, a second slot that fits again in the last picture, the box still drawn after a scroll with a second slot that fits and with none, the same after a change of the tab, the box off for a piece, a window without a drag.
 
 ### The cases asked about
 

@@ -2883,7 +2883,7 @@ value on the game by the same rules, with these differences:
 - **Beside that window stand the prices of its item** (the owner, 2026-12-28; `analyzer/to_sell.rs`): its name, both market values, the player's own last price and the NPC price. Work item
   `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`, whose spec has the trials.
   - **Which item it is** is worked out by a rule over several pictures (`to_sell.rs`), since the window does not say it:
-    1. A description reads while the mouse is on a slot: that item is noted. Any other description ends the note.
+    1. A description reads while the mouse is on a slot: that item is noted. Any other description ends the note. One that was drawn already before the inventory was scrolled or its tab changed counts for nothing, until it is gone in one picture or surely has another item.
     2. In each picture after it the hand is closed, the same part of the same tab is in sight, and the slot fits and shows the picture from the description. While something covers the slot, nothing is said yet. Anything else ends the note.
     3. The first of these pictures shows the closed hand on the slot, or the last one rules out every other slot. Else it can be another item that looks alike. At the picture's edge, where the box stays behind the mouse, the first way needs two pictures in a row with the same description.
     4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.

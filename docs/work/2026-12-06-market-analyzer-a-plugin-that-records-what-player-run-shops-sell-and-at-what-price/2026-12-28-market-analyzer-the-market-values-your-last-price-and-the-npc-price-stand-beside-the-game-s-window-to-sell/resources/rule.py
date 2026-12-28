@@ -10,14 +10,20 @@ APART = 0.6  # seconds: nobody puts one item down and brings another in this tim
 
 def play(pictures, apart=APART):
     """For each picture with the window: the picture, and the item as (name, improved) or None."""
-    note = item = before = view = None
+    note = item = before = view = stood = void = None
     was_open, said = False, []
     for one in pictures:
         if before is not None and one["time"] - before > apart:
-            note = item = view = None
+            note = item = view = stood = void = None
             was_open = False
         before = one["time"]
         slots, description = one["slots"] and {int(slot): look for slot, look in one["slots"].items()}, one["description"]
+        seen = view if one["part"] is None or one["window"] else (one["tab"], one["part"])
+        if not description or void and other(void, description):
+            void = None
+        if stood and seen != view and description and not other(stood, description):
+            void = description  # it was drawn before the tab was scrolled or changed: nobody knows whether it is of the item that is there now
+        view, stood = seen, description
         if one["window"]:
             if not was_open:
                 item = known(note, one)
@@ -26,9 +32,8 @@ def play(pictures, apart=APART):
             note = None
             said.append((one, item))
         elif description:
-            view = (one["tab"], one["part"]) if one["part"] is not None else view
             last, note = note, None
-            if description["name"] and description["slot"] is not None:
+            if description["name"] and description["slot"] is not None and not void:
                 # At the picture's edge the box can be of another moment than the hand, unless two pictures in a row say the same
                 same = last and last["first"] and all(last[key] == description[key] for key in ("name", "improved", "numbers", "slot"))
                 note = {**description, "view": view, "first": True, "sure": same or not description["edge"], "seen": False, "confirmed": False, "others": set(range(30))}
@@ -45,10 +50,13 @@ def play(pictures, apart=APART):
                 note["first"] = False
         else:
             note = None
-        if not description and not one["window"] and one["part"] is not None:
-            view = (one["tab"], one["part"])
         was_open = bool(one["window"])
     return said
+
+
+def other(before, now):
+    """Whether a description surely has another item than the one before. What did not read says nothing."""
+    return any(before[key] and now[key] and before[key] != now[key] for key in ("name", "numbers")) or bool(before["name"] and now["name"]) and before["improved"] != now["improved"]
 
 
 def known(note, one):
@@ -113,6 +121,21 @@ def sequences(items, pieces):
     def also_fits(one):
         one["slots"] = one["slots"] and {**one["slots"], "11": next((look for look in one["slots"].values() if look != "covered"), "covered")}
 
+    def scrolled_at(first):
+        def change(one):
+            if one["picture"] >= first and one["part"] is not None:
+                one["part"] = 40
+        return change
+
+    def tab_from(first):
+        def change(one):
+            if one["picture"] >= first and one["tab"]:
+                one["tab"] = "deco"
+        return change
+
+    def let_go(one):
+        one.update(hand="open", slots=None, part=40)
+
     def on_the_other(one):
         one["mouse"] = 9
         if one["description"]:
@@ -131,6 +154,11 @@ def sequences(items, pieces):
         "scrolled before the drag, a piece": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(part=40))), None),
         "scrolled before the drag, in another tab": (joined(of("items", 37, 38), changed(of("items", 39, 48), lambda one: one.update(part=one["part"] and 40))), None),
         "another tab as it was": (joined(of("items", 37, 48)), ("Lupin Doll", 0)),
+        "scrolled, and the box still drawn: at the edge, in two pictures": (joined(changed(of("equipment", 21, 24), scrolled_at(23)), changed(of("equipment", 25, 50), scrolled_at(0))), None),
+        "scrolled, and the box still drawn: no other slot fits": (joined(changed(of("items", 125, 127), scrolled_at(127)), changed(of("items", 129, 135), scrolled_at(0))), None),
+        "the tab changed, and the box still drawn": (joined(changed(of("equipment", 21, 24), tab_from(23)), changed(of("equipment", 25, 50), tab_from(0))), None),
+        "scrolled, the box gone in one picture, and drawn anew": (joined(changed(of("equipment", 21, 22), scrolled_at(22)), changed(of("equipment", 28, 28), let_go), changed(of("equipment", 23, 50), scrolled_at(0))), plus),
+        "scrolled, and another item's box": (joined(of("equipment", 13, 14), changed(of("equipment", 15, 16), scrolled_at(0)), changed(of("equipment", 25, 50), scrolled_at(0))), plus),
         "sorted: another item in the slot": (joined(of("items", 126, 127), changed(of("items", 128, 135), look_changed)), None),
         "the slot is empty": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(slots=one["slots"] and {}))), None),
         "a description that does not read": (joined(of("items", 126, 127), changed(of("items", 127, 127), lambda one: one.update(description=unread)), of("items", 128, 135)), None),

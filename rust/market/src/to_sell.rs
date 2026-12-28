@@ -45,6 +45,15 @@ impl Item {
         if self.improved == 0 { self.name.clone() } else { format!("{} (+{})", self.name, self.improved) }
     }
 
+    /// Whether this is surely another item. What did not read says nothing.
+    fn is_other(&self, other: &Self) -> bool {
+        fn differ<T: PartialEq>(one: Option<&T>, other: Option<&T>) -> bool {
+            one.zip(other).is_some_and(|(one, other)| one != other)
+        }
+        let numbers = |one: &Numbers, other: &Numbers| differ(one.stats.as_ref(), other.stats.as_ref()) || differ(one.slots.as_ref(), other.slots.as_ref());
+        self.name != other.name || self.improved != other.improved || self.numbers.as_ref().zip(other.numbers.as_ref()).is_some_and(|(one, other)| numbers(one, other))
+    }
+
     fn is_same(&self, other: &Self) -> bool {
         (&self.name, self.improved, self.id, &self.numbers) == (&other.name, other.improved, other.id, &other.numbers)
     }
@@ -80,8 +89,10 @@ pub struct Picture {
     pub window: Option<Option<bool>>,
     /// A description is open, or may be.
     pub description: bool,
-    /// The item of that description, where it reads and the mouse is where the description puts it.
+    /// The item of that description, where it reads.
     pub described: Option<Item>,
+    /// The mouse is not where that description puts it, or nobody knows.
+    pub elsewhere: bool,
     /// The description's box touches the picture's edge, or may. The game then moves it away from the mouse, so it can be of another moment than the hand.
     pub at_edge: bool,
     /// None where the inventory is not in sight.
@@ -98,8 +109,8 @@ impl Picture {
         let numbers = first("equipment_numbers");
         // Taken as one at the edge unless both say that it is not
         let at_edge = [first("descriptions"), numbers].iter().any(|one| one.and_then(|one| one.get("at_edge")).and_then(Json::truth) != Some(false));
-        let on_item = numbers.and_then(|numbers| numbers.get("mouse")).is_some_and(|mouse| *mouse != Json::Null);
-        let described = first("descriptions").filter(|_| on_item).and_then(|one| {
+        let elsewhere = numbers.and_then(|numbers| numbers.get("mouse")).is_none_or(|mouse| *mouse == Json::Null);
+        let described = first("descriptions").and_then(|one| {
             let (name, id) = (one.get("name")?.text().filter(|name| !name.is_empty())?, one.get("id").and_then(Json::whole));
             let tab = inventory.as_ref().and_then(|inventory| inventory.tab.as_deref());
             let whole = matches!(tab, Some(EQUIPMENT | COSMETIC)) || whole_stack(id);
@@ -112,6 +123,7 @@ impl Picture {
             window: state.areas.has("to_sell").then(|| now("to_sell").and_then(|value| value.get("bundle")).and_then(Json::truth)),
             description: numbers.is_some() || first("descriptions").is_some() || inventory.as_ref().is_some_and(|inventory| inventory.description),
             described,
+            elsewhere,
             at_edge,
             inventory,
         })
@@ -147,6 +159,29 @@ struct Note {
     others: BTreeSet<i64>,
 }
 
+/// A description that was drawn already when the inventory was scrolled or its tab changed. The game can draw it for another picture or two, over another item that
+/// looks the same. So it counts for nothing until it is gone in one picture, or surely has another item.
+#[derive(Debug, Default)]
+struct LeftOver {
+    /// Whether the last picture had a description, and its item, where that read.
+    last: Option<Option<Item>>,
+    /// The newest one is such a description.
+    now: bool,
+}
+
+impl LeftOver {
+    /// `changed`: another part of the inventory is in sight than in the picture before.
+    fn follow(&mut self, changed: bool, description: bool, item: Option<&Item>) {
+        let Some(last) = self.last.take().filter(|_| description) else {
+            *self = Self { last: description.then(|| item.cloned()), now: false };
+            return;
+        };
+        let is_other = last.as_ref().zip(item).is_some_and(|(last, item)| last.is_other(item));
+        self.now = !is_other && (self.now || changed);
+        self.last = Some(item.cloned().or(last)); // one that did not read may still be the last that did
+    }
+}
+
 /// Follows the pictures, each given once.
 #[derive(Debug, Default)]
 pub struct Following {
@@ -156,6 +191,7 @@ pub struct Following {
     note: Option<Note>,
     /// What was last read of which part of the inventory is in sight.
     view: Option<InSight>,
+    left_over: LeftOver,
     was_open: bool,
     item: Option<Item>,
 }
@@ -179,14 +215,18 @@ impl Following {
             self.forget();
         }
         self.before = Some(picture.time);
-        let Picture { window, description, described, at_edge, inventory, .. } = picture;
+        let Picture { window, description, described, elsewhere, at_edge, inventory, .. } = picture;
         let inventory = inventory.as_ref();
         let before = std::mem::replace(&mut self.named, described.as_ref().map(|item| item.name.clone()));
         let note = self.note.take();
         if window.is_none()
             && let Some(inventory) = inventory.filter(|inventory| inventory.part.is_some())
         {
-            self.view = Some((inventory.tab.as_deref().map(str::to_owned), inventory.part.clone()));
+            let view = Some((inventory.tab.as_deref().map(str::to_owned), inventory.part.clone()));
+            let changed = std::mem::replace(&mut self.view, view.clone()) != view;
+            self.left_over.follow(changed, *description, described.as_ref());
+        } else {
+            self.left_over.follow(false, *description, described.as_ref());
         }
         if let Some(ticked) = *window {
             if !self.was_open {
@@ -195,7 +235,8 @@ impl Following {
                 self.item = None; // something is dragged, so by the next picture this can be another window
             }
         } else if *description {
-            let noted = described.as_ref().zip(inventory).and_then(|(item, inventory)| {
+            let counts = !elsewhere && !self.left_over.now;
+            let noted = described.as_ref().filter(|_| counts).zip(inventory).and_then(|(item, inventory)| {
                 let item = Item { twice: before.as_ref() == Some(&item.name), ..item.clone() };
                 let slot = inventory.mouse?;
                 let again = note.as_ref().is_some_and(|last| last.first && last.slot == slot && last.item.is_same(&item));
@@ -404,6 +445,42 @@ mod tests {
     }
 
     #[test]
+    fn a_description_from_before_the_inventory_was_scrolled_or_its_tab_changed_counts_for_nothing() {
+        let bazlud = |improved, part: &str, at_edge| {
+            let mut one = Picture { described: Some(item("Bazlud", improved, true)), at_edge, ..described("Bazlud", SCIMITAR, 8) };
+            one.inventory.as_mut().unwrap().part = Some(part.into());
+            one
+        };
+        let in_tab = |mut one: Picture, tab: &str| {
+            one.inventory.as_mut().unwrap().tab = Some(tab.to_owned().into());
+            one
+        };
+        let twins = [(8, SCIMITAR), (9, SCIMITAR)];
+        let after = |before: &[Picture], fits: &[(i64, &str)], tab: &str| {
+            let mut drag = [on_slot(tab), dragged(tab, None, fits, &[]), window(Some(true))];
+            drag.iter_mut().take(2).filter_map(|one| one.inventory.as_mut()).for_each(|one| one.part = Some("2".into()));
+            last(&[before, &drag].concat())
+        };
+        let found = Some("Bazlud (+7)".to_owned());
+        let (old, still) = (bazlud(7, "1", true), bazlud(7, "2", true));
+        assert_eq!(after(&[still.clone(), still.clone()], &twins, "equip"), found, "nothing was scrolled");
+        assert_eq!(after(&[old.clone(), still.clone(), still.clone()], &twins, "equip"), None, "two pictures after it");
+        assert_eq!(after(&[old.clone(), still.clone()], &twins[..1], "equip"), None, "no other slot fits");
+        assert_eq!(after(&[bazlud(7, "1", false), bazlud(7, "2", false)], &twins, "equip"), None, "away from the edge");
+        let other_tab = |one: &Picture| in_tab(one.clone(), "deco");
+        assert_eq!(after(&[still.clone(), other_tab(&still), other_tab(&still)], &twins, "deco"), None, "the tab changed");
+        // In between it did not read, or the mouse was not where it puts it
+        let unread = Picture { described: None, ..still.clone() };
+        assert_eq!(after(&[old.clone(), unread.clone(), still.clone()], &twins[..1], "equip"), None);
+        assert_eq!(after(&[Picture { elsewhere: true, ..old.clone() }, still.clone()], &twins[..1], "equip"), None);
+        // It counts again once it was gone in one picture, or shows another item
+        let mut gone = nothing();
+        gone.inventory.as_mut().unwrap().part = Some("2".into());
+        assert_eq!(after(&[old.clone(), still.clone(), gone, still.clone(), still.clone()], &twins, "equip"), found);
+        assert_eq!(after(&[bazlud(0, "1", true), still.clone(), still.clone()], &twins, "equip"), found);
+    }
+
+    #[test]
     fn every_other_slot_must_be_ruled_out_in_the_last_picture_of_the_drag() {
         let covered = dragged("equip", None, &[(8, SCIMITAR)], &[20]);
         assert_eq!(last(&[described("Scimitar", SCIMITAR, 8), covered.clone(), window(None)]), None);
@@ -508,11 +585,12 @@ mod tests {
             assert!(picture.description && picture.inventory.is_some());
             picture.described.map(|item| (item.title(), item.whole))
         };
+        let elsewhere = |mouse: &str| Picture::of(&state(5.0, "", &values(mouse, "equip", "null"))).unwrap().elsewhere;
         let named = |whole| Some(("Bazlud (+7)".to_owned(), whole));
         assert_eq!(whole("[10, 20]", "equip", "null"), named(true));
         assert_eq!(whole("[10, 20]", "use", "2070003"), named(true), "throwing stars");
         assert_eq!(whole("[10, 20]", "use", "2000000"), named(false));
-        assert_eq!(whole("null", "equip", "null"), None);
+        assert!(elsewhere("null") && !elsewhere("[10, 20]"));
         let edge = |change: fn(String) -> String| Picture::of(&state(5.0, "", &change(values("[10, 20]", "equip", "null")))).unwrap().at_edge;
         assert!(!edge(|values| values) && edge(|values| values.replacen("\"at_edge\": false", "\"at_edge\": true", 1)));
         assert!(edge(|values| values.replace("\"at_edge\": false, \"mouse\"", "\"at_edge\": true, \"mouse\"")) && edge(|values| values.replace(", \"at_edge\": false", "")));
