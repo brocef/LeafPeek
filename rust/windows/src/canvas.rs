@@ -436,8 +436,11 @@ impl Canvas for WinCanvas {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use system::{Action, Button, Drag, Dragged};
-    use windows::Win32::UI::WindowsAndMessaging::{WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostThreadMessageW, WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NULL};
 
     use super::*;
 
@@ -502,6 +505,72 @@ mod tests {
             canvas.told(format!("number {number}"), later + 3 * QUIET);
         }
         assert_eq!((canvas.troubles().len(), canvas.troubles().len()), (DIFFERENT, 0));
+    }
+
+    fn says(message: u32) {
+        // SAFETY: the message is for this thread alone.
+        unsafe { PostThreadMessageW(GetCurrentThreadId(), message, WPARAM(7), LPARAM(0)) }.unwrap();
+    }
+
+    #[test]
+    fn messages_without_end_hold_a_wait_no_longer_than_its_time() {
+        let mut canvas = WinCanvas::new().unwrap();
+        drawn(&mut canvas, GAME).unwrap();
+        canvas.waiting.push_back(Event::Pressed(Action::Capture));
+        let (time, begun, mut handled) = (Duration::from_millis(60), Instant::now(), 0);
+        says(WM_NULL);
+        // Each message that is taken is followed by the next one, as a mouse that never rests
+        let (over, number) = (AtomicBool::new(false), canvas.numbers().unwrap().1);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !over.load(Ordering::SeqCst) {
+                    // SAFETY: the window is this test's own, and Windows takes any number for one.
+                    let _ = unsafe { PostMessageW(Some(window(number)), WM_NULL, WPARAM(0), LPARAM(0)) };
+                }
+            });
+            canvas.wait(time, &mut |_| handled += 1);
+            over.store(true, Ordering::SeqCst);
+        });
+        assert!((time..Duration::from_secs(2)).contains(&begun.elapsed()), "{:?}", begun.elapsed());
+        assert_eq!(handled, 1);
+    }
+
+    #[test]
+    fn a_wait_ends_early_after_something_was_dragged() {
+        let mut canvas = WinCanvas::new().unwrap();
+        drawn(&mut canvas, GAME).unwrap();
+        canvas.hears(WM_LBUTTONDOWN, 1, (20, 15));
+        canvas.hears(WM_MOUSEMOVE, 1, (25, 15));
+        let (begun, mut told) = (Instant::now(), 0);
+        canvas.wait(Duration::from_secs(10), &mut |_| told += 1);
+        assert!((SMOOTH..Duration::from_secs(5)).contains(&begun.elapsed()), "{:?}", begun.elapsed());
+        assert_eq!(told, 2);
+        // And only once
+        let begun = Instant::now();
+        canvas.wait(SMOOTH * 3, &mut |_| {});
+        assert!(begun.elapsed() >= SMOOTH * 3);
+    }
+
+    #[test]
+    fn a_wish_to_quit_that_is_not_the_canvas_s_is_put_back() {
+        let mut canvas = WinCanvas::new().unwrap();
+        says(WM_QUIT);
+        let begun = Instant::now();
+        canvas.wait(Duration::from_secs(10), &mut |_| {});
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        let mut message = MSG::default();
+        // SAFETY: it writes one message, which lives until the call is over.
+        assert!(unsafe { PeekMessageW(&mut message, None, WM_QUIT, WM_QUIT, PM_REMOVE) }.as_bool());
+        assert_eq!((message.message, message.wParam.0), (WM_QUIT, 7));
+    }
+
+    #[test]
+    fn beneath_a_window_that_has_gone_nothing_is_placed() {
+        let canvas = WinCanvas::new().unwrap();
+        let gone = WinCanvas::new().unwrap().numbers().unwrap().0; // closed again at once
+        let controls = &canvas.windows.as_ref().unwrap().controls.window;
+        assert!(!controls.place(After::BeneathOther(&Other::new(gone, 1).unwrap())));
+        assert!(Other::new(gone, gone).is_none() && Other::new(0, 1).is_none()); // never the game's window
     }
 
     /// Every drag of the drawing at `scale`, heard message by message.

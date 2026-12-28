@@ -128,6 +128,26 @@ fn a_detached_program_outlives_the_one_that_started_it() {
     }
 }
 
+/// As when LeafPeek is ended in the task manager: its plugins do not stay behind.
+#[test]
+fn what_a_program_started_ends_when_that_one_is_ended_by_force() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    // Started by Rust's own library, and so in no job of ours
+    let first = [std::env::current_exe().unwrap().into_os_string(), "--exact".into(), "a_program_that_starts_another".into(), "--ignored".into()];
+    let mut first = std::process::Command::new(&first[0]).args(&first[1..]).envs([("LEAFPEEK_PORT", port.as_str()), ("LEAFPEEK_DETACHED", "no")]).spawn().unwrap();
+    let (mut second, _) = listener.accept().unwrap();
+    second.set_read_timeout(Some(LONG)).unwrap();
+    second.read_exact(&mut [0; 4]).unwrap();
+    first.kill().unwrap();
+    first.wait().unwrap();
+    // Its end closes the connection, or breaks it
+    match second.read(&mut [0]) {
+        Ok(count) => assert_eq!(count, 0),
+        Err(error) => assert_eq!(error.kind(), ErrorKind::ConnectionReset),
+    }
+}
+
 #[test]
 fn others_can_ask_while_somebody_waits() {
     let child = start(Program { input: Input::Pipe, ..cmd("pause") });

@@ -4,8 +4,8 @@
 book. What GDI, Windows' library for drawing, measures and draws is compared only on the version of Windows that the book names, and is left out elsewhere:
 `text_widths`, and the cases of `drawn` with GDI's letters. The other cases of `drawn` have letters that are worked out, and run on every computer.
 
-The other names are tests in Rust: `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs` and `own_window.rs` in `rust/windows/tests/`,
-`canvas.rs`, `capture.rs`, `own.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
+The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs` and `own_window.rs` in `rust/windows/tests/`,
+`canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
   `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **None of them has been
@@ -19,7 +19,7 @@ The other names are tests in Rust: `here.rs`, `choose.rs`, `grab.rs`, `own_only.
 
 The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' are in `tests-mac.md`, and those of `test_look.py` that read the files of Windows' part in `tests-overlay.md`.
 
-Of the 302 tests listed, 180 are covered, 22 only live, 38 partly, 31 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
+Of the 302 tests listed, 191 are covered, 22 only live, 36 partly, 22 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
 
 ## Planted faults
 
@@ -180,7 +180,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_covered_nothing_moves_wherever_another_overlay_lies` | book, `moved` |
 | `test_a_walk_cut_short_keeps_the_placement_before_it` | **Partly**: book, `walk`: it gives nothing. That no window is then moved is not checked (`stack`) |
 | `test_a_walk_cut_short_is_logged_once` | **MISSING**: said once: `unread` in `canvas.rs` is a note of its own, apart from the tested `told` |
-| `test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time` | **MISSING**: the other window goes between the look and the move (`stack`). Rust also logs nothing here |
+| `test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time` | **Partly**: `canvas.rs`, `beneath_a_window_that_has_gone_nothing_is_placed`: Windows refuses it. That `stack` then moves nothing more is not checked. Rust also logs nothing here, where Python has a debug line |
 | `test_a_click_through_or_small_window_above_does_not_cover_the_game` | book, `moved` |
 | `test_already_in_place_above_the_covered_game_nothing_moves` | book, `moved` |
 | `test_a_minimized_game_hides_both_windows` | live: `own_overlay.rs`, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
@@ -198,18 +198,18 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_a_button_whose_action_raises_does_not_end_the_canvas` | not needed: the same: a press is handed on as an `Event` |
 | `test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns` | not needed: there are no exceptions; a request to stop is noted |
 | `test_wait_waits_in_windows_at_most_50_ms_at_a_time` | not needed: Python does it for Ctrl+C. Rust waits the whole time, and the overlay draws and looks for a request ten times a second |
-| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | **MISSING**: messages without end (`wait` in `canvas.rs`) |
+| `test_messages_arriving_without_end_do_not_hold_wait_past_its_time` | `canvas.rs`, `messages_without_end_hold_a_wait_no_longer_than_its_time` |
 | `test_no_error_crosses_back_through_windows_from_the_window_procedure` | not needed: the same as for a failing step |
-| `test_wait_puts_back_a_quit_it_did_not_ask_for` | **MISSING**: `WM_QUIT` is put back (`wait`) |
-| `test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed` | **MISSING**: the wait ends early after a drag's move (`SMOOTH` in `canvas.rs`) |
-| `test_close_twice_destroys_both_windows_once_and_frees_everything` | **Partly**: the windows are gone after closing: `own_overlay.rs`, `without_a_game_it_measures_and_shows_nothing`. A second closing, and that GDI's things are given back, are not checked |
+| `test_wait_puts_back_a_quit_it_did_not_ask_for` | `canvas.rs`, `a_wish_to_quit_that_is_not_the_canvas_s_is_put_back` |
+| `test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed` | `canvas.rs`, `a_wait_ends_early_after_something_was_dragged` |
+| `test_close_twice_destroys_both_windows_once_and_frees_everything` | `given_back.rs`, `a_canvas_that_has_ended_holds_nothing_any_more`, and `own_overlay.rs`, `without_a_game_it_measures_and_shows_nothing` |
 | `test_a_bitmap_that_cannot_be_selected_is_freed` | not needed: `Drop` of `Bitmap` gives it back on every way out |
 | `test_a_class_windows_refused_to_unregister_keeps_its_procedure_and_is_used_again` | not needed: Rust never takes the class back |
 | `test_fonts_are_made_with_the_table_s_face_and_weight_and_two_weights_are_two_fonts_and_two_pictures` | book, `drawn` and `text_widths` with GDI |
 | `test_semibold_is_made_as_semibold_from_14_pixels_and_as_bold_below` | book, `drawn` and `text_widths` with GDI |
 | `test_a_mark_the_main_font_lacks_is_measured_and_drawn_from_segoe_ui_symbol_on_one_baseline` | book, `drawn` and `text_widths` with GDI |
 | `test_a_letter_neither_font_has_stays_with_the_main_font_where_font_linking_draws_it` | book, `text_widths` with GDI: Korean, Chinese and a pictograph |
-| `test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included` | **MISSING**: every font is given back (`Drop` of `GdiLetters` in `letters.rs`) |
+| `test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included` | `given_back.rs`, `a_canvas_that_has_ended_holds_nothing_any_more` |
 | `test_the_measure_is_in_pixels_of_the_game_s_picture_and_kept_in_screen_pixels` | **Partly**: `own_overlay.rs`, `without_a_game_it_measures_and_shows_nothing`: divided by the scale. That a width is kept in the screen's pixels, and that the store is emptied when full, are not checked (`measure` in `canvas.rs`) |
 | `test_a_change_to_a_button_s_drawn_shape_or_a_dialog_s_frame_is_drawn_again` | book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
 | `test_surfaces_and_dots_go_to_the_drawing_window_and_a_drawn_button_takes_its_whole_rectangle` | live: book, `drawn`, for the pixels; which window they go to: live, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
@@ -224,8 +224,8 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | Python | Rust |
 |---|---|
 | `test_nothing_is_missing_where_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
-| `test_an_older_windows_is_told_which_version_it_needs` | **MISSING**: the answer "no" and its words (`permissions.rs`) |
-| `test_a_windows_without_the_capture_classes_is_told_the_same` | **MISSING**: the error and its words (`permissions.rs`) |
+| `test_an_older_windows_is_told_which_version_it_needs` | `permissions.rs`, `an_older_windows_is_told_which_version_it_needs` |
+| `test_a_windows_without_the_capture_classes_is_told_the_same` | the same |
 | `test_request_does_nothing` | not needed: Windows' part has no such function; the one of the trait does nothing |
 | `test_this_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
 
@@ -259,7 +259,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_the_letter_picture_is_the_measured_width_and_the_room_at_each_end` | book, `drawn` with GDI |
 | `test_every_mark_has_a_letter_in_the_font_finally_used` | book, `text_widths` and `drawn` with GDI |
 | `test_korean_and_chinese_stay_with_the_main_font_and_are_drawn` | book, `text_widths` and `drawn` with GDI |
-| `test_close_leaves_no_font_or_drawing_context_behind` | **MISSING**: nobody counts fonts and drawing contexts after an end (`Drop` of `GdiLetters` and `Bitmap` in `letters.rs`) |
+| `test_close_leaves_no_font_or_drawing_context_behind` | the same |
 
 ## tests/test_win_wgc.py
 
@@ -371,7 +371,7 @@ The Rust tests are in `here.rs`, unless another file is named.
 | `test_a_program_started_as_the_plugins_guide_says_has_a_console_to_share` | not here: the same |
 | `test_the_test_plugin_that_leaves_its_group_does_it_as_the_plugins_guide_says` | not here: the same |
 | `test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_at_once` | **MISSING**: a program started with the guide's flags out of a program that Rust started, whose group ends at once (`jobs.rs`) |
-| `test_the_programs_of_a_program_ended_by_force_end_with_it` | **Partly**: `a_program_that_nobody_holds_ends`: closing the job ends what is in it. LeafPeek itself ended by force: not tried |
+| `test_the_programs_of_a_program_ended_by_force_end_with_it` | `here.rs`, `what_a_program_started_ends_when_that_one_is_ended_by_force` |
 | `test_the_platform_functions_choose_by_system` | `kinds.rs`, `only_mac_and_windows_have_a_name_in_collection_tasks`; `details.rs`, `windows_by_its_build` |
 | `test_a_child_has_the_pipes_it_was_started_with_and_they_are_binary` | `a_program_s_folder_environment_pipes_and_exit_code` |
 | `test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job` | **MISSING**: a program that cannot be put into its job is ended, and the error told (`start` in `processes.rs`) |
@@ -434,8 +434,8 @@ Only what concerns Windows. The rest is in `tests-mac.md`.
 |---|---|
 | `test_a_port_from_0_to_65535_is_in_range` | not needed: the type `u16` holds just these numbers (`checked` in `leafpeek/src/ports.rs`) |
 | `test_a_port_out_of_range_is_one_line_naming_it_and_the_default` | the commands book: "run at port 70000", "run at port -1" and the same for other commands |
-| `test_a_port_in_use_suggests_the_next_one_up` | **Partly**: `leafpeek/tests/run.rs`, `a_port_in_use_stops_it_before_anything_is_written`, with Windows' own error. The port that the line suggests is not looked at (`in_use` in `leafpeek/src/ports.rs`) |
-| `test_a_port_in_use_at_65535_suggests_the_one_below_never_65536` | **MISSING**: the highest port (`in_use`). `tests-commands.md` names `ports.rs` for it, which has no test |
+| `test_a_port_in_use_suggests_the_next_one_up` | `leafpeek/src/ports.rs`, `a_port_in_use_suggests_one_that_exists` |
+| `test_a_port_in_use_at_65535_suggests_the_one_below_never_65536` | the same |
 
 ## tests/test_port_in_use.py
 
