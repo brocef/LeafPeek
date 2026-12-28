@@ -1,0 +1,484 @@
+//! Which item the game's window "To sell" is for. The window does not say it, so this follows the player's drag from the inventory, picture by picture: the
+//! description that was open before, the item at the closed hand, and the slots it can have come from. Where these do not agree, or do not settle it, no item is
+//! known: another item's prices would be worse than none. Python has no such rule. docs/design.md says why each part of it is needed.
+
+use std::collections::BTreeSet;
+
+use types::protocol::State;
+use types::{DraggedItem, FromJson, Json};
+
+use crate::checks::Check;
+use crate::groups::{self, Group};
+use crate::hovers::Numbers;
+use crate::stacks::whole_stack;
+
+/// Two pictures farther apart than these seconds say nothing of each other. In less time nobody puts one item down and brings another.
+const APART: f64 = 0.6;
+/// The only form of the hand that drags.
+const DRAGS: &str = "closed";
+/// The slots of the inventory that are in sight at once.
+const SLOTS: i64 = 30;
+/// The tab of equipment, in which each piece has a slot of its own, and that of cosmetic pieces.
+const EQUIPMENT: &str = "equip";
+const COSMETIC: &str = "deco";
+/// A pixel of a slot's picture that is not the item's (`types::dragged_item`), and how many letters a pixel has.
+const NOT_ITS_OWN: &[u8] = b"------";
+const PIXEL: usize = 6;
+
+/// The item that the window is for, as its description showed it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub name: String,
+    /// The number behind its name, or 0.
+    pub improved: i64,
+    pub id: Option<i64>,
+    pub numbers: Option<Numbers>,
+    /// It is a piece of equipment or a whole stack, for which the game ticks the box "SELL IN A BUNDLE" itself, and of which one is sold.
+    pub whole: bool,
+    /// Whether two pictures in a row read this name. One alone can be misread.
+    pub twice: bool,
+}
+
+impl Item {
+    /// "Bazlud (+7)".
+    pub fn title(&self) -> String {
+        if self.improved == 0 { self.name.clone() } else { format!("{} (+{})", self.name, self.improved) }
+    }
+
+    /// Its price group; None where its numbers did not read, and for an item that has none.
+    pub fn group(&self) -> Option<Group> {
+        let numbers = self.numbers.as_ref()?;
+        let check = Check {
+            name: self.name.clone(),
+            id: self.id,
+            price: 0,
+            per_bundle: 1,
+            stats: numbers.stats.clone()?,
+            slots: numbers.slots?,
+            improved: numbers.improved,
+            gender: numbers.gender.clone(),
+            type_shown: numbers.type_shown.clone(),
+            read: 0.0,
+            sold: false,
+            ended: None,
+            spot: None,
+            sold_here: false,
+        };
+        groups::group_of(&self.name, &check)
+    }
+}
+
+/// What one picture shows.
+#[derive(Debug, Clone, Default)]
+pub struct Picture {
+    pub time: f64,
+    /// Whether the window is open, and whether its box is ticked, None where that does not read.
+    pub window: Option<Option<bool>>,
+    /// A description is open, or may be.
+    pub description: bool,
+    /// The item of that description, where it reads and the mouse is where the description puts it.
+    pub described: Option<Item>,
+    /// None where the inventory is not in sight.
+    pub inventory: Option<DraggedItem>,
+}
+
+impl Picture {
+    /// The newest picture; None while no picture arrives.
+    pub fn of(state: &State) -> Option<Self> {
+        let time = state.picture_time?;
+        let now = |name: &str| state.values.get(name).filter(|value| value.visible && value.read_at >= time).map(|value| &value.value);
+        let first = |name: &str| now(name).and_then(Json::list).and_then(<[Json]>::first);
+        let inventory = now("dragged_item").and_then(DraggedItem::from_json);
+        let numbers = first("equipment_numbers");
+        let on_item = numbers.and_then(|numbers| numbers.get("mouse")).is_some_and(|mouse| *mouse != Json::Null);
+        let described = first("descriptions").filter(|_| on_item).and_then(|one| {
+            let (name, id) = (one.get("name")?.text().filter(|name| !name.is_empty())?, one.get("id").and_then(Json::whole));
+            let tab = inventory.as_ref().and_then(|inventory| inventory.tab.as_deref());
+            let whole = matches!(tab, Some(EQUIPMENT | COSMETIC)) || whole_stack(id);
+            let improved = one.get("improved").and_then(Json::whole).unwrap_or(0);
+            Some(Item { name: name.to_owned(), improved, id, numbers: numbers.map(Numbers::of), whole, twice: false })
+        });
+        Some(Self {
+            time,
+            // One partly outside the picture has an area and no value
+            window: state.areas.has("to_sell").then(|| now("to_sell").and_then(|value| value.get("bundle")).and_then(Json::truth)),
+            description: numbers.is_some() || first("descriptions").is_some() || inventory.as_ref().is_some_and(|inventory| inventory.description),
+            described,
+            inventory,
+        })
+    }
+}
+
+/// Whether the slot holds the item that the description showed: each pixel that is the item's own in the slot is the same there.
+pub fn same_item(described: &str, slot: &str) -> bool {
+    let (described, slot) = (described.as_bytes().as_chunks::<PIXEL>().0, slot.as_bytes().as_chunks::<PIXEL>().0);
+    let mut own = described.iter().zip(slot).filter(|(_, pixel)| *pixel != NOT_ITS_OWN).peekable();
+    described.len() == slot.len() && own.peek().is_some() && own.all(|(one, other)| one == other)
+}
+
+/// A tab of the inventory and the part of it in sight.
+type InSight = (Option<String>, Option<String>);
+
+/// The item whose description was open last, while it can still be the one that is dragged.
+#[derive(Debug, Clone)]
+struct Note {
+    item: Item,
+    slot: i64,
+    picture: String,
+    tab: Option<String>,
+    view: Option<InSight>,
+    /// No picture of the drag was seen yet.
+    first: bool,
+    /// The first one showed the closed hand on the slot.
+    seen: bool,
+    /// The item at the hand can be this one, and the slot still showed it then.
+    confirmed: bool,
+    /// The other slots that are not ruled out.
+    others: BTreeSet<i64>,
+}
+
+/// Follows the pictures, each given once.
+#[derive(Debug, Default)]
+pub struct Following {
+    before: Option<f64>,
+    /// The name in the last picture, if a description read there.
+    named: Option<String>,
+    note: Option<Note>,
+    /// What was last read of which part of the inventory is in sight.
+    view: Option<InSight>,
+    was_open: bool,
+    item: Option<Item>,
+}
+
+impl Following {
+    /// The item that the open window is for; None where that is not certain, and without a window.
+    pub fn item(&self) -> Option<&Item> {
+        self.item.as_ref().filter(|_| self.was_open)
+    }
+
+    pub fn forget(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Takes in the newest picture. One that was taken in before changes nothing.
+    pub fn take(&mut self, picture: &Picture) {
+        if self.before == Some(picture.time) {
+            return;
+        }
+        if self.before.is_some_and(|before| (picture.time - before).abs() > APART) {
+            self.forget();
+        }
+        self.before = Some(picture.time);
+        let Picture { window, description, described, inventory, .. } = picture;
+        let inventory = inventory.as_ref();
+        let before = std::mem::replace(&mut self.named, described.as_ref().map(|item| item.name.clone()));
+        let note = self.note.take();
+        if window.is_none()
+            && let Some(inventory) = inventory.filter(|inventory| inventory.part.is_some())
+        {
+            self.view = Some((inventory.tab.as_deref().map(str::to_owned), inventory.part.clone()));
+        }
+        if let Some(ticked) = *window {
+            if !self.was_open {
+                self.item = note.and_then(|note| note.known(ticked));
+            } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && !inventory.fits.is_empty()) {
+                self.item = None; // something is dragged, so by the next picture this can be another window
+            }
+        } else if *description {
+            let noted = described.as_ref().zip(inventory).and_then(|(item, inventory)| {
+                let item = Item { twice: before.as_ref() == Some(&item.name), ..item.clone() };
+                let tab = inventory.tab.as_deref().map(str::to_owned);
+                Some(Note {
+                    item,
+                    slot: inventory.mouse?,
+                    picture: inventory.described.clone()?,
+                    tab,
+                    view: self.view.clone(),
+                    first: true,
+                    seen: false,
+                    confirmed: false,
+                    others: (0..SLOTS).collect(),
+                })
+            });
+            self.note = noted;
+        } else {
+            self.note = note.zip(inventory).and_then(|(note, inventory)| note.dragged(inventory));
+        }
+        self.was_open = window.is_some();
+        if !self.was_open {
+            self.item = None;
+        }
+    }
+}
+
+impl Note {
+    /// The note after a picture without a description; None where this is not, or not surely, a drag of its item.
+    fn dragged(mut self, now: &DraggedItem) -> Option<Self> {
+        let tab = now.tab.as_deref().map(str::to_owned);
+        let moved = tab != self.tab || tab.as_deref() == Some(EQUIPMENT) && self.view != Some((tab, now.part.clone()));
+        if now.hand.as_deref() != Some(DRAGS) || moved {
+            return None;
+        }
+        if now.unknown.contains(&self.slot) {
+            self.seen |= self.first && now.mouse == Some(self.slot);
+        } else {
+            let fitting = now.fits.iter().find(|fitting| fitting.slot == self.slot)?;
+            if !same_item(&self.picture, &fitting.picture) {
+                return None;
+            }
+            self.confirmed = true;
+        }
+        let possible: BTreeSet<i64> = now.fits.iter().map(|fitting| fitting.slot).chain(now.unknown.iter().copied()).filter(|slot| *slot != self.slot).collect();
+        self.others.retain(|slot| possible.contains(slot));
+        self.first = false;
+        Some(self)
+    }
+
+    /// The item, when the window opens with its box ticked or not.
+    fn known(self, ticked: Option<bool>) -> Option<Item> {
+        let certain = self.confirmed && (self.seen || self.others.is_empty());
+        (certain && ticked.is_none_or(|ticked| ticked == self.item.whole)).then_some(self.item)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use types::Fitting;
+
+    /// Looks of items, as pictures of three pixels.
+    const SCIMITAR: &str = "aaaaaabbbbbb------";
+    const RED: &str = "111111222222------";
+    const ORANGE: &str = "333333222222------";
+    const EVERY: f64 = 0.25;
+
+    fn item(name: &str, improved: i64, whole: bool) -> Item {
+        Item { name: name.into(), improved, id: None, numbers: None, whole, twice: false }
+    }
+
+    fn inventory(tab: &str) -> DraggedItem {
+        DraggedItem { hand: Some("open".into()), tab: Some(tab.to_owned().into()), part: Some("whole".into()), ..DraggedItem::default() }
+    }
+
+    fn shown(look: &str) -> String {
+        look.replace("------", "e1dfd5")
+    }
+
+    /// The item's description, with the mouse on this slot. Scimitars are in the tab of equipment.
+    fn described(name: &str, look: &str, slot: i64) -> Picture {
+        let whole = look == SCIMITAR;
+        let inventory = DraggedItem { mouse: Some(slot), description: true, described: Some(shown(look)), ..inventory(if whole { "equip" } else { "use" }) };
+        Picture { description: true, described: Some(item(name, 0, whole)), inventory: Some(inventory), ..Picture::default() }
+    }
+
+    /// The closed hand on this slot, or on none.
+    fn dragged(tab: &str, mouse: Option<i64>, fits: &[(i64, &str)], unknown: &[i64]) -> Picture {
+        let fits = fits.iter().map(|(slot, look)| Fitting { slot: *slot, picture: (*look).to_owned() }).collect();
+        Picture { inventory: Some(DraggedItem { hand: Some(DRAGS.into()), mouse, fits, unknown: unknown.to_vec(), ..inventory(tab) }), ..Picture::default() }
+    }
+
+    fn window(ticked: Option<bool>) -> Picture {
+        Picture { window: Some(ticked), inventory: Some(inventory("equip")), ..Picture::default() }
+    }
+
+    fn nothing() -> Picture {
+        Picture { inventory: Some(inventory("equip")), ..Picture::default() }
+    }
+
+    /// The hand on the noted slot, which it covers with the ones beside it.
+    fn on_slot(tab: &str) -> Picture {
+        dragged(tab, Some(8), &[], &[7, 8, 9])
+    }
+
+    /// The item's name after each of these pictures, a quarter of a second apart.
+    fn each(pictures: &[Picture]) -> Vec<Option<String>> {
+        played(pictures, EVERY)
+    }
+
+    fn played(pictures: &[Picture], every: f64) -> Vec<Option<String>> {
+        let (mut following, mut time) = (Following::default(), 100.0);
+        let mut take = |picture: &Picture| {
+            time += every;
+            following.take(&Picture { time, ..picture.clone() });
+            following.item().map(Item::title)
+        };
+        pictures.iter().map(&mut take).collect()
+    }
+
+    fn last(pictures: &[Picture]) -> Option<String> {
+        each(pictures).pop().unwrap()
+    }
+
+    fn a_drag() -> Vec<Picture> {
+        vec![described("Scimitar", SCIMITAR, 8), on_slot("equip"), dragged("equip", None, &[(8, SCIMITAR)], &[]), window(Some(true)), window(Some(true))]
+    }
+
+    fn with(change: impl FnOnce(&mut Vec<Picture>)) -> Option<String> {
+        let mut pictures = a_drag();
+        change(&mut pictures);
+        last(&pictures)
+    }
+
+    const FOUND: Option<&str> = Some("Scimitar");
+
+    #[test]
+    fn a_drag_names_its_item_while_the_window_is_open_and_a_new_window_needs_a_new_drag() {
+        let mut pictures = a_drag();
+        pictures.extend([nothing(), window(Some(true)), window(Some(true))]);
+        assert_eq!(each(&pictures).iter().map(Option::as_deref).collect::<Vec<_>>(), [None, None, None, FOUND, FOUND, None, None, None]);
+        // After a cancelled one, with another item
+        let mut both = vec![described("Red Potion", RED, 3), dragged("use", None, &[(3, RED)], &[]), window(Some(false)), nothing()];
+        both.extend(a_drag());
+        assert_eq!(each(&both).iter().map(Option::as_deref).collect::<Vec<_>>(), [None, None, Some("Red Potion"), None, None, None, None, FOUND, FOUND]);
+    }
+
+    #[test]
+    fn what_changes_between_the_description_and_the_drag_ends_it() {
+        assert_eq!(with(|_| ()).as_deref(), FOUND);
+        let other = |change: fn(&mut DraggedItem)| with(|all| all.iter_mut().skip(1).take(2).filter_map(|one| one.inventory.as_mut()).for_each(change));
+        assert_eq!(other(|one| one.tab = Some("use".into())), None, "another tab");
+        assert_eq!(other(|one| one.part = Some("40".into())), None, "scrolled");
+        assert_eq!(other(|one| one.part = None), None, "nobody knows whether it was scrolled");
+        assert_eq!(other(|one| one.fits.iter_mut().for_each(|fit| fit.picture = RED.into())), None, "sorted");
+        assert_eq!(other(|one| (one.fits, one.unknown) = (Vec::new(), Vec::new())), None, "the slot is empty");
+        assert_eq!(with(|all| all.insert(1, Picture { description: true, ..nothing() })), None, "a description that does not read");
+        assert_eq!(with(|all| all.insert(2, Picture::default())), None, "the inventory was closed");
+        assert_eq!(with(|all| all.insert(3, nothing())), None, "let go, and the window opens later");
+        assert_eq!(with(|all| all.insert(3, dragged("equip", None, &[], &[]))), None, "a closed hand with nothing");
+        assert_eq!(with(|all| all.remove(0).time = 0.0), None, "no description");
+    }
+
+    /// Items of other tabs come in stacks, and which part of the tab is in sight is told by the slot's picture alone.
+    #[test]
+    fn a_scrolled_tab_of_other_items_matters_only_where_the_slot_shows_another() {
+        let mut pictures = vec![described("Red Potion", RED, 8), on_slot("use"), dragged("use", None, &[(8, RED)], &[]), window(Some(false))];
+        if let Some(inventory) = &mut pictures.get_mut(2).unwrap().inventory {
+            inventory.part = Some("40".into());
+        }
+        assert_eq!(last(&pictures).as_deref(), Some("Red Potion"));
+    }
+
+    #[test]
+    fn where_another_slot_fits_the_hand_must_have_been_seen_on_the_noted_one() {
+        for (name, look, other, tab, ticked) in
+            [("Red Potion", RED, ORANGE, "use", false), ("Orange Potion", ORANGE, RED, "use", false), ("Scimitar", SCIMITAR, SCIMITAR, "equip", true)]
+        {
+            let drag = dragged(tab, None, &[(8, look), (9, other)], &[]);
+            let pictures = [described(name, look, 8), on_slot(tab), drag.clone(), window(Some(ticked))];
+            assert_eq!(last(&pictures).as_deref(), Some(name));
+            let pictures = [described(name, look, 8), drag.clone(), window(Some(ticked))];
+            assert_eq!(last(&pictures), None, "{name}: not seen");
+            // Only the first picture after the description says it: later the hand can have come back
+            let pictures = [described(name, look, 8), drag.clone(), on_slot(tab), drag, window(Some(ticked))];
+            assert_eq!(last(&pictures), None, "{name}: seen later");
+        }
+    }
+
+    #[test]
+    fn a_covered_slot_is_ruled_out_once_it_was_in_plain_sight_and_did_not_fit() {
+        let covered = dragged("equip", None, &[(8, SCIMITAR)], &[20]);
+        let clear = dragged("equip", None, &[(8, SCIMITAR)], &[21]);
+        assert_eq!(last(&[described("Scimitar", SCIMITAR, 8), covered.clone(), window(None)]), None);
+        assert_eq!(last(&[described("Scimitar", SCIMITAR, 8), covered, clear, window(None)]).as_deref(), FOUND);
+    }
+
+    #[test]
+    fn a_slot_that_was_never_in_sight_during_the_drag_is_not_confirmed() {
+        assert_eq!(last(&[described("Scimitar", SCIMITAR, 8), on_slot("equip"), window(Some(true))]), None);
+    }
+
+    #[test]
+    fn the_box_must_not_disagree_when_the_window_opens() {
+        for (ticked, found) in [(Some(true), FOUND), (None, FOUND), (Some(false), None)] {
+            assert_eq!(with(|all| all.iter_mut().skip(3).for_each(|one| one.window = Some(ticked))).as_deref(), found, "{ticked:?}");
+        }
+        // Later the player can tick it
+        let pictures = [described("Red Potion", RED, 8), dragged("use", None, &[(8, RED)], &[]), window(Some(false)), window(Some(true))];
+        assert_eq!(last(&pictures).as_deref(), Some("Red Potion"));
+    }
+
+    #[test]
+    fn pictures_far_apart_end_everything_also_the_open_window_s_item() {
+        assert_eq!(played(&a_drag(), 0.6 - 1e-6).pop().unwrap().as_deref(), FOUND);
+        assert_eq!(played(&a_drag(), 0.7).pop().unwrap(), None);
+        let mut following = Following::default();
+        for (number, picture) in a_drag().into_iter().enumerate() {
+            following.take(&Picture { time: number as f64 / 4.0, ..picture });
+        }
+        assert!(following.item().is_some());
+        following.take(&Picture { time: 1.0, ..Picture::default() }); // the same picture, told again
+        assert!(following.item().is_some());
+        following.take(&Picture { time: 1.7, ..window(Some(true)) });
+        assert!(following.item().is_none());
+    }
+
+    #[test]
+    fn a_window_that_was_open_from_the_start_and_one_during_a_new_drag_have_no_item() {
+        assert_eq!(last(&[window(Some(true)), window(Some(true))]), None);
+        assert_eq!(with(|all| all.push(Picture { window: Some(None), ..dragged("equip", None, &[(3, RED)], &[]) })), None);
+        // A closed hand alone is no drag
+        assert_eq!(with(|all| all.push(Picture { window: Some(None), ..dragged("equip", None, &[], &[4]) })).as_deref(), FOUND);
+    }
+
+    #[test]
+    fn a_name_counts_as_read_twice_only_when_the_picture_before_has_it_too() {
+        let twice = |names: &[&str]| {
+            let mut following = Following::default();
+            let mut pictures: Vec<Picture> = names.iter().map(|name| described(name, SCIMITAR, 8)).collect();
+            pictures.extend(a_drag().into_iter().skip(1));
+            for (number, picture) in pictures.into_iter().enumerate() {
+                following.take(&Picture { time: number as f64 / 4.0, ..picture });
+            }
+            following.item().unwrap().twice
+        };
+        assert_eq!([twice(&["Scimitar"]), twice(&["Scimitar", "Scimitar"]), twice(&["Saber", "Scimitar"])], [false, true, false]);
+    }
+
+    #[test]
+    fn a_slot_shows_the_item_by_its_own_pixels_alone() {
+        assert!(same_item(&shown(RED), RED));
+        assert!(!same_item(&shown(RED), ORANGE) && !same_item(&shown(RED), "------------------") && !same_item("", ""));
+        assert!(!same_item(&shown(RED), "111111222222"));
+    }
+
+    fn state(time: f64, areas: &str, values: &str) -> State {
+        let text = format!(
+            r#"{{"type": "state", "time": {time}, "scale": 1, "text_size": 1.0, "picture_time": {time}, "new_picture_time": {time}, "unread": [], "areas": {{{areas}}}, "values": {{{values}}}}}"#
+        );
+        State::from_json(&Json::parse(&text).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn only_what_the_newest_picture_shows_counts() {
+        let area = r#""to_sell": {"x": 200, "y": 180, "width": 232, "height": 142, "reason": "", "scale": 1}"#;
+        let value = r#""to_sell": {"value": {"bundle": true, "room": [900, 400]}, "read_at": 5.0, "visible": true}"#;
+        let seen = |time, areas: &str, values: &str| Picture::of(&state(time, areas, values)).unwrap().window;
+        assert_eq!(seen(5.0, area, value), Some(Some(true)));
+        assert_eq!(seen(5.0, area, ""), Some(None), "partly outside the picture");
+        assert_eq!(seen(5.25, "", &value.replace("true}", "false}")), None, "closed: its last value stays");
+        assert_eq!(seen(5.25, area, &value.replace("\"visible\": true", "\"visible\": false")), Some(None));
+        assert!(Picture::of(&State::at(5.0)).is_none());
+    }
+
+    #[test]
+    fn an_item_is_noted_only_where_the_mouse_is_where_its_description_puts_it() {
+        let values = |mouse: &str, tab: &str, id: &str| {
+            format!(
+                r#""descriptions": {{"read_at": 5.0, "visible": true, "value": [{{"name": "Bazlud", "improved": 7, "gender": null, "id": {id}, "equipment": null, "place": [1, 2, 3, 4], "at_edge": false}}]}},
+                "equipment_numbers": {{"read_at": 5.0, "visible": true, "value": [{{"name": "Bazlud", "improved": 7, "gender": null, "type": null, "stats": null, "enhancements": null, "place": [1, 2, 3, 4], "at_edge": false, "mouse": {mouse}}}]}},
+                "dragged_item": {{"read_at": 5.0, "visible": true, "value": {{"hand": "open", "mouse": 8, "tab": "{tab}", "part": "whole", "description": true, "described": "aaaaaa", "fits": [], "unknown": []}}}}"#
+            )
+        };
+        let whole = |mouse: &str, tab: &str, id: &str| {
+            let picture = Picture::of(&state(5.0, "", &values(mouse, tab, id))).unwrap();
+            assert!(picture.description && picture.inventory.is_some());
+            picture.described.map(|item| (item.title(), item.whole))
+        };
+        let named = |whole| Some(("Bazlud (+7)".to_owned(), whole));
+        assert_eq!(whole("[10, 20]", "equip", "null"), named(true));
+        assert_eq!(whole("[10, 20]", "use", "2070003"), named(true), "throwing stars");
+        assert_eq!(whole("[10, 20]", "use", "2000000"), named(false));
+        assert_eq!(whole("null", "equip", "null"), None);
+    }
+}

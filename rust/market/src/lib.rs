@@ -29,6 +29,7 @@ pub mod spot;
 pub mod stacks;
 pub mod stocking;
 pub mod store;
+pub mod to_sell;
 pub mod under_mouse;
 pub mod verdict;
 pub mod visit;
