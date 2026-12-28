@@ -3,15 +3,14 @@
 //!
 //! It reads lines, not Rust's grammar, and finds three forms: a `sleep` or `park_timeout`; "nothing came within this time" (`recv_timeout(…).is_err()`), which
 //! passes too when it came a little later; and a `recv_timeout` of a number written there whose answer is thrown away.
+//!
+//! A `sleep` of `Duration::from_secs_f64(seconds)` is left alone: so a test hands the program the pause that the program itself asks for and measures.
 
 use crate::{read, top, tracked};
 
 /// The file, what stands in the line, and why it has to be.
-const ALLOWED: [(&str, &str, &str); 5] = [
-    ("rust/leafpeek/tests/common/mod.rs", "let waits = |seconds| std::thread::sleep(", "the pause that the program itself asks for, not the test"),
-    ("rust/leafpeek/tests/breaks.rs", "from_secs_f64(seconds)", "the pause that the program itself asks for, not the test"),
-    ("rust/leafpeek/tests/run.rs", "from_secs_f64(seconds)", "the pause that the program itself asks for, not the test"),
-    ("rust/leafpeek/tests/run.rs", "std::thread::sleep(longest);", "the pace of the overlay's loop on a made canvas, which nothing there wakes"),
+const ALLOWED: [(&str, &str, &str); 2] = [
+    ("rust/leafpeek/tests/run.rs", "std::thread::sleep(longest);", "a made-up canvas, which waits as long as the program's loop asks"),
     ("rust/windows/tests/here.rs", "std::thread::sleep(Duration::from_millis(5));", "a program that is asked to stop, which nothing else can wake"),
 ];
 
@@ -27,7 +26,7 @@ fn fixed(text: &str) -> Vec<&str> {
     let is_one = |line: &&str| {
         let code = line.split("//").next().unwrap_or_default();
         let thrown = code.starts_with("let _ =") || code.starts_with("_ =");
-        code.contains("sleep(") && !code.contains("fn sleep(")
+        code.contains("sleep(") && !code.contains("fn sleep(") && !code.contains("Duration::from_secs_f64(seconds)")
             || code.contains("park_timeout(")
             || code.contains("recv_timeout(") && (code.contains(").is_err()") || thrown && code.contains("recv_timeout(Duration::from_"))
     };
@@ -59,7 +58,14 @@ fn each_form_is_found_and_a_limit_is_not() {
         "let _ = told.recv_timeout(Duration::from_millis(50));",
         "_ = told.recv_timeout(Duration::from_millis(50));",
     ];
-    let right = ["told.recv_timeout(LONG).unwrap();", "let _ = go.recv_timeout(PATIENCE);", "// sleep(1)", "fn sleep(&self) {", "child.wait()?;"];
+    let right = [
+        "told.recv_timeout(LONG).unwrap();",
+        "let _ = go.recv_timeout(PATIENCE);",
+        "// sleep(1)",
+        "fn sleep(&self) {",
+        "std::thread::sleep(Duration::from_secs_f64(seconds));",
+        "child.wait()?;",
+    ];
     let all = [wrong.as_slice(), right.as_slice()].concat().join("\n");
     assert_eq!(fixed(&all), wrong);
     assert_eq!(fixed(tests_of("rust/a/src/b.rs", "sleep(1);\n#[cfg(test)]\nmod tests {\n    sleep(2);\n}\n")), ["sleep(2);"]);
