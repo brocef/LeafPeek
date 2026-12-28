@@ -12,6 +12,9 @@
 //! Not compared: the shapes of the Debugger, which may lay over a look what a picture between read less than a second ago, and the line of the settings
 //! with the pace. What a display is shown is held against its rules instead (`wrongly_shown`).
 //!
+//! One thing is let through, since it is so today: a wrong value from between is let go after a second only when the next look is done. While looks find no
+//! window (one comes every 2 seconds) or wait for a picture that does not come (1 second each), it stays for a little more than 2 seconds.
+//!
 //! These rows of class C in `pace-rules.md` have no wrong picture of their own here:
 //!
 //! - `whereabouts.rs:292`, `learning.rs:527` and `reading.ts:60`: they are for a browser's pictures, and a browser has none between two looks.
@@ -24,6 +27,8 @@
 //! No picture can make a real reader break down. Here the capture does so between two looks; `engine/tests/glance.rs` does it with a reader.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
+#[path = "../../leafpeek/tests/common/mod.rs"]
+mod common;
 #[path = "pictures_between/made.rs"]
 mod made;
 #[path = "pictures_between/scenes.rs"]
@@ -155,8 +160,7 @@ fn wrongly_shown(alone: &Left, between: &Left) -> Vec<String> {
             if newest - since >= 1.0 {
                 found.push(format!("at {at} {name} is {value}, not {own}, {} seconds after that was read", at - since));
             }
-            if ["level", "character_name", "character_name_folded"].contains(&name) && own != value || name == "exp" && value.parse::<f64>().unwrap() < own.parse::<f64>().unwrap()
-            {
+            if ["level", "character_name", "character_name_folded"].contains(&name) && own != value || name == "exp" && value.parse::<f64>().ok() < own.parse::<f64>().ok() {
                 found.push(format!("at {at} {name} is {value}, not {own}"));
             }
         }

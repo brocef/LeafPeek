@@ -143,6 +143,9 @@ pub fn story() -> Vec<Look> {
     story.twice(&less, &[few, swapped, play.clone()]);
     let hovered = |slot, item| Scene { item: Some((item, on_slot(slot))), ..less.clone() };
     story.twice(&hovered(2, "Iron Ore"), &[hovered(2, "Bronze Ore"), hovered(0, "Iron Ore"), hovered(1, "Bronze Ore")]);
+    // Two nearly equal pictures, of which one has the pointer's hand on the description. Why it does not read is the only answer that goes by the picture before
+    let under = |what| Scene { item: Some((what, (500, 200))), ..play.clone() };
+    story.twice(&under("under something"), &[under("under the hand")]);
     let etc = |slots: &[(usize, &'static str)]| with(Bag { window: "bag etc", slots: slots.to_vec() });
     let dust = etc(&[(0, "Leaf 7"), (4, "Glowing Dust 2"), (7, "unknown 3")]);
     story.twice(

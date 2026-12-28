@@ -8,8 +8,7 @@ use std::backtrace::Backtrace;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -32,6 +31,7 @@ use system::{
 use telling::logs::Moment;
 use types::Json;
 
+use super::common::asked;
 use super::scenes::{HEIGHT, Scene, WIDTH};
 
 /// A safety net: nothing here takes nearly so long.
@@ -346,16 +346,9 @@ impl Director {
     /// A question to the program's page, as a display asks it.
     fn page(&self, request: &str, body: &str) -> String {
         let port = self.held().port;
-        let mut to = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        to.set_read_timeout(Some(PATIENCE)).unwrap();
-        let length = body.len();
-        write!(to, "{request} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}")
-            .unwrap();
-        let mut answer = String::new();
-        to.read_to_string(&mut answer).unwrap();
-        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let (head, body) = asked(port, request, body);
         assert!(head.starts_with("HTTP/1.0 20"), "{request}: {head}\n{body}");
-        body.to_owned()
+        body
     }
 
     fn wakes_the_host(&self) {
