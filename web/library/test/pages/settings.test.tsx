@@ -1,4 +1,4 @@
-// Settings (C18, the web half): the core's and tests/plugins/settings' forms, what each change sends, the page's own check,
+// Settings (C18, the web half): the core's and a made-up plugin's forms, what each change sends, the page's own check,
 // and what a field says after sending.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";

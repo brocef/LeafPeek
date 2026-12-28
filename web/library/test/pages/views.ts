@@ -34,7 +34,7 @@ export const CORE_VALUES = {
   log_file_kb: 1024, log_files_kept: 3, screenshots_kept: 1000, debug_pictures_kept: 100, item_icons: true,
 };
 
-/** tests/plugins/settings' declarations, as the view gives them (started first, as the core adds it). */
+/** The declarations of a made-up plugin with a setting of each kind, as the view gives them (started first, as the core adds it). */
 export const SETTINGS_PLUGIN = [
   { name: "started", type: "boolean", default: true, description: "Whether LeafPeek starts this plugin.", minimum: null, maximum: null, restart: false },
   { name: "rows_shown", type: "integer", default: 7, description: "Rows shown.", minimum: 1, maximum: 30, restart: false },
@@ -49,7 +49,7 @@ export const SETTINGS_VALUES = {
   started: true, rows_shown: 7, scale: 1.5, enabled: true, greeting: "hello", lookback_days: 7, show_deals: true,
 };
 
-/** A view with the core's settings and tests/plugins/settings, with values changed as given. */
+/** A view with the core's settings and that plugin's, with values changed as given. */
 export function settingsView(core: Record<string, unknown> = {}, plugin: Record<string, unknown> = {}): Record<string, unknown> {
   const values = { ...SETTINGS_VALUES, ...plugin };
   return view({

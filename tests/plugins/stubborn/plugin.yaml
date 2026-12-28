@@ -1,3 +1,0 @@
-title: stubborn
-command: [python, main.py]
-events: [exp_received]

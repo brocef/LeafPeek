@@ -1,7 +1,6 @@
 //! Compares several LeafPeeks on one database with their book (`tools/answers_market_together.py`), and plays one of them beside Python's.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, Write};
 use std::path::Path;
 
 use market::proof::together::Together;
@@ -76,16 +75,4 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let _ = std::fs::remove_dir_all(&folder);
     println!("{} of {} evenings equal, {steps} steps played", names.len() - wrong.len(), names.len());
     Ok(wrong.is_empty() && !names.is_empty())
-}
-
-/// Plays the steps that stand on the lines of standard input, in the folder where Python plays the others, and answers each with a line.
-pub fn beside(folder: &Path) -> Result<bool, String> {
-    let mut evening = Together::new(folder);
-    let mut out = std::io::stdout().lock();
-    for line in std::io::stdin().lock().lines() {
-        let step = Json::parse(&line.map_err(|error| error.to_string())?)?;
-        let answer = evening.play(&step, None)?;
-        writeln!(out, "{}", Json::from(answer).written()).and_then(|()| out.flush()).map_err(|error| error.to_string())?;
-    }
-    Ok(true)
 }

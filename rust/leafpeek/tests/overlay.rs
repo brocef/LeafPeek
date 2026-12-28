@@ -311,13 +311,13 @@ impl WindowFinder for Shared {
     }
 }
 
-/// The overlay for a page, played line by line, for `tests/test_rust_overlay_in_browser.py`, which has a real browser at the other end. It is left out unless asked for by name.
+/// The overlay for a page, played line by line, for `tests/browser/overlay.test.mjs`, which has a real browser at the other end. It is left out unless asked for by name.
 /// In: `press <button>`, and `stop`. Out, each in a line of its own behind `|`, with what follows as JSON: `drawn` (all words, whenever they change), `opens` and `says`.
 #[test]
-#[ignore = "played by tests/test_rust_overlay_in_browser.py"]
+#[ignore = "played by tests/browser/overlay.test.mjs"]
 fn played_by_lines() {
     let _turn = turn();
-    let named = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: this is played by tests/test_rust_overlay_in_browser.py"));
+    let named = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: this is played by tests/browser/overlay.test.mjs"));
     let (folder, page, port) = (named("LEAFPEEK_PLAYED_FOLDER"), named("LEAFPEEK_PLAYED_PAGE"), named("LEAFPEEK_PLAYED_PORT"));
     let tell = |what: &str, more: &str| {
         let mut out = std::io::stdout().lock();

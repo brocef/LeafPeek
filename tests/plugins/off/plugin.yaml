@@ -1,4 +1,0 @@
-title: off
-command: [python, main.py]
-events: [exp_received]
-on: false
