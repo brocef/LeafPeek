@@ -117,6 +117,11 @@ WAYS = {"plain": str, "repr": repr, "repr twice": lambda text: repr(repr(text)),
         "JSON in an address": lambda text: quote(json.dumps(text), safe=""), "address in JSON": lambda text: json.dumps(quote(text)), "capitals": str.upper, "small": str.lower}
 
 
+# Small patterns with what those of hide.py are made of, on texts in which each letter tried counts.
+SMALL = [r"a*ab", r"a*ba", r"a*+b", r"a++a", r"a{2,3}a", r"a{2,3}+a", r"[ab]*b[ab]", r"(a+)(b*)b", r"(?:a|ab)*+b", r"(?:ab|a)++b", r"(?:a|ab)*b", r"(?P<one>a)?b(?(one)a|b)", r"(b)?(?P<two>a)?b(?(two)b|a)", r"(?<=a)b", r"(?<!a)b+", r"a(?=b)",
+         r"a(?!b)", r"\bab?", r"[a-b]+\Z", r"[^b]b", r"\x61+", r"(?P<one>a+)(?P<two>b)?", r"(?:a{2})+", r"(?:ab){1,2}a"]
+
+
 def _tests_texts() -> list[str]:
     """Every text that stands in tests/test_hide.py."""
     tree = ast.parse((Path(__file__).parents[2] / "tests" / "test_hide.py").read_text(encoding="utf-8"))
@@ -136,6 +141,10 @@ def cases() -> Iterator[Case]:
         for plugins in ([], ["/srv/a"], ["/srv/a", "/srv/b", "/srv/c"]):
             yield "hide_for_host", f"{name}, {len(plugins)} plugins", {"folder": "/data/17", "plugins": plugins, "package": "/opt/lp/leafpeek", "program": program, "home": home}
     chance = random.Random(5)
+    whole = " ".join("".join(chance.choice("aab") for _ in range(chance.randrange(1, 9))) for _ in range(120))
+    for pattern in SMALL:
+        for text in (whole, "aaaab", "baba"):
+            yield "pattern", pattern, {"pattern": pattern, "any_case": False, "groups": re.compile(pattern).groups, "text": text}
     texts = _tests_texts()
     for number, text in enumerate(texts):
         if len(text) > 300:
