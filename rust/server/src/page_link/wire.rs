@@ -155,6 +155,9 @@ impl Write for End {
 pub(super) struct Reading {
     pub(super) wire: Arc<Wire>,
     socket: WebSocket<End>,
+    /// The package gave an error, and may have stopped in the middle of a frame. It must not read again: after a frame that is too large it may ask for
+    /// 0 bytes, which ends a debug build's thread and looks like the connection's end in others.
+    failed: bool,
 }
 
 pub(super) enum Heard {
@@ -170,12 +173,14 @@ impl Reading {
     pub(super) fn new(wire: Arc<Wire>, begun: Vec<u8>, largest: usize) -> Self {
         let config = WebSocketConfig::default().max_message_size(Some(largest)).max_frame_size(Some(largest)).read_buffer_size(4096);
         let end = End { wire: Arc::clone(&wire), waiting: Vec::new() };
-        Self { wire, socket: WebSocket::from_partially_read(end, begun, Role::Server, Some(config)) }
+        Self { wire, socket: WebSocket::from_partially_read(end, begun, Role::Server, Some(config)), failed: false }
     }
 
     pub(super) fn next(&mut self) -> Heard {
         loop {
-            let code = match self.socket.read() {
+            let found = self.socket.read();
+            self.failed = found.is_err();
+            let code = match found {
                 Ok(Message::Text(text)) => return Heard::Text(text.as_str().to_string()),
                 Ok(Message::Binary(_)) => return Heard::Bytes,
                 Ok(Message::Close(why)) => why.map(|why| why.code.into()),
@@ -195,11 +200,11 @@ impl Reading {
     pub(super) fn close(mut self, code: u16) {
         self.wire.close(Some(code));
         let mut rest = [0; 4096];
-        loop {
+        while !self.failed {
             match self.socket.read() {
                 Ok(Message::Close(_)) | Err(Error::ConnectionClosed | Error::AlreadyClosed | Error::Io(_)) => return,
                 Ok(_) => {}
-                Err(_) => break, // no frames any more: the rest is only read
+                Err(_) => self.failed = true, // no frames any more: the rest is only read
             }
         }
         while self.wire.read(&mut rest).is_ok_and(|count| count > 0) {}
