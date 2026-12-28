@@ -61,7 +61,7 @@ impl Development {
             log: logs.clone(),
             clock: around.clock.clone(),
             local: Arc::new(local),
-            pause: around.pause.clone(),
+            pause: around.sleep.clone(),
         };
         Self { plugins: task_files.with_file_name("leafpeek").join("devtools"), collector: Arc::new(TaskCollector::new(&folder.join("tasks"), tools)) }
     }

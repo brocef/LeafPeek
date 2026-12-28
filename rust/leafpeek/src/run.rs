@@ -24,7 +24,7 @@ use telling::logs::{Level, Record, shown};
 use types::Json;
 
 use crate::arguments::Given;
-use crate::around::{Around, Done, Ended};
+use crate::around::{Around, Done, Ended, Print};
 use crate::collecting::{self, Development};
 use crate::controls::Controls;
 use crate::elsewhere::{self, PACE};
@@ -146,23 +146,35 @@ fn over_the_game(
 }
 
 /// Prints a save that failed once on the console, where there is no overlay to show it. Gives what is now told.
-fn tell((text, tone): (String, Tone), told: String, around: &Around) -> String {
+fn tell((text, tone): (String, Tone), told: String, errors: &Print) -> String {
     if tone != Tone::Bad {
         return String::new();
     }
     if text != told {
-        around.errors.line(format!("LeafPeek: {text}"));
+        errors.line(format!("LeafPeek: {text}"));
     }
     text
 }
 
-pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
+/// The overlay's canvas, if one is wanted. Who asked for it by name is told why there is none, and nothing starts; after a double click (`clicked`) LeafPeek runs
+/// without one and says so.
+fn canvas(wanted: bool, clicked: bool, make: impl FnOnce() -> Result<Overlay, Ended>, out: &Print) -> Result<Option<Overlay>, Ended> {
+    match wanted.then(make).transpose() {
+        Err(Ended(why)) if clicked => {
+            out.line(format!("LeafPeek draws nothing over the game here, and shows everything on its page: {why}."));
+            Ok(None)
+        }
+        found => found,
+    }
+}
+
+pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -> Done {
     let (page, port) = (address(server.port()), server.port());
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
     let platform = (around.platform)().map_err(Ended)?;
     let icons = making::icons(around, &logs, folder.join("item-icons"));
-    let drawn = given.is("overlay").then(|| elsewhere::over_the_game(&platform, true)).transpose()?;
+    let drawn = canvas(given.is("overlay"), clicked, || elsewhere::over_the_game(&platform, true), &around.out)?;
     let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
     let clips = recorder.clips.clone();
     let tasks = collecting::asked(around, &logs);
@@ -188,6 +200,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     }
     let mut watching = Watching::new(recorder.clone(), reader, given.is("record"), around, &logs);
     let controls = Controls::new("leafpeek run", page.clone(), &host, Some(clips.clone()), &logs, around);
+    around.hear_stops(); // before the plugins start, and before Ctrl+C is named: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
     let how = if drawn.is_some() { "in the settings window (the Settings button at the top of the game)" } else { "on the page's Controls" };
     around.out.line(format!("{} Ctrl+C, or Shut down {how}, stops it.", plugins(&host)));
@@ -199,20 +212,41 @@ pub fn run(given: &Given, around: &Around, server: QuietServer) -> Done {
     let site = WebPage { host: host.clone(), controls: Some(controls.clone()), app };
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;
     started(port, &peers, if peers.is_empty() { None } else { network_address() }).iter().for_each(|line| around.out.line(line));
-    around.hear_stops();
-    let done = match drawn {
+    let done = making::to_its_end(&logs, || match drawn {
         Some(drawn) => over_the_game(around, drawn, &host, &controls, &logs, icons, page, &clips, &mut watching),
         None => {
             let mut told = String::new();
             while !step(around, &mut watching, &controls) {
-                told = tell(watching.notice(), told, around);
+                told = tell(watching.notice(), told, &around.errors);
                 (around.pause)(PACE.as_secs_f64());
             }
             Ok(())
         }
-    };
+    });
     drop(running);
     serving.stop();
     watching.finish();
     done.map(|()| 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use host::core::locked;
+
+    use super::*;
+
+    #[test]
+    fn a_failed_save_is_printed_once_until_another_notice_came() {
+        let printed = Arc::new(Mutex::new(String::new()));
+        let to = printed.clone();
+        let errors = Print(Arc::new(move |line| locked(&to).push_str(line)));
+        let (bad, info) = (|text: &str| (text.to_owned(), Tone::Bad), |text: &str| (text.to_owned(), Tone::Info));
+        let mut told = String::new();
+        for notice in [info(""), info("saved capture-1"), bad("could not save X"), bad("could not save X"), bad("could not save Y"), info(""), bad("could not save Y")] {
+            told = tell(notice, told, &errors);
+        }
+        assert_eq!(*locked(&printed), "LeafPeek: could not save X\nLeafPeek: could not save Y\nLeafPeek: could not save Y\n");
+    }
 }

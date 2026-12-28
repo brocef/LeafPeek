@@ -70,10 +70,7 @@ fn told(how: &str, line: &str) {
 fn page() -> Page {
     // A program for the web says nothing of a fault but "unreachable"; this gives JavaScript its place first. Its words stay here: they can hold a piece
     // of what was read from the game, such as a name, and what JavaScript gets reaches the page's log
-    std::panic::set_hook(Box::new(|fault| {
-        let place = fault.location().map(ToString::to_string).unwrap_or_default();
-        broke(place.as_ptr(), place.len());
-    }));
+    types::broke::hear(|place| broke(place.as_ptr(), place.len()));
     let around = Surroundings { steady: Arc::new(|| now() / 1000.0), date: Arc::new(date), ahead: Arc::new(ahead), console: Arc::new(told) };
     Page::new(FILES.with(Arc::clone), around)
 }

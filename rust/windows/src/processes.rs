@@ -246,11 +246,32 @@ const NOTHING: u8 = 2;
 /// Where a request is noted. Null when nobody waits for one.
 static ASKED: AtomicPtr<AtomicBool> = AtomicPtr::new(ptr::null_mut());
 
+/// Whether somebody waited for a request at some time, and has not left it to Windows again. Then LeafPeek stops in order when its console is closed.
+static HEARD: AtomicBool = AtomicBool::new(false);
+/// Its console was closed, or the player logs off: Windows ends LeafPeek about 5 seconds after that, or as soon as `asked` returns.
+static CLOSED: AtomicBool = AtomicBool::new(false);
+
+fn note() {
+    // SAFETY: the address is null or that of an `AtomicBool` that lives as long as the program (`handle` takes no other).
+    if let Some(flag) = unsafe { ASKED.load(Ordering::SeqCst).as_ref() } {
+        flag.store(true, Ordering::SeqCst);
+    }
+}
+
 /// Windows calls it on a thread of its own. True: Windows does nothing more. After the first request it does what it always does, so that a second one ends
 /// a LeafPeek that hangs.
 unsafe extern "system" fn asked(what: u32) -> BOOL {
     if ![CTRL_C_EVENT, CTRL_BREAK_EVENT].contains(&what) {
-        return false.into(); // the console is closed or the player leaves: Windows ends LeafPeek as always
+        // The console is closed or the player leaves. LeafPeek is ended when this returns, so it does not: LeafPeek stops meanwhile, and its end is this thread's
+        // too. Windows waits no longer than its 5 seconds for either. A LeafPeek that was asked before is already stopping
+        if !HEARD.load(Ordering::SeqCst) {
+            return false.into();
+        }
+        CLOSED.store(true, Ordering::SeqCst);
+        note();
+        loop {
+            std::thread::park();
+        }
     }
     if ANSWER.load(Ordering::SeqCst) == NOTHING {
         return true.into();
@@ -258,10 +279,7 @@ unsafe extern "system" fn asked(what: u32) -> BOOL {
     if ANSWER.compare_exchange(NOTE, USUAL, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return false.into();
     }
-    // SAFETY: the address is null or that of an `AtomicBool` that lives as long as the program (`handle` takes no other).
-    if let Some(flag) = unsafe { ASKED.load(Ordering::SeqCst).as_ref() } {
-        flag.store(true, Ordering::SeqCst);
-    }
+    note();
     true.into()
 }
 
@@ -280,10 +298,20 @@ fn answer_with(what: u8) -> io::Result<()> {
 impl StopRequests for WinStopRequests {
     fn handle(&self, flag: &'static AtomicBool) -> io::Result<()> {
         ASKED.store(ptr::from_ref(flag).cast_mut(), Ordering::SeqCst);
+        HEARD.store(true, Ordering::SeqCst);
         answer_with(NOTE)
     }
 
     fn ignore(&self) -> io::Result<()> {
         answer_with(NOTHING)
+    }
+
+    fn soon(&self) -> bool {
+        CLOSED.load(Ordering::SeqCst)
+    }
+
+    fn leave(&self) -> io::Result<()> {
+        HEARD.store(false, Ordering::SeqCst);
+        answer_with(USUAL)
     }
 }
