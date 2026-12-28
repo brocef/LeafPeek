@@ -35,7 +35,7 @@ export const REFUSED: Readonly<Record<Refusal, (site: string) => string>> = {
 
 /** The line that starts the overlay for this site, typed in LeafPeek's folder: a terminal does not look there for `leafpeek` alone.
  * @param joins whether the two have to be joined anew: only so does an overlay that still has a key of its own make a new code */
-export const startLine = (site: string, joins: boolean, onMac: boolean): string => `${onMac ? "./" : ".\\"}leafpeek overlay --page ${site}${joins ? " --join" : ""}`;
+export const startLine = (site: string, joins: boolean, onMac: boolean): string => `.${onMac ? "/" : "\\"}leafpeek overlay --page ${site}${joins ? " --join" : ""}`;
 
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const ALLOW = "If your browser asks whether this site may access other apps on this device, choose Allow.";
