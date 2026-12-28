@@ -1,7 +1,7 @@
 //! What must hold for the repository's files as a whole, asked without Python or Node. Each module has one rule, and shows with a planted fault that it finds one.
 //!
 //! In place of these Python tests: `test_untracked_pictures.py`, `test_no_fixed_sleeps.py`, `test_built_app.py`,
-//! `test_built_worker.py`, `test_web_library.py`, `test_version.py`, the first tests of `test_look.py`, and the one
+//! `test_built_worker.py`, `test_web_library.py`, `test_reading_privacy.py`, `test_version.py`, the first tests of `test_look.py`, and the one
 //! that keeps the site's own app apart from the library.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -10,6 +10,7 @@ mod apart;
 mod built;
 mod look;
 mod pictures;
+mod private;
 mod rules;
 mod version;
 mod waits;
