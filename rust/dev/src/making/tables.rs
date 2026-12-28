@@ -57,7 +57,7 @@ const HIGHEST_PRICE: i64 = 999_999;
 macro_rules! price_words {
     () => {
         "What an NPC shop pays the player for one of an item is kept as `npc_price`, from the `price` in items.json; an item has none where OSMS has none or \
-         marks it `notSale`, and one of cash_shop.json never has. A price written as text is kept as its number. "
+         marks it `notSale` or `quest`, and one of cash_shop.json never has. A price written as text is kept as its number. "
     };
 }
 /// The part of "changes" that tells of the price, which version 0.3 did not keep: for the comparison with its answers.
@@ -212,8 +212,8 @@ fn whole(value: Option<&Json>, low: i64, high: i64) -> Option<i64> {
     }
 }
 
-/// What an NPC shop pays the player for one: `price` in OSMS's items.json. None where it is missing, null or 0, and for an item that OSMS marks `notSale`,
-/// whose price of mostly 1 meso no shop is known to pay. One written as text is taken as its number: OSMS's file of 2026-12-09 has one, Pink Jester's "1800".
+/// What an NPC shop pays the player for one: `price` in OSMS's items.json. None where it is missing, null or 0, and for an item that OSMS marks `notSale`
+/// or `quest`: nobody has seen a shop pay for one (docs/game-data.md). One written as text is taken as its number: OSMS's file of 2026-12-09 has one, Pink Jester's "1800".
 /// The error, for anything else, names the record.
 fn npc_price(record: &Object, id: i64, name: &str) -> Result<Option<i64>, String> {
     let number = |value: &Json| match value {
@@ -222,7 +222,7 @@ fn npc_price(record: &Object, id: i64, name: &str) -> Result<Option<i64>, String
         Json::Text(text) if !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_digit()) => text.parse().ok(),
         _ => None,
     };
-    if record.get("stats").and_then(|stats| stats.get("notSale")).and_then(number) == Some(1) {
+    if ["notSale", "quest"].into_iter().any(|mark| record.get("stats").and_then(|stats| stats.get(mark)).and_then(number) == Some(1)) {
         return Ok(None);
     }
     let Some(price) = record.get("price").filter(|price| !price.is_null()) else { return Ok(None) };
@@ -581,6 +581,8 @@ mod tests {
             item(2_060_002, "Nothing", r#", "price": 0.0"#),
             item(2_060_003, "Dearest", r#", "price": 999999, "stats": {"notSale": 0}"#),
             item(2_430_017, "Snail Package", r#", "price": 1, "stats": {"notSale": 1, "timeLimited": 1}"#),
+            item(4_031_000, "Maria's Letter", r#", "price": 1, "stats": {"quest": 1}"#),
+            item(4_031_001, "Shumi's Sack of Cash", r#", "price": 1000, "stats": {"quest": 0}"#),
             item(2_430_018, "Another Package", r#", "price": 1, "stats": {"notSale": "1"}"#),
         ];
         set(&from.0, &format!("[{}]", items.join(", ")), r#"[{"item_id": 5000000, "name": "Brown Puppy", "category": "Pet", "price": 4900}]"#);
@@ -589,8 +591,12 @@ mod tests {
         let price = |one: &Json| (one.get("id").and_then(Json::whole).unwrap(), one.get("npc_price").map(|price| price.whole().unwrap()));
         let prices: Vec<_> = made.get("items").and_then(Json::list).unwrap().iter().map(price).collect();
         let none = [2_060_000, 2_060_001, 2_060_002].map(|id| (id, None));
-        let expected =
-            [&[(1_002_000, Some(300)), (1_002_107, Some(1800))][..], &none, &[(2_060_003, Some(999_999)), (2_430_017, None), (2_430_018, None), (5_000_000, None)]].concat();
+        let expected = [
+            &[(1_002_000, Some(300)), (1_002_107, Some(1800))][..],
+            &none,
+            &[(2_060_003, Some(999_999)), (2_430_017, None), (2_430_018, None), (4_031_000, None), (4_031_001, Some(1000)), (5_000_000, None)],
+        ]
+        .concat();
         assert_eq!(prices, expected);
         assert!(made.get("about").and_then(|about| about.get("changes")).and_then(Json::text).unwrap().contains(PRICE_WORDS));
     }

@@ -2256,7 +2256,7 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
 - **What an NPC shop pays for an item is kept too** (`npc_price`, decided by the owner 2026-12-28), from OSMS's `items.json`. It is a fact of the game and no market value, and OSMS stays the one source. An item without a price, or
-  marked as not for sale, has none, and nothing is shown for it, never 0. What was checked in the game stands in `docs/game-data.md`.
+  marked as not for sale or as a quest's, has none, and nothing is shown for it, never 0. What was checked in the game stands in `docs/game-data.md`.
 - `cargo dev tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when

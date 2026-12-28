@@ -52,10 +52,11 @@ date of each file are kept in each table's `about` block.
 
 ### What an NPC shop pays
 
-`npc_price` in `items.json` is what the player gets for one item in an NPC shop, in mesos. It is not what such a shop asks. Only a record that has one has the field: 2,250 in the files of 2026-12-09.
+`npc_price` in `items.json` is what the player gets for one item in an NPC shop, in mesos. It is not what such a shop asks. Only a record that has one has the field: 2,121 in the files of 2026-12-09.
 
-- **Which records have none:** those without a `price`, or with null or 0 (88), and those that OSMS marks `notSale: 1` (126, of which 113 have a price, for 111 of them 1 meso). An NPC probably refuses the marked ones; nobody
-  tried it in the game. Records of `cash_shop.json` never have one, since the Cash Shop's prices are not in mesos.
+- **Which records have none:** those without a `price`, or with null or 0 (88), and those that OSMS marks `notSale: 1` (126, of which 113 have a price, for 111 of them 1 meso). An NPC probably refuses the marked ones. Those
+  marked `quest: 1` have none either (175, of which 135 have a price, such as 1 for Maria's Letter; 6 of these are marked `notSale` too).
+  **Neither was tried in the game,** so LeafPeek gives no price for them until somebody has seen what a shop pays. Records of `cash_shop.json` never have one, since the Cash Shop's prices are not in mesos.
 - **What is taken:** a whole number from 1 to 999,999, also where it is written as text (Pink Jester, "1800"). Anything else stops the update and names the record. The highest is 38,000. The upper bound is there because the Market
   Analyzer's line on the game has no room for more.
 - **Several items of one name:** `npc_price` in `rust/reader/src/tables/items.rs` gives a price by name only where all items of that name have the same. 14 names do not: Blue Moon, Hero's Gladius, Lie Detector Test, Jr. Sentinel
