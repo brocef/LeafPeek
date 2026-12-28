@@ -65,7 +65,7 @@ impl std::fmt::Display for WrongSize {
 impl std::error::Error for WrongSize {}
 
 impl Frame {
-    /// `time` is in seconds of the clock that the host hands in everywhere.
+    /// `time` is when the system had the picture, before it was copied, in seconds of the clock that the host hands in everywhere.
     pub fn new(pixels: Pixels, time: f64, window: GameWindow) -> Result<Self, WrongSize> {
         if (pixels.height(), pixels.width()) != (window.drawing.height as usize, window.drawing.width as usize) {
             return Err(WrongSize { height: pixels.height(), width: pixels.width(), needed: window.drawing });
