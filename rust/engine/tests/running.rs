@@ -176,6 +176,14 @@ fn what_is_missing_is_said_at_the_start_which_can_be_tried_again() -> Done {
     Ok(())
 }
 
+#[test]
+fn an_engine_that_was_stopped_does_not_start() -> Done {
+    let engine = engine(recorded(Vec::new()))?;
+    engine.stop();
+    assert!(engine.start().is_err() && engine.wait(None));
+    Ok(())
+}
+
 /// Waits in its second look until it is closed or let go.
 struct Held {
     first: Mutex<Option<Observation>>,

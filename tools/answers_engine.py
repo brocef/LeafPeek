@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tests"), str(Path(__file__).resolve().parent), str(ROOT)]  # `conftest` is that of the tests
 
 import numpy as np  # noqa: E402
+import answers_engine_chosen as chosen  # noqa: E402
 import answers_engine_learning as learning  # noqa: E402
 from answers import head, line, write  # noqa: E402
 from answers_packed import plain, written  # noqa: E402
@@ -480,9 +481,12 @@ def thinned(cases: Iterable[Case], most: int) -> Iterator[Case]:
 
 def times(rng: random.Random, usual: float = 0.25) -> Iterator[float]:
     """Mostly a quarter of a second apart, sometimes exactly at a limit of the rules, sometimes long."""
-    now = rng.choice([0.0, 0.1, 100.0])
+    now, near = rng.choice([0.0, 0.1, 100.0]), rng.random() < 0.5  # `near`: with pauses just below and just above the limits too
     while True:
         yield now
+        if near and rng.random() < 0.2:
+            now += rng.choice([0.49, 0.51, 0.97, 0.99, 1.02, 1.24, 1.27, 1.47, 1.52, 1.97, 2.02, 2.47, 2.53, 4.95, 5.1, 9.9, 10.2])
+            continue
         now += rng.choice([usual] * 12 + [0.35, 0.5, 0.6, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 5.0, 10.0, 60.0, 400.0])
 
 
@@ -496,6 +500,7 @@ def random_state(rng: random.Random, length: int) -> dict[str, Any]:
                               "character_name": "Snow", "character_name_folded": "snow", "job": "Bandit"}
     shown, steps, window = {name: [written(value), ""] for name, value in values.items()}, [], [7, 1366, 768]
     before: dict[str, Any] = {}
+    unread = rng.choice([0.06, 0.06, 0.4])  # how often the level is missing, so that it is worked out from the EXP
 
     def change() -> None:
         kind = rng.randrange(14)
@@ -532,7 +537,7 @@ def random_state(rng: random.Random, length: int) -> dict[str, Any]:
         away = rng.random() < 0.08
         now = {}
         for name, value in values.items():
-            missing = away or rng.random() < 0.06 or values["exp_format"] == "percent" and name == "exp" or values["exp_format"] == "number" and name == "exp_percent"
+            missing = away or rng.random() < (unread if name == "level" else 0.06) or values["exp_format"] == "percent" and name == "exp" or values["exp_format"] == "number" and name == "exp_percent"
             now[name] = [None, "covered"] if missing else [written(value), ""]
         if now["hp"][0] is not None and now["hp_max"][0] is not None and values["hp"] > values["hp_max"]:
             now["hp"] = now["hp_max"] = [None, "disagree"]
@@ -644,13 +649,14 @@ def random_asking(rng: random.Random, length: int) -> dict[str, Any]:
     from leafpeek.engine.analysis import ReadArea
 
     steps, asked, size, scale = [], 0, rng.choice(SIZES), rng.choice([1, 2])
+    moves = rng.choice([0.15, 0.15, 0.9])  # how often the window has another size: in some sequences more sizes than are remembered
     held: dict[str, Any] = {}
     for time in times(rng):
         if len(steps) >= length:
             break
         at, kind = written(time), rng.randrange(20)
         if kind < 3:
-            if rng.random() < 0.15:
+            if rng.random() < moves:
                 size, scale = rng.choice(SIZES), rng.choice([1, 2])
             taken = rng.choice(["P", "P", "first", "whole", "part"])
             steps.append(["taken", taken, size if taken == "P" else None])
@@ -658,7 +664,7 @@ def random_asking(rng: random.Random, length: int) -> dict[str, Any]:
             names = [name for name in PANEL_OF if rng.random() < (0.9 if PANEL_OF[name] == "status_bar" else 0.15)] if rng.random() < 0.8 else []
             areas, start = {}, (rng.randrange(2), rng.randrange(2)) if scale == 2 else (0, 0)  # the same for every area of a picture
             for name in names:
-                x, y = rng.randrange(0, size[0]), rng.randrange(0, size[1])
+                x, y = (rng.choice([rng.randrange(-1200, size[0] + 40), rng.randrange(-20, 20) * scale]), rng.choice([rng.randrange(-300, size[1] + 40), rng.randrange(-20, 20) * scale]))
                 areas[name] = written(ReadArea(x, y, rng.choice([20, 170, 1100]), rng.choice([14, 276]), "", scale, *start, True, False))
             parts = rng.choice([None, None, {"start": None if scale == 1 else [0, 0], "exact": False, "places": None},
                                 {"start": None if scale == 1 else [0, 0], "exact": False, "places": held or {"status_bar": [0, 0, 10, 10]}}])
@@ -670,7 +676,7 @@ def random_asking(rng: random.Random, length: int) -> dict[str, Any]:
         elif kind == 16:
             steps.append(["refused", rng.choice(["P", "H", "R"]), at])
         elif kind == 17:
-            steps.append(["named", rng.randrange(max(0, asked - 10), asked + 2)])
+            steps += [["named", number] for number in rng.choice([[rng.randrange(max(0, asked - 10), asked + 2)], range(max(0, asked - 12), asked + 1)])]
         elif kind == 18:
             steps.append(rng.choice([["agreed"], ["resized", at]]))
         elif rng.random() < 0.08:
@@ -721,6 +727,8 @@ def at_random(first: int, seeds: int, length: int) -> Iterator[Case]:
         for name, make in (("engine_state", random_state), ("engine_whereabouts", random_whereabouts), ("engine_before_play", random_before_play), ("engine_asking", random_asking),
                            ("engine_rate", random_rate), ("engine_display", random_display)):
             yield name, f"random {seed}", make(random.Random(f"{name} {seed}"), length)
+        for name, make, most in ("engine_learner", chosen.random_learner, 24), ("engine_learned", chosen.random_learned, 6):
+            yield name, f"random {seed}", make(random.Random(f"{name} {seed}"), min(most, length))
         rng = random.Random(f"engine_group {seed}")
         yield from (("engine_group", f"random {seed}", random_group(rng)) for _ in range(length // 4))
         yield from (("engine_need", f"random {seed}", random_need(rng)) for _ in range(length // 4))
@@ -740,15 +748,43 @@ def noted(file: Path, cases: list[Case]) -> list[Case]:
     return cases
 
 
-MOST_OF_A_TEST = 4  # cases of one test function and one part, spread over its parameters
-LARGEST = 40_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+MOST_OF_A_TEST = 2  # cases of one test function and one part, spread over its parameters
+LARGEST = 20_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+
+
+# Sequences that notice a small fault planted in Rust (tools/rust_faults.py) which nothing else in the book does: the numbers of random ones, and tests.
+NEEDED_SEEDS: dict[str, tuple[int, ...]] = {
+    "engine_asking": (30, 123, 145, 174,),
+    "engine_before_play": (146,),
+    "engine_learned": (75, 115,),
+    "engine_learner": (15, 25, 29, 32, 36, 42, 49, 51, 65, 66, 81, 84, 108, 109, 110, 119, 122, 135, 137, 146, 148, 150, 156, 159, 165, 167, 175, 177, 190, 193, 198,),
+    "engine_state": (49, 158,),
+    "engine_whereabouts": (152,),
+}
+NEEDED_TESTS: dict[str, tuple[str, ...]] = {
+    "engine_asking": ("test_a_status_bar_that_stays_away_wishes_wholes_and_later_full_size_pictures",),
+    "engine_learned": ("test_a_learned_item_is_named_in_a_browser_s_picture[column-off]", "test_a_learned_picture_as_near_as_the_shipped_one_leaves_a_browser_s_slot_in_doubt", "test_a_learned_picture_without_a_name_stops_a_shipped_one_from_naming_its_slot[column-off]",),
+    "engine_learner": ("test_a_list_with_a_value_of_the_wrong_kind_is_kept_and_a_new_one_begun[kept1]", "test_a_list_with_a_value_of_the_wrong_kind_is_kept_and_a_new_one_begun[kept3]",),
+    "engine_whereabouts": ("test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a_channel[False]", "test_made_up_evenings_never_give_a_wrong_channel_in_play[True]", "test_made_up_evenings_never_give_a_wrong_world",),
+}
 
 
 def for_the_book(cases: Iterable[Case]) -> Iterator[Case]:
-    """A choice of the tests' sequences, and some random ones."""
-    yield from thinned((one for one in cases if len(line(one[2])) <= LARGEST), MOST_OF_A_TEST)
+    """A choice of the tests' sequences, some random ones, and those that are needed."""
+    every = list(cases)
+    chosen_ones = list(thinned((one for one in every if len(line(one[2])) <= LARGEST), MOST_OF_A_TEST))
+    needed: dict[tuple[str, str], Case] = {}
+    for one in every:  # the largest of a test that is not too large, since it does the most
+        if len(line(one[2])) <= 5 * LARGEST and one[1] in NEEDED_TESTS.get(one[0], ()) and (one[:2] not in needed or len(line(needed[one[:2]][2])) < len(line(one[2]))):
+            needed[one[:2]] = one
+    yield from chosen_ones
+    yield from (one for one in needed.values() if one not in chosen_ones)
     yield from (("engine_bright", f"made {number}", one) for number, one in enumerate(bright_pictures()))
+    yield "engine_samples", "made", chosen.made_samples()
     yield from at_random(0, 3, 160)
+    for function, seeds in NEEDED_SEEDS.items():
+        for seed in seeds:
+            yield from (one for one in at_random(seed, 1, 160) if one[0] == function)
 
 
 def steps_of(file: Path) -> Iterator[Case]:
