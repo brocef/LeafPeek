@@ -77,7 +77,7 @@ NPC 100
 ```
 
 - **The name comes first,** so that you see which item LeafPeek takes it for. Equipment that takes scrolls has its stats behind the name, and the prices of pieces like it.
-- **`yours`** is the last price you listed it for, before this shop. It is not there for equipment that takes scrolls, nor once your shop is open.
+- **`yours`** is the last price you listed it for, before this shop. It is not there once your shop is open, nor for equipment that takes scrolls: that price depends on the piece's stats, and the last one may have been for another piece.
 - **With "SELL IN A BUNDLE" ticked** all prices are for one item and say `each`. Equipment and throwing stars never say it.
 - **While you move the window** the lines are gone.
 - **To hide them on the game,** turn off "Values" (market and NPC) or "Own prices" (`yours`).

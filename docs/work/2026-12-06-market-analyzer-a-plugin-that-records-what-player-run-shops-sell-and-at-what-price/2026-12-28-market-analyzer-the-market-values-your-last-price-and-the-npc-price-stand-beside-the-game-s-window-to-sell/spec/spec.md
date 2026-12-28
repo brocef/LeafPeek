@@ -47,7 +47,7 @@ NPC 100
 
 **Bundles.** With the box on, all prices say "each": `market sold 130, listed 150 each`, `yours 124 each`, `NPC 100 each`. With the box off, or where that does not read, they do not. Equipment and throwing stars never say it, though their box is always on: there one piece, or one stack, is sold.
 
-**Equipment that can be scrolled** has the prices of its price group, as beside a row, and no line `yours`, as there:
+**Equipment that can be scrolled** has the prices of its price group, as beside a row, and no line `yours`, as there. The last price is kept by the name alone, and nothing says which piece it was for:
 
 ```
 Bazlud (+7): 71 attack, 0 left
@@ -173,7 +173,7 @@ The Market Analyzer goes from picture to picture.
 8. A window at the picture's top has the lines below it; one with no room above and below has none. In no case does a line's box touch the window. Tried at text sizes 1 and 2, and at the doubled interface.
 9. In the picture in which the window has moved no line is drawn.
 10. After the window closes, the lines are gone in the next picture, and a window that opens without a new drag has none.
-11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for.
+11. On the Windows PC, in its eight cuts, the only pictures from which the rule was not made: no item differs from the row that the shop has more afterwards. The counts are written in the implement round. With the first script none was known, since it tried one place alone; with four places, tried there by hand, 7 of 12 were known and none was wrong. The other five have no picture from before the window opened, so nobody could know them: at least 7 are asked for. **Run there on 2026-12-28 with the script as it is now:** 12 openings, 7 known; after 6 of them the shop had a row more, each with the item's name; a slot fitted in 23 pictures of a drag, and the noted slot was never ruled out. The Rust reader and rule still have to run there.
 12. Reading `dragged_item` takes at most 1 ms for a picture of 1366 × 768 with an open hand, and 3 ms with a closed one, on the owner's Mac in the released program. **Measured:** 0.5 ms and 0.7 ms in half of the pictures. In more than 5 of 100 it takes 7 ms, since no other reader has looked for the hand in that picture before.
 
 ## Risks

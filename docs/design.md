@@ -1217,7 +1217,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **Found by its title,** and where that is nowhere by the words beside the box, which the pointer's hand never covers at the same time. Two places of either are not this window: the game has one at a time.
   - **The box is told by the words** of the two lines above it: "# of items to sell" and "price per item", or "# of bundles to sell" and "price per bundle". One of the two lines is enough.
   - **Not looked for in a browser's pictures,** where no such window was seen yet.
-  - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings.
+  - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings. On Windows at 2560 × 1440, doubled, it is found in exactly the 158 of 492 pictures that show it. In one of these the hand hides the lines that tell of the box, so nothing is said of it.
   - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture while a plugin needs the window, and not at all otherwise (`Panel::only_when_needed`).
   - **The typed numbers are not read.** Nobody needs them, and the pointer often lies on them.
   - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
@@ -2888,7 +2888,7 @@ value on the game by the same rules, with these differences:
     4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
     5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
   - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
-  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, tried as a script on eight cuts, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
   - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
   - **The lines never lie on the window.** They stand above it or else below, and only once it was at the same place in two pictures.
   - **The typed price is not compared.** The player sees both numbers, and a number is not finished while it is typed.
