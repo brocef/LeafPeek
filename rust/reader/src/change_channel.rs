@@ -164,7 +164,7 @@ impl Reader for ChannelReader {
             ([], [blue]) if plain == CHANNELS - 1 => *blue,
             _ => return Ok(vec![Reading::none("covered")]),
         };
-        Ok(vec![Reading::of(Value::ChannelWindow(ChannelWindow { server: WORLD, channel: channel as i64 }))])
+        Ok(vec![Reading::of(Value::ChannelWindow(ChannelWindow { server: WORLD.into(), channel: channel as i64 }))])
     }
 }
 
