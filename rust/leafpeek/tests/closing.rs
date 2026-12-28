@@ -111,7 +111,7 @@ fn a_leafpeek_that_is_to_outlive_its_terminal_does() {
 fn a_closed_console_window_stops_leafpeek_in_order() {
     let folder = Folder::new();
     // Its window takes what it says, so it cannot tell its port. This test is run alone.
-    let port = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
+    let port = common::a_port_that_was_free();
     let name = format!("leafpeek-closing-{}.exe", std::process::id());
     let program = folder.0.join(&name);
     std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();

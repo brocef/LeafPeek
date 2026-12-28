@@ -12,9 +12,14 @@ const LIBRARY: [&str; 7] = ["leafpeek", "web", "examples", "guides", "tools", "t
 /// Its folder, its npm package or its name in words, in any case.
 const NAMED: &str = "official[-_ ](leafpeek )?web[-_ ]app";
 
+/// The name of the Python test of this rule, which has the app's name in it.
+pub fn python_test() -> String {
+    format!("test_{}_apart", APP.replace('-', "_"))
+}
+
 /// The library's files that name the app, also those not yet added to Git. The Python test, which writes its name, is left out as long as it is there.
 fn naming(folder: &Path) -> Vec<String> {
-    let python = format!(":!tests/test_{}_apart.py", APP.replace('-', "_"));
+    let python = format!(":!tests/{}.py", python_test());
     let (code, names) = git(folder, &[&["grep", "--untracked", "-lIiE", NAMED, "--"], &LIBRARY[..], &[python.as_str()]].concat());
     assert!(code == 0 || code == 1, "git grep ended with {code}"); // 1: nothing found
     names.lines().map(str::to_owned).collect()
