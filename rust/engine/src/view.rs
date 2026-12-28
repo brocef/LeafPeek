@@ -136,6 +136,12 @@ impl StateView {
         self.tell();
     }
 
+    /// After a picture between two looks: what the last look gave stays as it is.
+    pub(crate) fn show(&self, showing: Showing) {
+        locked(&self.both).1 = showing;
+        self.tell();
+    }
+
     fn tell(&self) {
         let wakes = locked(&self.wakes).clone(); // called with nothing locked
         if let Some(wakes) = wakes {
@@ -165,5 +171,18 @@ mod tests {
         let (look, showing) = view.both();
         assert_eq!((look.picture_time, showing.picture_time, showing.look), (Some(2.0), Some(2.0), true));
         assert_eq!(woken.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn what_is_shown_between_two_looks_leaves_the_look_as_it_is() {
+        let (view, woken) = (StateView::default(), Arc::new(AtomicUsize::new(0)));
+        let look = Shown { picture_time: Some(2.0), ..Shown::default() };
+        view.replace(look.clone(), Showing::of_look(&look));
+        let count = woken.clone();
+        view.wake(Arc::new(move || _ = count.fetch_add(1, Ordering::SeqCst)));
+        view.show(Showing { look: false, picture_time: Some(2.5), ..Showing::of_look(&look) });
+        let (look, showing) = view.both();
+        assert_eq!((look.picture_time, showing.picture_time, showing.look), (Some(2.0), Some(2.5), false));
+        assert_eq!((view.now().picture_time, woken.load(Ordering::SeqCst)), (Some(2.0), 1));
     }
 }
