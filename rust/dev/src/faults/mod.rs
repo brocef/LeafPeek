@@ -22,6 +22,8 @@ mod asked;
 mod built;
 mod rewritten;
 mod source;
+#[cfg(test)]
+mod tests;
 mod tokens;
 
 use std::collections::BTreeMap;

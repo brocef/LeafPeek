@@ -10,7 +10,7 @@ use super::rewritten::{Rewritten, blamed, rewritten};
 use super::source::Plan;
 
 /// Bytes that the program may hold; it needs far less.
-pub const MEMORY: usize = 2_000_000_000;
+const MEMORY: usize = 2_000_000_000;
 /// The exit code of the program that wanted more.
 pub const TOO_MUCH: i32 = 99;
 /// The variable of the environment with the fault's number, and the one with the file into which the other program writes the places that are asked for.
@@ -108,6 +108,10 @@ unsafe impl std::alloc::GlobalAlloc for Bounded {
 static BOUNDED: Bounded = Bounded;
 ";
 
+fn bounded() -> String {
+    BOUNDED.replace("MEMORY", &MEMORY.to_string()).replace("TOO_MUCH", &TOO_MUCH.to_string())
+}
+
 fn failed(path: &Path) -> impl Fn(std::io::Error) -> String {
     move |error| files::said(&error, path)
 }
@@ -141,6 +145,8 @@ pub struct Copy<'a> {
     pub rust: PathBuf,
     packages: &'a [String],
     wanted: Wanted<'a>,
+    /// What stands behind the text of some files, by their names below `rust/`.
+    added: BTreeMap<String, String>,
 }
 
 enum Build {
@@ -167,10 +173,11 @@ impl<'a> Copy<'a> {
             to.parent().map_or(Ok(()), |parent| std::fs::create_dir_all(parent).map_err(failed(parent)))?;
             std::fs::copy(&from, &to).map_err(failed(&from))?;
         }
-        let one = Self { rust: folder.join("rust"), packages, wanted };
+        let mut one = Self { rust: folder.join("rust"), packages, wanted, added: BTreeMap::new() };
         one.without_lints()?;
-        if matches!(one.wanted, Wanted::Books) {
-            one.with_a_switch()?;
+        match one.wanted {
+            Wanted::Books => one.with_a_switch()?,
+            Wanted::Tests(packages) => packages.iter().try_for_each(|package| one.bound_tests(package))?,
         }
         Ok(one)
     }
@@ -185,6 +192,27 @@ impl<'a> Copy<'a> {
         write(&path, &format!("{head}[workspace.lints{lints}{rest}"))
     }
 
+    /// Lets each test program of a package end itself when it wants too much memory.
+    fn bound_tests(&mut self, package: &str) -> Result<(), String> {
+        let folder = self.rust.join(package);
+        for name in ["src/lib.rs", "src/main.rs"] {
+            let path = folder.join(name);
+            if path.is_file() {
+                // Only where the package itself is tested: a test program of its own can hold this library as well as its own limit
+                let text = format!("\n#[cfg(test)]\nmod bounded {{{}}}\n", bounded());
+                write(&path, &(read(&path)? + &text))?;
+                self.added.insert(format!("{package}/{name}"), text);
+            }
+        }
+        for one in std::fs::read_dir(folder.join("tests")).into_iter().flatten().flatten().map(|one| one.path()) {
+            let root = if one.is_dir() { one.join("main.rs") } else { one };
+            if root.is_file() && root.extension().is_some_and(|end| end == "rs") {
+                write(&root, &(read(&root)? + &bounded()))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Lets `leafpeek-dev` switch a fault on when it starts.
     fn with_a_switch(&self) -> Result<(), String> {
         let main = self.rust.join("dev/src/main.rs");
@@ -194,8 +222,7 @@ impl<'a> Copy<'a> {
         }
         let on = format!("    let on = std::env::var(\"{FAULT}\").ok().and_then(|number| number.parse().ok()).unwrap_or(0);\n");
         let switched: String = self.packages.iter().map(|package| format!("    ::{package}::faults::switch_on(on);\n")).collect();
-        let bounded = BOUNDED.replace("MEMORY", &MEMORY.to_string()).replace("TOO_MUCH", &TOO_MUCH.to_string());
-        write(&main, &(text.replacen(MAIN, &format!("{MAIN}{on}{switched}"), 1) + &bounded))?;
+        write(&main, &(text.replacen(MAIN, &format!("{MAIN}{on}{switched}"), 1) + &bounded()))?;
         let manifest = self.rust.join("dev/Cargo.toml");
         let text = read(&manifest)?;
         let is_there = |package: &&String| text.lines().any(|line| line.strip_prefix(package.as_str()).is_some_and(|rest| rest.starts_with(['.', ' ', '='])));
@@ -209,7 +236,8 @@ impl<'a> Copy<'a> {
         loop {
             let texts = rewritten(plan, &dropped);
             for (name, text) in &texts {
-                write(&self.rust.join(name), &format!("{}{}", text.text, if name.ends_with("src/lib.rs") { MODULE } else { "" }))?;
+                let (module, added) = (if name.ends_with("src/lib.rs") { MODULE } else { "" }, self.added.get(name).map_or("", String::as_str));
+                write(&self.rust.join(name), &format!("{}{module}{added}", text.text))?;
             }
             let errors = match self.cargo(TELLING, false)? {
                 Build::Errors(errors) => errors,

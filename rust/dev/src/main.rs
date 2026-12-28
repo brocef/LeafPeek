@@ -68,6 +68,8 @@ leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
 leafpeek-dev making <book.jsonl.gz> [--show] [--first]
     The same for the book of the commands that make tables and letters (tools/answers_making.py).
+leafpeek-dev cutting <book.jsonl.gz> [--show] [--first]
+    The same for the book of the commands that cut the items' pictures and the pointer's hand from recordings (tools/answers_cutting.py).
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
     The same for the book of the Development plugin (tools/answers_development.py).
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
@@ -176,7 +178,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
-        "making" => making_book::compare(one_file()?, given.show, given.first),
+        "making" | "cutting" => making_book::compare(one_file()?, &command, given.show, given.first),
         "development" => development::compare(one_file()?, given.show, given.first),
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),

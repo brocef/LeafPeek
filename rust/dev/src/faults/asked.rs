@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use types::Json;
 
-use super::built::{FAULT, MEMORY, Program, TOLD, TOO_MUCH};
+use super::built::{FAULT, Program, TOLD, TOO_MUCH};
 use crate::keeping_out::KeepingOut;
 use crate::{gzip, side_by_side};
 
@@ -21,13 +21,6 @@ enum End {
     /// Its exit code, if it was not killed, and what it printed on standard output.
     Code(Option<i32>, String),
     Endless,
-    TooMuchMemory,
-}
-
-/// Bytes that a program holds now; None where `ps` does not say.
-fn held(program: u32) -> Option<usize> {
-    let told = Command::new("ps").args(["-o", "rss=", "-p", &program.to_string()]).output().ok()?;
-    Some(String::from_utf8_lossy(&told.stdout).trim().parse::<usize>().ok()? * 1024)
 }
 
 fn run(command: &mut Command, limit: Duration) -> Result<End, String> {
@@ -40,30 +33,18 @@ fn run(command: &mut Command, limit: Duration) -> Result<End, String> {
         })
     }
     let (output, errors) = (reader(child.stdout.take()), reader(child.stderr.take()));
-    let (begun, mut looked) = (Instant::now(), Instant::now());
-    let mut stopped = None;
+    let begun = Instant::now();
     let code = loop {
         if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
             break status.code();
         }
         if begun.elapsed() > limit {
-            stopped = Some(End::Endless);
-        } else if looked.elapsed() > Duration::from_secs(1) {
-            looked = Instant::now();
-            if held(child.id()).is_some_and(|held| held > MEMORY) {
-                stopped = Some(End::TooMuchMemory);
-            }
-        }
-        if stopped.is_some() {
             _ = child.kill();
             _ = child.wait();
-            break None;
+            return Ok(End::Endless); // a program that it started may still hold its output open, so that is not waited for
         }
         std::thread::sleep(Duration::from_millis(3));
     };
-    if let Some(stopped) = stopped {
-        return Ok(stopped); // a program that it started may still hold its output open, so that is not waited for
-    }
     _ = errors.join();
     Ok(End::Code(code, output.join().unwrap_or_default()))
 }
@@ -93,7 +74,7 @@ impl Asked {
         let end = run(self.command(&self.program, words, kept).env(FAULT, number.to_string()), self.limit)?;
         Ok(match end {
             End::Endless => "no end".to_owned(),
-            End::TooMuchMemory | End::Code(Some(TOO_MUCH), _) => "too much memory".to_owned(),
+            End::Code(Some(TOO_MUCH), _) => "too much memory".to_owned(),
             End::Code(Some(0), _) => String::new(),
             End::Code(code, output) => {
                 let told = |starts: &[&str]| output.lines().any(|line| starts.iter().any(|start| line.starts_with(start)));
@@ -106,7 +87,7 @@ impl Asked {
     /// The faults whose places are asked for.
     fn told(&self, words: &[String], file: &Path, kept: &KeepingOut) -> Result<BTreeSet<u32>, String> {
         _ = std::fs::remove_file(file);
-        if let End::Endless | End::TooMuchMemory = run(self.command(&self.telling, words, kept).env(TOLD, file), PATIENCE)? {
+        if let End::Endless = run(self.command(&self.telling, words, kept).env(TOLD, file), PATIENCE)? {
             return Err(format!("{}: the program that tells which places are asked for finds no end", self.what));
         }
         let told = std::fs::read_to_string(file).unwrap_or_default();
@@ -266,7 +247,7 @@ impl Questions {
             let mut one = Asked { what: TESTS.to_owned(), program: program.clone(), telling, words: vec!["--exact".to_owned()], limit: PATIENCE };
             let listed = match run(&mut one.command(program, &["--list".to_owned()], &kept), PATIENCE)? {
                 End::Code(_, output) => output,
-                End::Endless | End::TooMuchMemory => return Err(format!("{} does not name its tests", program.name)),
+                End::Endless => return Err(format!("{} does not name its tests", program.name)),
             };
             let names: Vec<&str> = listed.lines().filter_map(|line| line.strip_suffix(": test")).collect();
             let mut leave_out: Vec<&str> = names.iter().copied().filter(|name| name.contains("timing_")).collect();
