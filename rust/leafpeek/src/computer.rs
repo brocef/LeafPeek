@@ -197,3 +197,41 @@ mod here {
         Shelf { may_not_read: Arc::new(may_not_read), ..shelf }
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use system::{OpenError, Place};
+
+    use super::*;
+
+    /// Nothing is started: the command is taken from it, and it hears that this failed. Windows opens a place by itself, without a command that a test could take.
+    #[test]
+    fn a_place_is_opened_with_the_mac_s_own_program() {
+        let opener = around().opener.expect("a Mac can open places");
+        for (place, words) in [(Place::Folder, vec!["open", "/a b"]), (Place::Edit, vec!["open", "-t", "/a b"]), (Place::Show, vec!["open", "-R", "/a b"])] {
+            let mut asked = Vec::new();
+            let done = opener.open(place, "/a b", &mut |command| {
+                let name = command.program();
+                asked.push(command);
+                Err(OpenError::CouldNotStart { name, reason: "not in a test".to_owned() })
+            });
+            assert!(matches!(done, Err(OpenError::CouldNotStart { .. })));
+            assert_eq!(asked, [system::CommandLine::words(words)]);
+        }
+    }
+
+    /// A file that is there and closed to the player is not taken for one that another program holds, so nobody waits for it.
+    #[test]
+    fn a_file_that_the_player_may_not_read_is_told_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = std::env::temp_dir().join(format!("leafpeek-closed-{}", std::process::id()));
+        std::fs::write(&file, "a").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let waits = std::cell::Cell::new(0);
+        let found = around().shelf.read(&file, host::held::TRIES, &|_| waits.set(waits.get() + 1));
+        std::fs::remove_file(&file).unwrap();
+        assert!(matches!(found, Err(host::held::Problem::Other(_))) && waits.get() == 0, "{found:?} after {} waits", waits.get());
+    }
+}

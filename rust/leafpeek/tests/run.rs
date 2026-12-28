@@ -178,9 +178,8 @@ fn it_ends_only_when_every_recording_is_written() {
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
-    if !std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file()) {
-        return eprintln!("left out: it was built outside the repository, where there is no development mode");
-    }
+    let inside = std::env::current_exe().unwrap().ancestors().any(|folder| folder.join("rust/Cargo.toml").is_file());
+    assert!(inside, "build the tests within the repository (rust/target): elsewhere there is no development mode, and this test could look at nothing");
     let folder = Folder::new();
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
@@ -408,7 +407,7 @@ fn a_plugin_turned_on_after_the_program_was_replaced_says_that_leafpeek_has_to_b
 
 #[test]
 fn a_program_of_another_version_is_no_plugin_of_an_older_leafpeek() {
-    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).output().unwrap();
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).envs(system::keep_out::for_a_program()).output().unwrap();
     assert_eq!((done.status.code(), done.stdout.len()), (Some(2), 0));
     let said = String::from_utf8(done.stderr).unwrap();
     assert!(said.starts_with("LeafPeek 0.0.1 runs, and its program is now LeafPeek ") && said.ends_with(", so it has to be started again\n"), "{said}");

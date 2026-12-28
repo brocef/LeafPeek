@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 python.workspace = true
+system.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac.workspace = true # asks for the ordinary flush, which Rust's library cannot

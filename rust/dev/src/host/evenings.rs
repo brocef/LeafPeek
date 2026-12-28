@@ -328,7 +328,7 @@ struct Log {
 }
 
 impl Log {
-    fn new(&mut self, files: &Memory) -> Vec<String> {
+    fn added(&mut self, files: &Memory) -> Vec<String> {
         let text = files.read(&self.path).map(|data| String::from_utf8_lossy(&data).into_owned()).unwrap_or_default();
         let lines: Vec<&str> = text.lines().collect();
         let new = lines.get(self.read..).unwrap_or_default().iter().filter_map(|line| line.get(30..));
@@ -467,9 +467,9 @@ pub fn run(given: &Json) -> Result<Json, String> {
         let files_now = settings(&files, &top);
         let new_files = (kept.as_ref() != Some(&files_now)).then(|| files_now.clone());
         kept = Some(files_now);
-        let lines: Object = others.iter_mut().map(|(name, log)| (name.clone(), Json::from(log.new(&files)))).collect();
+        let lines: Object = others.iter_mut().map(|(name, log)| (name.clone(), Json::from(log.added(&files)))).collect();
         let taken = |from: &Mutex<Vec<Json>>| Json::List(std::mem::take(&mut *locked(from)));
-        let found = Object::new().with("answers", answers).with("view", new).with("heard", taken(&heard)).with("log", core.new(&files)).with("logs", lines);
+        let found = Object::new().with("answers", answers).with("view", new).with("heard", taken(&heard)).with("log", core.added(&files)).with("logs", lines);
         let mut found = found.with("asked", taken(&shows.asked)).with("rates", taken(&shows.rates)).with("settings", new_files.map(Json::Object));
         let noted = taken(&noted);
         if noted.list().is_some_and(|noted| !noted.is_empty()) {

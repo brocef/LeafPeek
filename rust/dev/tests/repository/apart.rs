@@ -33,6 +33,8 @@ fn held(package: &Json, lock: &Json) -> Vec<String> {
 #[test]
 fn nothing_in_the_library_names_the_app() {
     assert!(top().join(APP).join("package.json").is_file(), "the app has moved: this test would find nothing");
+    let gone: Vec<&str> = LIBRARY.into_iter().filter(|folder| !top().join(folder).is_dir()).collect();
+    assert!(gone.is_empty(), "take these out of the list, since nothing is looked at there: {gone:?}");
     assert_eq!(naming(&top()), Vec::<String>::new());
 }
 
@@ -64,7 +66,7 @@ fn nothing_that_leafpeek_gives_out_names_the_site_whose_data_was_removed() {
     let names = [["meow", "db"], ["nia", "db"], ["nia", "meow"]].map(|parts| parts.concat());
     let given_out = crate::tracked(&top(), &["leafpeek", "rust", "web"]).into_iter().filter(|name| !name.starts_with("rust/books/"));
     let naming = |name: &String| {
-        let text = String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_default()).to_lowercase();
+        let text = String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))).to_lowercase();
         names.iter().any(|site| text.contains(site))
     };
     assert_eq!(given_out.filter(naming).collect::<Vec<_>>(), Vec::<String>::new());

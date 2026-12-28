@@ -3,7 +3,7 @@
  "inputs": {
   "docs/brand/leafpeek-icon-256.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
   "package-lock.json": "ef67a641165c0eb3a53be50dffc131ac646e0163da23f2960613d96de3274e64",
-  "package.json": "2dbfb039ee2f53838a3594acb2d924610fd0501ce2ef199755ded7245b0088c9",
+  "package.json": "20642d60101953da66476ae97a7062b747af7f19be1972c5f0100709c7da7d5e",
   "web/library/package.json": "dac056198e12a4ec47ecda3e3610e3b1495e3d62a564417740ef124cb8c90b81",
   "web/library/reader-rust/worker.js": "05c1fcb5a8ef3db85400c1829e3c9695a440bbca6df4cad6fa690847b4e538ca",
   "web/library/reader/worker.js": "28471f765acdaa610d48d62d603b3c3f2d1f8765bc66261c1df49fa0eb54ac45",

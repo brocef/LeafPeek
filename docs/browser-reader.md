@@ -77,7 +77,10 @@ LeafPeek's core is being written again in Rust. Until the switch the reader for 
 ```sh
 python tools/build_reader.py          # Python's, as above
 python tools/build_reader.py --rust   # the one in Rust
+node tools/build-reader.mjs           # the same files, byte for byte, without Python
 ```
+
+The last one is the one that stays. It needs Node and Rust, and knows no option but `--to FOLDER`. `tests/node/build-reader.test.mjs`, which `npm test` runs, compares both. What it knows of licences, and of what may not be told of the computer that builds, is in `tools/program-parts.mjs`.
 
 - **For a page the two are the same:** the same address, `<version>/worker.js`, the same messages, and the same files kept in the player's browser. What one of them kept, the other opens.
 - **What is given out:** `leafpeek.wasm`, `worker.js`, `packages.json` and `licences.txt`. A player's browser loads the first two: 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without. Python's reader is 20 MB at best. The licences ask nothing beyond their texts, since neither FFmpeg nor Python is in it.
@@ -89,7 +92,7 @@ python tools/build_reader.py --rust   # the one in Rust
   | until the first picture is read | 3,325 | 167 |
   | a later picture | 58 | 14 |
 
-- **To make them** takes Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
+- **To make them** takes Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. `tools/wasm-archive.mjs` packs what it compiles, so Node has to be on the PATH. There are no downloads but the packages that cargo fetches once. What a package is allowed to be stands in [`rust/approved.toml`](../rust/approved.toml).
 - **The policy** stays the one above. The program needs `'wasm-unsafe-eval'` to be compiled, as Python does, and nothing more; no text is run as a script.
 - **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
 

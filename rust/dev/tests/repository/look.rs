@@ -15,7 +15,7 @@ const FILES: [&str; 7] = [
 ];
 
 fn look(words: &[&str], copy: &Folder) -> (bool, String) {
-    let done = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev")).arg("look").args(words).arg("--copy").arg(&copy.0).output().unwrap();
+    let done = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev")).envs(system::keep_out::for_a_program()).arg("look").args(words).arg("--copy").arg(&copy.0).output().unwrap();
     (done.status.success(), format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr)))
 }
 

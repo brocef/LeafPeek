@@ -8,14 +8,18 @@ them. Rust has to give the same (`leafpeek-dev showable rust/books/showable.json
     python tools/answers_showable.py kept FOLDER      the owner's pictures of browsers' shares, as a book with their paths, into a folder outside the repository.
                                                       Pictures and book may hold other players' names: nothing of them is printed
 
-Which pieces of a panel lie in plain view is told by another part (leafpeek/host/plain_view.py), which has its own book. Here one small place stands for them."""
+Which pieces of a panel lie in plain view is told by another part (leafpeek/host/plain_view.py), which has its own book. Here one small place
+stands for them, but in the cases of the function `page`: these go the whole way from a page's bytes to its answer."""
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
+import math
 import random
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -30,9 +34,9 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT)]  # its tests' pictures, whose `c
 import test_showable as pictures_of  # noqa: E402
 
 import leafpeek  # noqa: E402
-from leafpeek.builtin import player_shop, shop, status_bar  # noqa: E402
+from leafpeek.builtin import descriptions, player_shop, shop, status_bar  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
-from leafpeek.host import plain_view, showable  # noqa: E402
+from leafpeek.host import in_browser, plain_view, showable  # noqa: E402
 
 FOLDER = ROOT / "rust" / "books" / "showable"
 BOOK = FOLDER.with_suffix(".jsonl")
@@ -87,6 +91,160 @@ def made() -> Iterator[tuple[str, np.ndarray]]:
         yield f"{name}-double-{way[0]}", sent(without_the_bar(high) if name == "no-bar" else high, way)
     for size in ((1, 1), (4, 4), (48, 64)):
         yield f"noise-{size[0]}", np.random.default_rng(1).integers(0, 255, (*size, 3), np.uint8)
+
+
+PLATES, CHAT = ((430, 60, 90, 14), (470, 330, 90, 14), (150, 170, 90, 14)), (0, 400, 200, 13)  # players' names under their feet, the last over a shop's row at normal size; and a line of the chat, over a row
+
+
+def with_names(names: int, size: tuple[int, int], shop_at: tuple[int, int], inventory_at: tuple[int, int], box_at: tuple[int, int]) -> np.ndarray:
+    """All that can hold another player's name at once: a player's shop with its title and seller, plates with names, the chat, the maker of the item under the mouse, and the character's own."""
+    pixels = pictures_of.game((WINDOWS["shop"](names), shop_at), (WINDOWS["inventory"](), inventory_at), size=size, names=names)
+    for x, y, width, height in PLATES:
+        pixels[y:y + height, x:x + width] = 40
+        pictures_of.write(pixels, (x + 4, y + 2, width - 8, height - 4), names)
+    pictures_of.write(pixels, CHAT, names)
+    return pictures_of.described(pixels, box_at, names)
+
+
+def with_and_with_others() -> Iterator[tuple[str, np.ndarray]]:
+    """Pictures that differ in the names alone: what is shown of the two has to be the same, pixel for pixel."""
+    for names in (pictures_of.ONE, pictures_of.OTHER):
+        yield f"names-{names}-windows", pictures_of.sent(with_names(names, SMALL, (20, 20), (560, 60), (500, 180)), ("windows", "normal"))
+        yield f"names-double-{names}-mac", pictures_of.sent(with_names(names, (800, 720), (10, 200), (560, 300), (520, 420)), ("mac", "double"))
+
+
+# What a page asks for, one after the other: a picture by its name, or a call of `BrowserReader`; "refused" is a picture that is none. After each comes the call "showable"
+ASKED = {
+    "all the names": ("Google Chrome 159 on Win32", ["names-1-windows", "names-double-1-mac", "again", "names-2-windows", "refused", "again", "names-double-2-mac", "share_over", "again"]),
+    "the shop is moved": ("Google Chrome 159 on MacIntel", ["share_over", "shop-windows", "shop-top-windows", "step", "shop-windows", "noise-48"]),
+}
+
+
+def of_a_page(browser: str, steps: list[str], folder: Path) -> list[Any]:
+    """The whole way from what a page's worker gives, a picture's bytes, to what it is told of it (leafpeek/host/in_browser.py)."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as own:
+        reader = in_browser.BrowserReader(own, lambda how, line: None)
+        try:
+            reader.shared_from(browser, "window")
+            told = []
+            for step in steps:
+                if step == "refused":
+                    reader.picture(bytes(7), 1, 2)
+                elif step in ("again", "share_over", "step"):
+                    getattr(reader, step)()
+                else:
+                    pixels = pictures.read(str(folder / f"{step}.png"))
+                    reader.picture(cv2.cvtColor(pixels, cv2.COLOR_BGR2RGBA).tobytes(), pixels.shape[1], pixels.shape[0])
+                found = json.loads(reader.showable())
+                told.append(found and {**found, "hidden": sorted(found["hidden"])})
+            return told
+        finally:
+            reader.close()
+
+
+def with_difference(look: np.ndarray, total: int) -> np.ndarray:
+    """The picture with some values changed, so that the squares of the differences add up to `total` exactly."""
+    changed = look.astype(int).reshape(-1)
+    for n, value in enumerate(changed.tolist()):
+        step = min(math.isqrt(total), 100)
+        changed[n], total = value + (step if value < 128 else -step), total - step * step
+    assert total == 0
+    return changed.reshape(look.shape).astype(np.uint8)
+
+
+def with_pieces(size: tuple[int, int], *pieces: tuple[np.ndarray, tuple[int, int]], ground: int = 200) -> np.ndarray:
+    """A picture of one grey, too light for a description's box, with these pieces, each at its column and row."""
+    pixels = np.full((size[1], size[0], 3), ground, np.uint8)
+    for piece, at in pieces:
+        pictures_of.paste(pixels, piece, at)
+    return pixels
+
+
+INK_OF_A_BOX = (93, 46, 45)  # a colour that a description's box can have
+
+
+def with_a_dot(pixels: np.ndarray, left: int, first: int) -> np.ndarray:
+    """As much of a description's box as it is found by: its name would begin in this row."""
+    pixels[first:first + 45, left:left + 20] = INK_OF_A_BOX  # its left margin is looked at too
+    pixels[first + 2:first + 7, left + 3:left + 8][descriptions.DOT_SHAPE] = descriptions.DOT
+    return pixels
+
+
+def at_limits() -> Iterator[tuple[str, np.ndarray]]:
+    """Each rule on both sides of its limit, one step away from it, in pictures as small as show it."""
+    coin, other = showable._coin_pictures()
+    upper, lower = player_shop._arrows()[0]
+    (left, *_), (first, second) = player_shop.TRACK, player_shop.ARROWS
+    apart, (high, wide, _) = second - first, upper.shape
+    near, over = showable.NEAR_ARROW * upper.size, showable.NEAR_ARROW * upper.size + 1
+
+    # The window that is read, and one by both arrows that is so many pixels away: up to 2 it is the same one
+    for x, y in ((2, 0), (3, 0), (0, 2), (0, 3), (-2, -2), (0, -3)):
+        at = 20 + left - player_shop.COIN[0] + x, 20 + first - player_shop.COIN[1] + y
+        yield f"same-window-{x}-{y}", with_pieces((160, 300), (coin, (20, 20)), (upper, at), (lower, (at[0], at[1] + apart)))
+    # A doubled interface is looked for from 1440 rows on
+    for size in ((60, 1439), (60, 1440), (61, 1441)):
+        yield f"rows-{size[1]}", with_pieces(size, (coin.repeat(2, 0).repeat(2, 1), (11, 30)))
+    # The second mark of a player's shop: one arrow
+    for name, total in (("near", near), ("over", over)):
+        yield f"one-arrow-{name}", with_pieces((140, 60), (coin, (10, 7)), (with_difference(upper, total), (10 + left - player_shop.COIN[0], 7 + first - player_shop.COIN[1])))
+    # That of the game's shop: four tabs, each a single pixel, of which the last is so far from its colour
+    for name, count, off in (("four", 4, 0), ("three", 3, 0), ("near", 4, showable.NEAR_TAB), ("over", 4, showable.NEAR_TAB + 1)):
+        pixels = with_pieces((365, 45), (other, (shop.COIN[0] - 20, shop.COIN[1] - 60)), ground=250)
+        for n, x in enumerate((shop.ALL, shop.BUY_BACK, *shop.TABS.values())[:count]):
+            pixels[shop.TAB_ROW - 60, x - 20] = np.array(shop.NOT_CHOSEN) - (off if n == 3 else 0)
+        yield f"tabs-{name}", pixels
+    # Both arrows, in a picture just large enough, and one row or column too small; and each as far from its look as it may be
+    whole = with_pieces((wide, apart + high), (upper, (0, 0)), (lower, (0, apart)))
+    yield from (("arrows", whole), ("arrows-low", whole[:-1]), ("arrows-narrow", whole[:, :-1]))
+    for name, one, two in (("near", near, near), ("upper-over", over, 0), ("lower-over", 0, over)):
+        yield f"arrows-{name}", with_pieces((60, 260), (with_difference(upper, one), (9, 5)), (with_difference(lower, two), (9, 5 + apart)))
+    yield "arrows-upper", with_pieces((60, 260), (upper, (9, 5)))
+    yield "arrows-lower", with_pieces((60, 260), (lower, (9, 5 + apart)))
+    # A coin in a picture as large as it is, and too small. Then a little nearer than ANY_COIN and a little farther: OpenCV rounds its sums, so not exactly that
+    yield from (("coin", coin), ("coin-low", coin[:-1]), ("coin-narrow", coin[:, :-1]))
+    for off in (995, 1005):
+        yield f"coin-{off}", with_pieces((60, 60), (with_difference(coin, off * coin.size), (20, 20)))
+    # A coin between that of a player's shop and that of the game's own: a little nearer to the one, and to the other. The second lies 2 columns and 2 rows into the first, so all that tells them
+    # apart is the first one's upper and left edge, and the second one's right end
+    for name, from_first, from_second in (("players", 180, 190), ("games", 190, 180)):
+        both = with_pieces((60, 60), (other, (22, 22)))
+        both[20:38, 20:34] = coin
+        for part, look, whole, (x, y), wanted in ((np.s_[20:22, 20:34], coin[:2], coin, (20, 20), from_first), (np.s_[22:38, 34:39], other[:, 12:], other, (22, 22), from_second)):
+            now = ((both[y:y + whole.shape[0], x:x + whole.shape[1]].astype(int) - whole) ** 2).sum()  # of this one alone, what is changed counts
+            both[part] = with_difference(look, int(wanted * whole.size - now))
+        yield f"coin-nearer-{name}", both
+    # The place of the maker's line above a box: how many of its 3,888 pixels, or of 3,600 where the picture's edge cuts it, have the box's colours. 540 of 3,600 are NO_BOX itself
+    x, y, across, down = showable.MAKER_LOOK
+    for count, width in ((583, 300), (584, 300), (539, 30 + x + 200), (540, 30 + x + 200)):
+        pixels = with_a_dot(with_pieces((width, 120)), 30, 60)
+        look = pixels[60 + y:60 + y + down, 30 + x:30 + x + across]
+        its = np.zeros(look.shape[:2], bool)
+        its.reshape(-1)[:count] = True
+        look[its] = INK_OF_A_BOX
+        yield f"maker-{count}", pixels
+    yield "maker-top", with_a_dot(with_pieces((300, 60)), 30, 10)  # all of its place is above the picture
+    # A box that is known by its white line alone, so its name's row is not certain
+    pixels, line = with_pieces((300, 280)), 240
+    pixels[line, 30:30 + descriptions.WIDTH] = 255
+    pixels[line + descriptions.STATS + descriptions.MARK[0], 30 + descriptions.MARK[1]:30 + descriptions.MARK[2]] = descriptions.CAN
+    pixels[line + descriptions.JOB_ROWS[0]:line + descriptions.JOB_ROWS[1], 30:30 + descriptions.WIDTH] = descriptions.CAN
+    yield "maker-line", pixels
+    # A strip in the colours of a box over the game's shop, beside what the box that was found takes away: with STRIP outside it there is another box, with one column or row less there is none
+    wide, high = showable.STRIP
+    margin, above = showable.MAKER_MARGIN, showable.MAKER_ABOVE
+    for name, less in (("strip", 0), ("less", 1)):
+        for side, window, box in (("right", (-4, -5), (70, 180)), ("above", (-4, -5), (70, 180)), ("left", (3, 4), (110, 180)), ("below", (3, 70), (90, 0)), ("first", (287, 10), (0, 180))):
+            pixels = with_pieces((window[0] + 461, window[1] + 376), (other, (window[0] + shop.COIN[0], window[1] + shop.COIN[1])), ground=250)
+            for tab in (shop.ALL, shop.BUY_BACK, *shop.TABS.values()):
+                pixels[window[1] + shop.TAB_ROW, window[0] + tab] = shop.NOT_CHOSEN
+            with_a_dot(pixels, *box)
+            ends = box[0] - margin, box[1] - above, box[0] + descriptions.WIDEST + margin, box[1] + showable.BOX_HEIGHT  # of what is taken away
+            strip = {"right": (box[0] + 200, 200, ends[2] + wide - less, 200 + high), "above": (box[0], ends[1] - high + less, box[0] + 90, box[1] - 20),
+                     "left": (ends[0] - wide + less, 200, box[0] + 9, 200 + high), "below": (box[0], 300, box[0] + 90, ends[3] + high - less),
+                     "first": (window[0], 200, window[0] + wide + 1 - less, 200 + high)}[side]
+            pixels[strip[1]:strip[3], strip[0]:strip[2]] = INK_OF_A_BOX
+            yield f"{name}-{side}", pixels
 
 
 def by_chance(count: int) -> Iterator[tuple[str, np.ndarray]]:
@@ -165,6 +323,13 @@ def lines(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
         yield line({"function": "showable", "case": name, "arguments": {"picture": name, "letters": letters}, "answer": answer(pixels, letters)})
 
 
+def lines_of_the_book(named: Iterator[tuple[str, np.ndarray, str]]) -> Iterator[str]:
+    """With those of a page, which gives the pictures that were written before."""
+    yield from lines(named)
+    for case, (browser, steps) in ASKED.items():
+        yield line({"function": "page", "case": case, "arguments": {"browser": browser, "steps": steps}, "answer": of_a_page(browser, steps, FOLDER)})
+
+
 def written(cases: Iterator[tuple[str, np.ndarray]], folder: Path) -> Iterator[tuple[str, np.ndarray, str]]:
     folder.mkdir(parents=True, exist_ok=True)
     for name, pixels in cases:
@@ -174,7 +339,8 @@ def written(cases: Iterator[tuple[str, np.ndarray]], folder: Path) -> Iterator[t
 
 def of_the_book() -> Iterator[tuple[str, np.ndarray, str]]:
     for one in BOOK.read_text(encoding="ascii").splitlines()[1:]:
-        given = json.loads(one)["arguments"]
+        if "picture" not in (given := json.loads(one)["arguments"]):
+            continue
         yield given["picture"], pictures.read(str(FOLDER / given["picture"])), given["letters"]
 
 
@@ -192,9 +358,9 @@ def main() -> int:
     parser.add_argument("rest", nargs="*")
     given = parser.parse_args()
     if given.what == "write":
-        BOOK.write_text("".join(lines(written(made(), FOLDER))), encoding="ascii", newline="\n")
+        BOOK.write_text("".join(lines_of_the_book(written(itertools.chain(made(), with_and_with_others(), at_limits()), FOLDER))), encoding="ascii", newline="\n")
     elif given.what == "check":
-        same = "".join(lines(of_the_book())) == BOOK.read_text(encoding="ascii")
+        same = "".join(lines_of_the_book(of_the_book())) == BOOK.read_text(encoding="ascii")
         print("Python gives the book's answers" if same else "Python gives other answers than the book")
         return 0 if same else 1
     else:
