@@ -95,31 +95,34 @@ export function makeHangingReader(folder: string, from: string, version: string)
 
 const putBefore = (file: string, code: string) => writeFileSync(file, code + readFileSync(file, "utf8"));
 
-/** Put before the worker of the reader in Rust, breaks the program when the test's page says "break" on the channel "breaks": while it reads the next picture it asks JavaScript for the time, and is then called a second time, which it
- * does not allow. So it breaks off by a real fault of its own, as in tests/reader_page/breaks.mjs. */
+/** Put before the worker of the reader in Rust, breaks the program when the test's page says so on the channel "breaks": at the next "picture", or at the "close". While it works on that it asks JavaScript for something, such as the time, and is then called a second time, which
+ * it does not allow. So it breaks off by a real fault of its own, as in tests/reader_page/breaks.mjs. */
 const BREAK = `{
   const { Instance } = WebAssembly;
-  let wanted = false, reads = false;
-  new BroadcastChannel("breaks").onmessage = () => { wanted = true; };
+  let wanted = null, does = null;
+  new BroadcastChannel("breaks").onmessage = ({ data }) => { wanted = data; };
   WebAssembly.Instance = class {
     constructor(module, imports) {
-      const now = () => {
-        if (wanted && reads) {
-          wanted = false;
+      const asked = (name, real) => (name === "broke" ? real : (...given) => {
+        if (does !== null && does === wanted) {
+          wanted = null;
           exports.page_call();
         }
-        return imports.worker.now();
-      };
-      const { exports } = new Instance(module, { ...imports, worker: { ...imports.worker, now } });
-      const page_picture = (...given) => {
-        reads = true;
+        return real(...given);
+      });
+      const { exports } = new Instance(module, { ...imports, worker: Object.fromEntries(Object.entries(imports.worker).map(([name, real]) => [name, asked(name, real)])) });
+      const working = (what, call) => (...given) => {
+        does = what();
         try {
-          return exports.page_picture(...given);
+          return call(...given);
         } finally {
-          reads = false;
+          does = null;
         }
       };
-      this.exports = { ...exports, page_picture };
+      let room = [0, 0];
+      const page_room = (bytes) => (room = [exports.page_room(bytes), bytes])[0];
+      const called = () => JSON.parse(new TextDecoder().decode(new Uint8Array(exports.memory.buffer, room[0] >>> 0, room[1])))[0];
+      this.exports = { ...exports, page_room, page_call: working(called, exports.page_call), page_picture: working(() => "picture", exports.page_picture) };
     }
   };
 }

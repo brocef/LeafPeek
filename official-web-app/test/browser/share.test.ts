@@ -1281,7 +1281,7 @@ it.skipIf(READER !== "rust")("a reader in Rust that breaks starts again by itsel
   await setDays(page, "14");
   await goTo(page, "#/");
   expect(await text(page, RESTARTED).count()).toBe(0);
-  await page.evaluate(() => new BroadcastChannel("breaks").postMessage("break"));
+  await page.evaluate(() => new BroadcastChannel("breaks").postMessage("picture"));
   await there(page, text(page, RESTARTED).first());
   await sideBarSays(page, /^Reading/); // the share goes on, with no press
   expect([await running(page), (await calls(page)).length]).toEqual([1, 1]);
@@ -1291,6 +1291,26 @@ it.skipIf(READER !== "rust")("a reader in Rust that breaks starts again by itsel
   const details = JSON.parse(await page.getByRole("region", { name: "What goes with it", exact: true }).innerText());
   expect(details.places).toEqual([expect.stringMatching(/^web\/src\/page_exports\.rs:\d+$/)]);
   expect(JSON.stringify(details)).not.toMatch(/quarmby7|borrow|LeafPeek broke|worker\.js/i);
+}, 120_000);
+
+it.skipIf(READER !== "rust")("a reader in Rust that breaks while it closes: the player reads that all before is saved, and goes on with one press", async () => {
+  makeBreakingReader(join(folder, "breaks"), join(folder, "reader"), version);
+  front.reader = join(folder, "breaks");
+  const page = await signedIn();
+  await toReading(page);
+  await pluginsStarted(page);
+  await setDays(page, "14");
+  await page.evaluate(() => new BroadcastChannel("breaks").postMessage("close"));
+  await goTo(page, "#/profile");
+  await press(page, "Sign out");
+  await says(page, "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.");
+  for (const other of ["Try again", "Leave without saving"]) expect(await button(page, other).count(), other).toBe(0);
+  await press(page, "Go on");
+  await page.waitForURL(SIGN_IN);
+  front.reader = join(folder, "reader");
+  await signIn(page);
+  await toReading(page);
+  await hasDays(page, "14");
 }, 120_000);
 
 describe("deleting while tabs read", () => {
