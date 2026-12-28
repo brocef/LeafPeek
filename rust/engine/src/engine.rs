@@ -23,11 +23,12 @@ use types::{Accepted, Event, Reading, Snapshot, UnreadPart, Value};
 
 use crate::asking::{Asking, BADGE_READER};
 use crate::before_play::BeforePlay;
+use crate::glance::{Glances, With};
 use crate::helping::{HelperKind, Running};
 use crate::inputs::{CHANNEL_RATE, FrameInput, Stopped};
 use crate::learning::{Areas, Learner, Pointing, Readings, name_learned};
 use crate::log::Log;
-use crate::now::Showing;
+use crate::now::Between;
 use crate::observation::{CaptureReason, Observation, Picture};
 use crate::reading_status::{PictureRate, ReadingStatus};
 use crate::samples::{Samples, ValueSamples, Writer};
@@ -154,6 +155,8 @@ pub struct Engine {
     started: AtomicBool,
     /// A thread was begun. It has ended when `Shared::ended` is set.
     running: AtomicBool,
+    /// The input is asked for pictures between the looks (`Options::showing`).
+    showing: bool,
 }
 
 impl Engine {
@@ -172,11 +175,11 @@ impl Engine {
             error: Mutex::default(),
             log,
         });
-        let panels = options.panels;
+        let (panels, showing) = (options.panels, options.showing);
         let core = Core::new(shared.clone(), options)?;
         let writers = core.samples.iter().flat_map(|(names, stats)| [names.writer(), stats.writer()]).collect();
         let core = Arc::new(Mutex::new(core));
-        Ok(Self { shared, core, panels, thread: Mutex::default(), writers, started: AtomicBool::new(false), running: AtomicBool::new(false) })
+        Ok(Self { shared, core, panels, thread: Mutex::default(), writers, started: AtomicBool::new(false), running: AtomicBool::new(false), showing })
     }
 
     /// The current values, for any thread.
@@ -191,10 +194,10 @@ impl Engine {
         }
         let opened = self.shared.frames.open();
         let running = opened.and_then(|()| {
-            let (shared, core) = (self.shared.clone(), self.core.clone());
+            let (shared, core, showing) = (self.shared.clone(), self.core.clone(), self.showing);
             let run = move || {
-                run(&shared, &core);
-                locked(&core).steps = Kept::default(); // no picture is being read any more, so the kept answers, up to 10 MB, are let go
+                run(&shared, &core, showing);
+                locked(&core).forget_steps(); // no picture is being read any more
                 shared.ended.set();
             };
             thread::Builder::new().name("leafpeek engine".to_owned()).spawn(run).map_err(|error| error.to_string())
@@ -235,8 +238,8 @@ impl Engine {
             Some(thread) => drop(ended_within(vec![thread], PATIENCE)),
             // Never started: its pictures came through `process`. One that is being read now keeps its answers until the engine goes.
             None => match self.core.try_lock() {
-                Ok(mut core) => core.steps = Kept::default(),
-                Err(TryLockError::Poisoned(core)) => core.into_inner().steps = Kept::default(),
+                Ok(mut core) => core.forget_steps(),
+                Err(TryLockError::Poisoned(core)) => core.into_inner().forget_steps(),
                 Err(TryLockError::WouldBlock) => {}
             },
         }
@@ -308,13 +311,38 @@ impl Drop for Engine {
     }
 }
 
-/// Follows `_run`.
-fn run(shared: &Shared, core: &Mutex<Core>) {
+/// Follows `_run`. `showing`: the pictures between the looks are read too.
+fn run(shared: &Shared, core: &Mutex<Core>, mut showing: bool) {
     while !shared.stopped.is_set() {
         match take(shared, core, || shared.frames.next(&shared.stopped)) {
             None => return,
-            Some(true) => {}
+            Some(true) => showing = showing && between_looks(shared, core),
             Some(false) => drop(shared.stopped.wait(0.1)),
+        }
+    }
+}
+
+/// Reads the pictures that the input gives until the next look is due, for showing alone. A way of its own beside `take`: nothing that goes wrong here is an
+/// event or an error of the engine, makes it wait, or clears an error that a look left. Whether there may be more: once something breaks down there are none
+/// until LeafPeek starts anew, and the log says so.
+fn between_looks(shared: &Shared, core: &Mutex<Core>) -> bool {
+    loop {
+        let found = caught(|| shared.frames.between(&shared.stopped));
+        if shared.stopped.is_set() {
+            return false;
+        }
+        let done = match found {
+            Ok(None) => return true,
+            Ok(Some(seen)) => {
+                let mut core = locked(core);
+                caught(|| core.glance(&seen)).and_then(|done| done)
+            }
+            Err(why) => Err(why),
+        };
+        if let Err(why) = done {
+            shared.log.error(&format!("a picture between two looks could not be handled, so what is shown follows the looks alone until LeafPeek starts anew: {why}"));
+            locked(core).glances.steps = Kept::default();
+            return false;
         }
     }
 }
@@ -391,6 +419,8 @@ struct Core {
     helpers: Running,
     /// The answers of the readers' slow steps.
     steps: Kept,
+    /// What the pictures between two looks need, for showing alone.
+    glances: Glances,
     letters: Option<LetterSet>,
     learner: Option<Learner>,
     learned: Option<LearnedPictures>,
@@ -441,6 +471,7 @@ impl Core {
             display: DisplayModeCount::default(),
             told_display: "",
             steps: Kept::default(),
+            glances: Glances::default(),
             letters: None,
             learner,
             pointing: browser.then(Pointing::default),
@@ -458,6 +489,23 @@ impl Core {
             logged: None,
             named: None,
         })
+    }
+
+    /// Lets the kept answers go, up to 10 MB each.
+    fn forget_steps(&mut self) {
+        (self.steps, self.glances.steps) = (Kept::default(), Kept::default());
+    }
+
+    /// Reads a picture between two looks, for showing alone. Of all that is remembered here only `glances` changes. The error says what broke down.
+    fn glance(&mut self, seen: &Between) -> Result<(), String> {
+        let needed = locked(&self.shared.needed).clone();
+        let (look, now) = self.shared.state.both();
+        let letters = look.letters.unwrap_or_else(|| self.shared.font_set());
+        let with = With { panels: self.panels, needed: needed.as_deref(), letters, game: &self.game, learner: self.learner.as_ref() };
+        if let Some(showing) = self.glances.between(seen, (&look, &now), &with)? {
+            self.shared.state.show(showing);
+        }
+        Ok(())
     }
 
     /// The names of the readers, each with its panel's, in the order in which they run.
@@ -519,7 +567,7 @@ impl Core {
         } else if matches!(reading, ReadingStatus::NoPicture { .. }) {
             shown.picture_time = None; // not at a brief failure, which leaves `reading` as it was too
         }
-        let showing = Showing::of_look(&shown);
+        let showing = self.glances.look(seen, &shown, &self.game);
         self.shared.state.replace(shown, showing);
         if self.keep {
             self.keep_picture(seen, handled, values);
@@ -861,6 +909,7 @@ mod tests {
 
     use super::*;
     use crate::inputs::{Given, PushInput};
+    use crate::observation::GameWindow;
 
     /// A made picture in which a shop's rows and a status bar are read, which remembers steps.
     fn pixels() -> Result<Arc<picture::Pixels>, String> {
@@ -884,12 +933,16 @@ mod tests {
             let engine = engine(frames.clone())?;
             frames.submit(Given::Pixels(pixels()?), false, None)?;
             engine.take(|| Ok(frames.poll()));
-            assert!(!locked(&engine.core).steps.is_empty());
+            let screen = system::Rect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 };
+            let window = GameWindow { id: 0, owner: String::new(), title: String::new(), screen, drawing: system::Size { width: 1280, height: 720 }, frame: None };
+            let between = Between { time: 1.0, window, pixels: pixels()? };
+            locked(&engine.core).glance(&between)?;
+            assert!(!locked(&engine.core).steps.is_empty() && !locked(&engine.core).glances.steps.is_empty());
             if started {
                 engine.start()?;
             }
             engine.stop();
-            assert!(engine.wait(Some(20.0)) && locked(&engine.core).steps.is_empty());
+            assert!(engine.wait(Some(20.0)) && locked(&engine.core).steps.is_empty() && locked(&engine.core).glances.steps.is_empty());
         }
         Ok(())
     }

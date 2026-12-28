@@ -7,7 +7,7 @@ mod write;
 
 use std::cmp::Ordering;
 
-pub use declare::{core_declarations, core_setting, declarations, groups};
+pub use declare::{core_declarations, core_setting, declarations, declared_in_the_file, groups};
 pub use file::{File, Wait, parse, read_values};
 pub use write::{excerpt, render};
 use yaml::{Data, Item, Whole};
@@ -51,6 +51,8 @@ pub struct Setting {
     pub description: String,
     pub minimum: Option<Value>,
     pub maximum: Option<Value>,
+    /// A number outside the limits that it takes as well, and that means no limit.
+    pub no_limit: Option<Value>,
     /// It applies when LeafPeek next starts; the core's settings only.
     pub restart: bool,
     /// It means something only on the player's own computer, so a server leaves it out.
@@ -138,6 +140,9 @@ impl Setting {
             (Type::Number, _) => Value::Float(value.fraction()?),
             _ => return None,
         };
+        if self.no_limit.as_ref() == Some(&value) {
+            return Some(value);
+        }
         let beyond = |limit: &Option<Value>, side: Ordering| limit.as_ref().is_some_and(|limit| value.compare(limit) == Some(side));
         (!beyond(&self.minimum, Ordering::Less) && !beyond(&self.maximum, Ordering::Greater)).then_some(value)
     }
@@ -146,8 +151,13 @@ impl Setting {
         self.fit(&Value::of(item)?)
     }
 
-    /// What it takes, in words: "a whole number from 1 to 30".
+    /// What it takes, in words: "a whole number from 1 to 30", or "a whole number from 1 to 20, or -1 for no limit".
     pub fn allowed(&self) -> String {
+        let within = self.within();
+        self.no_limit.as_ref().map_or_else(|| within.clone(), |none| format!("{within}, or {} for no limit", none.limit()))
+    }
+
+    fn within(&self) -> String {
         let kind = match self.kind {
             Type::Boolean => return "true or false".to_string(),
             Type::Text => return "text".to_string(),
@@ -196,6 +206,7 @@ pub fn for_plugin(on: bool, declared: Vec<Setting>) -> Vec<Setting> {
         description: "Whether LeafPeek starts this plugin.".to_string(),
         minimum: None,
         maximum: None,
+        no_limit: None,
         restart: false,
         local: false,
         automatic: false,

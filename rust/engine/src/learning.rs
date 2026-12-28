@@ -167,11 +167,23 @@ pub struct Learner {
     plain: HashMap<(Option<Word>, (i64, i64)), Pixels>,
     /// The slot under the mouse in the last picture, and its description's name.
     pointed: Option<Pointed>,
+    /// The tab, the slot as its reader gave it, and the name that `complete` gave it by its description in the last picture.
+    given: Option<(Option<Word>, Slot, String)>,
 }
 
 impl Learner {
     pub fn new(seen: SeenItems) -> Self {
-        Self { seen, times: HashMap::new(), described: HashMap::new(), large: Vec::new(), matched: HashSet::new(), whole: HashMap::new(), plain: HashMap::new(), pointed: None }
+        Self {
+            seen,
+            times: HashMap::new(),
+            described: HashMap::new(),
+            large: Vec::new(),
+            matched: HashSet::new(),
+            whole: HashMap::new(),
+            plain: HashMap::new(),
+            pointed: None,
+            given: None,
+        }
     }
 
     /// The inventory with the names that were learned, when it is to take the place of the one read, and what is new. Pictures from a browser's screen
@@ -179,6 +191,7 @@ impl Learner {
     pub fn complete(&mut self, pixels: &Pixels, readings: &Readings, areas: &Areas) -> Result<(Option<Reading>, Vec<NewItem>), Fault> {
         let mut new = Vec::new();
         let before = self.pointed.take(); // so a picture without a description ends what the one before said
+        self.given = None;
         let Some(first) = areas.values().next().filter(|_| !areas.values().any(|area| area.browser)) else { return Ok((None, new)) };
         let place_of = |name| areas.get(name).map(corner_of);
         let inventory = place_of("inventory").zip(inventory_in(readings));
@@ -203,8 +216,32 @@ impl Learner {
             Some((its, described)) => self.under_mouse(pixels, (its, described), (corner, value), &window, before)?,
             None => None,
         };
+        let slot = |(at, name): &Pointed| Some((value.tab.clone(), value.slots.iter().find(|slot| place(slot) == *at)?.clone(), name.clone()));
+        let given = pointed.as_ref().and_then(slot);
         let named = self.inventory(pixels, corner, value, &window, free, pointed)?;
+        self.given = given;
         Ok((Some(read(named)), new))
+    }
+
+    /// The inventory of a picture between two looks with the names that were learned before, when it is to take the place of the one read. Nothing is learned
+    /// from it. The item under the mouse keeps the name that the last look gave it by its description, while its slot reads the same.
+    pub fn known(&self, pixels: &Pixels, readings: &Readings, areas: &Areas) -> Result<Option<Reading>, Fault> {
+        let Some(first) = areas.values().next().filter(|_| !areas.values().any(|area| area.browser)) else { return Ok(None) };
+        let Some((corner, value)) = areas.get("inventory").map(corner_of).zip(inventory_in(readings)) else { return Ok(None) };
+        let pixels = &*interface(pixels, first);
+        let (window, doubted, tab) = (own_window(pixels, corner), self.seen.doubted(), value.tab.as_deref());
+        let named = |slot: &Slot| {
+            let its = place(slot);
+            let picture = pixels.view().cut(slot_area(corner.0 + its.0, corner.1 + its.1));
+            let same = |(tab, given, _): &&(Option<Word>, Slot, String)| *tab == value.tab && place(given) == its && given == slot;
+            if let Some((.., name)) = self.given.as_ref().filter(same) {
+                return described(slot, name, tab, picture, &window);
+            }
+            let slot = if in_doubt(slot, &doubted) { window.unnamed(its)? } else { slot.clone() };
+            if slot.name.is_none() && !slot.empty { self.named(picture, slot, tab, &window) } else { Ok(slot) }
+        };
+        let slots = value.slots.iter().map(named).collect::<Result<_, _>>()?;
+        Ok(Some(read(Inventory { slots, ..value.clone() })))
     }
 
     /// The place of the slot under the mouse and the name that its description gives it, when both are certain: the description shows that slot's
@@ -349,12 +386,7 @@ impl Learner {
                 self.plain.entry((value.tab.clone(), its)).or_insert_with(|| picture.copied());
             }
             if let Some((_, name)) = pointed.as_ref().filter(|(place, _)| *place == its) {
-                done.push(if slot.name.as_ref() == Some(name) {
-                    slot.clone()
-                } else {
-                    let band = slots::count_covered(slots::cooldown_top(picture, false));
-                    pointed_at(slot, name, value.tab.as_deref(), window.count(picture, band, its)?)
-                });
+                done.push(described(slot, name, value.tab.as_deref(), picture, window)?);
                 continue;
             }
             let slot = if in_doubt(slot, &doubted) { window.unnamed(its)? } else { slot.clone() };
@@ -367,15 +399,8 @@ impl Learner {
     fn unknown(&mut self, (pixels, at): (&Pixels, (i64, i64)), picture: View, slot: Slot, tab: Option<&str>, window: &Window, free: bool) -> Result<Slot, Fault> {
         let its = place(&slot);
         let fingerprint = Fingerprint::of_slot(picture);
-        if let Some(top) = slots::cooldown_top(picture, false) {
-            // A cooldown's band, which moves: its picture is never kept.
-            let alike = self.seen.pictures().filter(|(_, art)| cooled_alike(picture, top, art.view()));
-            let found: BTreeSet<Option<&str>> = alike.map(|(fingerprint, _)| self.seen.named(fingerprint)).collect();
-            let one = if found.len() == 1 { found.first().copied().flatten().filter(|name| !name.is_empty()) } else { None };
-            return Ok(match one {
-                Some(name) => called(slot, name, tab, window.count(picture, slots::count_covered(Some(top)), its)?),
-                None => slot,
-            });
+        if slots::cooldown_top(picture, false).is_some() {
+            return self.named(picture, slot, tab, window); // a cooldown's band, which moves: its picture is never kept
         }
         let whole = framed(pixels, at, slots::FRAME, true);
         if free && tab.is_some() && (whole || spilled(pixels, at, slots::FRAME, || near(window, its))?) {
@@ -394,7 +419,22 @@ impl Learner {
                 self.matched.extend(one);
             }
         }
-        Ok(match self.seen.named(fingerprint).filter(|name| !name.is_empty()) {
+        self.named(picture, slot, tab, window)
+    }
+
+    /// One slot that has no name, with the name that was learned for its picture, if there is one. Nothing is learned here.
+    fn named(&self, picture: View, slot: Slot, tab: Option<&str>, window: &Window) -> Result<Slot, Fault> {
+        let its = place(&slot);
+        if let Some(top) = slots::cooldown_top(picture, false) {
+            let alike = self.seen.pictures().filter(|(_, art)| cooled_alike(picture, top, art.view()));
+            let found: BTreeSet<Option<&str>> = alike.map(|(fingerprint, _)| self.seen.named(fingerprint)).collect();
+            let one = if found.len() == 1 { found.first().copied().flatten().filter(|name| !name.is_empty()) } else { None };
+            return Ok(match one {
+                Some(name) => called(slot, name, tab, window.count(picture, slots::count_covered(Some(top)), its)?),
+                None => slot,
+            });
+        }
+        Ok(match self.seen.named(Fingerprint::of_slot(picture)).filter(|name| !name.is_empty()) {
             Some(name) => called(slot, name, tab, window.count(picture, false, its)?),
             None => slot,
         })
@@ -422,6 +462,15 @@ fn near<'a>(window: &'a Window, (x, y): (i64, i64)) -> Result<Option<View<'a, 1>
 fn pointed_at(slot: &Slot, name: &str, tab: Option<&str>, count: Option<i64>) -> Slot {
     let id = items::named(name, items::in_tab(tab)).and_then(items::Item::id).map(i64::from);
     Slot { name: Some(name.to_owned()), count, id, covered: None, could_be: Vec::new(), ..slot.clone() }
+}
+
+/// The slot under the mouse in the game's own picture, with the name that its description gives it.
+fn described(slot: &Slot, name: &str, tab: Option<&str>, picture: View, window: &Window) -> Result<Slot, Fault> {
+    if slot.name.as_deref() == Some(name) {
+        return Ok(slot.clone());
+    }
+    let band = slots::count_covered(slots::cooldown_top(picture, false));
+    Ok(pointed_at(slot, name, tab, window.count(picture, band, place(slot))?))
 }
 
 /// What a description shows at each place where the item's picture at double size can be, halved; None when all go over the picture's edge. Follows

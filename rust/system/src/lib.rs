@@ -22,4 +22,4 @@ pub use drawing::{Button, Colour, Dialog, Dot, Line, Outline, Picture, RoundedBo
 pub use look::Face;
 pub use names::{System, command_line};
 pub use programs::{Child, CommandLine, DETACHED, Input, OpenError, Opener, Output, Place, Processes, Program, Started, StopRequests, reason};
-pub use windows::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, WindowFinder, WrongSize};
+pub use windows::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked, Permissions, Platform, Rect, Size, WindowFinder, WrongSize};

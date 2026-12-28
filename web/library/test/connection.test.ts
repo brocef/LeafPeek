@@ -35,18 +35,18 @@ describe("PollingConnection", () => {
     vi.useRealTimers();
   });
 
-  it("asks when it is made, 200 ms after a success and 1 second after a failure, never two at once", async () => {
+  it("asks when it is made, 50 ms after a success and 1 second after a failure, never two at once", async () => {
     const { fetch, asked } = fakeFetch();
     const connection = new PollingConnection({ fetch });
     expect(asked.map((a) => a.address)).toEqual(["/view"]);
     await tick(100);
     expect(asked).toHaveLength(1); // still waiting for the first answer
     asked[0].answer(200, VIEW);
-    await tick(199);
+    await tick(49);
     expect(asked).toHaveLength(1);
     await tick(1);
     expect(asked).toHaveLength(2);
-    expect(asked[1].at).toBe(300);
+    expect(asked[1].at).toBe(150);
     asked[1].answer(500);
     await tick(999);
     expect(asked).toHaveLength(2);
@@ -59,7 +59,7 @@ describe("PollingConnection", () => {
     const { fetch, asked } = fakeFetch();
     const connection = new PollingConnection({ fetch });
     asked[0].answer(200, VIEW);
-    await tick(200);
+    await tick(50);
     await tick(2000); // no answer: the request is cancelled
     expect(connection.current()).toMatchObject({ state: "reconnecting", failures: 1 });
     await tick(1000);
@@ -101,7 +101,7 @@ describe("PollingConnection", () => {
     asked[0].answer(200, VIEW);
     await tick(0);
     expect(connection.current()).toEqual({ view: { plugins: {} }, state: "connected", failures: 0 });
-    await tick(200);
+    await tick(50);
     asked[1].fail();
     await tick(0);
     expect(connection.current()).toMatchObject({ state: "reconnecting", failures: 1 });
@@ -130,19 +130,19 @@ describe("PollingConnection", () => {
     await tick(0);
     expect(listener).toHaveBeenCalledTimes(1);
     const first = connection.current();
-    await tick(200);
+    await tick(50);
     asked[1].answer(200, VIEW);
     await tick(0);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(connection.current()).toBe(first);
-    await tick(200);
+    await tick(50);
     asked[2].answer(200, JSON.stringify({ plugins: { a: {} } }));
     await tick(0);
     expect(listener).toHaveBeenCalledTimes(2);
     connection.close();
   });
 
-  it("asks every second instead of every 200 ms while the last view's text is over 300,000 bytes", async () => {
+  it("asks every second instead of every 50 ms while the last view's text is over 300,000 bytes", async () => {
     const { fetch, asked } = fakeFetch();
     const connection = new PollingConnection({ fetch });
     const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -160,11 +160,36 @@ describe("PollingConnection", () => {
       const before = asked.length;
       const at = Date.now();
       asked[before - 1].answer(200, body);
-      while (asked.length === before) await tick(100);
+      while (asked.length === before) await tick(50);
       waits.push(asked[asked.length - 1].at - at);
     }
-    // over 300,000 bytes: 1 second, also for the same text again; back to 200 ms after a smaller view
-    expect(waits).toEqual([200, 1000, 1000, 200, 1000, 200]);
+    // over 300,000 bytes: 1 second, also for the same text again; back to 50 ms after a smaller view
+    expect(waits).toEqual([50, 1000, 1000, 50, 1000, 50]);
+    connection.close();
+  });
+
+  it("asks up to 20 times a second while the view changes, and 5 times once it was the same for 2 seconds", async () => {
+    const { fetch, asked } = fakeFetch();
+    const connection = new PollingConnection({ fetch });
+    let shown = 0;
+    /** The requests of a second, each answered at once; the view changes every `every` ms, or never. */
+    const second = async (every: number) => {
+      const before = asked.length, until = Date.now() + 1000;
+      while (Date.now() < until) {
+        if (Date.now() % every === 0) shown += 1;
+        asked[asked.length - 1].answer(200, JSON.stringify({ shown }));
+        await tick(0);
+        const open = asked.length;
+        while (asked.length === open && Date.now() < until) await tick(10);
+      }
+      return asked.length - before;
+    };
+    expect(await second(100)).toBe(20);
+    expect(await second(1000)).toBe(20); // a view that changes once a second, as while somebody plays
+    expect(await second(Infinity)).toBe(20);
+    await second(Infinity);
+    expect(await second(Infinity)).toBe(5);
+    expect(await second(1000)).toBeGreaterThan(15); // and at once quicker again
     connection.close();
   });
 

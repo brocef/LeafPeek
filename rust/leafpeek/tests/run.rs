@@ -55,6 +55,61 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     assert!(folder.0.join("settings/core.yaml").is_file());
 }
 
+/// The pace that holds, with this in the settings file, and what the file says of it after another setting was changed.
+fn pace(file: Option<&str>) -> (Json, String) {
+    let folder = Folder::new();
+    let settings = folder.0.join("settings/core.yaml");
+    if let Some(file) = file {
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(&settings, file).unwrap();
+    }
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    let pace = view(port).get("settings").and_then(|core| core.get("pictures_per_second")).cloned().unwrap();
+    assert_eq!(asked(port, "POST /send", r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 777}"#).0, "HTTP/1.0 204 No Content");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let text = std::fs::read_to_string(&settings).unwrap();
+    assert!(text.contains("screenshots_kept: 777"), "{text}");
+    (pace, text.lines().find(|line| line.starts_with("pictures_per_second")).unwrap().to_owned())
+}
+
+/// 0.3 wrote `auto` until the player chose, so nobody stays at its 4 without having chosen it.
+#[test]
+fn it_reads_10_pictures_a_second_until_the_player_chooses() {
+    let old = include_str!("../../books/old-settings/0.3.0/core.yaml");
+    assert_eq!(pace(None), (10.into(), "pictures_per_second: auto".to_owned()));
+    assert_eq!(pace(Some(old)), (10.into(), "pictures_per_second: auto".to_owned()));
+    for chosen in [4, -1, 20] {
+        let line = format!("pictures_per_second: {chosen}");
+        assert_eq!(pace(Some(&old.replace("pictures_per_second: auto", &line))), (chosen.into(), line));
+    }
+}
+
+/// Everything recorded and counted goes by looks. With `--record` each look is written with the time at which it was asked for.
+#[test]
+fn looks_come_5_times_a_second_however_many_pictures_are_read() {
+    for chosen in ["auto", "10", "20", "-1"] {
+        let folder = Folder::new();
+        std::fs::create_dir_all(folder.0.join("settings")).unwrap();
+        std::fs::write(folder.0.join("settings/core.yaml"), format!("pictures_per_second: {chosen}\n")).unwrap();
+        let run = run(&folder.0, &["run", "--port", "0", "--record"]);
+        let recordings = folder.0.join("recordings");
+        let recording = when("nothing is recorded", || names(&recordings).into_iter().find(|name| name.starts_with("auto-run-")));
+        let recording = recordings.join(recording);
+        when("too few looks", || (names(&recording.join("frames")).len() >= 6).then_some(()));
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0);
+        let entries = std::fs::read_to_string(recording.join("recording.jsonl")).unwrap();
+        let entries = entries.lines().map(|line| Json::parse(line).unwrap());
+        let times: Vec<f64> = entries.filter(|entry| entry.get("type").and_then(Json::text) == Some("frame")).map(|entry| entry.get("t").and_then(Json::number).unwrap()).collect();
+        let gaps: Vec<f64> = times.windows(2).map(|two| two[1] - two[0]).collect();
+        assert!(gaps.len() >= 5 && gaps.iter().all(|gap| *gap > 0.199), "{chosen}: {gaps:?}");
+        assert!(gaps.iter().any(|gap| *gap < 0.24), "{chosen}: not as slow as at 4 a second: {gaps:?}");
+    }
+}
+
 /// The names of what is in the folder; none without it.
 fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().map(|one| one.unwrap().file_name().into_string().unwrap()).collect();
