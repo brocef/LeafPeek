@@ -1,0 +1,11 @@
+# While the player sets a price in the game's window "To sell", the prices for that item stand beside it.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/reading/inventory
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/dragged-item
+  changed: []
+  removed: []

@@ -1,0 +1,11 @@
+# LeafPeek knows that the game's window "To sell" is open and where, and draws nothing beside the shop's rows meanwhile.
+new: []
+changed:
+  - leafpeek.capabilities/reading/player-shops
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/to-sell-window
+  changed: []
+  removed: []

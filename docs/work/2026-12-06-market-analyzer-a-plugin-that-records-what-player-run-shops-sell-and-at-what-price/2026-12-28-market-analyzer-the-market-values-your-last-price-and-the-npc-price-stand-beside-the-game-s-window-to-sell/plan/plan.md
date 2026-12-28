@@ -1,0 +1,73 @@
+# Plan: the prices stand beside the game's window "To sell"
+
+Paths are in `rust/` unless they begin with `docs/` or `leafpeek/`. Start when the two blocking items are merged. No Python file changes. The near tests run after each step, `cargo dev test` once before the merge.
+
+## 1. The item at the hand
+
+The riskiest step, and nothing uses it yet.
+
+- `reader/src/pointer.rs`: the place of the dragged item from the hand's, 4 rows above and 5 columns left, as a constant of its own. `DRAGGED` with its margin stays, since it tells what may be covered.
+- Create `types/src/dragged_item.rs`: `DraggedItem { hand: Option<String>, hand_place: Option<(i64, i64)>, fits: Vec<i64>, covered: Vec<i64> }`; `types/src/lib.rs`, `types/src/readings.rs`.
+- Create `reader/src/dragged_item.rs`: the panel, found by the inventory's title as `inventory.rs` does, and the reader. In a browser's pictures it answers `not_open`. For a slot's own pixels it uses rows 2 to 19 and columns 2 to 29, without the empty colour and without `slots::is_shadow`.
+- `reader/src/analysis.rs`: at the end of `ALL`. `dev/tests/repository/private.rs`: the value, as one without a player's words. `web/src/proof/`: taken out of Rust's answers before the comparison, as `to_sell` is.
+- Tests beside the code, with made slots and the hand's template blended as the game does: the right slot; two alike; another item; a slot under the hand; an item with fewer than 30 pixels; one step of rounding; a closed hand with nothing.
+
+**Done when** these tests pass and the books are equal.
+
+## 2. The rule
+
+- Create `market/src/to_sell.rs`: `Following`, with `take(picture)`, once for each picture, and `item()`, the item of the open window. A picture is a small struct: the time, the description with its slot, the hand, the slots that fit and are covered, and whether the window is open. It uses only values read in the newest picture.
+- `market/src/lib.rs`: its name.
+- Whether an item's picture belongs to several names is asked of `icons::could_be`, and whether it is equipment that can be scrolled of `checks::needs_hover`.
+- Tests beside the code, one for each line of "The rule", of "Two slots that look alike" and of "The cases asked about". Also criteria 3 and 10.
+
+**Done when** these tests pass.
+
+## 3. The recordings
+
+- Create `market/tests/to_sell_recordings.rs`: the three recordings through the reader and the rule, at every picture, every second, third and fourth one, and with each picture left out in turn. Expected are the counts of the spec. It is skipped, and says so, where the recordings are absent.
+- On the Windows PC the same with its eight cuts, with the right items written down by hand first (criterion 11).
+- Measure criterion 12.
+
+**Done when** nothing is wrong anywhere. If an item is wrong once, stop and return to the spec. If the half colours on Windows need more than one step, repeat the 2,226 comparisons with that number before taking it.
+
+## 4. The lines
+
+- Create `market/src/analyzer/to_sell.rs`:
+  - `lines(...)`: the name and the texts, from `Analyzer::values` or `group`, `prices::value_words`, `own_words` and `npc::beside`. The own character is left out of the market values, as in the own shop.
+  - `place(window, room, lines, size)`: the first of the four places with room. The width of a line is counted with `labels::wide`.
+- `market/src/prices.rs`: the words of both market values without a row's own price, taken out of `value_words`, so that both use the same.
+- `market/src/analyzer.rs`: the field for `Following`, fed once for each picture, before the shop is drawn and also when no shop is read. The lines are drawn with `labels::by_choice`, once two pictures had the window at one place.
+- `leafpeek/plugins/market_analyzer/plugin.yaml`: `dragged_item` in `reads`; the descriptions of `values` and `own_prices` name the window.
+- `market/tests/to_sell.rs`: criteria 4 to 10, through `plugin::Runner` on a store in a temporary folder.
+
+**Done when** these tests pass and the market's books are equal.
+
+## 5. Looked at
+
+- Play the three recordings with the plugin on a canvas in a file, with made-up prices, and look at each opening: the lines are readable, and none lies on the window. No picture of it is committed.
+
+**Done when** all six openings were looked at.
+
+## 6. Documentation Sync
+
+| Document | Change |
+|---|---|
+| `docs/bundled-plugins.md` [Bundled-Plugins] | "Market Analyzer": the lines beside the window, when there are none, and what helps then: hold the mouse on the item for a moment before dragging it |
+| `docs/plugins.md` [Public-Plugin-API] | The table of panels: `dragged_item` and its fields |
+| `docs/design.md` [Design-Decision] | The dragged item (half and half, its place, the test), the rule with its counts, and why the typed price is not read |
+| `docs/compatibility.md` [Compatibility] | The prices beside "To sell": the Mac, Windows as step 3 finds, a browser not supported |
+| `docs/release-notes/upcoming/2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell.md` [User-Visible] | A note under "New", and one for plugin authors |
+| `docs/capabilities/`, `docs/taxonomy/` | As `capabilities.yaml` says |
+
+Looked at, and not touched: `docs/privacy.md` (nothing new is kept or sent), `README.md`, `docs/screenshots/`.
+
+**Done when** `tcw validate` passes.
+
+## Verification
+
+What no test shows, for the owner's trial:
+
+- In play the lines come soon enough to help, and the name is that of the item just dragged.
+- Two pieces of one picture with different stats, dragged one after the other, each have their own name and prices.
+- Throwing stars, which were not recorded on the Mac.
