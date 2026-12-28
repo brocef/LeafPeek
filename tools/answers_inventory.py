@@ -320,16 +320,6 @@ def _plain() -> Iterator[Case]:
         art[12:18, 14:28] = (40, 90, 160)
         for browser in (False, True):
             yield slot_case(f"{columns} columns of the hand's colour beside a blue, {browser}", framed(art), (browser, None))
-    # A picture under a band of which just so many pixels of the item are compared
-    f0, f1 = items.FINGERPRINT[0].start, items.FINGERPRINT[0].stop
-    wanted = {39: 2, 40: 2, 41: 2}
-    for name, art in zip(*items._kept(), strict=True):
-        own = (art[items.FINGERPRINT] != EMPTY).any(-1).sum(1)
-        for top in range(f0, f1 + 2):
-            count = int(sum(own[y - f0] for y in range(f0, f1) if not top - slots.EDGE <= y < top))
-            if wanted.get(count, 0) and items.pictured(name):
-                wanted[count] -= 1
-                yield slot_case(f"{name} on cooldown from row {top}, {count} pixels compared", framed(banded(cleared(art), top)), (False, None))
 
 
 SHARED_PICTURE = next(name for f in sorted(items._kept()[0]) if (name := items.pictured(f)) and icons.name_in_tab(name, "etc") is None and icons.name_in_tab(name, "use") is not None)
@@ -397,12 +387,12 @@ def _counts() -> Iterator[Case]:
             slot = counted_art(cape, text)
             yield case(f"{text} over the cape, {browser}", slot, browser, cooldown=False)
             yield case(f"{text} over the cape, 30 wide, {browser}", slot[:, :30], browser, cooldown=False)
-    for row in (4, 8):  # two pixels of a digit's own colours, in the last column of the next digit's place and one further
+    for row in (4, 5, 7):  # two pixels of a digit's own colours, in the last column of the next digit's place and one further
         for column in (20, 21):
             slot = counted_art(np.full((32, 32, 3), EMPTY), "17")
             slot[top + 1 + row:top + 3 + row, column] = slots.FILL[row:row + 2]
             yield case(f"digits' colours at row {row}, column {column}", slot, False, cooldown=False)
-    for colour in ((0, 20, 0), (0, 21, 0), (0, 0, 42), (4, 0, 41), (0, 22, 0)):  # just darker and just brighter than anything under a band
+    for colour in ((0, 16, 0), (0, 17, 0), (0, 17, 2), (1, 17, 2), (0, 18, 0)):  # just darker and just brighter than anything under a band
         slot = dark("17")
         slot[after] = colour
         yield case(f"sent, one pixel of {colour} after the count", slot, True)

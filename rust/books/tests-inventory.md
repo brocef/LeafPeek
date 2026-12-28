@@ -97,3 +97,17 @@ Asked: all that ask `pointer.search`. `functions.jsonl`, f:hands has the limits 
 ## tests/test_chrome_like.py
 
 `test_leafpeek_s_own_pictures_as_sent_are_those_of_the_tests_helper`: f:nearest from each start. The pictures themselves are compared on one computer alone (f:as_sent, not in the book, since OpenCV's last digits are part of them). The other tests are of the tests' own helper.
+
+## Planted faults that nothing notices, and why
+
+`python tools/rust_faults.py inventory slots pointer items item_pictures icons colours --book inventory`, with the 956 pictures as Chrome sends them besides (f:as_sent, outside the repository): 937 faults planted, 782 noticed. The rest:
+
+- **They change no answer.** The room kept for a list or in the memory of answers; a mask's 255 or 254; what stands in a list before it is filled, or for an empty one; a part of the window that is cut a little larger than what is looked at; an outline of a side that lies outside the window, where nothing is seen; 0.48 or 0.5 of 32 pixels, which both ask for 16.
+- **A first, quicker test whose places are all tested in full afterwards**: in `pointer.rs` the fewest pixels of the hand, the share 1.0, the dark limit, and the limit of near colours a step up.
+- **A size that is compared although only one can come**: the pieces of the scroll bar, the cape's picture, the tiers' icons.
+- **In the game's own pictures, the rule on the hand's colours beside a blue** (`slots.rs`, `!browser ||`): there a pixel beside a blue does not count for the hand at all.
+- **`SOLID_COMPARED`** (40): of every kept picture, under a band from any row, fewer than 34 or more than 46 pixels are compared, so the limit itself is never met.
+- **The cape's picture beside a count** (`known_plain`): in a browser's picture, and outside its columns, the answer is the same with it and without it.
+- **As Chrome sends a picture** (`as_sent`): rows and columns made round the picture that are cut off again.
+- **The rows below the window** in which the inventory's reader looks for the hand (0): f:dragged has them with other numbers.
+- **Asked for by other parts alone**: `lies_on` in `pointer.rs`, and the inks in `colours.rs`, by the descriptions and the gain messages. The engine's memory needs a start that is not known, which the comparison has no memory for.
