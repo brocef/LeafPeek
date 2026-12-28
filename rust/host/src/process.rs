@@ -589,8 +589,13 @@ impl Process {
         self.views_ended.set();
     }
 
+    /// The exit code so far: 0 while nothing went wrong.
+    pub fn code(&self) -> i32 {
+        self.code.load(Ordering::Relaxed)
+    }
+
     /// Reads and handles messages until the input closes or breaks, or the host stops.
-    fn read(&self, mut source: impl Read) {
+    pub fn read(&self, mut source: impl Read) {
         let done = loop {
             match read_message(&mut source) {
                 Ok(None) => break Ok(()),

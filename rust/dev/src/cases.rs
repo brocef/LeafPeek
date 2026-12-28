@@ -5,6 +5,8 @@ use std::path::Path;
 
 use types::{Json, Object};
 
+use crate::json_book::told_here;
+
 /// `book`: the name that the book's first line must have. `answer`: what Rust answers, by the function's name and its arguments. With `first` it stops
 /// at the first case that differs.
 pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<Json, String>, show: bool, first: bool) -> Result<bool, String> {
@@ -22,7 +24,7 @@ pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<J
         };
         let rust = answer(function, &whole(arguments));
         let cases = functions.entry(function.to_string()).or_default();
-        if rust.as_ref().is_ok_and(|rust| rust == python || rust.written() == python.written()) {
+        if rust.as_ref().is_ok_and(|rust| rust == python || told_here(rust.written()) == told_here(python.written())) {
             // the second, since NaN is not even equal to itself
             cases.0 += 1;
             continue;

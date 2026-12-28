@@ -1,6 +1,7 @@
 //! LeafPeek's reader in a web page (docs/displays.md, "LeafPeek's reader in a page of your own"): what the worker in `web/library/src/reader/` calls.
 //! Follows `leafpeek/host/in_browser.py`. Everything goes in and out as plain values and JSON text.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -9,6 +10,8 @@ use engine::inputs::{Given, PushInput, system_of};
 use engine::seen::Around as Seen;
 use files::{Files, Found, Memory, said};
 use picture::{LetterSet, Pixels};
+use reader::panels::{Context, PanelPlace};
+use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
@@ -35,6 +38,22 @@ pub struct Showable {
 /// Tells of a picture what may be shown: `leafpeek.host.showable.showable`. None when it cannot be said.
 pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Option<Showable> + Send + Sync>;
 
+/// What of a picture may be shown to somebody else, for `Within::showable`. None, so that nobody gets the picture, also when a panel's pieces cannot be
+/// told, where Python raises an error.
+pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Option<Showable> {
+    let failed = Cell::new(false);
+    let pieces = |panel: &str, place: PanelPlace, context: &Context<'_>| match plain_view::pieces(context, panel, place) {
+        Some(Ok(found)) => found,
+        _ => {
+            failed.set(true);
+            Vec::new()
+        }
+    };
+    let found = showable::showable(pixels, letters, &pieces).filter(|_| !failed.get())?;
+    let places = |given: Vec<showable::Rect>| given.into_iter().map(|(x, y, width, height)| [x, y, width, height]).collect();
+    Some(Showable { shown: places(found.shown), hidden: places(found.hidden), cover: showable::COVER })
+}
+
 /// What the page's program gives the reader.
 pub struct Within {
     /// Everything it writes goes in here.
@@ -44,6 +63,7 @@ pub struct Within {
     pub manifests: Vec<Manifest>,
     pub makes: Makes,
     pub console: Console,
+    /// `Box::new(what_may_be_shown)`, but in tests.
     pub showable: Tells,
     /// Seconds on a clock that never goes back.
     pub clock: Clock,

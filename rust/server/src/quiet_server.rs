@@ -119,9 +119,11 @@ pub trait Ports: Send + Sync {
     }
 }
 
-/// For a Mac and Linux.
+/// For a Mac and Linux. On Windows there is none, so that no server can take its port this way there by mistake.
+#[cfg(not(windows))]
 pub struct Shared;
 
+#[cfg(not(windows))]
 impl Ports for Shared {
     fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
         TcpListener::bind(address)

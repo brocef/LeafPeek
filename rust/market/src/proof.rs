@@ -2,6 +2,7 @@
 
 pub mod evening;
 pub mod store;
+pub mod together;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;

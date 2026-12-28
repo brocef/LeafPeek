@@ -4,6 +4,9 @@ use std::io::{self, ErrorKind, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
+/// Bytes handed to the system at once. Of more, a Mac takes as much as it has room for and waits again for the rest, each time for the whole limit.
+const PART: usize = 2048;
+
 /// Writes all of it, or fails when that takes longer than `within`. A socket's own limit begins anew with every part that is taken, so it alone
 /// would let a slow reader hold a thread for good.
 pub fn write_all(mut stream: &TcpStream, mut bytes: &[u8], within: Duration) -> io::Result<()> {
@@ -14,7 +17,7 @@ pub fn write_all(mut stream: &TcpStream, mut bytes: &[u8], within: Duration) -> 
             return Err(ErrorKind::TimedOut.into());
         }
         stream.set_write_timeout(Some(left))?;
-        match stream.write(bytes) {
+        match stream.write(bytes.get(..PART).unwrap_or(bytes)) {
             Ok(0) => return Err(ErrorKind::WriteZero.into()),
             Ok(count) => bytes = bytes.get(count..).unwrap_or_default(),
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
