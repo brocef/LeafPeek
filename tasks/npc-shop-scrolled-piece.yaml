@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The capture goes to tasks/npc-shop-scrolled-piece/ in the data folder.
+# Wanted: whether an NPC shop pays the same for a scrolled piece of equipment as OSMS's price for the item. The description shows that the piece is
+# scrolled, and the row beside it shows the price.
+title: A scrolled piece in an NPC shop
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-28-market-analyzer-in-the-own-shop-it-shows-what-an-npc-shop-pays-for-the-item-too
+kind: capture          # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+delay: 5               # seconds counted down before the picture
+instructions: |
+  Capture an NPC shop with the mouse on a scrolled piece of equipment, such as one with (+1), on your side of the list, with its price in sight.
