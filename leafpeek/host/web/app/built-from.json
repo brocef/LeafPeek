@@ -71,8 +71,8 @@
   "web/library/src/read/basics.ts": "8cf46a824dbdca110e8164adf350d8b1acd5013b07154f2c72a64687173244e7",
   "web/library/src/read/decimal.ts": "c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9",
   "web/library/src/read/formats.ts": "20548f5a06d4e6cc75848fa946f2c3dc8cfd4117d29e4d7db617484879edf538",
-  "web/library/src/read/panels.json": "aa7ab1b887b8070de8cace560fc25f4a38b97f42b4b869ab9ebd812ccf228936",
-  "web/library/src/read/panels.ts": "61cfe7ae0aab3be47fe2de251216b2d3b40ad02be3267f93979b51eee8dbcb4a",
+  "web/library/src/read/panels.json": "65d1e1bdfcc815097c6f3f3d3a10dd05903f28d5ee35f964ef98742c783f156f",
+  "web/library/src/read/panels.ts": "054b312bbd21d4d0b253fdb290e84615ab99c2c8a2fadf76c34da0adbe20ccb1",
   "web/library/src/read/parts.ts": "41689c1311bd3fc23a9878bd7825f59a7853fd95abce0b045384ed05e9dd6d58",
   "web/library/src/read/read.ts": "9504743a277bf69b2e1f4004b921a1b560ba307691e565b7b8b1344b57c248d2",
   "web/library/src/read/shapes.ts": "e70b245b891d6ab48da4ead24a01bad6b365a182c77c313bd1f4d65bcc9f53fe",
@@ -126,8 +126,8 @@
   "web/library/test/pages/layout.test.ts": "f9af81810b0de0c27eb3c9ca604647a2c582d89399ab33e5ef40dcfdc66ec789",
   "web/library/test/pages/market-page.test.tsx": "da9cb4156a235c159b867bd9ce0b48378bb76dcc9fbd96157d78e8805cdd59b6",
   "web/library/test/pages/not-shared.test.tsx": "a46452bafa13a6baeb5277c0714b86f57f742a9bd0e853d8f854cca30a0fc100",
-  "web/library/test/pages/now.test.tsx": "ba44aecc07dd00fa7d72c7ad0c0687cea765bb8dcec3388a2594693a9bda6bc3",
-  "web/library/test/pages/overview.test.tsx": "8a4ca73b2406aaaae9c0c16a195da86b2d78826070079580c3f773e67ea274b3",
+  "web/library/test/pages/now.test.tsx": "5cf5564ac568219986111e6270b623ba9da8c8ea1dd67d2186732de6d6042c68",
+  "web/library/test/pages/overview.test.tsx": "a1f63b6f0c3fbe02bfcdb5fd182501e93ee0db393e80d7819a09d18188fc41d7",
   "web/library/test/pages/own-content.test.tsx": "5020cbc10ff1df5163a1329a1954a7ab5b380b67cc7679db0c2ded4c1bf527ca",
   "web/library/test/pages/own-page.test.tsx": "6e532a85544cb0c57a00bde96012bf6fcaf57bb004f36bac54df3bbc8315e9b8",
   "web/library/test/pages/pace.test.tsx": "5413b6240ee2106aad9c02eb119b6ca4ab6ef11f95b3f6cf8421490ac5ac80b1",
@@ -196,8 +196,8 @@
  },
  "outputs": {
   "assets/index-B8fMkLLE.css": "a8adf46e846d218d4a8588f4bdaa6e49b65ede8725b9cd3e1204fb4973b725d4",
-  "assets/index-DM2yA3M5.js": "6e58b179aed238271aa674696ce52899ce1e2398dd42b111223f063851efbde6",
+  "assets/index-C8kBjs5n.js": "58446ca2a152337460df89701e441f5741e24689a0432c0880304d5f2192d10d",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "4762a803a55b2a542a6e60ba23f46eab1773954492b06d61ff3e25b92144a4fa"
+  "index.html": "ad291538c248554d0f850d635f0517aa4d3084d0381c9d9151a5231db5e2b423"
  }
 }

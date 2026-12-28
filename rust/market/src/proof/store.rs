@@ -309,6 +309,7 @@ fn shop(of: &Json) -> Result<Option<Shop>, Wrong> {
             covered: whole("covered"),
             sold: value(field(one, "sold")?),
             listed: value(field(one, "listed")?),
+            npc: None,
             few: few_prices(one)?,
             why: why(field(one, "why")?).ok_or("a reason that nobody knows")?,
             check: one.get("check").map(check),
@@ -327,6 +328,7 @@ fn shop(of: &Json) -> Result<Option<Shop>, Wrong> {
         seller: of.get("seller").and_then(text_of),
         title: of.get("title").and_then(text_of).unwrap_or_default(),
         own: field(of, "own")?.truth().unwrap_or(false),
+        npc_prices: false, // version 0.3 did not know them
         days: number(of, "days")? as i64,
         rows: list(of, "rows")?.iter().map(shown).collect::<Result<_, _>>()?,
         list: number(of, "list")? as i64,

@@ -1,0 +1,1 @@
+The item that a player drags out of the inventory with the closed hand, for example over the shop they are stocking, where the [window "To sell"](tcw://leafpeek.taxonomy/to-sell-window) opens for it. The game draws it half see-through at the hand, and still shows it in its slot meanwhile.

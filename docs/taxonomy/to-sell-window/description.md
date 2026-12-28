@@ -1,0 +1,1 @@
+The game's window "To sell", which opens when a player lets go of an item over the shop they are stocking. In it the player sets the item's price, how many to sell, and whether they are sold in bundles.

@@ -1239,6 +1239,28 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **A window that does not read changes nothing,** such as one with an unknown name in its head. Zenith's was never seen, so it counts as one.
   - From a browser two new pictures must agree. There the title is searched for only where every 16th column shows the colours of the window's two bars, which takes a fifth of the search. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
   - The value `channel_window` is what the picture shows. Plugins should take `server` and `channel`, which hold the rules of 7.4.
+- **The window "To sell"** (2026-12-28; `rust/reader/src/to_sell.rs`): where it is, whether its box "SELL IN A BUNDLE" is ticked, and how much room there is beside it. Python never had this reader.
+  - **Found by its title,** and where that is nowhere by the words beside the box, which the pointer's hand never covers at the same time. Two places of either are not this window: the game has one at a time.
+  - **The box is told by the words** of the two lines above it: "# of items to sell" and "price per item", or "# of bundles to sell" and "price per bundle". One of the two lines is enough.
+  - **Not looked for in a browser's pictures,** where no such window was seen yet.
+  - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings. On Windows at 2560 × 1440, doubled, it is found in exactly the 158 of 492 pictures that show it. In one of these the hand hides the lines that tell of the box, so nothing is said of it.
+  - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture while a plugin needs the window, and not at all otherwise (`Panel::only_when_needed`).
+  - **The typed numbers are not read.** Nobody needs them, and the pointer often lies on them.
+  - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
+
+  Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
+- **The dragged item** (2026-12-28; `rust/reader/src/dragged_item.rs`): what one picture of the open inventory says of an item at the closed hand. Python never had this reader, and the comparison leaves it out as it does "To sell".
+  - **The game draws the item half see-through:** each pixel is the middle between the item's and what lies behind, give or take one step for rounding. The slot still shows the item meanwhile.
+  - **A slot's item fits** when what would have to lie behind is a possible colour at every pixel. At least 30 pixels must be left beside the hand, the slot's shadow and the rows of the count.
+  - **Where it is drawn:** 4 pixels above and 5 left of the closed hand's picture. At double size each of the two can be one more, since the hand and the item are rounded apart. So four places are tried there, and one at normal size.
+  - **Others can fit too.** Of the 101 item pictures that come with LeafPeek, 43 pairs can be taken for each other at some place, 62 with the four places. So the value names every slot that fits, and none as the one.
+  - **A slot is ruled out only in plain sight:** its four corners have their own colours, which no item reaches. A window over a part of a slot covers a corner, and a cooldown's band darkens the lower two. Half of the frame round the slot, as first built, was not enough: a window over a third of a slot ruled it out.
+  - **Only while a player's shop is in the picture,** since only there it matters.
+  - **The picture in the description** is the slot's own, exactly doubled. It is read as well, so that one can tell whether the slot still holds the item that was described.
+  - **Not from a browser,** whose colours are not exact.
+  - **Time:** 0.4 ms, and 0.5 ms with the hand closed, at 1366 × 768 on the owner's Mac. In a picture in which no other reader looked for the hand before, it takes 6 ms. Without a player's shop the search takes 0.3 ms.
+
+  Work item `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `rust/reader/src/world_channel.rs`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
@@ -2283,6 +2305,8 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
 - `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
   keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
+- **What an NPC shop pays for an item is kept too** (`npc_price`, decided by the owner 2026-12-28), from OSMS's `items.json`. It is a fact of the game and no market value, and OSMS stays the one source. An item without a price, or
+  marked as not for sale or as a quest's, has none, and nothing is shown for it, never 0. What was checked in the game stands in `docs/game-data.md`.
 - `cargo dev tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
@@ -2819,6 +2843,10 @@ prices only and always shown with its word. Before, there was one: what shops as
   The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.
 - **Another player's shop shows the sold value alone,** its few prices too, and the player's own shop shows both (the owner, 2026-12-22; `GroupPrices.beside`). The page's list and an item's details, which are no shop, have
   both everywhere. The verdict and `leafpeek price` go by prices of rows for sale all the same.
+- **The player's own shop shows what an NPC shop pays as well** (the owner, 2026-12-28; `npc.rs`), so that the player sees whether an item is worth a place in the shop. Beside a row it is added last and gives way to every other
+  label: it ends the upper line, or stands below the only line, which goes up for it, or is left out. The item under the mouse has a line on the card with it and the two market values, since an item in the inventory has no row yet.
+  No price below it is marked: that needs a colour of its own and rules for bundles and throwing stars. All that is known of a price by an item's name alone is asked in `analyzer/known.rs`. Work item
+  `2026-12-28-market-analyzer-in-the-own-shop-it-shows-what-an-npc-shop-pays-for-the-item-too`.
 - **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
   (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
@@ -2878,11 +2906,25 @@ value on the game by the same rules, with these differences:
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
-- **The game's "To sell" dialog** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing
-  is drawn there while three or more rows are covered and no description is read (`main.DIALOG_COVERS`); the pointer covers two at most. A row with a
-  short name and a price from 10,000 to 9,999,999 is read there although the dialog lies over the end of "mesos", and counts as covered (`price_end_covered`,
-  section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of the dialog, so such a row does not count, and with two or more of them labels can lie on it.
-  Only the reader could see the dialog for certain.
+- **The game's window "To sell"** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing is drawn beside the rows while it is open. The reader finds it (section 6.5), in every shop and whoever's
+  it is said to be, since the game opens the window only in the player's own.
+- **Beside that window stand the prices of its item** (the owner, 2026-12-28; `analyzer/to_sell.rs`): its name, both market values, the player's own last price and the NPC price. Work item
+  `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`, whose spec has the trials.
+  - **Which item it is** is worked out by a rule over several pictures (`to_sell.rs`), since the window does not say it:
+    1. A description reads while the mouse is on a slot: that item is noted. Any other description ends the note. One that was drawn before the inventory was scrolled or its tab changed, or comes first in the picture that shows the change, counts for nothing, until it is gone in one picture or surely has another item.
+    2. In each picture after it the hand is closed, the same part of the same tab is in sight, and the slot fits and shows the picture from the description. While something covers the slot, nothing is said yet. Anything else ends the note.
+    3. The first of these pictures shows the closed hand on the slot, or the last one rules out every other slot. Else it can be another item that looks alike. At the picture's edge, where the box stays behind the mouse, the first way needs two pictures in a row with the same description.
+    4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
+    5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
+  - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, in eight cuts and before the rule was made stricter for the picture's edge and for scrolling, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
+  - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
+  - **The lines never lie on the window.** They stand above it or else below, and only once it was at the same place in two pictures.
+  - **`each`** stands also where the box does not read, since every value is for one.
+  - **The typed price is not compared.** The player sees both numbers, and a number is not finished while it is typed.
+- **Other windows, and pictures from a browser:** nothing is drawn while three or more rows are covered and no description is read (`DIALOG_COVERS`); the pointer covers two at most. A row with a short name and a price from 10,000 to 9,999,999 is read
+  although a window lies over the end of "mesos", and counts as covered (`price_end_covered`, section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of such a window, so the row does not count, and with two or more of
+  them labels can lie on it.
 
 Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
 
@@ -2893,7 +2935,7 @@ that is light on dark: the look's `vellum` on its `bark`. So the price of every 
 - **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
 - **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
   the rows for sale do; `lichen` as a fill is too light beside white.
-- The known limit under the "To sell" dialog, above, holds for sold rows too.
+- The known limit under other windows, above, holds for sold rows too.
 
 Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
 
@@ -3289,7 +3331,7 @@ host's `/view` (50 ms after each answer; 200 once every answer was the same for 
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-eight panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+ten panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
