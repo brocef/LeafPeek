@@ -187,7 +187,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "together-one" => together::beside(one_file()?),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
-        "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
+        "host" => json_book::compare_but(one_file()?, "host-loop", host::WANTED, host::answer, given.show, given.first),
         "hidden" => hidden::compare(one_file()?, given.show, given.first),
         "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
         "recordings" => recorded::compare(one_file()?, given.show, given.first),

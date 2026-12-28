@@ -248,7 +248,7 @@ No test in Python: something breaks down in the middle of a discard or of a repo
 | `test_pictures_that_stop_are_noticed_by_steps_without_one` | `engine.jsonl`: the input; book, page: a share |
 | `test_a_click_for_a_plugin_that_has_not_started_is_lost_and_one_a_step_later_is_not` | book, evening: clicks |
 | `test_after_begin_a_plugin_s_first_events_are_those_of_a_later_step` | book, evening: checking |
-| `test_after_the_stop_messages_and_pictures_are_checked_and_not_handled` | book, evening: after the stop |
+| `test_after_the_stop_messages_and_pictures_are_checked_and_not_handled` | book, evening: after the stop, where Rust refuses the messages on purpose (`WANTED` in `rust/dev/src/host/mod.rs`) |
 | `test_a_message_just_before_the_stop_is_kept` | book, evening: after the stop; `threads.rs`: `what_was_sent_just_before_the_stop_is_kept` |
 | `test_a_picture_that_cannot_be_read_does_not_stop_the_step` | Not needed: a reader's fault becomes the reason `failed`; `engine.jsonl` |
 | `test_a_message_that_fails_is_logged_and_the_others_are_handled` | Not needed: handling a message gives nothing that can fail |
