@@ -18,6 +18,8 @@ the places. The figures "Seen listed" and "Seen sold" of an item did not.
 ## Design
 
 - Both figures take, for each visit, price and bundle, the larger of two numbers: the rows of the listings, as before, and the places that showed such a row.
+- The player's own shop is counted as before, as decided for the old branch too. Its visit is cut into parts that take over each other's places, and a part
+  can have one row at two places after another was taken out. One evening of the answer book showed it.
 - What is stored does not change, so 0.3 still opens the database, and visits that are stored already are counted right as well.
 - Sales, prices and what a visit is compared by stay as they are.
 
@@ -32,8 +34,8 @@ the places. The figures "Seen listed" and "Seen sold" of an item did not.
 1. The recorded shop: A 2 sold, B 9 for sale and 2 sold, C 8 for sale and 3 sold, whether its pages are turned down, up, or both.
 2. One item on every place of three pages: 18 rows. The old rule gave 6.
 3. A page seen again adds nothing, nor does a picture whose thumb does not read.
-4. No made-up shop has more rows of an item counted than it has.
-5. The stored listings and the sales are as before.
+4. No made-up shop has more rows of an item counted than it has, while the seller takes nothing out. When rows are taken out unseen, at most a page too many.
+5. The stored listings, the sales and the prices are as before: the five answer books of the Market Analyzer agree, but for one evening whose new number is right.
 
 ## Not solved
 

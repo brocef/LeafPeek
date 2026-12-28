@@ -2840,7 +2840,8 @@ prices only and always shown with its word. Before, there was one: what shops as
 - **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
   Since 2026-12-28 both numbers count the rows on **all pages** of a visit, by the places in the list that are stored with it (the table `slots`, `Store::in_places`). A listing alone says how many such rows one
-  picture showed, so the shop recorded on 2026-12-21, whose last two pages are the same, had 12 rows and not its 24. The larger of the two counts. What is stored did not change, nor do the sales, the prices and "listings kept" on
+  picture showed, so the shop recorded on 2026-12-21, whose last two pages are the same, had 12 rows and not its 24. The larger of the two counts. The player's own shop is counted as before: its visit is cut into parts, and a part can have
+  one row at two places after another was taken out. In another player's shop that is possible only where a row is taken out while the visitor looks at another page. What is stored did not change, nor do the sales, the prices and "listings kept" on
   the panel. A visit from before the places were stored keeps its old number.
 - **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
   percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.

@@ -16,10 +16,16 @@ use crate::visits::differences;
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
 /// Evenings that Rust answers otherwise, and why that is right.
-const OTHERWISE: [(&str, &str); 1] = [(
-    "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
-    "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
-)];
+const OTHERWISE: [(&str, &str); 2] = [
+    (
+        "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
+        "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
+    ),
+    (
+        "test_market_sales_by_place.py::test_no_evening_counts_more_of_an_item_than_was_sold[another player's] (115)",
+        "a shop with 8 and 5 rows for sale of two items on its three pages, of which 0.3 says 7 and 4 on the web page (\"seen listed\"): it counts no more alike rows than one picture showed",
+    ),
+];
 
 /// An evening while it is played.
 struct Playing {

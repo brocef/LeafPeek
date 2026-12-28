@@ -166,3 +166,41 @@ fn no_item_is_counted_more_often_than_the_shop_has_it() {
     }
     assert!(more_than_a_page > 50, "{more_than_a_page}");
 }
+
+#[test]
+fn a_row_that_moved_up_to_the_page_before_is_one_row() {
+    assert_eq!(seen_after(&[(0, "ABCDEF"), (186, "GHI"), (0, "BCDEFG")]).iter().find(|one| one.0 == 'G'), Some(&('G', 1, 0)));
+    assert_eq!(seen_after(&[(0, "ABCDEF"), (93, "GHIJKL"), (186, "MN"), (0, "BCDEFG")]).iter().find(|one| one.0 == 'G'), Some(&('G', 1, 0)));
+}
+
+/// The seller takes rows out while the visitor looks at other pages. Nobody can tell then that a row moved up to a page seen later, so it can count
+/// twice, and a whole page where the list lost one.
+#[test]
+fn rows_taken_out_unseen_make_at_most_a_page_too_many_and_seldom() {
+    let mut chance = Chance(7);
+    let mut wrong = 0;
+    for shop in 0..200 {
+        let wares = 1 + chance.below(12) as u64;
+        let mut list: Vec<char> = (0..7 + chance.below(20)).map(|_| (b'A' + chance.below(wares) as u8) as char).collect();
+        let (had, mut out, mut pictures) = (list.clone(), 0, Vec::new());
+        for turn in 0..3 + chance.below(6) {
+            let pages = list.len().div_ceil(6).max(1);
+            let page = chance.below(pages as u64);
+            let thumb = if pages == 1 { 0 } else { (186.0 * page as f64 / (pages - 1) as f64).round() as i64 };
+            for _ in 0..2 {
+                pictures.push((thumb, list.iter().skip(6 * page).take(6).collect::<String>()));
+            }
+            if turn > 0 && chance.below(3) == 0 && list.len() > 2 {
+                list.remove(chance.below(list.len() as u64));
+                out += 1;
+            }
+        }
+        let (_folder, store) = after(&pictures);
+        for letter in 'A'..='L' {
+            let over = seen(&store, letter).0 - had.iter().filter(|row| **row == letter).count() as i64;
+            assert!(over <= if out == 0 { 0 } else { 6 }, "shop {shop}, {letter}: {over} too many, {out} taken out; {pictures:?}");
+            wrong += i64::from(over > 0);
+        }
+    }
+    assert!(wrong <= 10, "{wrong}");
+}

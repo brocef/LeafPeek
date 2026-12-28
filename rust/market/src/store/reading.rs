@@ -131,10 +131,12 @@ type OneShop = (Rc<Dates>, Vec<Sighting>);
 
 /// What a listing's rows are alike in: their visit, price and bundle, and whether they are sold.
 type Alike = (i64, Field, Field, bool);
+/// And how many there are of each.
+type Times = Vec<(Alike, i64)>;
 
 /// How many places of a shop's list, on all its pages, showed an item's rows, by the visit.
 #[derive(Debug, Default)]
-pub struct InPlaces(HashMap<i64, Vec<(Alike, i64)>>);
+pub struct InPlaces(HashMap<i64, Times>);
 
 impl InPlaces {
     fn of(&self, key: &Alike) -> i64 {
@@ -142,15 +144,18 @@ impl InPlaces {
     }
 
     /// How many rows the visits of these listings saw, for each of `by`. A picture shows one page, so where the places tell of more rows than any one picture
-    /// showed, they count.
+    /// showed, they count. Not in the player's own shop: its visit is cut into parts, and a part can have a row at two places after another was taken out.
     pub fn rows<'a, T: Eq + Hash + Clone>(&self, listings: impl Iterator<Item = &'a Listing>, by: impl Fn(&Listing) -> T) -> Ordered<(T, i64), i64> {
-        let mut listed: Ordered<(T, i64), Vec<(Alike, i64)>> = Ordered::default();
+        let mut listed: Ordered<(T, i64), (bool, Times)> = Ordered::default();
         for row in listings {
-            if let Some(times) = entry(listed.or_default((by(row), row.visit)), &alike(row)) {
+            let (own, its) = listed.or_default((by(row), row.visit));
+            *own = row.own == Some(true);
+            if let Some(times) = entry(its, &alike(row)) {
                 *times += row.rows;
             }
         }
-        listed.iter().map(|(key, its)| (key.clone(), its.iter().map(|(one, times)| self.of(one).max(*times)).sum())).collect()
+        let rows = |own: bool, (one, times): &(Alike, i64)| if own { *times } else { self.of(one).max(*times) };
+        listed.iter().map(|(key, (own, its))| (key.clone(), its.iter().map(|one| rows(*own, one)).sum())).collect()
     }
 }
 
@@ -348,7 +353,7 @@ impl Store {
         }
         let places = self.in_places(name, since)?;
         let found = self.listings_of(name, since, world)?;
-        let mut listed: Vec<(Alike, i64)> = Vec::new();
+        let mut listed: Times = Vec::new();
         for row in &found {
             if let Some(times) = entry(&mut listed, &alike(row)) {
                 *times += row.rows;
