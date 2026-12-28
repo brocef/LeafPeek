@@ -28,6 +28,8 @@ const NOT_AN_ADDRESS: &str = "is not an address on a home network. Give the numb
 /// How long `served` waits; only a port that a program took without listening on it needs this long on a Mac.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
 const IDLE: Duration = Duration::from_secs(10);
+/// Before the next connection is waited for when taking one failed.
+const PAUSE: Duration = Duration::from_millis(50);
 
 /// The address in `text` when it is one on a home network, or of two computers joined by a cable. Not 100.64.x.x, which internet providers use.
 pub fn home_address(text: &str) -> Option<Ipv4Addr> {
@@ -110,6 +112,11 @@ pub trait Ports: Send + Sync {
 
     /// Whether two programs can hold the same port, one at 127.0.0.1 and one at all addresses, so that a served one has to be looked for first.
     fn can_be_shared(&self) -> bool;
+
+    /// Whether a program serves the port at this address. Only a test answers it otherwise.
+    fn served(&self, address: Ipv4Addr, port: u16) -> bool {
+        served(address, port)
+    }
 }
 
 /// For a Mac and Linux.
@@ -128,7 +135,7 @@ impl Ports for Shared {
 /// Takes `port` at `address`, unless another program serves it: at 127.0.0.1, or for a server on every address also at `own`, this computer's address
 /// on the home network. Two that start at the same moment can still both find it free.
 pub fn listen(ports: &dyn Ports, address: Ipv4Addr, port: u16, own: Option<Ipv4Addr>) -> io::Result<TcpListener> {
-    if port != 0 && ports.can_be_shared() && (served(HERE, port) || own.is_some_and(|own| served(own, port))) {
+    if port != 0 && ports.can_be_shared() && (ports.served(HERE, port) || own.is_some_and(|own| ports.served(own, port))) {
         return Err(ErrorKind::AddrInUse.into());
     }
     ports.listen(SocketAddrV4::new(address, port))
@@ -193,14 +200,23 @@ impl QuietServer {
     fn serve(self, site: &Arc<dyn Site>, stopping: &AtomicBool) {
         let server = Arc::new(self);
         while !stopping.load(Ordering::Acquire) {
-            let Ok((connection, from)) = server.listener.accept() else { continue }; // one that ended before it was taken
-            if stopping.load(Ordering::Acquire) || !server.lets_in(from) {
-                continue; // closed unanswered
+            match server.listener.accept() {
+                Ok(_) if stopping.load(Ordering::Acquire) => {}
+                Ok((connection, from)) => server.take(connection, from, site),
+                // A connection that ended before it was taken, or a port that fails for good, which must not keep a processor busy
+                Err(_) => thread::sleep(PAUSE),
             }
-            let (server, site) = (Arc::clone(&server), Arc::clone(site));
-            // Without a thread there is no answer. Whoever goes away in the middle of one is no error either.
-            let _ = thread::Builder::new().name("leafpeek page".to_string()).spawn(move || server.handle(&connection, from, &*site));
         }
+    }
+
+    /// Answers one connection on a thread of its own, or closes it unread. `from` is where the system says that it comes from.
+    fn take(self: &Arc<Self>, connection: TcpStream, from: SocketAddr, site: &Arc<dyn Site>) {
+        if !self.lets_in(from) {
+            return;
+        }
+        let (server, site) = (Arc::clone(self), Arc::clone(site));
+        // Without a thread there is no answer. Whoever goes away in the middle of one is no error either.
+        let _ = thread::Builder::new().name("leafpeek page".to_string()).spawn(move || server.handle(&connection, from, &*site));
     }
 
     fn lets_in(&self, from: SocketAddr) -> bool {
@@ -260,15 +276,47 @@ impl Serving {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{self, Error, ErrorKind};
+    use std::io::{self, Error, ErrorKind, Read, Write};
+    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+    use std::sync::mpsc::{Sender, channel};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener};
-    use std::sync::Mutex;
-
-    use super::{EVERYWHERE, HERE, Ports, QuietServer, counts_as_served, home_address, network_address};
+    use super::{EVERYWHERE, HERE, Place, Ports, QuietServer, Site, counts_as_served, home_address, listen, network_address};
+    use crate::http::{Answer, Request, TEXT};
 
     /// Notes at which address a port is asked for, and takes it at this computer's own: a Mac may ask its user about a program that listens on all.
     struct Asked(Mutex<Vec<Ipv4Addr>>);
+
+    /// Notes at which addresses a served port is looked for, and finds one at the address given alone.
+    struct Served(Mutex<Vec<Ipv4Addr>>, Option<Ipv4Addr>);
+
+    impl Ports for Served {
+        fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
+            TcpListener::bind((HERE, 0)).inspect(|_| assert_ne!(address.port(), 0))
+        }
+
+        fn can_be_shared(&self) -> bool {
+            true
+        }
+
+        #[allow(clippy::unwrap_used)]
+        fn served(&self, address: Ipv4Addr, port: u16) -> bool {
+            assert_eq!(port, 8770);
+            self.0.lock().unwrap().push(address);
+            Some(address) == self.1
+        }
+    }
+
+    /// Tells from where it is asked.
+    struct Tells(Sender<Place>);
+
+    impl Site for Tells {
+        fn answer(&self, _: &Request, place: Place, _: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Option<Answer>> {
+            self.0.send(place).map_err(io::Error::other)?;
+            Ok(Some(Answer::new(200, "yes", TEXT)))
+        }
+    }
 
     impl Ports for Asked {
         #[allow(clippy::unwrap_used)]
@@ -301,6 +349,40 @@ mod tests {
         assert_eq!((lets_in("127.0.0.1"), lets_in("127.0.0.2"), lets_in("192.168.1.30")), ([true, true], [true, true], [false, true]));
         for other in ["192.168.1.31", "10.0.0.5", "8.8.8.8", "::1", "::ffff:127.0.0.1", "::ffff:192.168.1.30"] {
             assert_eq!(lets_in(other), [false, false], "{other}");
+        }
+    }
+
+    /// The connections are this computer's own; only where they come from is made up.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_stranger_is_closed_unread_and_who_is_listed_does_not_count_as_this_computer() {
+        let server = Arc::new(QuietServer::bound(&Asked(Mutex::default()), 0, vec![Ipv4Addr::new(192, 168, 1, 30)]).unwrap());
+        let (tell, asked) = channel();
+        let site: Arc<dyn Site> = Arc::new(Tells(tell));
+        for (from, here) in [("127.0.0.1", Some(true)), ("192.168.1.30", Some(false)), ("192.168.1.31", None), ("8.8.8.8", None)] {
+            let mut client = TcpStream::connect((HERE, server.port())).unwrap();
+            client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            client.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();
+            let (connection, _) = server.listener.accept().unwrap();
+            server.take(connection, SocketAddr::new(from.parse().unwrap(), 50_000), &site);
+            let mut answer = Vec::new();
+            let _ = client.read_to_end(&mut answer); // a connection closed with something unread in it ends with an error
+            assert_eq!((answer.is_empty(), asked.try_recv().ok().map(|place| place.here)), (here.is_none(), here), "{from}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_served_port_is_looked_for_at_every_address_that_the_server_would_have() {
+        let (all, own) = (Served(Mutex::default(), None), Ipv4Addr::new(192, 168, 1, 9));
+        QuietServer::bound(&all, 8770, vec![Ipv4Addr::new(192, 168, 1, 30)]).unwrap();
+        let expected: Vec<_> = std::iter::once(HERE).chain(network_address()).collect();
+        assert_eq!(*all.0.lock().unwrap(), expected);
+        let alone = Served(Mutex::default(), None);
+        QuietServer::bound(&alone, 8770, Vec::new()).unwrap();
+        assert_eq!(*alone.0.lock().unwrap(), [HERE]);
+        for (served, taken) in [(None, false), (Some(HERE), true), (Some(own), true)] {
+            assert_eq!(listen(&Served(Mutex::default(), served), EVERYWHERE, 8770, Some(own)).is_err(), taken, "{served:?}");
         }
     }
 

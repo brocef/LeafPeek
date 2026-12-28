@@ -226,6 +226,11 @@ impl Json {
         json_reader::read_bytes(content, true)
     }
 
+    /// Reads a text and refuses the same. A text is never taken for another way of writing letters, as bytes with zeros in them are.
+    pub fn parse_text_strictly(text: &str) -> Result<Self, String> {
+        json_reader::read_text(text, true)
+    }
+
     /// As Python's `json.dumps(value)` writes it.
     pub fn written(&self) -> String {
         let mut out = String::new();

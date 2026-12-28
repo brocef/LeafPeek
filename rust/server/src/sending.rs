@@ -23,3 +23,25 @@ pub fn write_all(mut stream: &TcpStream, mut bytes: &[u8], within: Duration) -> 
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::io::{self, ErrorKind};
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+    use std::thread;
+    use std::time::Duration;
+
+    /// The reader takes all that comes as fast as it can, so each part goes out in time, but not all of them together.
+    #[test]
+    fn the_time_is_for_all_of_it_and_not_for_each_part() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut reader = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (writer, _) = listener.accept().unwrap();
+        let reads = thread::spawn(move || io::copy(&mut reader, &mut io::sink()));
+        let error = super::write_all(&writer, &vec![0; 256 << 20], Duration::from_millis(5)).unwrap_err();
+        assert!(matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock), "{error}");
+        drop(writer);
+        assert!(reads.join().unwrap().unwrap() < 256 << 20);
+    }
+}
