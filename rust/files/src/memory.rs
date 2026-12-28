@@ -91,6 +91,13 @@ fn needs_stack() {
     std::hint::black_box([0u8; 8192]);
 }
 
+/// Asks for more memory than anything here asks for while it holds the lock, and gives it back at once: paths, and the lists of them. A file's bytes are not
+/// in it. Nothing else runs in between, so what was there a moment ago is still there.
+fn needs_memory(entries: usize) {
+    let bytes = 65_536 + 1024 * entries;
+    std::hint::black_box(Vec::<u8>::with_capacity(bytes));
+}
+
 impl Memory {
     /// The clock gives milliseconds since 1970.
     pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
@@ -110,14 +117,27 @@ impl Memory {
         below(&all, &folder).filter_map(file).collect()
     }
 
+    /// What `look` finds in the bytes of a file, where they lie: for a page that takes a file out when there may be no memory left for a copy.
+    pub fn look_at<T>(&self, path: &Path, look: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
+        let (path, all) = (plain(path), self.all());
+        match there(&all, &path) {
+            Some(Entry::File { data, .. }) => Ok(look(data)),
+            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
+            None => Err(missing(&all, &path)),
+        }
+    }
+
     /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind. In a browser a fault does not even let go of the
-    /// lock, and the files must be readable after it. So nothing that needs much memory happens while it is held: a file's bytes are copied before it, or the room
-    /// for them is asked for in a way that gives an error (`with_room`). And a stack that is nearly full ends the program before the lock is taken.
+    /// lock, and the files must be readable after it. So a stack or a memory that is nearly full ends the program before the lock is taken. While it is
+    /// held, no file's bytes are copied but where the room for them is asked for in a way that gives an error (`with_room`).
     fn all(&self) -> MutexGuard<'_, All> {
+        let lock = || self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         if cfg!(target_arch = "wasm32") {
             needs_stack();
+            let entries = lock().len();
+            needs_memory(entries);
         }
-        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+        lock()
     }
 
     /// Changes the bytes of a file, which is made when there is none. `new`: there must be none.
@@ -191,17 +211,12 @@ impl Open for InMemory {
 
 impl Files for Memory {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let (path, all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::File { data, .. }) => {
-                let mut copy = Vec::new();
-                with_room(&mut copy, data.len())?;
-                copy.extend_from_slice(data);
-                Ok(copy)
-            }
-            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
-            None => Err(missing(&all, &path)),
-        }
+        self.look_at(path, |data| {
+            let mut copy = Vec::new();
+            with_room(&mut copy, data.len())?;
+            copy.extend_from_slice(data);
+            Ok(copy)
+        })?
     }
 
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
