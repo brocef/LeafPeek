@@ -139,6 +139,7 @@ impl Run {
             "counts" => store.counts().map(|(visits, rows)| vec![visits, rows].into()),
             "listing_count" => store.listing_count().map(Json::from),
             "last_seen" => store.last_seen().map(Json::from),
+            "worlds" => store.worlds().map(texts),
             "worlds_of" => store.worlds_of(text("seller")?).map(texts),
             "newest_world" => store.newest_world().map(Json::from),
             "items" => store.items(since()?).map(|items| all(items.iter().map(told_item))),
@@ -159,6 +160,13 @@ impl Run {
                 all(sales.iter().map(|one| sale(one).into()))
             }),
             "identity" => store.identity(text("name")?).map(|(id, category)| all([told_field(&id), told_field(&category)])),
+            "own_listings" => store.own_listings(text("name")?, world).map(|found| {
+                found.map_or(Json::Null, |(seen, rows)| {
+                    let row =
+                        |one: &crate::store::OwnRow| all([told_field(&one.price), told_field(&one.per_bundle), one.sold.into(), one.category.as_str().into(), told_field(&one.id)]);
+                    all([seen.into(), all(rows.iter().map(row))])
+                })
+            }),
             "_had" => store.had(text("seller")?, text("name")?).map(Json::from),
             "previous" => store.previous(&visit(field(given, "visit")?)?).map(|found| found.as_ref().map_or(Json::Null, told_record)),
             "earlier" => store.earlier(&visit(field(given, "visit")?)?).map(|found| all(found.iter().map(told_earlier))),
@@ -318,7 +326,7 @@ fn shop(of: &Json) -> Result<Option<Shop>, Wrong> {
         },
         seller: of.get("seller").and_then(text_of),
         title: of.get("title").and_then(text_of).unwrap_or_default(),
-        own: truth(of, "own")?,
+        own: field(of, "own")?.truth().unwrap_or(false),
         days: number(of, "days")? as i64,
         rows: list(of, "rows")?.iter().map(shown).collect::<Result<_, _>>()?,
         list: number(of, "list")? as i64,

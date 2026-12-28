@@ -12,17 +12,25 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use commands::around::{Around, Print};
+use commands::ports::Own;
 use commands::program;
-use files::Disk;
+use files::{Disk, Files};
 use host::held::Shelf;
 use picture::Pixels;
-use server::quiet_server::Shared;
 use system::web::{Answer, Web};
 use system::{CaptureFailure, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 
+#[cfg(windows)]
+use leafpeek_windows::processes::WinProcesses as OwnProcesses;
+#[cfg(unix)]
+use mac::posix::PosixProcesses as OwnProcesses;
+
 /// A safety net: nothing here takes nearly so long.
 pub const PATIENCE: Duration = Duration::from_secs(60);
+
+/// How the system names a port that is taken.
+pub const TAKEN: &str = if cfg!(windows) { "Only one usage of each socket address (protocol/network address/port) is normally permitted" } else { "Address already in use" };
 
 /// Its pictures carry the time of the command's own clock.
 struct Game(Instant);
@@ -50,7 +58,8 @@ impl Permissions for Game {
     }
 }
 
-struct Nobody;
+/// Asks no site, and hears nobody who wants to stop the command.
+pub struct Nobody;
 
 impl Web for Nobody {
     fn get(&self, _: &str) -> Result<Answer, String> {
@@ -102,6 +111,10 @@ pub fn run(folder: &Path, words: &[&str]) -> Run {
 }
 
 pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, overlay: MakesCanvas) -> Run {
+    run_on(folder, words, input, overlay, Arc::new(Disk), Arc::new(Nobody))
+}
+
+pub fn run_on(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, overlay: MakesCanvas, files: Arc<dyn Files>, stops: Arc<dyn StopRequests>) -> Run {
     let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
@@ -116,7 +129,7 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
             errors: Print(Arc::new(move |text| says.lock().unwrap().push_str(text))),
             home: folder.clone(),
             leafpeek: folder,
-            shelf: Shelf::plain(Arc::new(Disk), Arc::new(move || now().stamp())),
+            shelf: Shelf::plain(files, Arc::new(move || now().stamp())),
             clock: Arc::new(move || begun.elapsed().as_secs_f64()),
             pause: Arc::new(|seconds| std::thread::sleep(Duration::from_secs_f64(seconds))),
             now: Arc::new(now),
@@ -126,13 +139,13 @@ pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, o
             system: System::HERE,
             platform: Box::new(move || Ok(Platform { windows: Arc::new(Game(begun)), frames: Arc::new(Game(begun)), permissions: Arc::new(Game(begun)), overlay })),
             details: "a test".to_owned(),
-            processes: Arc::new(mac::posix::PosixProcesses),
+            processes: Arc::new(OwnProcesses),
             opener: None,
-            ports: Arc::new(Shared),
+            ports: Arc::new(Own),
             web: Arc::new(Nobody),
             program: env!("CARGO_BIN_EXE_leafpeek").into(),
             environment,
-            stops: Arc::new(Nobody),
+            stops,
             asked,
         };
         program::main(&words, 80, &around)

@@ -100,7 +100,7 @@ pub trait Files: Debug + Send + Sync {
         self.about(path).map(|about| if about.folder { Kind::Folder } else { Kind::File })
     }
 
-    /// `path.stat().st_nlink`: how many names the file has. On Windows Rust cannot tell yet, and says 1.
+    /// `path.stat().st_nlink`: how many names the file has. In memory each has one.
     fn names(&self, path: &Path) -> io::Result<u64> {
         self.about(path).map(|_| 1)
     }
