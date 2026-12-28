@@ -13,7 +13,8 @@ use windows::Win32::Networking::WinSock::{
 /// How many connections may wait to be taken, as Rust's own library has it.
 const WAITING: i32 = 128;
 
-/// Listens at this address. An error (`AddrInUse`) when another program listens at the port, at whichever address of this computer.
+/// Listens at this address. An error (`AddrInUse`) when another program listens at the same address and port, and another one when a program holds the port
+/// alone at every address. Beside a program that listens at every address in the ordinary way, Windows still gives 127.0.0.1, as to Python's.
 pub fn listen_alone(address: SocketAddrV4) -> io::Result<TcpListener> {
     let mut told = WSADATA::default();
     // SAFETY: `told` is a place of the right type. It may be called again and again; it is never undone, since LeafPeek uses the network until it ends.

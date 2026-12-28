@@ -3,6 +3,7 @@
 //! Each program goes into a job of its own. It runs for a moment before it is in there, which is accepted. One that is not stoppable (a plugin) has no
 //! console, so no Ctrl+C reaches it. A stoppable one shares LeafPeek's console, in a group of its own, so that it can be sent Ctrl+Break.
 
+use std::ffi::c_void;
 use std::fs::File;
 use std::io;
 use std::os::windows::io::{AsHandle, AsRawHandle, OwnedHandle};
@@ -57,8 +58,11 @@ impl Processes for WinProcesses {
             (started, Some(job))
         };
         let state = Mutex::new(State { program: started, code: None });
-        let id = held(&state).program.id();
-        Ok(Box::new(WinChild { id, stoppable, detached, job: Mutex::new(job), state, pipes: Mutex::new(pipes) }))
+        let (id, handle) = {
+            let state = held(&state);
+            (state.program.id(), state.program.as_raw_handle() as usize)
+        };
+        Ok(Box::new(WinChild { id, handle, stoppable, detached, job: Mutex::new(job), state, pipes: Mutex::new(pipes) }))
     }
 }
 
@@ -147,18 +151,11 @@ struct State {
     code: Option<i32>,
 }
 
-impl State {
-    /// Waits so long for the program's end, and says whether it has ended. Its handle is Rust's own, and open as long as `program` lives.
-    fn ended(&self, wait: Duration) -> bool {
-        let milliseconds = wait.as_nanos().div_ceil(1_000_000).min(1_000_000_000) as u32;
-        // SAFETY: the handle is open, as said above.
-        unsafe { WaitForSingleObject(HANDLE(self.program.as_raw_handle()), milliseconds) == WAIT_OBJECT_0 }
-    }
-}
-
 /// Dropped, it takes its job along: every program in it ends.
 struct WinChild {
     id: u32,
+    /// Of the program, as a number, since a pointer may not go to other threads.
+    handle: usize,
     stoppable: bool,
     detached: bool,
     /// None for a detached program, and once it was ended.
@@ -167,8 +164,14 @@ struct WinChild {
     pipes: Mutex<Pipes>,
 }
 
-/// How long `wait` keeps the state to itself, so that another thread can ask meanwhile.
-const LOOK: Duration = Duration::from_millis(20);
+impl WinChild {
+    /// Waits so long for the program's end, and says whether it has ended. Nothing is locked meanwhile, so that other threads can ask.
+    fn ended(&self, wait: Duration) -> bool {
+        let milliseconds = wait.as_nanos().div_ceil(1_000_000).min(1_000_000_000) as u32;
+        // SAFETY: the handle is Rust's own, and open as long as `state.program` lives, which goes with this value and not before.
+        unsafe { WaitForSingleObject(HANDLE(self.handle as *mut c_void), milliseconds) == WAIT_OBJECT_0 }
+    }
+}
 
 impl Child for WinChild {
     fn id(&self) -> u32 {
@@ -192,28 +195,23 @@ impl Child for WinChild {
     }
 
     fn running(&self) -> bool {
-        let state = held(&self.state);
-        state.code.is_none() && !state.ended(Duration::ZERO)
+        self.returncode().is_none() && !self.ended(Duration::ZERO)
     }
 
     fn wait(&self, timeout: Duration) -> io::Result<Option<i32>> {
         let began = Instant::now();
         loop {
             let left = timeout.saturating_sub(began.elapsed());
-            {
+            if self.ended(left) {
                 let mut state = held(&self.state);
-                if state.code.is_some() {
-                    return Ok(state.code);
-                }
-                if state.ended(left.min(LOOK)) {
+                if state.code.is_none() {
                     state.code = Some(state.program.wait()?.code().unwrap_or_default());
-                    return Ok(state.code);
                 }
+                return Ok(state.code);
             }
             if left.is_zero() {
                 return Ok(None);
             }
-            std::thread::yield_now(); // to whoever waits for the state
         }
     }
 

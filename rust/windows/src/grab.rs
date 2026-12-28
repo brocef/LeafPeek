@@ -226,7 +226,8 @@ impl FrameSource for WinFrameSource {
                 continue;
             }
             // Python keeps the session. Starting anew costs little, and helps where the graphics card was reset.
-            let pixels = picture.read(drawing_area(&seen, frame)).map_err(|trouble| {
+            let area = drawing_area(&seen, frame).ok_or_else(|| failed("the window moved while it was measured"))?;
+            let pixels = picture.read(area).map_err(|trouble| {
                 self.drop_session(&session);
                 failure(trouble, "could not copy the picture: ")
             })?;
@@ -253,10 +254,12 @@ impl FrameSource for WinFrameSource {
     }
 }
 
-/// Where the game draws within a picture of the window's frame: without the title bar and the border.
-pub fn drawing_area(seen: &Seen, frame: Rect) -> Area {
+/// Where the game draws within a picture of the window's frame: without the title bar and the border. None when it begins outside the frame:
+/// Windows measures the two one after the other, and the window can move in between.
+pub fn drawing_area(seen: &Seen, frame: Rect) -> Option<Area> {
     let side = |value: f64| value.round_ties_even() as usize;
-    Area { top: side(seen.inside.y - frame.y), left: side(seen.inside.x - frame.x), height: side(seen.inside.height), width: side(seen.inside.width) }
+    let within = seen.inside.x >= frame.x && seen.inside.y >= frame.y;
+    within.then(|| Area { top: side(seen.inside.y - frame.y), left: side(seen.inside.x - frame.x), height: side(seen.inside.height), width: side(seen.inside.width) })
 }
 
 /// Why a picture of this size cannot be used, or None.

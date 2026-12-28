@@ -30,6 +30,8 @@ pub mod ports;
 pub mod processes;
 #[cfg(windows)]
 pub mod scaling;
+#[cfg(windows)]
+pub mod web;
 
 #[cfg(windows)]
 pub use here::{WinWindowFinder, frame_source, platform};

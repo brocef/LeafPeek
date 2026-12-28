@@ -84,6 +84,21 @@ fn ending_a_program_ends_those_that_it_started() {
 }
 
 #[test]
+fn others_can_ask_while_somebody_waits() {
+    let child = start(Program { input: Input::Pipe, ..cmd("pause") });
+    std::thread::scope(|scope| {
+        let waits = scope.spawn(|| child.wait(LONG).unwrap());
+        let began = Instant::now();
+        for _ in 0..1000 {
+            assert!(child.running() && child.returncode().is_none());
+        }
+        assert!(began.elapsed() < LONG / 2); // nobody had to wait for the one that waits
+        assert!(child.end_all().unwrap());
+        assert_eq!(waits.join().unwrap(), Some(1));
+    });
+}
+
+#[test]
 fn a_program_that_nobody_holds_ends() {
     let child = start(Program { input: Input::Pipe, ..cmd("pause") });
     let (mut output, input) = (child.take_output().unwrap(), child.take_input());

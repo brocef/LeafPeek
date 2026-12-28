@@ -227,9 +227,12 @@ fn the_drawing_area_is_cut_out_of_the_newest_picture_whatever_its_age() {
 
 #[test]
 fn where_the_game_draws_within_the_frame() {
-    assert_eq!(drawing_area(&seen(1), FRAME), Area { top: 31, left: 8, height: 700, width: 1000 });
+    assert_eq!(drawing_area(&seen(1), FRAME), Some(Area { top: 31, left: 8, height: 700, width: 1000 }));
     let left = Seen { inside: Rect { x: -2552.0, y: 31.0, ..INSIDE }, ..seen(1) };
-    assert_eq!(drawing_area(&left, Rect { x: -2560.0, y: 0.0, ..FRAME }), Area { top: 31, left: 8, height: 700, width: 1000 });
+    assert_eq!(drawing_area(&left, Rect { x: -2560.0, y: 0.0, ..FRAME }), Some(Area { top: 31, left: 8, height: 700, width: 1000 }));
+    for (x, y) in [(-1.0, 0.0), (0.0, -1.0)] {
+        assert_eq!(drawing_area(&Seen { inside: Rect { x: FRAME.x + x, y: FRAME.y + y, ..INSIDE }, ..seen(1) }, FRAME), None); // it moved in between
+    }
     assert_eq!(size_problem(WHOLE, FRAME), None);
     let wrong = "the picture is 1270 × 924, but the window's frame is 1016 × 739";
     assert_eq!(size_problem(Size { width: 1270, height: 924 }, FRAME).as_deref(), Some(wrong));

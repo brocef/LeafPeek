@@ -172,7 +172,11 @@ impl Shared {
     fn arrived(&self, pool: &Direct3D11CaptureFramePool) -> Result<()> {
         let _one = held(&self.arriving);
         let now = (self.clock)();
-        let Ok(frame) = pool.TryGetNextFrame() else { return Ok(()) }; // there is none
+        let frame = match pool.TryGetNextFrame() {
+            Ok(frame) => frame,
+            Err(none) if none.code().is_ok() => return Ok(()), // nothing failed: there is none
+            Err(error) => return Err(error),
+        };
         let whole = frame.ContentSize()?;
         let new = Arc::new(Held { size: size(whole), arrived: now, card: self.card.clone(), frame });
         let mut state = held(&self.now);
@@ -268,7 +272,7 @@ impl Session for WgcSession {
 
     fn newest_after(&self, since: f64, timeout: Duration) -> Option<Arc<dyn Picture>> {
         let later = |now: &Now| now.newest.as_ref().is_some_and(|newest| newest.arrived > since);
-        let waited = self.shared.changed.wait_timeout_while(held(&self.shared.now), timeout, |now| !later(now) && !now.over);
+        let waited = self.shared.changed.wait_timeout_while(held(&self.shared.now), timeout, |now| !later(now));
         let (now, _) = waited.unwrap_or_else(PoisonError::into_inner);
         now.newest.clone().filter(|newest| newest.arrived > since).map(|newest| newest as Arc<dyn Picture>)
     }
@@ -289,7 +293,6 @@ impl Session for WgcSession {
             now.over = true;
             now.newest.take()
         };
-        self.shared.changed.notify_all();
         drop(old);
         let _ = self.pool.Close();
     }
