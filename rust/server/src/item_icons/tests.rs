@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
+use std::sync::Barrier;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use files::{About, AsWindows, Disk, Memory, Refusal};
@@ -447,9 +448,9 @@ fn a_kept_icon_that_is_a_pipe_stops_no_other() {
     assert_eq!(test.ready(), [RED, RED + 1]);
 }
 
-/// Files in memory that note how much of one is asked for, and never give a whole one.
+/// Files in memory that note how much of one is asked for, and never give a whole one. With a barrier, whoever moves a file in waits there for the other.
 #[derive(Debug)]
-struct Noted(Memory, Mutex<Vec<usize>>);
+struct Noted(Memory, Mutex<Vec<usize>>, Option<Barrier>);
 
 impl Files for Noted {
     fn read(&self, _: &Path) -> io::Result<Vec<u8>> {
@@ -475,6 +476,9 @@ impl Files for Noted {
         self.0.append_line(path, line)
     }
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if let Some(both) = &self.2 {
+            both.wait();
+        }
         self.0.replace(from, to)
     }
     fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -506,11 +510,29 @@ impl Files for Noted {
     }
 }
 
+/// Both have written a file of their own, and move it in at once.
+#[test]
+fn two_leafpeeks_that_store_one_icon_at_once_leave_one_whole_file() {
+    let files = Arc::new(Noted(Memory::new(|| 1.8e12), Mutex::default(), Some(Barrier::new(2))));
+    let both = [(); 2].map(|()| Test::on(files.clone(), "/icons"));
+    for one in &both {
+        one.icons.want([RED]);
+    }
+    for one in &both {
+        one.settled();
+        assert_eq!((one.ready(), one.web.asked(), one.logged().len()), (vec![RED], vec![RED], 0));
+    }
+    let path = Path::new("/icons/2000000.png");
+    assert_eq!(files.list(Path::new("/icons")).unwrap(), [path]);
+    let version = &both[0].icons.versions([RED]).unwrap()[0].1;
+    assert_eq!(files.0.read(path).unwrap(), *both[0].icons.png(RED, version).unwrap());
+}
+
 #[test]
 fn of_a_kept_icon_no_more_is_read_than_an_icon_may_have() {
     let first = Test::new();
     first.wants([RED]);
-    let noted = Arc::new(Noted(Memory::new(|| 1.8e12), Mutex::default()));
+    let noted = Arc::new(Noted(Memory::new(|| 1.8e12), Mutex::default(), None));
     let path = Path::new("/icons/2000000.png");
     noted.make_folders(Path::new("/icons")).unwrap();
     noted.write(path, &first.files.read(path).unwrap()).unwrap();
