@@ -67,6 +67,9 @@ class AsWritten:
 
     told: Any
 
+    def __hash__(self) -> int:
+        return hash(json.dumps(self.told, sort_keys=True))
+
 
 def value_of(value: Any) -> Any:
     """A reading's value: numbers and texts as they are, and every other kind under the name that Rust has for it."""

@@ -6,7 +6,24 @@ Where each test function of this part is covered. "Case" means a line of `engine
 
 `tools/answers_engine.py` runs these files and writes down what each test does with the engine's parts. Python then answers the same steps alone, and Rust is compared with that after every step, also with what the test does not look at. The book has a choice of them; `answers_engine.py tests <file>` writes every one, and all were compared.
 
-TABLE
+| File | Tests with cases | Not covered so |
+|---|---|---|
+| `tests/test_state.py` | 56 of 64, f:engine_state | "Rules that no panel of LeafPeek has", at the end |
+| `tests/test_parts_state.py` | 2 of 8, f:engine_state | The other six have values of their own. The same rule: f:engine_state "random …", which names values that were not looked for or not needed |
+| `tests/test_whereabouts.py` | 132 of 146, f:engine_whereabouts | Those on the owner's recordings, left out on purpose (`owner_data`); the brightness of play and the minimap's name: `before-play.jsonl` and the Runs; two about the tests' own made evenings |
+| `tests/test_channels_under_box.py` | 3 of 8, f:engine_whereabouts | The reading of the ring: `before-play.jsonl` |
+| `tests/test_before_play.py` | 20 of 36, f:engine_before_play | The reading of the book: `tests-before-play.md` |
+| `tests/test_asking.py` | 34, f:engine_asking | none |
+| `tests/test_reading_status.py` | 9 of 10, f:engine_rate | `test_a_new_engine_is_waiting`: the first step of the Runs |
+| `tests/test_picture_rate.py` | 10 of 29, f:engine_state | The capture's pace: below. The visits: the Market Analyzer. The setting: the host |
+| `tests/test_events_command.py`, `tests/test_gains.py` | 4 of 5 and 35 of 39, f:engine_state | The commands' and the helpers' |
+| `tests/test_learning.py` | 38 of 42, f:engine_learner, f:engine_learned | `test_no_item_of_a_recording_is_learned_wrongly`: the owner's recordings; `test_a_list_that_cannot_be_read_is_left_alone`: by reading (the engine then learns nothing and says so); the two under the hand: the inventory's |
+| `tests/test_items.py` | 20 of 34, f:engine_learner, f:engine_learned | The damaged list: `rust/engine/tests/damaged_list.rs`; the tables and kept pictures: `tests-inventory.md` |
+| `tests/test_shared_pictures.py` | 23 of 28, f:engine_learner, f:engine_learned | The tables': `tests-inventory.md` |
+| `tests/test_party_quest_reading.py` | 22 of 35, f:engine_pointing | The inventory's |
+| `tests/test_samples.py` | 10 of 14, f:engine_samples | Below |
+| `tests/test_inventory.py`, `test_browser_cooldown.py`, `test_curly_apostrophe.py`, `test_game_tables.py`, `test_windows_bold.py` | 9 tests that learn something | The readers' and the tables' |
+| `tests/test_exp_need.py` | none | f:engine_need "random …", with percentages at each limit; `exp_need.rs`; 200,000 pairs were compared on 2026-12-27 |
 
 ## tests/test_engine.py
 
