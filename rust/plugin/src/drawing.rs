@@ -7,7 +7,7 @@ use types::{Json, Object, ToJson};
 
 use crate::Failure;
 use crate::errors::error_row;
-use crate::parts::{Frame, Kind, Label, Line, Outline, Part, Sends, Shape, Text};
+use crate::parts::{Follows, Frame, Kind, Label, Line, Outline, Part, Sends, Shape, Text};
 
 /// The facts by which LeafPeek's own sentences tell one part from another (leafpeek/reasons.yaml), by the reader. A mark sends no others.
 const NAMED: [(&str, &[&str]); 2] = [("descriptions", &["box", "stat", "need"]), ("player_shop", &["row"])];
@@ -83,6 +83,16 @@ impl<A> Drawn<A> {
     /// These items while this one group is shown, or while it is hidden.
     pub fn when(items: Vec<Self>, group: &str, shown: bool) -> Self {
         Self::When(When { items, groups: vec![(group.to_owned(), shown)] })
+    }
+
+    /// The same drawing, with all its shapes belonging to this. Parts of the panel stay as they are.
+    #[must_use]
+    pub fn following(self, follows: Follows) -> Self {
+        match self {
+            Self::Shape(shape) => Self::Shape(shape.following(follows)),
+            Self::When(When { items, groups }) => Self::When(When { items: items.into_iter().map(|item| item.following(follows)).collect(), groups }),
+            part => part,
+        }
     }
 
     /// Whether Python would let it be made.
