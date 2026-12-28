@@ -763,8 +763,10 @@ def questions() -> dict[str, list[str]]:
         given = {"before": before[:same], "now": now[:same], "several": several}
         lines.append(_line("rows_moved_up", given, visits.rows_moved_up(*given.values())))
     lines += [*_pages(), *_pieces_sold(), *_dates(), *_loose_checks()]
+    import answers_market_asked  # the ones that notice small faults planted in the Rust code
+
     told = [json.dumps({**line, "test": "made"}, ensure_ascii=False, separators=(",", ":")) for line in lines]
-    return {line: [line] for line in told}
+    return {line: [line] for line in told} | answers_market_asked.for_visits()
 
 
 def _pages() -> Iterator[Line]:

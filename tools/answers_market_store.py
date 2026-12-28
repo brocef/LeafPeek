@@ -1,7 +1,8 @@
 """Writes what the Market Analyzer's store, prices and web page answer when the tests ask them directly, and cases of their plain functions. The Rust code then has to answer the same.
 
     python tools/answers_market_store.py write             rust/books/market-store.jsonl.gz: the tests' questions, only as few runs as take every branch, and the made cases
-    python tools/answers_market_store.py check             the made cases again: whether Python still answers as that book says; it writes nothing
+    python tools/answers_market_store.py made              only the made cases and the runs by chance (tools/answers_market_asked.py) are written into the book anew
+    python tools/answers_market_store.py check             these again: whether Python still answers as that book says; it writes nothing
     python tools/answers_market_store.py all <file> [--most 20] [<pytest's words>]
                                                            the questions of these tests (without words, of all the plugin's tests), so many runs of each
 
@@ -701,6 +702,9 @@ def made_here() -> Iterator[Line]:
     yield from map(answered, cases())
     for name, data in files():
         yield opened(name, data)
+    import answers_market_asked  # the ones that notice small faults planted in the Rust code
+
+    yield from answers_market_asked.for_store()
 
 
 def record_tests(words: list[str], most: int, file: Path) -> None:
@@ -743,9 +747,31 @@ def write(words: list[str]) -> str:
     chosen = [runs[number] for number in evenings.fewest([ways for _, _, ways, _ in runs])]
     if strange := sum(strange_names(map(json.loads, whole.splitlines())) for *_, whole in chosen):
         raise ValueError(f"{strange} names of sellers or titles are not among the made-up ones. Nothing was written")
-    every = text({"book": "market-store", "format": FORMAT}) + "".join(run[-1] for run in sorted(chosen, key=lambda run: run[1])) + "".join(map(text, made_here()))
+    every = text({"book": "market-store", "format": FORMAT}) + "".join(run[-1] for run in sorted(chosen, key=lambda run: run[1])) + "".join(map(text, made_here())) + _by_chance()
     BOOK.write_bytes(gzip.compress(every.encode(), 9, mtime=0))
     return f"{len(chosen)} of {len(runs)} runs, {every.count(chr(10))} lines, {BOOK.stat().st_size / 1000:.0f} kB"
+
+
+def _by_chance() -> str:
+    """The needed runs of tools/answers_market_chance.py."""
+    import answers_market_asked
+
+    return answers_market_asked.patched_runs("store")
+
+
+def add_made() -> str:
+    """The book with the cases that need no test as they are now, and its runs of the tests as they are."""
+    lines_ = read()
+    first = next(number for number, line in enumerate(lines_) if "function" in line or "opening" in line)
+    every = text({"book": "market-store", "format": FORMAT}) + "".join(map(text, [*lines_[:first], *made_here()])) + _by_chance()
+    BOOK.write_bytes(gzip.compress(every.encode(), 9, mtime=0))
+    return f"{every.count(chr(10))} lines, {BOOK.stat().st_size / 1000:.0f} kB"
+
+
+def by_chance(lines_: list[Line]) -> list[Line]:
+    """The runs by chance of a book, which stand after everything else."""
+    last = max(number for number, line in enumerate(lines_) if "function" in line or "opening" in line)
+    return lines_[last + 1:]
 
 
 def read(path: Path = BOOK) -> list[Line]:
@@ -756,7 +782,7 @@ def read(path: Path = BOOK) -> list[Line]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("write", "check", "all"))
+    parser.add_argument("do", choices=("write", "made", "check", "all"))
     parser.add_argument("--most", type=int, default=20)
     given, words = parser.parse_known_args()
     if given.do == "all":
@@ -765,10 +791,17 @@ def main() -> int:
     if given.do == "write":
         print(write(words))
         return 0
+    if given.do == "made":
+        print(add_made())
+        return 0
     known = [line for line in read() if "function" in line or "opening" in line]
     other = [line.get("function", line.get("opening")) for line, now in zip(known, made_here(), strict=True) if line != now]
     print(f"{len(known)} cases, {len(other)} have another answer: {', '.join(sorted(set(other)))}")
-    return bool(other)
+    if same := by_chance(read()) == [json.loads(line) for line in _by_chance().split("\n")[:-1]]:
+        print("The runs by chance are the same")
+    else:
+        print("A run by chance has another answer")
+    return bool(other) or not same
 
 
 if __name__ == "__main__":
