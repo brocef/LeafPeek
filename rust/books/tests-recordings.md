@@ -17,8 +17,8 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_a_broken_line_before_the_end_is_an_error` | book: "read: a broken line in the middle" |
 | `test_an_existing_recording_is_never_overwritten` | book: "a folder that is there already" |
 | `test_every_line_is_written_before_the_writer_closes` | book: "a recording is written and read" (the files after each step) |
-| `test_a_close_whose_flush_fails_still_closes_the_file` | Not needed: Rust keeps no file open between two lines |
-| `test_a_header_that_cannot_be_written_closes_the_file` | Not needed: Rust keeps no file open between two lines |
+| `test_a_close_whose_flush_fails_still_closes_the_file` | Not needed: `close` takes the writer, and Rust closes its file whatever happens |
+| `test_a_header_that_cannot_be_written_closes_the_file` | Not needed: Rust closes the file with the writer that was not made |
 | `test_a_writer_fills_a_folder_its_caller_made` | book: "a folder that was made for it" |
 | `test_a_made_folder_must_exist_and_be_empty` | book: "a folder that was made for it" |
 
@@ -47,7 +47,7 @@ Whole files of other parts: `tests/test_parts_state.py`, `tests/test_parts_readi
 | `test_the_moments_of_a_recording` | Commands: the command `leafpeek recording`, in their book |
 | `test_a_level_up_with_a_level_not_known_shows_a_question_mark` | Commands: the command `leafpeek recording`, in their book |
 | `test_a_recording_can_be_described_while_it_is_being_written` | `labels.rs`: `a_draft_that_another_program_writes_meanwhile_stays` |
-| `test_an_interrupted_cut_leaves_nothing_behind` | book: "cut: something left over from a cut that never ended", "cut: a picture that is missing" |
+| `test_an_interrupted_cut_leaves_nothing_behind` | book: "cut: something left over from a cut that never ended", "cut: a picture that is missing"; `cutting.rs`: `what_broken_off_cuts_left_is_removed_and_what_a_cut_is_building_in_is_not` |
 | `test_a_missing_picture_and_a_part_inside_the_recording_are_refused` | book: "cut: a picture that is missing"; the part inside the recording is refused as a folder that is there |
 | `test_the_listed_size_is_what_deleting_frees` | book: "listing: pictures with two names count nowhere" |
 

@@ -123,11 +123,12 @@ impl Heard {
 
     /// The head of the answer came. Whether what follows it is wanted.
     ///
-    /// macOS unpacks a packed answer whether or not it was asked for, and one that is small on its way can fill the memory; so none is taken. An answer of
+    /// macOS unpacks a packed answer whether or not it was asked for, and one that is small on its way can fill the memory; so none is taken. Of another status than 200
+    /// nothing is taken anyway, and a packed 404 still means that there is no icon. An answer of
     /// many parts (`multipart/x-mixed-replace`) comes with a head for each part, and each would have the whole size to itself; so a second head ends it.
     fn head(&self, answer: Answer, packed: bool) -> bool {
         let mut heard = self.answer.lock().unwrap_or_else(PoisonError::into_inner);
-        let refused = if packed { Some(PACKED) } else { heard.is_some().then_some(MANY) };
+        let refused = if packed && answer.status == 200 { Some(PACKED) } else { heard.is_some().then_some(MANY) };
         if let Some(why) = refused {
             self.tell(Err(why.to_owned()));
             return false;
@@ -213,8 +214,7 @@ define_class!(
             // SAFETY: a text that macOS never changes.
             let certificate = asked.protectionSpace().authenticationMethod().isEqualToString(unsafe { NSURLAuthenticationMethodServerTrust });
             if let Some(question) = asked.failureResponse().filter(|_| !certificate) {
-                let got = if packed(&question) { Err(PACKED.to_owned()) } else { Ok(Answer { status: status(&question), length: None, data: Vec::new() }) };
-                self.ivars().tell(got);
+                self.ivars().tell(Ok(Answer { status: status(&question), length: None, data: Vec::new() }));
                 return answer.call((NSURLSessionAuthChallengeDisposition::CancelAuthenticationChallenge, std::ptr::null_mut()));
             }
             let how = if certificate { NSURLSessionAuthChallengeDisposition::PerformDefaultHandling } else { NSURLSessionAuthChallengeDisposition::RejectProtectionSpace };
@@ -369,9 +369,10 @@ mod tests {
             let head = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Encoding: {how}\r\nContent-Length: {}\r\n\r\n", GZIP.len());
             assert_eq!(asked(&[head.as_bytes(), &GZIP], false)?.0, Err("the answer is packed, which was not asked for".to_owned()), "{how}");
         }
-        for status in ["404 x", "401 x\r\nWWW-Authenticate: Basic realm=\"a\""] {
-            let head = format!("HTTP/1.1 {status}\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n\r\n", GZIP.len());
-            assert_eq!(asked(&[head.as_bytes(), &GZIP], false)?.0, Err("the answer is packed, which was not asked for".to_owned()), "{status}");
+        for (status, line) in [(404, "404 x"), (401, "401 x\r\nWWW-Authenticate: Basic realm=\"a\"")] {
+            let head = format!("HTTP/1.1 {line}\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n\r\n", GZIP.len());
+            let got = asked(&[head.as_bytes(), &GZIP], false)?.0;
+            assert_eq!(got.map(|answer| (answer.status, answer.data)), Ok((status, Vec::new())), "what is not wanted needs no refusal");
         }
         for how in ["identity", "Identity"] {
             let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\nabc");

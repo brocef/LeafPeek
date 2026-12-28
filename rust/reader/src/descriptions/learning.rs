@@ -359,3 +359,33 @@ crate::constants::constants! {
     "descriptions:UNLABELLED" => UNLABELLED,
     "descriptions:ROW_DEPENDS_ON_OWNER" => ROW_DEPENDS_ON_OWNER,
 }
+
+#[cfg(test)]
+mod tests {
+    use types::{Inventory, Slot};
+
+    use super::*;
+
+    #[test]
+    fn a_slot_holds_the_points_from_its_first_column_and_row_to_its_last() -> Result<(), Fault> {
+        let slot = |name: &str, place| Slot { name: Some(name.to_owned()), place: Some(place), ..Slot::default() };
+        let inventory = Inventory { tab: Some("etc"), slots: vec![slot("Leaf", (10, 20, 32, 30)), slot("Iron Ore", (42, 20, 32, 30))], mesos: None };
+        let readings = BTreeMap::from([("inventory", Reading::of(Value::Inventory(inventory)))]);
+        let area = ReadArea { x: 100, y: 200, width: 100, height: 100, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: false };
+        let areas = BTreeMap::from([("inventory", area)]);
+        let (picture, pointer, refused) = (Pixels::by_rows(1, 1, |_, _| ()), Cell::new(None), Cell::new(None));
+        let context = reading(picture.view(), LetterSet::Crossover, &pointer, &refused);
+        for (point, texts) in [
+            ((110, 220), vec!["Leaf"]),
+            ((141, 249), vec!["Leaf"]),
+            ((142, 249), vec!["Iron Ore"]),
+            ((109, 220), vec![]),
+            ((110, 219), vec![]),
+            ((110, 250), vec![]),
+            ((174, 220), vec![]),
+        ] {
+            assert_eq!(row_texts(&context, &readings, &areas, point)?, texts, "{point:?}");
+        }
+        Ok(())
+    }
+}

@@ -47,7 +47,7 @@ fn a_part_is_never_built_in_a_folder_that_could_not_be_removed() -> Result<(), P
     world.put("/data/.part.unfinished/frames/000001.png", "a picture of another recording").map_err(Problem::with(Path::new("/data")))?;
     world.files.when(|_, what, path| if what == "remove" && path.ends_with(".part.unfinished") { Err(ErrorKind::PermissionDenied.into()) } else { Ok(()) });
     let done = cut(&*world.files, Path::new("/data/r"), Path::new("/data/part"), (0.0, 1.0), Purpose { category: "checking", notes: "" });
-    assert!(done.is_err_and(|why| why.is_exists()));
+    assert!(matches!(done, Ok(1)), "{done:?}"); // in a folder of its own
     let left = world.files.read(Path::new("/data/.part.unfinished/frames/000001.png"));
     assert_eq!(left.ok().as_deref(), Some(&b"a picture of another recording"[..]));
     Ok(())

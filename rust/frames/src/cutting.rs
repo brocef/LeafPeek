@@ -1,12 +1,14 @@
 //! Cutting recordings into parts worth keeping, and saying what each is for. Follows `leafpeek/frames/cutting.py`.
 //!
 //! A part uses the same picture files as the recording it was cut from (a second name for each), so it takes no more room, and stays whole when the
-//! other recording is deleted.
+//! other recording is deleted. For the same reason nothing here ever writes into a picture that is there: it can be another recording's under a second name.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{BuildHasher, RandomState};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use files::{Files, as_text};
+use files::{Files, Hold, as_text};
 use types::{Json, Object};
 
 use crate::recording::{ABOUT_FILE, ENTRIES_FILE, number, read_about, read_entries, text};
@@ -23,15 +25,99 @@ fn pictures_of(entry: &Json) -> Result<Vec<&str>, Problem> {
     entry.get("crops").and_then(Json::list).unwrap_or_default().iter().map(|crop| text(crop, "file")).collect()
 }
 
-/// Gives the file a second name, or copies it where a disk cannot do that. Python copies the time of its last change too, which nobody reads.
+/// Gives the file a second name, or copies it into a new file where a disk cannot do that. Where there is a file already it is refused: writing into that one
+/// would change every recording that shares it. Python copies the time of its last change too, which nobody reads.
 fn link(files: &dyn Files, from: &Path, to: &Path) -> Result<(), Problem> {
     if let Some(folder) = to.parent() {
         files.make_folders(folder).map_err(Problem::with(folder))?;
     }
-    if files.link(from, to).is_ok() {
-        return Ok(());
+    match files.link(from, to) {
+        Ok(()) => Ok(()),
+        Err(why) if files::meant(&why) == ErrorKind::AlreadyExists => Err(Problem::File(to.to_path_buf(), why)),
+        Err(_) => files.write_new_private(to, &files.read(from).map_err(Problem::with(from))?).map_err(Problem::with(to)),
     }
-    files.write(to, &files.read(from).map_err(Problem::with(from))?).map_err(Problem::with(to))
+}
+
+/// Between a part's name and the digits of its own that the folder has in which it is built.
+const UNFINISHED: &str = ".unfinished";
+const LOCK: &str = ".lock";
+
+fn lock_of(folder: &Path) -> PathBuf {
+    folder.with_file_name(name_of(folder) + LOCK)
+}
+
+/// The folder in which one cut builds its part, which no other cut uses. While the cut is at work it holds a file beside the folder, so that others can tell
+/// this folder from one that a cut left behind; the system lets go of the file however the program ends.
+struct Building<'a> {
+    files: &'a dyn Files,
+    folder: PathBuf,
+    /// None on a disk that cannot hold files: there nobody removes what a cut leaves behind.
+    _held: Option<Hold>,
+}
+
+impl<'a> Building<'a> {
+    fn new(files: &'a dyn Files, target: &Path) -> Result<Self, Problem> {
+        for _ in 0..100 {
+            let digits = RandomState::new().hash_one(target);
+            let folder = target.with_file_name(format!(".{}{UNFINISHED}-{digits:016x}", name_of(target)));
+            let lock = lock_of(&folder);
+            let held = match files.hold(&lock, true) {
+                Ok(held) => Some(held),
+                Err(why) if why.kind() == ErrorKind::Unsupported => None,
+                // Another cut took it for a leftover before it was held, and removes it
+                Err(why) if why.kind() == ErrorKind::WouldBlock || files::meant(&why) == ErrorKind::AlreadyExists => continue,
+                Err(why) => return Err(Problem::File(lock, why)),
+            };
+            if !files.exists(&lock) {
+                continue; // as above, but it is removed already: what is held now has no name, and would protect nothing
+            }
+            files.make_folder(&folder).map_err(|why| {
+                _ = files.remove(&lock);
+                Problem::File(folder.clone(), why)
+            })?;
+            return Ok(Self { files, folder, _held: held });
+        }
+        Err(Problem::Fault(format!("no folder could be made to build {} in", name_of(target))))
+    }
+}
+
+/// Once the part has its own name there is no such folder any more, and only the file goes.
+impl Drop for Building<'_> {
+    fn drop(&mut self) {
+        _ = self.files.remove_all(&self.folder);
+        _ = self.files.remove(&lock_of(&self.folder));
+    }
+}
+
+/// Removes what cuts left behind that broke off, and nothing of one that is still at work.
+fn remove_leftovers(files: &dyn Files, target: &Path) {
+    let Some(folder) = target.parent() else { return };
+    let ours = |name: &str| {
+        let name = name.strip_suffix(LOCK).unwrap_or(name);
+        let digits = name.strip_prefix('.')?.rsplit_once(UNFINISHED)?.1.strip_prefix('-')?;
+        (digits.len() == 16 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| folder.join(name))
+    };
+    let found: BTreeSet<PathBuf> = files.list(folder).unwrap_or_default().iter().filter_map(|path| ours(&name_of(path))).collect();
+    for left in found {
+        let lock = lock_of(&left);
+        match files.hold(&lock, false) {
+            Ok(_held) => {
+                _ = files.remove_all(&left);
+                if !files.exists(&left) {
+                    _ = files.remove(&lock);
+                }
+            }
+            // A cut makes the file before the folder, and removes it after
+            Err(why) if files::meant(&why) == ErrorKind::NotFound => _ = files.remove_all(&left),
+            Err(_) => {}
+        }
+    }
+    // Python's cuts all built a part in one folder, and the next of them removed it
+    _ = files.remove_all(&target.with_file_name(format!(".{}{UNFINISHED}", name_of(target))));
+}
+
+fn taken(target: &Path) -> Problem {
+    Problem::Exists(format!("a recording already exists at {}; choose another name", target.display()))
 }
 
 /// What a part is for.
@@ -41,7 +127,8 @@ pub struct Purpose<'a> {
     pub notes: &'a str,
 }
 
-/// Makes a recording of the seconds from `start` to `end` of another one. Gives its number of pictures.
+/// Makes a recording of the seconds from `start` to `end` of another one. Gives its number of pictures. When it does, every file of the part is there and on
+/// the disk itself, so that the other recording can be deleted.
 pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, f64), purpose: Purpose) -> Result<usize, Problem> {
     let mut entries = read_entries(files, source).collect::<Result<Vec<_>, _>>()?.into_iter();
     let Some(Json::Object(mut header)) = entries.next() else { return Err(Problem::Value("not enough values to unpack (expected at least 1, got 0)".to_owned())) };
@@ -63,18 +150,26 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         return Err(Problem::Recording(format!("{from} has no frames between {} and {} seconds", said(start), said(end))));
     }
     if files.exists(target) {
-        return Err(Problem::Exists(format!("a recording already exists at {}; choose another name", target.display())));
+        return Err(taken(target));
     }
     if files.resolved(target).ancestors().skip(1).any(|folder| folder == files.resolved(source)) {
         return Err(Problem::Recording("a part cannot be inside the recording it is cut from: it would be deleted with it".to_owned()));
     }
-    let missing: Vec<_> = wanted.iter().filter(|name| !files.exists(&source.join(name))).collect();
+    let size = |folder: &Path, name: &str| files.about(&folder.join(name)).ok().filter(|about| !about.folder).map(|about| about.size);
+    let sizes: BTreeMap<&str, Option<u64>> = wanted.iter().map(|&name| (name, size(source, name))).collect();
+    let missing: Vec<_> = sizes.iter().filter(|(_, size)| size.is_none()).map(|(name, _)| name).collect();
     if let Some(first) = missing.first() {
         return Err(Problem::Recording(format!("{from} has lost {} pictures of this part, such as {first}", missing.len())));
     }
     let cut_from = Object::new().with("recording", from).with("start", start).with("end", end);
     header.update(Object::new().with("category", purpose.category).with("notes", purpose.notes).with("cut_from", cut_from));
-    let building = target.with_file_name(format!(".{}.unfinished", name_of(target))); // so that a part under its own name is always whole
+    if let Some(above) = target.parent() {
+        files.make_folders(above).map_err(Problem::with(above))?;
+    }
+    remove_leftovers(files, target);
+    // In a folder of another name, so that a part under its own name is always whole
+    let built = Building::new(files, target)?;
+    let building = &built.folder;
     let build = || {
         let mut lines = Json::from(header.clone()).written_in_letters() + "\n";
         for entry in &kept {
@@ -86,24 +181,34 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
             link(files, &source.join(name), &building.join(name))?;
         }
         let entries = building.join(ENTRIES_FILE);
-        files.write(&entries, &as_text(&lines)).map_err(Problem::with(&entries))?;
+        files.write(&entries, &as_text(&lines)).and_then(|()| files.sync(&entries)).map_err(Problem::with(&entries))?;
         for (frame, label) in labels::read(files, source)?.iter().filter(|(frame, _)| wanted.contains(frame)) {
-            labels::save(files, &building, label.object().unwrap_or(&Object::new()))?;
+            labels::save(files, building, label.object().unwrap_or(&Object::new()))?;
             if let Some(who) = label.get("checked_by").and_then(Json::text).filter(|who| !who.is_empty()) {
-                labels::mark_checked(files, &building, frame, who)?;
+                labels::mark_checked(files, building, frame, who)?;
             }
         }
-        files.replace(&building, target).map_err(Problem::with(&building))
+        let pictures: Vec<PathBuf> = wanted.iter().map(|name| building.join(name)).collect();
+        for picture in &pictures {
+            files.sync(picture).map_err(Problem::with(picture))?;
+        }
+        let folders: BTreeSet<&Path> = pictures.iter().filter_map(|picture| picture.parent()).chain([building.as_path()]).collect();
+        for folder in folders {
+            files.sync_folder(folder).map_err(Problem::with(folder))?;
+        }
+        // The last look before the part gets its name, whatever happened meanwhile
+        let lost: Vec<_> = sizes.iter().filter(|(name, before)| size(building, name) != **before).map(|(name, _)| name).collect();
+        if let Some(first) = lost.first() {
+            return Err(Problem::Recording(format!("{} pictures of this part were lost while it was made, such as {first}; nothing was cut", lost.len())));
+        }
+        files.replace(building, target).map_err(|why| if files.exists(target) { taken(target) } else { Problem::File(building.clone(), why) })
     };
-    _ = files.remove_all(&building);
-    if let Some(above) = building.parent() {
-        files.make_folders(above).map_err(Problem::with(above))?;
-    }
-    // Never into a folder that could not be removed: its files can be second names of another recording's pictures
-    files.make_folder(&building).map_err(Problem::with(&building))?;
-    if let Err(why) = build() {
-        _ = files.remove_all(&building);
-        return Err(why);
+    build()?;
+    if let Some(above) = target.parent().filter(|above| !above.as_os_str().is_empty()) {
+        files.sync_folder(above).map_err(|why| {
+            let why = Problem::File(above.to_path_buf(), why);
+            Problem::Recording(format!("the part is at {}, but the disk may not have it yet; do not delete {} ({why})", target.display(), name_of(source)))
+        })?;
     }
     Ok(frames)
 }

@@ -18,7 +18,8 @@ use python::sha256;
 use types::{Json, Object};
 
 use super::asking::asked;
-use super::{Done, beside, shared_icons};
+use super::repository::Repository;
+use super::{Done, same, shared_icons};
 
 const SOURCE: &str = "https://osmsdataexplorer.com/data/api/v1/";
 const META: &str = "meta.json";
@@ -109,16 +110,6 @@ fn category(id: i64) -> Option<&'static str> {
         '5' => "Cash",
         _ => return None,
     })
-}
-
-/// Python's `==`: 1 equals 1.0 and true, and the order of an object's names does not count.
-fn same(one: &Json, other: &Json) -> bool {
-    let number = |value: &Json| value.truth().map(|truth| f64::from(u8::from(truth))).or_else(|| value.number());
-    match (one, other) {
-        (Json::List(ours), Json::List(theirs)) => ours.len() == theirs.len() && ours.iter().zip(theirs).all(|(one, other)| same(one, other)),
-        (Json::Object(ours), Json::Object(theirs)) => ours.len() == theirs.len() && ours.iter().all(|(name, one)| theirs.get(name).is_some_and(|other| same(one, other))),
-        _ => one == other || number(one).is_some_and(|one| number(other) == Some(one)),
-    }
 }
 
 /// The id of one set of OSMS's files: the sha256 of the lines "<name> <sha256 of its bytes>", one for each file, by name.
@@ -473,11 +464,11 @@ impl Drop for Temporary {
 }
 
 /// curl fetches the files: `system::web` asks for icons alone, and takes no file as large as these.
-fn download(into: &Path) -> Result<(), String> {
+fn download(from: &str, protocol: &str, into: &Path) -> Result<(), String> {
     for name in std::iter::once(META).chain(FILES) {
         let mut curl = Command::new("curl");
-        curl.args(["--silent", "--show-error", "--fail", "--proto", "=https", "--connect-timeout", "60", "--user-agent", "LeafPeek tables update", "--output"]);
-        asked("curl", curl.arg(into.join(name)).arg(format!("{SOURCE}{name}")), SLOWEST)?;
+        curl.args(["--silent", "--show-error", "--fail", "--proto", protocol, "--connect-timeout", "60", "--user-agent", "LeafPeek tables update", "--output"]);
+        asked("curl", curl.arg(into.join(name)).arg(format!("{from}{name}")), SLOWEST)?;
     }
     Ok(())
 }
@@ -487,7 +478,7 @@ fn update(source: Option<&Path>, into: &Path) -> Result<Vec<String>, String> {
         Some(folder) => Source::read(folder)?,
         None => {
             let folder = Temporary::new("tables")?;
-            download(&folder.0)?;
+            download(SOURCE, "=https", &folder.0)?;
             Source::read(&folder.0)?
         }
     };
@@ -504,8 +495,8 @@ fn update(source: Option<&Path>, into: &Path) -> Result<Vec<String>, String> {
 
 pub fn run(given: &Given) -> Done {
     let (icons, source) = (given.text("action") == Some("icons"), given.text("source").map(Path::new));
-    let into = given.text("into").map_or_else(|| beside("leafpeek/tables"), |into| Ok(PathBuf::from(into)));
-    match into.and_then(|into| if icons { shared_icons::update(source, &into) } else { update(source, &into) }) {
+    let updated = Repository::new(given).and_then(|copy| if icons { shared_icons::update(source, &copy.tables()) } else { update(source, &copy.tables()) });
+    match updated {
         Err(why) => {
             println!("not updated: {why}");
             return Ok(1);
@@ -514,4 +505,76 @@ pub fn run(given: &Given) -> Done {
         Ok(found) => println!("{}", found.join("\n")),
     }
     Ok(0)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    /// A site on this computer that answers this many requests, each with its own path, and `refused` with 404. Gives its address and what was asked for.
+    fn site(requests: usize, refused: &'static str) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/data/", listener.local_addr().unwrap());
+        let answers = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..requests {
+                let (mut stream, _) = listener.accept().unwrap();
+                let head: Vec<String> = BufReader::new(&stream).lines().map(Result::unwrap).take_while(|line| !line.is_empty()).collect();
+                let path = head[0].split(' ').nth(1).unwrap().to_owned();
+                let status = if path.ends_with(refused) { "404 Not Found" } else { "200 OK" };
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{path}", path.len()).unwrap();
+                assert!(head.iter().any(|line| line.eq_ignore_ascii_case("user-agent: LeafPeek tables update")));
+                asked.push(path);
+            }
+            asked
+        });
+        (address, answers)
+    }
+
+    #[test]
+    fn every_file_is_fetched_as_the_site_gives_it() {
+        let folder = Temporary::new("test-download").unwrap();
+        let (address, answers) = site(1 + FILES.len(), "nothing");
+        download(&address, "=http", &folder.0).unwrap();
+        let names: Vec<&str> = std::iter::once(META).chain(FILES).collect();
+        assert_eq!(answers.join().unwrap(), names.iter().map(|name| format!("/data/{name}")).collect::<Vec<_>>());
+        for name in names {
+            assert_eq!(std::fs::read_to_string(folder.0.join(name)).unwrap(), format!("/data/{name}"));
+        }
+    }
+
+    #[test]
+    fn a_file_that_the_site_refuses_ends_it() {
+        let folder = Temporary::new("test-refused").unwrap();
+        let (address, answers) = site(2, FILES[0]);
+        let why = download(&address, "=http", &folder.0).unwrap_err();
+        assert!(why.starts_with("curl could not do it: ") && why.contains("404"), "{why}");
+        assert_eq!(answers.join().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn no_table_changes_when_one_cannot_be_written() {
+        let folder = Temporary::new("test-write").unwrap();
+        let (first, second) = (folder.0.join("first.json"), folder.0.join("gone/second.json"));
+        std::fs::write(&first, "old").unwrap();
+        assert!(write(&[(first.clone(), "new".to_owned()), (second, "new".to_owned())]).is_err());
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1, "nothing is left beside it");
+        std::fs::create_dir(folder.0.join("folder.json")).unwrap(); // a file cannot be moved there
+        assert!(write(&[(first.clone(), "new".to_owned()), (folder.0.join("folder.json"), "new".to_owned())]).is_err());
+        assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2, "nothing is left beside them");
+    }
+
+    #[test]
+    fn only_https_is_asked() {
+        let folder = Temporary::new("test-https").unwrap();
+        assert!(SOURCE.starts_with("https://"));
+        // Port 9 of this computer: nothing answers there, and curl refuses before it tries
+        let why = download("http://127.0.0.1:9/", "=https", &folder.0).unwrap_err();
+        assert!(why.contains("rotocol"), "{why}");
+    }
 }

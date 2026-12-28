@@ -63,6 +63,10 @@ impl Speaks for Echo {
             _ => Ok(Vec::new()),
         }
     }
+
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 struct Sent(Arc<engine::subscriptions::Subscription>);

@@ -1,13 +1,13 @@
 //! Runs a plugin: passes it the host's messages and makes its drawings.
 
 use std::io::{self, BufRead, Write};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, Location, catch_unwind};
 
 use types::protocol::{State, ToPlugin};
 use types::{FromJson, Json};
 
 use crate::drawing::{Drawing, Known};
-use crate::errors::Errors;
+use crate::errors::{Errors, place};
 use crate::parts::Kind;
 use crate::{Around, Failure, Given, Kit, Plugin};
 
@@ -21,6 +21,8 @@ pub struct Runner<P: Plugin> {
     /// Of its own, so that a draw function and a web panel that both fail are each written once, and not in turn at every drawing.
     web_errors: Errors,
     card_errors: Errors,
+    /// Where in the program the errors were made that the last message brought into the log.
+    places: Vec<String>,
     finished: bool,
 }
 
@@ -32,10 +34,18 @@ fn safely<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
     })
 }
 
+/// Writes an error, if there is one, into the plugin's log.
+fn log(errors: &mut Errors, places: &mut Vec<String>, why: Option<&Failure>, kit: &mut Kit) {
+    let Some(why) = why else { return };
+    let (lines, place) = errors.met(why, kit.steady());
+    lines.iter().for_each(|line| kit.log(line));
+    places.extend(place);
+}
+
 impl<P: Plugin> Runner<P> {
     pub fn new(plugin: P, around: Around) -> Self {
         let (errors, web_errors, card_errors) = Default::default();
-        Self { plugin, kit: Kit::new(around), state: None, actions: Vec::new(), errors, web_errors, card_errors, finished: false }
+        Self { plugin, kit: Kit::new(around), state: None, actions: Vec::new(), errors, web_errors, card_errors, places: Vec::new(), finished: false }
     }
 
     /// The plugin itself, for tests.
@@ -47,7 +57,11 @@ impl<P: Plugin> Runner<P> {
     /// not know goes to `Plugin::other`, so that a newer host can send more. An error for one of a known type that lacks something: a program then ends,
     /// as in Python. A goodbye ends the plugin as `finish` does.
     pub fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
-        let message = ToPlugin::from_json(message).ok_or("the host sent a message that cannot be read")?;
+        self.places.clear();
+        let Some(message) = ToPlugin::from_json(message) else {
+            self.places.extend(place(Location::caller()));
+            return Err("the host sent a message that cannot be read".to_owned());
+        };
         let draws = match message {
             ToPlugin::Hello(hello) => {
                 self.kit.data_folder = hello.data_folder.clone().into();
@@ -111,6 +125,12 @@ impl<P: Plugin> Runner<P> {
         Ok(sent)
     }
 
+    /// Where in LeafPeek's program the errors were made that the last `receive` wrote into the plugin's log, for LeafPeek's own: the files' names and lines, and
+    /// nothing that the plugin read. An error that is only counted once more is not among them.
+    pub fn broke(&self) -> &[String] {
+        &self.places
+    }
+
     /// The plugin's end: its `end`, then the errors still counted. A second call does nothing.
     pub fn finish(&mut self) {
         if std::mem::replace(&mut self.finished, true) {
@@ -148,27 +168,22 @@ impl<P: Plugin> Runner<P> {
     /// Calls the plugin, and writes its error, if there is one, into its log.
     fn ask(&mut self, work: impl FnOnce(&mut P, &mut Kit) -> Result<(), Failure>) {
         if let Err(why) = safely(|| work(&mut self.plugin, &mut self.kit)) {
-            let lines = self.errors.met(&why, self.kit.steady());
-            lines.iter().for_each(|line| self.kit.log(line));
+            log(&mut self.errors, &mut self.places, Some(&why), &mut self.kit);
         }
     }
 
     /// The message with everything that the plugin shows now; None before the first state.
     fn drawing(&mut self) -> Option<Json> {
         let state = self.state.as_ref()?;
-        let (plugin, kit) = (&mut self.plugin, &mut self.kit);
-        let log = |errors: &mut Errors, why: Option<Failure>, kit: &mut Kit| {
-            let lines = why.map(|why| errors.met(&why, kit.steady()));
-            lines.iter().flatten().for_each(|line| kit.log(line));
-        };
+        let (plugin, kit, places) = (&mut self.plugin, &mut self.kit, &mut self.places);
         let data = safely(|| plugin.data(kit));
         let (mut drawing, why) = Drawing::new(data, || safely(|| plugin.draw(state, kit)));
-        log(&mut self.errors, why, kit);
+        log(&mut self.errors, places, why.as_ref(), kit);
         let why = drawing.web_panel(safely(|| plugin.web_panel(state, kit)));
-        log(&mut self.web_errors, why, kit);
+        log(&mut self.web_errors, places, why.as_ref(), kit);
         if !drawing.failed() {
             let why = drawing.overview(safely(|| plugin.overview(state, kit)));
-            log(&mut self.card_errors, why, kit);
+            log(&mut self.card_errors, places, why.as_ref(), kit);
         } else if plugin.has_overview() {
             drawing.failed_overview();
         }

@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use picture::{Mask, columns};
-use python::repr_text;
+use python::json::repr_text;
 
 use super::letter_files::between;
 

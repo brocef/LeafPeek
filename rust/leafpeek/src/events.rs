@@ -46,11 +46,15 @@ pub fn said(value: &Json) -> String {
     value.text().map_or_else(|| value.repr(), str::to_owned)
 }
 
-/// A number as Python's `%g` writes it, for sizes and scales.
+/// A number as Python's `%g` writes it: six digits, without zeros at the end.
 pub fn general(number: f64) -> String {
-    let digits = if number == 0.0 { 0 } else { number.abs().log10().floor() as i64 };
-    let text = format!("{number:.*}", usize::try_from(5 - digits).unwrap_or(0));
-    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
+    let written = format!("{number:.5e}");
+    let Some((digits, power)) = written.split_once('e').and_then(|(digits, power)| Some((digits, power.parse::<i32>().ok()?))) else { return written };
+    let bare = |text: &str| if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text.to_owned() };
+    match usize::try_from(5 - power) {
+        Ok(places) if power >= -4 => bare(&format!("{number:.places$}")),
+        _ => format!("{}e{}{:02}", bare(digits), if power < 0 { '-' } else { '+' }, power.abs()),
+    }
 }
 
 /// The event in words. `world`: the one known before an event `whereabouts_changed`.
@@ -94,9 +98,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sizes_are_written_as_python_writes_them() {
-        for (number, text) in [(2.0, "2"), (1.5, "1.5"), (1366.0, "1366"), (0.0, "0"), (1234.5678, "1234.57"), (1.25, "1.25")] {
-            assert_eq!(general(number), text);
+    fn a_number_is_written_as_short_as_python_does() {
+        let cases = [(100.0, "100"), (1366.0, "1366"), (0.5, "0.5"), (-12.25, "-12.25"), (0.0, "0"), (1234.5678, "1234.57"), (1.0 / 3.0, "0.333333"), (0.0001, "0.0001")];
+        let powers = [(0.00001234, "1.234e-05"), (1e6, "1e+06"), (999_999.6, "1e+06"), (99_999.96, "100000"), (-1.5e120, "-1.5e+120")];
+        for (number, written) in cases.into_iter().chain(powers) {
+            assert_eq!(general(number), written);
         }
     }
 }

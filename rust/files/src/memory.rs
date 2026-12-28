@@ -7,7 +7,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::{About, Files};
+use crate::{About, Files, Open};
 
 /// A file below a folder, as the page that keeps it asks for it.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +163,32 @@ impl Memory {
     }
 }
 
+/// Knows its file by the path. Once that is gone, what is written is lost without an error, as on a Mac where an open file was deleted.
+#[derive(Debug)]
+struct InMemory {
+    files: Memory,
+    path: PathBuf,
+    size: u64,
+}
+
+impl Open for InMemory {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn add(&mut self, data: &[u8]) -> io::Result<()> {
+        if self.files.is_file(&self.path) {
+            self.files.append(&self.path, data)?;
+        }
+        self.size += data.len() as u64;
+        Ok(())
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Files for Memory {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         let (path, all) = (plain(path), self.all());
@@ -200,6 +226,15 @@ impl Files for Memory {
             there.extend_from_slice(data);
             Ok(())
         })
+    }
+
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
+        if anew {
+            self.write(path, b"")?
+        } else {
+            self.append(path, b"")?
+        }
+        Ok(Box::new(InMemory { files: self.clone(), path: plain(path), size: self.about(path)?.size }))
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {

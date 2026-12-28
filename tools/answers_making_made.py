@@ -9,10 +9,17 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import answers_making_collect
+import answers_making_letters
+
 ROOT = Path(__file__).resolve().parents[1]
 OSMS = {name: json.loads((ROOT / "tests" / "osms" / name).read_text(encoding="utf-8")) for name in ("meta.json", "items.json", "cash_shop.json", "maps.json")}
 Case = dict[str, Any]
 Files = dict[str, Any]
+COPY = "copy of LeafPeek"
+TABLES = f"{COPY}/leafpeek/tables"
+TEMPLATES = f"{COPY}/leafpeek/builtin/templates"
+FIXTURES = f"{COPY}/tests/fixtures"
 
 
 def osms(change: Callable[[Files], Any] = lambda files: None, about: Callable[[Files], Any] = lambda meta: None) -> Files:
@@ -36,16 +43,16 @@ def twins(files: Files, first: int, second: int, **fields: Any) -> None:
 
 
 def tables() -> Iterator[Case]:
-    update = ["tables", "update", "--from", "{folder}/osms", "--into", "{folder}/tables"]
+    update = ["tables", "update", "--from", "{folder}/osms", "--copy", "{folder}/copy of LeafPeek"]
 
     def case(name: str, files: Files, **more: Any) -> Case:
-        return {"case": f"tables, {name}", "command": update, "files": {"tables": {"folder": True}, **files}, **more}
+        return {"case": f"tables, {name}", "command": update, "files": {TABLES: {"folder": True}, **files}, **more}
 
     yield case("new", osms())
-    shipped = {f"tables/{name}": {"copy": f"leafpeek/tables/{name}"} for name in ("maps.json",)}
+    shipped = {f"{TABLES}/{name}": {"copy": f"leafpeek/tables/{name}"} for name in ("maps.json",)}
     yield case("maps that were there", {**osms(), **shipped})
     yield {**case("no folder to write into", osms()), "command": [*update[:-1], "{folder}/none"]}
-    yield {**case("no folder to read", osms()), "command": ["tables", "update", "--from", "{folder}/none", "--into", "{folder}/tables"]}
+    yield {**case("no folder to read", osms()), "command": ["tables", "update", "--from", "{folder}/none", "--copy", "{folder}/copy of LeafPeek"]}
     for name in ("items.json", "meta.json", "maps.json"):
         yield case(f"without {name}", osms(), gone=[f"osms/{name}"])
 
@@ -97,20 +104,20 @@ def tables() -> Iterator[Case]:
     old = {"items": [{"id": 1, "name": "Gone"}, {"id": 2000000, "name": "Other Name"}, {"id": 4000000, "name": "Blue Snail Shell"}]}
     maps = {"maps": [{"id": 1, "name": "Mushroom Town - West Entrance", "street": "Maple Road", "region": "Maple Island", "town": True}]}
     equipment = {"equipment": [{"id": 5, "name": "Old Hat"}], "scrolls": [{"id": 6, "name": "Old Scroll"}]}
-    yield case("changes since the last time", {**osms(), **{f"tables/{name}.json": {"text": json.dumps(table)} for name, table in (("items", old), ("maps", maps), ("equipment", equipment))}})
-    yield case("an old table that cannot be read", {**osms(), "tables/items.json": {"text": "{"}})
+    yield case("changes since the last time", {**osms(), **{f"{TABLES}/{name}.json": {"text": json.dumps(table)} for name, table in (("items", old), ("maps", maps), ("equipment", equipment))}})
+    yield case("an old table that cannot be read", {**osms(), f"{TABLES}/items.json": {"text": "{"}})
 
 
 def icons() -> Iterator[Case]:
     folder = "copy/data/current/images/items"
     names = {1: "Same", 2: "Same", 3: "Different", 4: "Different", 5: "Alone", 6: "One without", 7: "One without", 8: "Curly’s", 9: "Curly's", 10: "None have", 11: "None have", 12: "Zwei ü", 13: "Zwei ü"}
     pictures = {1: "a", 2: "a", 3: "a", 4: "b", 5: "a", 6: "a", 8: "c", 9: "c", 12: "d", 13: "d", 14: "e"}
-    table = {"tables/items.json": {"text": json.dumps({"items": [{"id": n, "name": name} for n, name in names.items()]})}}
+    table = {f"{TABLES}/items.json": {"text": json.dumps({"items": [{"id": n, "name": name} for n, name in names.items()]})}}
     files = {**table, **{f"{folder}/{n:08d}.png": {"text": text} for n, text in pictures.items()}, f"{folder}/00000001.effect.webp": {"text": "x"}, f"{folder}/123.png": {"text": "x"}, "copy/other.txt": {"text": "x"}}
-    command = ["tables", "icons", "--from", "{folder}/copy", "--into", "{folder}/tables"]
+    command = ["tables", "icons", "--from", "{folder}/copy", "--copy", "{folder}/copy of LeafPeek"]
 
     def old(text: str) -> Files:
-        return {"tables/shared-icons.json": {"text": text}}
+        return {f"{TABLES}/shared-icons.json": {"text": text}}
 
     yield {"case": "icons, new", "command": command, "files": files, "git": "copy"}
     before = {"about": {}, "names": {"Same": [1, 2, 3], "Gone": [7, 8], "Curly’s": [8, 9]}, "pictures": [[1, 2, 3, 5, 6]]}
@@ -119,9 +126,11 @@ def icons() -> Iterator[Case]:
         yield {"case": f"icons, an old list that is odd {n + 1}", "command": command, "files": {**files, **old(text)}, "git": "copy"}
     yield {"case": "icons, none shared", "command": command, "files": {**table, f"{folder}/00000001.png": {"text": "a"}}, "git": "copy"}
     yield {"case": "icons, a copy without icons", "command": command, "files": {**table, "copy/other.txt": {"text": "x"}}, "git": "copy"}
-    yield {"case": "icons, no item table", "command": command, "files": {"tables": {"folder": True}, **{name: what for name, what in files.items() if name.startswith("copy")}}, "git": "copy"}
+    yield {"case": "icons, no item table", "command": command, "files": {TABLES: {"folder": True}, **{name: what for name, what in files.items() if name.startswith("copy/")}}, "git": "copy"}
 
 
 def cases() -> Iterator[Case]:
     yield from tables()
     yield from icons()
+    yield from answers_making_letters.cases()
+    yield from answers_making_collect.cases()

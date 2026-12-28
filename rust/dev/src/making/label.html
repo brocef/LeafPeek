@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>LeafPeek label</title>
+<link rel="stylesheet" href="/look.css">
+<style>
+  body { font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); letter-spacing: var(--type-body-tracking); background: var(--canopy); color: var(--vellum); margin: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; }
+  h1 { font: var(--type-title-weight) var(--type-title-size)/var(--type-title-line) var(--face); letter-spacing: var(--type-title-tracking); margin: 0; }
+  button, select, input { font: var(--type-label-weight) var(--type-label-size)/var(--type-label-line) var(--face); letter-spacing: var(--type-label-tracking); color: var(--vellum); background: var(--understory); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn); padding: 5px 8px; }
+  button { cursor: pointer; }
+  button:hover, button[aria-pressed="true"] { border-color: var(--lantern); }
+  :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+  #view { overflow: auto; height: 70vh; background: #000; }
+  img { display: block; }
+  .sharp { image-rendering: pixelated; }
+  #bar { width: 900px; max-width: 100%; margin-top: 8px; }
+  .row { display: grid; grid-template-columns: 120px 140px 1fr; gap: 6px; margin-top: 4px; align-items: center; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  p { margin: 8px 0; }
+  #message { font-weight: bold; min-height: 1.5em; }
+</style>
+<main>
+  <div id="view" tabindex="0" aria-label="The picture"><img id="picture" alt="The recorded picture"></div>
+  <img id="bar" class="sharp" alt="The picture's status bar, enlarged">
+  <div class="buttons" id="zooms">zoom</div>
+</main>
+<section>
+  <h1 id="where"></h1>
+  <p>notes: <span id="notes"></span></p>
+  <div id="form"></div>
+  <div class="buttons">
+    <button id="previous">◀ previous</button><button id="next">next ▶</button><button id="unchecked">next unchecked</button>
+    <button id="save">save</button><button id="checked">checked</button><button id="close">close</button>
+  </div>
+  <p id="drafter"></p>
+  <p id="message" role="status"></p>
+</section>
+<script>
+const at = id => document.getElementById(id);
+const states = ["unset", "value", "uncertain", "covered"];
+const inputs = {};  // each value's text and state
+let shown = null;  // what the program answered last
+let dirty = false;
+let leaveAnyway = false;  // a second press of a button that moves gives up what is not saved
+let busy = false;
+
+function choice(options, name) {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", name);
+  for (const option of options) select.add(new Option(option, option));
+  select.addEventListener("change", changed);
+  return select;
+}
+
+function row(title, ...parts) {
+  const line = document.createElement("div");
+  line.className = "row";
+  line.append(title, ...parts);
+  at("form").append(line);
+}
+
+const uiSize = choice(["default", "ideal", "unknown"], "UI size");
+const filter = choice(["on", "off", "unknown"], "filter");
+row("UI size", uiSize);
+row("filter", filter);
+
+function changed() { dirty = true; leaveAnyway = false; }
+function say(text) { at("message").textContent = text; }
+
+function field(name) {
+  const text = document.createElement("input");
+  text.setAttribute("aria-label", name);
+  text.autocomplete = "off";
+  const state = choice(states, `state of ${name}`);
+  text.addEventListener("input", () => {
+    if (text.value.trim() && state.value === "unset") state.value = "value";  // typing a value means it is a value
+    changed();
+  });
+  inputs[name] = { text, state };
+  row(name, text, state);
+}
+
+function choose(select, value) {
+  if (![...select.options].some(option => option.value === value)) select.add(new Option(value, value));
+  select.value = value;
+}
+
+function show(answer) {
+  if (!shown || shown.index !== answer.index) {
+    at("picture").src = `/picture/${answer.index}`;
+    at("bar").src = `/bar/${answer.index}`;
+  }
+  shown = answer;
+  at("where").textContent = answer.where;
+  at("notes").textContent = answer.notes;
+  at("drafter").textContent = answer.drafter;
+  choose(uiSize, answer.ui_size);
+  choose(filter, answer.filter);
+  for (const [name, { text, state }] of Object.entries(answer.fields)) {
+    if (!inputs[name]) field(name);
+    inputs[name].text.value = text;
+    inputs[name].state.value = state;
+  }
+  dirty = leaveAnyway = false;
+  say(answer.message);
+}
+
+function form() {
+  const fields = {};
+  for (const [name, { text, state }] of Object.entries(inputs)) fields[name] = { text: text.value, state: state.value };
+  return { ui_size: uiSize.value, filter: filter.value, fields };
+}
+
+async function ask(act, index = shown.index) {
+  if (busy) return;
+  busy = true;
+  const held = document.activeElement;
+  document.body.inert = true;  // nothing can be typed that the answer would take away
+  try {
+    const answer = await fetch("/do", { method: "POST", body: JSON.stringify({ do: act, index, form: form() }) });
+    if (!answer.ok) return say(await answer.text() || `the program answered ${answer.status}`);
+    const found = await answer.json();
+    if (found.refused === undefined) return show(found);
+    shown.written = found.written;
+    say(found.refused);
+  } catch {
+    say("LeafPeek does not answer: is the command still running?");
+  } finally {
+    document.body.inert = false;
+    held?.focus();
+    busy = false;
+  }
+}
+
+function mayLeave() {
+  if (!dirty || leaveAnyway) return true;
+  leaveAnyway = true;
+  say("this frame has unsaved changes: save them, or press again to leave without");
+  return false;
+}
+
+const move = by => { if (shown && mayLeave()) ask("show", Math.max(0, shown.index + by)); };
+at("previous").onclick = () => move(-1);
+at("next").onclick = () => move(1);
+at("unchecked").onclick = () => { if (mayLeave()) ask("next unchecked"); };
+at("save").onclick = () => ask("save");
+at("checked").onclick = () => ask(dirty ? "save and check" : "check");
+at("close").onclick = async () => {
+  if (!mayLeave()) return;
+  dirty = false;
+  clearInterval(looking);
+  await fetch("/done", { method: "POST", body: "{}" }).catch(() => {});
+  document.body.textContent = "The label command has ended. This page can be closed.";
+};
+addEventListener("keydown", event => {
+  if (event.key !== "PageUp" && event.key !== "PageDown") return;
+  event.preventDefault();
+  move(event.key === "PageUp" ? -1 : 1);
+});
+addEventListener("beforeunload", event => { if (dirty) event.preventDefault(); });
+
+let zoom = 1;
+function setZoom(to) {
+  zoom = to;
+  const picture = at("picture");
+  picture.style.width = `${picture.naturalWidth * zoom}px`;
+  picture.classList.toggle("sharp", zoom > 1);
+  for (const button of at("zooms").children) button.setAttribute("aria-pressed", String(Number(button.value) === zoom));
+}
+for (const to of [0.5, 1, 2, 3, 4]) {
+  const button = document.createElement("button");
+  button.textContent = `${to}×`;
+  button.value = to;
+  button.onclick = () => setZoom(to);
+  at("zooms").append(button);
+}
+at("picture").onload = () => setZoom(zoom);
+
+// A label that another program wrote meanwhile
+async function look() {
+  if (!shown || busy) return;
+  const before = shown;
+  const answer = await fetch("/written").then(answer => answer.json()).catch(() => null);
+  if (!answer || busy || shown !== before || answer.written === shown.written) return;
+  if (!dirty) return ask("show");
+  shown.written = answer.written;
+  say("labels.jsonl changed on disk; this frame's form has unsaved changes");
+}
+const looking = setInterval(look, 1000);
+ask("show", 0);
+</script>
+</html>

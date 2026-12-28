@@ -434,6 +434,17 @@ impl Host {
     /// Handles the messages that still wait, so that a setting clicked just before is kept. Then the plugins have 2 seconds to save, and changes that
     /// waited for a held file get their last try. Waits at most `STOP_WAIT` seconds for the host's own thread to finish its step.
     pub fn stop(&self) {
+        self.stop_all_but_the_log();
+        self.close_log();
+    }
+
+    /// The end of `stop`: nothing more is written into the core's log.
+    pub fn close_log(&self) {
+        self.logs.close();
+    }
+
+    /// `stop` for a program that still writes recordings then, which can fail and must be able to say so in the log: it calls `close_log` after them.
+    pub fn stop_all_but_the_log(&self) {
         if let Some(icons) = &self.icons {
             icons.close();
         }
@@ -456,7 +467,6 @@ impl Host {
         }
         self.engine.stop();
         self.say(Level::Info, "LeafPeek shut down");
-        self.logs.close();
     }
 
     /// Writes the changes that are not written yet, within one second for all files together.

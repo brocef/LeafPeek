@@ -145,7 +145,7 @@ class Run:
         now = {name: written(it) for name, it in now.items()} | {"areas": [[name, written(area)] for name, area in now["areas"].items()]}
         reading = [state.reading.state, state.reading.reason.value if state.reading.reason else None, state.reading.per_second]
         answer = {"events": events_of(events), "values": said, "looked": changes(self.looked, now), "reading": reading,
-                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "hurry": self.input.asked, "log": [[level, part, text.replace(str(self.items), "/items")] for level, part, text in self.lines.said]}
+                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "in_play": state._in_play(time), "hurry": self.input.asked, "log": [[level, part, text.replace(str(self.items), "/items")] for level, part, text in self.lines.said]}
         self.looked, self.input.asked, self.lines.said = now, [], []
         return answer
 
@@ -166,6 +166,8 @@ def learned_by_another() -> list[Folder]:
 
 
 def answers(run: dict[str, Any], root: Path) -> list[Any]:
+    if "strips" in run:
+        return [{"strip": strip(root, one)} for one in run["strips"]]
     with tempfile.TemporaryDirectory() as folder:
         at_work = Run(root, run["browser"], run["from"], Path(folder) / "items", run.get("helpers", ()))
         return [at_work.step(step) for step in run["steps"]]
@@ -343,7 +345,43 @@ def told_ones() -> Iterator[dict[str, Any]]:
         yield run | {"answer": answers(run, ROOT)}
 
 
+def strip(root: Path, one: dict[str, Any]) -> str:
+    """What `check_strip` says of a picture that is made here: `double` its interface is, `before` rows and columns lie before it and `black` rows below it. `start` and
+    `exact`: how its sender says that it halved it. `change`: the pixel of the halved picture that is another."""
+    from leafpeek.engine.asking import check_strip
+    from parts_sender import halve, strip_of
+
+    full = pixels_of(root / one["picture"])
+    full = full.repeat(2, 0).repeat(2, 1) if one["double"] else full
+    (down, across), start = one["before"], tuple(one["start"])
+    full = np.pad(full, ((down, one["black"]), (across, 0), (0, 0)))
+    held = halve(full, start, one["exact"])
+    if one["change"] is not None:
+        held = held.copy()
+        held[tuple(one["change"])] ^= 1
+    return check_strip(strip_of(full), held, start, one["exact"], (full.shape[1], full.shape[0]))
+
+
+def strips() -> dict[str, Any]:
+    """The check strips of `tests/test_check_strip.py`: right ones, halving from another start or in another way, and one other pixel at each edge and beside it."""
+    own, sent = (f"rust/books/pictures/story-panels-000-{way}-mac.png" for way in ("own", "sent"))
+    entering = "rust/books/pictures/story-travel-003-own-mac.png"
+    plain_one = {"picture": own, "double": True, "before": [0, 0], "black": 0, "start": [0, 0], "exact": True, "change": None}
+    found = [plain_one, plain_one | {"exact": False}, plain_one | {"double": False}, plain_one | {"picture": entering}, plain_one | {"picture": sent, "double": False, "exact": False}]
+    for start in ([0, 0], [0, 1], [1, 0], [1, 1]):
+        found += [plain_one | {"before": start, "start": start}, plain_one | {"picture": sent, "double": False, "exact": False, "before": start, "start": start}, plain_one | {"start": start}]
+        down, across = start
+        height, width = 1440 + down, 2560 + across
+        left, top = (width - 1584) // 2, -(-(height - 128 - down) // 2)
+        first, last, end = -(-(left - across) // 2), (height - down) // 2 - 1, (left + 1584 - across) // 2 - 1
+        for at in ((top, first), (top, end), (last, first), (last, end), (top - 1, first), (top, first - 1), (top, end + 1)):
+            found.append(plain_one | {"before": start, "start": start, "change": list(at)})
+    found += [plain_one | {"black": black} for black in range(40, 80, 2)]
+    return {"case": "strips", "strips": found, "answer": [{"strip": strip(ROOT, one)} for one in found]}
+
+
 def of_the_book() -> Iterator[dict[str, Any]]:
+    yield strips()
     yield from told_ones()
     yield from of_the_made(0, 8, 40)
 
