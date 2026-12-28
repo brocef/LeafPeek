@@ -338,8 +338,27 @@ fn equipment_that_takes_scrolls_gives_its_npc_price_alone_and_an_item_without_ei
     let mut evening = Evening::new("equipment", &[(CAP, 5000)], &[(CAP, 6000)]);
     let mine = shop(&[item("Orange Mushroom Cap", 1050)]);
     assert_eq!(evening.after_a_moment(&mine, Mouse::On(CAP)).hovered().unwrap(), "NPC 300");
-    let drawn = evening.see(1.5, Some(&mine), Mouse::On("Arrows for Bows"));
+    evening.see(1.5, Some(&mine), Mouse::On("Arrows for Bows"));
+    let drawn = evening.see(2.0, Some(&mine), Mouse::On("Arrows for Bows"));
     assert_eq!((drawn.hovered(), drawn.under()[0].as_str()), (None, "Arrows for Bows"));
+}
+
+#[test]
+fn one_misread_picture_shows_no_other_item_s_price() {
+    let mut evening = Evening::new("misread", &[], &[]);
+    let mine = shop(&[item(CAP, 1050)]);
+    let (right, wrong) = ("Orange Mushroom Cap", "Red Potion");
+    // One picture says nothing yet, and after a misread one two have to agree again
+    for (number, (name, line)) in
+        [(right, None), (right, Some("NPC 8")), (wrong, None), (right, None), (right, Some("NPC 8")), (wrong, None), (wrong, Some("NPC 5"))].into_iter().enumerate()
+    {
+        let drawn = evening.see(number as f64 / 2.0, Some(&mine), Mouse::On(name));
+        assert_eq!(drawn.hovered().as_deref(), line, "picture {number}");
+        assert_eq!(drawn.under()[0], line.map_or_else(|| name.to_owned(), |line| format!("{name}: {line}")), "picture {number}");
+    }
+    // Also where the box goes right after the misread one
+    evening.see(3.5, Some(&mine), Mouse::On(right));
+    assert_eq!(evening.see(4.0, Some(&mine), Mouse::Nowhere).hovered(), None);
 }
 
 #[test]
@@ -363,13 +382,15 @@ fn a_description_that_did_not_read_brings_back_no_earlier_item() {
         let drawn = evening.see(after, Some(&mine), mouse);
         assert!(drawn.hovered().is_none() && !drawn.under().iter().any(|line| line.contains("NPC")), "after {after}");
     }
-    assert_eq!(evening.see(3.5, Some(&mine), Mouse::On("Orange Mushroom Cap")).hovered().unwrap(), "NPC 8");
+    evening.see(3.5, Some(&mine), Mouse::On("Orange Mushroom Cap"));
+    assert_eq!(evening.see(4.0, Some(&mine), Mouse::On("Orange Mushroom Cap")).hovered().unwrap(), "NPC 8");
 }
 
 #[test]
 fn the_line_goes_when_the_own_shop_is_left() {
     let mut evening = Evening::new("left", &[], &[]);
-    evening.after_a_moment(&shop(&[item(CAP, 1050)]), Mouse::On("Orange Mushroom Cap"));
+    let drawn = evening.after_a_moment(&shop(&[item(CAP, 1050)]), Mouse::On("Orange Mushroom Cap"));
+    assert!(drawn.hovered().is_some() && drawn.under()[0].contains("NPC 8"));
     let drawn = evening.see(1.1, None, Mouse::Nowhere);
     assert!(drawn.hovered().is_none() && !drawn.under().iter().any(|line| line.contains("NPC")));
 }
@@ -377,7 +398,8 @@ fn the_line_goes_when_the_own_shop_is_left() {
 #[test]
 fn the_line_goes_when_another_shop_opens() {
     let mut evening = Evening::new("another", &[], &[]);
-    evening.after_a_moment(&shop(&[item(CAP, 1050)]), Mouse::On("Orange Mushroom Cap"));
+    let drawn = evening.after_a_moment(&shop(&[item(CAP, 1050)]), Mouse::On("Orange Mushroom Cap"));
+    assert!(drawn.hovered().is_some() && drawn.under()[0].contains("NPC 8"));
     let other = Shop { seller: Some(OTHER), title: "Other wares", open: None, ..shop(&[item("Red Potion", 90)]) };
     let drawn = evening.see(1.1, Some(&other), Mouse::Nowhere);
     assert!(!drawn.says("NPC"));
@@ -385,6 +407,8 @@ fn the_line_goes_when_another_shop_opens() {
 
 #[test]
 fn only_the_own_shop_has_the_column() {
+    let mine = Evening::new("column-own", &[], &[]).after_a_moment(&shop(&[item(CAP, 1050)]), Mouse::Nowhere);
+    assert_eq!(mine.table("Your shop").0.join(" "), "Item Deal Recorded NPC Market, sold Market, listed");
     let mut evening = Evening::new("column", &[], &[]);
     let other = Shop { seller: Some(OTHER), open: None, ..shop(&[item(CAP, 1050)]) };
     let (columns, rows) = evening.after_a_moment(&other, Mouse::Nowhere).table("Seller D");

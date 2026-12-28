@@ -258,6 +258,9 @@ pub struct UnderMouse {
     before: Option<(Numbers, OnRows)>,
     /// Whether the last one was taken up again from `before`, until the next that reads: nobody knows that the box which did not read was of it.
     again: bool,
+    /// Whether the last two pictures with a description read the same name: one alone can be misread. `Seen::sure` asks more, that the box stands still too, and the
+    /// box moves with the mouse.
+    twice: bool,
 }
 
 impl UnderMouse {
@@ -270,6 +273,7 @@ impl UnderMouse {
     pub fn see(&mut self, now: f64, seen: Seen, holds: bool) {
         let same = self.item.as_ref().is_some_and(|(numbers, rows)| *numbers == seen.numbers && *rows == seen.rows);
         let was = self.why.filter(|_| same && self.stands(now));
+        let before = self.item.as_ref().filter(|_| self.stands(now) && !self.again).and_then(|(numbers, _)| numbers.name.clone());
         if seen.made.is_some() {
             (self.made, self.against) = (seen.made.clone(), None);
         }
@@ -302,6 +306,7 @@ impl UnderMouse {
             // The check is this hover's own
             (self.made, self.against) = (seen.at.map(|at| (seen.numbers.clone(), at)), None);
         }
+        self.twice = before.is_some() && before == seen.numbers.name;
         self.item = Some((seen.numbers, seen.rows));
         self.again = false;
         (self.parts, self.codes) = (seen.parts, if has_check(self.why) { seen.every } else { seen.codes });
@@ -420,9 +425,10 @@ impl UnderMouse {
         self.item.is_some() && self.closed.is_none_or(|closed| now - closed < STAYS)
     }
 
-    /// The name of the item under the mouse, as long as something is said of it. None where it does not read, and for an item before a box that did not read.
+    /// The name of the item under the mouse, as long as something is said of it. None where it does not read, until a second picture in a row reads the same, and
+    /// for an item before a box that did not read.
     pub fn name(&self, now: f64) -> Option<&str> {
-        let (numbers, _) = self.item.as_ref().filter(|_| self.stands(now) && !self.again)?;
+        let (numbers, _) = self.item.as_ref().filter(|_| self.stands(now) && !self.again && self.twice)?;
         numbers.name.as_deref().filter(|name| !name.is_empty())
     }
 
@@ -551,6 +557,7 @@ mod tests {
     #[test]
     fn an_item_that_is_taken_up_again_after_a_box_that_did_not_read_has_no_name() {
         let mut under = UnderMouse::default();
+        under.see(9.5, seen("Brown Skullcap"), false);
         under.see(10.0, seen("Brown Skullcap"), false);
         assert_eq!(under.name(10.0), Some("Brown Skullcap"));
         under.see_box(Why::NoName);
@@ -559,6 +566,8 @@ mod tests {
         under.miss(11.0, Some((None, None)), false, true, false);
         assert_eq!(under.lines(11.0).first().map(String::as_str), Some("Brown Skullcap"));
         assert_eq!(under.name(11.0), None);
+        under.see(11.3, seen("Red Potion"), false);
+        assert_eq!(under.name(11.3), None);
         under.see(11.5, seen("Red Potion"), false);
         assert_eq!(under.name(11.5), Some("Red Potion"));
         under.miss(12.0, None, false, false, false);
