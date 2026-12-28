@@ -28,10 +28,11 @@ The mean time from a change in the game to its place on the screen. **Worked out
 | Mac, today at 4 a second | about 0.31 s | about 0.31 s |
 | Mac, one picture at a time as today, no limit (about 10 a second) | about 0.16 s | about 0.15 s |
 | Mac, with a lasting capture, at 20 | about 0.09 s | about 0.09 s |
-| Windows, today at 4 a second | about 0.25 s | about 0.25 s |
-| Windows, at 20 | about 0.08 s | about 0.08 s |
+| Windows, today at 4 a second | about 0.23 s | about 0.23 s |
+| Windows, at 20 | about 0.06 s | about 0.06 s |
 
-- **Taking a picture is set to** 80 ms on a Mac and 21 ms on Windows, both measured with Python. For the lasting capture 33 ms is assumed. Nobody has measured Rust's.
+- **Taking a picture is set to** 80 ms on a Mac, measured with Python. Rust's time there is not measured yet, and for the lasting capture 33 ms is assumed.
+- **On Windows it is 3.2 ms,** measured with Rust and the running game on 2026-12-28: `doctor` of 0.4.0, five times 20 pictures at 2560 x 1440, 5.0 ms at the slowest. Python needed 21 ms. It is the time to hand over the newest picture; how old that one is already is not in it. Reading is set to the Mac's 4 ms there too.
 - **Labels in a shop** follow a scroll or a dragged window as fast as the Debugger's outlines. A label for a row that just came into sight needs its price first, and comes with the next look, at most 0.2 seconds later.
 - **What is counted** (EXP per hour, sessions, bag counts) goes from 4 to 5 readings a second, and no further.
 - **HP and MP stand only on the page** and in the Debugger's drawing. On the overlay, somebody without the Debugger notices the labels and the lines beside a description, and little else.
@@ -161,6 +162,9 @@ For a row the host compares that look with the now:
 ### Windows
 
 Windows hands over each new picture by itself (`rust/windows/src/capture.rs`). So `peek` waits for one that is newer than the last, up to the next look. Nothing else changes there.
+
+- **Pictures between never crowd out a look there:** handing one over takes 3.2 ms, 5.0 ms at the slowest, and 200 ms lie between two looks.
+- **"No limit" ends at two things:** the 1/60 of a second between two askings, and how many different pictures Windows hands over. The second is not measured.
 
 ### The Mac's limit, and what lifts it
 
