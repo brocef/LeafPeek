@@ -2510,8 +2510,8 @@ a plugin's web page draws it in place of `panel`.
 - **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
   panel (their titles would still fill the card, and the page would start folded).
 - **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
-  grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, since a
-  page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
+  grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, so that
+  nothing jumps under the player's mouse. In the player's own shop no deal is marked: good and bad are the buyer's view.
 - **Its page is built in the drawing's own step, and reads only what a write changed** (decided 2026-12-24). A drawing waits for it, so it may not grow with the records.
   The store keeps in memory what the page and the panel ask of all visits (`names.py`): the older visits summed up by item, and the newest 100 each by itself, since a visit is written
   again and again. SQLite's `pragma data_version` tells of other programs' writes, after which all are read again. Everything else is found by an index, and what counts by days
