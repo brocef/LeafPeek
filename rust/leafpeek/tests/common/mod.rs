@@ -146,7 +146,7 @@ pub struct Given {
     pub sleep: Option<Pause>,
     /// The time of day, in seconds since 1970. It stands still.
     pub now: f64,
-    pub hear_breaks: fn(Box<dyn Fn(&str) + Send + Sync>),
+    pub hear_breaks: fn(types::broke::Say),
     pub program: PathBuf,
     /// Alone in its console window, as after a double click on Windows. It then takes any free port in place of its usual one.
     pub alone: bool,

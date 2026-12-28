@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, Location, PanicHookInfo, catch_unwind};
 use std::sync::{Once, PoisonError, RwLock};
 
-/// Is given the place.
-type Say = Box<dyn Fn(&str) + Send + Sync>;
+/// Is given the place at which LeafPeek broke off.
+pub type Say = Box<dyn Fn(&str) + Send + Sync>;
 
 static SAY: RwLock<Option<Say>> = RwLock::new(None);
 

@@ -35,7 +35,7 @@ pub struct Around {
     /// Whether the program ends without a word when nobody reads any more what it prints, as behind `| head`. It does until `goes_on_unheard`.
     pub ends_unheard: &'static AtomicBool,
     /// From now on this is given the place in the code at which LeafPeek breaks off, on any thread (`types::broke`).
-    pub hear_breaks: fn(Box<dyn Fn(&str) + Send + Sync>),
+    pub hear_breaks: fn(types::broke::Say),
     /// The LeafPeek folder, with the settings: `leafpeek_folder` in `leafpeek/frames/data.py`.
     pub leafpeek: PathBuf,
     pub home: PathBuf,
@@ -156,9 +156,14 @@ impl Around {
         }
     }
 
+    /// From now on Ctrl+C, and on Windows a closed window, end the program at once, by the system's own way: nothing is left that has to be done in order.
+    pub fn leave_stops(&self) {
+        _ = self.stops.leave(); // where that is refused, stopping goes on as before
+    }
+
     /// Leaves what was printed to be read, until the player presses Return or closes the window.
     pub fn wait_for_return(&self) {
-        _ = self.stops.leave(); // closing the window then ends the program at once
+        self.leave_stops(); // closing the window then ends the program at once
         self.errors.line("Press Return to close this window.");
         _ = (self.input)().read_line(&mut String::new());
     }
