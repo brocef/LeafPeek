@@ -930,6 +930,14 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 - **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
   product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
 
+**The hand in the game's own pictures** (decided 2026-12-29, work item `2026-12-29-the-mouse-s-hand-is-looked-for-first-where-it-last-was`; `rust/reader/src/pointer.rs`). While a player's shop is open, this search took the most time.
+
+- **One square for all forms.** Squares of 4 × 4 pixels stand in all nine forms of the hand, pixel for pixel. LeafPeek takes one that stands exactly once in each form, and one search for it finds every hand that lies wholly in the picture.
+- **If exactly one whole hand is seen in a window,** it is the pointer, and nothing else is looked for. Otherwise pixels are counted as before, but only along the window's four sides, where a hand can be cut off.
+- **The hands found are the same as before,** and none depends on an earlier picture. The hand's last place was the first idea. It is not used: it cannot show that no second hand is there, and in more than half of the stored pictures with a shop no whole hand is in sight.
+- **A new form of the hand** may lack the square. LeafPeek then takes another one that all forms share. If there is none, it counts everywhere as before, which is slower, and a test fails so that somebody notices.
+- **A browser's pictures** keep their way, since their colours are never exactly the game's.
+
 **The third round of 2026-12-25** (work items `2026-12-25-faster-third-round-every-other-pixel-the-status-bar-s-texts-and-the-gain-messages-and-no-memory-left-behind` and
 `2026-12-24-the-gain-messages-read-a-little-faster-two-shortcuts-with-the-same-answers`) was made for LeafPeek's own capture. Every answer stayed the same:
 
