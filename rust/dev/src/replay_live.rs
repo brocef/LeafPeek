@@ -7,7 +7,7 @@
 //! It is the best case: neither the game nor the system's own work for each picture takes any time from the processor here.
 
 mod counted;
-mod game;
+pub mod game;
 mod told;
 
 use std::path::PathBuf;
@@ -310,7 +310,7 @@ impl Watch {
 
 /// What a system tells of this program's work.
 #[cfg(target_os = "macos")]
-mod here {
+pub mod here {
     pub fn free_memory() -> Option<u64> {
         mac::memory::free()
     }
@@ -329,7 +329,7 @@ mod here {
 }
 
 #[cfg(not(target_os = "macos"))]
-mod here {
+pub mod here {
     pub fn free_memory() -> Option<u64> {
         None
     }

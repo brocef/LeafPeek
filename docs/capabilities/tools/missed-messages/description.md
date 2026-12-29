@@ -1,0 +1,1 @@
+As a developer of LeafPeek, I can learn from a fast recording how long each of the game's messages for EXP, mesos and items can be read, how many come at once, and how many of them LeafPeek misses or tells twice at different numbers of looks a second. The EXP is held against the status bar. No name is printed.

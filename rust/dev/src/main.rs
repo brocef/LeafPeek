@@ -25,6 +25,7 @@ mod mac;
 mod making;
 mod making_book;
 mod market_store;
+mod messages;
 mod newer;
 mod npc_prices;
 #[cfg(test)]

@@ -74,6 +74,15 @@ Then it plays the recording once more with each look at leisure, and tells where
 
 It prints numbers alone. It has a folder of its own, which goes away with it, and writes nothing into the data folder. The numbers are the best case: the game and the system's own capture take no time from the processor here.
 
+## Counting the messages that LeafPeek misses
+
+`cargo dev messages NAME` takes a fast recording (30 pictures a second or more) and tells how many of the game's messages for EXP, mesos and items LeafPeek misses or tells twice.
+
+- **The truth** comes from every picture: each line is followed by its place and its strength. The EXP is held against the status bar. A meso or item message that LeafPeek's reader cannot read in any picture is missing from the truth too; "Pictures with a fresh line that could not be read" hints at one, and looking at the pictures settles it.
+- **What is lost:** LeafPeek's own engine reads the same recording at 1, 2, 4, 5, 10 and 15 looks a second, each from eight starting points, and once every picture.
+
+It prints numbers alone.
+
 ## Debug pictures
 
 While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row (the time in which a panel is closed does not count), at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.

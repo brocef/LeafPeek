@@ -2,8 +2,20 @@
 
 use commands::arguments::{Act, Argument, Count, Kind, Parser, Value};
 
-pub const NAMES: [&str; 11] =
-    ["record-fast", "replay-live", "tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand", "readme-pictures"];
+pub const NAMES: [&str; 12] = [
+    "record-fast",
+    "replay-live",
+    "messages",
+    "tables",
+    "collect",
+    "label",
+    "minimap-font",
+    "description-font",
+    "build-templates",
+    "learn-pictures",
+    "cut-pointer-hand",
+    "readme-pictures",
+];
 
 /// Python's commands work in the copy of LeafPeek whose code runs. A program that is built is in none.
 fn copy() -> Argument {
@@ -146,6 +158,11 @@ pub fn program() -> Parser {
         command("collect", "collect data guided by a collection guide", collect()),
         command("record-fast", "record the game with every picture that the system hands over, for a few seconds (docs/recordings.md)", record_fast()),
         command("replay-live", "play a recording to LeafPeek as if the game ran, and tell how fast LeafPeek was (docs/recordings.md)", replay_live()),
+        command(
+            "messages",
+            "tell how many of the messages for EXP, mesos and items LeafPeek misses, by a fast recording (docs/recordings.md)",
+            vec![Argument::place("recording", Count::One, "a fast recording's name in the data folder, or its folder")],
+        ),
         command("label", "view recorded frames and write or check their labels, on a page on this computer", label()),
         command("minimap-font", "learn the full minimap title's letters from recordings whose titles you name", minimap_font()),
         command("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item", description_font()),
