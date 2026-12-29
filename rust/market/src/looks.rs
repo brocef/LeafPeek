@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use crate::rows::{Button, Look, Row};
 use crate::small::Counted;
+use crate::stocking::Page;
 use crate::visit::own;
 use crate::visits::{Context, WRITE_EVERY, told};
 
@@ -58,7 +59,10 @@ pub struct Looks {
     taken: Option<f64>,
     /// The time now, when the last one was taken in.
     now: f64,
-    /// Whether the open look has every row that was in sight last. A picture in which none reads leaves it as it was.
+    /// The page of the shop's list in sight, and the row last read at each of its places: one that is covered for a moment is still there.
+    page: Option<Page>,
+    rows: Vec<Option<Row>>,
+    /// Whether the open look has all of these. A page on which none was read yet leaves it as it was.
     all_in_sight: bool,
 }
 
@@ -134,14 +138,23 @@ impl Looks {
 
     /// Whether the open look has the rows in sight.
     fn compare(&mut self, look: &Look) {
+        let page = look.page();
+        let turned = page.is_some() && self.page.is_some() && page != self.page;
+        let another = |(now, before): (&Option<Row>, &Option<Row>)| now.is_some() && before.is_some() && now != before;
+        if turned || look.rows.len() != self.rows.len() || look.rows.iter().zip(&self.rows).any(another) {
+            self.rows = vec![None; look.rows.len()];
+        }
+        self.page = page.or(self.page.take());
+        look.rows.iter().zip(&mut self.rows).filter(|(now, _)| now.is_some()).for_each(|(now, kept)| kept.clone_from(now));
         let has = |row: &Row| self.open.as_ref().is_some_and(|open| open.borrow().rows.count(row) > 0);
-        if look.read().next().is_some() {
-            self.all_in_sight = look.read().all(has);
+        if self.rows.iter().any(Option::is_some) {
+            self.all_in_sight = self.rows.iter().flatten().all(has);
         }
     }
 
     /// Ends the open look, and gives it when there is something to write.
     pub fn end(&mut self) -> Option<Shared> {
+        (self.page, self.rows) = (None, Vec::new());
         self.open.take().filter(|open| !open.borrow().rows.is_empty())
     }
 }
@@ -358,5 +371,25 @@ mod tests {
         assert!(!said(Look { title: None, ..shop(&["Garnet", "Topaz"]) }));
         assert!(said(covered(&["Opal"])));
         assert!(said(shop(&["Garnet", "Topaz"])) && said(covered(&["Garnet", "Topaz"])));
+    }
+
+    #[test]
+    fn a_row_that_is_covered_for_a_moment_changes_no_words() {
+        let (mut looks, mut at) = (Looks::default(), 0.0);
+        let mut said = |rows: &[&str], scrolled: i64, buy_item: bool| {
+            at += 1.0;
+            let rows = rows.iter().map(|name| row(name).filter(|_| !name.is_empty())).collect();
+            let page = Look { rows, first_row_visible: Some(scrolled == 0), last_row_visible: Some(false), scroll_position: Some(scrolled), buy_item, ..shop(&[]) };
+            looks.see(Some(&page), &context(None), 1000.0 + at, Some(at));
+            looks.open.as_ref().unwrap().borrow_mut().number = Some(1);
+            looks.recorded()
+        };
+        assert!(said(&["Opal", "Garnet"], 0, true));
+        for rows in [["Opal", "Topaz"], ["Opal", ""], ["", ""], ["", "Topaz"], ["Opal", ""]] {
+            assert!(!said(&rows, 62, false), "{rows:?}");
+        }
+        // Back on the page before, where the same place is covered, that row says nothing any more
+        assert!(said(&["Opal", ""], 0, false));
+        assert!(!said(&["Opal", "Topaz"], 62, false) && said(&["Opal", "Topaz"], 62, true) && said(&["Opal", ""], 62, false));
     }
 }
