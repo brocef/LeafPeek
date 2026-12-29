@@ -94,7 +94,7 @@ impl Host {
     }
 
     /// The same without what the overlay of this program does not read (`NOT_DRAWN`). It is made anew at each look of the overlay, so nothing in it grows old, and
-    /// what is left out took most of the time: a question to the disk for each plugin, above all.
+    /// what is left out took most of the time, among it a question to the disk for each plugin.
     pub fn view_to_draw(&self) -> Object {
         self.view_with(false)
     }

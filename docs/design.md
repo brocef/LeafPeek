@@ -289,6 +289,7 @@ pub trait Permissions {
 
 pub trait Canvas {                         // the overlay's windows over the game (section 12.8)
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
+    fn keep(&mut self, window: &GameWindow) -> bool;                  // nothing changed: looks at the game without drawing; false: show it again
     fn hide(&mut self);
     fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event));   // while the operating system draws
     fn close(&mut self);
@@ -3708,9 +3709,12 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 
 **How often the overlay draws** (decided 2026-12-28, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`): 20 times a second whatever the player chose, and 30 with no limit. Until then it was 10.
 
-- **Shapes that did not change** are handed to the system again only 10 times a second, so that the drawing stays above the game and goes when the game does.
+- **Shapes that did not change** are not drawn again (decided 2026-12-29, work item `2026-12-29-the-overlay-is-drawn-anew-only-when-what-it-shows-has-changed`). They are still made and compared at each look, so nothing that moves with the clock can be missed. 10 times a second the overlay looks at the game all the same, so that it stays above the game and goes when the game does.
+- **On a Mac they are drawn again** when something may have spoiled what stands there: a window that is not where it was put, another screen or another height of the main screen, a font or a picture that macOS did not give, or a window that has not drawn yet (`rust/mac/src/keeping.rs`). And every 2 seconds in any case, since LeafPeek cannot see everything, such as waking from sleep. So an old picture is gone after 2 seconds at the latest.
+- **On Windows** the same shapes were never painted again. There the two windows are only put on top less often (section 5.3a).
+- **The view for the overlay** of `leafpeek run` leaves out what the overlay never reads (`NOT_DRAWN` in `rust/host/src/core/view.rs`). It is made anew at each look, so nothing in it grows old.
 - **After a drawing it rests** at least as long as the drawing took, up to 0.1 seconds, so a slow computer draws less often.
-- What this costs the processor is not measured yet.
+- **What it costs a Mac's processor**: in ordinary play 14 drawings of the same shapes in 30 seconds, where there were about 260, and 0 to 3 while a player's shop is open, where there were about 225. The drawing takes 0.01 to 0.02 ms for each picture that is read in play (0.19 to 0.38 before) and 0.08 to 0.16 in a shop (0.37 to 0.72), and the view 0.03 to 0.06 (0.09 to 0.15). Measured 2026-12-29 without a limit on the pictures, with recordings in place of the game and the drawing in memory, without the buttons' windows; the larger numbers of the drawing are for a Retina screen. What macOS itself needs to put the windows together is in no number.
 
 **Before play** (decided 2026-12-25; 6.3a). While the view says `before_play`, the overlay looks as after Hide: the mark and Show alone, with a dot where something is wrong. It does not go altogether, since the player must be able to
 reach Settings and Shut down. Show opens it until play, and Hide or "Hide all drawings" there minimizes it again; neither changes what the player hid in play, which counts again once the game is in sight. The settings
@@ -4672,3 +4676,5 @@ In the third draft the pictures between could only hide labels; now labels move 
 the button "BUY ITEM", once seen, had vouched for rows of the player's own shop that came after it, so it now counts for its own picture alone; that the open shop must be left out by its title too; and that the rule for what was sold stood in two places with two meanings (section 12.5).
 
 **A seller's name from Character Info, spec reviews (2026-12-28)**: two rounds. They struck the joining of a name from the two windows, corrected the count of wrong windows that pass, which had taken a cover's white for ink, and found that the open visit's seller would pass to the next shop all the same, so the refusal holds everywhere (sections 6.5 and 12.5).
+
+**The overlay is drawn anew only when something changed, spec review (2026-12-29)**: one round. It shortened the time between two drawings of the same shapes in any case from 10 seconds to 2, and added three reasons to draw again on a Mac: a window that macOS put elsewhere than it was asked to, a picture that macOS says it did not draw, and a window that has not drawn yet. It also found two tests that could not have failed (sections 5, 5.3a and 12.8).
