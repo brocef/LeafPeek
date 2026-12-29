@@ -34,3 +34,10 @@ The owner's message in chat, 29 December 2026, after the decision that players r
 - `2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer` — decides where plugins run
 - `2026-12-27-write-leafpeek-s-core-in-rust-in-place-of-python` — this changes its part about plugins
 - `docs/plugins.md`, "In another language" — the messages between the core and a plugin
+
+## Added 2026-12-29
+
+From the owner, the same day:
+
+- **No special access:** none of the plugins that this project develops has any, except perhaps the Debugger and the Development plugin. So the Progression Tracker, the Market Analyzer and Party Quester have none.
+- **Plain JavaScript has to do:** the owner asked whether a developer could write a plugin in it. The kit must therefore work from plain JavaScript, without a build step, whatever language our own plugins are written in. One of the examples is in plain JavaScript.
