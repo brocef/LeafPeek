@@ -20,6 +20,8 @@ const GRAB: Duration = Duration::from_secs(1);
 const ASKED: [u32; 2] = [20, 60];
 /// So many a second, at the setting 20, make the lasting capture worth it (the item's spec).
 const ENOUGH: f64 = 15.0;
+/// So many copied pictures wait at most.
+const WAITING: usize = 2;
 /// How often, in seconds, a wait for the capture looks whether to stop.
 const LOOK: f64 = 0.1;
 
@@ -46,7 +48,7 @@ struct Here(Clock);
 
 impl Starts for Here {
     fn start(&self, window: &GameWindow, per_second: u32, to: Sender<Sign>) -> Result<Box<dyn Runs>, String> {
-        Ok(Box::new(Lasting::start(window, per_second, self.0.clone(), to)?))
+        Ok(Box::new(Lasting::start(window, per_second, WAITING, self.0.clone(), to)?))
     }
 }
 
@@ -558,7 +560,7 @@ mod tests {
     fn sign(at: f64, new: bool) -> Sign {
         let picture = new.then(|| {
             let shot = Shot { bytes: vec![4; 16], height: 2, width: 2, bytes_per_row: 8, bits_per_pixel: 32, arranged: 0x2002, time: at };
-            Taken { shot, place: Places::default().take().unwrap_or_else(|| unreachable!("the first place is free")) }
+            Taken { shot, place: Places::new(1).take().unwrap_or_else(|| unreachable!("the first place is free")) }
         });
         Sign { at, word: if new { Word::New } else { Word::Idle }, picture, dropped: false, age: Some(0.01) }
     }

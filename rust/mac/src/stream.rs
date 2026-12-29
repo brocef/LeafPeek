@@ -1,5 +1,5 @@
 //! The lasting capture: macOS hands over each new picture of the game's window by itself, for as long as the capture runs, by ScreenCaptureKit's `SCStream`.
-//! Only the bare capture is here, for `cargo dev capture-times`, which measures it. LeafPeek's own reading does not use it.
+//! Only the bare capture is here, for `cargo dev capture-times`, which measures it, and `cargo dev record-fast`. LeafPeek's own reading does not use it.
 //!
 //! It takes the same filter for one window, the same settings and the same permission as a picture taken alone (`capture`). It never asks for the permission.
 //!
@@ -24,7 +24,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString};
 use objc2_screen_capture_kit::{
     SCFrameStatus, SCStream, SCStreamConfiguration, SCStreamDelegate, SCStreamFrameInfoDisplayTime, SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
 };
-use system::{CaptureFailure, Clock, Frame, GameWindow};
+use system::{CaptureFailure, CaptureReason, Clock, Frame, GameWindow};
 
 use crate::capture::{Kit, MacFrameSource, ScreenCaptureKit, said};
 use crate::grab::{Placed, Shot};
@@ -33,8 +33,6 @@ use crate::grab::{Placed, Shot};
 const START: Duration = Duration::from_secs(5);
 /// How long it may take to stop.
 const STOP: Duration = Duration::from_secs(1);
-/// So many copied pictures wait at most for whoever uses them. Each can take 60 MB.
-const WAITING: usize = 2;
 /// The arrangement of a pixel's four bytes: blue, green, red, and one without meaning here. Apple writes it as these four letters.
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 /// The same as Core Graphics writes it (`CGBitmapInfo`), which `Shot` goes by.
@@ -130,21 +128,28 @@ pub struct Sign {
     pub at: f64,
     pub word: Word,
     pub picture: Option<Taken>,
-    /// It was a new picture, but `WAITING` others were not used yet, so it was not copied.
+    /// It was a new picture, but all places were taken by others that were not used yet, so it was not copied.
     pub dropped: bool,
     /// Seconds from when macOS showed the picture on the screen until it was copied; None when macOS does not say.
     pub age: Option<f64>,
 }
 
 /// The places for copied pictures that wait.
-#[derive(Clone, Default)]
-pub struct Places(Arc<AtomicUsize>);
+#[derive(Clone)]
+pub struct Places {
+    taken: Arc<AtomicUsize>,
+    most: usize,
+}
 
 impl Places {
+    pub fn new(most: usize) -> Self {
+        Self { taken: Arc::default(), most }
+    }
+
     /// A place, or None when all are taken. It never waits for one.
     pub fn take(&self) -> Option<Place> {
-        let one_more = |taken: usize| (taken < WAITING).then_some(taken + 1);
-        self.0.try_update(Ordering::SeqCst, Ordering::SeqCst, one_more).ok().map(|_| Place(self.0.clone()))
+        let one_more = |taken: usize| (taken < self.most).then_some(taken + 1);
+        self.taken.try_update(Ordering::SeqCst, Ordering::SeqCst, one_more).ok().map(|_| Place(self.taken.clone()))
     }
 }
 
@@ -310,6 +315,7 @@ fn settings(width: usize, height: usize, per_second: u32) -> Retained<SCStreamCo
 /// A capture that runs until it is stopped or let go of.
 pub struct Lasting {
     stream: Retained<SCStream>,
+    source: MacFrameSource,
     placed: Placed,
     over: Arc<AtomicBool>,
     /// macOS does not say that it keeps whom it tells of the end.
@@ -317,18 +323,19 @@ pub struct Lasting {
 }
 
 impl Lasting {
-    /// Starts it for this window at its present size, with so many pictures a second at most. All that it hands over goes to `to`. Without the permission
-    /// nothing is asked of macOS but whether it is given.
-    pub fn start(window: &GameWindow, per_second: u32, clock: Clock, to: Sender<Sign>) -> Result<Self, String> {
+    /// Starts it for this window at its present size, with so many pictures a second at most. All that it hands over goes to `to`. At most `waiting` copied
+    /// pictures wait for whoever uses them, each of which can take 60 MB. Without the permission nothing is asked of macOS but whether it is given.
+    pub fn start(window: &GameWindow, per_second: u32, waiting: usize, clock: Clock, to: Sender<Sign>) -> Result<Self, String> {
         autoreleasepool(|_| {
-            let placed = Placed::of(&MacFrameSource::new(clock.clone()), window).map_err(why)?;
+            let source = MacFrameSource::new(clock.clone());
+            let placed = Placed::of(&source, window).map_err(why)?;
             let (sender, answer) = mpsc::channel();
             ScreenCaptureKit.list(sender);
             let windows = answer.recv_timeout(START).map_err(|_| "macOS did not list the windows in time")??;
             let known = u32::try_from(window.id).ok().and_then(|id| windows.get(&id)).ok_or("ScreenCaptureKit does not list the window")?;
             let (width, height) = placed.size();
             let over = Arc::<AtomicBool>::default();
-            let listener = Listener::new(Heard { clock, to, places: Places::default(), over: over.clone() });
+            let listener = Listener::new(Heard { clock, to, places: Places::new(waiting), over: over.clone() });
             // SAFETY: the filter for this one window, the settings above, and an object that hears of the end.
             let stream = unsafe {
                 let settings = settings(width, height, per_second);
@@ -340,7 +347,7 @@ impl Lasting {
             let added: Result<(), Retained<NSError>> =
                 unsafe { msg_send![&stream, addStreamOutput: output, type: SCStreamOutputType::Screen, sampleHandlerQueue: std::ptr::null_mut::<AnyObject>(), error: _] };
             added.map_err(|error| said(Some(&error)))?;
-            let lasting = Self { stream, placed, over, _listener: listener };
+            let lasting = Self { stream, source, placed, over, _listener: listener };
             // Where this fails, `lasting` is let go of, which stops it.
             // SAFETY: the handler takes an error or null, as the header says, and holds only a sender, which may be used on any thread.
             answered(START, |handler| unsafe { lasting.stream.startCaptureWithCompletionHandler(Some(handler)) })?;
@@ -351,6 +358,12 @@ impl Lasting {
     /// The area where the game draws, cut out as for a picture taken alone.
     pub fn frame(&self, shot: &Shot) -> Result<Frame, String> {
         self.placed.clone().frame(shot).map_err(why)
+    }
+
+    /// The window where it is now, or why it is no longer pictured as at the start. macOS goes on scaling a window of another size into the first one.
+    pub fn window(&self) -> Result<GameWindow, CaptureFailure> {
+        let now = Placed::of(&self.source, self.placed.window())?;
+        if now.is_as_large_as(&self.placed) { Ok(now.window().clone()) } else { Err(CaptureFailure::new(CaptureReason::Failed, "the window has another size now")) }
     }
 
     /// Stops it and waits until macOS says that it has, for a second at most. After an error it may still run.
@@ -482,7 +495,7 @@ mod tests {
     }
 
     fn hearer(to: Sender<Sign>) -> Heard {
-        Heard { clock: Arc::new(|| 7.0), to, places: Places::default(), over: Arc::default() }
+        Heard { clock: Arc::new(|| 7.0), to, places: Places::new(2), over: Arc::default() }
     }
 
     fn heard(sample: &CMSampleBuffer) -> Sign {

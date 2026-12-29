@@ -9,6 +9,8 @@
 
 pub mod choose;
 pub mod grab;
+#[cfg(target_os = "macos")]
+pub mod memory;
 pub mod opener;
 pub mod permissions;
 #[cfg(unix)]

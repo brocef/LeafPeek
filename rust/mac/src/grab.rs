@@ -64,6 +64,16 @@ impl Placed {
         (side(self.bounds.width), side(self.bounds.height))
     }
 
+    pub(crate) fn window(&self) -> &GameWindow {
+        &self.current
+    }
+
+    /// Whether a picture of the window has the same size as at another moment, and the game's drawing the same place and size in it.
+    pub(crate) fn is_as_large_as(&self, other: &Self) -> bool {
+        let inside = |placed: &Self| (placed.size(), placed.current.drawing, placed.current.screen.y - placed.bounds.y);
+        self.scale == other.scale && inside(self) == inside(other)
+    }
+
     pub(crate) fn frame(self, shot: &Shot) -> Result<Frame, CaptureFailure> {
         let failed = |detail: String| CaptureFailure::new(CaptureReason::Failed, detail);
         // Python lets this one error through to its caller; here it is a reason like the others.
