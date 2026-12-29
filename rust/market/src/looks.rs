@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn a_clock_that_is_set_back_loses_no_look() {
         for with_pictures in [true, false] {
-            let picture = |at: f64| Some(at).filter(|_| with_pictures);
+            let picture = |at: f64| with_pictures.then_some(at);
             let mut looks = Looks::default();
             let mut written = Vec::new();
             for step in 0..=60_u32 {
