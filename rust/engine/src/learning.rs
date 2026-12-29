@@ -293,26 +293,24 @@ impl Learner {
             let whole = |shown: &View| (shown.height(), shown.width()) == (SIZE, SIZE);
             let shows = |shown: &View| whole(shown) && shows(std::iter::once(&large), *shown);
             match [Some(now), kept].into_iter().flatten().find(shows) {
-                Some(shown) => found.push((at, shown)),
+                Some(shown) => found.push((at, shown, kept.filter(shows))),
                 None => doubt = doubt || names_beside_the_hand(slot, window, true)?.is_none(),
             }
         }
-        let hand_decides = doubt || found.len() > 1;
-        if hand_decides {
+        if doubt || found.len() > 1 {
+            // Nothing is learned here. The picture kept from before can be another item's, which lay there until this one came under the hand.
             let Some(mouse) = self.resting.mouse() else { return Ok(None) };
             let hand = window.hand()?;
-            found.retain(|(at, shown)| slot_holds(*at, mouse) && only_the_hand_over(window.view, *at, *shown, hand));
+            let its = found.iter().find(|(at, ..)| slot_holds(*at, mouse));
+            let its = its.filter(|(at, _, kept)| kept.is_some_and(|kept| only_the_hand_over(window.view, *at, kept, hand)));
+            let pointed = its.map(|(at, ..)| (*at, item.name.clone()));
+            return Ok(if self.resting.sure(&pointed) { pointed } else { None });
         }
-        let [(place, shown)] = found[..] else { return Ok(None) };
+        let [(place, shown, _)] = found[..] else { return Ok(None) };
         let shown = Fingerprint::of_slot(shown);
         let pointed = Some((place, item.name.clone()));
-        let sure = if hand_decides {
-            self.resting.sure(&pointed)
-        } else {
-            self.pointed.clone_from(&pointed);
-            before == pointed
-        };
-        if !sure {
+        self.pointed.clone_from(&pointed);
+        if before != pointed {
             return Ok(None);
         }
         if !item.name.contains(SHARED) {
@@ -585,13 +583,17 @@ fn by_the_hand(pixels: &Pixels, readings: &Readings, (its, described): ((i64, i6
     (line == (mouse == with)).then_some((its.0 + mouse.0 - corner.0, its.1 + mouse.1 - corner.1))
 }
 
-/// Whether the slot still shows this item wherever the hand leaves it free, and that at `FREE` pixels at least. Another window can lie over the slot, and the
-/// description belong to an item in that one; it can have a pixel of the same colour by chance. Follows `_only_the_hand_over`.
-fn only_the_hand_over(window: View, (x, y): (i64, i64), shown: View, hand: Option<View<1>>) -> bool {
+/// Whether the slot still shows, wherever the hand leaves it free, what it showed before the hand came (`kept`), and the item itself at `FREE` pixels at
+/// least. Another window can lie over the slot, and the description belong to an item in that one; it can have a pixel of the same colour by chance. Only the
+/// part of the slot counts that the fingerprint covers. Follows `_only_the_hand_over`, which left the pixels beside the item out.
+fn only_the_hand_over(window: View, (x, y): (i64, i64), kept: View, hand: Option<View<1>>) -> bool {
     let (left, top) = (at(x), at(y));
-    let hidden = |row: usize, column: usize| hand.is_some_and(|hand| hand.pixel(top + row, left + column).is_some_and(|[over]| over != 0));
-    let free: Vec<_> = solid(shown).filter(|(row, column, _)| !hidden(*row, *column)).collect();
-    free.len() >= FREE && free.iter().all(|(row, column, pixel)| window.pixel(top + row, left + column) == Some(*pixel))
+    let free = |row: usize, column: usize| !hand.is_some_and(|hand| hand.pixel(top + row, left + column).is_some_and(|[over]| over != 0));
+    let same = |row: usize, column: usize| window.pixel(top + row, left + column) == kept.pixel(row, column);
+    let Area { top: first, left: begin, height, width } = FINGERPRINT;
+    let rows = first..first + height;
+    rows.flat_map(|row| (begin..begin + width).map(move |column| (row, column))).all(|(row, column)| !free(row, column) || same(row, column))
+        && solid(kept).filter(|(row, column, _)| free(*row, *column)).count() >= FREE
 }
 
 type Names = BTreeSet<String>;

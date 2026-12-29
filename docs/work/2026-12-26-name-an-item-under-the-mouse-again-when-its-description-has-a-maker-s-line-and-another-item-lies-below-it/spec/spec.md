@@ -32,13 +32,14 @@ A description hangs at a fixed distance below the mouse. With a line that names 
 **The rule.** What was certain without the hand stays exactly as it is. Only where the hand hides a slot, or both slots fit, the slot at `mouse` gets the name, if all of this holds:
 
 1. The hand and the description were at the same place in the picture before. A description can be a picture late, and a hand that moved up by 24 rows then looks like a maker's line.
-2. The slot shows, or showed before the hand came, the picture that the description has.
-3. Wherever the hand leaves that picture free, it is still there, and at 12 pixels at least. So no other window lies over the slot.
+2. The slot showed, before the hand came, the picture that the description has (changed in round 4: what it shows now is not enough by itself).
+3. Wherever the hand leaves that part of the slot free, it still shows exactly that, with 12 pixels of the item at least. So no other window lies over the slot.
 4. The picture before said the same slot and name, as for every name of the mouse.
 5. Only new pictures count for 1 and 4. One that is sent again, or is the same to the last pixel, says what the one before it said.
-6. The description is not of the time before the list changed. When a slot, the scroll bar or the tab changes, the description that shows gives no name by this rule until it has gone, says another name or hangs elsewhere. The same holds when the hand moves by the 24 rows and the description stays.
+6. The description is not of the time before the list changed. When a slot, the scroll bar or the tab changes, the description that shows gives no name by this rule until it has gone, says another name or hangs elsewhere. The same holds for a description that comes within two looks after such a change (round 4). Only what the description's box can cover is left out of the comparison: it begins 37 rows above the name.
 
-7. **The box agrees with the hand** (added 2026-12-28, implement round 3). With a maker's line the box reaches 24 rows higher, and the maker's name stands there in orange. So the picture itself says whether the line is there. The hand at the higher place counts only with the line, and at the lower place only without it. Where that is not certain, as over a very dark part of the game, the hand names nothing.
+7. **The box agrees with the hand** (added 2026-12-28, implement round 3). With a maker's line the box reaches 24 rows higher, and the maker's name stands there in orange. So the picture itself says whether the line is there. The hand at the higher place counts only with the line, and at the lower place only without it. Where that is not certain, as over a very dark part of the game, the hand names nothing. Orange counts as the maker's name only where it lies as one: in one line of letters, in the middle of the box. Any orange without a whole line leaves it uncertain (round 4).
+8. **Nothing is learned by this rule** (round 4). The name is given to the slot while the mouse rests there, and to no picture for good.
 
 Where one of these does not hold, the answer is main's.
 
@@ -51,10 +52,12 @@ Where one of these does not hold, the answer is main's.
 5. The time for a picture does not grow noticeably.
 6. After the list has changed under a resting mouse, this rule names nothing by the old description, however long it stays.
 7. By this rule a picture given again names nothing that the picture before it did not.
-8. A description that is late, however long it stays and whenever it was first seen, never gets another slot named by the hand (criterion of round 3).
+8. A late description never gets the *other* of the two slots named by the hand, however long it stays: the box says which one it hangs from. In the slot itself a look-alike can have taken the item's place. Then the late description names nothing if the list was seen to change in the look in which it came, or in one of the two before (corrected in round 4; see "Risks" for what is left).
+9. No picture gets a name for good by this rule (round 4).
 
 ## Risks
 
 - **The line was recorded six times with the hand away from the edges.** A hand elsewhere names nothing, so a wrong measure would lose names, not give wrong ones.
 - **A list that is scrolled under a resting mouse** can show a look-alike in the slot while the description is still of the item before. This rule names nothing then. Main's own rule, where no slot is in doubt, gives the look-alike the name for as long as the old description stays, as 0.2.0 did; that is left as it is (implement round 2).
-- **A description that comes three pictures late,** first seen when the hand has already moved by exactly the 24 rows, was the last way to a wrong name. Condition 7 closes it.
+- **A description that comes three pictures late,** first seen when the hand has already moved by exactly the 24 rows, would name the wrong one of the two slots. Condition 7 closes it.
+- **Two ways to a wrong name are left,** since no picture tells them from a right one. A description of the time before the list changed can come three looks after the change or later, and stay for three. And an item can give way to a look-alike in the same slot, where the hand hides the difference or there is none, while its description still shows. The wrong name goes when the game shows the right description.

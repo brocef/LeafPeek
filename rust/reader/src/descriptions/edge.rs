@@ -41,15 +41,27 @@ pub fn hovered_points((x, y, _, _): Place) -> [(i64, i64); 2] {
     [(x, y), (x, y - OWNER as i64)]
 }
 
+/// The column and row from which on a box can cover the picture whose name begins here: it is never farther left, nor higher, also with a line naming the
+/// item's maker.
+pub fn box_begins((x, y): (i64, i64)) -> (i64, i64) {
+    (x + DOT_AT.0 as i64 + HOVERED.0, y - (OWNER + ABOVE_NAME) as i64)
+}
+
 /// Where a line with the item's maker is looked for, from the place where the name begins: rows and columns that a box with that line fills, and no other box
 /// reaches; then the rows and columns of the line's letters.
 const MAKER_BOX: (i64, i64, usize, usize) = (-34, 4, 18, 216);
 const MAKER_LETTERS: (i64, i64, usize, usize) = (-(OWNER as i64), NAME_X as i64, NAME_HEIGHT, WIDTH - NAME_X);
 /// The share of the box's colours there with a line, at least, and without one, at most; and the fewest pixels of the maker's name. In the 8,200 recorded
-/// pictures of 2026-12 the share was 0.89 to 0.96 in 9 boxes with a line, which had 49 to 112 such pixels, and at most 0.29 in 1,190 without one.
+/// pictures of 2026-12 the share was 0.89 to 0.96 in 10 boxes with a line, which had 49 to 112 such pixels, and at most 0.29 in 1,189 without one.
 const WITH_LINE: f64 = 0.8;
 const WITHOUT_LINE: f64 = 0.5;
 const MAKER_INK: usize = 20;
+/// The rows of `MAKER_LETTERS` that every name fills, those that none reaches, and twice the column on whose two sides it lies alike, up to `OFF_MIDDLE`. In
+/// the 10 recorded boxes this was 195 to 197.
+const FILLED: std::ops::Range<usize> = 2..8;
+const BELOW_LETTERS: usize = 11;
+const TWICE_MIDDLE: usize = 196;
+const OFF_MIDDLE: usize = 3;
 
 /// Whether the box whose name begins in this column and row of the game's own picture has a line with the item's maker above the name. None when that is not
 /// certain. It says at which of the two `hovered_points` the mouse was when the game drew the box, also when the pointer has moved on since.
@@ -62,8 +74,21 @@ pub fn has_makers_line(pixels: View, (left, top): (i64, i64)) -> Option<bool> {
     let (look, letters) = (part(MAKER_BOX)?, part(MAKER_LETTERS)?);
     let its = look.rows().flatten().filter(|pixel| tinted(**pixel, 0)).count();
     let share = its as f64 / (look.height() * look.width()) as f64;
-    let ink = letters.rows().flatten().filter(|pixel| **pixel == ORANGE).count();
-    if share >= WITH_LINE && ink >= MAKER_INK { Some(true) } else { (share <= WITHOUT_LINE).then_some(false) }
+    if share >= WITH_LINE && is_makers_name(letters) {
+        return Some(true);
+    }
+    // With orange there, something can cover a part of a line.
+    (share <= WITHOUT_LINE && !letters.rows().flatten().any(|pixel| *pixel == ORANGE)).then_some(false)
+}
+
+/// Whether the orange pixels here lie as those of a name do: enough of them, in one line of letters, and in the middle of the box.
+fn is_makers_name(letters: View) -> bool {
+    let inks = |row: &[[u8; 3]]| row.iter().filter(|pixel| **pixel == ORANGE).count();
+    let rows: Vec<_> = letters.rows().map(inks).collect();
+    let line = rows.iter().enumerate().all(|(row, ink)| if *ink == 0 { !FILLED.contains(&row) } else { row < BELOW_LETTERS });
+    let columns = letters.rows().flat_map(|row| row.iter().enumerate().filter(|(_, pixel)| **pixel == ORANGE).map(|(column, _)| column));
+    let (first, last) = columns.fold((usize::MAX, 0), |(first, last), column| (first.min(column), last.max(column)));
+    line && rows.iter().sum::<usize>() >= MAKER_INK && (first + last).abs_diff(TWICE_MIDDLE) <= OFF_MIDDLE
 }
 
 /// Whether a pixel has the box's colours, or is up to `wider` beyond them. Follows `_tinted`.
@@ -277,15 +302,35 @@ mod tests {
         // So many of the 18 rows that only a box with the line fills have the box's colour, and so many pixels the maker's.
         let told = |rows: usize, ink: usize| {
             let mut picture = picture::Pixels::by_rows(100, 300, |row, into| into.fill(if (26..26 + rows).contains(&row) { [90, 45, 45] } else { [200; 3] }));
-            picture.row_mut(47).iter_mut().skip(100).take(ink).for_each(|pixel| *pixel = ORANGE);
+            // In the rows 2 to 7 of the letters, each with a pixel at both ends, and the others between them
+            let spots = (0..ink).map(|n| (38 + n % 6, [120, 134].get(n / 6).copied().unwrap_or(121 + n / 6)));
+            spots.for_each(|(row, column)| picture.row_mut(row).iter_mut().skip(column).take(1).for_each(|pixel| *pixel = ORANGE));
             has_makers_line(picture.view(), (20, 60))
         };
         assert_eq!([told(18, 20), told(15, 20), told(18, 19), told(14, 40)], [Some(true), Some(true), None, None]);
-        assert_eq!([told(9, 40), told(10, 0), told(0, 0)], [Some(false), None, Some(false)]);
+        assert_eq!([told(9, 0), told(10, 0), told(0, 0)], [Some(false), None, Some(false)]);
+        // Orange is left of a line of which something covers a part.
+        assert_eq!([told(9, 40), told(0, 1)], [None, None]);
         // Where the picture ends, nothing is certain.
         let picture = picture::Pixels::by_rows(100, 300, |_, into| into.fill([200; 3]));
         assert_eq!([(20, 33), (77, 60), (-5, 60)].map(|place| has_makers_line(picture.view(), place)), [None; 3]);
         assert_eq!([(20, 34), (76, 60), (-4, 60)].map(|place| has_makers_line(picture.view(), place)), [Some(false); 3]);
+    }
+
+    /// A dark part of the game with something orange in it is no line.
+    #[test]
+    fn orange_that_does_not_lie_as_a_name_does_is_no_line() {
+        let told = |areas: &[(usize, usize, usize, usize)]| {
+            let mut picture = picture::Pixels::by_rows(100, 300, |_, into| into.fill([90, 45, 45]));
+            for (top, left, height, width) in areas {
+                (*top..top + height).for_each(|row| picture.row_mut(36 + row).iter_mut().skip(29 + left).take(*width).for_each(|pixel| *pixel = ORANGE));
+            }
+            has_makers_line(picture.view(), (20, 60))
+        };
+        assert_eq!([told(&[(0, 88, 8, 21)]), told(&[(2, 94, 9, 9)]), told(&[(2, 97, 6, 4)])], [Some(true); 3]);
+        // One row alone, rows too few or too many, two lines, and beside the middle
+        assert_eq!([told(&[(5, 80, 1, 37)]), told(&[(3, 88, 5, 21)]), told(&[(2, 88, 5, 21)]), told(&[(0, 88, 12, 21)])], [None; 4]);
+        assert_eq!([told(&[(0, 88, 4, 21), (5, 88, 4, 21)]), told(&[(0, 86, 8, 21)]), told(&[(0, 90, 8, 21)]), told(&[])], [None; 4]);
     }
 
     /// Python raises an error there.

@@ -4,15 +4,15 @@
 //! Only new pictures count: one that is given again, or the same to the last pixel, as a game that stalls gives them, says what it said before.
 //!
 //! A list can change under a resting mouse: it is scrolled or sorted, or another tab opens. The description can then still be of the item that lay there
-//! before, for as long as the game is late. So the one that shows when the list changes counts for nothing until it has gone, says another name or hangs
-//! elsewhere, as it does when the mouse moves. Any change of a slot's picture counts, also a count or a cooldown's band: what these cost is only a name that
-//! the hand would have given.
+//! before, for as long as the game is late. So the one that shows when the list changes, or comes within `SETTLES` looks, counts for nothing until it has
+//! gone, says another name or hangs elsewhere, as it does when the mouse moves. Any change of a slot's picture counts, also a count or a cooldown's band: what
+//! these cost is only a name that the hand would have given. One that comes later still cannot be told from a new one.
 
 use std::cell::OnceCell;
 use std::sync::Arc;
 
 use picture::{Area, LetterSet, Mask, Pixels};
-use reader::descriptions::hovered_points;
+use reader::descriptions::box_begins;
 use reader::inventory::{COLUMNS, FIRST, InventoryWindow, PITCH, ROWS};
 use reader::panels::{Fault, Panel};
 use reader::pointer::BESIDE;
@@ -20,6 +20,9 @@ use reader::tables::item_pictures::SIZE;
 use types::Word;
 
 use crate::learning::{Pointed, at, hand_in};
+
+/// A description that comes in so many looks can be of the list before it changed. The look in which the change is seen is the first of them.
+const SETTLES: usize = 3;
 
 /// A description's name, and the place of that name in the picture.
 pub(crate) type Named = (String, (i64, i64));
@@ -36,6 +39,8 @@ pub(crate) struct Resting {
     boxes: Vec<Named>,
     /// The description that showed when the list last changed.
     late: Option<Named>,
+    /// In so many looks, this one counted, a description that comes can be of the list before.
+    settling: usize,
     /// What the hand said in the last new picture, and in the one before.
     said: Option<Pointed>,
     before: Option<Pointed>,
@@ -67,20 +72,18 @@ impl Resting {
         }
         let now = List::of(whole, pixels, corner);
         let described = boxes.first().cloned();
-        if let Some(one) = &described {
-            // One that has just come, or moved, lies over a part of the list.
-            let over: Vec<_> = if boxes == self.boxes { Vec::new() } else { self.boxes.iter().chain(&boxes).map(|(_, place)| *place).collect() };
-            let changed = match &self.last {
-                Some(last) => *tab != self.tab || last.changed(&now, &over)?,
-                None => true, // nobody knows what was before
-            };
-            if changed {
-                self.late = described.clone();
-            } else if self.late.as_ref().is_some_and(|late| late.1 != one.1) {
-                self.late = None;
-            }
-        } else {
-            self.late = None;
+        let stays = boxes == self.boxes;
+        // One that has just come, or moved, lies over a part of the list.
+        let over: Vec<_> = if stays { Vec::new() } else { self.boxes.iter().chain(&boxes).map(|(_, place)| *place).collect() };
+        let changed = match &self.last {
+            Some(last) => *tab != self.tab || last.changed(&now, &over)?,
+            None => true, // nobody knows what was before
+        };
+        self.settling = if changed { SETTLES } else { self.settling.saturating_sub(1) };
+        match &described {
+            Some(one) if changed || self.settling > 0 && !stays => self.late = Some(one.clone()),
+            Some(one) if self.late.as_ref().is_some_and(|late| late.1 == one.1) => {}
+            _ => self.late = None,
         }
         self.mouse = mouse.filter(|_| mouse == self.at && described != self.late);
         self.at = mouse;
@@ -133,8 +136,8 @@ impl List {
     }
 
     /// Whether a slot or the scroll bar shows something else in the picture `now`, where neither picture has the hand over it. `boxes`: where the names of
-    /// descriptions are that lie over the list in one of the two. Each lies right of and below the higher of the mouse's two points, so nothing there is
-    /// compared. Follows `_list_changed`.
+    /// descriptions are that lie over the list in one of the two. What such a box can cover is not compared. Follows `_list_changed`, which left out all
+    /// that is right of and below the mouse, also what is above the box.
     fn changed(&self, now: &Self, boxes: &[(i64, i64)]) -> Result<bool, Fault> {
         // A window that moved under a description that stays needs no check of its own: the description lies over another part of the list then.
         if (self.area.height, self.area.width) != (now.area.height, now.area.width) {
@@ -142,8 +145,8 @@ impl List {
         }
         let covered: Vec<_> = boxes
             .iter()
-            .map(|(x, y)| {
-                let [_, (right, down)] = hovered_points((*x, *y, 0, 0));
+            .map(|place| {
+                let (right, down) = box_begins(*place);
                 (at(down - now.corner.1 - FIRST.1 as i64), at(right - now.corner.0))
             })
             .collect();

@@ -1,4 +1,6 @@
-# Implement round 3: in Rust, and the last way to a wrong name closed
+# Implement round 3: in Rust, with the box as a second witness
+
+**Corrected by round 4:** this round said that it closed the last way to a wrong name. It did not. Round 4 has what the reviews found, the mends and the new numbers; those below are of this round's code and its narrower trial.
 
 Branch `next-port-hand`, from `next-040`. Not merged. No Python changed.
 
@@ -16,7 +18,7 @@ All 8,200 recorded pictures were looked at; 1,199 boxes were found in them.
 
 | | Share of the box's colours above the name | Orange pixels |
 |---|---|---|
-| 9 boxes with a line | 0.89 to 0.96 | 49 to 112 |
+| 10 boxes with a line | 0.89 to 0.96 | 49 to 112 |
 | the others | 0.29 at most | 19 at most |
 
 The rule asks for 0.8 and 20 pixels to say "with a line", and for at most 0.5 to say "without". Between the two it says nothing.
@@ -60,6 +62,6 @@ The other slot was never named. The missing places have a closed hand, which can
 ## Open
 
 - **The 103 wrong names that are there with and without this** come from the older rule, where no slot is in doubt: a list changes under a resting mouse while the old description still shows. It needs a rule of its own (round 2, "Open").
-- **The maker's line was recorded 9 times,** all with an orange name. A line in another colour would lose the name, not give a wrong one.
+- **The maker's line was recorded 10 times,** all with an orange name. A line in another colour would lose the name, not give a wrong one.
 - **Over a very dark part of the game** the hand names nothing.
 - **The name comes with the third look** in which the mouse rests, one later than elsewhere.
