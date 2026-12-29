@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+title: Nothing in the core knows LeafPeek's own plugins
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not
+blocked-by:
+- leafpeek.work/2026-12-29-the-progression-tracker-is-written-with-the-plugin-kit
+- leafpeek.work/2026-12-29-the-debugger-is-written-with-the-plugin-kit
+- leafpeek.work/2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit
