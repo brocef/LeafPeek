@@ -1,0 +1,4 @@
+tcw-version: 4.4.2
+title: The overlay does not flicker while a player's shop is open
+stage: request
+priority: medium

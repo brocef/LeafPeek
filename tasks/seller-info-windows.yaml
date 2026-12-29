@@ -1,17 +1,14 @@
 # A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
-# The recording goes to tasks/seller-info-windows/ in the data folder: the game's own pictures. The browser's pictures of the same
-# minutes are kept by `leafpeek browser-check --shared` in browser-check/ in the data folder.
-# Wanted: the window Character Info beside a shop, to take a seller's name from it that does not read in the shop. It shows players' names,
-# so it stays on that computer. The recording shop-seller-name-20261228 has one shop only, whose name the game cuts at both ends.
-# The third shop shows the wrong player's window: LeafPeek must not take that name.
+# The recording goes to tasks/seller-info-windows/ in the data folder. It shows players' names, so it stays on that computer.
+# Wanted: the window Character Info beside other sellers' shops, how the button looks under the mouse, and what the game does with a window
+# that is still open when the next shop opens. The browser's pictures get a task of their own once the window reads on Windows.
 title: SELLER INFO in three shops
 work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-28-player-shops-a-seller-s-name-that-the-game-cuts-at-both-ends-is-taken-from-the-window-character-info
 kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
-seconds: 120           # the longest one recording lasts
+seconds: 60            # the longest one recording lasts
 instructions: |
-  Record the window that SELLER INFO opens in three players' shops, while the game is shared with the browser.
-  1. Run leafpeek browser-share, share the game's window on its page, press Start Recording, then run leafpeek browser-check --shared --seconds 120 in a second terminal.
-  2. In two shops, one with a long name if you find one, click SELLER INFO and move its window off the shop, then over the seller's name.
-  3. Leave the second shop's window open, and open a third shop beside it.
+  Record the window that SELLER INFO opens in three players' shops.
+  1. Click SELLER INFO in each shop. In the first, rest the mouse on the button for a second before you click.
+  2. Leave Character Info open while you close a shop and open the next one.

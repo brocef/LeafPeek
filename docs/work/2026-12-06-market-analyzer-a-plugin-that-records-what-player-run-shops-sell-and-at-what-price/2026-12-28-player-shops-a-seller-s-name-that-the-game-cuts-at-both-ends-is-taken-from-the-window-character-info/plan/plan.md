@@ -1,126 +1,134 @@
 # Plan: a seller's name is taken from the window Character Info
 
-Paths are in `rust/` unless they begin with `docs/`, `tasks/` or `leafpeek/`. No Python file changes. Where 0.4.1 has moved a file, the new place counts. The near tests run after each step, and `cargo dev test` once before the merge, on the Mac and on Windows.
+Paths are in `rust/` unless they begin with `docs/`, `tasks/`, `tests/` or `leafpeek/`. No Python file changes. The near tests run after each step, and `cargo dev test` once before the merge, on the Mac and on Windows.
 
-This item and `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values` can be built in either order. Both need the field `buy_item` of `PlayerShop` (step 1 of that plan): the first one built adds it.
+**Built after its neighbour,** `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values` (branch `next-unread-seller`). That is an order of building, since both change the same files, and no blocker by content.
+
+| Where they touch | The neighbour | This item |
+|---|---|---|
+| `reader/src/player_shop.rs`, `types/src/player_shop.rs` | The button "BUY ITEM", field `buy_item` | The button SELLER INFO and what is seen of the name, three fields |
+| `market/src/analyzer.rs`: `step`, `rows`, `completed` | Feeds the looks; an older value without its field | Puts the name into the value before `step`, so before the looks too; an older value without the three fields |
+| `market/src/analyzer/shop.rs`: `unnamed`, `SELLER_NOT_READ`; `market/src/page/shop.rs`, `market/src/page.rs` | The sentence "prices kept without it" | One more line below it, whichever sentence stands there |
+| `market/src/look.rs` | A look ends when a seller comes | A name in doubt is no seller: its rows go into a look, never into the visit |
+| `dev/src/newer.rs`, and the documents of step 7 | Its field and its texts | The same places once more |
+
+The line numbers below are from before the neighbour.
 
 Every new test is seen to fail first. The **planted faults** of a step are made by hand in the finished code, for a moment, to see that a test fails.
 
-## 1. The window is looked at
+## 1. The gates
 
-### Asked of the Windows session, from the recording `shop-seller-name-20261228`
+`resources/measures-windows.md` has the first measures. The rest comes from the collection tasks `seller-info-windows` and `seller-info-mac`, and from the Windows session. Names and pictures stay on their computer; the answers are numbers and words.
 
-No name and no picture of one leaves that computer. The answers are numbers, words, and the cuts named below. All places are counted in the interface's own pixels, from the window's upper left corner.
+| | Assumed | Checked by | When it is false |
+|---|---|---|---|
+| 1 | The title, the frame and the letters are the same for every seller | The new shops against the cuts in `tests/fixtures/character-info/` | Other letters: back to the spec. Another title or frame: find it by what is equal in all; if nothing is, back to the spec |
+| 2 | The Rust reader's `FONT` reads the name in Character Info on Windows | At the end of step 3, with A and C | Back to the spec |
+| 3 | The shop stays in sight while the window opens | The pictures round the click, in the new recording | Condition 1 of the spec can never hold: back to the spec, and no advice goes out |
+| 4 | The window may stay when the shop is closed, or close with it | The task's second step | Nothing changes. If it always closes, the line "Close Character Info ..." never comes |
+| 5 | A click on SELLER INFO while the window is open may change it, open a second one, or do nothing | The task's second step, and the click in the next shop | Nothing changes: LeafPeek asks to close it first. Two titles in one picture give no name |
+| 6 | SELLER INFO stands in every other player's shop | Seen in 489 pictures on the Mac and all on Windows. One with nothing left was never seen | No button, no advice. Only today's line stands there |
+| 7 | Under the mouse the button may look different | The task's first step | One look without the mouse is enough. If it stays different after a click, a cut of that look is added |
+| 8 | The window looks the same on the Mac | `seller-info-mac` | The Mac stays off (step 6) |
+| 9 | A browser's pictures can be read | A collection task of its own, added once the window works on Windows | The browser stays off (step 6) |
+| 10 | The rule for the weapon's white pixels leaves the letters whole that a person counted in B | At the end of step 3, on the 6 pictures of B | Fewer: written down, no harm. More, or another letter: back to the spec |
+| 11 | Another player's window can be opened while a shop is in sight | Not checked | It is taken as true: the counts of the spec rest on it |
+| 12 | Character Info that is open and covered in part shows its title, a corner, or its left or right edge | Step 3: made pictures with each part covered, and every picture of the recording from the click until the window is closed | A state in which it is open and shows none of them, other than wholly hidden: back to the spec, since condition 1 rests on it |
 
-**Measures, for each of the 6 pictures:**
+**Also counted there,** for a later decision on case B: how many pixels of letters that are not whole are known in each window, and in which columns.
 
-1. What it shows: the shop, the window Character Info, or both, and which lies over the other.
-2. The corner of the shop's window, and the corner, width and height of Character Info.
-3. Whether Character Info covers any part of the shop's box for the seller's name (13 from the left, 137 from the top, 85 x 11), of its rows, or of its button.
-4. The seller's box in the shop: the first and the last column with ink, how many pixels are neither ink nor the box's blue, and what `centred` answers.
-5. The name's line in Character Info: its first row and its height, the first and the last column with ink, and the middle between them against the window's middle.
-6. Its colours: that of the ink and that behind it, in each row. Are there more than two, that is, are the letters smoothed?
-7. Whether `names::FONT` reads the line: yes or no, how many letters, and the advance. If not: which letters differ, by their size only.
-8. The name as read there, drawn centred in 85 columns, against the shop's box: how many pixels differ. The answer hoped for is 0.
-9. What stands in the 10 rows above and below the line, and whether any part of the character's picture, a guild's sign or a medal can lie over it.
-
-**Cuts, as PNG files, in the game's own colours:**
-
-10. The window's title "Character Info" with 2 pixels round it. It holds no name.
-11. The four corners and one strip of each edge of the window, 8 pixels wide.
-12. The strip that holds the name, over the window's whole width, with every pixel between the first and the last column with ink made black (0, 0, 0). So the background and the edges are seen and the name is not.
-13. The shop's button SELLER INFO, as it is and lit under the mouse, if the pictures have both.
-
-### Asked of the owner, as collection tasks
-
-The six pictures are of one shop. `tasks/seller-info-windows.yaml` and `tasks/seller-info-mac.yaml` ask for what they cannot show: a shop whose name reads, another player's window beside the shop, and the browser's pictures of the same.
-
-- The files' answers stay on the computer where they were recorded. The session there gives the measures 1 to 9 for them.
-- The Mac's recording also says whether the window looks the same there.
-
-**Done when** the four assumptions of the spec are each answered. If the title or the letters are not as assumed, or the shop does not stay open, back to the spec.
+**Done when** gates 1 and 3 are answered on Windows. Gates 2, 10 and 12 need the reader and are answered at the end of step 3. No answer is needed for 4 to 7 before the code, since the design holds either way. Until 3 is answered, steps 2 to 4 can be built, but nothing is merged.
 
 ## 2. What the shop shows of a name that does not read
 
-- `types/src/player_shop.rs`: two fields of `PlayerShop`. `seller_unread`: `"in_view"`, `"covered"`, or nothing where the name reads or the box is not whole in the picture. `seller_in_sight`: two lists of 85 numbers, one for each column, with a bit for each row: which pixels are ink, and which are covered. Only where the name does not read.
-- `reader/src/player_shop.rs`, `seller` and `centred`: they give both. `Reasons` gets the part `seller` with its two words.
-- `telling/src/now.rs`: "Reading now" says which of the two it is.
+- `types/src/player_shop.rs`: three fields of `PlayerShop`.
+  - `seller_unread`: `"in_view"`, `"covered"`, or nothing where the name reads.
+  - `seller_letters`: the letters that are whole, each with its column. A letter seen in part is not among them. Only where the name does not read.
+  - `seller_info`: true where the button is seen and the window behind it can be read from this kind of picture. False where it is not seen.
+- Create `reader/src/name_box.rs`: one line of a name as ink, ground and unknown, by the spec's rule for white pixels; its whole letters; a name drawn centred in a box of any width; and whether whole letters disagree with a name, with I and l taken as one.
+- `reader/src/player_shop.rs`: `seller` gives the new fields through it. The button is compared at column 142, row 60, 80 x 18, with the cut.
+- `leafpeek/builtin/templates/player-shop-seller-info.png`: the cut `button-seller-info.png`.
+- `telling/src/now.rs`: "Reading now" says whether the name is covered or in plain view.
 - `dev/src/newer.rs`: the fields are taken out before the comparison with Python's books.
-- `dev/tests/repository/private.rs`: `seller_in_sight` is a player's word, so that it is in no log and no report.
-- Tests in `reader/src/player_shop.rs`: names of 12 wide letters in both letter sets, whole and cut; a cover at each place; a browser's four starts.
+- `dev/tests/repository/private.rs`, and the file that it names for withheld fields: `seller_letters` is another player's word, so it is in no log and no report.
+- Tests in `reader/src/name_box.rs` and `reader/src/player_shop.rs`: criterion 5 for the letters; names cut and covered at each place, in both letter sets; the button in the own shop; criterion 8 for the marks.
 
-**Planted faults:** count a covered pixel as blue; say `in_view` with one covered pixel.
+**The hidden coin.** A reader sees one picture alone, so it has to be told where the shop was.
 
-**Done when** the tests pass and no seller in the stored pictures reads otherwise than before.
+- `reader/src/panels.rs`: `Context` gets `shop_was`, the shop's corner in the picture before, or nothing.
+- `engine/src/engine.rs`: hands it in with each picture. It stays while the answer is `coin_hidden`, and goes with any other answer that has no shop.
+- `reader/src/player_shop.rs`, `locate`: where the coin is not found, SELLER INFO and the two arrows are compared at their places from that corner, and nowhere else, so no search is added. If one stands there, the reason is `coin_hidden` in place of `not_open`. The values stay without a shop, as today.
+- `dev/src/newer.rs`, `NOT_FOUND`: `coin_hidden` counts as `not_open` where Python's books say that.
 
-## 3. The window
+**Planted faults:** take white beside a covered pixel as ink; count a letter seen in part as whole; say `in_view` with one covered pixel; say `coin_hidden` for an arrow at another place.
 
-- `leafpeek/builtin/templates/character-info.png`: the cut number 10.
-- Create `types/src/character_info.rs`: `CharacterInfo { name, in_shop, letters }`: the name with every I as l, or nothing; the two lists of step 2 for the name as the shop draws it; and the first and last column of each letter there. `types/src/lib.rs`, `types/src/readings.rs`.
-- Create `reader/src/character_info.rs`: the panel, found by its title and by one corner of the frame, `only_when_needed`, and its reader. The name's line is read like the shop's title: exact colours, or a browser's put into the line's own. Anything over the line leaves the name unread.
-- `reader/src/player_shop.rs`: `as_the_shop_draws(name, letters)`, taken out of `may_be_cut`, so that both draw alike.
-- `reader/src/analysis.rs`, `reader/src/lib.rs`, `host/src/plugins/mod.rs` (`PANELS`), `dev/src/on_and_off.rs`, `dev/src/newer.rs`, `dev/tests/repository/private.rs`, `web/src/proof/`: as `to_sell` has it in each.
+**Done when** the tests pass and criterion 16 holds.
+
+## 3. The window, and a name that is whole in it
+
+- `leafpeek/builtin/templates/character-info.png`: the title, the four corners, and the left and right edge, one below the other. Not the top and the bottom edge, which other windows have too.
+- Create `types/src/character_info.rs`: `CharacterInfo { seller, answer }`. The answer is `"same"`, `"other"`, `"not_enough"`, `"no_shop"` or `"in_part"`, and `seller` is there only with the first. `types/src/lib.rs`, `types/src/readings.rs`.
+- Create `reader/src/character_info.rs`:
+  - The panel, `only_when_needed`. It is found by its title, or by two of its corners at their distance (316 x 179) where the title is covered. Any other part of one, and more than one window, gives `"in_part"`: it is there, and nothing is read. Only a picture with no part at all is one without the window.
+  - The reader finds the shop in the same picture by its coin, reads the name's line (rows 130 to 140, columns 12 to 117), and compares by the spec's rule.
+  - One constant says from which pictures it reads: Windows alone. Elsewhere the panel answers `not_open`, and `seller_info` is false.
+- `reader/src/player_shop.rs`: `centred` and `may_be_cut` take the box's width, so that the window's line follows the same rules, and a name wider than 106 columns is not read there.
+- `reader/src/analysis.rs`, `reader/src/lib.rs`, `host/src/plugins/mod.rs` (`PANELS`), `dev/src/on_and_off.rs`, `dev/src/newer.rs`, `dev/tests/repository/private.rs`, `dev/tests/repository/web.rs`: as `to_sell` has it in each.
 - `reader/src/showable.rs`: the whole window with a margin is hidden, over all that is shown.
-- Create `reader/tests/character_info.rs`: made windows with made names, exact and from a browser; part of the title covered; the window partly outside the picture; criteria 9 and 11. The test with the real recordings is ignored where they are absent.
+- Create `reader/tests/character_info.rs`: made windows with made names; criteria 2, 3, 4, 17 and 18; each part of the window alone in sight, two windows, and a window partly outside the picture, which all say that it is there. The test with the real recordings is ignored where they are absent.
 
-**Planted faults:** find it by the title alone, beside a chat line with the same words; hide only its name's line in a report.
+**Planted faults:** compare the ink and not the ground; ask for 2 letters; take two windows for none; take a lone corner for none; hide only the name's line in a report.
 
-**Done when** the tests pass and the window is found in no stored picture that lacks it.
+**Done when** the tests pass, A and C give their seller on Windows, B gives none, and the window or a part of it is found in no stored picture that lacks it. Gates 2, 10 and 12 are answered then. If one is false, nothing further is built.
 
-## 4. The comparison
+## 4. The shop gets its name
 
-- Create `helpers/src/shop_seller.rs`: `agrees(in_sight, window) -> Agreement`, with the answers `Same`, `Other` and `TooLittle`, by rules 2 and 3 of the spec. It needs no picture and no letters, so any plugin can use it.
-- Tests there: criteria 2, 3 and 4 with random names in both letter sets. The pairs of criterion 3 that differ only out of sight are counted, and the number goes into `docs/design.md`.
-- `resources/part_in_sight.py` in this item counted how often two recorded names agree by chance.
+- Create `market/src/analyzer/window_name.rs`: from each new picture, whether the window came while the shop was in sight, whether two pictures in a row gave the same name, the name that holds, whether it is in doubt, and when it is forgotten. All by the spec's rules, none of it stored.
+- `market/src/analyzer.rs`, `rows` (line 603): before anything else, the name is put into the shop's value in a copy of the state. `Visits`, the remembered rows and the hovers do not change.
+- **The refusal.** `window_name.rs` also says when the whole letters in sight disagree with a name. Everything that gives a shop's seller asks it:
+  - `Analyzer::seller` (`market/src/analyzer/shop.rs:574`): it does not fall back on the open visit's seller then, also where that name was read in the shop itself.
+  - `likely_world` (`market/src/analyzer.rs:471`): nor does the world come from that visit while its name is in doubt.
+  - `shop` (`market/src/analyzer/shop.rs:198`): the page of the shop before is not kept.
+  - `step` (`market/src/analyzer.rs:398`): it gets a value without a seller, so no row reaches the visit.
+- `leafpeek/plugins/market_analyzer/plugin.yaml`: `character_info` in `reads`.
+- Create `market/tests/character_info.rs`, through `proof::evening::Evening`: criteria 1, 6 to 12 and 15, the visits of 5, and that the records are as if the name had read in the shop.
 
-**Planted faults:** compare the ink only and not the blue; count a letter that is half covered; ask for 3 letters.
-
-**Done when** none of 10,000 pairs gives a wrong name.
-
-## 5. The shop gets its name
-
-- Create `market/src/shop_name.rs`: it keeps what was in sight of the open shop's name, joined over its pictures while they agree. A picture that does not agree, one without the shop, or another title begins it anew.
-- `market/src/analyzer.rs`: the name of the window, once it read alike in two pictures, is asked against the open shop. When it is the same, the name is put into the shop's value from then on, before anything else sees it. So `Visits`, the remembered rows and the hovers need no change.
-- The name is written with `with_capital_i`, as the shop's reader does.
-- Create `market/tests/character_info.rs`, through `proof::evening::Evening`: criteria 1, 5, 6 and 7, and that `listings` is as if the name had read in the shop from that picture on.
-
-**Planted faults:** keep the name for the next shop with the same title; take it after one picture; keep it over a picture without the shop.
+**Planted faults:** keep the name over one picture without the shop; take it from a window that was open before; take it after one picture; end the visit at the first picture that disagrees; count a picture that was sent again; let the name come back with the letter still covered; give a visit the rows that were read in doubt; leave the fallback on the open visit as it is; forget the name when only the coin is hidden.
 
 **Done when** the tests pass and the books are equal.
 
-## 6. The advice
+## 5. The advice
 
-- `market/src/analyzer/shop.rs`, `unnamed`: the line of the table. `market/src/page/shop.rs`: the sentence, as a part of its own that names SELLER INFO.
-- From a browser it is left out, by one constant, until step 7 says that the window reads there.
-- `leafpeek/plugins/market_analyzer/plugin.yaml`: `character_info` in `reads`.
-- Tests in `market/tests/character_info.rs`: criterion 8, every line in its case and in no other, and none in the first 2 seconds or in the own shop.
+- `market/src/analyzer/window_name.rs` says which of the five cases it is, and `market/src/analyzer/shop.rs`, `unnamed` (line 298), draws its line under today's.
+- `market/src/page/shop.rs` and `market/src/page.rs`: the sentence after "The seller's name is not read, so nothing is recorded."
+- Tests in `market/tests/character_info.rs`: criteria 13 and 14, every line in its case and in no other, and the line of criterion 4.
 
-**Planted faults:** say the advice at once; say it without "BUY ITEM".
+**Planted faults:** say the advice at once; count the 2 seconds from when the shop came in sight; say it without SELLER INFO; say "did not help" while the names disagree.
 
 **Done when** the tests pass.
 
-## 7. The real pictures
+## 6. The real pictures, and the Mac and the browser
 
-- The 6 pictures and the recordings of both tasks through the finished reader, each on its own computer: criterion 12. Counts only.
-- The browser's pictures of the same minutes. If every window there gives its name or none, and at least 9 of 10 give it, the constant of step 6 goes.
-- The time of one look for the window: beside that of `to_sell`, on both computers.
+- **Windows:** all pictures of A, B and C and of the new recording through the finished reader: criterion 19. Counts only.
+- **The Mac:** switched on only when the captures there show that the title and the frame are equal to the cuts, and both sellers' names read or are refused rightly. They come from the task `seller-info-mac`.
+- **A browser:** first a collection task for its pictures, which nobody is asked for before. It needs its own colours for the window's line, as the shop's line has. Switched on only when no picture of the recording gives a wrong name, 9 of 10 pictures that give one in the game's own colours give the same here, and criterion 2 holds with simulated browser pictures. Otherwise it stays off, and a new item is filed.
+- **The time** of one look for the window, beside that of `to_sell`, on both computers. It may take no longer.
 
-**Done when** the counts are in the implement round and no wrong name was given. One wrong name sends the item back to the spec.
+**Done when** the counts are in the implement round. One wrong name sends the item back to the spec.
 
-## 8. Documentation Sync
+## 7. Documentation Sync
 
 | Document | Change |
 |---|---|
-| `docs/bundled-plugins.md` [Bundled-Plugins] | "Market Analyzer": what to do where a seller's name does not read |
-| `docs/plugins.md` [Public-Plugin-API] | The table of panels: `character_info`; the two fields of `player_shop`; the helper |
-| `docs/design.md` [Design-Decision] | 6.5: the window, the comparison and its counts; a name with something over it is still not worked out from its letters. 12.5: what is said |
-| `docs/privacy.md` [Privacy] | What is read: the name in the window Character Info, and that it is kept only as the seller of the shop beside it |
-| `docs/compatibility.md` [Compatibility] | The window on the Mac, on Windows and from a browser, as step 7 finds |
-| `docs/recordings.md` [Recordings] | Nothing, but the two tasks' files are deleted once their results are worked through |
+| `docs/bundled-plugins.md` [Bundled-Plugins] | "Market Analyzer": what to do where a seller's name does not read, and when it does not help |
+| `docs/plugins.md` [Public-Plugin-API] | The table of panels: `character_info`; the three fields of `player_shop` |
+| `docs/design.md` [Design-Decision] | 6.5: the window, the limit of 3 letters with its counts, what counts as closed, when a name is in doubt, and why case B stays unread and a joined name was struck. 12.5: what is said |
+| `docs/privacy.md` [Privacy] | What is read: the name in the window Character Info, kept only as the seller of the shop beside it |
+| `docs/compatibility.md` [Compatibility] | The window on Windows, on the Mac and from a browser, as step 6 finds |
 | `docs/release-notes/upcoming/2026-12-28-player-shops-a-seller-s-name-that-the-game-cuts-at-both-ends-is-taken-from-the-window-character-info.md` [User-Visible] | Under "New", and one for plugin authors |
 | `docs/capabilities/`, `docs/taxonomy/` | As `capabilities.yaml` says |
 
-Looked at, and not touched: `README.md`, `docs/screenshots/`, the official site's pages.
+The two tasks' files are deleted once their results are worked through. Looked at, and not touched: `README.md`, `docs/recordings.md`, `docs/screenshots/`, the official site's pages.
 
 **Done when** `tcw validate` passes.
 
