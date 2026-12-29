@@ -29,7 +29,7 @@ Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/r
 
 `cargo dev record-fast [--seconds 20] [--rate 60] <name>`
 
-- **Source:** the Mac's lasting capture (`rust/mac/src/stream.rs`), for the game's window alone.
+- **Source:** the Mac's lasting capture (`rust/mac/src/stream.rs`), for the game's window alone. On Windows a session of Windows Graphics Capture (`rust/windows/src/lasting.rs`), which does not say when the screen showed a picture. By itself it leaves about 16 ms between two pictures, which gave 48 a second on a screen with 144; for this command alone a quarter of the asked time is set (`MinUpdateInterval`).
 - **Memory first, disk afterwards.** Writing a PNG takes longer than the 17 ms between two pictures.
 - **Room:** the pixels of `seconds` x `rate` pictures at 3 bytes each must fit into a quarter of the free memory. Else it refuses, and says how many seconds do.
 - **Kept is the area where the game draws, at the game's own size,** as in every recording. On a Retina screen macOS shows each of the game's pixels as four equal ones, and one of them is kept.
