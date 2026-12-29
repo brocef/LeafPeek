@@ -26,8 +26,10 @@ mod here {
     use mac::keeping::{LASTS, Why};
     use mac::views::{Events, View};
     use mac::{Content, MacCanvas};
-    use objc2::MainThreadMarker;
-    use objc2_foundation::NSPoint;
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSBackingStoreType, NSPanel, NSWindow, NSWindowNumberListOptions, NSWindowStyleMask};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
     use system::{Action, Button, Canvas, Dialog, Drag, Dragged, Event, Face, GameWindow, Rect, RoundedBox, ScrollArea, Shape, Size, Text, Wheel};
 
     type Done = Result<(), String>;
@@ -52,7 +54,7 @@ mod here {
     /// A name, the reason why a person must start it, if so, and the test.
     type Test = (&'static str, Option<&'static str>, fn() -> Done);
 
-    const TESTS: [Test; 17] = [
+    const TESTS: [Test; 19] = [
         ("a_button_tells_of_the_press_and_the_drag_it_had_when_pressed", None, a_button_tells),
         ("a_drag_that_is_ended_for_the_player_ends_where_it_was", None, a_drag_is_let_go),
         ("a_dialog_and_the_drawing_do_nothing_with_the_mouse", None, others_do_nothing),
@@ -66,6 +68,8 @@ mod here {
         ("what_is_kept_is_not_drawn_again_until_the_safety_drawing", WINDOWS, kept_is_not_drawn),
         ("a_window_that_came_to_the_front_is_put_back_in_its_order", WINDOWS, kept_in_order),
         ("a_window_that_was_moved_has_all_shown_again", WINDOWS, moved_is_shown_again),
+        ("a_window_that_was_taken_away_has_all_shown_again", WINDOWS, taken_away_is_shown_again),
+        ("what_is_kept_goes_below_a_window_that_covers_the_game_and_back", WINDOWS, kept_below_a_cover),
         ("with_the_game_gone_what_was_kept_hides_and_a_drag_ends", WINDOWS, gone_hides),
         ("what_has_not_drawn_yet_is_not_kept", WINDOWS, not_drawn_is_not_kept),
         ("what_lacked_something_is_not_kept", WINDOWS, lacking_is_not_kept),
@@ -359,6 +363,71 @@ mod here {
             same!(canvas.state(), before);
             canvas.close();
         }
+        Ok(())
+    }
+
+    fn taken_away_is_shown_again() -> Done {
+        let mut canvas = drawn(uncovered)?;
+        let before = canvas.state();
+        for number in 0..before.len() {
+            canvas.take_away(number);
+            check!(!canvas.keep(&between_points()));
+            same!(canvas.why(), Some(Why::NotVisible));
+            canvas.show(&between_points(), &settings(true));
+            check!(canvas.state() == before);
+        }
+        canvas.close();
+        Ok(())
+    }
+
+    /// The layer of the two windows of `kept_below_a_cover`. It is above the ordinary one, so that an overlay that forgets it lies below the game.
+    const LAYER: i64 = 3;
+    static COVERED: AtomicBool = AtomicBool::new(false);
+
+    fn covered_or_not(_id: u64) -> Option<(WindowInfo, bool)> {
+        Some((WindowInfo { on_screen: true, layer: Some(LAYER), ..WindowInfo::default() }, COVERED.load(Ordering::SeqCst)))
+    }
+
+    /// A small window of the test's own, in front of the others of its layer.
+    fn own_window(main: MainThreadMarker) -> Retained<NSPanel> {
+        let (style, place) = (NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel, NSRect::new(NSPoint::new(100.0, 100.0), NSSize::new(40.0, 40.0)));
+        let window = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(main), place, style, NSBackingStoreType::Buffered, false);
+        // SAFETY: with false, closing the window does not let go of it a second time; `Retained` does that alone.
+        unsafe { window.setReleasedWhenClosed(false) };
+        window.setHidesOnDeactivate(false);
+        window.setLevel(LAYER as isize);
+        window.orderFrontRegardless();
+        window
+    }
+
+    /// Uncovered, all of the overlay lies above both windows. Covered, it lies above the game and below what covers it. `keep` alone does both.
+    fn kept_below_a_cover() -> Done {
+        let main = MainThreadMarker::new().ok_or("not the main thread")?;
+        let (own_game, cover) = (own_window(main), own_window(main));
+        let over = GameWindow { id: own_game.windowNumber() as u64, ..between_points() };
+        COVERED.store(false, Ordering::SeqCst);
+        let mut canvas = MacCanvas::over(covered_or_not)?;
+        canvas.show(&over, &settings(true));
+        canvas.wait(Duration::from_millis(5), &mut |_| {});
+        for covered in [false, true, false, true] {
+            COVERED.store(covered, Ordering::SeqCst);
+            let begun = Instant::now();
+            while !canvas.keep(&over) {
+                check!(canvas.why() == Some(Why::NotDrawn) && begun.elapsed() < Duration::from_secs(1));
+                canvas.wait(Duration::from_millis(5), &mut |_| {});
+            }
+            let state = canvas.state();
+            check!(in_order(&state));
+            let from_front = |window: &NSWindow| {
+                let numbers = NSWindow::windowNumbersWithOptions(NSWindowNumberListOptions(0), main)?;
+                numbers.iter().position(|number| number.as_isize() == window.windowNumber())
+            };
+            let (below, above) = (from_front(&own_game).ok_or("no game")?, from_front(&cover).ok_or("no cover")?);
+            check!(state.iter().filter_map(|shown| shown.from_front).all(|at| at < below && (at > above) == covered));
+        }
+        canvas.close();
+        cover.close();
+        own_game.close();
         Ok(())
     }
 

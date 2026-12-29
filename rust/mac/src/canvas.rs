@@ -336,6 +336,13 @@ impl MacCanvas {
         }
     }
 
+    /// Takes a window off the screen behind the canvas' back, for tests.
+    pub fn take_away(&self, number: usize) {
+        if let Some(pane) = self.pane(number) {
+            pane.put_away();
+        }
+    }
+
     /// Brings a window before all others of its layer, as macOS may do with one that was clicked. For tests.
     pub fn bring_to_front(&self, number: usize) {
         if let Some(pane) = self.pane(number) {

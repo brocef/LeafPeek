@@ -142,7 +142,8 @@ impl Overlay {
     pub fn step(&mut self, now: f64, place: Option<Place>, draw: Draw) -> io::Result<Option<String>> {
         if let Some(window) = &self.window {
             self.window = self.windows.refresh(window)?;
-        } else if now >= self.search_at {
+        } else if now >= self.search_at || self.search_at - now > SEARCH {
+            // the second after a clock that went back
             self.window = self.windows.find_game_window()?;
             self.search_at = now + SEARCH;
         }
@@ -418,6 +419,32 @@ mod tests {
         let ended = Overlay::new(Arc::new(NoWindow { stays: false }), Box::new(canvas.clone()), false).run(&mut program);
         let told = canvas.0.lock().map(|told| told.clone()).unwrap_or_default();
         (ended, told, program.1)
+    }
+
+    /// Counts the searches for a game that is not there.
+    #[derive(Default)]
+    struct Searched(Mutex<u32>);
+
+    impl WindowFinder for Searched {
+        fn find_game_window(&self) -> io::Result<Option<GameWindow>> {
+            self.0.lock().map(|mut count| *count += 1).map_err(|_| io::Error::other("another test broke"))?;
+            Ok(None)
+        }
+
+        fn refresh(&self, _: &GameWindow) -> io::Result<Option<GameWindow>> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_does_not_hold_up_the_search_for_the_game() {
+        let finder = Arc::new(Searched::default());
+        let mut overlay = Overlay::new(Arc::clone(&finder) as Arc<dyn WindowFinder>, Box::new(Told::default()), false);
+        let searches = [100.0, 101.0, 102.0, 50.0, 51.0, 52.0].map(|now| {
+            assert!(overlay.step(now, None, &mut |_| Ok(Vec::new())).is_ok());
+            finder.0.lock().map(|count| *count).unwrap_or_default()
+        });
+        assert_eq!(searches, [1, 1, 2, 3, 3, 4]);
     }
 
     #[test]
