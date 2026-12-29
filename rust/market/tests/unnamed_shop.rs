@@ -405,14 +405,14 @@ fn a_database_that_another_program_holds_has_everything_once_it_is_free() {
             }
             played.see(*at, window.as_ref());
         }
-        // With the times: a look is written again when it ends
-        let looks = |tables: &Tables| ["unnamed", "unnamed_rows"].map(|table| tables[table].clone());
-        let told = (looks(&played.tables()), played.tables()["visits"].len(), listed_by(&played.store));
+        // With the times: a look and a visit are written again when they end
+        let looks = |tables: &Tables| ["unnamed", "unnamed_rows", "visits", "listings"].map(|table| tables[table].clone());
+        let told = (looks(&played.tables()), listed_by(&played.store));
         drop(played.close());
         told
     };
     let free = play(None);
-    assert_eq!((free.0[0].len(), free.1, free.2.as_deref()), (3, 2, Some("listed by 3 shops")));
+    assert_eq!((free.0[0].len(), free.0[2].len(), free.1.as_deref()), (3, 2, Some("listed by 3 shops")));
     for from in (0..76).step_by(3) {
         for long in [1, 6, 20] {
             let to = (from + long).min(77);

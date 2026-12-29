@@ -13,7 +13,7 @@ First a measurement, since the whole plan rests on it.
 - `reader/src/player_shop.rs`: `BUTTONS` gets a third look, `PLAYER_SHOP_BUY_ITEM`, with the pixels that tell it from both looks of "Open Store". A function `buy_item(window, browser) -> bool`, with the same share of pixels as `own_open` (`ENOUGH_OF_BUTTON`).
 - `types/src/player_shop.rs`: the field `buy_item: bool` of `PlayerShop`, "true where the button BUY ITEM is seen, which only another player's shop has".
 - `market/src/analyzer.rs`, `completed`, and `helpers/src/shop_window.rs`, `read_shop`: `false` where an older LeafPeek does not say it.
-- `dev/src/newer.rs`: the field is taken out before the comparison with Python's books.
+- `web/src/proof/newer.rs`: the field is taken out before the comparison with Python's books.
 - Tests in `reader/src/player_shop.rs`: the three pictures, each covered by half and by more, exact and as a browser sends them. The own shop, open and stocked, never says `buy_item`.
 - **Count it** in the stored pictures, with a test that is left out unless asked for (`market/tests/buy_item_recordings.rs`): in how many shops, pictures and pages of other players it is seen, how many rows are lost, and in how many pictures of the own shop it is. Counts only.
 
@@ -25,11 +25,11 @@ The button lit under the mouse needs no picture of its own: the hand lies over i
 
 ## 2. The tables
 
-- `market/src/store/opening.rs`: beside `SCHEMA`, whose text is Python's, a text of its own makes `unnamed` (id, server, channel, map, title, started, seen) and `unnamed_rows` (unnamed, name, item_id, category, price, per_bundle, count, sold, rows), and two indexes: rows by name and look, and looks by `seen`. Neither table goes into `REQUIRED`, since an older file lacks them.
+- `market/src/store/opening.rs`: beside `SCHEMA`, whose text is Python's, a text of its own makes `unnamed` (id, server, channel, map, title, started, seen) and `unnamed_rows` (unnamed, name, item_id, category, price, per_bundle, count, sold, rows), and three indexes: rows by name and look, rows by look, and looks by `seen`. Neither table goes into `REQUIRED`, since an older file lacks them.
 - All of it is one change, under `unless_refused` as `INDEXES` is. In `SCHEMA`, a refusal would put an empty store in memory in the old prices' place.
 - The store knows whether it lacks either table, also one that may be written. Then no question reads the other one, and the next look to be written makes them. A file that was locked at the start hands that on when it is opened (`open_awaited`).
 - `drop_broken_worlds` does the same for `unnamed`.
-- Create `market/src/store/unnamed.rs`: `write_unnamed(look)`, which writes a look and its rows in one `whole` and is counted by `Store::changes`; and `unnamed_of(name, since, world)`, which gives `Listing`s without a seller (`Listing::seller` becomes an `Option`) and with the look's number below 0 as `visit`, so that it is never taken for a visit's.
+- Create `market/src/store/unnamed.rs`: `write_look(look)`, which writes a look and its rows in one `whole` and is counted by `Store::changes`; and `unnamed_of(name, since, world)`, which gives `Listing`s without a seller (`Listing::seller` becomes an `Option`) and with the look's number below 0 as `visit`, so that it is never taken for a visit's.
 - `market/src/proof/evening.rs`, `market/src/proof/store.rs`: the two tables are left out where they are compared with Python's.
 - Tests, new file `market/tests/unnamed_store.rs`: criterion 11, with a database of 0.4.0, one that has only the first of the tables, only the second, and one without the indexes, each opened for writing and for reading only; a disk that is full; a world that is no valid text; a write refused while another program holds the database.
 
@@ -67,7 +67,7 @@ The riskiest step, and still nothing writes a look.
 
 ## 5. Put together
 
-- `market/src/analyzer.rs`: `step` feeds `Looks` after `Visits`, once for each picture, and before the first write, which can end the step early. A look that the database refuses waits and is tried again, as visits are, in a list of its own. `Key` and the kept verdicts get all that is left out, the seller and the title. `Visits` and `Store::write` do not change.
+- `market/src/analyzer.rs`: `step` feeds `Looks` once for each picture, before anything that can end the step early: a picture that the visits know already, records that cannot be read, and the first write. A look that the database refuses waits and is tried again, as visits are, in a list of its own. `Key` and the kept verdicts get all that is left out, the seller and the title. `Visits` and `Store::write` do not change.
 - `market/src/analyzer/shop.rs`, `SELLER_NOT_READ`, and `market/src/page/shop.rs`, `NoShop::said`: the new sentence once the look is written, else today's. "Under the mouse" (`market/src/page.rs:338`) stays, since nothing is kept of a hover there.
 - `market/src/page/cells.rs`, `seller`: "Not read" where the seller is empty, with the title as its note.
 - Tests, new file `market/tests/unnamed_shop.rs`, through `proof::evening::Evening`: criteria 9, 10, 12 and 13.
@@ -81,7 +81,7 @@ The riskiest step, and still nothing writes a look.
 ## 6. Looked at
 
 - `resources/replay.py` counts the rule on the owner's records. The finished code, on a copy of them with the same sellers hidden, must give the same values. Counts only.
-- The time of one drawing with 1,000 looks in the database, beside the same without: at most a tenth more.
+- The time of one drawing with 1,000 looks in the database, beside the same without: at most a tenth more. The first drawing after a write reads all prices anew, so there the looks may cost what as many more visits do.
 
 **Done when** both are written into the implement round.
 
