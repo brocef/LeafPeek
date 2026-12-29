@@ -1,4 +1,4 @@
-//! LeafPeek's Python is at the tag `last-python`, once it is set, and none of it comes back unseen. What people did for a work item once, in `docs/work/`, stays as it was.
+//! LeafPeek's Python is at the tag `last-python`, and none of it comes back unseen. What people did for a work item once, in `docs/work/`, stays as it was.
 
 use crate::{Folder, top, tracked};
 

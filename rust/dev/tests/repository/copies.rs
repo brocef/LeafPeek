@@ -143,6 +143,9 @@ fn named() -> BTreeMap<String, BTreeSet<String>> {
     found
 }
 
+/// How the seller's name does not read: these tell which sentence is said, and it is one part all the same, so no mark needs them.
+const ONE_PART: (&str, [&str; 2]) = ("player_shop", ["covered", "in_view"]);
+
 /// Else two stats would be one, or a drawing with hundreds of parts of somebody's own reader would be too large.
 #[test]
 fn a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others() {
@@ -150,7 +153,10 @@ fn a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others() 
     assert!(named.values().any(|facts| facts.len() > 1), "{named:?}");
     named.insert("somebody.names".to_owned(), BTreeSet::new());
     let all: BTreeSet<String> = named.values().flatten().cloned().chain(["line", "read", "why"].map(str::to_owned)).collect();
-    for (reader, wanted) in named {
+    for (reader, mut wanted) in named {
+        if reader == ONE_PART.0 {
+            assert!(ONE_PART.1.iter().all(|fact| wanted.remove(*fact)), "{wanted:?}");
+        }
         let facts = all.iter().map(|name| (name.clone(), Fact::Whole(1))).collect();
         let mark = About::from(&Unread { reader: reader.clone(), part: "stat".to_owned(), code: "value_unread".to_owned(), facts, place: None });
         assert_eq!(mark.facts.into_iter().map(|(name, _)| name).collect::<BTreeSet<_>>(), wanted, "{reader}");

@@ -123,8 +123,8 @@ It ends with an error when anything failed, and names it. It does three things:
 
 LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hold what that version answered: to single functions, to pictures, and to whole evenings of play. Rust must give the same.
 
-- **The books are closed.** The scripts that wrote them, and the Python that they asked, are at the tag `last-python`, once it is set: the last commit that had both. Nobody needs them for daily work.
-- **A comment that says "Follows `….py`"** names the file of version 0.3 that the code was written after, and so does a test's name in the lists `rust/books/tests-*.md`. These files are at the tag `last-python` too, once it is set. New code needs no such line.
+- **The books are closed.** The scripts that wrote them, and the Python that they asked, are at the tag `last-python`: the last commit that had both. Nobody needs them for daily work.
+- **A comment that says "Follows `….py`"** names the file of version 0.3 that the code was written after, and so does a test's name in the lists `rust/books/tests-*.md`. These files are at the tag `last-python` too. New code needs no such line.
 - **A new case is a test in Rust,** beside the code it is about, with the answer that is right written into it. Add one at each limit, from both sides.
 - **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name those cases, with the reason, in the list of the comparison in `rust/dev/src/`, as `OTHERWISE` in
   `evenings.rs` does, and write a test for the new answer. Do not change a line of a book: it says what Python answered.

@@ -28,24 +28,33 @@ fn told(table: &Json) -> i64 {
 #[test]
 fn the_tables_are_whole_and_hold_only_facts() {
     let (items, maps) = (table("items.json"), table("maps.json"));
-    for (table, name, facts, may) in
-        [(&items, "items", &["id", "name", "category", "sub_category", "cash"][..], Some("one_item")), (&maps, "maps", &["id", "name", "street", "region", "town"], None)]
-    {
+    for (table, name, facts, may) in [
+        (&items, "items", &["id", "name", "category", "sub_category", "cash"][..], &["one_item", "npc_price"][..]),
+        (&maps, "maps", &["id", "name", "street", "region", "town"], &[]),
+    ] {
         let records = list(table, name);
         assert_eq!(records.len() as i64, told(table), "{name}");
         let mut ids = std::collections::BTreeSet::new();
         for record in records {
             let fields: Vec<&str> = record.object().unwrap().iter().map(|(field, _)| field).collect();
-            assert!(facts.iter().all(|fact| fields.contains(fact)) && fields.iter().all(|field| facts.contains(field) || Some(*field) == may), "{name}: {fields:?}");
+            assert!(facts.iter().all(|fact| fields.contains(fact)) && fields.iter().all(|field| facts.contains(field) || may.contains(field)), "{name}: {fields:?}");
             assert!(ids.insert(record.get("id").and_then(Json::whole).unwrap()), "{name}: an ID stands twice");
             assert_eq!(text(record, "name"), text(record, "name").trim(), "{name}");
         }
     }
+    let mut paid = 0;
     for record in list(&items, "items") {
         let kinds = [(1, "Equip"), (2, "Use"), (3, "Setup"), (4, "Etc"), (5, "Cash")];
         let first = record.get("id").and_then(Json::whole).unwrap().to_string().chars().next().and_then(|digit| digit.to_digit(10));
         assert!(!text(record, "name").is_empty() && kinds.contains(&(first.unwrap(), text(record, "category"))), "{}", text(record, "name"));
+        // Both stand only where there is something to say: the name belongs to one item alone, and an NPC shop pays for it
+        assert!(record.get("one_item").is_none_or(|one| *one == Json::Bool(true)), "{}", text(record, "name"));
+        if let Some(price) = record.get("npc_price") {
+            assert!(price.whole().is_some_and(|price| price > 0), "{}", text(record, "name"));
+            paid += 1;
+        }
     }
+    assert!(paid > 1_000, "only {paid} items have what an NPC shop pays");
 }
 
 /// `tests/items_seen_before.json`: items that were seen in the game, with how its messages shortened their names.
