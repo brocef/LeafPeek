@@ -1,4 +1,7 @@
-//! Every message of a fast recording, by all its pictures.
+//! The reference: every message of a fast recording that LeafPeek's reader can read in at least one of all its pictures.
+//!
+//! It is no proof of what the game said. A line that the reader reads in no picture, or misreads in the same way in all, is missing or wrong here as it is in
+//! LeafPeek. For EXP the status bar would show that. For mesos and items nothing does but looking at the pictures.
 //!
 //! A new message takes the lowest place and moves the others up. All fade slowly: at 60 pictures a second a line loses about 0.004 of its strength from one picture
 //! to the next, and at most 0.01 was seen, while a new line with the same text is brighter than the one that stood there by 0.1 or more, unless it comes
@@ -61,6 +64,15 @@ pub struct Message {
     pub cut: bool,
 }
 
+/// What following the lines gave.
+#[derive(Debug, Default)]
+pub struct Followed {
+    /// In the order in which they came.
+    pub messages: Vec<Message>,
+    /// So many pictures had the same message in every place. One more of it changes nothing there but the strength, and that too little when it comes at once.
+    pub alike: usize,
+}
+
 struct Standing {
     message: usize,
     strength: f64,
@@ -85,9 +97,8 @@ fn moved(standing: &[Option<Standing>], lines: &[Option<(What, f64)>], messages:
     (0..=lines.len()).filter(|moved| stays(*moved)).min_by_key(|moved| odd(*moved)).unwrap_or(lines.len())
 }
 
-/// Every message, in the order in which they came.
-pub fn followed(pictures: &[(f64, &Read)]) -> Vec<Message> {
-    let mut messages: Vec<Message> = Vec::new();
+pub fn followed(pictures: &[(f64, &Read)]) -> Followed {
+    let (mut messages, mut alike): (Vec<Message>, usize) = (Vec::new(), 0);
     let mut standing: Vec<Option<Standing>> = Vec::new();
     for (picture, (time, read)) in pictures.iter().enumerate() {
         let moved = moved(&standing, &read.lines, &messages, *time);
@@ -111,6 +122,9 @@ pub fn followed(pictures: &[(f64, &Read)]) -> Vec<Message> {
                 (place.strength, place.at) = (*strength, *time);
             }
         }
+        let mut says = standing.iter().map(|place| Some(&messages.get(place.as_ref()?.message)?.what));
+        let newest = says.next().flatten();
+        alike += usize::from(newest.is_some() && says.all(|what| what == newest));
     }
     let end = pictures.last().map_or(0.0, |(time, _)| *time);
     for message in &mut messages {
@@ -118,7 +132,7 @@ pub fn followed(pictures: &[(f64, &Read)]) -> Vec<Message> {
         message.not_read = between.saturating_sub(message.read);
         message.cut |= message.last >= end;
     }
-    messages
+    Followed { messages, alike }
 }
 
 /// What the status bar's EXP rose by, and over how many steps. None when the level changed or it was never read.
@@ -129,16 +143,27 @@ fn risen(pictures: &[(f64, &Read)]) -> Option<(i64, usize)> {
     (first.1 == last.1).then_some((last.0 - first.0, steps))
 }
 
-pub fn told(messages: &[Message], pictures: &[(f64, &Read)], length: f64) -> String {
+pub fn told(Followed { messages, alike }: &Followed, pictures: &[(f64, &Read)], length: f64) -> String {
     let new: Vec<&Message> = messages.iter().filter(|message| message.first > pictures.first().map_or(0.0, |(time, _)| *time)).collect();
     let kinds: Vec<String> = KINDS.iter().map(|(name, kinds)| format!("{name} {}", of_kind(new.iter().copied(), kinds))).collect();
-    let mut lines = vec![format!("The truth, from {} pictures in {length:.1} s: {} messages ({})", pictures.len(), new.len(), kinds.join(", "))];
+    let mut lines = vec![format!(
+        "What the reader can read in at least one of {} pictures in {length:.1} s: {} messages ({}). This is the reference.",
+        pictures.len(),
+        new.len(),
+        kinds.join(", ")
+    )];
     let exp: i64 = new.iter().filter(|message| message.what.kind != GainKind::Mesos && message.what.kind != GainKind::Item).map(|message| message.what.amount).sum();
     lines.push(match risen(pictures) {
         Some((risen, steps)) if risen == exp => format!("  EXP: the messages say {exp}, and so does the status bar, in {steps} steps"),
         Some((risen, steps)) => format!("  EXP: DIFFERS: the messages say {exp}, and the status bar rose by {risen} in {steps} steps"),
         None => format!("  EXP: the messages say {exp}; the status bar cannot tell, since the level changed or it could not be read"),
     });
+    lines.push("  Mesos and items: nothing checks them. One that the reader reads in no picture, or always misreads, is missing or wrong here and in the numbers below".to_owned());
+    if *alike > 0 {
+        lines.push(format!(
+            "  WARNING: {alike} pictures have the same message in every place. More of it that came at once there would not be seen, so the reference can lack some"
+        ));
+    }
     let mut seconds: Vec<f64> = new.iter().filter(|message| !message.cut).map(|message| message.last - message.first).collect();
     seconds.sort_by(f64::total_cmp);
     if let (Some(least), Some(middle), Some(most)) = (seconds.first(), seconds.get(seconds.len() / 2), seconds.last()) {
@@ -153,7 +178,7 @@ pub fn told(messages: &[Message], pictures: &[(f64, &Read)], length: f64) -> Str
     let together = new.iter().map(|one| new.iter().filter(|other| (one.first..one.first + TOGETHER).contains(&other.first)).count()).max().unwrap_or(0);
     lines.push(format!("  At once: up to {most} lines to read; up to {together} came within {TOGETHER} s"));
     let unread = pictures.iter().filter(|(_, read)| read.unread > 0).count();
-    lines.push(format!("  Pictures with a fresh line that could not be read: {unread}"));
+    lines.push(format!("  Pictures with a fresh line that could not be read, although its closing bracket could: {unread}"));
     lines.join("\n")
 }
 
@@ -185,15 +210,32 @@ mod tests {
         (0..(seconds / EVERY) as usize).map(picture).collect()
     }
 
-    fn truth(pictures: &[(f64, Read)]) -> Vec<Message> {
-        followed(&pictures.iter().map(|(time, read)| (*time, read)).collect::<Vec<_>>())
+    fn found_in(pictures: &[(f64, Read)]) -> Vec<Message> {
+        followed(&pictures.iter().map(|(time, read)| (*time, read)).collect::<Vec<_>>()).messages
+    }
+
+    /// 12 equal ones in 12 pictures: only the six that fill the places are found, which is said. With another one among them there is nothing to warn of.
+    #[test]
+    fn a_reference_that_can_lack_equal_messages_says_so() {
+        let mut come: Vec<_> = (0..12).map(|number| (0.5 + f64::from(number) * EVERY, exp(45))).collect();
+        let told_of = |come: &[(f64, What)]| {
+            let pictures = play(come, 0.25, None, 1.0);
+            let all: Vec<_> = pictures.iter().map(|(time, read)| (*time, read)).collect();
+            told(&followed(&all), &all, 1.0)
+        };
+        let equal = told_of(&come);
+        assert!(equal.contains("6 messages (EXP 6") && equal.contains("WARNING: ") && equal.contains("DIFFERS"), "{equal}");
+        come.truncate(5);
+        come.push((0.7, exp(69)));
+        let other = told_of(&come);
+        assert!(other.contains("6 messages (EXP 6") && !other.contains("WARNING"), "{other}");
     }
 
     #[test]
     fn equal_messages_are_told_apart_at_every_speed_of_fading() {
         for fades in [0.1, 0.25, 1.2] {
             let come: Vec<_> = [0.5, 0.9, 1.4, 1.41, 1.42, 2.5].map(|at| (at, exp(45))).to_vec();
-            let found = truth(&play(&come, fades, None, 4.0));
+            let found = found_in(&play(&come, fades, None, 4.0));
             assert_eq!(found.len(), 6, "fading {fades}: {found:?}");
             assert!(found.iter().zip(&come).all(|(message, (at, _))| message.first - at < EVERY + 1e-9));
         }
@@ -203,22 +245,22 @@ mod tests {
     #[test]
     fn different_messages_that_come_at_once_are_told_apart() {
         let come: Vec<_> = (0..12).map(|number| (0.5 + f64::from(number) * EVERY, exp(40 + i64::from(number)))).collect();
-        let found = truth(&play(&come, 0.25, None, 2.0));
+        let found = found_in(&play(&come, 0.25, None, 2.0));
         assert_eq!(found.iter().map(|message| message.what.amount).collect::<Vec<_>>(), (40..52).collect::<Vec<_>>());
     }
 
     /// 0.55 of the strength is lost before a line cannot be read.
     #[test]
     fn a_message_is_there_from_its_first_picture_to_its_last() {
-        let found = truth(&play(&[(0.5, exp(45))], 1.1, None, 3.0));
+        let found = found_in(&play(&[(0.5, exp(45))], 1.1, None, 3.0));
         assert!((found[0].last - found[0].first - 0.5).abs() < 2.0 * EVERY && !found[0].cut && found[0].not_read == 0, "{found:?}");
-        assert!(truth(&play(&[(0.5, exp(45))], 0.1, None, 3.0))[0].cut); // it is still there at the end
+        assert!(found_in(&play(&[(0.5, exp(45))], 0.1, None, 3.0))[0].cut); // it is still there at the end
     }
 
     #[test]
     fn a_line_that_is_covered_for_a_time_is_still_the_same() {
         let come = [(0.5, exp(45)), (0.9, exp(69))];
-        let found = truth(&play(&come, 0.25, Some((1, 1.0, 1.5)), 2.0));
+        let found = found_in(&play(&come, 0.25, Some((1, 1.0, 1.5)), 2.0));
         assert_eq!(found.len(), 2);
         assert_eq!((found[0].not_read, found[1].not_read), (30, 0));
     }

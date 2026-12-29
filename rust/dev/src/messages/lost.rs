@@ -9,7 +9,7 @@ use picture::LetterSet;
 use types::{Data, Event, GainKind};
 
 use super::KINDS;
-use super::truth::{Message, What};
+use super::reference::{Message, What};
 use crate::replay_live::game::Film;
 
 /// The first picture is shown so long before, so that LeafPeek knows the character when the game goes on, as it does while somebody plays.
@@ -66,12 +66,14 @@ pub struct Count {
 
 pub type Told = [Count; KINDS.len()];
 
-/// Holds what was told against the truth. A message counts only when it came after the first of these pictures and by the last, since only then LeafPeek could tell
-/// it. Each that was told is taken for the oldest equal one that was there by then and is not told yet.
-pub fn compared(truth: &[Message], told: &[(f64, What)], pictures: &[(f64, usize)]) -> Told {
+/// Holds what was told against the reference. A message counts only when it came after the first of these pictures and by the last, since only then LeafPeek could
+/// tell it. Each that was told is taken for an equal one that is not told yet, had come by then, and could be read until then or until one look before: of
+/// several, for the one that goes first. While two equal ones stand there together, one that is told twice cannot be told apart from both told once.
+pub fn compared(reference: &[Message], told: &[(f64, What)], pictures: &[(f64, usize)]) -> Told {
     let (first, last) = (pictures.first().map_or(0.0, |(time, _)| *time), pictures.last().map_or(0.0, |(time, _)| *time));
-    let there: Vec<&Message> = truth.iter().filter(|message| message.first > first && message.first <= last).collect();
-    let mut found = vec![false; there.len()];
+    let there: Vec<&Message> = reference.iter().filter(|message| message.first > first && message.first <= last).collect();
+    let look_after = |message: &Message| pictures.get(pictures.partition_point(|(time, _)| *time <= message.last)).map_or(f64::INFINITY, |(time, _)| *time);
+    let mut open: Vec<(&Message, f64)> = there.iter().map(|message| (*message, look_after(message))).collect();
     let mut counts = Told::default();
     let place = |kind: GainKind| KINDS.iter().position(|(_, kinds)| kinds.contains(&kind)).unwrap_or(0);
     let mut add = |kind, to: fn(&mut Count) -> &mut usize| {
@@ -80,9 +82,10 @@ pub fn compared(truth: &[Message], told: &[(f64, What)], pictures: &[(f64, usize
         }
     };
     for (time, what) in told {
-        let one = there.iter().zip(&mut found).find(|(message, found)| !**found && message.what == *what && message.first <= *time);
-        if let Some((_, found)) = one {
-            *found = true;
+        let fits = open.iter().enumerate().filter(|(_, (message, until))| message.what == *what && message.first <= *time && *time <= *until);
+        let one = fits.min_by(|(_, (_, one)), (_, (_, other))| one.total_cmp(other)).map(|(place, _)| place);
+        if let Some(one) = one {
+            open.remove(one);
             add(what.kind, |count| &mut count.told);
         } else {
             add(what.kind, |count| &mut count.more);
@@ -94,7 +97,8 @@ pub fn compared(truth: &[Message], told: &[(f64, What)], pictures: &[(f64, usize
 
 /// A line for each number of looks a second, all its starting points together. 0 stands for every picture.
 pub fn table(runs: &[(u32, Told)]) -> String {
-    let mut lines = vec!["What LeafPeek tells, all starting points together: missed and told too often, of those that came".to_owned()];
+    let mut lines =
+        vec!["What LeafPeek tells, all starting points together: missed and told too often, of those in the reference. The looks come evenly, none late or left out".to_owned()];
     let mut rates: Vec<u32> = runs.iter().map(|(rate, _)| *rate).collect();
     rates.dedup();
     for rate in rates {
@@ -134,14 +138,33 @@ mod tests {
 
     #[test]
     fn a_missed_one_and_one_too_many_are_counted_apart() {
-        let truth = [message(0.1, 45), message(1.0, 45), message(2.0, 69), message(3.0, 45), message(9.0, 45)];
+        let reference = [message(0.1, 45), message(1.0, 45), message(2.0, 69), message(3.0, 45), message(9.0, 45)];
         let pictures = [(0.5, 0), (5.0, 1)];
         // The first came before the first look and the last after the last. 45 is told once too often, and of 69 nothing is told
         let told = [(1.1, exp(45)), (1.2, exp(45)), (3.2, exp(45))];
-        assert_eq!(compared(&truth, &told, &pictures)[0], Count { there: 3, told: 2, more: 1 });
-        let table = table(&[(5, compared(&truth, &told, &pictures)), (5, compared(&truth, &[], &pictures)), (0, Told::default())]);
+        assert_eq!(compared(&reference, &told, &pictures)[0], Count { there: 3, told: 2, more: 1 });
+        let table = table(&[(5, compared(&reference, &told, &pictures)), (5, compared(&reference, &[], &pictures)), (0, Told::default())]);
         assert!(table.contains(" 5 looks a second, 2 starts: EXP 4 missed, 1 too often, of 6; mesos 0 missed"), "{table}");
         assert!(table.contains("every picture: EXP 0 missed, 0 too often, of 0"), "{table}");
+    }
+
+    /// 45 comes at 1 s and is gone at 2 s, and another comes at 4 s. What is told at 4 s cannot be the first, however often it is told.
+    #[test]
+    fn a_missed_message_is_not_made_good_by_a_later_equal_one_that_is_told_twice() {
+        let reference = [message(1.0, 45), message(4.0, 45)];
+        let pictures: Vec<_> = (0..30).map(|look| (f64::from(look) / 5.0, 0)).collect();
+        assert_eq!(compared(&reference, &[(4.0, exp(45)), (4.2, exp(45))], &pictures)[0], Count { there: 2, told: 1, more: 1 });
+        // One look after it was read last it can still be told, and two looks after no more
+        assert_eq!(compared(&reference, &[(2.2, exp(45)), (4.0, exp(45))], &pictures)[0], Count { there: 2, told: 2, more: 0 });
+        assert_eq!(compared(&reference, &[(2.4, exp(45)), (4.0, exp(45))], &pictures)[0], Count { there: 2, told: 1, more: 1 });
+    }
+
+    /// The first is covered soon after it came and the second stays. Both are told, the second first.
+    #[test]
+    fn of_two_equal_ones_the_one_that_goes_first_is_taken_first() {
+        let reference = [Message { last: 6.0, ..message(1.0, 45) }, Message { last: 2.0, ..message(1.5, 45) }];
+        let pictures: Vec<_> = (0..35).map(|look| (f64::from(look) / 5.0, 0)).collect();
+        assert_eq!(compared(&reference, &[(1.6, exp(45)), (4.0, exp(45))], &pictures)[0], Count { there: 2, told: 2, more: 0 });
     }
 
     #[test]
@@ -151,8 +174,8 @@ mod tests {
 
     #[test]
     fn a_party_s_bonus_is_exp_of_its_own() {
-        let truth = [message(1.0, 45)];
+        let reference = [message(1.0, 45)];
         let bonus = What { kind: GainKind::PartyExp, ..exp(45) };
-        assert_eq!(compared(&truth, &[(1.1, bonus)], &[(0.0, 0), (5.0, 1)])[0], Count { there: 1, told: 0, more: 1 });
+        assert_eq!(compared(&reference, &[(1.1, bonus)], &[(0.0, 0), (5.0, 1)])[0], Count { there: 1, told: 0, more: 1 });
     }
 }
