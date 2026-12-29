@@ -39,6 +39,47 @@ impl NoShop {
     }
 }
 
+/// What the player can do where a seller's name does not read. None of the lines promises that it will read then, nor names another player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Advice {
+    /// Nothing covers the name, and the window "Character Info" is not there.
+    Click,
+    /// Something covers it, and the window is not there.
+    Uncover,
+    /// The window was there before the shop.
+    CloseFirst,
+    /// The window's name is not the shop's.
+    Another,
+    /// The two windows show too little of the name.
+    NoHelp,
+}
+
+impl Advice {
+    /// As long as the overlay's panel has room for.
+    pub fn on_the_game(self) -> &'static str {
+        match self {
+            Self::Click => "For the seller, click SELLER INFO",
+            Self::Uncover => "Uncover the name, or click SELLER INFO",
+            Self::CloseFirst => "Close Character Info, click SELLER INFO again",
+            Self::Another => "Character Info shows another player",
+            Self::NoHelp => "Character Info did not help with the name",
+        }
+    }
+
+    pub fn on_the_page(self) -> &'static str {
+        match self {
+            Self::Click => "The seller's name cannot be read here. Click SELLER INFO in the shop: the name may be readable there.",
+            Self::Uncover => "Something covers the seller's name. Move the mouse or a window off it, or click SELLER INFO in the shop.",
+            Self::CloseFirst => "Character Info was open before this shop was in sight, so it can be another player's. Close it, then click SELLER INFO in this shop.",
+            Self::Another => "Character Info shows another player. Close it, then click SELLER INFO in this shop.",
+            Self::NoHelp => {
+                "Character Info did not help: too little of the name can be seen in the two windows. If the mouse or a window covers it, move that away. Otherwise this \
+                 shop stays without a seller."
+            }
+        }
+    }
+}
+
 /// Why a row has no market value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
@@ -106,6 +147,8 @@ pub struct ShopRow {
 pub struct Shop {
     pub open: bool,
     pub why: Option<NoShop>,
+    /// Beside a reason, once it has lasted.
+    pub advice: Option<Advice>,
     pub seller: Option<String>,
     pub title: String,
     pub own: bool,
@@ -223,6 +266,7 @@ impl Page {
         }
         let mut below: Vec<String> = Vec::new();
         below.extend(unnamed.then(|| shop.why.unwrap_or(NoShop::SellerNotRead).said().to_owned()));
+        below.extend(shop.advice.filter(|_| unnamed).map(|advice| advice.on_the_page().to_owned()));
         below.extend(verdict.filter(|verdict| !verdict.is_empty()).map(str::to_owned));
         below.push(self.below_the_shop(shop)?);
         if shop.npc_prices {

@@ -69,8 +69,16 @@ fn gain_line(given: &Arguments) -> Result<Value, String> {
         let own = row.checked_sub(NEWEST).map_or(&[][..], |row| line.view().row(row));
         into.iter_mut().zip(own).for_each(|(made, pixel)| *made = *pixel);
     });
-    let context =
-        Context { browser: given.truth("browser")?, letters: letters(given)?, whole: area.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+    let context = Context {
+        browser: given.truth("browser")?,
+        letters: letters(given)?,
+        whole: area.view(),
+        start: None,
+        kept: None,
+        pointer: &Cell::new(None),
+        refused: &Cell::new(None),
+        shop: &Cell::default(),
+    };
     let reader = GainMessages.readers().first().ok_or("the messages have no reader")?;
     let found = reader.read(area.view().cut(Area { top: 0, left: 0, height, width }), &context).map_err(|fault| format!("{fault:?}"))?;
     let values: Vec<_> = found.iter().map(|reading| reading.value.as_ref()).collect();
@@ -88,7 +96,16 @@ fn all_of(panel: &dyn Panel, given: &Arguments) -> Result<Value, String> {
 /// Where the messages can be in a picture of which only parts were sent, when they were found at (x, y).
 fn gains_place(given: &Arguments) -> Result<Value, String> {
     let pixels = pixels(given)?;
-    let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+    let context = Context {
+        browser: false,
+        letters: LetterSet::Crossover,
+        whole: pixels.view(),
+        start: None,
+        kept: None,
+        pointer: &Cell::new(None),
+        refused: &Cell::new(None),
+        shop: &Cell::default(),
+    };
     let found = GainMessages.in_a_part(&context, PanelPlace { x: given.whole("x")?, y: given.whole("y")? });
     Ok(found.into_iter().map(|place| json!([place.x, place.y])).collect())
 }

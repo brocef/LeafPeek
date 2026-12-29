@@ -84,7 +84,7 @@ impl Glances {
         }
         // Only the game's own pictures have any between: a page's are all looks.
         let asked = Asked { browser: false, letters: with.letters, kept: Some(&self.steps), panels: with.panels };
-        let Found { analysis, faults, .. } = analyse_wanted(&seen.pixels, &asked, Wanted { parts: None, needed: with.needed }, &mut |_| ());
+        let Found { analysis, faults, .. } = analyse_wanted(&seen.pixels, &asked, Wanted { needed: with.needed, ..Wanted::default() }, &mut |_| ());
         if let Some((reader, Fault(why))) = faults.first() {
             return Err(format!("the reader {reader} failed ({why})"));
         }

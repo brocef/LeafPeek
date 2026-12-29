@@ -353,8 +353,16 @@ mod tests {
             })
         };
         let read = |part: &Pixels, over: Option<&Mask>| {
-            let context =
-                Context { browser: false, letters: LetterSet::Crossover, whole: part.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+            let context = Context {
+                browser: false,
+                letters: LetterSet::Crossover,
+                whole: part.view(),
+                start: None,
+                kept: None,
+                pointer: &Cell::new(None),
+                refused: &Cell::new(None),
+                shop: &Cell::default(),
+            };
             whole_slot(part.view(), (1, 1), Some("use"), over.map(Mask::view), &context)
         };
         assert!(read(&part(EMPTY, 0), None)?.empty);

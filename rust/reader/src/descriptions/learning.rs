@@ -13,7 +13,7 @@ use super::name::{Name, first_line, name, own_name};
 use super::stats::{LAST_LINE, SPEED, SPEEDS, TYPE, base_and_change, equipment_lines, number, parts, stat_tops};
 use super::{BESIDE, DOT_AT, HEIGHT, Letters, NAME_HEIGHT, ORANGE, TEXT, WHITE, WIDTH, across, filled, from_corner, right_of, texts};
 use crate::analysis::{corner, interface};
-use crate::panels::{Context, Fault};
+use crate::panels::{Context, Fault, ShopPlaces};
 use crate::player_shop::Refused;
 use crate::pointer::Placed;
 use crate::tables::items::{self, gender};
@@ -164,8 +164,8 @@ pub struct ValueBox {
 }
 
 /// What the functions here read a picture with: the game's own colours, and nothing remembered.
-fn reading<'a>(whole: View<'a>, letters: LetterSet, pointer: &'a Cell<Option<Placed>>, refused: &'a Cell<Option<Refused>>) -> Context<'a> {
-    Context { browser: false, letters, whole, start: None, kept: None, pointer, refused }
+fn reading<'a>(whole: View<'a>, letters: LetterSet, pointer: &'a Cell<Option<Placed>>, refused: &'a Cell<Option<Refused>>, shop: &'a Cell<ShopPlaces>) -> Context<'a> {
+    Context { browser: false, letters, whole, start: None, kept: None, pointer, refused, shop }
 }
 
 /// The part of the interface's picture that an area covers; nothing for an area that begins off the picture, as Python's negative places give there.
@@ -195,8 +195,8 @@ fn ink_touches_edge(one: View, line: &ValueLine) -> bool {
 pub fn value_boxes(pixels: &Pixels, areas: &BTreeMap<&'static str, ReadArea>, letters: LetterSet) -> Result<Vec<ValueBox>, Fault> {
     let Some(area) = areas.get(super::NAME) else { return Ok(Vec::new()) };
     let picture = interface(pixels, area);
-    let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
-    let context = reading(picture, letters, &pointer, &refused);
+    let (picture, pointer, refused, shop) = (picture.view(), Cell::new(None), Cell::new(None), Cell::default());
+    let context = reading(picture, letters, &pointer, &refused, &shop);
     let seen = window(picture, area);
     let mut found = Vec::new();
     for (x, y) in dots(seen, false) {
@@ -300,8 +300,8 @@ pub fn why_no_line(
     const NO_DESCRIPTION: &str = "no description"; // its dot may be under the mouse
     let Some(area) = areas.get(super::NAME) else { return Ok(Err(NO_DESCRIPTION)) };
     let picture = interface(pixels, area);
-    let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
-    let context = reading(picture, letters, &pointer, &refused);
+    let (picture, pointer, refused, shop) = (picture.view(), Cell::new(None), Cell::new(None), Cell::default());
+    let context = reading(picture, letters, &pointer, &refused, &shop);
     let seen = window(picture, area);
     let dots: Vec<(usize, usize)> = dots(seen, false).into_iter().map(|(x, y)| (seen.area().left + x, seen.area().top + y)).collect();
     let Some((&(x, y), others)) = dots.split_first() else { return Ok(Err(NO_DESCRIPTION)) };
@@ -374,8 +374,8 @@ mod tests {
         let readings = BTreeMap::from([("inventory", Reading::of(Value::Inventory(inventory)))]);
         let area = ReadArea { x: 100, y: 200, width: 100, height: 100, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: false };
         let areas = BTreeMap::from([("inventory", area)]);
-        let (picture, pointer, refused) = (Pixels::by_rows(1, 1, |_, _| ()), Cell::new(None), Cell::new(None));
-        let context = reading(picture.view(), LetterSet::Crossover, &pointer, &refused);
+        let (picture, pointer, refused, shop) = (Pixels::by_rows(1, 1, |_, _| ()), Cell::new(None), Cell::new(None), Cell::default());
+        let context = reading(picture.view(), LetterSet::Crossover, &pointer, &refused, &shop);
         for (point, texts) in [
             ((110, 220), vec!["Leaf"]),
             ((141, 249), vec!["Leaf"]),

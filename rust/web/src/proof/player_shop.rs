@@ -71,5 +71,17 @@ fn told<T>(found: Result<T, Fault>) -> Result<T, String> {
 fn asked(given: &Arguments, ask: impl FnOnce(&Pixels, &Context) -> Result<Value, String>) -> Result<Value, String> {
     let pixels = given.pixels::<3>("pixels")?;
     let letters = if given.truth("windows")? { LetterSet::Windows } else { LetterSet::Crossover };
-    ask(&pixels, &Context { browser: given.truth("browser")?, letters, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
+    ask(
+        &pixels,
+        &Context {
+            browser: given.truth("browser")?,
+            letters,
+            whole: pixels.view(),
+            start: None,
+            kept: None,
+            pointer: &Cell::new(None),
+            refused: &Cell::new(None),
+            shop: &Cell::default(),
+        },
+    )
 }

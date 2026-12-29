@@ -151,7 +151,10 @@ VERSION = re.compile(r"\bLeafPeek \d+\.\d+\.\d+(-dev)?")
 RUNS_ON = re.compile(r"(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$", re.MULTILINE)
 
 
-PANELS_OF_RUST = ("to_sell", "dragged_item")  # those that 0.4 reads and Python does not, in the order in which it names them
+PANELS_OF_RUST = ("to_sell", "dragged_item", "character_info")  # those that 0.4 reads and Python does not, in the order in which it names them
+SELLER_OR_TITLE = "once it has read the seller's name or the shop's title."  # 0.4 keeps a shop's prices without its seller, and says so
+SELLER_ALONE = "once it has read the seller's name."
+TABLES_OF_RUST = ("unnamed", "unnamed_rows")  # the shops kept without a seller's name
 ANOTHER_PACE = re.compile(r"^# The most pictures read each second.*\n", re.MULTILINE)  # what settings/core.yaml says above `pictures_per_second`
 
 
@@ -178,7 +181,7 @@ def plain(step):
     if isinstance(answer, dict) and "failed" in answer:  # a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
         answer["failed"] = answer["failed"].removeprefix("ValueError: ")
     if isinstance(answer, dict) and isinstance(answer.get("view"), str):
-        answer["view"] = without_what_is_new(json.loads(answer["view"]))
+        answer["view"] = without_what_is_new(json.loads(answer["view"].replace(SELLER_OR_TITLE, SELLER_ALONE)))
     return {"answer": answer, "lines": [[how, without_the_version(line)] for how, line in step["lines"]], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3", "core.yaml")) else 0 for path, file in step["files"].items()}}
 
 
@@ -217,7 +220,8 @@ def rows_of(content, folder):
     with sqlite3.connect(path) as database:
         found = {name: [list(row) for row in database.execute(f'SELECT * FROM "{name}"')] for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")}
     database.close()
-    return found
+    # Those that 0.4 alone has are left out while they are empty. A row in one is a difference: every shop shown here has a seller that reads
+    return {name: rows for name, rows in found.items() if rows or name not in TABLES_OF_RUST}
 
 
 def kept(run, folder):

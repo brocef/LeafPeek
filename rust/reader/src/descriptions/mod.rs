@@ -524,7 +524,7 @@ mod tests {
         });
         let (pointer, refused) = (Cell::new(None), Cell::new(None));
         let start = browser.then_some((0, 0));
-        let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start, kept: None, pointer: &pointer, refused: &refused };
+        let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start, kept: None, pointer: &pointer, refused: &refused, shop: &Cell::default() };
         (DescriptionPanel.locate(&context), DescriptionReader.read(picture.view(), &context).unwrap_or_default())
     }
 
@@ -535,7 +535,16 @@ mod tests {
             for browser in [false, true] {
                 let picture = Pixels::by_rows(height, width, |_, _| ());
                 let (pointer, refused) = (Cell::new(None), Cell::new(None));
-                let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+                let context = Context {
+                    browser,
+                    letters: LetterSet::Crossover,
+                    whole: picture.view(),
+                    start: None,
+                    kept: None,
+                    pointer: &pointer,
+                    refused: &refused,
+                    shop: &Cell::default(),
+                };
                 assert!(DescriptionPanel.locate(&context).is_err_and(|why| why.reason == "not_open"), "{height} x {width}, browser: {browser}");
             }
         }

@@ -46,6 +46,8 @@ panels:
     title: Player shop
     reads: {all: The seller's name and every row in sight are read.}
     parts:
+      - {part: seller, codes: [unread], with: covered, say: "Something covers the seller's name, so it does not read.", short: Something covers the seller's name}
+      - {part: seller, codes: [unread], with: in_view, say: "The seller's name does not read, though nothing covers it.", short: The seller's name does not read}
       - {part: seller, codes: [unread], say: The seller's name does not read., short: The seller's name does not read}
       - {part: row, codes: [in_view], with: row, say: "Row {row} from the top does not read, though nothing covers it.", many: "Rows {row} from the top do not read, though nothing covers them.",
          short: "Row {row} of the shop does not read", short_many: "{count} rows of the shop do not read"}
