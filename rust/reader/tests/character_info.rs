@@ -159,6 +159,23 @@ fn a_letter_with_one_unknown_column_is_not_whole_and_white_above_a_cover_says_no
     }
 }
 
+/// The box cuts a letter off, and what is left can look like another one.
+#[test]
+fn a_letter_that_the_box_cuts_off_is_none() {
+    for letters in BOTH {
+        let mut chance = Chance(8);
+        for _ in 0..300 {
+            let name = chance.cut_name(letters);
+            let at = places(&name, 85, letters);
+            for (letter, begin) in line(&name, 85, letters, &(0..0)).whole_letters(letters) {
+                let place = at.iter().position(|(its, _)| *its == begin).unwrap_or_else(|| panic!("{name} has no letter at {begin}, where {letter} was read"));
+                assert_eq!(letter, name.replace('I', "l").chars().nth(place).unwrap().to_string(), "{name}");
+                assert!(at[place].0 > 0 && at[place].1 < 85, "{name}, {letter}");
+            }
+        }
+    }
+}
+
 /// What is known of a name's line where these columns are covered.
 fn line(name: &str, width: usize, letters: LetterSet, covered: &std::ops::Range<i64>) -> NameBox {
     let ink = ink(name, width, letters);

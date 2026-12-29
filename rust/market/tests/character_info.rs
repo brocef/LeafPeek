@@ -734,19 +734,14 @@ fn the_name_of_the_shop_before_is_given_nowhere() {
             let b_at = places(&b_name, 85, LetterSet::Windows);
             let b = Scene { server, ..scene(&b_name).covered(b_at[4].0..85).rows(&[("Opal", 100), ("Zircon", 3)]) };
             let b_covered = Scene { server, ..b.covered(0..b_at[1].1 + 1) };
-            for (number, scene) in [&b, &b_covered, &b_covered, &b_covered, &b_covered, &b_covered, &b_covered, &b, &b_covered, &b_covered].into_iter().enumerate() {
+            let coin_hidden = Scene { coin_hidden: Some([false; 3]), ..b.clone() };
+            for (number, scene) in [&b, &coin_hidden, &b_covered, &b_covered, &b_covered, &b_covered, &b_covered, &b_covered, &b, &b_covered, &b_covered].into_iter().enumerate() {
                 played.see(Some(scene));
                 assert!(!played.says().contains(&format!("{a}'s shop")), "picture {number}, window {from_the_window}: {}", played.says());
                 if server.is_none() {
                     assert!(!played.says().contains(CERTAIN), "picture {number}, window {from_the_window}: {}", played.says());
                     assert!(played.says().contains("(assumed): yours was not read"));
                 }
-            }
-            // Nor while its coin is hidden
-            played.see(Some(&Scene { coin_hidden: Some([false; 3]), ..b.clone() }));
-            assert!(!played.says().contains(&format!("{a}'s shop")));
-            if server.is_none() {
-                assert!(!played.says().contains(CERTAIN), "with the coin hidden, window {from_the_window}");
             }
             played.end();
             assert_eq!(played.rows_of(&a), BTreeSet::from(["Opal".to_owned(), "Garnet".to_owned()]));
