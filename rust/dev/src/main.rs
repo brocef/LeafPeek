@@ -4,6 +4,8 @@ mod answers;
 mod book;
 #[cfg(windows)]
 mod canvas;
+#[cfg(target_os = "macos")]
+mod capture_times;
 mod cases;
 mod commands_book;
 mod development;
@@ -110,6 +112,8 @@ leafpeek-dev windows <book.jsonl.gz> [--show]
     The same for the book of the overlay on Windows. What GDI measures and draws is compared under the same Windows alone.
 leafpeek-dev canvas
     On Windows: the overlay's canvas as a program, one line of standard input at a time, for tests/platform_contract/test_win_overlay_rust.py. It shows windows.
+leafpeek-dev capture-times
+    On a Mac, for the owner alone, with the game open: how many pictures a second macOS gives, one at a time and by one lasting capture. It keeps no picture.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
 leafpeek-dev plugin <name>
@@ -216,6 +220,8 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "mac" => mac::compare(one_file()?, given.show),
         #[cfg(windows)]
         "canvas" => canvas::run(),
+        #[cfg(target_os = "macos")]
+        "capture-times" => capture_times::run(),
         "windows" => windows_book::compare(one_file()?, given.show),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
