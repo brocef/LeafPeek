@@ -32,3 +32,14 @@ So this item has two parts, which belong together, since the advice helps only o
 For the spec to settle: whether the advice also comes where the name is only covered for a moment or by another window (then moving that window away is the better advice), and what is said when Character Info is open but shows another player.
 
 What such a shop's prices are still good for without a name is an item of its own: `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`.
+
+### A second case, the same evening: the weapon covers the name
+
+The owner showed a shop where the seller's own weapon, a large glowing one, hangs over the name. In "Character Info" it covers a part of the name too, so one of the two windows is not enough.
+
+What the 6 pictures show (recording `shop-seller-name-covered-20261228`, on the Windows computer only):
+
+- **The character faces the other way in the two windows.** So the weapon covers the end of the name in the shop, and its beginning in Character Info. Here the two together show every letter, and the letters in the middle can be seen in both.
+- The weapon sways by about a pixel. Waiting for it to move away shows nothing more.
+
+For the spec to settle: a name put together from the letters that are whole in each window. Both boxes centre the name, so its width in the one says where it must begin in the other, and the letters seen in both must be equal. Where a letter is whole in neither, or more than one name fits, the name stays unread. The advice to click SELLER INFO holds for this case as well; when it does not help, the player is told that too.
