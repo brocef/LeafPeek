@@ -13,4 +13,4 @@ Reviewed by an agent and by Codex at f0c5f92b9. Neither found a picture whose an
 - **The failing browser test** had nothing to do with this change. It expected 8 panels, and there are 11. It now takes them from their list.
 - **Windows:** 6,018 stored pictures read by main and by this branch, 1,680 of them with a player's shop, no difference. A shop's panel takes 1.2 ms in place of 2.6, by the clock.
 
-The merge waits for the full run on Windows.
+**The full run on Windows** at e7b3f14d7, with the other changes of the day: 1,288 passed, 0 failed, 18 left out; Clippy clean; all 39 answer books pass.
