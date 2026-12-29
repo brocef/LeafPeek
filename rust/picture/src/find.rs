@@ -95,9 +95,9 @@ impl Finder {
         let mut places = Vec::new();
         let Some((rows, columns)) = self.room(pixels) else { return Some(places) };
         let Some(first) = self.points.first() else { return Some(places) };
-        // Two values of each of the first two pixels rule out nearly every piece of a row
+        // Two values of the first pixel and one of the second rule out nearly every piece of a row. A fourth ruled out little more and took longer (2026-12-28)
         let second = self.points.get(1).unwrap_or(first);
-        let tested = [(first, 0), (first, 2), (second, 1), (second, 2)];
+        let tested = [(first, 0), (first, 2), (second, 1)];
         let wanted = tested.map(|(point, value)| point.colour.get(value).copied().unwrap_or_default());
         for top in 0..rows {
             // Each begins with its value for the first place of the row. All have one length and end with that for the last place
@@ -105,9 +105,9 @@ impl Finder {
                 let row = pixels.row(top + point.row).get(point.column..point.column + columns).unwrap_or(&[]).as_flattened();
                 row.get(value..(value + row.len()).saturating_sub(2)).unwrap_or(&[]).as_chunks::<VALUES>()
             });
-            let [(a, a_rest), (b, b_rest), (c, c_rest), (d, d_rest)] = seen;
-            let whole = a.iter().zip(b).zip(c).zip(d).map(|(((a, b), c), d)| can_fit([a, b, c, d], wanted));
-            for (n, _) in whole.chain([can_fit([a_rest, b_rest, c_rest, d_rest], wanted)]).enumerate().filter(|(_, can)| *can) {
+            let [(a, a_rest), (b, b_rest), (c, c_rest)] = seen;
+            let whole = a.iter().zip(b).zip(c).map(|((a, b), c)| can_fit([a, b, c], wanted));
+            for (n, _) in whole.chain([can_fit([a_rest, b_rest, c_rest], wanted)]).enumerate().filter(|(_, can)| *can) {
                 for left in n * PIECE..columns.min((n + 1) * PIECE) {
                     let place = Place { left, top };
                     if self.points.iter().all(|point| pixels.row(top + point.row).get(left + point.column) == Some(&point.colour)) && self.off(pixels, place).all(|off| off == 0) {
@@ -202,15 +202,15 @@ impl Finder {
     }
 }
 
-/// Whether one of these places can be the picture's: false only where at none of them all four values are the wanted ones.
+/// Whether one of these places can be the picture's: false only where at none of them all three values are the wanted ones.
 ///
 /// All values are looked at, also those that begin at a pixel's green or red and so belong to no place. They can only make it true without need. Sorting
 /// them out first would take longer, above all in WebAssembly and on Intel's processors, which have no instruction for that.
 #[inline(always)]
-fn can_fit([a, b, c, d]: [&[u8]; 4], wanted: [u8; 4]) -> bool {
-    let [for_a, for_b, for_c, for_d] = wanted;
-    // 0 where all four are right. The smallest of all is found without a branch, so the compiler works on many at once
-    let least = a.iter().zip(b).zip(c).zip(d).fold(u8::MAX, |least, (((a, b), c), d)| least.min((a ^ for_a) | (b ^ for_b) | (c ^ for_c) | (d ^ for_d)));
+fn can_fit([a, b, c]: [&[u8]; 3], wanted: [u8; 3]) -> bool {
+    let [for_a, for_b, for_c] = wanted;
+    // 0 where all three are right. The smallest of all is found without a branch, so the compiler works on many at once
+    let least = a.iter().zip(b).zip(c).fold(u8::MAX, |least, ((a, b), c)| least.min((a ^ for_a) | (b ^ for_b) | (c ^ for_c)));
     least == 0
 }
 

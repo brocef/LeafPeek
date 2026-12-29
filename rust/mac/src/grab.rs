@@ -249,25 +249,29 @@ impl<'a> Taken<'a> {
 
     /// Their blue, green and red.
     pub fn pixels(&self) -> Pixels {
-        // Each order has a loop of its own, which the compiler turns into one that works on many pixels at once
-        match self.order {
-            Order::BlueGreenRedOther => self.written(|[blue, green, red, _]| [blue, green, red]),
-            Order::OtherRedGreenBlue => self.written(|[_, red, green, blue]| [blue, green, red]),
-            Order::RedGreenBlueOther => self.written(|[red, green, blue, _]| [blue, green, red]),
-        }
-    }
-
-    fn written(&self, colour: impl Fn([u8; 4]) -> [u8; 3]) -> Pixels {
+        // The compiler makes a loop of its own for each order, one that works on many pixels at once. It does so only with the bytes taken apart like this
+        let order = self.order;
+        let colour = |first, second, third, fourth| match order {
+            Order::BlueGreenRedOther => [first, second, third],
+            Order::OtherRedGreenBlue => [fourth, third, second],
+            Order::RedGreenBlueOther => [third, second, first],
+        };
         Pixels::by_rows(self.height, self.width, |row, into| {
             let from = self.line_from(row);
             if self.step == 1 {
-                into.iter_mut().zip(from).for_each(|(pixel, seen)| *pixel = colour(*seen));
+                for (pixel, &[first, second, third, fourth]) in into.iter_mut().zip(from) {
+                    *pixel = colour(first, second, third, fourth);
+                }
                 return;
             }
             let (twos, last) = from.as_chunks::<2>();
-            into.iter_mut().zip(twos).for_each(|(pixel, [seen, _])| *pixel = colour(*seen));
+            for (pixel, &[[first, second, third, fourth], _]) in into.iter_mut().zip(twos) {
+                *pixel = colour(first, second, third, fourth);
+            }
             // The shot can end with the first half of a block
-            into.iter_mut().skip(twos.len()).zip(last).for_each(|(pixel, seen)| *pixel = colour(*seen));
+            for (pixel, &[first, second, third, fourth]) in into.iter_mut().skip(twos.len()).zip(last) {
+                *pixel = colour(first, second, third, fourth);
+            }
         })
     }
 }
