@@ -3,11 +3,17 @@
 //!
 //! Python counts with correlations and Fourier transforms, and asks a slower test where a count is too near a limit to be sure. Here pixels are
 //! counted one by one, so every count is exact and one test decides. That gives the same hands.
+//!
+//! In the game's own pictures a quicker way comes first. A few small squares of pixels stand in every form of the hand, and one search for such a square
+//! finds each hand that lies wholly in a picture (`Shared`). Pixels are then counted only along an area's sides, where a hand can be cut off.
 
 use std::cell::LazyCell;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::sync::LazyLock;
 
-use picture::{Area, Bits, Counted, Grid, Mask, Pixels, Shape, Test, View, any, count, dilated, marked, places_holding};
+use picture::{Area, Bits, Counted, Finder, Grid, Mask, Pixels, Shape, Test, View, any, count, dilated, marked, places_holding, places_within};
 use types::Place;
 
 use crate::kept;
@@ -97,6 +103,57 @@ struct Forms {
     /// The forms' own colours together: exactly, and as near as in a browser's picture.
     own: Colours,
     near_own: Colours,
+    /// None when the forms share no square. Then every hand is looked for by counting, which takes longer and finds the same.
+    shared: Option<Shared>,
+}
+
+/// A square of pixels that stands exactly once in every form, so that one search for it finds each hand that lies wholly in a picture, and finds it once.
+struct Shared {
+    finder: Finder,
+    /// Of each form, in the order of the forms, the row and the column where the square stands in it.
+    at: Vec<(usize, usize)>,
+}
+
+impl Shared {
+    /// The side of the square.
+    const SIDE: usize = 4;
+
+    /// Of the squares that stand exactly once in each of these forms, the one with the most different colours, which least else looks like. Of several such
+    /// the first in the order of their pixels, so that it is always the same one. A square of one colour is never taken: whole windows can be full of it.
+    fn of(forms: &[Form]) -> Option<Self> {
+        let squares: Vec<_> = forms.iter().map(Form::squares).collect();
+        let once_in_each = |square: &Vec<[u8; 3]>| squares.iter().map(|its| *its.get(square)?).collect::<Option<Vec<_>>>();
+        let colours = |square: &[[u8; 3]]| square.iter().collect::<BTreeSet<_>>().len();
+        let usable = squares.first()?.keys().filter(|square| colours(square) > 1).filter_map(|square| Some((square, once_in_each(square)?)));
+        let (square, at) = usable.min_by_key(|(square, _)| Reverse(colours(square)))?;
+        Some(Self { finder: Finder::new(Pixels::new(Self::SIDE, Self::SIDE, square.clone())?, None)?, at })
+    }
+
+    /// Every hand that lies wholly in the picture and whose square lies in this part of it, in the order of `searched_exactly`.
+    fn hands(&self, picture: View, part: Area) -> Vec<Placed> {
+        let mut found = Vec::new();
+        for place in self.finder.places(picture.cut(part)) {
+            let (row, column) = ((part.top + place.top) as i64, (part.left + place.left) as i64);
+            let hands = self.at.iter().enumerate().map(|(form, (down, right))| Placed { form, top: row - *down as i64, left: column - *right as i64 });
+            found.extend(hands.filter(|hand| whole(picture, *hand)));
+        }
+        in_order(found)
+    }
+
+    /// Every hand that lies wholly in the picture and is seen in this area, at its place in the picture.
+    fn hands_seen_in(&self, area: Area, picture: View) -> Vec<Placed> {
+        // Such a hand can reach over each side of the area by all but one row or column
+        let (top, left) = (area.top.saturating_sub(OUT), area.left.saturating_sub(OUT));
+        let wider = Area { top, left, height: area.top - top + area.height + OUT, width: area.left - left + area.width + OUT };
+        let mut found = self.hands(picture, wider);
+        found.retain(|hand| seen(hand.moved(-(area.top as i64), -(area.left as i64)), (area.height, area.width)));
+        found
+    }
+}
+
+fn in_order(mut hands: Vec<Placed>) -> Vec<Placed> {
+    hands.sort_unstable_by_key(|hand| (hand.form, hand.top, hand.left));
+    hands
 }
 
 /// A few colours, and how far a pixel may be from each. For each channel and each of its values a number says by its bits which of the colours allow it,
@@ -130,7 +187,8 @@ static FORMS: LazyLock<Forms> = LazyLock::new(|| {
     let mut colours: Vec<_> = all.iter().flat_map(|form| form.solid.iter().map(|(_, _, colour)| *colour)).filter(is_own).collect();
     colours.sort_unstable();
     colours.dedup();
-    Forms { all, own: Colours::new(&colours, 0), near_own: Colours::new(&colours, NEAR_HAND_PICTURE) }
+    let shared = Shared::of(&all);
+    Forms { all, own: Colours::new(&colours, 0), near_own: Colours::new(&colours, NEAR_HAND_PICTURE), shared }
 });
 
 fn is_own(colour: &[u8; 3]) -> bool {
@@ -154,6 +212,20 @@ impl Form {
             every: part(&|_| true),
             covered: part(&other).pixels() > 0,
         }
+    }
+
+    /// Every square of `Shared::SIDE` pixels a side without a see-through pixel, with its row and column in the form; None for one that stands there more than once.
+    fn squares(&self) -> BTreeMap<Vec<[u8; 3]>, Option<(usize, usize)>> {
+        let side = Shared::SIDE;
+        let colours: BTreeMap<_, _> = self.solid.iter().map(|(row, column, colour)| ((*row, *column), *colour)).collect();
+        let mut squares = BTreeMap::new();
+        for (row, column) in colours.keys() {
+            let square: Option<Vec<_>> = (0..side * side).map(|n| colours.get(&(row + n / side, column + n % side)).copied()).collect();
+            if let Some(square) = square {
+                squares.entry(square).and_modify(|at| *at = None).or_insert(Some((*row, *column)));
+            }
+        }
+        squares
     }
 
     /// The pixels of the form that lie inside the area with the form at this place: each one's colour, and the area's there.
@@ -230,15 +302,29 @@ fn mask_of(found: &[Placed], area: View, dragging: bool, browser: bool) -> Optio
 /// the picture with every pixel the form's own, that is taken as the pointer (`context.pointer`): every window from then on, the one searched included,
 /// gets that hand where enough of it falls inside, or nothing, and is not searched. So the order in which windows are read can change an answer, as in
 /// Python. In a browser's pictures each area is searched alone. Follows `finds`.
+///
+/// The area must be a cut-out of `context.whole`. The steps must stay in this order: a pointer that is known is given without a look, whatever else is there;
+/// then one quick search tells whether exactly one whole hand is seen here; only if not, the area is searched in full.
 pub fn finds(area: View, context: &Context) -> Result<Vec<Placed>, Fault> {
+    finds_by(FORMS.shared.as_ref(), area, context)
+}
+
+fn finds_by(shared: Option<&Shared>, area: View, context: &Context) -> Result<Vec<Placed>, Fault> {
     if context.browser || area.height() == 0 || area.width() == 0 {
-        return search(area, context);
+        return search_by(shared, area, context);
     }
     let (down, right) = (area.area().top as i64, area.area().left as i64);
     if context.pointer.get().is_none() {
-        let found = search(area, context)?;
-        let mut complete = found.iter().map(|placed| placed.moved(down, right)).filter(|placed| whole(context.whole, *placed));
-        let (Some(only), None) = (complete.next(), complete.next()) else { return Ok(found) };
+        let quickly = shared.map(|shared| shared.hands_seen_in(area.area(), context.whole)).unwrap_or_default();
+        let only = if let [only] = quickly[..] {
+            only
+        } else {
+            let found = search_by(shared, area, context)?;
+            // With a shared square there is none or more than one here, as just seen. Without one, this is what finds the pointer
+            let mut complete = found.iter().map(|placed| placed.moved(down, right)).filter(|placed| whole(context.whole, *placed));
+            let (Some(only), None) = (complete.next(), complete.next()) else { return Ok(found) };
+            only
+        };
         context.pointer.set(Some(only));
     }
     let here = context.pointer.get().map(|placed| placed.moved(-down, -right));
@@ -261,7 +347,11 @@ fn whole(picture: View, placed: Placed) -> bool {
 
 /// Each place where a form fits this area, searched in this area alone. The answers for a few windows are remembered. Follows `search`.
 pub fn search(area: View, context: &Context) -> Result<Vec<Placed>, Fault> {
-    let work = || Ok(if context.browser { searched_near(area) } else { searched_exactly(area) });
+    search_by(FORMS.shared.as_ref(), area, context)
+}
+
+fn search_by(shared: Option<&Shared>, area: View, context: &Context) -> Result<Vec<Placed>, Fault> {
+    let work = || Ok(if context.browser { searched_near(area) } else { searched_exactly(shared, area) });
     kept::answer(context, "pointer", 6, |key| _ = key.pixels(area), work)
 }
 
@@ -269,9 +359,29 @@ fn placed(form: usize, (row, column): (usize, usize)) -> Placed {
     Placed { form, top: row as i64 - OUT as i64, left: column as i64 - OUT as i64 }
 }
 
-/// In the game's own pictures: every pixel of the form inside the area has exactly its colour, and at least `HAND_SEEN` of its own are inside. First
-/// come the places where all its own pixels fall on the hand's colours; those are few, and are compared in full.
-fn searched_exactly(area: View) -> Vec<Placed> {
+/// In the game's own pictures: every pixel of the form inside the area has exactly its colour, and at least `HAND_SEEN` of its own are inside. The hands are
+/// in the order of the forms, and those of one form from top to bottom and from left to right.
+///
+/// A hand wholly inside the area has the shared square with it. One that is cut off has not always, so the places over the four sides are counted, each in
+/// a strip as wide as a hand can reach in.
+fn searched_exactly(shared: Option<&Shared>, area: View) -> Vec<Placed> {
+    let (height, width) = (area.height(), area.width());
+    let Some(shared) = shared.filter(|_| height >= SIZE && width >= SIZE) else { return counted(area, 0..height + OUT, 0..width + OUT) };
+    let mut found = shared.hands(area, Area { top: 0, left: 0, height, width });
+    let mut strip = |part: Area, rows: Range<usize>, columns: Range<usize>| {
+        found.extend(counted(area.cut(part), rows, columns).into_iter().map(|placed| placed.moved(part.top as i64, part.left as i64)));
+    };
+    // The rows and columns of places begin `OUT` outside of the strip. The corners belong to the top and the bottom
+    strip(Area { top: 0, left: 0, height: OUT, width }, 0..OUT, 0..width + OUT);
+    strip(Area { top: height - OUT, left: 0, height: OUT, width }, OUT..2 * OUT, 0..width + OUT);
+    strip(Area { top: 0, left: 0, height, width: OUT }, OUT..height, 0..OUT);
+    strip(Area { top: 0, left: width - OUT, height, width: OUT }, OUT..height, OUT..2 * OUT);
+    in_order(found)
+}
+
+/// The hands at these rows and columns of places, by counting. First come the places where all of a form's own pixels fall on the hand's colours; those are
+/// few, and are compared in full.
+fn counted(area: View, rows: Range<usize>, columns: Range<usize>) -> Vec<Placed> {
     let forms = &*FORMS;
     let mask = forms.own.mask(area);
     if count(mask.view()) < HAND_SEEN as usize {
@@ -281,9 +391,8 @@ fn searched_exactly(area: View) -> Vec<Placed> {
     let held = mask.held();
     let mut found = Vec::new();
     for (number, form) in forms.all.iter().enumerate() {
-        let places = places_holding([Test { mask: &mask, held: &held, shape: &form.own, share: 1.0, least: HAND_SEEN }]);
-        let places = places.iter().map(|place| (place.row, place.column));
-        found.extend(places.filter(|at| form.over(area, *at).all(|(its, seen)| its == seen)).map(|at| placed(number, at)));
+        let places = places_within(Test { mask: &mask, held: &held, shape: &form.own, share: 1.0, least: HAND_SEEN }, rows.clone(), columns.clone());
+        found.extend(places.into_iter().filter(|at| form.over(area, *at).all(|(its, seen)| its == seen)).map(|at| placed(number, at)));
     }
     found
 }
@@ -354,6 +463,9 @@ crate::constants::constants! {
 }
 
 #[cfg(test)]
+mod plain;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -372,7 +484,7 @@ mod tests {
         for (number, form) in FORMS.all.iter().enumerate() {
             for (top, left) in [(10, 20), (-12, 20), (45, 50), (15, -10)] {
                 let (window, hand) = (window(form, top, left), Placed { form: number, top, left });
-                assert!(searched_exactly(window.view()).contains(&hand), "{} at {top}, {left}", form.name);
+                assert!(searched_exactly(FORMS.shared.as_ref(), window.view()).contains(&hand), "{} at {top}, {left}", form.name);
                 let near = searched_near(window.view());
                 assert!(near.iter().any(|found| (found.top - top).abs() <= 2 && (found.left - left).abs() <= 2), "{} at {top}, {left}: {near:?}", form.name);
             }
@@ -384,6 +496,68 @@ mod tests {
         let at = |form, top, left| Placed { form, top, left };
         let found = best(vec![(0.8, "a", at(0, 0, 0)), (0.9, "b", at(1, 5, 5)), (0.8, "c", at(2, 40, 0)), (0.8, "b", at(1, 41, 1))]);
         assert_eq!(found, [at(1, 5, 5), at(1, 41, 1)]);
+    }
+
+    #[test]
+    fn the_shared_square_stands_exactly_once_in_every_form() -> Result<(), Fault> {
+        let shared = FORMS.shared.as_ref().ok_or(Fault("the forms share no square: whole hands are then looked for slowly"))?;
+        assert_eq!(shared.at.len(), FORMS.all.len());
+        for (number, (form, at)) in FORMS.all.iter().zip(&shared.at).enumerate() {
+            // Asked of the search itself: the form alone, on a ground that has nothing of the hand
+            let places = shared.finder.places(window(form, 10, 20).view());
+            assert_eq!(places.iter().map(|place| (place.top - 10, place.left - 20)).collect::<Vec<_>>(), [*at], "{}", form.name);
+            assert_eq!(shared.hands(window(form, 10, 20).view(), Area { top: 0, left: 0, height: 60, width: 70 }), [Placed { form: number, top: 10, left: 20 }]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_square_is_taken_only_if_it_stands_once_in_each_form() {
+        // Rows of squares of 4 x 4 pixels, each square of 16 colours of its own by its number, or of a single colour
+        let form = |squares: &'static [u8]| {
+            let colour = |row: usize, column: usize| match squares.get(column / 4) {
+                Some(0) | None => [9, 9, 9, 255],
+                Some(square) => [*square, row as u8, column as u8 % 4, 255],
+            };
+            Form::new("made", &Pixels::by_rows(4, 4 * squares.len(), |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = colour(row, column))))
+        };
+        let at = |forms: &[Form]| Shared::of(forms).map(|shared| shared.at);
+        assert_eq!(at(&[form(&[1, 2]), form(&[3, 1])]), Some(vec![(0, 0), (0, 4)]));
+        assert_eq!(at(&[form(&[1, 2]), form(&[3, 4])]), None);
+        assert_eq!(at(&[form(&[1, 2]), form(&[1, 3, 1])]), None, "it stands twice in the second form");
+        assert_eq!(at(&[form(&[1, 3, 1]), form(&[1, 2])]), None, "it stands twice in the first form");
+        assert_eq!(at(&[form(&[1, 0]), form(&[0, 2])]), None, "a square of one colour");
+        assert_eq!(at(&[]), None);
+    }
+
+    /// Two different whole hands, each in a window of its own: the one that the first window showed stays the pointer, whatever the second one shows.
+    #[test]
+    fn a_pointer_that_is_known_stays_though_another_window_shows_another_hand() -> Result<(), Fault> {
+        let named = |name: &str| FORMS.all.iter().find(|form| form.name == name).ok_or(Fault("no such hand"));
+        let (left, right) = (window(named("closed")?, 10, 5), window(named("open")?, 15, 8));
+        let picture = Pixels::by_rows(60, 140, |row, into| into.iter_mut().zip(left.view().row(row).iter().chain(right.view().row(row))).for_each(|(into, pixel)| *into = *pixel));
+        let halves = [0, 70].map(|left| picture.view().cut(Area { top: 0, left, height: 60, width: 70 }));
+        for shared in [FORMS.shared.as_ref(), None] {
+            for (first, name) in [(0, "closed"), (1, "open")] {
+                let pointer = std::cell::Cell::new(None);
+                let context = Context {
+                    browser: false,
+                    letters: picture::LetterSet::Crossover,
+                    whole: picture.view(),
+                    start: None,
+                    kept: None,
+                    pointer: &pointer,
+                    refused: &std::cell::Cell::new(None),
+                    shop: &std::cell::Cell::default(),
+                };
+                let [Some(one), Some(other)] = [first, 1 - first].map(|half| halves.get(half)) else { return Err(Fault("two halves")) };
+                assert_eq!(finds_by(shared, *one, &context)?.iter().map(Placed::name).collect::<Vec<_>>(), [name]);
+                let known = pointer.get();
+                assert_eq!((finds_by(shared, *other, &context)?, pointer.get().map(|hand| hand.name())), (vec![], Some(name)));
+                assert_eq!(pointer.get(), known);
+            }
+        }
+        Ok(())
     }
 
     /// Python's `test_the_next_window_gets_the_part_of_the_hand_its_own_search_would_find` and `test_two_whole_hands_share_nothing`.
