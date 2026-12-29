@@ -62,6 +62,8 @@ struct Scene {
     moved: i64,
     rows: Vec<Offer>,
     server: Option<&'static str>,
+    /// It is the player's own shop, open for sale.
+    own: bool,
     letters: LetterSet,
     browser: bool,
 }
@@ -78,6 +80,7 @@ fn scene(name: &str) -> Scene {
         moved: 0,
         rows: OPAL.to_vec(),
         server: Some("Windia"),
+        own: false,
         letters: LetterSet::Windows,
         browser: false,
     }
@@ -228,6 +231,9 @@ impl Played {
                 }
                 (["first_row_visible", "last_row_visible", "buy_item"]).iter().for_each(|name| shop.set(*name, true));
                 shop.set("scroll_position", 0);
+                if scene.own {
+                    shop.set("own_open", true);
+                }
                 values.set("player_shop", accepted(shop.into()));
                 areas.set("player_shop", area());
             }
@@ -747,6 +753,52 @@ fn the_name_of_the_shop_before_is_given_nowhere() {
             assert_eq!(played.rows_of(&a), BTreeSet::from(["Opal".to_owned(), "Garnet".to_owned()]));
         }
     }
+}
+
+/// Criterion 11 with a picture between: what spoke against a name that the shop's own line gave is not forgotten with the shop, while the visit is still open.
+#[test]
+fn a_name_in_doubt_does_not_come_back_after_a_picture_without_a_shop() {
+    let name = "Shortname";
+    let other = with_another_letter(name, 0);
+    let at = places(&other, 85, LetterSet::Windows);
+    let b = scene(&other).covered(at[4].0..85);
+    let b_covered = b.covered(0..at[1].1 + 1);
+    let mut played = Played::new();
+    played.times(4, Some(&scene(name)));
+    assert!(played.names(name));
+    // Without a letter that speaks against it, the open visit gives its name back
+    played.see(None);
+    played.see(Some(&b_covered));
+    assert!(played.names(name), "{}", played.says());
+    played.times(2, Some(&scene(name)));
+    played.see(Some(&b));
+    assert!(!played.names(name));
+    played.see(None);
+    for _ in 0..4 {
+        played.see(Some(&b_covered));
+        assert!(!played.names(name), "{}", played.says());
+    }
+    // Its own line gives it again
+    played.see(Some(&scene(name)));
+    played.see(Some(&b_covered));
+    assert!(played.names(name), "{}", played.says());
+}
+
+/// The player's own shop takes nothing over from the shop before it, which can have the same title.
+#[test]
+fn the_player_s_own_shop_gets_no_advice() {
+    let shop = scene(&cut_names(11, 1).remove(0));
+    let own = Scene { own: true, button: false, ..shop.clone() };
+    let mut played = Played::new();
+    played.times(12, Some(&shop));
+    assert_eq!(line(&played), Some(0));
+    for _ in 0..12 {
+        played.see(Some(&own));
+        assert_eq!(line(&played), None, "{}", played.says());
+    }
+    // And the shop after it begins anew
+    played.see(Some(&shop));
+    assert_eq!(line(&played), None);
 }
 
 /// Criteria 13 and 4: each line in its case.

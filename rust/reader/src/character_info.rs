@@ -49,7 +49,7 @@ const CORNERS: [Corner; 4] = [
     Corner { at: (0, 0), dark: (4, 1), behind: [0b0000_0111, 0b0000_0001, 0b0000_0001, 0, 0, 0, 0, 0] },
     Corner { at: (WINDOW.0 - SIDE as i64, 0), dark: (4, 6), behind: [0b1110_0000, 0b1000_0000, 0b1000_0000, 0, 0, 0, 0, 0] },
     Corner { at: (0, WINDOW.1 - SIDE as i64), dark: (0, 1), behind: [0, 0, 0, 0, 0, 0b0000_0001, 0b0000_0001, 0b0000_0111] },
-    Corner { at: (WINDOW.0 - SIDE as i64, WINDOW.1 - SIDE as i64), dark: (0, 6), behind: [0, 0, 0, 0, 0, 0b1000_0000, 0b1000_0000, 0b1110_0000] },
+    Corner { at: (WINDOW.0 - SIDE as i64, WINDOW.1 - SIDE as i64), dark: (0, 6), behind: [0b0000_0001, 0b0000_0001, 0, 0, 0, 0b1000_0000, 0b1000_0000, 0b1110_0000] },
 ];
 const LOWER_RIGHT: usize = 3;
 
@@ -58,7 +58,8 @@ struct Corner {
     at: (i64, i64),
     /// The row and the column of a pixel in it on that dark line, with a white one on its outer side, by which it is looked for.
     dark: (usize, usize),
-    /// The pixels of each row, the first one lowest, in which the game shows behind the round corner.
+    /// The pixels of each row that are not compared, the first one lowest: those in which the game shows behind the round corner, and in the lower right one two of
+    /// the button SHOW PET INFO, which is grey or orange.
     behind: [u8; SIDE],
 }
 
@@ -77,7 +78,7 @@ pub(crate) static PIECES: LazyLock<Pieces> = LazyLock::new(|| {
 });
 static TITLE: LazyLock<Option<Finder>> = LazyLock::new(|| Finder::new(PIECES.title.clone(), None));
 
-/// Whether a pixel of a corner is the game's behind the window.
+/// Whether a pixel of a corner is the game's behind the window, or the button's in it.
 pub(crate) fn is_behind(which: usize, row: usize, column: usize) -> bool {
     CORNERS.get(which).and_then(|corner| corner.behind.get(row)).is_some_and(|row| row >> column & 1 == 1)
 }

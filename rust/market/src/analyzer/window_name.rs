@@ -77,8 +77,8 @@ pub(super) struct WindowName {
     shop: InSight,
     /// When the newest picture that was taken in was taken.
     taken: Option<f64>,
-    /// A name from the window that was forgotten. The visit with it can still be open, and must not give it back.
-    forgotten: Option<String>,
+    /// Names that were forgotten, or in doubt when their shop went out of sight. A visit with one can still be open, and must not give it back.
+    forgotten: Vec<String>,
 }
 
 impl WindowName {
@@ -89,6 +89,10 @@ impl WindowName {
             self.without_the_shop(state);
             return None;
         };
+        if value.get("own_open").and_then(Json::truth).is_some() {
+            self.leave(); // the player's own shop: nothing of the one before holds for it
+            return None;
+        }
         let title = value.get("title").and_then(Json::text).filter(|title| !title.is_empty());
         let another = title.is_some_and(|title| self.shop.title.as_deref().is_some_and(|before| before != title));
         if another || self.is_too_long_ago(read_at) || state.time - read_at > GONE {
@@ -118,7 +122,7 @@ impl WindowName {
 
     /// Whether this name must not be given to the shop in sight, wherever it comes from: it is in doubt, or it was forgotten and not proved again.
     pub(super) fn refuses(&self, name: &str) -> bool {
-        self.is_in_doubt(name) || self.forgotten.as_deref() == Some(name)
+        self.is_in_doubt(name) || self.forgotten.iter().any(|forgotten| forgotten == name)
     }
 
     pub(super) fn is_in_doubt(&self, name: &str) -> bool {
@@ -147,8 +151,15 @@ impl WindowName {
     }
 
     fn leave(&mut self) {
+        let in_doubt: Vec<String> = self.shop.doubts.iter().map(|doubt| doubt.name.clone()).filter(|name| self.is_in_doubt(name)).collect();
         let shop = std::mem::take(&mut self.shop);
-        self.forgotten = shop.name.or(self.forgotten.take());
+        shop.name.into_iter().chain(in_doubt).for_each(|name| self.forget(name));
+    }
+
+    fn forget(&mut self, name: String) {
+        if !self.forgotten.contains(&name) {
+            self.forgotten.push(name);
+        }
     }
 
     /// The window has to be opened anew before a name is taken from it.
@@ -166,7 +177,7 @@ impl WindowName {
         } else {
             // What the shop shows counts
             self.shop.name = None;
-            self.forgotten.take_if(|name| Some(name.as_str()) == own_line);
+            self.forgotten.retain(|name| Some(name.as_str()) != own_line);
             self.shop.doubts.retain(|doubt| Some(doubt.name.as_str()) != own_line);
             self.begin_anew();
         }
@@ -213,14 +224,15 @@ impl WindowName {
 
     /// Two pictures in a row proved this name.
     fn accept(&mut self, name: &str) {
-        if self.shop.name.as_deref().is_some_and(|held| held != name && !self.is_in_doubt(held)) {
-            self.forgotten = self.shop.name.take(); // two names for one shop: neither is certain
+        if let Some(held) = self.shop.name.clone().filter(|held| held != name && !self.is_in_doubt(held)) {
+            self.shop.name = None; // two names for one shop: neither is certain
+            self.forget(held);
             self.begin_anew();
             return;
         }
         self.shop.name = Some(name.to_owned());
         self.shop.doubts.retain(|doubt| doubt.name != name);
-        self.forgotten.take_if(|forgotten| forgotten == name);
+        self.forgotten.retain(|forgotten| forgotten != name);
     }
 
     fn advise(&self, is_there: bool, answer: &str, covered: bool, at: f64) -> Option<Advice> {

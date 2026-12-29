@@ -355,6 +355,10 @@ fn any_part_that_is_its_own_says_that_the_window_is_there() {
     assert_eq!(one(Parts { left: true, ..NOTHING }), only("in_part"));
     assert_eq!(one(Parts { right: true, ..NOTHING }), only("in_part"));
     assert_eq!(one(Parts { corners: [false, false, false, true], ..NOTHING }), only("in_part"));
+    // The button SHOW PET INFO reaches into that corner, and has another colour while it can be clicked
+    let mut lit = with(&[(Parts { corners: [false, false, false, true], ..NOTHING }, WINDOW)]);
+    lit.fill((WINDOW.0 + 308, WINDOW.1 + 171, 1, 2), [255, 153, 51]);
+    assert_eq!(answer(&lit), only("in_part"));
     // Other windows have these three corners too, so one alone says nothing
     for which in 0..3 {
         let mut corners = [false; 4];
