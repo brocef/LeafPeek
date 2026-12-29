@@ -59,7 +59,7 @@ Windows stay on that computer, like any other, and are sorted there.
 
 - **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 40 to 75 MB.
 - **`--to FOLDER`** puts it on another disk. The folder must be there and lie outside any Git repository. The commands of this page then take the recording's whole path.
-- **It says beforehand** how much of the disk it may take and how much is free, refuses when that is too little, and stops writing in order before less than 1 GB is left. On Windows it cannot tell yet how much is free.
+- **It says beforehand** how much of the disk it may take and how much is free, refuses when that is too little, and stops writing in order before less than 1 GB is left.
 - **To bring one to another computer,** copy its whole folder over the local network or on an external disk, into `recordings/` in the data folder there. Never send it through the repository or a web site. What a recording from Windows holds can be read on a Mac, and the other way round.
 - **It ends early** at Ctrl+C, or when the game's window changes its size, is minimised or is closed. What came before is kept.
 - **It is a recording like any other:** in `recordings/` in the data folder, with names and chat in it, and every command of this page takes it. A picture that equals the one before has an entry `unchanged` and no file.

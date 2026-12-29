@@ -46,6 +46,8 @@ pub mod processes;
 pub mod scaling;
 #[cfg(windows)]
 pub mod web;
+#[cfg(windows)]
+pub mod work;
 
 #[cfg(windows)]
 pub use here::{WinCanvas, WinWindowFinder, frame_source, lasting, platform};

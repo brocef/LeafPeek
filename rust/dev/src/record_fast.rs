@@ -555,6 +555,10 @@ mod here {
             leafpeek_windows::memory::free()
         }
 
+        fn free_disk(&self, folder: &Path) -> Option<u64> {
+            leafpeek_windows::disk::free(folder)
+        }
+
         fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String> {
             Ok(Box::new(Lasts(leafpeek_windows::lasting(window, a_second, self.0.clone())?)))
         }
