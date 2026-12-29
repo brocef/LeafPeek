@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: a shop whose seller cannot be read still gives its prices
   to the market values'
-stage: implement
+stage: review
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
