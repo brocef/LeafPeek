@@ -67,13 +67,22 @@ The paths are in `capabilities.yaml`. In short:
 | New package | Holds | Taken from |
 |---|---|---|
 | `rust/around` | the clock and the log that a part is given, the log with its file, the lock helper | `rust/host/src/given.rs`; `CoreLogs` with `Places` and `Prints` from `joining.rs`; `Logs` and `locked` from `core` |
-| `rust/screen` | what a view looks like on the screen, and the limits it needs (`CORE`, `MOST_BUTTONS`, `SHORT_TITLE`, `MOST_WANTED`) | `rust/host/src/screen/`; `Answer` from `targets.rs` |
+| `rust/screen` | what a view looks like on the screen, and the limits it needs (`CORE`, `MOST_BUTTONS`, `SHORT_TITLE`, `MOST_WANTED`) | `rust/host/src/screen/`; `Answer` and `ISSUES` from `targets.rs` |
 | `rust/link` | the connection with the page | `rust/server/src/page_link.rs`, `page_link/`, `sha256.rs`, `sending.rs`; `HERE`, `Ports`, `listen` and `served` from `quiet_server.rs` |
-| `rust/mac-dev` | capture, its permission, the lasting capture, https, memory | `capture.rs`, `grab.rs`, `stream.rs`, `probe.rs`, `permissions.rs`, `web.rs`, `memory.rs` in `rust/mac/src/` |
-| `rust/windows-dev` | the same for Windows | `capture.rs`, `grab.rs`, `lasting.rs`, `permissions.rs`, `web.rs`, `memory.rs` in `rust/windows/src/`, and `work.rs` if only these use it |
-| `rust/overlay-program` | the program, with a small start-up of its own | the page's half of `rust/leafpeek/src/elsewhere.rs` |
+| `rust/mac-dev` | capture, its permission, the lasting capture, https, memory, starting programs | `capture.rs`, `grab.rs`, `stream.rs`, `probe.rs`, `permissions.rs`, `web.rs`, `memory.rs`, `opener.rs` in `rust/mac/src/`, and `PosixProcesses` with its child from `posix.rs` |
+| `rust/windows-dev` | the same for Windows | `capture.rs`, `grab.rs`, `lasting.rs`, `permissions.rs`, `web.rs`, `memory.rs`, `opener.rs`, `jobs.rs`, `work.rs` in `rust/windows/src/`, and `WinProcesses` with its child from `processes.rs` |
+| `rust/overlay-program` | the program, with a small start-up of its own, and what each button answers | the page's half of `rust/leafpeek/src/elsewhere.rs`; `Targets::Page` from `rust/host/src/targets.rs:20-40` |
 
 **Two loose ends.** `held` in `rust/windows/src/grab.rs:95` has to stay in `rust/windows`, since `processes.rs:23` uses it. `screens` in `rust/mac/src/list.rs:102` goes to `rust/mac-dev`, since only the capture asks for it.
+
+**What `Targets::Page` does** becomes one small function of the program: Report a problem opens the issues page, and every other button gets its sentence, such as "The settings are on LeafPeek's page in your browser, under Settings." In `rust/host`, `Targets` keeps only `Local`, since `Remote` served the standard-input half.
+
+**The overlay cannot start programs in general.** `Processes::start` can start any command (`rust/windows/src/processes.rs:30`, `rust/mac/src/posix.rs:37`), so that code goes to the packages for developers. What stays in `rust/mac` and `rust/windows` is one function in each, `open_address`, in a new file `open.rs`:
+
+- *Mac:* it starts `/usr/bin/open` with the address as its only word, and reads whether that worked.
+- *Windows:* it calls `ShellExecuteW` with the address, as today. No program is started by the overlay itself.
+
+Being asked to stop (`PosixStopRequests`, `WinStopRequests`) stays, as the overlay needs it.
 
 **The overlay may depend on exactly these packages of LeafPeek:** `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml`, and `mac` or `windows`. `yaml` is needed only to build `telling` (`rust/telling/Cargo.toml:20`). `picture` is there for the letters that the layout draws. Drawings can hold small pictures that the page sends, such as an icon; the overlay fetches none itself.
 
@@ -107,14 +116,18 @@ The cut on Windows was not tried.
 
 - *No capture:* none of the functions below is named.
 - *One place that connects:* only `served` in `rust/link` opens a connection, and only to 127.0.0.1. It asks whether the port is taken, and wakes the overlay's own thread when it closes. The list of files that may use the network (`rust/approved.toml:103`) is the base: of the overlay's packages, it names only the link's files and the one that takes a port.
-- *One thing is started:* the player's browser. The overlay hands an address on in one place, and accepts only two: its own `overlay-join.html`, and LeafPeek's issues page. A test asks for anything else, a program or another address, and gets a refusal.
+- *Two files that start or open something:* `rust/mac/src/open.rs` and `rust/windows/src/open.rs`. In every other file of the overlay's packages the test refuses `Command::new`, `posix_spawn`, `fork`, the `exec` family, `CreateProcess`, `ShellExecute` and `WinExec`, and any type that implements `Processes`.
+- *One place that calls them:* in `rust/overlay-program`. It accepts two addresses, its own `overlay-join.html` and LeafPeek's issues page, and refuses all else. A test of its own asks for a program, a folder and another address.
+- *Files:* they are read and written through `rust/files`. Where another file of the overlay's packages names `std::fs`, it stands in a list in the test with its reason.
 - *Left out are* folders named `tests` and code marked as a test. `rust/windows/tests/own_overlay.rs:21` rightly uses `GetDC` to look at what the overlay has drawn.
 
 **Names that the finished program may not hold,** each as a whole name:
 
 - **Mac:** `ScreenCaptureKit`, `SCStream`, `SCShareableContent`, `SCScreenshotManager`, `CGWindowListCreateImage`, `CGWindowListCreateImageFromArray`, `CGDisplayStreamCreate`, `CGDisplayCreateImage`, `CGDisplayCreateImageForRect`, `CGPreflightScreenCaptureAccess`, `CGRequestScreenCaptureAccess`, `NSURLSession`, `getaddrinfo`.
-- **Windows:** `Windows.Graphics.Capture`, `d3d11.dll`, `dxgi.dll`, `winhttp.dll`, `BitBlt`, `StretchBlt`, `PrintWindow`, `GetDC`, `GetWindowDC`, `GetPixel`, `getaddrinfo`, `GetAddrInfoW`, `GetAddrInfoExW`.
+- **Windows:** `Windows.Graphics.Capture`, `d3d11.dll`, `dxgi.dll`, `winhttp.dll`, `BitBlt`, `StretchBlt`, `PrintWindow`, `GetDC`, `GetWindowDC`, `GetPixel`, `getaddrinfo`, `GetAddrInfoW`, `GetAddrInfoExW`, `CreateProcessW`, `CreateProcessAsUserW`, `WinExec`.
 - **Both:** `osmsdataexplorer`.
+
+On a Mac the finished program does name `posix_spawnp`, for `/usr/bin/open`. The search cannot tell what is started by it; the source test does.
 
 If a name turns out to come from Rust's own library without being used, the plan takes it off with the proof.
 
@@ -143,14 +156,14 @@ The third test must also fail on the developers' program. Without that, a test t
 |---|---|---|
 | Permission | none on macOS 27.3.1 (measured) | none |
 | All windows | number, program's name and process number, place, layer, see-through or not, on the screen or not | their class |
-| The game's window | the same | place, visible, minimised, on a screen |
+| The game's window | the same | place, visible, minimised, hidden by Windows ("cloaked"), on a screen |
 | Windows above the game | the same | class, style (such as "always on top"), visible, minimised, hidden by Windows, place |
 | Titles of windows | none | none |
 | Mouse | where the pointer is | the same |
-| Windows it makes | its own, over the game | the same |
+| Windows it makes | its own, over the game | the same, and one that is never shown, by which Windows tells it that the player logs off or shuts down (`rust/windows/src/own.rs:222`) |
 | Port | 127.0.0.1:8773, for this computer only | the same |
 | Internet | none | none |
-| What it opens | the browser: its joining file by itself at the first start and with `--join`; the issues page after a press on Report a problem. By the system's program `open` | the same, by asking Windows to open the address |
+| What it opens | the browser: its joining file by itself at the first start and with `--join`; the issues page after a press on Report a problem. By the system's program `/usr/bin/open`, the only one it starts | the same, by asking Windows to open the address |
 | Reads from the environment | `LEAFPEEK_DATA`, if somebody moved the folder; the time zone | the same |
 
 **Files,** all in `~/LeafPeekData`, or the folder that `LEAFPEEK_DATA` names:
@@ -371,8 +384,8 @@ Done by the owner or on the Windows PC. Each result is written into the item. **
 | 1 | Cut `mac` and `windows` in two, and split the `windows` entry; `leafpeek` works as before | the platform layer |
 | 2 | `rust/around` and `rust/screen` out of `host`; nothing changes for anyone | – |
 | 3 | `rust/link` out of `server`: files moved, only their `use` lines change | **the connection code** |
-| 4 | The program `leafpeek-overlay` with its three tests, the sentence for a macOS without names, no titles read; `leafpeek overlay` goes | the platform layer |
-| 5 | The release files, all documents that are now wrong, the site's words, taxonomy and capabilities | – |
+| 4 | The program `leafpeek-overlay`; `tools/build-program.mjs` builds it, and the three tests run on it; the sentence for a macOS without names, no titles read; `leafpeek overlay` goes | the platform layer |
+| 5 | `tools/build-program.mjs` makes the zips of the overlay and no longer gives out `leafpeek`; all documents that are now wrong, the site's words, taxonomy and capabilities | – |
 
 - **Then the release,** once section 9 is passed, and only when the owner says so. The site's new words go online together with the new download.
 - **The connection code is touched once,** in step 3. The review can compare the files before and after: nothing but `use` lines and places may differ.
@@ -396,11 +409,11 @@ Settled by the orchestrator meanwhile: which macOS is supported, and that a doub
 **The program**
 
 1. The packages test passes for a Mac and for Windows. Adding `host`, or a feature for capture, to the overlay's packages makes it fail.
-2. The source test passes. It fails when a forbidden function is named in one of those packages, when a second place connects, and when the opener is given anything but the two addresses.
+2. The source test passes. It fails when a forbidden function is named in one of those packages, when a second place connects, when anything but the two `open.rs` files starts or opens something, and when a type in them implements `Processes`. The one place that opens addresses refuses all but its two.
 3. The check of the finished program passes on `leafpeek-overlay` and fails on `leafpeek`. It runs on a Mac for the Mac's program and on Windows for that of Windows.
 4. The program is at most 3,000,000 bytes on a Mac and 5,000,000 on Windows. (The Windows number is a guess; the plan may correct it after a trial, with the reason.)
 5. Started without words, it uses the address it was built with. Built without one, it says that `--page` is needed and ends with an error.
-6. In a test it listens on 127.0.0.1 only. In a test with a folder of its own, which saves settings, meets a damaged `overlay.json`, joins, and fills the log until it is divided, every file that appears is in section 2's table.
+6. In a test it listens on 127.0.0.1 only. In a test with a folder of its own, which saves settings, meets a damaged `overlay.json`, joins, and fills the log until it is divided, every file that appears or changes in the folder is in section 2's table. The test hands the program a file layer that notes each path: nothing is read or written outside the folder. It also stands in for `open_address`, and notes only the two addresses. What a test cannot see so, such as a file that the system or the time zone package reads by itself, or a program started past `open_address`, is left to the source test.
 7. With `overlay.json` and `overlay-page.json` written by 0.4.0, it keeps the places and joins without a new code, also when `settings/core.yaml` names another `data_folder`.
 8. The difference of step 3 shows in `page_link*` only moved files and changed `use` lines, and the link's tests pass unchanged.
 9. Neither `kCGWindowName` nor `InternalGetWindowText` is named in the overlay's packages.
