@@ -32,6 +32,11 @@ const WAITING_BYTES: u64 = 16;
 const BYTES: u64 = 3;
 /// The recording may take this part of the memory that is free.
 const PART: u64 = 4;
+/// On the disk the pictures of a fight in a dark cave took a fifth of what they take in memory, and those of brighter maps up to two fifths. This part must be free before anything
+/// begins.
+const PACKED: u64 = 3;
+/// Bytes that stay free on the disk whatever happens.
+const LEFT: u64 = 1_000_000_000;
 const COUNTDOWN: u32 = 5;
 /// Seconds between two lines that say how it goes, and between two looks whether the window is as before.
 const TOLD: f64 = 5.0;
@@ -74,6 +79,12 @@ pub trait Fast {
     /// Bytes of memory that are free; None where the system does not tell.
     fn free_memory(&self) -> Option<u64>;
 
+    /// Bytes that can still be written into this folder; None where the system does not tell.
+    fn free_disk(&self, folder: &Path) -> Option<u64> {
+        _ = folder;
+        None
+    }
+
     fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String>;
 }
 
@@ -110,18 +121,38 @@ pub fn run(given: &Given, around: &Around) -> Done {
     let asked = Asked { seconds: whole("seconds"), a_second: whole("rate") };
     let name = given.text("name").unwrap_or_default();
     if !matches!(Path::new(name).components().collect::<Vec<_>>().as_slice(), [Component::Normal(_)]) {
-        return Err(format!("{name:?} is no name for a recording. It lies in the data folder's recordings, so give a name alone, without a folder."));
+        return Err(format!("{name:?} is no name for a recording. It lies in the data folder's recordings, so give a name alone. Another folder goes behind --to."));
     }
     let (platform, fast) = ((around.platform)()?, here::fast(around)?);
     if let Some(missing) = platform.permissions.missing() {
         return Err(missing);
     }
-    let path = around.recording_path(name).map_err(|ended| ended.0)?;
+    let path = match given.text("to") {
+        None => around.recording_path(name),
+        Some(to) => around.recording_path(&Path::new(to).join(name).to_string_lossy()),
+    }
+    .map_err(|ended| ended.0)?;
+    let folder = path.parent().unwrap_or(Path::new("."));
+    if given.text("to").is_some() {
+        fits_for_names(folder)?;
+    }
     around.hear_stops();
     let person = Person { say: &|line| around.out.line(line), pause: &*around.pause, stops: &|| around.asked.load(Ordering::SeqCst) };
     record(&*platform.windows, &fast, &path, asked, &tools(around, printed(&around.errors)), &person)?;
-    around.out.line(format!("It shows other players' names and chat: keep it there. `leafpeek recording info {name}` tells what it holds."));
+    around.out.line(format!(
+        "It shows other players' names and chat: never put it into a repository. `leafpeek recording info {}` tells what it holds.",
+        if given.text("to").is_some() { path.display().to_string() } else { name.to_owned() }
+    ));
     Ok(0)
+}
+
+/// A folder that the person chose. It must be there, so that a slip of the pen makes no new one, and in no repository, since the pictures show names.
+fn fits_for_names(folder: &Path) -> Result<(), String> {
+    let whole = folder.canonicalize().map_err(|_| format!("There is no folder {}. Make it first.", folder.display()))?;
+    match whole.ancestors().find(|above| above.join(".git").exists()) {
+        Some(above) => Err(format!("{} is a Git repository. The pictures show other players' names, so choose a folder outside it.", above.display())),
+        None => Ok(()),
+    }
 }
 
 fn record(windows: &dyn WindowFinder, fast: &dyn Fast, path: &Path, asked: Asked, tools: &Tools, person: &Person) -> Result<(), String> {
@@ -130,12 +161,17 @@ fn record(windows: &dyn WindowFinder, fast: &dyn Fast, path: &Path, asked: Asked
     }
     let window = windows.find_game_window().map_err(|error| error.to_string())?.ok_or("The game's window was not found. Open the game first.")?;
     let most = room(&window, asked, fast.free_memory())?;
+    let folder = path.parent().unwrap_or(path);
+    let folder = folder.ancestors().find(|above| tools.files.exists(above)).unwrap_or(folder); // the first recording makes `recordings`
+    let free = || fast.free_disk(folder);
+    let on_disk = disk(most, free())?;
     let Asked { seconds, a_second } = asked;
     let (width, height) = (window.drawing.width, window.drawing.height);
     (person.say)(format!(
         "The game draws at {width} x {height}. {seconds} seconds with {a_second} pictures a second take up to {:.1} GB of memory until they are written.",
         giga(most)
     ));
+    (person.say)(on_disk);
     (person.say)("Go to the game now. Ctrl+C ends the recording early, and what there is by then is kept.".to_owned());
     for left in (1..=COUNTDOWN).rev() {
         (person.say)(format!("{left} …"));
@@ -160,8 +196,11 @@ fn record(windows: &dyn WindowFinder, fast: &dyn Fast, path: &Path, asked: Asked
     let told = Told::of(&kept);
     (person.say)(told.text());
     let notes = format!("record-fast, {a_second} pictures a second asked for. {}", told.text().replace('\n', " "));
-    write(path, kept, begun, &window, &notes, tools, person)
+    let whole = write(path, kept, begun, &window, &notes, tools, person, &free)
         .map_err(|problem| format!("The recording could not be written to its end: {problem}. What was written before is in {}.", path.display()))?;
+    if !whole {
+        (person.say)(format!("The disk is nearly full, so the rest was not written. Only {:.0} GB are left free.", giga(LEFT)));
+    }
     (person.say)(format!("Saved {}", path.display()));
     Ok(())
 }
@@ -190,6 +229,22 @@ fn room(window: &GameWindow, Asked { seconds, a_second }: Asked, free: Option<u6
         1 => format!("{needs}. One second fits: --seconds 1. Or close other programs."),
         most => format!("{needs}. {most} seconds fit: --seconds {most}. Or close other programs."),
     })
+}
+
+/// Says how much of the disk the recording may take. `most`: bytes of all its pictures in memory. The error says that there is too little room.
+fn disk(most: u64, free: Option<u64>) -> Result<String, String> {
+    let (most_there, usual) = (giga(most), giga(most / PACKED));
+    let Some(free) = free else {
+        return Ok(format!("On the disk it takes about {usual:.1} GB, and never more than {most_there:.1} GB. The system does not say how much is free there: look yourself."));
+    };
+    if free < most / PACKED + LEFT {
+        return Err(format!(
+            "On the disk it takes about {usual:.1} GB, and {:.0} GB must stay free, but only {:.1} GB are free there. Choose a folder on another disk with --to, or fewer --seconds.",
+            giga(LEFT),
+            giga(free)
+        ));
+    }
+    Ok(format!("On the disk it takes about {usual:.1} GB, and never more than {most_there:.1} GB; {:.1} GB are free there.", giga(free)))
 }
 
 /// Why no more pictures are taken.
@@ -351,8 +406,9 @@ impl Told {
     }
 }
 
-/// Writes the recording. Several pictures are packed at once, and written in their order.
-fn write(path: &Path, kept: Vec<Kept>, begun: f64, window: &GameWindow, notes: &str, tools: &Tools, person: &Person) -> Result<(), Problem> {
+/// Writes the recording. Several pictures are packed at once, and written in their order. Whether all of it fitted on the disk: `free` tells how much is left there.
+#[allow(clippy::too_many_arguments)]
+fn write(path: &Path, kept: Vec<Kept>, begun: f64, window: &GameWindow, notes: &str, tools: &Tools, person: &Person, free: &dyn Fn() -> Option<u64>) -> Result<bool, Problem> {
     let at_once = thread::available_parallelism().map_or(1, |all| (all.get() / 2).clamp(1, 8));
     let (all, mut done, mut tell) = (kept.len(), 0, (tools.clock)() + TOLD);
     (person.say)("Writing them now. A second Ctrl+C would lose what is not written yet.".to_owned());
@@ -360,6 +416,12 @@ fn write(path: &Path, kept: Vec<Kept>, begun: f64, window: &GameWindow, notes: &
     writer.window_found(window, Some(begun))?;
     let (mut kept, mut lost) = (kept.into_iter().peekable(), Lost::default());
     while kept.peek().is_some() {
+        if free().is_some_and(|free| free < LEFT) {
+            lost.note(&writer)?;
+            writer.note("the disk was nearly full, so the rest was not written", None)?;
+            writer.close()?;
+            return Ok(false);
+        }
         let some: Vec<Kept> = kept.by_ref().take(at_once).collect();
         done += some.len();
         let packed: Vec<Option<Result<Vec<u8>, String>>> = thread::scope(|scope| {
@@ -389,7 +451,7 @@ fn write(path: &Path, kept: Vec<Kept>, begun: f64, window: &GameWindow, notes: &
         }
     }
     lost.note(&writer)?;
-    writer.close()
+    writer.close().map(|()| true)
 }
 
 /// Pictures that were lost one after the other.
@@ -433,6 +495,10 @@ mod here {
     impl Fast for Mac {
         fn free_memory(&self) -> Option<u64> {
             mac::memory::free()
+        }
+
+        fn free_disk(&self, folder: &Path) -> Option<u64> {
+            mac::disk::free(folder)
         }
 
         fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String> {

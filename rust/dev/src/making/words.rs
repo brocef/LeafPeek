@@ -134,6 +134,7 @@ fn record_fast() -> Vec<Argument> {
         Argument::place("name", Count::One, "what the recording is called in the data folder's recordings"),
         whole("--seconds", "seconds", 20, 600, "how long it lasts at most; the pictures wait in memory meanwhile (default: 20)"),
         whole("--rate", "rate", 60, 120, "the most pictures a second (default: 60)"),
+        Argument::option("--to", "to", Kind::Text, "a folder for the recording, such as one on another disk, outside any repository (default: the data folder's recordings)"),
     ]
 }
 

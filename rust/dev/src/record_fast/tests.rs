@@ -48,6 +48,8 @@ enum Does {
 struct Made {
     time: Arc<Mutex<f64>>,
     free: Option<u64>,
+    /// What is free on the disk at each question; the last one stays.
+    disk: RefCell<VecDeque<Option<u64>>>,
     /// Seconds after the start, in their order.
     plan: Vec<(f64, Does)>,
     stop: Rc<Cell<bool>>,
@@ -75,7 +77,18 @@ impl Made {
         let program = Program { version: "0.4.0".to_owned(), platform: "mac".to_owned(), os: "a test".to_owned() };
         let clock = Arc::new(move || *clock.lock().unwrap());
         let tools = Tools { files: files.clone(), log: engine::Log::default(), clock, local: Arc::new(local), program: Arc::new(program) };
-        Self { time, free: Some(PLENTY), plan, stop: Rc::default(), started: Rc::default(), stopped: Rc::default(), said: RefCell::default(), tools, files }
+        Self {
+            time,
+            free: Some(PLENTY),
+            disk: RefCell::new([Some(PLENTY)].into()),
+            plan,
+            stop: Rc::default(),
+            started: Rc::default(),
+            stopped: Rc::default(),
+            said: RefCell::default(),
+            tools,
+            files,
+        }
     }
 
     fn records(&self, seconds: u32, a_second: u32) -> Result<(), String> {
@@ -121,6 +134,11 @@ impl WindowFinder for Game {
 impl Fast for Made {
     fn free_memory(&self) -> Option<u64> {
         self.free
+    }
+
+    fn free_disk(&self, _: &Path) -> Option<u64> {
+        let mut disk = self.disk.borrow_mut();
+        if disk.len() > 1 { disk.pop_front().flatten() } else { disk.front().copied().flatten() }
     }
 
     fn start(&self, window: &GameWindow, _: u32) -> Result<Box<dyn Runs>, String> {
@@ -351,4 +369,39 @@ fn a_recording_that_is_there_is_never_written_into() {
     made.files.make_folders(Path::new(PATH)).unwrap();
     assert!(made.records(1, 60).unwrap_err().contains("choose another name"));
     assert_eq!((made.started.get(), made.files.list(Path::new(PATH)).unwrap().len()), (0, 0));
+}
+
+#[test]
+fn a_disk_with_too_little_room_is_refused_before_anything_begins() {
+    let made = Made::new(sixty(10));
+    *made.disk.borrow_mut() = [Some(LEFT)].into();
+    let why = made.records(1, 60).unwrap_err();
+    assert!(why.contains("only 1.0 GB are free") && why.contains("--to"), "{why}");
+    assert_eq!((made.started.get(), made.files.exists(Path::new(PATH))), (0, false));
+}
+
+#[test]
+fn the_room_on_the_disk_is_told_beforehand() {
+    assert!(disk(6_000_000_000, Some(10_000_000_000)).unwrap().contains("about 2.0 GB, and never more than 6.0 GB; 10.0 GB are free"));
+    assert!(disk(6_000_000_000, Some(2_999_999_999)).is_err() && disk(6_000_000_000, Some(3_000_000_000)).is_ok());
+    assert!(disk(5_600_000_000, None).unwrap().contains("look yourself"));
+}
+
+/// Another program fills the disk while the recording is written.
+#[test]
+fn a_disk_that_becomes_full_leaves_a_recording_that_can_be_read() {
+    let made = Made::new(sixty(60));
+    *made.disk.borrow_mut() = [Some(PLENTY), Some(PLENTY), Some(PLENTY), Some(LEFT - 1)].into();
+    made.records(2, 60).unwrap();
+    let holds = made.holds();
+    assert!((1..60).contains(&frames(&holds)), "{holds:?}");
+    assert_eq!(holds.last().unwrap().1, "note");
+    assert!(made.said().contains("The disk is nearly full"), "{}", made.said());
+}
+
+#[test]
+fn a_chosen_folder_must_be_there_and_in_no_repository() {
+    assert!(fits_for_names(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap_err().contains("Git repository"));
+    assert!(fits_for_names(&std::env::temp_dir().join("leafpeek-no-such-folder")).unwrap_err().contains("There is no folder"));
+    assert_eq!(fits_for_names(&std::env::temp_dir()), Ok(()));
 }
