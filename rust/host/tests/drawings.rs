@@ -95,7 +95,7 @@ fn only_leafpeek_s_own_plugins_may_say_what_a_shape_follows() -> Result<(), Stri
 fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result<(), String> {
     let drawing = Drawing::checked_for(&Json::parse(FOLLOWING)?, &deals(), true)?;
     let row = Follows::Row { row: 2, read_at: 812.4 };
-    let shown = |of: &dyn Fn(&Follows) -> Option<(i64, i64)>| -> String { drawing.in_place(of).get("shapes").map(Json::written).unwrap_or_default() };
+    let shown = |of: &dyn Fn(&Follows) -> Option<(i64, i64)>| -> String { drawing.in_place(of, |_| true).get("shapes").map(Json::written).unwrap_or_default() };
     let label = r#"{"shape": "label", "x": 5, "y": 6, "text": "here"}"#;
     assert_eq!(
         shown(&|follows| Some(if *follows == row { (3, -40) } else { (0, 7) })),

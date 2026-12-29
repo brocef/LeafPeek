@@ -14,17 +14,22 @@ fn main() {}
 
 #[cfg(target_os = "macos")]
 mod here {
+    use std::collections::BTreeMap;
     use std::process::ExitCode;
     use std::rc::Rc;
-    use std::time::Duration;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
 
     use leafpeek_mac as mac;
     use mac::canvas::Shown;
     use mac::choose::WindowInfo;
+    use mac::keeping::{LASTS, Why};
     use mac::views::{Events, View};
     use mac::{Content, MacCanvas};
-    use objc2::MainThreadMarker;
-    use objc2_foundation::NSPoint;
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSBackingStoreType, NSPanel, NSWindow, NSWindowNumberListOptions, NSWindowStyleMask};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
     use system::{Action, Button, Canvas, Dialog, Drag, Dragged, Event, Face, GameWindow, Rect, RoundedBox, ScrollArea, Shape, Size, Text, Wheel};
 
     type Done = Result<(), String>;
@@ -49,7 +54,7 @@ mod here {
     /// A name, the reason why a person must start it, if so, and the test.
     type Test = (&'static str, Option<&'static str>, fn() -> Done);
 
-    const TESTS: [Test; 11] = [
+    const TESTS: [Test; 19] = [
         ("a_button_tells_of_the_press_and_the_drag_it_had_when_pressed", None, a_button_tells),
         ("a_drag_that_is_ended_for_the_player_ends_where_it_was", None, a_drag_is_let_go),
         ("a_dialog_and_the_drawing_do_nothing_with_the_mouse", None, others_do_nothing),
@@ -60,6 +65,14 @@ mod here {
         ("what_is_not_shown_is_put_away", WINDOWS, put_away),
         ("the_overlay_hides_with_the_game", WINDOWS, hides_with_the_game),
         ("measures_are_kept_in_points", WINDOWS, measures),
+        ("what_is_kept_is_not_drawn_again_until_the_safety_drawing", WINDOWS, kept_is_not_drawn),
+        ("a_window_that_came_to_the_front_is_put_back_in_its_order", WINDOWS, kept_in_order),
+        ("a_window_that_was_moved_has_all_shown_again", WINDOWS, moved_is_shown_again),
+        ("a_window_that_was_taken_away_has_all_shown_again", WINDOWS, taken_away_is_shown_again),
+        ("what_is_kept_goes_below_a_window_that_covers_the_game_and_back", WINDOWS, kept_below_a_cover),
+        ("with_the_game_gone_what_was_kept_hides_and_a_drag_ends", WINDOWS, gone_hides),
+        ("what_has_not_drawn_yet_is_not_kept", WINDOWS, not_drawn_is_not_kept),
+        ("what_lacked_something_is_not_kept", WINDOWS, lacking_is_not_kept),
         ("a_person_tries_the_buttons_over_the_game", Some("needs the game open, and a person who clicks"), by_hand),
     ];
     const WINDOWS: Option<&str> = Some("puts windows on the desktop for a moment");
@@ -221,15 +234,19 @@ mod here {
         state.iter().filter(|shown| shown.kind == kind).collect()
     }
 
-    /// From front to back: the dialog's buttons, the dialog, the buttons, the scroll area, the drawing. Of the buttons the first is in front.
+    /// Whether they lie so, from front to back: the dialog's buttons, the dialog, the buttons, the scroll area, the drawing. Of the buttons the first is in
+    /// front.
+    fn in_order(state: &[Shown]) -> bool {
+        let order: Vec<_> = ["dialog button", "dialog", "button", "scroll", "drawing"].iter().flat_map(|kind| of(state, kind)).map(|shown| shown.from_front).collect();
+        order.len() == 8 && order.iter().all(Option::is_some) && order.is_sorted()
+    }
+
     fn windows_in_order() -> Done {
         let mut canvas = MacCanvas::over(uncovered)?;
         for _ in 0..2 {
             canvas.show(&game(), &settings(true)); // every drawing puts them in order again
             let state = canvas.state();
-            let order: Vec<_> = ["dialog button", "dialog", "button", "scroll", "drawing"].iter().flat_map(|kind| of(&state, kind)).map(|shown| shown.from_front).collect();
-            same!(order.len(), 8);
-            check!(order.iter().all(Option::is_some) && order.is_sorted());
+            check!(in_order(&state));
             check!(state.iter().all(|shown| shown.visible && shown.takes_mouse == (shown.kind != "drawing")));
             let place = |kind| of(&state, kind).first().map(|shown| shown.place);
             same!(place("dialog"), Some(Rect { x: 200.0, y: 200.0, width: 300.0, height: 200.0 }));
@@ -266,6 +283,205 @@ mod here {
         Ok(())
     }
 
+    /// The made-up game at a place with fractions and at a scale, so that nearly no window stands on whole points.
+    fn between_points() -> GameWindow {
+        GameWindow { screen: Rect { x: 100.3, y: 100.6, width: 1000.0, height: 750.0 }, ..game() }
+    }
+
+    /// A canvas that shows the settings window, once every window in use has drawn. A wait lets macOS draw; the limit only makes the test fail.
+    fn drawn(look: mac::canvas::Look) -> Result<MacCanvas, String> {
+        let mut canvas = MacCanvas::over(look)?;
+        canvas.show(&between_points(), &settings(true));
+        let begun = Instant::now();
+        while !canvas.keep(&between_points()) {
+            if canvas.why() != Some(Why::NotDrawn) || begun.elapsed() > Duration::from_secs(1) {
+                return Err(format!("not kept: {:?}", canvas.why()));
+            }
+            canvas.wait(Duration::from_millis(5), &mut |_| {});
+        }
+        Ok(canvas)
+    }
+
+    fn kept_is_not_drawn() -> Done {
+        let begun = Instant::now();
+        let mut canvas = drawn(uncovered)?;
+        let before = canvas.drawings();
+        same!(before.len(), 8);
+        let mut took = Vec::new();
+        for _ in 0..20 {
+            let asked = Instant::now();
+            let keeps = canvas.keep(&between_points());
+            took.push(asked.elapsed());
+            check!(keeps);
+            canvas.wait(Duration::from_millis(5), &mut |_| {}); // here macOS would draw
+        }
+        same!(canvas.drawings(), before);
+        check!(begun.elapsed() < LASTS);
+        while canvas.keep(&between_points()) {
+            check!(begun.elapsed() < LASTS * 2);
+            canvas.wait(Duration::from_millis(50), &mut |_| {});
+        }
+        same!(canvas.why(), Some(Why::Old));
+        check!(begun.elapsed() >= LASTS);
+        let asked = Instant::now();
+        canvas.show(&between_points(), &settings(true));
+        let shown = asked.elapsed();
+        canvas.wait(Duration::from_millis(1), &mut |_| {});
+        took.sort();
+        println!(
+            "8 windows: the middle keep took {:?}, one show {shown:?}, and with a wait of 1 ms in which macOS draws {:?}",
+            took.get(10).copied().unwrap_or_default(),
+            asked.elapsed()
+        );
+        canvas.close();
+        check!(!canvas.keep(&between_points()));
+        Ok(())
+    }
+
+    fn kept_in_order() -> Done {
+        let mut canvas = drawn(uncovered)?;
+        check!(in_order(&canvas.state()));
+        for number in 0..canvas.state().len() {
+            canvas.bring_to_front(number);
+            check!(in_order(&canvas.state()) == (number == 6)); // the first button of the dialog lies in front as it is
+            check!(canvas.keep(&between_points()));
+            check!(in_order(&canvas.state()));
+        }
+        canvas.close();
+        Ok(())
+    }
+
+    fn moved_is_shown_again() -> Done {
+        for number in 0..8 {
+            let mut canvas = drawn(uncovered)?;
+            let before = canvas.state();
+            canvas.nudge(number, 3.0);
+            check!(canvas.state() != before);
+            check!(!canvas.keep(&between_points()));
+            same!(canvas.why(), Some(Why::Elsewhere));
+            canvas.show(&between_points(), &settings(true));
+            same!(canvas.state(), before);
+            canvas.close();
+        }
+        Ok(())
+    }
+
+    fn taken_away_is_shown_again() -> Done {
+        let mut canvas = drawn(uncovered)?;
+        let before = canvas.state();
+        for number in 0..before.len() {
+            canvas.take_away(number);
+            check!(!canvas.keep(&between_points()));
+            same!(canvas.why(), Some(Why::NotVisible));
+            canvas.show(&between_points(), &settings(true));
+            check!(canvas.state() == before);
+        }
+        canvas.close();
+        Ok(())
+    }
+
+    /// The layer of the two windows of `kept_below_a_cover`. It is above the ordinary one, so that an overlay that forgets it lies below the game.
+    const LAYER: i64 = 3;
+    static COVERED: AtomicBool = AtomicBool::new(false);
+
+    fn covered_or_not(_id: u64) -> Option<(WindowInfo, bool)> {
+        Some((WindowInfo { on_screen: true, layer: Some(LAYER), ..WindowInfo::default() }, COVERED.load(Ordering::SeqCst)))
+    }
+
+    /// A small window of the test's own, in front of the others of its layer.
+    fn own_window(main: MainThreadMarker) -> Retained<NSPanel> {
+        let (style, place) = (NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel, NSRect::new(NSPoint::new(100.0, 100.0), NSSize::new(40.0, 40.0)));
+        let window = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(main), place, style, NSBackingStoreType::Buffered, false);
+        // SAFETY: with false, closing the window does not let go of it a second time; `Retained` does that alone.
+        unsafe { window.setReleasedWhenClosed(false) };
+        window.setHidesOnDeactivate(false);
+        window.setLevel(LAYER as isize);
+        window.orderFrontRegardless();
+        window
+    }
+
+    /// Uncovered, all of the overlay lies above both windows. Covered, it lies above the game and below what covers it. `keep` alone does both.
+    fn kept_below_a_cover() -> Done {
+        let main = MainThreadMarker::new().ok_or("not the main thread")?;
+        let (own_game, cover) = (own_window(main), own_window(main));
+        let over = GameWindow { id: own_game.windowNumber() as u64, ..between_points() };
+        COVERED.store(false, Ordering::SeqCst);
+        let mut canvas = MacCanvas::over(covered_or_not)?;
+        canvas.show(&over, &settings(true));
+        canvas.wait(Duration::from_millis(5), &mut |_| {});
+        for covered in [false, true, false, true] {
+            COVERED.store(covered, Ordering::SeqCst);
+            let begun = Instant::now();
+            while !canvas.keep(&over) {
+                check!(canvas.why() == Some(Why::NotDrawn) && begun.elapsed() < Duration::from_secs(1));
+                canvas.wait(Duration::from_millis(5), &mut |_| {});
+            }
+            let state = canvas.state();
+            check!(in_order(&state));
+            let from_front = |window: &NSWindow| {
+                let numbers = NSWindow::windowNumbersWithOptions(NSWindowNumberListOptions(0), main)?;
+                numbers.iter().position(|number| number.as_isize() == window.windowNumber())
+            };
+            let (below, above) = (from_front(&own_game).ok_or("no game")?, from_front(&cover).ok_or("no cover")?);
+            check!(state.iter().filter_map(|shown| shown.from_front).all(|at| at < below && (at > above) == covered));
+        }
+        canvas.close();
+        cover.close();
+        own_game.close();
+        Ok(())
+    }
+
+    static THERE: AtomicBool = AtomicBool::new(true);
+
+    /// The made-up game while `THERE` says so.
+    fn sometimes(id: u64) -> Option<(WindowInfo, bool)> {
+        uncovered(id).filter(|_| THERE.load(Ordering::SeqCst))
+    }
+
+    fn gone_hides() -> Done {
+        THERE.store(true, Ordering::SeqCst);
+        let mut canvas = MacCanvas::over(sometimes)?;
+        let shapes = [Button { drag: Some(card("one")), ..button(10.0, 10.0, 60.0, 20.0, "one") }.into()];
+        canvas.show(&between_points(), &shapes);
+        canvas.press(1);
+        THERE.store(false, Ordering::SeqCst);
+        check!(canvas.keep(&between_points()));
+        check!(canvas.state().iter().all(|shown| !shown.visible));
+        let mut events = Vec::new();
+        canvas.wait(Duration::ZERO, &mut |event| events.push(event));
+        check!(matches!(events.as_slice(), [Event::Pressed(_), Event::Dragged { done: true, .. }]));
+        THERE.store(true, Ordering::SeqCst);
+        check!(!canvas.keep(&between_points()));
+        same!(canvas.why(), Some(Why::NotShown));
+        canvas.show(&between_points(), &shapes);
+        check!(canvas.state().iter().all(|shown| shown.visible));
+        canvas.close();
+        Ok(())
+    }
+
+    fn not_drawn_is_not_kept() -> Done {
+        let mut canvas = drawn(uncovered)?;
+        canvas.show(&between_points(), &settings(true));
+        check!(!canvas.keep(&between_points())); // macOS draws only in a wait
+        same!(canvas.why(), Some(Why::NotDrawn));
+        canvas.close();
+        Ok(())
+    }
+
+    fn lacking_is_not_kept() -> Done {
+        let mut canvas = drawn(uncovered)?;
+        canvas.lack();
+        check!(!canvas.keep(&between_points()));
+        same!(canvas.why(), Some(Why::Lacked));
+        // The note of an earlier drawing does not count for a new one
+        canvas.lack();
+        canvas.show(&between_points(), &settings(true));
+        check!(!canvas.keep(&between_points()));
+        same!(canvas.why(), Some(Why::NotDrawn));
+        canvas.close();
+        Ok(())
+    }
+
     fn measures() -> Done {
         let mut canvas = MacCanvas::over(uncovered)?;
         let points = mac::text_widths([("abc", Face::System, 400, 12.0)]).first().copied().unwrap_or_default();
@@ -276,7 +492,8 @@ mod here {
         Ok(())
     }
 
-    /// Shows a button and a card over the real game for half a minute, and prints what was done with them.
+    /// Shows a button and a card over the real game for half a minute, and prints what was done with them. As the overlay's loop does, it shows them again only
+    /// when the canvas cannot keep them. How often that was, and why, comes at the end: a `keep` that always says false looks right, and spares nothing.
     fn by_hand() -> Done {
         let finder = mac::MacWindowFinder;
         let window = system::WindowFinder::find_game_window(&finder).map_err(|error| error.to_string())?.ok_or("open the game first")?;
@@ -287,14 +504,24 @@ mod here {
             RoundedBox { fill: Some(system::Colour::new(32, 48, 64)), large: 10.0, small: 2.0, ..RoundedBox::new(60.0, 100.0, 200.0, 100.0) }.into(),
             ScrollArea { x: 60.0, y: 100.0, width: 200.0, height: 100.0, wheel: wheel() }.into(),
         ];
-        let begun = std::time::Instant::now();
+        let begun = Instant::now();
+        let (mut shown, mut counts) = (None, BTreeMap::<String, usize>::new());
         while begun.elapsed() < Duration::from_secs(30) {
             if let Some(now) = system::WindowFinder::refresh(&finder, &window).map_err(|error| error.to_string())? {
-                canvas.show(&now, &shapes);
+                let same = shown.as_ref() == Some(&now);
+                let keeps = same && canvas.keep(&now);
+                let what = if keeps { "kept".to_owned() } else { canvas.why().filter(|_| same).map_or("shown: a new place".to_owned(), |why| format!("shown: {why:?}")) };
+                *counts.entry(what).or_default() += 1;
+                if !keeps {
+                    canvas.show(&now, &shapes);
+                }
+                shown = Some(now);
             }
             canvas.wait(Duration::from_millis(100), &mut |event| println!("{event:?}"));
         }
         canvas.close();
+        println!("{counts:?}");
+        check!(counts.contains_key("kept"));
         Ok(())
     }
 }

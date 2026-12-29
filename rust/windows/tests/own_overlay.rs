@@ -20,9 +20,11 @@ use system::{Action, Button, Canvas, Colour, Drag, Dragged, Event, FrameSource, 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible, MA_NOACTIVATE, MSG, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WindowFromPoint,
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GW_HWNDPREV, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible,
+    MA_NOACTIVATE, MSG, SW_SHOWNOACTIVATE, ShowWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WindowFromPoint,
 };
+use windows::core::w;
 
 use made::{BACKGROUND, Do, LONG, Own, may_show};
 
@@ -193,6 +195,46 @@ fn the_mouse_on_its_buttons() {
     let mut events = Vec::new();
     scene.canvas.wait(Duration::ZERO, &mut |event| events.push(event));
     assert!(matches!(events.as_slice(), [Event::Dragged { done: true, .. }]), "{events:?}");
+}
+
+/// Whether one window lies above another, by the walk that the overlay makes too.
+fn lies_above(one: HWND, other: HWND) -> bool {
+    let mut at = other;
+    for _ in 0..1000 {
+        match unsafe { GetWindow(at, GW_HWNDPREV) } {
+            Ok(next) if next == one => return true,
+            Ok(next) if !next.is_invalid() => at = next,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Windows may put other windows of the computer above these meanwhile, so only the order of the test's own is looked at.
+#[test]
+fn it_rises_only_above_a_window_that_touches_the_game() {
+    if !may_show() {
+        return;
+    }
+    let mut scene = Scene::new("LeafPeekOverlayRises");
+    let in_order = |scene: &Scene| {
+        [scene.drawing, scene.controls].iter().all(|&window| topmost(window)) && lies_above(scene.drawing, scene.game()) && lies_above(scene.controls, scene.drawing)
+    };
+    for _ in 0..2 {
+        scene.show(); // the second time the same shapes, at the same place
+        assert!(in_order(&scene));
+    }
+    // Another topmost window over 4 pixels of the game's corner, which is too little to cover it, and then one that begins where the game ends
+    for (left, touches) in [(1296, true), (1300, false)] {
+        let style = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        let other = unsafe { CreateWindowExW(style, w!("STATIC"), w!("LeafPeek own-window test"), WS_POPUP, left, 896, 60, 60, None, None, None, None) }.unwrap();
+        let _ = unsafe { ShowWindow(other, SW_SHOWNOACTIVATE) };
+        assert!(lies_above(other, scene.controls), "a new topmost window lies above the older ones");
+        scene.show();
+        assert_eq!(lies_above(scene.drawing, other), touches, "at {left}");
+        assert!(in_order(&scene));
+        unsafe { DestroyWindow(other) }.unwrap();
+    }
 }
 
 #[test]
