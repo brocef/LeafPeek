@@ -23,7 +23,7 @@ For the owner. There are two recordings. They are independent of each other: mak
 ## What it takes
 
 - **Memory:** up to 5.7 GB for 30 seconds, until it is written. It refuses to start if that is more than a quarter of what is free, and says how many seconds fit.
-- **Disk:** 1 to 2.5 GB for 30 seconds, and never more than 5.7 GB. It does not tell on Windows how much is free, so look first: 7 GB is always enough.
+- **Disk:** 1 to 2.5 GB for 30 seconds, and never more than 5.7 GB. It says beforehand how much is free, and stops before the disk is full.
 
 ## Where it stays
 

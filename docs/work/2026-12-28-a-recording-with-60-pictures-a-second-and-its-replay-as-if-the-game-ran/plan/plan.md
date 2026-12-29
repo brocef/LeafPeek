@@ -12,13 +12,15 @@ All of it is for developers. No step touches how LeafPeek itself captures or rea
 6. **The replay's game.** `rust/dev/src/replay_live/`: which picture the screen shows, and when it is handed over. Tests on a made clock.
 7. **The replay's run, its numbers and the comparison.**
 8. **Planted faults,** each found by a test.
+9. **Windows' side.** `rust/windows/src/lasting.rs`, and the free disk, processor time and memory there. Built and tried in the Windows session.
+10. **The missed messages.** `rust/dev/src/messages.rs`: the reference by all pictures (`reference.rs`), and what the engine tells of it (`lost.rs`).
 
 ## Documentation Sync
 
-- `docs/recordings.md` [Recordings]: both commands, and what such a recording is for.
+- `docs/recordings.md` [Recordings]: the three commands, and what such a recording is for.
 - `docs/design.md` [Design-Decision], section 14.2: the entry `unchanged`, and `age`.
 - `CONTRIBUTING.md` [Development-Workflow]: only if it lists the commands of `cargo dev`.
-- The two capabilities.
+- The three capabilities.
 
 ## Verification
 

@@ -2,7 +2,7 @@
 
 ## Capability changes
 
-Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/replay-live`. Nothing that a player has changes.
+Three new ones, for developers of LeafPeek alone: `tools/record-fast`, `tools/replay-live` and `tools/missed-messages`. Nothing that a player has changes.
 
 ## Problem
 
@@ -21,17 +21,19 @@ Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/r
 
 - LeafPeek's own capture stays as it is. Whether it uses the lasting capture is decided in the item on the pace.
 - No recording by itself, no setting and no button.
-- Windows' own way of recording: the shared part is built so that it is a small step, but nobody can try it now.
 
 ## Design
 
 ### The recording
 
-`cargo dev record-fast [--seconds 20] [--rate 60] <name>`
+`cargo dev record-fast [--seconds 20] [--rate 60] [--to FOLDER] <name>`
 
 - **Source:** the Mac's lasting capture (`rust/mac/src/stream.rs`), for the game's window alone. On Windows a session of Windows Graphics Capture (`rust/windows/src/lasting.rs`), which does not say when the screen showed a picture. By itself it leaves about 16 ms between two pictures, which gave 48 a second on a screen with 144; for this command alone a quarter of the asked time is set (`MinUpdateInterval`).
 - **Memory first, disk afterwards.** Writing a PNG takes longer than the 17 ms between two pictures.
 - **Room:** the pixels of `seconds` x `rate` pictures at 3 bytes each must fit into a quarter of the free memory. Else it refuses, and says how many seconds do.
+- **Where it goes:** the data folder's `recordings`, or the folder behind `--to`, which must be there. However it was chosen, a folder inside a Git repository is refused before any picture is taken.
+- **The disk:** it says how much the recording may take and how much is free, refuses when that is too little, and stops writing in order before less than 1 GB is left.
+- **Only the developers' program has the Mac's lasting capture** (the feature `lasting` of `rust/mac`), so a player's program loads nothing new from macOS.
 - **Kept is the area where the game draws, at the game's own size,** as in every recording. On a Retina screen macOS shows each of the game's pixels as four equal ones, and one of them is kept.
 - **It never asks macOS for the permission.** Without it, it says so and ends.
 - **It ends** after its time, at Ctrl+C, when the window changes its size, is minimised or closed, or when macOS ends the capture. What came before is written in each case. Ten times a second it looks at the window. Pictures since the last look at which all was well are left out, since macOS scales a changed window into the old size.
@@ -55,7 +57,17 @@ Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/r
 - **The game's time** goes on by the computer's clock. When LeafPeek asks, it gets the newest picture that the screen showed by that moment, after the handover time, and never an older one than before.
 - **Handover:** `fixed:MS`; `none`; or `measured`, which is what each picture took in this recording (`took`). Without the option: 60 to 110 ms, as measured on a Mac, or 3 ms for a recording made on Windows. How long the pictures of an old recording took is no measure of `leafpeek run`, so it is only used when asked for.
 - **The run at leisure** goes by a clock that LeafPeek and the game share. It stands still while a look is read, and then goes on to the next look. So every run sees the same pictures at the same times.
-- **It prints counts and times only,** never a name or a text from the game.
+- **The times end at the engine's state.** Drawing on a page or over the game comes on top and is not measured.
+- **It prints counts and times only,** never a name or a text from the game. The one path that it may print is that of its own folder, when that stays behind.
+
+### The missed messages
+
+`cargo dev messages <recording>`, for a recording with 30 pictures a second or more
+
+- **The reference:** every message that LeafPeek's reader can read in at least one of all pictures, each line followed by its place and its strength.
+- **What is held against it:** what LeafPeek's own engine tells at 1, 2, 4, 5, 10 and 15 looks a second, from eight starting points each, and with every picture. A message counts as told only from when it came until one look after it could be read last.
+- **What it can show:** EXP is also held against the status bar. For mesos and items, "0 missed" says only that whatever the reader can read in some picture is told too. The command says so itself.
+- **It warns** when six equal lines stood there, since more of the same would not be seen.
 
 ## Acceptance criteria
 
@@ -68,7 +80,10 @@ Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/r
 7. The replay gives never an older picture than before, and none before its time, at each handover.
 8. With one recording, the replay at leisure gives the same events, sessions and visits each time.
 9. A fault planted into the choice of the picture, the handover, the count or the comparison is found by a test.
-10. The replay leaves nothing behind, and writes nothing into the data folder.
+10. The replay leaves nothing behind, and writes nothing into the data folder. Neither it nor `messages` makes a data folder that is not there.
+11. A destination inside a Git repository is refused, whether `--to`, the setting `data_folder`, `LEAFPEEK_DATA` or a link leads there.
+12. A meso and an item message that stand only between two looks are counted as missed, and a message that is told too late counts for no other.
+13. The program `leafpeek`, built alone, loads neither CoreMedia nor CoreVideo.
 
 ## Risks
 

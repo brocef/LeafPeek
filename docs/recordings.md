@@ -58,7 +58,8 @@ Windows stay on that computer, like any other, and are sorted there.
 `cargo dev record-fast [--seconds 20] [--rate 60] [--to FOLDER] NAME` records the running game with every picture that the system hands over, up to 60 a second, where all other recordings hold 10 at most. It shows how fast LeafPeek could read, and what it misses meanwhile. It works on a Mac and on Windows.
 
 - **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 40 to 75 MB.
-- **`--to FOLDER`** puts it on another disk. The folder must be there and lie outside any Git repository. The commands of this page then take the recording's whole path.
+- **`--to FOLDER`** puts it on another disk. The folder must be there. The commands of this page then take the recording's whole path.
+- **Never into a Git repository:** it refuses such a folder before any picture is taken, whether it was chosen by `--to`, by the setting `data_folder`, by `LEAFPEEK_DATA` or by a link.
 - **It says beforehand** how much of the disk it may take and how much is free, refuses when that is too little, and stops writing in order before less than 1 GB is left.
 - **To bring one to another computer,** copy its whole folder over the local network or on an external disk, into `recordings/` in the data folder there. Never send it through the repository or a web site. What a recording from Windows holds can be read on a Mac, and the other way round.
 - **It ends early** at Ctrl+C, or when the game's window changes its size, is minimised or is closed. What came before is kept.
@@ -75,14 +76,24 @@ Windows stay on that computer, like any other, and are sorted there.
 
 Then it plays the recording once more with each look at leisure, and tells where events, sessions and shop visits differ. A difference is no fault by itself: the two runs look at different moments, so a message that shows only briefly can be missed by one of them.
 
-It prints numbers alone. It has a folder of its own, which goes away with it, and writes nothing into the data folder. The numbers are the best case: the game and the system's own capture take no time from the processor here.
+**The times end at the engine's state,** the moment at which what was read could be told to a page or the overlay. Drawing it there comes on top and is not measured.
+
+It prints numbers alone. It has a folder of its own, which goes away with it, and writes nothing into the data folder. If that folder cannot be deleted, its path is printed. A second Ctrl+C ends the program at once and leaves the folder `leafpeek-replay-…` in the computer's temporary folder; it can hold pictures with names, so delete it. The numbers are the best case: the game and the system's own capture take no time from the processor here.
 
 ## Counting the messages that LeafPeek misses
 
 `cargo dev messages NAME` takes a fast recording (30 pictures a second or more) and tells how many of the game's messages for EXP, mesos and items LeafPeek misses or tells twice.
 
-- **The truth** comes from every picture: each line is followed by its place and its strength. The EXP is held against the status bar. A meso or item message that LeafPeek's reader cannot read in any picture is missing from the truth too; "Pictures with a fresh line that could not be read" hints at one, and looking at the pictures settles it.
-- **What is lost:** LeafPeek's own engine reads the same recording at 1, 2, 4, 5, 10 and 15 looks a second, each from eight starting points, and once every picture.
+- **The reference** is every message that LeafPeek's reader can read in at least one of all the pictures. Each line is followed by its place and its strength.
+- **What is lost:** LeafPeek's own engine reads the same recording at 1, 2, 4, 5, 10 and 15 looks a second, each from eight starting points, and once every picture. What it tells is held against the reference.
+
+What the numbers can show, and what they cannot:
+
+- **EXP** has a check of its own: the messages' sum is held against the status bar.
+- **Mesos and items** have none. "0 missed" says that whatever the reader can read in some picture is also told. A message that it reads in no picture, or always misreads, is missing on both sides. "Pictures with a fresh line that could not be read" hints at one, but only when the line's closing bracket was clear. Looking at the pictures settles it.
+- **Many equal messages at once:** when all six lines say the same, more of it within about 0.13 seconds is not seen. A warning says when six equal lines stood there.
+- **Told twice or two messages:** while two equal messages stand there together, one told twice looks like both told once.
+- **The looks come evenly,** none late or left out. A busy computer does worse; `replay-live` shows that.
 
 It prints numbers alone.
 
