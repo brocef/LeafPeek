@@ -34,8 +34,10 @@ fn in_a_report(name: &str, reason: &str) -> String {
     format!(",\n  \"{name}\": {{\n   \"value\": null,\n   \"reason\": \"{reason}\"\n  }}")
 }
 
+/// With both line ends: a report is written with those of its system.
 fn reports() -> impl Iterator<Item = String> {
-    NAMES.into_iter().flat_map(|name| NOT_FOUND.map(|reason| in_a_report(name, reason)))
+    let told = NAMES.into_iter().flat_map(|name| NOT_FOUND.map(|reason| in_a_report(name, reason)));
+    told.flat_map(|report| [report.replace('\n', "\r\n"), report])
 }
 
 fn in_a_text(answer: &Json, is: &dyn Fn(&str) -> bool) -> bool {
@@ -151,6 +153,7 @@ mod tests {
         compared(&said(3, &format!("{{\"a\"{}}}", in_a_report("to_sell", "not_open"))), &said(2, "{\"a\"}"))?;
         let both = in_a_report("to_sell", "not_open") + &in_a_report("dragged_item", "not_open");
         compared(&said(3, &format!("{{\"a\"{both}}}")), &said(1, "{\"a\"}"))?;
+        compared(&said(3, &format!("{{\"a\"{}}}", both.replace('\n', "\r\n"))), &said(1, "{\"a\"}"))?; // as Windows writes it
         stays(&said(3, &format!("{{\"a\"{}}}", in_a_report("to_sell", "off_screen"))))?;
         stays(&said(3, "{}"))
     }
