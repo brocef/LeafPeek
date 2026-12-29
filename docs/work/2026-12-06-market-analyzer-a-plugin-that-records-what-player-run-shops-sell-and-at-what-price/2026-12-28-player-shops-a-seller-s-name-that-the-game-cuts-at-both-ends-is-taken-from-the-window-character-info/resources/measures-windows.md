@@ -22,4 +22,15 @@ REQUEST PARTY is grey in C and green in A and B, so it does not serve to find th
 
 ## The button on the Mac
 
-Added on 28 December 2026, from recordings on the Mac: SELLER INFO stands at column 145, row 63 from the shop's corner, 80 x 18. In 9 pictures of other players' shops, from 6 recordings, no pixel differs from the cut. In the player's own shop 590 of 1,440 differ.
+Added on 28 December 2026, from recordings on the Mac: SELLER INFO stands at column 142, row 60, 80 x 18, from the corner that the shop's reader counts from (the coin is at 110, 132 from it). A first note said 145 and 63, which is from the window's outer corner. In 489 pictures of other players' shops no pixel differs from the cut. In the player's own shop 590 of 1,440 differ.
+
+## The coin and the frame, on the Mac
+
+Added on 28 December 2026. **The coin,** by `coin_hidden.py`, over 8,200 pictures of which 2,311 show it, in 18 recordings:
+
+- In 9 more pictures the coin is missing right after a shop. All 9 are of the player's own shop.
+- In 2 of them, one after the other, the lower arrow still stood in its place: the window "To sell" lay over the coin.
+- In the other 7 no mark stood there. The game's Options lay over the coin, both arrows and the button, or the game was changing its size.
+- Every picture with the coin has a second mark in its place.
+
+**The frame of Character Info,** each cut of `tests/fixtures/character-info/` looked for in 600 pictures spread over all recordings, none of which has that window: the title, the four corners, the left and the right edge in none; the top edge in 97, the bottom edge in 21.

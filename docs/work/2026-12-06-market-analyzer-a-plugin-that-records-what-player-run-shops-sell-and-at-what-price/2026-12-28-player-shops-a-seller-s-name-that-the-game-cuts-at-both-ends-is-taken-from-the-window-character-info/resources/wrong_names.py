@@ -1,4 +1,4 @@
-"""How often another player's window Character Info would pass for a shop's seller. Prints counts only, never a name. About 10 seconds, on one core.
+"""How often another player's window Character Info would pass for a shop's seller. Prints counts only, never a name. About a minute, on one core.
 
 Run in the repository's top folder with version 0.3's Python: PYTHONPATH=. .venv/bin/python <this file> <a scans.sqlite3> ...
 The databases are opened to be read only. The made names have the lengths of the recorded ones, and each letter follows the one before it as often as there."""
@@ -11,7 +11,7 @@ import numpy as np
 from leafpeek.engine.glyphs import Font
 
 SHOP, WINDOW, LONGEST = 85, 106, 12
-MADE, JOINED = 100_000, 12_000
+MADE = 100_000
 random = np.random.default_rng(20261228)
 
 
@@ -25,6 +25,9 @@ class Names:
         self.pens = np.concatenate([np.zeros((len(letters), 1), int), self.wide.cumsum(1)], 1)
         self.advance = self.pens[:, -1]
         self.start = (SHOP - self.advance) // 2
+        its_first, its_width = (np.array([of(g) for g in glyphs] + [0]) for of in (lambda g: g.before, lambda g: g.ink.shape[1]))
+        self.begins = self.start[:, None] + self.pens[:, :-1] + its_first[letters]  # where each letter's ink begins and ends
+        self.ends = self.begins + its_width[letters]
         room = 80
         ink = np.zeros((len(letters), SHOP + 2 * room), np.uint64)
         bits = [(g.ink * (1 << np.arange(g.ink.shape[0]))[:, None]).sum(0).astype(np.uint64) for g in glyphs]
@@ -35,11 +38,6 @@ class Names:
                 for column, value in enumerate(columns):
                     ink[its, first + column] |= value
         self.ink = ink[:, room:room + SHOP]
-
-    def whole(self, first, end):
-        """How many letters stand wholly in these columns of the shop's box, with their empty columns."""
-        begins = self.start[:, None] + self.pens[:, :-1]
-        return ((begins >= first) & (begins + self.wide <= end) & (self.letters >= 0)).sum(1)
 
 
 def as_numbers(texts, order):
@@ -68,92 +66,69 @@ def made(real, size, number):
     return np.unique(found, axis=0)
 
 
-def pairs_alike(names, first, end):
-    """For each name, how many of the others show the same in these columns."""
-    mixed = np.zeros(len(names.ink), np.uint64)
-    for column in range(first, end):
-        mixed = (mixed ^ names.ink[:, column]) * np.uint64(0x9E3779B97F4A7C15)
-        mixed ^= mixed >> np.uint64(29)
-    _, which, counts = np.unique(mixed, return_inverse=True, return_counts=True)
-    return counts[which] - 1
+def between(names, first, last):
+    """Where the letters that are whole in these columns begin and end, and how many they are. A letter seen in part counts for nothing, nor does one whose ink
+    touches the cover: that white can be the cover's own. At the edge of the box nothing touches it."""
+    whole = (names.begins >= first + (first > 0)) & (names.ends <= last - (last < SHOP)) & (names.letters >= 0)
+    return np.where(whole, names.begins, SHOP).min(1), np.where(whole, names.ends, 0).max(1), whole.sum(1)
 
 
-def whole_names(names, covers):
-    """By how many letters are whole in sight: how many windows of others pass, of how many."""
-    passed, asked, passed_half, asked_half = Counter(), Counter(), Counter(), Counter()
-    others = len(names.ink) - 1
-    for first, end in covers:
-        alike, whole = pairs_alike(names, first, end), names.whole(first, end)
-        for letters in range(LONGEST + 1):
-            its = whole == letters
-            passed[letters] += int(alike[its].sum())
-            asked[letters] += int(its.sum()) * others
-            its &= 2 * whole >= names.count
-            passed_half[letters] += int(alike[its].sum())
-            asked_half[letters] += int(its.sum()) * others
-    return passed, asked, passed_half, asked_half
+def fits(names, ours, theirs, places):
+    """Of these pairs, how many also agree beside the whole letters: where a column in sight shows ground, the other name has no ink. Ink there can be the cover's
+    white, so it says nothing. `places`: where the sight begins, where the whole letters begin and end, and where the sight ends."""
+    column, (first, begin, end, last) = np.arange(SHOP)[None], places.T[:, :, None]
+    beside = (column >= first) & (column < begin) | (column >= end) & (column < last)
+    return int((~((names.ink[theirs] & ~names.ink[ours] != 0) & beside).any(1)).sum())
+
+
+def whole_names(names, covers, share):
+    """By how many letters are whole in sight: how many windows of others pass, of how many. `share`: how much of the names is asked, by that number."""
+    passed, asked, wanted = Counter(), Counter(), defaultdict(list)
+    for first, last in covers:
+        begins, ends, whole = between(names, first, last)
+        for letters in range(1, LONGEST + 1):
+            its = np.flatnonzero((whole == letters) & (random.random(len(whole)) < share.get(letters, 1)))
+            asked[letters] += len(its) * (len(names.ink) - 1)
+            for begin in np.unique(begins[its]):
+                here = its[begins[its] == begin]
+                wanted[int(begin)].append(np.stack([here, np.full(len(here), first), begins[here], ends[here], np.full(len(here), last), whole[here]], 1))
+    for begin, parts in wanted.items():
+        rows = np.concatenate(parts)
+        mixed = np.zeros(len(names.ink), np.uint64)
+        for column in range(begin, SHOP):
+            mixed = (mixed ^ names.ink[:, column]) * np.uint64(0x9E3779B97F4A7C15)
+            mixed ^= mixed >> np.uint64(29)
+            its = rows[rows[:, 3] == column + 1]
+            if not len(its):
+                continue
+            order = np.argsort(mixed)
+            since, until = (np.searchsorted(mixed[order], mixed[its[:, 0]], side) for side in ("left", "right"))
+            its, since, many = its[until - since > 1], since[until - since > 1], (until - since)[until - since > 1]
+            for some in np.array_split(np.arange(len(its)), max(1, int(many.sum()) // 200_000)):
+                pairs = np.repeat(some, many[some])
+                theirs = order[since[pairs] + np.arange(len(pairs)) - np.repeat(many[some].cumsum() - many[some], many[some])]
+                pairs, theirs = pairs[theirs != its[pairs, 0]], theirs[theirs != its[pairs, 0]]
+                for letters in np.unique(its[pairs, 5]):
+                    one = its[pairs, 5] == letters
+                    passed[int(letters)] += fits(names, its[pairs[one], 0], theirs[one], its[pairs[one], 1:5])
+    return passed, asked
 
 
 def twins(names, covers, least=3):
     """How many pairs look the same under some cover that leaves `least` letters whole in sight: no limit on letters alone tells them apart."""
     found = set()
     for first, end in covers:
-        enough = np.flatnonzero(names.whole(first, end) >= least)
-        groups = defaultdict(list)
-        for row in enough:
-            groups[names.ink[row, first:end].tobytes()].append(int(row))
-        found |= {(a, b) for its in groups.values() for a in its for b in its if a < b}
+        begins, ends, whole = between(names, first, end)
+        for row in np.flatnonzero(whole >= least):
+            its = slice(begins[row], ends[row])
+            same = np.flatnonzero((names.ink[:, its] == names.ink[row, its]).all(1))
+            place = np.array([[first, begins[row], ends[row], end]])
+            found |= {(min(row, other), max(row, other)) for other in same if other != row and fits(names, np.array([row]), np.array([other]), place)}
     return len(found)
 
 
-def like_case_b(names):
-    """Names of 6 letters of which the shop shows the first 3 and the window the last 4: joined as in `joined`, with the third letter in common."""
-    its = np.flatnonzero(names.count == 6)
-    passed = 0
-    for ours in its:
-        fits = its[names.letters[its, 2] == names.letters[ours, 2]]
-        advance = names.pens[ours, 3] + names.advance[fits] - names.pens[fits, 3]
-        same = (SHOP - advance) // 2 == names.start[ours]
-        same &= (WINDOW - advance) // 2 + advance == (WINDOW - names.advance[fits]) // 2 + names.advance[fits]
-        passed += int((same & (names.letters[fits, 3:6] != names.letters[ours, 3:6]).any(1)).sum())
-    return passed, len(its) * (len(its) - 1)
-
-
-def joined(shops, windows, each=3):
-    """A name joined from a shop's first letters and another player's last ones, by how many letters are whole in both: how often it passes. The places must agree in
-    both boxes. `each`: how many covers are tried for each pair of lists."""
-    passed, asked = Counter(), Counter()
-    for shared in range(1, 7):
-        for _ in range(each):
-            up_to = np.array([random.integers(shared, count) if count > shared else 0 for count in shops.count])  # letters whole in the shop
-            since = np.array([random.integers(1, count - shared + 1) if count > shared else -1 for count in windows.count])  # first whole letter in the window
-            groups = defaultdict(lambda: ([], []))
-            for row in np.flatnonzero(up_to):
-                groups[tuple(shops.letters[row, up_to[row] - shared:up_to[row]])][0].append(row)
-            for row in np.flatnonzero(since >= 0):
-                groups[tuple(windows.letters[row, since[row]:since[row] + shared])][1].append(row)
-            asked[shared] += int((up_to > 0).sum()) * int((since >= 0).sum())
-            for ours, theirs in groups.values():
-                if not ours or not theirs:
-                    continue
-                ours, theirs = np.array(ours), np.array(theirs)
-                begin = shops.pens[ours, up_to[ours]]
-                rest = windows.advance[theirs] - windows.pens[theirs, since[theirs] + shared]
-                advance = begin[:, None] + rest[None]
-                letters = up_to[ours][:, None] + (windows.count[theirs] - since[theirs] - shared)[None]
-                fits = (SHOP - advance) // 2 == shops.start[ours][:, None]
-                its = windows.advance[theirs]
-                fits &= (WINDOW - advance) // 2 + advance == ((WINDOW - its) // 2 + its)[None]
-                fits &= letters <= LONGEST
-                for one, other in zip(*np.nonzero(fits)):
-                    a, b = ours[one], theirs[other]
-                    name = [*shops.letters[a, :up_to[a]], *windows.letters[b, since[b] + shared:windows.count[b]]]
-                    passed[shared] += name != [*shops.letters[a, :shops.count[a]]]  # the right name is no fault
-    return passed, asked
-
-
 def said(passed, asked):
-    return "  ".join(f"{n}: {passed[n]}/{asked[n]} = {passed[n] / asked[n]:.1e}" for n in sorted(asked) if asked[n])
+    return "  ".join(f"{n}: {passed[n]}/{asked[n]} {f' = 1 in {asked[n] / passed[n]:,.0f}' if passed[n] else ''}" for n in sorted(asked) if asked[n])
 
 
 texts = set()
@@ -172,13 +147,9 @@ for letter_set in ("crossover", "windows"):
         print(f"{what}: letters {sorted(Counter(names.count.tolist()).items())}; wider than the shop's box {int((names.advance > SHOP).sum())},"
               f" than the window's {int((names.advance > WINDOW).sum())}")
         for cover, places in (("one end covered", ONE_END), ("both ends covered", BOTH_ENDS)):
-            passed, asked, passed_half, asked_half = whole_names(names, places)
-            print(f" {cover}, by letters whole in sight:\n  any share  {said(passed, asked)}\n  half of them  {said(passed_half, asked_half)}")
+            print(f" {cover}, by letters whole in sight:\n  {said(*whole_names(names, places, {} if names is real else {1: 0.002, 2: 0.03}))}")
         part = Names(names.letters[names.advance > SHOP], list(glyphs.values()))
         if len(part.ink) > 1:
-            print(f" cut names with nothing over them: {int(pairs_alike(part, 0, SHOP).sum())} of {len(part.ink) * (len(part.ink) - 1)} pairs look the same")
+            print(f" cut names with nothing over them: {len(part.ink) - len(np.unique(part.ink, axis=0))} of {len(part.ink)} look like another")
         if names is real:
             print(f" pairs that look the same under some cover with 3 letters whole in sight: {twins(names, ONE_END + BOTH_ENDS)} of {len(names.ink) * (len(names.ink) - 1) // 2}")
-        some = names if len(names.ink) <= JOINED else Names(names.letters[random.permutation(len(names.ink))[:JOINED]], list(glyphs.values()))
-        print(f" joined, by letters whole in both:\n  {said(*joined(some, some, 40 if names is real else 1))}")
-        print(" joined as in case B: {} of {}".format(*like_case_b(names)))
