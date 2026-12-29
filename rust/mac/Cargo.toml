@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The lasting capture (src/stream.rs), for the developers' commands alone. Without it a player's program does not load CoreMedia and CoreVideo.
+# Its tests, where this package is tested alone: cargo test -p leafpeek-mac -F lasting
+lasting = []
+
 [dependencies]
 look.workspace = true
 picture.workspace = true

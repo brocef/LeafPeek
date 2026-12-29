@@ -28,7 +28,7 @@ mod draw;
 mod list;
 #[cfg(target_os = "macos")]
 pub mod probe;
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "lasting"))]
 pub mod stream;
 #[cfg(target_os = "macos")]
 pub mod views;

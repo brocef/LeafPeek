@@ -1,5 +1,6 @@
 //! The lasting capture: macOS hands over each new picture of the game's window by itself, for as long as the capture runs, by ScreenCaptureKit's `SCStream`.
-//! Only the bare capture is here, for `cargo dev capture-times`, which measures it, and `cargo dev record-fast`. LeafPeek's own reading does not use it.
+//! Only the bare capture is here, for `cargo dev capture-times`, which measures it, and `cargo dev record-fast`. LeafPeek's own reading does not use it,
+//! and a player's program is built without it (the feature `lasting`).
 //!
 //! It takes the same filter for one window, the same settings and the same permission as a picture taken alone (`capture`). It never asks for the permission.
 //!
@@ -319,7 +320,7 @@ pub struct Lasting {
     placed: Placed,
     over: Arc<AtomicBool>,
     /// macOS does not say that it keeps whom it tells of the end.
-    _listener: Retained<Listener>,
+    listener: Retained<Listener>,
 }
 
 impl Lasting {
@@ -347,7 +348,7 @@ impl Lasting {
             let added: Result<(), Retained<NSError>> =
                 unsafe { msg_send![&stream, addStreamOutput: output, type: SCStreamOutputType::Screen, sampleHandlerQueue: std::ptr::null_mut::<AnyObject>(), error: _] };
             added.map_err(|error| said(Some(&error)))?;
-            let lasting = Self { stream, source, placed, over, _listener: listener };
+            let lasting = Self { stream, source, placed, over, listener };
             // Where this fails, `lasting` is let go of, which stops it.
             // SAFETY: the handler takes an error or null, as the header says, and holds only a sender, which may be used on any thread.
             answered(START, |handler| unsafe { lasting.stream.startCaptureWithCompletionHandler(Some(handler)) })?;
@@ -374,13 +375,21 @@ impl Lasting {
 }
 
 impl Drop for Lasting {
-    /// Asks once more where stopping did not succeed, without waiting for the answer.
+    /// Asks once more where stopping did not succeed, without waiting for the answer. macOS may then still call the listener, so that is never freed.
     fn drop(&mut self) {
+        keep_while_running(&self.over, &self.listener);
         let _ = end(&self.over, || {
             // SAFETY: it takes no handler as well.
             unsafe { self.stream.stopCaptureWithCompletionHandler(None) };
             Ok(())
         });
+    }
+}
+
+/// Leaves the listener in memory for good unless the capture is over.
+fn keep_while_running(over: &AtomicBool, listener: &Retained<Listener>) {
+    if !over.load(Ordering::SeqCst) {
+        std::mem::forget(listener.clone());
     }
 }
 
@@ -581,6 +590,18 @@ mod tests {
             Err("it does not run".to_owned())
         });
         assert_eq!(ended, Ok(()));
+    }
+
+    #[test]
+    fn a_listener_that_macos_may_still_call_is_never_freed() {
+        for (over, freed) in [(false, false), (true, true)] {
+            let (to, signs) = mpsc::channel();
+            let listener = Listener::new(hearer(to));
+            keep_while_running(&AtomicBool::new(over), &listener);
+            drop(listener);
+            // Its sender goes with it
+            assert_eq!(signs.try_recv().err() == Some(mpsc::TryRecvError::Disconnected), freed, "over: {over}");
+        }
     }
 
     #[test]
