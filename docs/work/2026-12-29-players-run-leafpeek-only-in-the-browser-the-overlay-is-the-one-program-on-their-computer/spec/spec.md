@@ -127,10 +127,19 @@ These tests show that the code is not there. They cannot rule out a function tha
 **The screen recording permission on a Mac.** The overlay finds the game by the name of the program that owns a window (`rust/mac/src/choose.rs`, `is_game`).
 
 - *Apple's words* ("Advances in macOS Security", WWDC 2019, session 701): the list gives a window's place, its number and its program's name. The window's own name needs the permission. The call "never triggers an authorization prompt".
-- *Measured on macOS 27.3.1,* with a small program that had no permission and printed only counts: 112 of 112 windows of other programs had their program's name and place, and 1 had a title. No question appeared.
+- *Measured on macOS 27.3.1,* with a small program that had no permission and printed only counts: all 112 windows of other programs had their number, place, layer, and program's name and process number. One had a title. So what Apple said in 2019 still holds there. The game was not looked for in this trial.
 - *Open: macOS 26.* A report in Apple's developer forum (thread 839069) says that macOS 26 withholds the program's name too, and calls macOS 27's behaviour a change. It is known here only from search results, since Apple's page could not be opened by a program. If it is right, the overlay finds no game there.
 
 **The trial that settles it:** the same small program, and then the new overlay with the game open, on a Mac with macOS 26 that never allowed them to record the screen. A virtual machine is enough for the first half. Look for three things: whether names come, whether a question appears, and whether the program is listed under Screen & System Audio Recording.
+
+**Are the name and the size enough for the game under CrossOver?** They are all that is used today, titles never.
+
+- *What finds it:* the program's name holds "maplestory", the window is at least 800 × 600, and the largest one wins. The game's program is called "MapleStory Classic World" there.
+- *What is left out:* the game's thin strips and its hidden window of 500 × 500, by their size, and the launcher, by its exact size of 802 × 600.
+- *What could be taken for it:* a launcher of another size, or another program with "maplestory" in its name and a large window. A chat about the game is not, since its program has another name.
+- *What a mistake costs:* drawings only appear where the shared picture has that window's size, so they rarely land on a wrong window. The dock could.
+
+**Nothing in the overlay asks for the permission today.** The only place that does is `Around::not_allowed` (`rust/leafpeek/src/around.rs:160`), which `run`, `record`, `read` and `events` call, and the overlay's command does not. The overlay takes no picture either: ScreenCaptureKit is loaded only because it is in the same program.
 
 **If macOS 26 withholds the name,** the overlay needs macOS 27 and says so. It never asks for the permission, since "it cannot record your screen" is the point of this item. Asking macOS for the program behind a process number is ruled out too: design section 2 forbids asking about the game's process.
 
@@ -138,9 +147,9 @@ These tests show that the code is not there. They cannot rule out a function tha
 
 **Reading the pictures' size.** The overlay draws only when the shared picture fits the game's window within 2 pixels (`rust/overlay/src/placing.rs`). Whether Chrome's picture of a window on Windows is exactly the visible frame is still not measured. It is in the checks of section 9.
 
-**The browser's own question.** Chrome asks before a site may reach a program on the same computer. Google documents the permission as `loopback-network`, and allows `ws://127.0.0.1` from an `https` page behind it. This stays as it is.
+**The browser's own question.** Chrome asks before a site may reach a program on the same computer. Google's guide names the permission `loopback-network`, and says that `ws://127.0.0.1` from an `https` page is allowed behind it. The prompt began with Chrome 142. Google's older announcement says that WebSockets, the kind of connection used here, come later, and neither page names a version. The site already tells players to choose Allow, and nothing here changes that.
 
-**The firewall.** Microsoft's page on firewall rules does not say whether a program that listens only on 127.0.0.1 makes Windows ask. Assumed: it does not. Apple's technical note TN3179 allows command-line tools that are started from the Terminal to use the local network without a question. Both are looked at in the checks.
+**The firewall.** Microsoft's page on firewall rules does not say whether a program that listens only on 127.0.0.1 makes Windows ask. Assumed: it does not. Apple's technical note TN3179 says that command-line tools run from the Terminal may use the local network without a question, and both ways to start the overlay on a Mac go through the Terminal. It does not mention 127.0.0.1. Both systems are looked at in the checks.
 
 ### 3. Every command, one by one
 
@@ -256,22 +265,25 @@ If somebody asks later, `2026-12-22-data-to-a-file-and-back-…` is the right pl
 
 **What a player loses against `leafpeek run`,** to be said in the release note: items' icons, the moments saved by themselves, Capture, "To sell" with its prices, a seller's name from "Character Info", more than 5 pictures a second, and most of the reading when the interface is at normal size. They also need Chrome or Edge.
 
+**A lasting cost:** the player has to choose the game's window anew each time they share it. Browsers do not let a page keep that permission (MDN, `getDisplayMedia`).
+
 ### 6. The pace in the browser
 
 **What limits it today**
 
 - The page reads 2 pictures a second at first (`web/library/src/reader/pace.ts:17`). A player can choose up to 5 in the settings.
 - The host allows no more than 5, since in the browser every picture is a full look (`rust/host/src/in_browser.rs:48`, `rust/engine/src/schedule.rs:6`).
-- The browser is asked for 10 a second (`web/library/src/share/share.ts:31`), so the share does not limit it.
-- The computer hardly does: a picture took about 14 ms in Rust with made-up pictures (`docs/browser-reader.md`). With the real game it is not measured.
+- The browser is asked for 10 a second (`web/library/src/share/share.ts:31`), so the share is not the limit today. That number is a wish and a highest value: the browser may give fewer pictures, and never makes up more (W3C, Screen Capture).
+- The computer hardly does: a picture took about 14 ms in Rust with made-up pictures (`docs/browser-reader.md`). With the real game the time for each picture is not measured.
+- The game usually covers the page. Browsers slow the timers of hidden pages, and Google's text does not say whether that holds for workers, in which LeafPeek reads. The owner's session of 29 December kept a steady 5.00 looks a second for over an hour from such a worker, as the team lead reports from its log. 11 of its lines, one of which comes each minute, were missing, with no known cause.
 
 **What is lost by it.** Measured earlier in a recording of busy hunting: of 604 EXP messages found at 4 a second, 590 were found at 2 and 431 at 1. EXP itself comes from the status bar and lost nothing at 2. At login, the channels 3 to 6 and 11 to 14 stay unknown at 2 a second.
 
 **Decision: 4 a second as the usual number, as a step of this item.** That is what the local program had for looks. It is within the 1 to 5 for which the rules were tried, and changes one number in two places. A slow computer is safe already: the page rests for half of a look's time after each look. The share kit is not touched. A player's own choice stays.
 
-It is merged only after a measurement with the real game (section 9): the page must keep 4 a second, and the game must not run worse than at 2.
+It is merged only after a measurement with the real game (section 9): with the page hidden behind the game, it must keep 4 a second, and the game must not run worse than at 2. The session above speaks for it, on one computer. It says nothing about a pace above 5.
 
-**More than 5 is an item of its own.** Many rules count pictures, and above 5 the local program reads only a part of each picture, "between two looks". The browser has no such way. It would bring faster drawings, and hardly more messages.
+**More than 5 is an item of its own.** Many rules count pictures, and above 5 the local program reads only a part of each picture, "between two looks". The browser has no such way, and whether a hidden page keeps such a pace needs a trial of its own, again behind the game. It would bring faster drawings, and hardly more messages.
 
 ### 7. What only LeafPeek's own capture reads
 
@@ -305,10 +317,10 @@ Done by the owner or on the Windows PC. Each result is written into the item.
 
 1. **The overlay beside the site with the real game,** on a Mac and on Windows, in a window and in full screen: it joins, draws in the right places, follows the window, and lets clicks through.
 2. **The size of Chrome's picture of a window on Windows** (`tests/platform_contract/measure_browser_picture.py`).
-3. **No permission:** section 2's trial on macOS 27 with the game, and on macOS 26.
-4. **The firewall:** no question from Windows or macOS on a computer where LeafPeek never ran.
+3. **No permission:** on a Mac, or in a new user account, where nothing was ever allowed to record the screen, start the overlay with the game open. Look for: it finds the game, no question appears, and it is not listed under Screen & System Audio Recording. On macOS 27 and on macOS 26.
+4. **The firewall:** on a computer where LeafPeek never ran, start the overlay and connect it. Look for a question from Windows' or macOS' firewall. If one comes: does the overlay still connect after it is refused?
 5. **The first start of a downloaded zip:** the warnings of macOS and Windows, and the README's words about them.
-6. **The pace:** 10 minutes of hunting at 2 and at 4 a second.
+6. **The pace:** 10 minutes of hunting at 2 and at 4 a second, with the page hidden behind the game all the time. Look at the pictures a second in the page's log, minutes without a line, and how smoothly the game runs.
 7. **From 0.4.0:** the overlay of 0.4.0 still draws for the new site, and the new overlay needs no new joining.
 
 About check 1: the request says that this was never tried. The notes of `2026-12-26-official-web-app-connect-the-overlay-…` record that the owner tried 0.2.0's overlay with the real site on Windows, and said that it works. They do not say whether the game ran. For the Rust version, and on a Mac, no such trial is recorded.
@@ -399,4 +411,8 @@ This is a large item. The plan may make each step a child item.
 - Apple's developer forum, thread 839069, seen only through a search: https://developer.apple.com/forums/thread/839069
 - Apple, TN3179, local network privacy: https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
 - Google, Local Network Access: https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access
+- Google, the announcement of the prompt: https://developer.chrome.com/blog/local-network-access
+- MDN, `getDisplayMedia`: https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia
+- W3C, Screen Capture: https://w3c.github.io/mediacapture-screen-share/
+- Google, timers of hidden pages, of 2021: https://developer.chrome.com/blog/timer-throttling-in-chrome-88
 - Microsoft, Windows Firewall rules: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/rules
