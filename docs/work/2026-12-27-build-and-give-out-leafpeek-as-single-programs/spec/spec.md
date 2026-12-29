@@ -20,7 +20,7 @@ What LeafPeek does stays as it is. A player no longer needs Python, Git or `pip`
 2. One command builds everything that is given out for the computer it runs on, and says what it built.
 3. Nothing in the built files tells who built them, or where.
 4. Every licence text lies beside the program.
-5. A player of 0.3 keeps all data, and can go back.
+5. A player of 0.3 keeps all data.
 
 ## Non-goals
 
@@ -107,12 +107,12 @@ An app of its own would look nicer. But macOS gives the permission to see the sc
 - **To update:** shut LeafPeek down, also an overlay that runs by itself, download the new file and unpack it. The old folder can then be deleted. On Windows a running program can be neither overwritten nor deleted. Since each version has a folder of its own, nothing has to be replaced.
 - **To remove:** delete the folder. Settings, sessions and recordings are in `LeafPeekData` in the player's home folder, and go only when the player deletes that too. On a Mac, Screen Recording can be taken from the Terminal again.
 
-### From 0.3, and back
+### From 0.3
 
-- **Do not run `git pull` in the old folder any more.** Python leaves `main` with 0.4.1, some weeks after 0.4.0, and the command would then remove the old LeafPeek, which is the way back. `git checkout v0.3.0` keeps it, and also brings it back (the spec of "The switch").
+- **Do not run `git pull` in the old folder any more.** Python leaves `main` with 0.4.1, some weeks after 0.4.0, and the command would then remove the old LeafPeek. `git checkout v0.3.0` keeps it, and also brings it back (the spec of "The switch").
 - **Nothing is moved.** 0.4 uses the same `LeafPeekData`, or the folder that `LEAFPEEK_DATA` names, and the same `data_folder` setting.
 - **A copy first.** The README advises to copy everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again. If the setting `data_folder` in `settings/core.yaml` names another folder, that one is copied in the same way.
-- **To go back,** shut 0.4 down and start 0.3 from its old folder. That 0.3 opens a folder that 0.4 used is criterion 6 of the epic.
+- **No way back is promised.** The owner decided on 28 December 2026 that no version has to open what a later one kept. A player who may want to return copies the data folder first.
 - **A plugin written in Python** needs the player's own Python from now on. What else happens to such plugins is the epic's decision 2.
 
 ### Two LeafPeeks on one data folder
@@ -192,7 +192,7 @@ Commands written as `leafpeek …` alone work only for whoever is in LeafPeek's 
 5. `shasum -a 256 -c SHA256SUMS.txt` passes in the folder of the files.
 6. The unpacked program prints its version in an empty folder, with an empty environment but for the home folder. On Windows the list of the libraries it needs has no `VCRUNTIME140.dll`.
 7. A player who follows the README's text on a computer without Python, Rust and Git reaches a running LeafPeek, on both systems. The owner tries it.
-8. After a session with 0.4, 0.3 opens the same folder with its settings and sessions.
+8. (Dropped: The owner decided on 28 December 2026 that no version has to open what a later one kept.)
 9. On Windows a double click on `leafpeek.exe` starts LeafPeek with its overlay; with a taken port the reason stays readable until Return.
 10. Closing the console or Terminal window during a session loses nothing of that session.
 11. A real download with a browser was tried on both systems, and what happened is written into this spec, before the owner is asked about signing.
@@ -284,7 +284,7 @@ This takes the place of "Install", from "You need git" to the end of "Updating".
 > 2. In your home folder, copy everything in `LeafPeekData` but `recordings`, `debug` and `item-icons` to a safe place. If you chose another folder for the data (`data_folder` in `settings/core.yaml`), copy that one in the same way.
 > 3. Install the new version as above. It finds your settings, sessions and prices by itself.
 >
-> To go back, shut the new one down and start the old one as before. You need Python and Git no longer, unless you use a plugin that somebody wrote in Python.
+> You need Python and Git no longer, unless you use a plugin that somebody wrote in Python.
 >
 > ### Removing
 >

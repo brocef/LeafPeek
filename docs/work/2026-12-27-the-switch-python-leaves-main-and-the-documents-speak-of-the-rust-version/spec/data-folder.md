@@ -70,7 +70,7 @@ Nothing that stood in the market before was changed. A shop that both saw at the
 ## What is kept as a test
 
 `rust/books/old-folders/0.3.0.json` is a small folder that 0.3 wrote (235 KB, made-up names, plain grey pictures). `rust/leafpeek/tests/old_folder.rs` starts 0.4 on it, plays on,
-and compares every file. The way back is in `tests/test_answers_way_back.py`, as long as Python is there.
+and compares every file. The owner decided on 28 December 2026 that no version has to open what a later one kept. So nothing tests that any more, and the column on it in the table above is what was seen, not a promise.
 
 ## A copy of the owner's real folder (step B2)
 

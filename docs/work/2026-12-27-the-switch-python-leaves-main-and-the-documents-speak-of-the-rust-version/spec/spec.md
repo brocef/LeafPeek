@@ -39,7 +39,7 @@ Not tried: Windows.
 | 3 | **No list accounts for the status bar and the NPC shop,** about 105 test functions. See "Tests without a counterpart" | C, since it needs Python to ask |
 | 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B.** Done on `rust-next-last-gaps`, not joined yet |
 | 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B.** Done on `rust-next-last-gaps`, not joined yet |
-| 6 | **0.3 opening a folder that 0.4 used** is tested for the browser alone, not for a computer | **B.** Done on `rust-next-last-gaps`, not joined yet, with made-up data (`tests/test_answers_way_back.py`). A copy of a real folder: step B2 |
+| 6 | **0.3 opening a folder that 0.4 used** | Dropped. The owner decided on 28 December 2026 that no version has to open what a later one kept. |
 | 7 | **`tools/learn_pictures.py` had no successor.** It is needed after a patch of the game that brings new items | **Done:** `cargo dev learn-pictures`, on `rust-next-last-tools`. Over all 91 recordings it writes the same files as Python's |
 
 ## Every group of Python files
@@ -227,7 +227,7 @@ The lists together leave these open. The first table is closed before part C, th
 | | Step | Who | Its check | Way back |
 |---|---|---|---|---|
 | B1 | **Join `rust-windows-canvas`,** the overlay's drawing on Windows. **Join `rust-next-last-gaps`,** which closes the gaps 4, 5 and 6 and the tests that a player would feel, but for those of Windows | Agent, PC | `cargo dev test` on both; each new check finds a planted fault | |
-| B2 | **0.3 opens what 0.4 used,** on both computers, with a copy of a real data folder: settings, sessions, prices | Agent, PC | Counts only, written into the epic | |
+| B2 | (Dropped: The owner decided on 28 December 2026 that no version has to open what a later one kept.) | | | |
 | B3 | **The trial:** programs of `-dev` on a draft of the release, downloaded with a browser, tried with a copy of the data, then with the real one after a backup | **Owner**, on both systems | The QA plan of the item "Build and give out" | Start 0.3 again |
 | B4 | **Two decisions:** signing, and plugins in Python. And the list of wanted differences (the epic's `wanted-differences.md`) is shown to the owner | **Owner** | All three stand in the epic | |
 | B5 | **On a branch:** version 0.4.0 in `rust/Cargo.toml`; its notes; the README; `rust-next-switch-docs-b`; the site's words on starting and updating the overlay (`overlay-words.ts`); `"rust"` in `which-reader.ts`; the owner's lines for AGENTS.md and CLAUDE.md. `tests/test_version.py` asks the README no longer, since Python stays at 0.3.0 | Agent; **Owner** for the two files | All tests on both computers, the site's too, and a fresh review | Nothing is public yet |

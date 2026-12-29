@@ -64,6 +64,16 @@ def same(rust: Any, python: Any, what: str) -> None:
     assert rust == python, f"Rust answers {what} differently"
 
 
+def only_known(rust: dict[str, Any], python: dict[str, Any]) -> dict[str, Any]:
+    """Rust's question without the place of the dragged item, which Python does not read. It lies within the inventory's, so no more of the picture is sent for it."""
+    for (_, asked), (_, known) in zip(rust["written"], python["written"]):
+        places = known.get("places", [])
+        within = lambda one, places=places: any(x <= one[0] and y <= one[1] and one[0] + one[2] <= x + w and one[1] + one[3] <= y + h for x, y, w, h in places)  # noqa: E731
+        if "places" in asked:
+            asked["places"] = [one for one in asked["places"] if one in places or not within(one)]
+    return rust
+
+
 def watched(process: Process, function: Any, *arguments: Any) -> tuple[dict[str, Any], BaseException | None]:
     """What Python writes meanwhile, and the error with which it ends."""
     written, write = [], process._write
@@ -114,7 +124,7 @@ def mirrored(monkeypatch):
         if self.mirror is None:
             return ask(self)
         python, _ = watched(self, ask)
-        same(self.mirror.ask({"ask": True}), python, "what is asked for")
+        same(only_known(self.mirror.ask({"ask": True}), json.loads(json.dumps(python))), python, "what is asked for")
         counts["questions"] += 1
 
     def started(self):
@@ -129,7 +139,7 @@ def mirrored(monkeypatch):
             now = {"values": {name: {"value": bridge.plain(one.value), "read_at": one.read_at, "visible": one.visible} for name, one in self.state.snapshot().items()},
                    "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()}}
             rust = mirror.ask({"read": True})
-            same({name: rust[name] for name in now}, now, "a picture")
+            same({name: {key: one for key, one in rust[name].items() if key not in bridge.ONLY_IN_RUST} for name in now}, now, "a picture")
             counts["pictures read"] += 1
         return events
 

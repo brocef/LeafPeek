@@ -251,8 +251,7 @@ are in another folder, `LeafPeekData` in your home folder, and stay.
 LeafPeek 0.4 finds your settings, sessions and prices by itself. 0.3 was a Python program in a folder that you got with Git.
 
 - **Shut the old LeafPeek down first, and never run both at the same time:** they would write into the same files.
-- **Copy your data before you start,** to be safe: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
-- **To go back,** shut the new one down and start the old one. If you chose more than 5 pictures a second, or no limit, 0.3 says that the number does not fit and uses 4. Do not run `git pull` in the old folder: the old program is about to leave the repository, and goes from your folder with it. `git fetch --tags` and then `git checkout v0.3.0` there keep it, or bring it back.
+- **Copy your data before you start** if you may want to return to 0.3, since an older version may not open what 0.4 has kept: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
 
 ### Removing
 

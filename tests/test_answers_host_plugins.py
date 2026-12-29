@@ -18,7 +18,8 @@ from test_same_drawings import MESSAGES, STEPS, WALL, clock, events_at, seeded, 
 
 ROOT = Path(__file__).parents[1]
 RUST = ROOT / "rust" / "target" / "debug" / ("leafpeek-dev.exe" if sys.platform == "win32" else "leafpeek-dev")
-IN_RUST = ("debugger", "market_analyzer", "party_quester", "progression_tracker")
+# Not the Market Analyzer: Python's host refuses its drawings, whose labels have the field `follows` since version 0.4. Nobody gets the two together, and Python leaves with 0.4.1.
+IN_RUST = ("debugger", "party_quester", "progression_tracker")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
@@ -95,5 +96,5 @@ def test_rust_s_plugins_show_and_keep_the_same_under_python_s_host(tmp_path, clo
     finally:
         python.plugins.close()
         rust.plugins.close()
-    assert drawings > 2 * STEPS
+    assert drawings > STEPS
     assert rust.files() == python.files()

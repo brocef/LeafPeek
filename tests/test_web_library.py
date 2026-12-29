@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.host.plugins import ONLY_IN_RUST
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 WEB = REPOSITORY / "web"
@@ -108,7 +109,9 @@ def problems(panels: list[dict], readers: list[tuple[str, str]]) -> list[str]:
 
 
 def test_panels_json_names_every_built_in_reader_under_its_panel():
-    panels = _json(PANELS)
+    """But for the two panels that only the Rust version reads; rust/dev/tests/repository/web.rs looks at all of them."""
+    panels = [entry for entry in _json(PANELS) if entry["panel"] not in ONLY_IN_RUST]
+    assert len(panels) == len(_json(PANELS)) - len(ONLY_IN_RUST)
     readers = [(reader.panel, reader.name) for extension in BUILT_IN_EXTENSIONS for reader in extension.readers]
     assert all(set(entry) == {"panel", "shown_as", "keys"} for entry in panels)
     assert problems(panels, readers) == []
