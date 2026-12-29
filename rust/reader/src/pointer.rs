@@ -354,6 +354,9 @@ crate::constants::constants! {
 }
 
 #[cfg(test)]
+mod plain;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
