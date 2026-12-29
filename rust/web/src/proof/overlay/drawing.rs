@@ -74,7 +74,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
             _ => None,
         };
         items.push(match (kind.text(), shown) {
-            (Some("grip"), dot) => DockItem::Grip(dot.map(|_| Drag { what: Dragged::Dock, x, y, scale: sizes.u })),
+            (Some("grip"), dot) => DockItem::Grip { drag: dot.map(|_| Drag { what: Dragged::Dock, x, y, scale: sizes.u }), pace: None },
             (Some("divider"), _) => DockItem::Divider,
             (Some("quiet"), _) => DockItem::Quiet { text: words, action },
             (Some("chip"), Some(dot)) => DockItem::Chip { text: words, action, dot },

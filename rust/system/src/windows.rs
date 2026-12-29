@@ -2,7 +2,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use picture::Pixels;
 
@@ -65,7 +65,7 @@ impl std::fmt::Display for WrongSize {
 impl std::error::Error for WrongSize {}
 
 impl Frame {
-    /// `time` is in seconds of the clock that the host hands in everywhere.
+    /// `time` is when the system had the picture, before it was copied, in seconds of the clock that the host hands in everywhere.
     pub fn new(pixels: Pixels, time: f64, window: GameWindow) -> Result<Self, WrongSize> {
         if (pixels.height(), pixels.width()) != (window.drawing.height as usize, window.drawing.width as usize) {
             return Err(WrongSize { height: pixels.height(), width: pixels.width(), needed: window.drawing });
@@ -129,6 +129,19 @@ impl CaptureFailure {
     }
 }
 
+/// What `FrameSource::peek` answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Peeked {
+    Picture(Frame),
+    /// The window still shows what the last picture given shows, whether `grab` or `peek` gave that one. The next change may come at once.
+    Same,
+    /// There is none, and before the next `grab` there will hardly be one: the window is gone, is no longer known or has another size, the system told of an
+    /// error, one that was asked for too late is still under way, or this system has no such pictures. The next `grab` finds out what is wrong.
+    Failed,
+    /// The system did not answer before the moment came, and may still be at work on it.
+    TooLate,
+}
+
 /// Finds the game's window and follows it. An error comes only when the system refuses to measure windows as the finder needs; then nothing is guessed.
 pub trait WindowFinder: Send + Sync {
     fn find_game_window(&self) -> io::Result<Option<GameWindow>>;
@@ -151,6 +164,13 @@ pub trait FrameSource: Send + Sync {
 
     /// One picture of the area where the game draws, or the reason there is none.
     fn grab(&self, window: &GameWindow, timeout: Duration) -> Result<Frame, CaptureFailure>;
+
+    /// One more picture of the window that the last `grab` showed. For showing alone: it changes nothing that `grab` goes by, and starts and searches for
+    /// nothing. The system is waited for until this moment at most; copying a picture that came in time may end a little later. Where the system tells of
+    /// each new picture, it is waited for, and `Same` comes at that moment.
+    fn peek(&self, _window: &GameWindow, _until: Instant) -> Peeked {
+        Peeked::Failed
+    }
 
     /// Gives back what it holds, within a second, also while a `grab` waits.
     fn close(&self) {}

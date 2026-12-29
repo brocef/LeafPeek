@@ -96,6 +96,11 @@ pub trait Panel: Sync {
     /// The panel's readers, in the order in which they run.
     fn readers(&self) -> &'static [&'static dyn Reader];
 
+    /// Whether it is not even looked for while nobody needs it. Of the other panels the place is always asked for, needed or not, as in Python.
+    fn only_when_needed(&self) -> bool {
+        false
+    }
+
     /// Its values that must agree with each other and are accepted together.
     fn checks(&self) -> &'static [&'static dyn GroupCheck] {
         &[]

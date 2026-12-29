@@ -25,7 +25,7 @@ from leafpeek.engine.state import Accepted
 from leafpeek.extend import Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, AreaSpec
 from leafpeek.host import now as hosts
 from leafpeek.host.now import HOLDS, SHORT, Now, sentences
-from leafpeek.host.plugins import Drawing
+from leafpeek.host.plugins import ONLY_IN_RUST, Drawing
 from leafpeek.host.settings import Group
 from leafpeek.host.ui_parts import Wrong
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
@@ -160,7 +160,7 @@ def test_no_short_form_is_longer_than_the_overlay_has_room_for():
 
 def test_the_panels_are_called_as_the_web_library_calls_them():
     listed = json.loads((Path(__file__).parents[1] / "web/library/src/read/panels.json").read_text(encoding="utf-8"))
-    assert {one["panel"]: one["shown_as"] for one in listed} == {panel: hosts.title_of(panel) for panel in set(PANEL_OF.values())}
+    assert {one["panel"]: one["shown_as"] for one in listed if one["panel"] not in ONLY_IN_RUST} == {panel: hosts.title_of(panel) for panel in set(PANEL_OF.values())}
 
 
 # --- what is said, and when ---------------------------------------------------------------------------------------------------------

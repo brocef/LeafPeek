@@ -49,14 +49,18 @@ fn what_is_needed_is_read_as_when_everything_is_and_the_rest_is_only_found() -> 
         for need in needs {
             let needed: BTreeSet<&str> = ALWAYS.iter().chain(need).copied().collect();
             let some = read(&pixels, letters, Some(&needed)).analysis;
-            assert_eq!((some.scale, some.areas.len(), some.readings.len()), (whole.scale, whole.areas.len(), whole.readings.len()), "{name}, {need:?}");
-            for (panel, reader) in ALL.iter().flat_map(|panel| panel.readers().iter().map(|reader| (panel.name(), reader))) {
-                let area = whole.areas.get(reader.name());
+            assert_eq!((some.scale, some.readings.len()), (whole.scale, whole.readings.len()), "{name}, {need:?}");
+            for (its, reader) in ALL.iter().flat_map(|panel| panel.readers().iter().map(move |reader| (*panel, reader))) {
+                let (panel, area) = (its.name(), whole.areas.get(reader.name()));
+                // One that is only looked for when needed has no area otherwise
+                let area = area.filter(|_| needed.contains(panel) || !its.only_when_needed());
                 let left_out = area.is_some() && !needed.contains(panel);
                 let expected = area.map(|area| if left_out { ReadArea { reason: NOT_NEEDED, ..area.clone() } } else { area.clone() });
                 assert_eq!(some.areas.get(reader.name()), expected.as_ref(), "{name}, {need:?}");
                 for value in reader.produces() {
-                    let expected = if left_out { Some(Reading::none(NOT_NEEDED)) } else { whole.readings.get(value).cloned() };
+                    // One that is not even looked for says so whether it is open or not
+                    let unasked = left_out || its.only_when_needed() && !needed.contains(panel);
+                    let expected = if unasked { Some(Reading::none(NOT_NEEDED)) } else { whole.readings.get(value).cloned() };
                     assert_eq!(some.readings.get(value), expected.as_ref(), "{name}, {need:?}: {value}");
                 }
                 if left_out {

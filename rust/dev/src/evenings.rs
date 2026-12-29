@@ -1,12 +1,16 @@
 //! Compares the Market Analyzer with its book of evenings (`tools/answers_market.py`), or that of hard ones (`tools/answers_market_held.py`): what it draws and what it writes after every message.
+//!
+//! They are played without what an NPC shop pays, which version 0.3 did not know. Each evening of the first book that shows the player's own shop is played with it
+//! too, beside the first (`npc_prices`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use market::proof::evening::Evening;
 use types::{Json, Object};
 
 use crate::book;
+use crate::npc_prices::{self, Rows, Seen};
 use crate::visits::differences;
 
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
@@ -17,20 +21,38 @@ const OTHERWISE: [(&str, &str); 1] = [(
     "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
 )];
 
+/// An evening of which only the notes "seen listed" and "seen sold" on the web page may be otherwise, and only higher: a shop with 8 and 5 rows for sale of two
+/// items on its three pages. Python counted no more alike rows than one picture showed.
+const ALL_PAGES: &str = "test_market_sales_by_place.py::test_no_evening_counts_more_of_an_item_than_was_sold[another player's] (115)";
+
+/// Whether a difference is one of those that `ALL_PAGES` may have.
+fn counts_all_pages(at: &str, why: &str) -> bool {
+    let times = |said: &str, what: &str| match said.trim_matches('"').strip_prefix("seen ")?.strip_prefix(what)?.trim() {
+        "once" => Some(1),
+        many => many.strip_suffix(" times")?.parse::<i64>().ok(),
+    };
+    let higher = |python: &str, rust: &str| ["listed", "sold"].iter().any(|what| times(python, what).zip(times(rust, what)).is_some_and(|(python, rust)| rust > python));
+    at.starts_with("web_panel") && at.ends_with(".note") && why.strip_prefix("Python ").and_then(|why| why.split_once(", Rust ")).is_some_and(|(python, rust)| higher(python, rust))
+}
+
 /// An evening while it is played.
 struct Playing {
     name: String,
     evening: Evening,
+    /// The same with what an NPC shop pays, where the own shop is shown.
+    priced: Option<Evening>,
+    /// The shop's rows, for the check of these prices.
+    shop: Rows,
     /// The parts of the last drawing, as Python has them.
     drawn: Object,
 }
 
 impl Playing {
     /// What differs after a step.
-    fn step(&mut self, line: &Json) -> Result<Vec<(String, String)>, String> {
+    fn step(&mut self, line: &Json, seen: &mut Seen) -> Result<Vec<(String, String)>, String> {
         let at = line.get("at").and_then(Json::number).ok_or("no time")?;
         self.evening.hold(line.get("held").and_then(Json::text))?;
-        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?;
+        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?.map(crate::plugins::without_follows);
         let mut found = Vec::new();
         match (line.get("draw").and_then(Json::object), &gave) {
             (None, None) => {}
@@ -50,16 +72,39 @@ impl Playing {
         }
         let database = self.evening.changes()?;
         differences(line.get("database").unwrap_or(&Json::Null), &database, "database", &mut found);
+        if let Some(priced) = &mut self.priced {
+            let message = (at, line.get("message").ok_or("no message")?);
+            if let Err(why) = npc_prices::step(priced, message, (gave.as_ref(), &log, &database), &mut self.shop, seen) {
+                found.push(("with NPC prices".to_owned(), why));
+            }
+        }
         Ok(found)
     }
 }
 
+/// The numbers of the lines that begin an evening in which the player's own shop is shown.
+fn with_own_shop(lines: &[String]) -> BTreeSet<usize> {
+    let (mut found, mut begun) = (BTreeSet::new(), 0);
+    for (number, text) in (2..).zip(lines) {
+        if text.starts_with("{\"evening\"") {
+            begun = number;
+        } else if text.contains("\"Your shop") {
+            found.insert(begun);
+        }
+    }
+    found
+}
+
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let (mut evenings, mut equal, mut steps) = (0, 0, 0);
+    let (mut evenings, mut equal, mut steps, mut otherwise) = (0, 0, 0, 0);
     // By the part that differs first: how many evenings, and the first of them
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut playing: Option<Playing> = None;
-    for (number, text) in (2..).zip(&book::lines(file, "market").or_else(|_| book::lines(file, "market-held"))?) {
+    let held = book::lines(file, "market").is_err();
+    let lines = if held { book::lines(file, "market-held")? } else { book::lines(file, "market")? };
+    let (mut seen, mut with_own) = (Seen::default(), if held { BTreeSet::new() } else { with_own_shop(&lines) });
+    println!("played without what an NPC shop pays, which version 0.3 did not tell");
+    for (number, text) in (2..).zip(&lines) {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if let Some(name) = line.get("evening").and_then(Json::text) {
             equal += usize::from(playing.take().is_some());
@@ -69,11 +114,18 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             }
             evenings += 1;
             let evening = Evening::new(&line).map_err(|why| format!("line {number}, {name}: {why}"))?;
-            playing = Some(Playing { name: name.to_owned(), evening, drawn: Object::new() });
+            let priced = if with_own.remove(&number) { Some(Evening::with_npc_prices(&line)?) } else { None };
+            seen.evenings += usize::from(priced.is_some());
+            playing = Some(Playing { name: name.to_owned(), evening, priced, shop: Rows::default(), drawn: Object::new() });
             continue;
         }
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
-        let found = one.step(&line).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
+        let mut found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
+        if one.name == ALL_PAGES {
+            let all = found.len();
+            found.retain(|(at, why)| !counts_all_pages(at, why));
+            otherwise += all - found.len();
+        }
         steps += 1;
         let Some((part, _)) = found.first() else { continue };
         let part = part.split(['.', '[']).next().unwrap_or(part).to_owned();
@@ -91,6 +143,19 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     }
     equal += usize::from(playing.is_some());
     println!("{equal} of {evenings} evenings equal, {steps} steps played");
+    if !held {
+        println!("{otherwise} times a figure was otherwise as it should be, in {ALL_PAGES}: \"seen listed\" and \"seen sold\" count the rows on all pages");
+        if !first && otherwise == 0 {
+            return Err("the figures that count the rows on all pages were never seen, so that nothing was compared".to_owned());
+        }
+        println!(
+            "{} evenings with an own shop played again with what an NPC shop pays: {} drawings with it beside a row, {} with the hovered item's line, {} lines that made room",
+            seen.evenings, seen.priced, seen.hovered, seen.moved
+        );
+        if !first && (seen.priced == 0 || seen.hovered == 0 || seen.moved == 0) {
+            return Err("something of what an NPC shop pays was never seen, so that nothing was compared".to_owned());
+        }
+    }
     for (part, (many, line)) in &parts {
         println!("  DIFFERENT: {part} first in {many}, from line {line}");
     }

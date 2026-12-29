@@ -1,0 +1,15 @@
+new: []
+changed:
+  - leafpeek.capabilities/host/settings
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/frame/look
+    - leafpeek.taxonomy/game-state/now
+  changed: []
+  removed: []

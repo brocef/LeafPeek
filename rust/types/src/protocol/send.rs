@@ -62,7 +62,23 @@ pub struct State<'a> {
 
 /// Follows the end of `leafpeek.host.host.Host._one_step`, with `Plugins.step`.
 pub fn state(told: &State) -> Json {
-    of("state")
+    with_state(of("state"), told).into()
+}
+
+/// What the message `now` is made of: the fields of a state, made from every picture, and whether it is a look as it is.
+#[derive(Debug, Clone, Copy)]
+pub struct Now<'a> {
+    pub to_show: State<'a>,
+    pub look: bool,
+}
+
+/// Only for a plugin that only shows something.
+pub fn now(told: &Now) -> Json {
+    with_state(of("now"), &told.to_show).with("look", told.look).into()
+}
+
+fn with_state(message: Object, told: &State) -> Object {
+    message
         .with("time", told.time)
         .with("picture_time", told.picture_time)
         .with("new_picture_time", told.new_picture_time)
@@ -71,7 +87,6 @@ pub fn state(told: &State) -> Json {
         .with("scale", told.scale)
         .with("text_size", told.text_size)
         .with("unread", told.unread.iter().map(ToJson::to_json).collect::<Json>())
-        .into()
 }
 
 /// As a plugin gets it. Follows `leafpeek.host.plugins.unread_for_plugins`.
@@ -91,5 +106,24 @@ impl ToJson for ReadArea {
     fn to_json(&self) -> Json {
         let found = Object::new().with("x", self.x).with("y", self.y).with("width", self.width).with("height", self.height);
         found.with("reason", self.reason).with("scale", self.scale).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Now, State, now, state};
+    use crate::protocol::{self, ToPlugin};
+    use crate::{FromJson, Snapshot};
+
+    #[test]
+    fn a_now_has_the_fields_of_a_state_and_comes_as_another_type() {
+        let values = Snapshot::default();
+        let told = State { time: 3.0, picture_time: Some(2.5), new_picture_time: Some(2.5), values: &values, areas: &[], scale: 2, text_size: 1.0, unread: &[] };
+        let expected = protocol::State { picture_time: Some(2.5), new_picture_time: Some(2.5), scale: 2, ..protocol::State::at(3.0) };
+        assert_eq!(ToPlugin::from_json(&state(&told)), Some(ToPlugin::State(expected.clone())));
+        for look in [true, false] {
+            let message = now(&Now { to_show: told, look });
+            assert_eq!(ToPlugin::from_json(&message), Some(ToPlugin::Now(protocol::Now::new(expected.clone(), look))));
+        }
     }
 }

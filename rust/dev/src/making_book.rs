@@ -8,7 +8,7 @@ use std::process::Command;
 
 use types::{Json, Object};
 
-use crate::making::{collecting, taught};
+use crate::making::{collecting, tables, taught};
 use crate::visits::differences;
 
 fn said(error: impl ToString) -> String {
@@ -188,14 +188,37 @@ fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
     Ok(answer.with("files", files).into())
 }
 
+/// The text of a table as version 0.3 would have written it: without the price that an NPC shop pays and the words about it, which came after that version.
+fn without_prices(text: &str) -> String {
+    const FIELD: &str = ", \"npc_price\": ";
+    let text = text.replace(tables::PRICE_WORDS, "");
+    let mut parts = text.split(FIELD);
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |plain, part| plain + part.trim_start_matches(|letter: char| letter.is_ascii_digit()))
+}
+
+/// Takes the prices out of the tables that a case wrote. Whether there were any.
+fn take_prices_out(answer: &mut Json) -> bool {
+    let Json::Object(answer) = answer else { return false };
+    let Some(Json::Object(files)) = answer.get("files") else { return false };
+    let plain: Object = files.iter().map(|(name, text)| (name, text.text().map_or_else(|| text.clone(), |text| without_prices(text).into()))).collect();
+    let had = plain != *files;
+    answer.set("files", plain);
+    had
+}
+
 /// `book`: "making", or "cutting" (`tools/answers_cutting.py`), whose lines have the same form.
 pub fn compare(file: &Path, book: &str, show: bool, first: bool) -> Result<bool, String> {
     let folder = std::env::temp_dir().join(format!("leafpeek-{book}-{}", std::process::id()));
-    let (mut equal, mut wrong) = (0, 0);
+    let (mut equal, mut wrong, mut priced) = (0, 0, 0);
     for text in &crate::book::lines(file, book)? {
         let case = Json::parse(text)?;
         let mut found = Vec::new();
-        differences(case.get("answer").unwrap_or(&Json::Null), &answered(&case, &folder)?, "answer", &mut found);
+        let mut answer = answered(&case, &folder)?;
+        if case.get("case").and_then(Json::text).is_some_and(|name| name.starts_with("tables")) {
+            priced += usize::from(take_prices_out(&mut answer));
+        }
+        differences(case.get("answer").unwrap_or(&Json::Null), &answer, "answer", &mut found);
         if found.is_empty() {
             equal += 1;
             continue;
@@ -210,6 +233,9 @@ pub fn compare(file: &Path, book: &str, show: bool, first: bool) -> Result<bool,
         }
     }
     _ = std::fs::remove_dir_all(&folder);
+    if priced > 0 {
+        println!("{book}: compared without `npc_price` and the words about it in {priced} cases, since version 0.3 did not keep what an NPC shop pays");
+    }
     println!("{book}: {equal} equal, {wrong} different");
     Ok(wrong == 0 && equal > 0)
 }

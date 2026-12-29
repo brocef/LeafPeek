@@ -10,9 +10,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use leafpeek_windows::{WinWindowFinder, frame_source};
-use system::{CaptureReason, Clock, FrameSource, GameWindow, WindowFinder};
+use system::{CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked, WindowFinder};
 
-use made::{BACKGROUND, Do, LONG, MARK, Own, may_show};
+use made::{BACKGROUND, Do, LONG, MARK, Own, SQUARE, may_show};
+
+/// So long without a new picture means that the window holds still.
+const QUIET: Duration = Duration::from_millis(300);
 
 fn clock() -> Clock {
     let began = Instant::now();
@@ -67,6 +70,52 @@ fn a_minimized_window_comes_back_and_a_closed_one_is_gone() {
         is_whole(source, &window, (1000, 700));
         own.does(Do::Close);
         assert_eq!((source.grab(&window, LONG).unwrap_err().reason, finder.refresh(&window).unwrap()), (CaptureReason::WindowGone, None));
+    });
+}
+
+/// The grey of the small square.
+fn grey(frame: &Frame) -> u8 {
+    frame.pixels().view().pixel(SQUARE.0, SQUARE.1).unwrap()[0]
+}
+
+/// The last picture that peeks give until one finds nothing new. Windows may send more than one for a single change.
+fn last_change(source: &dyn FrameSource, window: &GameWindow) -> Option<Frame> {
+    let (end, mut last) = (Instant::now() + LONG, None);
+    while Instant::now() < end {
+        match source.peek(window, Instant::now() + QUIET) {
+            Peeked::Picture(frame) => last = Some(frame),
+            Peeked::Same => return last,
+            other => unreachable!("the window is there: {other:?}"),
+        }
+    }
+    unreachable!("a window that holds still never came to rest")
+}
+
+#[test]
+fn a_peek_gives_what_changed_and_leaves_the_rest_to_the_next_look() {
+    with_window("LeafPeekOwnPeek", |own, finder, source| {
+        let window = finder.find_game_window().unwrap().unwrap();
+        let peek = |window: &GameWindow| source.peek(window, Instant::now() + LONG);
+        assert!(peek(&window) == Peeked::Failed); // there was no look before it
+        own.does(Do::Show(10));
+        is_whole(source, &window, (1000, 700));
+        last_change(source, &window);
+        for shown in [90, 200] {
+            own.does(Do::Show(shown));
+            let frame = last_change(source, &window).unwrap();
+            assert_eq!((grey(&frame), frame.window()), (shown, &window));
+            assert!(source.grab(&window, LONG).unwrap() == frame); // the newest picture, though a peek gave it already
+            assert!(source.peek(&window, Instant::now() + QUIET) == Peeked::Same);
+        }
+        own.does(Do::Blink);
+        own.does(Do::Place(300, 200, 1200, 800));
+        assert!(peek(&window) == Peeked::Failed);
+        let larger = finder.refresh(&window).unwrap().unwrap();
+        is_whole(source, &larger, (1200, 800)); // the look finds the new size out
+        assert!(matches!(peek(&larger), Peeked::Picture(_)));
+        own.does(Do::Close);
+        assert!(peek(&larger) == Peeked::Failed);
+        assert_eq!(source.grab(&larger, LONG).unwrap_err().reason, CaptureReason::WindowGone);
     });
 }
 

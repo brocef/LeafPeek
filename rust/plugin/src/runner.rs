@@ -4,7 +4,7 @@ use std::io::{self, BufRead, Write};
 use std::panic::Location;
 
 use types::broke::caught;
-use types::protocol::{State, ToPlugin};
+use types::protocol::{Now, State, ToPlugin};
 use types::{FromJson, Json};
 
 use crate::drawing::{Drawing, Known};
@@ -12,11 +12,17 @@ use crate::errors::{Errors, place};
 use crate::parts::Kind;
 use crate::{Around, Failure, Given, Kit, Plugin};
 
+/// What the plugin was given last, to draw from.
+enum Last {
+    State(State),
+    Now(Now),
+}
+
 /// One run of a plugin.
 pub struct Runner<P: Plugin> {
     plugin: P,
     kit: Kit,
-    state: Option<State>,
+    last: Option<Last>,
     actions: Vec<Known<P::Action>>,
     errors: Errors,
     /// Of its own, so that a draw function and a web panel that both fail are each written once, and not in turn at every drawing.
@@ -43,7 +49,7 @@ fn log(errors: &mut Errors, places: &mut Vec<String>, why: Option<&Failure>, kit
 impl<P: Plugin> Runner<P> {
     pub fn new(plugin: P, around: Around) -> Self {
         let (errors, web_errors, card_errors) = Default::default();
-        Self { plugin, kit: Kit::new(around), state: None, actions: Vec::new(), errors, web_errors, card_errors, places: Vec::new(), finished: false }
+        Self { plugin, kit: Kit::new(around), last: None, actions: Vec::new(), errors, web_errors, card_errors, places: Vec::new(), finished: false }
     }
 
     /// The plugin itself, for tests.
@@ -104,7 +110,11 @@ impl<P: Plugin> Runner<P> {
                 false
             }
             ToPlugin::State(state) => {
-                self.state = Some(state);
+                self.last = Some(Last::State(state));
+                true
+            }
+            ToPlugin::Now(now) => {
+                self.last = Some(Last::Now(now));
                 true
             }
             ToPlugin::Goodbye => {
@@ -170,11 +180,21 @@ impl<P: Plugin> Runner<P> {
         }
     }
 
-    /// The message with everything that the plugin shows now; None before the first state.
+    /// The message with everything that the plugin shows now; None before the first state or `Now`.
     fn drawing(&mut self) -> Option<Json> {
-        let state = self.state.as_ref()?;
+        let last = self.last.as_ref()?;
         let (plugin, kit, places) = (&mut self.plugin, &mut self.kit, &mut self.places);
         let data = safely(|| plugin.data(kit));
+        let state = match last {
+            Last::State(state) => state,
+            Last::Now(now) => {
+                let (drawing, why) = Drawing::new(data, || safely(|| plugin.draw_now(now, kit)));
+                log(&mut self.errors, places, why.as_ref(), kit);
+                let (message, actions) = drawing.finish(|asked| plugin.data_at_the_end(asked, kit));
+                self.actions = actions;
+                return Some(message);
+            }
+        };
         let (mut drawing, why) = Drawing::new(data, || safely(|| plugin.draw(state, kit)));
         log(&mut self.errors, places, why.as_ref(), kit);
         let why = drawing.web_panel(safely(|| plugin.web_panel(state, kit)));

@@ -30,7 +30,7 @@ use crate::field::{Exact, Field};
 use crate::groups::{CLEAN_AVERAGE, Group, group_of};
 use crate::ordered::Ordered;
 use crate::stacks::whole_stack;
-use crate::store::{CheckedListing, Listing, Noticed, SoldPiece, Store, each};
+use crate::store::{CheckedListing, InPlaces, Listing, Noticed, SoldPiece, Store, each};
 
 pub const DAY: f64 = 86_400.0;
 pub const WEEK: f64 = 7.0 * DAY;
@@ -450,15 +450,14 @@ pub fn checked(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answ
 /// By shop and price for one: when it was first seen, and how many.
 pub type CountedSeen = Ordered<(String, Exact), (f64, i64)>;
 
-/// The most of these rows that one visit saw, for each shop and price. Follows `_most_in_a_visit`.
-fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing>) -> CountedSeen {
-    let mut visits: Ordered<((String, Exact), i64), i64> = Ordered::default();
+/// The most of these rows that one visit saw, for each shop and price: on all pages of another player's shop, and in the player's own the most that
+/// one picture showed, as 0.3 counted in every shop.
+fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing> + Clone, places: &InPlaces) -> CountedSeen {
+    let key = |row: &Listing| (row.seller.clone(), Exact(row.each));
+    let visits = places.rows(rows.clone(), key);
     let mut found = CountedSeen::default();
     for row in rows {
-        let key = (row.seller.clone(), Exact(row.each));
-        let times = visits.or_default((key.clone(), row.visit));
-        *times += row.rows;
-        let (first, _) = found.or_insert_with(key, || (row.time, 0));
+        let (first, _) = found.or_insert_with(key(row), || (row.time, 0));
         *first = first.min(row.time);
     }
     for ((key, _), times) in visits.iter() {
@@ -471,8 +470,8 @@ fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing>) -> CountedSeen {
 
 /// What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts what was seen,
 /// not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out.
-pub fn seen_sold(listings: &[Listing], sales: &[Noticed]) -> CountedSeen {
-    let mut found = most_in_a_visit(listings.iter().filter(|row| row.sold));
+pub fn seen_sold(listings: &[Listing], places: &InPlaces, sales: &[Noticed]) -> CountedSeen {
+    let mut found = most_in_a_visit(listings.iter().filter(|row| row.sold), places);
     let mut noticed: Ordered<(String, Exact), i64> = Ordered::default();
     for sale in sales {
         let key = (sale.seller.clone(), Exact(sale.each));
@@ -485,8 +484,8 @@ pub fn seen_sold(listings: &[Listing], sales: &[Noticed]) -> CountedSeen {
 }
 
 /// What LeafPeek saw for sale of an item, counted in the same way: a row is one, however many visits saw it.
-pub fn seen_listed(listings: &[Listing]) -> CountedSeen {
-    most_in_a_visit(listings.iter().filter(|row| !row.sold))
+pub fn seen_listed(listings: &[Listing], places: &InPlaces) -> CountedSeen {
+    most_in_a_visit(listings.iter().filter(|row| !row.sold), places)
 }
 
 pub fn how_many(counted: &CountedSeen) -> i64 {
@@ -672,6 +671,36 @@ pub struct Beside {
     pub read: bool,
 }
 
+/// The sold and the listed value in words, each with its age, where it has one, and without.
+fn told(values: &Values, now: Option<f64>) -> ((String, String), (String, String)) {
+    let one = |what: What, value: &Option<MarketValue>| {
+        let said = format!("{} {}", what.word(), value.as_ref().map_or_else(|| UNKNOWN.to_owned(), |value| brief(value.price)));
+        let aged = value.as_ref().and_then(|value| with_age(said.clone(), value, now).into_iter().next());
+        (aged.unwrap_or_else(|| said.clone()), said)
+    };
+    (one(What::Sold, &values.sold), one(What::Listed, &values.listed))
+}
+
+/// "market sold 130, listed 150", the fullest first. `unit`: " each", or nothing.
+fn both_words(values: &Values, now: Option<f64>, unit: &str) -> Vec<String> {
+    let ((old_buyers, buyers), (old_sellers, sellers)) = told(values, now);
+    let mut both = Vec::new();
+    if (&old_buyers, &old_sellers) != (&buyers, &sellers) {
+        both.push(format!("market {old_buyers}, {old_sellers}"));
+    }
+    both.push(format!("market {buyers}, {sellers}{unit}"));
+    both
+}
+
+/// What to say of the market where the item stands in no row: both values, or the few prices there are, or that nothing is known, the fullest first.
+pub fn market_words(values: &Values, few: &FewPrices, now: Option<f64>, each: bool) -> Vec<String> {
+    if values.sold.is_some() || values.listed.is_some() {
+        return both_words(values, now, if each { " each" } else { "" });
+    }
+    let some = few.sold.as_ref().or(few.listed.as_ref()).map(|few| few_words(few, brief, "-"));
+    vec![some.unwrap_or_else(|| format!("market {UNKNOWN}"))]
+}
+
 /// What to say of a row's recorded value and the item's market values, `UNKNOWN` for one that is not known. Another player's shop has the sold one alone
 /// (`GroupPrices::beside`); in the player's own both have a line. Where only one value has room, it is the sold one, which the percent compares with, or the listed
 /// one where no sold one is known. The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a sold row that
@@ -695,17 +724,8 @@ pub fn value_words(row: Beside, values: &Values, few: &FewPrices) -> Words {
     if !row.own {
         return only([with_age(format!("{recorded}, market {said}"), value, row.now), one].concat());
     }
-    let told = |what: What, value: &Option<MarketValue>| {
-        let said = format!("{} {}", what.word(), value.as_ref().map_or_else(|| UNKNOWN.to_owned(), |value| brief(value.price)));
-        let aged = value.as_ref().and_then(|value| with_age(said.clone(), value, row.now).into_iter().next());
-        (aged.unwrap_or_else(|| said.clone()), said)
-    };
-    let ((old_buyers, buyers), (old_sellers, sellers)) = (told(What::Sold, &values.sold), told(What::Listed, &values.listed));
-    let mut both = Vec::new();
-    if (&old_buyers, &old_sellers) != (&buyers, &sellers) {
-        both.push(format!("market {old_buyers}, {old_sellers}"));
-    }
-    both.push(format!("market {buyers}, {sellers}{unit}"));
+    let ((_, buyers), (_, sellers)) = told(values, row.now);
+    let mut both = both_words(values, row.now, unit);
     if !row.sold {
         both.push(format!("{buyers}, {sellers}{unit}"));
     }
@@ -823,7 +843,8 @@ pub fn item(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answer<
     let (id, category) = store.identity(name)?;
     // Never one for all pieces of a name
     let values = if needs_hover(name) { Values::default() } else { Values { sold: sold_from(&listings, &sales, None)?, listed: listed_from(&listings, None)? } };
-    let (were_sold, were_listed) = (seen_sold(&listings, &sales), seen_listed(&listings));
+    let places = store.in_places(name, since)?;
+    let (were_sold, were_listed) = (seen_sold(&listings, &places, &sales), seen_listed(&listings, &places));
     let average = |seen: &CountedSeen| mean(seen.keys().map(|(_, each)| each.0));
     let asked = listings.iter().rev().filter(|row| !row.sold).map(|row| (row.time, row.each)).collect();
     let paid = in_order(were_sold.iter().map(|((_, each), (first, _))| (*first, each.0)).collect());

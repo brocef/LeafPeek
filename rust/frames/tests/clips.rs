@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use common::{Gate, Seconds, World, locked, seen};
 use engine::inputs::{FrameInput, Stopped};
 use engine::log::{Level, Log};
+use engine::now::Between;
 use engine::{Look, Observation};
 use files::{Files, Memory};
 use leafpeek_frames::clips::{Clips, Places};
@@ -63,6 +64,55 @@ fn full_after(world: &World, pictures: usize) {
         let is_picture = what == "write" && path.extension().is_some_and(|ending| ending == "png");
         if is_picture && written.fetch_add(1, Ordering::SeqCst) >= pictures { Err(io::Error::new(io::ErrorKind::StorageFull, "the disk is full")) } else { Ok(()) }
     });
+}
+
+/// Two pictures between each two looks.
+#[derive(Default)]
+struct WithBetween {
+    looks: Seconds,
+    given: AtomicUsize,
+}
+
+impl FrameInput for WithBetween {
+    fn now(&self) -> f64 {
+        self.looks.now()
+    }
+
+    fn next(&self, stopped: &Stopped) -> Result<Option<Observation>, String> {
+        self.looks.next(stopped)
+    }
+
+    fn between(&self, _: &Stopped) -> Option<Between> {
+        let Look::Picture(picture) = seen(100.0).look else { return None };
+        (self.given.fetch_add(1, Ordering::SeqCst) % 3 < 2).then_some(Between { time: 0.5, window: picture.window, pixels: picture.pixels })
+    }
+}
+
+#[test]
+fn a_recording_holds_nothing_of_the_pictures_between_the_looks() -> Result<(), String> {
+    let mut written = Vec::new();
+    for asks in [false, true] {
+        let world = World::new();
+        let keeper = Arc::new(Keeper::new(world.files.clone(), world.tools.log.clone()));
+        let places = Places { recordings: Arc::new(|| PathBuf::from("/data/recordings")), kept: Arc::new(|| 1000), keeper, home: None };
+        let clips = Clips::new(Arc::new(WithBetween::default()), world.tools.clone(), places).lasting(2.0, 2.0);
+        let mut between = 0;
+        for look in 0..6 {
+            clips.next(&Stopped::default())?;
+            while asks && clips.between(&Stopped::default()).is_some() {
+                between += 1;
+            }
+            if look == 2 {
+                clips.save("item", false);
+            }
+        }
+        clips.close();
+        assert_eq!(between, if asks { 12 } else { 0 });
+        let folder = Path::new("/data/recordings/auto-item-20261201-201530");
+        written.push((world.names(&format!("{}/frames", folder.display())), world.files.read(&folder.join("recording.jsonl")).map_err(|error| error.to_string())?));
+    }
+    assert!(written.first().is_some_and(|(frames, _)| !frames.is_empty()) && written.first() == written.last());
+    Ok(())
 }
 
 #[test]

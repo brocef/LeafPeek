@@ -6,7 +6,7 @@ use types::Json;
 use crate::{git, read, top, tracked};
 
 /// The panels in the order in which the Overview lists them.
-const ORDER: [&str; 8] = ["status_bar", "minimap", "change_channel", "gain_messages", "inventory", "shop", "player_shop", "descriptions"];
+const ORDER: [&str; 10] = ["status_bar", "minimap", "change_channel", "gain_messages", "inventory", "shop", "player_shop", "to_sell", "descriptions", "dragged_item"];
 
 fn problems(panels: &Json, readers: &[(&str, &str)]) -> Vec<String> {
     let entries = panels.list().unwrap_or_default();

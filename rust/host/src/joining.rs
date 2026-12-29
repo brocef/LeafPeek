@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex, Weak};
 
 use engine::Engine;
 use engine::inputs::{FrameInput, PushInput};
+use engine::now::Showing;
 use engine::subscriptions::Subscription;
-use engine::view::{Looked, Shown};
+use engine::view::{Looked, Shown, Wakes};
 use files::Files;
 use telling::logs::Moment;
 use telling::logs::{self, Core, LogFile, Record};
@@ -39,6 +40,14 @@ pub struct Reader<I> {
 impl<I: FrameInput> Reads for Reader<I> {
     fn now(&self) -> Shown {
         self.engine.state().now()
+    }
+
+    fn both(&self) -> (Shown, Showing) {
+        self.engine.state().both()
+    }
+
+    fn wake(&self, wakes: Wakes) {
+        self.engine.state().wake(wakes);
     }
 
     fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed> {

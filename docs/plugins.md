@@ -240,6 +240,20 @@ plugin.run()
   with the character's name. A value from an older LeafPeek has no `own_open`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
+- The game's window "To sell" is open while `state.areas` has `to_sell`. Its value `state.values["to_sell"]` counts only while it is `visible`: LeafPeek keeps the last one after the window has closed, as it does every value. The window opens when the player lets go of an item over their own shop. The game does not write which item it is for (see `dragged_item`), and LeafPeek does not read the numbers typed there.
+  - `bundle`: `True` while the box "SELL IN A BUNDLE" is ticked, `False` while it is not, `None` while the pointer covers the words that tell it.
+  - `room`: how many pixels of the game's interface there are to the right of the window and below it.
+  - Where the window is: `state.areas["to_sell"]`. A window partly outside the picture, at its left or upper edge, has an area with the reason `off_screen`, and its value is not `visible`.
+  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+
+- `state.values["dragged_item"]` tells, while the inventory is open and a player's shop is in sight, what can be known of an item that the player drags out of it. Slots are counted row by row from 0.
+  - `hand`: the form of the pointer's hand, such as `"closed"`, the only one that drags. `mouse`: the slot it points at, or `None`. `tab`, and `part`, which is `inventory_part` as text.
+  - `fits`: while the hand is closed, each slot whose item can be the one drawn at the hand, with its `picture`. More than one can fit: a dragged Red Potion can also be an Orange Potion. `unknown`: the slots of which that is not known, since something lies over them, or they have a cooldown.
+  - `description`: whether an item's description is open. Then nothing is said of a dragged item, and `described` is the picture of the item in that description.
+  - A picture is a text of 18 rows with 28 pixels each, every pixel with 6 hexadecimal digits for blue, green and red, or `------` where a slot shows no item.
+  - One state alone does not tell which item is dragged. The Market Analyzer follows several, by the rule in docs/design.md (12.5).
+  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+
 ## What your plugin reads
 
 LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
@@ -256,6 +270,8 @@ reads: [player_shop, descriptions]
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
 | `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
+| `to_sell`: the window "To sell", in which a player sets a price for their own shop | `to_sell` | |
+| `dragged_item`: the item that the player drags out of the inventory | `dragged_item` | |
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 

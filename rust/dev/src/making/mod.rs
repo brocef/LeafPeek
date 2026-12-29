@@ -17,7 +17,7 @@ mod readme;
 pub mod repository;
 mod shared_icons;
 mod sources;
-mod tables;
+pub mod tables;
 pub mod taught;
 mod templates;
 mod words;

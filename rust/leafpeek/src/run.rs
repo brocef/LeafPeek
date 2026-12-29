@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use engine::inputs::LocalCapture;
 use files::Files;
@@ -32,6 +33,18 @@ use crate::ending::Ending;
 use crate::making::{self, LogOpen, Running, Wants};
 use crate::watching::{Recorder, Watching};
 use crate::web_app;
+
+/// Pictures a second until the player chooses. `leafpeek read` and `events` keep to `engine::inputs::RATE`.
+const RATE: i64 = 10;
+/// The time from one drawing over the game to the next, when the player set no limit. Else it is `PACE`.
+const NO_LIMIT: Duration = Duration::from_nanos(1_000_000_000 / 30);
+/// Seconds between two steps without an overlay, where nothing is drawn.
+const STEP: f64 = 0.1;
+
+/// How often the overlay draws, for the pictures a second that are set.
+fn pace(rate: Option<i64>) -> Duration {
+    if rate.is_some_and(|rate| rate < 0) { NO_LIMIT } else { PACE }
+}
 
 /// What the console says of the plugins at the start: those that run, and those that are off.
 fn plugins(host: &Host) -> String {
@@ -101,6 +114,10 @@ impl Program for OverTheGame<'_> {
         step(self.around, self.watching, &self.controls) || self.screen.shut_down()
     }
 
+    fn pace(&self) -> Duration {
+        pace(self.host.rate())
+    }
+
     fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
         self.screen.shapes(&self.host.view().into(), &[self.watching.notice()], ask)
     }
@@ -143,7 +160,7 @@ fn over_the_game(
     };
     let screen = Screen::new(with, elsewhere::settings(around)?);
     let mut program = OverTheGame { around, watching, host: host.clone(), controls: controls.clone(), logs: logs.clone(), screen };
-    drawn.run(PACE, &mut program).map_err(|error| Ended(files::reason(&error)))
+    drawn.run(&mut program).map_err(|error| Ended(files::reason(&error)))
 }
 
 /// Prints a save that failed once on the console, where there is no overlay to show it. Gives what is now told.
@@ -179,6 +196,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     }
     let icons = making::icons(around, &logs, folder.join("item-icons"));
     let drawn = canvas(given.is("overlay"), clicked, || elsewhere::over_the_game(&platform, true), &around.out)?;
+    // Without a number of its own, so that the pace comes through `set_rate` alone, which never makes looks faster than 5 a second
     let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
     let clips = recorder.clips.clone();
     let tasks = collecting::asked(around, &logs);
@@ -190,6 +208,8 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
         input: clips.clone(),
         browser: false,
         local: true,
+        showing: true,
+        usual_rate: Some(RATE),
         font_set: given.text("font_set").map(str::to_owned),
         learned: None,
         icons: Some(icons.clone()),
@@ -225,7 +245,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
             let mut told = String::new();
             while !step(around, &mut watching, &controls) {
                 told = tell(watching.notice(), told, &around.errors);
-                (around.pause)(PACE.as_secs_f64());
+                (around.pause)(STEP);
             }
             Ok(())
         }
@@ -243,6 +263,12 @@ mod tests {
     use host::core::locked;
 
     use super::*;
+
+    #[test]
+    fn the_overlay_draws_20_times_a_second_and_30_without_a_limit() {
+        let per_second = |rate| (1.0 / pace(rate).as_secs_f64()).round();
+        assert_eq!([Some(1), Some(4), Some(20), None, Some(-1)].map(per_second), [20.0, 20.0, 20.0, 20.0, 30.0]);
+    }
 
     #[test]
     fn a_failed_save_is_printed_once_until_another_notice_came() {

@@ -4,6 +4,7 @@
 
 mod drawing;
 mod icons;
+mod pace;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -23,6 +24,7 @@ use crate::given::{Clock, Level, Log, say};
 use crate::plugins::CORE;
 use crate::targets::Answer;
 use icons::Kept;
+use pace::Pace;
 
 /// Seconds in which a second click shuts LeafPeek down.
 const SURE: f64 = 4.0;
@@ -95,6 +97,7 @@ pub struct Screen {
     reports: Arc<Mutex<Vec<(String, Tone)>>>,
     shown_reports: Vec<Report>,
     icons: Kept,
+    pace: Pace,
     layout: Layout,
     /// Where the dock was last drawn, in pixels of the picture.
     dock_at: Rect,
@@ -137,6 +140,7 @@ impl Screen {
             reports: Arc::default(),
             shown_reports: Vec::new(),
             icons: Kept::default(),
+            pace: Pace::default(),
             layout: Layout::default(),
             dock_at: Rect::new(DOCK_FALLBACK_X, DOCK_Y, 0.0, 0.0),
             window_at: None,

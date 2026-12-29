@@ -209,10 +209,11 @@ impl Page {
         } else {
             let world = self.world.as_deref();
             let (listings, sales) = (self.store.listings_of(name, now - WEEK, world)?, self.store.sales(name, now - WEEK, world)?);
+            let places = self.store.in_places(name, now - WEEK)?;
             let cell = |what: What, value: Option<prices::MarketValue>, times| money(value.map(|value| value.price)).note(seen(what.word(), times));
             let values = [
-                cell(What::Sold, prices::sold_from(&listings, &sales, None)?, prices::how_many(&prices::seen_sold(&listings, &sales))),
-                cell(What::Listed, prices::listed_from(&listings, None)?, prices::how_many(&prices::seen_listed(&listings))),
+                cell(What::Sold, prices::sold_from(&listings, &sales, None)?, prices::how_many(&prices::seen_sold(&listings, &places, &sales))),
+                cell(What::Listed, prices::listed_from(&listings, None)?, prices::how_many(&prices::seen_listed(&listings, &places))),
             ];
             (values, money(prices::lowest_now(&listings)), prices::days(&listings, now)?)
         };

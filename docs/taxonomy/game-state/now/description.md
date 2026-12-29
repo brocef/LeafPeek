@@ -1,0 +1,1 @@
+What the newest picture shows, laid over the [game state](tcw://leafpeek.taxonomy/game-state) of the last [look](tcw://leafpeek.taxonomy/frame/look). It is for showing alone: nothing is recorded, counted or decided by it.

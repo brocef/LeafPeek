@@ -8,7 +8,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Json } from "../read/basics.js";
 import type { Control, Declaration, ReadView, ViewPlugin } from "../read/view.js";
-import { allowed, check } from "./allowed.js";
+import { allowed, check, NO_LIMIT } from "./allowed.js";
 import { AskButton, openMessage } from "./Ask.js";
 import { Missing } from "./Missing.js";
 import { Link } from "./navigation.js";
@@ -34,8 +34,9 @@ export function labelOf(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function shownText(value: Json): string {
+function shownText(setting: Declaration, value: Json): string {
   if (typeof value === "string") return value;
+  if (setting.no_limit !== null && value === setting.no_limit) return NO_LIMIT;
   return typeof value === "number" ? String(value) : "";
 }
 
@@ -101,7 +102,7 @@ function useSending(current: Json, unsaved: boolean, send: Sender | null) {
 
 /** Whether a text field's text stands for this value: "1.50" does for 1.5. */
 function standsFor(setting: Declaration, text: string, value: Json): boolean {
-  if (text === shownText(value)) return true;
+  if (text === shownText(setting, value)) return true;
   const found = check(setting, text);
   return "value" in found && Object.is(found.value, value);
 }
@@ -114,7 +115,7 @@ function Field({ owner, setting, value, unsaved, send }: {
   const described = `${id}-about`;
   const { status, held, setStatus, sendValue, clear } = useSending(value, unsaved, send);
   const message = (next: Json) => ({ type: "setting", owner, name: setting.name, value: next });
-  const [text, setText] = useState(() => shownText(value));
+  const [text, setText] = useState(() => shownText(setting, value));
   const changed = useRef(false); // holds text not yet sent
   const missed = useRef(false); // the value changed while the field had focus and nothing was typed
   const input = useRef<HTMLInputElement>(null);
@@ -122,16 +123,16 @@ function Field({ owner, setting, value, unsaved, send }: {
     const focused = input.current !== null && input.current.ownerDocument.activeElement === input.current;
     if (changed.current) return;
     if (focused) missed.current = true;
-    else setText(shownText(value));
+    else setText(shownText(setting, value));
   }, [value]);
 
   const submit = () => {
     if (!changed.current) {
-      if (missed.current) setText(shownText(value)); // left with nothing typed: show the value it missed
+      if (missed.current) setText(shownText(setting, value)); // left with nothing typed: show the value it missed
       missed.current = false;
       return;
     }
-    if (text === shownText(value)) {
+    if (text === shownText(setting, value)) {
       changed.current = false;
       return;
     }
@@ -143,7 +144,7 @@ function Field({ owner, setting, value, unsaved, send }: {
     changed.current = false;
     void sendValue(message(found.value), found.value);
   };
-  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+  const pressed = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") submit();
   };
 
@@ -152,21 +153,23 @@ function Field({ owner, setting, value, unsaved, send }: {
   if (setting.type === "boolean") {
     control = <Switch label={label} quiet on={value === true} change={send ? (on) => { clear(); void sendValue(message(on), on); } : null} />;
   } else if (setting.choices !== null) {
-    const choices = setting.choices.includes(shownText(value)) ? setting.choices : [shownText(value), ...setting.choices];
+    const choices = setting.choices.includes(shownText(setting, value)) ? setting.choices : [shownText(setting, value), ...setting.choices];
     control = (
-      <select id={id} className="lp-select" value={shownText(value)} disabled={!send} aria-describedby={described}
+      <select id={id} className="lp-select" value={shownText(setting, value)} disabled={!send} aria-describedby={described}
         onChange={(event) => { clear(); void sendValue(message(event.target.value), event.target.value); }}>
         {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select>
     );
   } else {
     const numeric = setting.type === "integer" || setting.type === "number";
+    // The keys that a phone shows for numbers have no letters, and often no minus
+    const keys = !numeric || setting.no_limit !== null ? undefined : setting.type === "integer" ? "numeric" : "decimal";
     outdated = held && !standsFor(setting, text, value);
     control = (
       <input ref={input} id={id} className={`lp-field${numeric ? " lp-field-number" : ""}`} type="text"
-        inputMode={numeric ? (setting.type === "integer" ? "numeric" : "decimal") : undefined} value={text} disabled={!send}
+        inputMode={keys} value={text} disabled={!send}
         aria-describedby={described} title={numeric ? allowed(setting) : undefined}
-        onChange={(event) => { changed.current = true; missed.current = false; clear(); setText(event.target.value); }} onKeyDown={keys} onBlur={submit} />
+        onChange={(event) => { changed.current = true; missed.current = false; clear(); setText(event.target.value); }} onKeyDown={pressed} onBlur={submit} />
     );
   }
   return (

@@ -27,6 +27,8 @@ export interface Declaration {
   description: string;
   minimum: number | null;
   maximum: number | null;
+  /** A number outside the limits that it takes too, and that means no limit; null for none, and from an older host. */
+  no_limit: number | null;
   restart: boolean;
   choices: string[] | null;
 }
@@ -242,7 +244,7 @@ function declaration(entry: Dict): Declaration | null {
   const choices = entry.choices;
   return {
     name, type: type as SettingType, default: entry.default ?? null, description: s(entry.description) ?? "",
-    minimum: limit(entry.minimum), maximum: limit(entry.maximum), restart: b(entry.restart),
+    minimum: limit(entry.minimum), maximum: limit(entry.maximum), no_limit: limit(entry.no_limit), restart: b(entry.restart),
     choices: Array.isArray(choices) && choices.every((c) => typeof c === "string") ? (choices as string[]) : null,
   };
 }

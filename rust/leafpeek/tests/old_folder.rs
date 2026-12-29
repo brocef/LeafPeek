@@ -152,7 +152,11 @@ fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
     // What is there now
     let mut now = BTreeMap::new();
     every_file(&folder.0, &folder.0, &mut now);
-    assert_eq!(text("settings/core.yaml"), String::from_utf8(old["settings/core.yaml"].clone()).unwrap().replace("screenshots_kept: 902", "screenshots_kept: 950"));
+    // What is said of the pace is new, and the 4 that the player chose stays
+    let without_the_pace_s_words = |text: &str| text.lines().filter(|line| !line.starts_with("# The most pictures read each second")).collect::<Vec<_>>().join("\n");
+    let settings = String::from_utf8(old["settings/core.yaml"].clone()).unwrap().replace("screenshots_kept: 902", "screenshots_kept: 950");
+    assert!(settings.contains("\npictures_per_second: 4\n"));
+    assert_eq!(without_the_pace_s_words(&text("settings/core.yaml")), without_the_pace_s_words(&settings));
     let places = OverlaySettings::read(Arc::new(files::Disk), &folder.0.join("overlay.json"), "0").places;
     assert_eq!(places, {
         let before = written();

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
 use engine::inputs::{FrameInput, Stopped};
+use engine::now::Between;
 use engine::{Look, Observation, Picture};
 use system::System;
 use telling::logs::without_home;
@@ -905,7 +906,7 @@ impl FrameInput for Clips {
         self.source.set_rate(rate);
     }
 
-    /// The kept seconds then hold more pictures: at 8 a second twice the usual number.
+    /// The kept seconds then hold more pictures: 8 a second in place of the usual 5.
     fn hurry(&self, rate: Option<f64>) {
         self.source.hurry(rate);
     }
@@ -941,6 +942,11 @@ impl FrameInput for Clips {
         drop(held);
         self.say(told);
         Ok(Some(found))
+    }
+
+    /// A picture between two looks goes on as it came. Nothing of it is kept, so that recordings hold looks alone.
+    fn between(&self, stopped: &Stopped) -> Option<Between> {
+        self.source.between(stopped)
     }
 
     /// What was asked for just before is still saved.

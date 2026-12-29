@@ -431,7 +431,8 @@ assume the picture is clean.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the `objc2` packages.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
-  start on an even or an odd pixel.
+  start on an even or an odd pixel. A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac/src/capture.rs`): it takes the window that the last look
+  found, never searches the list of windows, and gives up when the next look is due. While macOS still works on one that came too late, no other is asked for.
   ScreenCaptureKit reports its result asynchronously. The Mac `FrameSource` hides that: it runs ScreenCaptureKit
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
   reference project uses (`CGWindowListCreateImage`). Milestone 0 found that it still works on macOS 26, but ScreenCaptureKit
@@ -465,7 +466,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
   is named in its own code, which the rules check scans. One session per window, started on the first grab, with the mouse
   pointer and the yellow capture border left out; it holds only the newest picture, on the graphics card, and makes its frame
   pool again when the window's size changes. A grab copies the picture into ordinary memory
-  (about 21 ms at 2560 × 1440 in version 0.3), cuts out the drawing area (the inside's
+  (about 21 ms at 2560 × 1440 in version 0.3; 3.2 ms in 0.4, 5.0 at the slowest, with the running game on one PC, 2026-12-28), cuts out the drawing area (the inside's
   position minus the frame's, `DWMWA_EXTENDED_FRAME_BOUNDS`) and keeps no view of Windows' memory. A picture whose size is not
   the frame's is never resized: the grab waits for one of the right size, and otherwise fails naming both sizes. It sees
   through covering windows.
@@ -475,7 +476,8 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
   last grab that found no picture to take (minimized, hidden, off screen), so a picture from before a minimize never comes
   back as new after the restore. A session silent for 10 seconds is started again once, since a new session always sends a
   first picture. A Windows frame's `time` is when its picture arrived, which may be well before the grab for a window that
-  has not changed; a session whose window is gone is stopped.
+  has not changed; a session whose window is gone is stopped. For a picture between two looks (5.5), `peek` waits until the
+  next look is due for one that is newer than the last one given, and leaves whatever went wrong for the next look to find.
 - **Permissions**: none to ask. `missing()` reports only a Windows older than Windows 10 version 2004. If Windows' privacy
   setting refuses capture ("access denied"), grabs give `permission_missing` until a session starts again.
 - **Closing**: `close()` wakes a waiting grab and waits at most 0.8 seconds for the session to stop on its own thread.
@@ -645,15 +647,39 @@ The engine sends the agent only these instructions: **which areas to send** (a l
 frames"), **send a whole frame now**, **the interval between whole frames**, and **the frame rate**. Frame
 inputs that cannot take instructions (pushed frames, replay) are simply used as they arrive.
 
-**Frame rates.** LeafPeek is meant for 1 to 5 frames per second. Rules in this document that count passes or
+**Frame rates.** What LeafPeek records, counts or decides goes by 1 to 5 pictures a second. Rules in this document that count passes or
 observations assume at least 1 per second; below that, an engine still runs, but events may be late or missed, and nothing
-says so. Above 5 the rules that ask for a second look at the game, and the counting of gain messages, have not been tried: two looks are then
+says so. Above 5 the rules that ask for a second look at the game, and the counting of gain messages, have not been tried: two looks would then be
 less than 0.2 seconds apart. Milestone 4 measures how low hosted services can usefully go.
 
-**The player chooses the rate** (2026-12-23) with the core's setting `pictures_per_second`, from 1 to 5. Without a choice it is 4 from LeafPeek's own
-capture and 2 where a page in a browser takes the pictures and reads them there.
+**Looks, and the pictures between them** (decided 2026-12-28, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). `leafpeek run` can read more than 5 pictures a second, and then tells two kinds apart:
 
-- **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
+- **A look** is what all of this document's rules mean by a picture. The game state, the events, the recordings and reports, and the plugins that count go by looks alone. Two are never less than 0.2 seconds apart, but for the window
+  "Select a world/channel" (6.5).
+- **A picture between two looks** is for showing alone. It has a type of its own (`Between`, `rust/engine/src/now.rs`), which the engine's rules and the recordings do not take. At 10 a second there is one between two looks, at 20 there are three.
+- **The "now"** is what the newest picture shows (`Showing`, there): the state of the last look with the newer readings laid over it. It is made afresh from each look, so it cannot go its own way. A newer reading of something that the looks do not read ends 1 second after the look whose value it replaced, however often pictures between read it again.
+  While LeafPeek says that no picture comes, the now is the last look's state itself.
+  An unusual change, such as a level-up, and another character's values are not shown before the looks have confirmed them (`rust/engine/src/glance.rs`).
+- **When there is time** (`rust/engine/src/schedule.rs`): a picture between is left out before a look is. It is asked for only when taking and reading it fit before the next look, by the slowest of the last five. After one that ran out of its time, or was still being read when the look was due, none comes until five more looks have.
+- **Not taken:** turning each rule that counts pictures into one that goes by time. The code has 113 rules that depend on the pace, and 44 of them decide what is counted or recorded. One forgotten there would put a wrong number into the records without anybody noticing.
+  One forgotten here only follows 5 pictures a second.
+
+| Follows every picture | Goes by looks |
+|---|---|
+| HP, MP, EXP, level, job, name and map on the web page | World and channel |
+| The pictures a second on the dock and the page | The dock, the cards and where they stand; the sentences on what does not read |
+| The Debugger's outlines and labels, and its list of recent events | The rest of its card, and its marks for what does not read, which would flicker |
+| Where the labels beside a shop's rows and the lines beside a description stand (12.5) | What they say |
+| | The lines beside the window "To sell", also where they stand and when they go (12.5) |
+| | The Progression Tracker, Party Quester and the Market Analyzer's record; recordings, reports and captures |
+
+**The player chooses the rate** (2026-12-23) with the core's setting `pictures_per_second`, from 1 to 20, or -1 for no limit (until 2026-12-28 from 1 to 5). Without a choice it is 10 in `leafpeek run` (until then 4), 4 in `leafpeek read` and `leafpeek events`,
+and 2 where a page in a browser takes the pictures and reads them there.
+
+- **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits. No notice says that the number is not reached; how many are read stands on the dock and the page.
+- **No limit** still has two ends: 1/60 of a second from one asking to the next, and after reading a rest as long as reading took. A picture that is the last one once more is not read again between two looks, and the rest after it is as long as copying took, so while nothing in the game moves about 5 a second are read.
+- **On a Mac the number may not be reached.** Version 0.3, in Python, waited 60 to 110 ms for a picture there. Worked out from that, one picture fits between two looks up to about 85 to 90 ms, which gives 10 a second also without a limit, and from there on only the 5 looks are left. How long it takes in Rust is not measured yet.
+- **In a browser every picture is a look,** so a page is told 5 at most, also for a higher number or no limit (`rust/host/src/in_browser.rs`).
 - **A change holds from the next picture on,** without a restart.
 - **One exception:** while "Select a world/channel" is shown, LeafPeek's own capture takes up to 8 a second (6.5). The setting stays as it is.
 - **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
@@ -661,7 +687,8 @@ capture and 2 where a page in a browser takes the pictures and reads them there.
   `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
 - **The default is each host's own number,** so that every page shows the one that holds. Until the player chooses, the file says `auto`: a host with another usual
   number may use the same file later. A number chosen on a page is written as that number, also when it is the usual one.
-- `leafpeek read` and `leafpeek events` follow a number chosen in the file too, from when they start.
+- `leafpeek read` and `leafpeek events` follow a number chosen in the file too, from when they start, up to 5: they see looks alone.
+- **Version 0.3 on the same files** takes no more than 5. It says that a higher number or -1 does not fit, and uses 4.
 - **At 1 a second more is missed:** on a recording of busy hunting, 431 of the 604 EXP messages read at 4 a second, and 590 at 2. The EXP counted from the
   status bar was 4,718 of 4,730.
 
@@ -704,7 +731,7 @@ One background thread in each engine runs a loop:
 5. Run every reader whose panel was found.
 6. Build the observation (section 6.6) and hand it to the game state.
 
-The target is about 4 passes per second, which the player can change (`pictures_per_second`, section 5.5). If a pass overruns, the next one starts late rather than
+This loop runs for each look: 5 times a second at most, and fewer when the player chooses so (`pictures_per_second`, section 5.5). Between two passes the pictures for showing alone are read, by the same readers with a memory of their own. If a pass overruns, the next one starts late rather than
 piling up.
 
 Every reader runs on this thread, on every pass. A worker for slow readers or analyzers is not built.
@@ -1172,6 +1199,8 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
   naming the item's maker, which is not read; the hand tells the two apart. In 260 pictures of the owner's Windows PC with a hovered description away from the edges, each form of the hand stood at one of the two, within a
   pixel. A hand anywhere else is of another moment than the box and says nothing. Where an edge of the picture has moved the box away, the hand alone says it. From a browser's pictures it is always none.
+  By it the inventory's slot under the mouse is named where the hand hides the slot above or below it (2026-12-26, docs/items.md, "Pictures that several items share"). In 7,958 recorded pictures no hand stood at the wrong one of the two: 6 descriptions with the maker's line, 643 without.
+  Since 2026-12-28 the box itself is a second witness (`has_makers_line` in `rust/reader/src/descriptions/edge.rs`): in the 18 rows that only a box with the line fills, at least 0.89 of the pixels had the box's colours in 10 recorded boxes with a line, and at most 0.29 in 1,189 without one. The maker's name must stand there too, in orange letters in the middle of the box. By the hand a slot is named only while the mouse rests; no picture is learned by it.
   Everything else must read (each stat's name and number, the remaining enhancements, the requirements and the jobs), or the entry has no numbers, because an unread part can mean that something covers the box. It is a value of its own so that `descriptions` stays whole: the learning of letters
   takes its `unreadable` as the sign to keep a sample. (2026-12-19, work item 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read, its first part)
   From a browser's pictures at double size the same rules read each description on a copy in exact colours (2026-12-19, work item `2026-12-19-item-descriptions-read-them-from-a-browser-s-screen-sharing-at-double-size`). The box is see-through but its text is not, and a browser sends brightness for every pixel. So each part of the copy takes
@@ -1214,6 +1243,28 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **A window that does not read changes nothing,** such as one with an unknown name in its head. Zenith's was never seen, so it counts as one.
   - From a browser two new pictures must agree. There the title is searched for only where every 16th column shows the colours of the window's two bars, which takes a fifth of the search. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
   - The value `channel_window` is what the picture shows. Plugins should take `server` and `channel`, which hold the rules of 7.4.
+- **The window "To sell"** (2026-12-28; `rust/reader/src/to_sell.rs`): where it is, whether its box "SELL IN A BUNDLE" is ticked, and how much room there is beside it. Python never had this reader.
+  - **Found by its title,** and where that is nowhere by the words beside the box, which the pointer's hand never covers at the same time. Two places of either are not this window: the game has one at a time.
+  - **The box is told by the words** of the two lines above it: "# of items to sell" and "price per item", or "# of bundles to sell" and "price per bundle". One of the two lines is enough.
+  - **Not looked for in a browser's pictures,** where no such window was seen yet.
+  - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings. On Windows at 2560 × 1440, doubled, it is found in exactly the 158 of 492 pictures that show it. In one of these the hand hides the lines that tell of the box, so nothing is said of it.
+  - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture while a plugin needs the window, and not at all otherwise (`Panel::only_when_needed`).
+  - **The typed numbers are not read.** Nobody needs them, and the pointer often lies on them.
+  - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
+
+  Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
+- **The dragged item** (2026-12-28; `rust/reader/src/dragged_item.rs`): what one picture of the open inventory says of an item at the closed hand. Python never had this reader, and the comparison leaves it out as it does "To sell".
+  - **The game draws the item half see-through:** each pixel is the middle between the item's and what lies behind, give or take one step for rounding. The slot still shows the item meanwhile.
+  - **A slot's item fits** when what would have to lie behind is a possible colour at every pixel. At least 30 pixels must be left beside the hand, the slot's shadow and the rows of the count.
+  - **Where it is drawn:** 4 pixels above and 5 left of the closed hand's picture. At double size each of the two can be one more, since the hand and the item are rounded apart. So four places are tried there, and one at normal size.
+  - **Others can fit too.** Of the 101 item pictures that come with LeafPeek, 43 pairs can be taken for each other at some place, 62 with the four places. So the value names every slot that fits, and none as the one.
+  - **A slot is ruled out only in plain sight:** its four corners have their own colours, which no item reaches. A window over a part of a slot covers a corner, and a cooldown's band darkens the lower two. Half of the frame round the slot, as first built, was not enough: a window over a third of a slot ruled it out.
+  - **Only while a player's shop is in the picture,** since only there it matters.
+  - **The picture in the description** is the slot's own, exactly doubled. It is read as well, so that one can tell whether the slot still holds the item that was described.
+  - **Not from a browser,** whose colours are not exact.
+  - **Time:** 0.4 ms, and 0.5 ms with the hand closed, at 1366 × 768 on the owner's Mac. In a picture in which no other reader looked for the hand before, it takes 6 ms. Without a player's shop the search takes 0.3 ms.
+
+  Work item `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `rust/reader/src/world_channel.rs`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
@@ -1230,10 +1281,10 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`). Not at 2560 × 1440, where only the world is read and each picture has 3.5 times the pixels.
     - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
     - It also ends with a window that is gone or minimized, after 3 seconds in which pictures fail, with an error, and when LeafPeek stops. The search for a window is never hurried.
-    - The player's `pictures_per_second` is kept apart and does not change. A faster pace stays, and one chosen meanwhile holds afterwards.
+    - The player's `pictures_per_second` is kept apart and does not change, and one chosen meanwhile holds afterwards. Until then every picture is a look, with none between (5.5).
     - Pictures from a browser, from another program or from a recording keep their pace. So does `leafpeek events`, whose engine is not the one that asks for the pictures.
-    - The last 10 seconds of pictures that `leafpeek run` keeps are then twice as many: 255 MB instead of 129, never more, since nothing is read at a larger size.
-    - A Mac takes 60 to 110 ms for a picture as a rule, so there is little time left over, and a slow one makes them fewer.
+    - The last 10 seconds of pictures that `leafpeek run` keeps are then 1.6 times as many as at 5 looks a second: 255 MB instead of about 160, never more, since nothing is read at a larger size.
+    - A Mac took 60 to 110 ms for a picture as a rule in version 0.3, so there is little time left over, and a slow one makes them fewer.
     - Nothing else that counts pictures does anything here, since no panel is in sight: held changes, learned items and deaths need the values of the game itself.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
@@ -1333,6 +1384,8 @@ places), which an analyzer may use or ignore. An analyzer that reads one area ca
 **What exists now** (milestone 2 part 1, `rust/engine/src/state.rs`): accepting changes, gaps, stints, the identity check and
 numbered events, inside one process, and subscriptions (7.6) without reconnecting. The `estimated` mark, a record of when each gap started and ended (7.3), and the
 display-mode, panel and extension events come later.
+
+All of this section goes by looks, at most 5 a second. What the pictures between two looks show is laid over the state for showing alone, and changes nothing in it (section 5.5).
 
 ### 7.1 Value definitions
 
@@ -2256,6 +2309,8 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
 - `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
   keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
+- **What an NPC shop pays for an item is kept too** (`npc_price`, decided by the owner 2026-12-28), from OSMS's `items.json`. It is a fact of the game and no market value, and OSMS stays the one source. An item without a price, or
+  marked as not for sale or as a quest's, has none, and nothing is shown for it, never 0. What was checked in the game stands in `docs/game-data.md`.
 - `cargo dev tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
@@ -2634,7 +2689,7 @@ they came. While the inventory is closed each message counts at once. A tab in s
 - **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
   may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
 - **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
-- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once.
 - **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
 - **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose LeafPeek runs inside a web page, at the interface's normal size, where none is read.
   `leafpeek browser-app` asks there although it reads none either: no plugin is told where the pictures come from, and `Not now` is beside the line.
@@ -2785,13 +2840,26 @@ prices only and always shown with its word. Before, there was one: what shops as
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
-- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
+  Since 2026-12-28 both numbers count the rows on **all pages** of a visit, by the places in the list that are stored with it (the table `slots`, `Store::in_places`). A listing alone says how many such rows one
+  picture showed, so the shop recorded on 2026-12-21, whose last two pages are the same, had 12 rows and not its 24. The larger of the two counts. The player's own shop is counted as before: its visit is cut into parts, and a part can have
+  one row at two places after another was taken out. What is stored did not change, nor do the sales, the prices and "listings kept" on
+  the panel. A visit from before the places were stored keeps its old number. In another player's shop the numbers can still be wrong:
+  - **Too high** where the list changes while the visitor does not see it: on another page, or while the shop is closed for less than a minute, which is still the same visit. A row that moved to a page seen later
+    then counts at both places. Where rows are only taken out, tests found at most a page (6 rows) too many. Where the seller puts up other rows meanwhile, there is no such bound.
+  - **Too low** where full pages show the same wares and each ware stands once on a page (`ShopSlots`).
+  - **"Seen listed" falls** when a row sells during the visit, where the places tell of more rows than any one picture showed: of 12 alike rows on two pages, 11 are left. With one page it stays, since the picture from
+    before the sale counts. A place is stored as it was seen last, and nothing stored tells a row that sold during the visit from one that was sold before it, so to mend this the database would have to change.
 - **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
   percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.
   The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.
 - **Another player's shop shows the sold value alone,** its few prices too, and the player's own shop shows both (the owner, 2026-12-22; `GroupPrices.beside`). The page's list and an item's details, which are no shop, have
   both everywhere. The verdict and `leafpeek price` go by prices of rows for sale all the same.
+- **The player's own shop shows what an NPC shop pays as well** (the owner, 2026-12-28; `npc.rs`), so that the player sees whether an item is worth a place in the shop. Beside a row it is added last and gives way to every other
+  label: it ends the upper line, or stands below the only line, which goes up for it, or is left out. The item under the mouse has a line on the card with it and the two market values, since an item in the inventory has no row yet.
+  No price below it is marked: that needs a colour of its own and rules for bundles and throwing stars. All that is known of a price by an item's name alone is asked in `analyzer/known.rs`. Work item
+  `2026-12-28-market-analyzer-in-the-own-shop-it-shows-what-an-npc-shop-pays-for-the-item-too`.
 - **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
   (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
@@ -2851,11 +2919,26 @@ value on the game by the same rules, with these differences:
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
-- **The game's "To sell" dialog** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing
-  is drawn there while three or more rows are covered and no description is read (`main.DIALOG_COVERS`); the pointer covers two at most. A row with a
-  short name and a price from 10,000 to 9,999,999 is read there although the dialog lies over the end of "mesos", and counts as covered (`price_end_covered`,
-  section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of the dialog, so such a row does not count, and with two or more of them labels can lie on it.
-  Only the reader could see the dialog for certain.
+- **The game's window "To sell"** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing is drawn beside the rows while it is open. The reader finds it (section 6.5), in every shop and whoever's
+  it is said to be, since the game opens the window only in the player's own.
+- **Beside that window stand the prices of its item** (the owner, 2026-12-28; `analyzer/to_sell.rs`): its name, both market values, the player's own last price and the NPC price. Work item
+  `2026-12-28-market-analyzer-the-market-values-your-last-price-and-the-npc-price-stand-beside-the-game-s-window-to-sell`, whose spec has the trials.
+  - **Which item it is** is worked out by a rule over several pictures (`to_sell.rs`), since the window does not say it:
+    1. A description reads while the mouse is on a slot: that item is noted. Any other description ends the note. One that was drawn before the inventory was scrolled or its tab changed, or comes first in the picture that shows the change, counts for nothing, until it is gone in one picture or surely has another item.
+    2. In each picture after it the hand is closed, the same part of the same tab is in sight, and the slot fits and shows the picture from the description. While something covers the slot, nothing is said yet. Anything else ends the note.
+    3. The first of these pictures shows the closed hand on the slot, or the last one rules out every other slot. Else it can be another item that looks alike. At the picture's edge, where the box stays behind the mouse, the first way needs two pictures in a row with the same description.
+    4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
+    5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
+  - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, in eight cuts, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
+  - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
+  - **The lines never lie on a window that stands still.** They are above it or else below, and only once it was at the same place in two pictures.
+  - **With pictures between the looks** (5.5) all of this goes by looks. The lines have no `follows`: when the window closes or moves they stand until the next look, 0.2 seconds later at the usual pace. The labels beside the rows, the NPC price among them, stay as long after the window opens. From the first look with the window on none is drawn, so no picture between can bring one back (`rust/dev/tests/pace.rs`).
+  - **`each`** stands also where the box does not read, since every value is for one.
+  - **The typed price is not compared.** The player sees both numbers, and a number is not finished while it is typed.
+- **Other windows, and pictures from a browser:** nothing is drawn while three or more rows are covered and no description is read (`DIALOG_COVERS`); the pointer covers two at most. A row with a short name and a price from 10,000 to 9,999,999 is read
+  although a window lies over the end of "mesos", and counts as covered (`price_end_covered`, section 6.5; 2026-12-25). Known limit: with a price below 10,000 all of it stands left of such a window, so the row does not count, and with two or more of
+  them labels can lie on it.
 
 Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
 
@@ -2866,7 +2949,7 @@ that is light on dark: the look's `vellum` on its `bark`. So the price of every 
 - **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
 - **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
   the rows for sale do; `lichen` as a fill is too light beside white.
-- The known limit under the "To sell" dialog, above, holds for sold rows too.
+- The known limit under other windows, above, holds for sold rows too.
 
 Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
 
@@ -3211,6 +3294,15 @@ Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_titl
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its
 folder's. The host starts the command in that folder.
 
+**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster, both for LeafPeek's own plugins only, so that they can still change; a plugin of somebody else that uses one is refused with that reason, and `docs/plugins.md` does not name them:
+
+- **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
+- **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
+- **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
+  Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
+- **A row that just came into sight** needs its price first, so its label comes with the next look.
+- **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
+
 Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
 user adds. A web application that embeds engines (12.2) does not need the host at all.
 
@@ -3249,11 +3341,11 @@ everything in it belongs to the library. Its package `@leafpeek/web` in `web/lib
 local web app shows, for any other web app to show too: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting, lost, or no game shared) and a way to send. `PollingConnection` asks the Python
-host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
+host's `/view` (50 ms after each answer; 200 once every answer was the same for 2 seconds; a second while the last view's text is over 300,000 bytes) and posts to
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-eight panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+ten panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
@@ -3287,7 +3379,7 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 How a page uses it is in [displays.md](displays.md), and its files are in [browser-reader.md](browser-reader.md).
 
 - **Python's side is small** (`rust/host/src/in_browser.rs`) and runs in regular Python too, where its tests are. Only plain values and JSON text pass between it and the worker, so nothing of Python has to be freed from outside.
-- **The pace:** a picture is due a second divided by `pictures_per_second` after the last one was due, but not before the reader has rested for half the time of its last look. The rest leaves the computer some time, and during it the pictures that
+- **The pace:** a picture is due a second divided by the player's `pictures_per_second`, of which 5 is the most here, after the last one was due, but not before the reader has rested for half the time of its last look. The rest leaves the computer some time, and during it the pictures that
   waited while Python read all arrive. Without it the oldest of them was read next. An arriving picture wakes the reader; a timer alone would not do, since browsers slow the timers of a hidden page.
 - **A slow computer is told by the usual time for a new picture,** not by how many were read. Otherwise a window that stands still would look like one.
 - **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
@@ -3560,7 +3652,19 @@ own default colours from it (a backing and a framed window on glass, a plain but
 text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
 `cargo dev look`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
-**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+
+**The pictures read each second** (decided 2026-12-28, work item `2026-12-28-the-overlay-s-toolbar-and-the-web-page-show-how-many-pictures-a-second-leafpeek-reads`) stand small beside the dock's mark, such as `4 FPS`, and on the web page under the version. It is the view's `reading.per_second`, so it counts every picture that is read.
+
+- **On the dock** it has the room of its widest text, so that no number moves a button, and a number stands for at least a second before another one. `– FPS` says that nothing is read, or not yet for 5 seconds. That reading stops or begins shows at once.
+- **On the page** nothing stands there while nothing is read, since the line below says why; its room stays. The page's connection line says only "Reading": a screen reader speaks each of its changes.
+- **A view without `reading`**, as from an older host, gives the mark alone.
+
+**How often the overlay draws** (decided 2026-12-28, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`): 20 times a second whatever the player chose, and 30 with no limit. Until then it was 10.
+
+- **Shapes that did not change** are handed to the system again only 10 times a second, so that the drawing stays above the game and goes when the game does.
+- **After a drawing it rests** at least as long as the drawing took, up to 0.1 seconds, so a slow computer draws less often.
+- What this costs the processor is not measured yet.
 
 **Before play** (decided 2026-12-25; 6.3a). While the view says `before_play`, the overlay looks as after Hide: the mark and Show alone, with a dot where something is wrong. It does not go altogether, since the player must be able to
 reach Settings and Shut down. Show opens it until play, and Hide or "Hide all drawings" there minimizes it again; neither changes what the player hid in play, which counts again once the game is in sight. The settings
@@ -4011,8 +4115,8 @@ list; what else it named, except chat, is read by now (section 6.5).
 
 1. **Licence.** MIT, like the reference project, is the suggested default. The item and map tables carry OSMS Data
    Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped).
-2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
-   cost. The player can choose 1 to 5 since 2026-12-23 (section 5.5).
+2. **Frame rate and resource use.** Is 10 pictures a second the right default? The owner chose it on 2026-12-28, in place of 4; the player can choose 1 to 20 or no limit (section 5.5).
+   What it costs the processor and the battery, whether the game stays as smooth, and how many a Mac reaches are to be measured with the game open.
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
 4. **Python version.** Settled (2026-12-13): 3.13 is the minimum, on both computers. 3.11, the first guess, fails on the Mac:
    the platform layer's `os.waitid` (posix.py, which keeps a program's number ours until we collect it) exists on macOS only
@@ -4511,3 +4615,6 @@ some pictures. The second, of safety, found that a window can begin below the un
 **No data from NiaDB, the owner's decision (2026-12-26)**: LeafPeek needs no permission of theirs, because it holds nothing of theirs. The table of 106 item numbers is removed and the links go to OSMS Data Explorer.
 The two EXP figures of section 6.5 now come from OSMS's table, which is also the planned source of the EXP table; the reference project's table differs from it from level 90 on.
 Git history and release 0.1.0 still hold the removed file (section 11, and open question 8).
+
+**The faster pace, spec reviews (2026-12-28)**: reviews of the first drafts, which made the rules go by time, found a dozen rules that had been forgotten. So looks stay at 5 a second at most, and what the pictures between them show is kept apart, for showing alone.
+In the third draft the pictures between could only hide labels; now labels move with their rows. The owner chose 10 as the usual number. A Mac's lasting capture, in which macOS hands over each new picture by itself, comes only if a measurement shows that it is worth it (sections 5.5, 12.5 and 12.8).

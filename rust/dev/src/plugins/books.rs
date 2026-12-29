@@ -28,12 +28,26 @@ const NOT_READ: &str = "LeafPeek does not read";
 /// The book sets a value that does not fit, for which Python then keeps None. The host refuses such a value before (`Host::set`), and Rust has no None there.
 const NOT_FITTING: &str = "the value does not fit";
 
+/// Words of the plugins' settings that are others since version 0.3: its own, those of now, and why.
+const SINCE: [(&str, &str, &str); 2] = [
+    (
+        "Each row's price and what the item sold for; in your own shop also what shops ask for it.",
+        "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\".",
+        "the Market Analyzer's group \"values\" hides what an NPC shop pays too, and what stands beside the window \"To sell\"",
+    ),
+    (
+        "In others' shops, the last price you listed that item for in your own shop, and how long ago.",
+        "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago.",
+        "its group \"own_prices\" hides that price beside the window too",
+    ),
+];
+
 /// Whether the answers are the same: as text, with the order of the fields, and with any words where Python's own stand.
 fn same(python: &Json, rust: &Json) -> bool {
     match (python, rust) {
         (Json::Text(python), Json::Text(rust)) => match python.split_once(PYTHONS_WORDS) {
             Some((before, after)) => rust.strip_prefix(before).is_some_and(|rest| rest.ends_with(after)),
-            None => python == rust || same_here(python, rust),
+            None => python == rust || same_here(python, rust) || SINCE.iter().any(|(before, now, _)| (before, now) == (&python.as_str(), &rust.as_str())),
         },
         (Json::List(python), Json::List(rust)) => python.len() == rust.len() && python.iter().zip(rust).all(|(python, rust)| same(python, rust)),
         (Json::Object(python), Json::Object(rust)) => {
@@ -73,7 +87,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut equal = true;
     for case in &cases {
         let (Some(given), Some(python), what) = (case.get("given"), case.get("answer"), word(case, "do")) else { return Err("a case without its parts".to_string()) };
-        let rust = answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into());
+        let rust = crate::newer::taken_out(answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into()));
         let [good, wanted, wrong] = counts.entry(what.clone()).or_default();
         if same(python, &rust) || broke_down(python, &rust) {
             *good += 1;
@@ -89,6 +103,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
                 break;
             }
         }
+    }
+    for (before, _, why) in SINCE.iter().filter(|(before, ..)| book.contains(before)) {
+        println!("words that are others since version 0.3, since {why}: {before}");
     }
     let none = counts.values().all(|[good, ..]| *good == 0);
     for (what, [good, wanted, wrong]) in counts {
@@ -260,7 +277,7 @@ fn groups(given: &Json) -> Result<Json, String> {
 /// The settings of a file as the host declares them, and whether its plugin was turned off once.
 fn owner(given: &Json) -> Result<(Vec<Setting>, bool), String> {
     if let Some(rate) = given.get("usual_rate").and_then(Json::whole) {
-        let mut found = settings::core_declarations().0;
+        let mut found = settings::declared_in_the_file().0;
         for one in found.iter_mut().filter(|one| one.name == "pictures_per_second") {
             (one.default, one.automatic) = (Value::Whole(rate.into()), true);
         }

@@ -674,10 +674,23 @@ def _where(said: Any, now: Any, place: str = "") -> str:
     return place.lstrip(".") or "the whole answer"
 
 
+# What two groups of the Market Analyzer's plugin.yaml say of themselves since version 0.4, and what they said when Python wrote the book.
+SAID_NOW = {
+    "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\".": "Each row's price and what the item sold for; in your own shop also what shops ask for it.",
+    "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago.": "In others' shops, the last price you listed that item for in your own shop, and how long ago."}
+
+
+def _as_then(answer: Any) -> Any:
+    line = _line(answer)
+    for now, then in SAID_NOW.items():
+        line = line.replace(_line(now)[:-1], _line(then)[:-1])
+    return json.loads(line)
+
+
 def differences(cases: Iterable[Mapping[str, Any]], drawings: Mapping[str, Any]) -> Iterator[str]:
     """The cases that Python answers otherwise than the book, each with the first place that differs."""
     for case in cases:
-        now = answered(case, drawings)["answer"]
+        now = _as_then(answered(case, drawings)["answer"])
         if _line(now) != _line(case["answer"]):
             yield f"{case['case']}: {_where(case['answer'], now)}"
 

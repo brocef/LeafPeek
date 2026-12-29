@@ -73,6 +73,7 @@ LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error 
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
 PANELS = tuple(panel.name for extension in BUILT_IN_EXTENSIONS for panel in extension.panels)  # what a plugin's `reads` may name
+ONLY_IN_RUST = frozenset({"to_sell", "dragged_item"})  # panels of version 0.4, which LeafPeek's own plugin.yaml files name for it: not read here, and no slip
 # The panels without which these events are never told. A new item is told from four of them, since a description
 # is only looked at for one while the inventory or an NPC's shop is read too (leafpeek/engine/learning.py).
 TOLD_FROM = {**dict.fromkeys(Gains.produces, frozenset({"gain_messages"})), "new_item": frozenset({"shop", "descriptions", "gain_messages", "inventory"})}
@@ -141,9 +142,9 @@ def _reads(entries: Mapping[Any, Any], name: str) -> frozenset[str] | None:
     said = entries["reads"]
     if said == "all":
         return frozenset(PANELS)
-    wrong = [said] if not isinstance(said, list) else [one for one in said if not isinstance(one, str) or one not in PANELS]
+    wrong = [said] if not isinstance(said, list) else [one for one in said if not isinstance(one, str) or one not in PANELS and one not in ONLY_IN_RUST]
     if not wrong:
-        return frozenset(said)
+        return frozenset(said) - ONLY_IN_RUST
     log.warning("the plugin %s's `reads` must be `all` or a list of %s, not %s; everything is read while it is on", name, ", ".join(PANELS), excerpt(wrong[0]))
     return None
 

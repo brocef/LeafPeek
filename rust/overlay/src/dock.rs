@@ -10,8 +10,12 @@ use crate::{Measure, Rect, Sizes, mark_shapes};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DockItem {
-    /// The mark, which drags the dock.
-    Grip(Option<Drag>),
+    /// The mark, which drags the dock. With a text beside it, such as "4 FPS", it has room for the widest one, so that no number moves the dock's other
+    /// items.
+    Grip {
+        drag: Option<Drag>,
+        pace: Option<String>,
+    },
     /// A plugin's chip.
     Chip {
         text: String,
@@ -66,11 +70,29 @@ pub fn chip_label(sizes: &Sizes, measure: Measure, short_title: Option<&str>, ti
     }
 }
 
+/// The room for the pictures a second, whatever stands there: two digits, or what stands there without a number. The digits of a font need not be equally wide.
+fn pace_room(sizes: &Sizes, measure: Measure) -> f64 {
+    let caption = sizes.font(Step::Caption);
+    let texts = (0..=9).map(|digit| fps(digit * 11)).chain([fps(0), NO_FPS.to_owned()]);
+    texts.map(|text| width(measure, &text, &caption)).fold(0.0, f64::max)
+}
+
+/// What stands beside the mark while nothing is read.
+pub const NO_FPS: &str = "– FPS";
+/// More than two digits have no room.
+const MOST_FPS: i64 = 99;
+
+/// The pictures read each second, as the dock writes them: 0 is a pace of less than 1.
+pub fn fps(per_second: i64) -> String {
+    if per_second <= 0 { "<1 FPS".to_owned() } else { format!("{} FPS", per_second.min(MOST_FPS)) }
+}
+
 fn item_width(item: &DockItem, sizes: &Sizes, measure: Measure) -> f64 {
     let label = sizes.font(Step::Label);
     let dotted = |text: &str| f64::max(width(measure, text, &label) + sizes.chip_pad + (sizes.dot + sizes.dot_gap), sizes.hit);
     match item {
-        DockItem::Grip(_) => sizes.item,
+        DockItem::Grip { pace: None, .. } => sizes.item,
+        DockItem::Grip { pace: Some(_), .. } => sizes.item + pace_room(sizes, measure) + sizes.dot_gap,
         DockItem::Divider => sizes.border,
         DockItem::Chip { text, .. } | DockItem::Button { text, dot: Some(_), .. } => dotted(text),
         DockItem::Quiet { text, .. } | DockItem::Button { text, dot: None, .. } => button_width(sizes, measure, text, &label),
@@ -91,9 +113,11 @@ pub fn dock_shapes(items: &[DockItem], sizes: &Sizes, measure: Measure, x: f64, 
     for item in items {
         let place = Rect::new(at, top, item_width(item, sizes, measure), sizes.item);
         shapes.push(match item {
-            DockItem::Grip(drag) => {
+            DockItem::Grip { drag, pace } => {
                 let side = sizes.item * 0.7;
-                let drawn = mark_shapes(at + (place.width - side) / 2.0, top + (sizes.item - side) / 2.0, side);
+                let mut drawn = mark_shapes(at + (sizes.item - side) / 2.0, top + (sizes.item - side) / 2.0, side);
+                let caption = sizes.font(Step::Caption);
+                drawn.extend(pace.as_ref().map(|text| Shape::from(caption.text_in(at + sizes.item, top, text, ink(Named::Lichen), sizes.item))));
                 Button { drag: drag.clone(), ..drawn_button(place, "", Action::Nothing, &label, drawn) }.into()
             }
             DockItem::Divider => {
@@ -123,4 +147,61 @@ fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option
     }
     drawn.push(label.text_in(left, place.y, text, ink(colours.1), sizes.item).into());
     drawn_button(place, text, action.clone(), &label, drawn).into()
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::indexing_slicing)]
+mod tests {
+    use look::Face;
+    use system::Dragged;
+
+    use super::*;
+
+    /// A made font whose digits are not equally wide.
+    fn measure(text: &str, size: f64, _: Face, _: u16) -> f64 {
+        text.chars().map(|letter| if letter == '1' { 0.3 } else { 0.6 }).sum::<f64>() * size
+    }
+
+    fn items(pace: Option<&str>) -> [DockItem; 3] {
+        let drag = Some(Drag { what: Dragged::Dock, x: 5.0, y: 6.0, scale: 1.0 });
+        let button = |text: &str| DockItem::Button { text: text.to_owned(), action: Action::ToggleDrawings, dot: None };
+        [DockItem::Grip { drag, pace: pace.map(str::to_owned) }, button("Settings"), button("Hide")]
+    }
+
+    fn buttons(shapes: &[Shape]) -> Vec<&Button> {
+        shapes.iter().filter_map(|shape| if let Shape::Button(button) = shape { Some(button) } else { None }).collect()
+    }
+
+    #[test]
+    fn no_pace_moves_anything_at_any_text_size() {
+        let (least, most) = crate::settings::TEXT_SIZES;
+        for (scale, size) in [(1.0, 1.0), (1.0, least), (1.0, most), (2.5, least), (2.5, most)] {
+            let sizes = Sizes::new(scale, size);
+            let places = |pace: &str| buttons(&dock_shapes(&items(Some(pace)), &sizes, &measure, 0.0, 0.0)).iter().map(|one| (one.x, one.width)).collect::<Vec<_>>();
+            for pace in (0..=120).map(fps) {
+                assert_eq!(places(&pace), places(NO_FPS), "{pace} at {scale} and {size}");
+                assert!(width(&measure, &pace, &sizes.font(Step::Caption)) <= pace_room(&sizes, &measure), "{pace} at {scale} and {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_dock_is_dragged_by_the_mark_and_by_the_pace() {
+        let sizes = Sizes::new(1.0, 1.0);
+        let shapes = dock_shapes(&items(Some("4 FPS")), &sizes, &measure, 0.0, 0.0);
+        let found = buttons(&shapes);
+        assert_eq!(found.iter().filter(|one| one.drag.is_some()).count(), 1);
+        let text = found[0].drawn.iter().find_map(|shape| if let Shape::Text(text) = shape { Some(text) } else { None }).expect("a text in the handle");
+        assert_eq!(text.text, "4 FPS");
+        assert!(found[0].x <= text.x && text.x + measure(&text.text, text.size, text.face, text.weight) <= found[0].x + found[0].width);
+    }
+
+    #[test]
+    fn a_grip_without_a_pace_is_the_mark_alone() {
+        let sizes = Sizes::new(1.0, 1.0);
+        let shapes = dock_shapes(&items(None), &sizes, &measure, 0.0, 0.0);
+        let grip = buttons(&shapes)[0];
+        assert_eq!(grip.width, sizes.item);
+        assert!(!grip.drawn.iter().any(|shape| matches!(shape, Shape::Text(_))));
+    }
 }

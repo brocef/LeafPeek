@@ -86,8 +86,8 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 
 - Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
 - Hand over a picture just before the step that should read it. A message waits until that picture is read.
-- Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
-  without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
+- Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5 in version 0.3, and from 1 to 20, or -1 for no limit, from 0.4 on.
+  Take 5 at most all the same: here every picture counts, and the rules were not tried with more. Without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
   that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
 - `host.step(look=False)` handles messages without looking for a picture. Use it for a message that comes while reading takes long: after 3 seconds without a picture, a step that looks for one tells the plugins that the pictures stopped.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
@@ -120,7 +120,7 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
   second were read over the last 5 seconds, as a whole number, or `null` until pictures have arrived for 5 seconds in a
-  row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
+  row. It counts every picture, also those that are read for showing alone (below). A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
   `missed` is true while such a brief failure lasts, and with the first picture after it: `areas` and `now` are then empty or not complete, and what they said before still holds, so a display
@@ -135,16 +135,19 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job`, `map` (the map's name, from the minimap), `channel` (the channel, a whole number; absent whenever it could have changed, until the player opens the game's window "Change Channel"; its age says when it was last read there or at login, and does not make it old; an older host does not send it) and `server` (the world chosen at login, `Windia` or `Zenith`, whose age is always the time since then and does not make it old; an older host does not send it). `value` is a number or a text, the last
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
-  ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
+  ago it was last accepted, counted on the host's clock. It can change with each picture, also to `null` and back, so a display takes it from the newest view each time. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
   `{}`. `level` is also left out while LeafPeek counts the EXP without knowing the level, so `exp` and `exp_percent` can be
   there without it. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
   about 4 when taking them on this computer keeps failing. (In Python, compare a value's `read_at` with
   `engine.state.picture_time`.)
+- **How often to ask for the view.** `leafpeek run` reads 10 pictures a second until the player chooses, and up to 20 or as many as it can. `values` (but for `server` and `channel`), `per_second` and some of the plugins' `shapes` are of the newest picture. What else is read changes at most 5 times a second, `areas` and `now` too.
+  LeafPeek's own page asks again 0.05 seconds after each answer, and its overlay draws 20 times a second, or 30 with no limit. Asking less often loses nothing but time. A host that is handed its pictures, such as `leafpeek host-process`, shows only what it counts too.
 - `declarations` holds every setting this host takes in a `setting` message, so that a display can build a form with no
   other request: `{"core": [...], <each plugin's name>: [...]}`, in the order of `plugins`. Each setting is `{"name",
   "type", "default", "description", "minimum", "maximum", "restart"}`, in the order its file lists them; `type` is
-  `boolean`, `integer`, `number` or `text`, and `minimum` and `maximum` are `null` when it has none. The core's `font_set`
+  `boolean`, `integer`, `number` or `text`, and `minimum` and `maximum` are `null` when it has none. A setting may also have `no_limit`, a number outside those limits that it takes as well and that means no limit: `-1` for
+  `pictures_per_second`. Show it as such, and offer it only where the key is there. An older host does not send it. The core's `font_set`
   alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
   `started`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
   it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
@@ -372,6 +375,8 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 - **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
   sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
 - **LeafPeek's version** stands in small text under its name when you give it as `version`: `version="0.2.0"`. Without one, `App` shows the version that the view's `controls` name, and where there are none it shows nothing.
+- **How many pictures a second are read** stands under the version, such as `10 FPS`, from the view's `reading.per_second`. It counts every picture that is read. `App` changes it at most once a second, and leaves it out while
+  nothing is read, while the connection is not there and while your app gives `says`. The sentence about the connection does not name it, since a screen reader speaks each change of that sentence.
 - **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub. It takes `version` too.
 
 ```tsx

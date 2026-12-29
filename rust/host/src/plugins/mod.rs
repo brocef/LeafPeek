@@ -16,14 +16,14 @@ pub(crate) use manifest::SHORT_TITLE;
 pub use manifest::{Manifest, find};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
-pub use running::{Collector, Events, Given, News, Plugins, Running};
+pub use running::{Collector, Events, Given, News, Plugins, Running, ToShow};
 
 /// The owner of the core's settings, so no plugin may have this name.
 pub const CORE: &str = "core";
 /// Bytes in one message from a plugin; also, roughly, how much of a plugin's output is read between two renewals.
 pub const LONGEST: usize = 1_000_000;
 /// What a plugin's `reads` may name: the panels of LeafPeek's own readers.
-pub const PANELS: [&str; 8] = ["status_bar", "gain_messages", "shop", "player_shop", "inventory", "descriptions", "minimap", "change_channel"];
+pub const PANELS: [&str; 10] = ["status_bar", "gain_messages", "shop", "player_shop", "inventory", "descriptions", "minimap", "change_channel", "to_sell", "dragged_item"];
 /// LeafPeek's version, as plugins and the player are told it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The part of LeafPeek that these lines of the core's log come from.

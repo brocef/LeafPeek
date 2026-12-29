@@ -66,7 +66,7 @@ describe("while no game is shared", () => {
     expect(screen.queryByText("Kill Counter")).toBeNull();
     connection.set(threePlugins());
     expect(screen.getAllByText("Kill Counter").length).toBe(2);
-    expect(document.querySelector(".lp-connection-text")?.textContent).toBe("Reading · 4 a second");
+    expect(document.querySelector(".lp-connection-text")?.textContent).toBe("Reading");
     expect(screen.queryByText("How to")).toBeNull();
     connection.set(null, "not_shared");
     expect(screen.queryByText("Kill Counter")).toBeNull();

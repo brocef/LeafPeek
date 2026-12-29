@@ -141,8 +141,8 @@ fn played(folder: &Path, scene: &Scene, recordings: &Path) -> Result<Shown, Stri
         last = Some(pixels);
         Ok(())
     })?;
-    // The last one stands for two seconds, so that all that waits a moment is there
-    last.map_or(Ok(()), |last| shown.read(&last, 8, 0.25))?;
+    // The last one stands for six seconds, so that all that waits a moment is there, and how many pictures are read each second
+    last.map_or(Ok(()), |last| shown.read(&last, 24, 0.25))?;
     Ok(shown)
 }
 

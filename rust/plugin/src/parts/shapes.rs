@@ -80,6 +80,18 @@ pub enum Shape {
     Line(Line),
     Frame(Frame),
     Text(Text),
+    /// A shape with what it belongs to. `Shape::following` makes one.
+    Following(Box<Shape>, Follows),
+}
+
+/// What a shape belongs to: the host moves it with that, and hides it when that is gone, picture by picture. Only for LeafPeek's own plugins, for now: the
+/// host refuses it from any other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Follows {
+    /// A row of the open player's shop, by its number from 0 among those in sight. `read_at`: that of the value `player_shop` which the shape was made from.
+    ShopRow { row: usize, read_at: f64 },
+    /// The item description under the mouse. `read_at`: that of the value `descriptions` which the shape was made from.
+    Description { read_at: f64 },
 }
 
 impl Outline {
@@ -119,7 +131,23 @@ fn placed<const N: usize>(kind: &str, places: [(&str, Number); N]) -> Object {
     places.into_iter().fold(Object::new().with("shape", kind), |found, (name, place)| found.with(name, place))
 }
 
+impl Follows {
+    fn message(self) -> Object {
+        match self {
+            Self::ShopRow { row, read_at } => Object::new().with("panel", "player_shop").with("row", row as i64).with("read_at", read_at),
+            Self::Description { read_at } => Object::new().with("panel", "descriptions").with("read_at", read_at),
+        }
+    }
+}
+
 impl Shape {
+    /// The same shape, which belongs to this.
+    #[must_use]
+    pub fn following(self, follows: Follows) -> Self {
+        let shape = if let Self::Following(shape, _) = self { shape } else { Box::new(self) };
+        Self::Following(shape, follows)
+    }
+
     /// The shape as the protocol sends it. Follows `leafpeek.plugin.shape_message`.
     pub fn message(&self) -> Object {
         match self {
@@ -150,6 +178,7 @@ impl Shape {
                 found
             }
             Self::Frame(one) => placed("box", [("x", one.x), ("y", one.y), ("width", one.width), ("height", one.height)]).with("colour", one.colour.as_str()),
+            Self::Following(shape, follows) => shape.message().with("follows", follows.message()),
             Self::Text(one) => {
                 let found = placed("text", [("x", one.x), ("y", one.y)]).with("text", one.text.as_str());
                 let mut found = found.with("colour", one.colour.as_str()).with("size", one.size).with("right", one.right);
@@ -162,6 +191,7 @@ impl Shape {
     /// Whether Python would let it be made. A `Frame` and a `Text` are checked for their colours alone there, by `leafpeek.overlay`.
     pub fn check(&self) -> Result<(), Wrong> {
         let colours = match self {
+            Self::Following(shape, _) => return shape.check(),
             Self::Frame(one) => vec![&one.colour],
             Self::Text(one) => [&one.colour].into_iter().chain(&one.background).collect(),
             _ => return check::check_shape(&self.message().into(), &At::NOWHERE, &mut Count::default()).map(|_| ()),

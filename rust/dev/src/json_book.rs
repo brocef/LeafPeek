@@ -58,7 +58,8 @@ pub fn compare_but(file: &Path, book: &str, wanted: &[Difference], answer: impl 
         if let Some(name) = line.get("case").and_then(Json::text).filter(|_| !wanted.is_empty()) {
             met += put_from(wanted, &format!("{function}: {name}"), arguments, &mut python)?;
         }
-        let (python, rust) = (python.written(), answer(function, arguments).map_or_else(|why| format!("could not be asked: {why}"), |rust| rust.written()));
+        let (python, rust) =
+            (python.written(), answer(function, arguments).map_or_else(|why| format!("could not be asked: {why}"), |rust| crate::newer::taken_out(rust).written()));
         let cases = functions.entry(function.to_owned()).or_default();
         if rust == python || told_here(rust.clone()) == told_here(python.clone()) {
             cases.0 += 1;

@@ -480,6 +480,14 @@ fn the_capture_keeps_the_pace_that_holds_and_searches_every_two_seconds() -> Don
     assert_eq!(capture.show(&[&login, &login, &login]), [0.25; 2]); // no wait before the first
     capture.frames.set_rate(1.0);
     assert_eq!(capture.show(&[&login, &login]), [0.25, 1.0]);
+    for rate in [20.0, -1.0] {
+        // More than five a second, or no limit: looks come five times a second all the same
+        capture.frames.set_rate(rate);
+        capture.show(&[&login]);
+        assert_eq!(capture.show(&[&login, &login]), [0.2; 2]);
+    }
+    capture.frames.set_rate(1.0);
+    capture.show(&[&login]);
     assert_eq!(capture.show(&[&Shows::Gone, &Shows::Gone, &login, &login]), [1.0, 2.0, 2.0, 1.0]);
     capture.game.hands.put(capture.game.hands.now() + 3.0); // reading the last one took this long
     assert_eq!(capture.show(&[&login]), [0.0; 0]);
@@ -490,7 +498,7 @@ fn the_capture_keeps_the_pace_that_holds_and_searches_every_two_seconds() -> Don
 #[test]
 fn pictures_come_twice_as_often_while_the_channels_are_shown() -> Done {
     let [login, channels, characters] = entering()?;
-    for (rate, before, during) in [(None, 0.25, 0.125), (Some(1.0), 1.0, 0.125), (Some(5.0), 0.2, 0.125), (Some(10.0), 0.1, 0.1)] {
+    for (rate, before, during) in [(None, 0.25, 0.125), (Some(1.0), 1.0, 0.125), (Some(5.0), 0.2, 0.125), (Some(10.0), 0.2, 0.125)] {
         let capture = Capture::new(rate)?;
         let waits = capture.show(&[&login, &channels, &channels, &characters, &characters]);
         assert_eq!(waits, [before, during, during, before]);

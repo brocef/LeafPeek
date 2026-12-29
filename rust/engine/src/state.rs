@@ -143,6 +143,10 @@ pub struct Beside<'a> {
     pub unneeded: Option<&'a BTreeSet<&'static str>>,
 }
 
+fn read_in<'a>(readings: &'a BTreeMap<&'static str, Reading>) -> Read<'a> {
+    readings.iter().filter_map(|(name, reading)| Some((*name, reading.value.as_ref()?))).collect()
+}
+
 fn among(names: Option<&BTreeSet<&'static str>>, name: &str) -> bool {
     names.is_some_and(|names| names.contains(name))
 }
@@ -229,7 +233,7 @@ impl GameState {
         if let Some((since, reason)) = self.paused.take() {
             out.other.push(self.event("capture_resumed", time, [("reason", reason.word().into()), ("length", (time - since).into())]));
         }
-        let read: Read = readings.iter().filter_map(|(name, reading)| Some((*name, reading.value.as_ref()?))).collect();
+        let read = read_in(readings);
         let still = self.visible.iter().filter(|name| among(beside.unseen, name)).copied();
         self.visible = still.chain(read.keys().copied()).filter(|name| !among(beside.unneeded, name)).collect();
         let bar = self.panel.iter().any(|name| read.contains_key(name));
@@ -255,6 +259,36 @@ impl GameState {
         }
         self.last_picture = Some(time);
         self.number(out)
+    }
+
+    /// What of a picture between two looks may be shown: the values that a look would take from it at once, those that belong together in one `Values`. It
+    /// goes by the same rules as `observe` and can change nothing, so it never confirms a change that has to wait: only the looks do. None when nothing of the
+    /// picture may be shown, since it can be of another character or of another window.
+    ///
+    /// Values that no look has accepted yet are left out, so the first of a character always come from a look.
+    pub fn glance(&self, time: f64, window: &GameWindow, readings: &BTreeMap<&'static str, Reading>) -> Option<Vec<Values>> {
+        let here = self.paused.is_none() && self.window.as_ref().is_some_and(|known| known.id == window.id);
+        let read = read_in(readings);
+        let bar = self.panel.iter().any(|name| read.contains_key(name));
+        let (known, name) = self.names(&read);
+        let same = known.is_some() && known == name || !self.doubtful(time, &read, bar);
+        if !here || self.check.is_some() || !same {
+            return None;
+        }
+        let shown = |unit: &Unit| {
+            let (old, new) = (unit.accepted.as_ref()?, unit.complete(&read)?);
+            // It speaks against a change that was accepted by values never read: `judge` waits for a second such reading too.
+            let against = unit.before.as_ref().is_some_and(|before| unit.resolve(before, old, &new) == Resolved::Back);
+            (!against && !unit.is_unusual(old, &new)).then_some(new)
+        };
+        Some(self.units.iter().filter_map(shown).collect())
+    }
+
+    /// Whether these values, which `glance` gave for a picture taken then, are newer than all that the looks know: no look has read them since, and the
+    /// character is still the same.
+    pub fn unread_since(&self, values: &Values, time: f64) -> bool {
+        let its = |unit: &&Unit| values.0.first().is_some_and(|(name, _)| unit.names.contains(name));
+        self.units.iter().find(its).and_then(|unit| unit.seen_at).is_some_and(|seen| seen < time)
     }
 
     /// Takes that there was no picture, and gives the events.
@@ -313,20 +347,36 @@ impl GameState {
         unit.accepted.as_ref()?.get(name)
     }
 
+    /// The accepted value that tells characters apart, and the one of this picture.
+    fn names<'a>(&'a self, read: &Read<'a>) -> (Option<&'a Value>, Option<&'a Value>) {
+        (self.identity.and_then(|identity| self.accepted(identity)), self.identity.and_then(|identity| read.get(identity).copied()))
+    }
+
+    /// The identifying panel comes back after so long that the character may be a different one.
+    fn away(&self, time: f64, bar: bool) -> bool {
+        bar && self.panel_seen.is_some_and(|seen| time - seen > AWAY)
+    }
+
+    /// Whether a picture that does not show the known name may be of another character.
+    fn doubtful(&self, time: f64, read: &Read, bar: bool) -> bool {
+        let (known, name) = self.names(read);
+        self.away(time, bar) || known.is_some() && name.is_some() || self.asked(read, |group, old, new| group.identity_signal(old, new)).contains(&true)
+    }
+
     /// Whether this picture's values may be judged, which an identity check prevents. `bar`: something of the identifying panel was read.
     fn same_character(&mut self, out: &mut Events, time: f64, read: &Read, bar: bool) -> bool {
-        let known = self.identity.and_then(|identity| self.accepted(identity)).cloned();
-        let name = self.identity.and_then(|identity| read.get(identity).copied());
-        if known.is_some() && name == known.as_ref() {
+        let (known, name) = self.names(read);
+        let (known, name) = (known.cloned(), name.cloned());
+        if known.is_some() && name == known {
             if self.check.is_some() {
                 self.finish(out, time, "same_character");
             }
             return true;
         }
         let another = known.is_some() && name.is_some();
-        let away = bar && self.panel_seen.is_some_and(|seen| time - seen > AWAY);
+        let away = self.away(time, bar);
         if self.check.is_none() {
-            if !(away || another || self.asked(read, |group, old, new| group.identity_signal(old, new)).contains(&true)) {
+            if !self.doubtful(time, read, bar) {
                 return true;
             }
             out.other.push(self.event("identity_check_started", time, []));
@@ -344,11 +394,11 @@ impl GameState {
         check.same = now.or(check.same);
         let same = check.same == Some(true);
         if another {
-            if name == check.name.as_ref() && !self.again {
+            if name == check.name && !self.again {
                 self.replace(out, time, "character_changed");
                 return true;
             }
-            check.name = name.cloned();
+            check.name.clone_from(&name);
         }
         let named = known.is_none() && name.is_some();
         if !waited && !(named && now.is_some()) {

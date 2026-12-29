@@ -5,16 +5,19 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use engine::now::Showing;
 use engine::reading_status::ReadingStatus;
 use engine::view::{Looked, Shown};
 use types::{Json, Object, Snapshot, ToJson, Value};
 
-use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
+use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, Seen, as_json, locked, say};
 use crate::plugins::{Drawing, Running};
 use crate::settings::{self, Setting, Type};
 
 /// The status bar's values and where the character is, in the order of the view.
 const VALUES: [&str; 13] = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job", "map", "server", "channel"];
+/// Those of them that are decided from several pictures, and so go by looks alone.
+const OF_LOOKS: [&str; 2] = ["server", "channel"];
 
 /// The HTML that shows a plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,15 +47,18 @@ fn declaration(owner: &str, setting: &Setting) -> Json {
     if owner == CORE && setting.name == "font_set" {
         found.set("choices", FONT_SETS.to_vec());
     }
+    if let Some(none) = &setting.no_limit {
+        found.set("no_limit", as_json(none)); // a display offers it only where it is said
+    }
     found.into()
 }
 
 /// Each value with how many whole seconds ago it was last accepted, or None when it was accepted from the newest picture. One that was not read
 /// since this character's play began is left out.
-fn status_bar_values(shown: &Shown, now: f64) -> Object {
-    let (newest, values): (_, &Snapshot) = (shown.picture_time, &shown.values);
+fn status_bar_values(look: &Shown, showing: &Showing, now: f64) -> Object {
+    let of = |name: &str| -> (Option<f64>, &Snapshot) { if OF_LOOKS.contains(&name) { (look.picture_time, &look.values) } else { (showing.picture_time, &showing.values) } };
     let mut found = Object::new();
-    for (name, accepted) in VALUES.into_iter().filter_map(|name| Some((name, values.get(name)?))) {
+    for (name, newest, accepted) in VALUES.into_iter().filter_map(|name| of(name).1.get(name).map(|accepted| (name, of(name).0, accepted))) {
         let current = newest.is_some_and(|newest| accepted.read_at >= newest);
         let value = match &accepted.value {
             Some(Value::Map(map)) => map.name.to_json(),
@@ -76,10 +82,11 @@ fn minimap_edge(shown: &Shown, name: &str, start: impl Fn(&types::ReadArea) -> i
 }
 
 impl Host {
-    /// What every display shows now. Places are in pixels of the picture.
+    /// What every display shows now. Places are in pixels of the picture. The values, the pictures a second and the shapes that follow something go by every
+    /// picture. All else goes by looks: the places of the panels too, by which the dock and the cards stand.
     pub fn view(&self) -> Object {
         let now = (self.clock)(); // before the values: in the other order, one just read would look old
-        let shown = self.engine.now();
+        let Seen { look: shown, showing, .. } = self.seen();
         let looked = &shown.looked;
         let (notices, scale, text_size, not_needed) = {
             let moving = locked(&self.moving);
@@ -105,14 +112,14 @@ impl Host {
         view.set("notices", notices.iter().map(|(text, tone)| Object::new().with("text", text.as_str()).with("tone", *tone).into()).collect::<Json>());
         view.set("notice", notices.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>().join("   "));
         view.set("settings", object(&self.values(CORE)));
-        view.set("values", status_bar_values(&shown, now));
-        let reads = shown.reading.is_reading();
-        let (reason, per_second) = match shown.reading {
+        view.set("values", status_bar_values(&shown, &showing, now));
+        let reads = showing.reading.is_reading();
+        let (reason, per_second) = match showing.reading {
             ReadingStatus::Waiting => (None, None),
             ReadingStatus::Reading { per_second } => (None, per_second),
             ReadingStatus::NoPicture { reason } => (Some(reason.word()), None),
         };
-        let status = Object::new().with("state", shown.reading.state()).with("reason", reason).with("per_second", per_second);
+        let status = Object::new().with("state", showing.reading.state()).with("reason", reason).with("per_second", per_second);
         view.set("reading", status.with("missed", reads && self.saying.missed()));
         let telling: Vec<(&str, &Drawing)> = plugins
             .iter()
@@ -197,7 +204,12 @@ impl Host {
         found.set("settings", object(&values));
         found.set("own_page", matches!(self.page(&manifest.name), Some(Ok(Page::Own(_)))));
         found.set("groups", groups.collect::<Json>());
-        if let Json::Object(drawing) = drawing.to_json() {
+        let drawing = {
+            // Locked once for the drawing, so that all its shapes are of one picture. It knows the look of every drawing, since the plugins got that after it
+            let followed = locked(&self.following);
+            drawing.in_place(|follows| followed.following.place(follows))
+        };
+        if let Json::Object(drawing) = drawing {
             found.update(drawing);
         }
         found.into()

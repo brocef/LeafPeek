@@ -34,26 +34,72 @@ pub struct Shot {
     pub time: f64,
 }
 
+/// Where the window is now, and how it is pictured there.
+struct Placed {
+    bounds: Rect,
+    current: GameWindow,
+    scale: usize,
+}
+
+impl Placed {
+    /// Or why the window cannot be pictured.
+    fn of(macos: &impl Asks, window: &GameWindow) -> Result<Self, CaptureFailure> {
+        if !macos.permitted() {
+            return Err(CaptureFailure::new(CaptureReason::PermissionMissing, "Screen Recording is not allowed"));
+        }
+        let (info, screens) = (macos.window(window.id), macos.screens());
+        if let Some(reason) = reason_without_capture(info.as_ref(), &screens) {
+            return Err(CaptureFailure::new(reason, ""));
+        }
+        let gone = || CaptureFailure::new(CaptureReason::WindowGone, "");
+        let info = info.ok_or_else(gone)?;
+        let (bounds, current) = (info.bounds.ok_or_else(gone)?, window_from_info(&info).ok_or_else(gone)?);
+        Ok(Self { bounds, current, scale: scale_at(bounds, &screens) })
+    }
+
+    /// The width and the height, in pixels, of a picture of the whole window.
+    fn size(&self) -> (usize, usize) {
+        let side = |points: f64| points.round_ties_even() as usize * self.scale;
+        (side(self.bounds.width), side(self.bounds.height))
+    }
+
+    fn frame(self, shot: &Shot) -> Result<Frame, CaptureFailure> {
+        let failed = |detail: String| CaptureFailure::new(CaptureReason::Failed, detail);
+        // Python lets this one error through to its caller; here it is a reason like the others.
+        let pixels = shot.pixels().map_err(failed)?;
+        let pixels = drawing_area(&game_pixels(pixels, self.scale), &self.current, self.bounds).map_err(failed)?;
+        Frame::new(pixels, shot.time, self.current).map_err(|error| failed(error.to_string()))
+    }
+}
+
 /// One picture of the area where the game draws, or why there is none. Follows `MacFrameSource.grab`.
 pub fn grab(macos: &impl Asks, window: &GameWindow, timeout: Duration) -> Result<Frame, CaptureFailure> {
-    let failed = |detail: String| CaptureFailure::new(CaptureReason::Failed, detail);
-    if !macos.permitted() {
-        return Err(CaptureFailure::new(CaptureReason::PermissionMissing, "Screen Recording is not allowed"));
+    let placed = Placed::of(macos, window)?;
+    let (width, height) = placed.size();
+    let shot = macos.shot(window.id, width, height, timeout)?;
+    placed.frame(&shot)
+}
+
+/// Why macOS gave no picture between two looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missed {
+    Failed,
+    TooLate,
+}
+
+/// One more picture of `window`, which the last look showed. `shot` takes it, so many pixels wide and high: `Asks::shot`, the looks' own way, is not used.
+/// It has failed also when the game draws at another size by now, since what is read of such a picture does not belong to that look. The size is asked for
+/// once more after the picture: macOS scales a window that changed meanwhile into the size that was asked for. That is one more question about this one
+/// window, as before each picture, and no search.
+pub fn peek(macos: &impl Asks, window: &GameWindow, shot: impl FnOnce(usize, usize) -> Result<Shot, Missed>) -> Result<Frame, Missed> {
+    let placed = Placed::of(macos, window).ok().filter(|placed| placed.current.drawing == window.drawing).ok_or(Missed::Failed)?;
+    let (width, height) = placed.size();
+    let shot = shot(width, height)?;
+    let size = |bounds: Rect| (bounds.width, bounds.height);
+    if macos.window(window.id).and_then(|info| info.bounds).map(size) != Some(size(placed.bounds)) {
+        return Err(Missed::Failed);
     }
-    let (info, screens) = (macos.window(window.id), macos.screens());
-    if let Some(reason) = reason_without_capture(info.as_ref(), &screens) {
-        return Err(CaptureFailure::new(reason, ""));
-    }
-    let gone = || CaptureFailure::new(CaptureReason::WindowGone, "");
-    let info = info.ok_or_else(gone)?;
-    let (bounds, current) = (info.bounds.ok_or_else(gone)?, window_from_info(&info).ok_or_else(gone)?);
-    let scale = scale_at(bounds, &screens);
-    let side = |points: f64| points.round_ties_even() as usize * scale;
-    let shot = macos.shot(window.id, side(bounds.width), side(bounds.height), timeout)?;
-    // Python lets this one error through to its caller; here it is a reason like the others.
-    let pixels = shot.pixels().map_err(failed)?;
-    let pixels = drawing_area(&game_pixels(pixels, scale), &current, bounds).map_err(failed)?;
-    Frame::new(pixels, shot.time, current).map_err(|error| failed(error.to_string()))
+    placed.frame(&shot).map_err(|_| Missed::Failed)
 }
 
 /// A screen: its place in points from the top left corner of the main one, and how many of its pixels make a point (2 on a Retina screen).

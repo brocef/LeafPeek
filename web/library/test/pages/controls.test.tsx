@@ -316,7 +316,7 @@ describe("what the page says about LeafPeek ending", () => {
     expect(line()).toBe(DOWN);
     expect(banner()?.classList.contains("lp-tone-info")).toBe(true);
     connection.set(running());
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
     expect(banner()).toBeNull();
     expect(button("Shut down LeafPeek").disabled).toBe(false);
     connection.set(running(), "lost", 9); // a later loss is not that shutdown
@@ -329,7 +329,7 @@ describe("what the page says about LeafPeek ending", () => {
     await shutDownHere(connection);
     connection.set(last, "lost", 9);
     connection.set(last);
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
   });
 
   it("is not ended by the one view that was on its way when the answer came, but by the next", async () => {
@@ -342,7 +342,7 @@ describe("what the page says about LeafPeek ending", () => {
     connection.set(connection.snapshot.view, "lost", 9);
     expect(line()).toBe(DOWN);
     connection.set(running());
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
   });
 
   it("goes by a later view without stopping: LeafPeek was started again", async () => {
@@ -350,7 +350,7 @@ describe("what the page says about LeafPeek ending", () => {
     await shutDownHere(connection);
     connection.set(running());
     connection.set(running());
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
   });
 
   it("on another page that saw it stopping, also after Ctrl+C", () => {
@@ -362,7 +362,7 @@ describe("what the page says about LeafPeek ending", () => {
     connection.set(connection.snapshot.view, "lost", 9);
     expect(line()).toBe(DOWN);
     connection.set(running());
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
   });
 
   it("on a page that saw neither, says that it is not running", () => {
@@ -393,7 +393,7 @@ describe("what the page says about LeafPeek ending", () => {
     const { connection } = page();
     connection.answer = () => ({ taken: false, reason: "No." });
     await shutDownHere(connection);
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
   });
 });
 

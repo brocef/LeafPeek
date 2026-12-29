@@ -1,4 +1,4 @@
-// The connection line and its banner (C19, the web half): each row of the parent's table, the three forms of per_second, and
+// The connection line and its banner (C19, the web half): each row of the parent's table, no word of per_second, and
 // recovery to Reading; then PollingConnection with a fake fetch that refuses, holds an answer 3 seconds, and answers waiting.
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { FakeConnection } from "./fake-connection.js";
 import { view } from "./views.js";
 
 const ROWS: [string, Record<string, unknown>, string][] = [
-  ["Reading", { state: "reading", reason: null, per_second: 7 }, "Reading · 7 a second"],
+  ["Reading", { state: "reading", reason: null, per_second: 7 }, "Reading"],
   ["Waiting", { state: "waiting", reason: null, per_second: null }, "Waiting for the first picture of the game"],
   ["No game window", { state: "no_picture", reason: "window_gone" }, "No game window. Open the game, and LeafPeek finds it."],
   ["Minimised", { state: "no_picture", reason: "minimized" }, "The game is minimised or off the screen. Bring it back to read it."],
@@ -43,19 +43,19 @@ describe("the connection line", () => {
       expect(line()).toBe(sentence);
       expect(bannerTexts()).toEqual(sentence.startsWith("Reading") ? [] : [sentence]);
       connection.set(view({ reading: { state: "reading", reason: null, per_second: 3 } }));
-      expect(line()).toBe("Reading · 3 a second");
+      expect(line()).toBe("Reading");
       expect(bannerTexts()).toEqual([]);
     });
   }
 
-  it("writes per_second null, 0 and 7 in their three forms", () => {
-    const connection = new FakeConnection(view({ reading: { state: "reading", per_second: null } }));
+  it("never says how many pictures a second, since a screen reader speaks each of its changes", () => {
+    const connection = new FakeConnection();
     draw(connection);
-    expect(line()).toBe("Reading");
-    connection.set(view({ reading: { state: "reading", per_second: 0 } }));
-    expect(line()).toBe("Reading · less than 1 a second");
-    connection.set(view({ reading: { state: "reading", per_second: 7 } }));
-    expect(line()).toBe("Reading · 7 a second");
+    for (const per_second of [null, 0, 7]) {
+      connection.set(view({ reading: { state: "reading", per_second } }));
+      expect(line()).toBe("Reading");
+      expect(document.querySelector("[role=status]")?.textContent).not.toContain("FPS");
+    }
   });
 
   it("says Connecting, Reconnecting and Not running from the connection's own state, before the view's reading", () => {
@@ -70,7 +70,7 @@ describe("the connection line", () => {
     expect(line()).toBe("LeafPeek is not running. Start it with leafpeek run.");
     expect(document.querySelector(".lp-banner")?.classList.contains("lp-tone-bad")).toBe(true);
     connection.set(view());
-    expect(line()).toBe("Reading · 4 a second");
+    expect(line()).toBe("Reading");
     expect(document.querySelector(".lp-main")?.classList.contains("lp-dimmed")).toBe(false);
   });
 
@@ -122,14 +122,14 @@ describe("the connection line over PollingConnection", () => {
     const connection = new PollingConnection({ fetch });
     draw(connection);
     await tick(0);
-    expect(line()).toBe("Reading · 5 a second");
+    expect(line()).toBe("Reading");
     await tick(200);
     expect(line()).toBe("Reconnecting (1)…");
     await tick(10_000);
     expect(line()).toBe("LeafPeek is not running. Start it with leafpeek run.");
     answers = [{ status: 200, body: VIEW("reading") }];
     await tick(1000);
-    expect(line()).toBe("Reading · 5 a second");
+    expect(line()).toBe("Reading");
     connection.close();
   });
 
@@ -139,12 +139,12 @@ describe("the connection line over PollingConnection", () => {
     draw(connection);
     await tick(0);
     await tick(200);
-    expect(line()).toBe("Reading · 5 a second");
+    expect(line()).toBe("Reading");
     await tick(2000);
     expect(line()).toBe("Reconnecting (1)…");
     answers = [{ status: 200, body: VIEW("reading") }];
     await tick(1000);
-    expect(line()).toBe("Reading · 5 a second");
+    expect(line()).toBe("Reading");
     connection.close();
   });
 
@@ -156,7 +156,7 @@ describe("the connection line over PollingConnection", () => {
     expect(line()).toBe("Waiting for the first picture of the game");
     answers = [{ status: 200, body: VIEW("reading") }];
     await tick(200);
-    expect(line()).toBe("Reading · 5 a second");
+    expect(line()).toBe("Reading");
     connection.close();
   });
 

@@ -21,14 +21,17 @@ const MANIFESTS: [(&str, &str); 4] = [
     ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
 ];
 
-/// What the plugins are, as the host finds them in a folder.
+/// What the plugins are, as the host finds them in a folder. All of them come with LeafPeek: the folder is made here, of `MANIFESTS` alone, and nothing else is
+/// ever looked for in a page.
 pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     let (files, folder) = (Memory::new(|| 0.0), PathBuf::from("/plugins"));
     for (name, yaml) in MANIFESTS {
         let its = folder.join(name);
         files.make_folders(&its).and_then(|()| files.write(&its.join("plugin.yaml"), yaml.as_bytes())).map_err(|error| error.to_string())?;
     }
-    Ok(find(&files, &[folder], Path::new("python"), log))
+    let mut found = find(&files, &[folder], Path::new("python"), log);
+    found.iter_mut().for_each(|manifest| manifest.own = true);
+    Ok(found)
 }
 
 /// A plugin that stays on its thread: unlike `Speaks`, it need not be `Send`.
@@ -126,5 +129,36 @@ mod tests {
         let mut plugin = made("debugger", Around::for_tests(), &clocks);
         let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
         assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");
+    }
+
+    struct Nowhere;
+
+    impl host::given::CoreLog for Nowhere {
+        fn take(&self, _: host::given::Line) {}
+    }
+
+    /// As in LeafPeek on a computer: they may ask for every picture, and say what a label belongs to.
+    #[test]
+    fn the_plugins_of_a_page_are_leafpeek_s_own() -> Result<(), String> {
+        let log: Log = Arc::new(Nowhere);
+        let found = manifests(&log)?;
+        assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), MANIFESTS.map(|(name, _)| name));
+        assert!(found.iter().all(|one| one.own && one.refused().is_none()));
+        assert!(found.iter().any(|one| one.name == "debugger" && one.every_picture()));
+        let label =
+            br#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 6, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 9.5}}]}"#;
+        let taken = |manifest: &Manifest| {
+            let intake = host::plugins::Intake::new(manifest, Arc::new(|_| ()), None, log.clone(), Arc::new(|| 0.0));
+            intake.read_line(label);
+            intake.check_once(true);
+            (intake.drawing().shapes.len(), intake.refused())
+        };
+        for manifest in found {
+            assert_eq!(taken(&manifest), (1, String::new()), "{}", manifest.name);
+            // The same plugin.yaml in somebody else's folder
+            let (shapes, why) = taken(&Manifest { own: false, ..manifest });
+            assert!(shapes == 0 && why.contains("follows, which only LeafPeek's own plugins can use"), "{why}");
+        }
+        Ok(())
     }
 }

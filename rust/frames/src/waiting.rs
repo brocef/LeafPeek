@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use engine::Observation;
 
-/// Bytes of pictures that all recordings together let wait: 10 seconds of the largest windows (3840 x 2160, 4 pictures a second), 40 of usual ones.
+/// Bytes of pictures that all recordings together let wait: 8 seconds of the largest windows (3840 x 2160, 5 pictures a second), about 35 of usual ones.
 pub const MOST: u64 = 1 << 30;
 
 fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
