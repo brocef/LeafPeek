@@ -238,6 +238,8 @@ plugin.run()
 - `state.values["player_shop"].value` also has `own_open`, which means something only in the player's own shop: `True` when the shop is open, `False` while it is being stocked, by the
   button "Open Store". It is `None` when the button cannot be read, and in another player's shop. While the mouse lights or presses the button, it is `None`, or, from a browser, also `False`: the shop is not open yet then. Do not tell by it whose shop it is: compare the seller
   with the character's name. A value from an older LeafPeek has no `own_open`.
+- It also has `buy_item`: `True` where the button "BUY ITEM" is seen, which only another player's shop has. `False` says nothing: something can lie over the button, and the mouse on it lights it, which does not count as seen. It tells of its own picture alone. Before and after, the player's own shop can
+  have stood there. A value from an older LeafPeek has no `buy_item`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 - The game's window "To sell" is open while `state.areas` has `to_sell`. Its value `state.values["to_sell"]` counts only while it is `visible`: LeafPeek keeps the last one after the window has closed, as it does every value. The window opens when the player lets go of an item over their own shop. The game does not write which item it is for (see `dragged_item`), and LeafPeek does not read the numbers typed there.

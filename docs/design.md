@@ -2835,6 +2835,7 @@ Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-it
 **Two market values** (asked by the owner and decided 2026-12-22). Every item has a **sold value**, what buyers paid, and a **listed value**, what shops ask. Each is made from its own
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
 
+- **What a shop is:** a seller, or, where the seller's name did not read, a title ("Its prices are kept without a name", below).
 - **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
   different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
@@ -2899,16 +2900,30 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 
 Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
 
-**A shop whose seller does not read** (decided 2026-12-24, the owner away). Its rows are shown on the game and on the web page with the same values, and one sentence says that nothing is recorded, and why.
+**A shop whose seller does not read** (decided 2026-12-24, the owner away). Its rows are shown on the game and on the web page with the same values, and one sentence says whether its prices are kept.
 
 - **Only the rows that read in this picture are shown.** Without a seller nothing tells two shops apart for certain: they can share a title and a row. So a covered row says "Not read", and the rows go at once
   when the shop is out of sight.
 - **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
-- **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
+- **The market value can hold what was recorded with the shop's seller,** since nobody knows who that is. The page says so. What was recorded under its title alone is left out.
 - **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept; an item opened there does not ask for one either. A visit that is still open is of the shop before, and lends nothing.
 - **A piece that is set in an item opened there** is kept for that list (`ShopSlots.number`), so it does not stand in the next such shop, and goes along once the seller reads, and stays when the name is covered again. It is gone once the shop was out of sight.
 
 Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
+
+**Its prices are kept without a name** (asked by the owner, decided 2026-12-28; until then nothing was recorded). A **look** is one such window for as long as it stays in sight under one title (`rust/market/src/looks.rs`). Looks count towards both market values.
+
+- **Two tables of their own** hold them (`unnamed`, `unnamed_rows`). A visit with an empty seller would make one shop of all of them wherever a shop is found by its seller, and make up sales between them. An older database gets the tables when it is opened; a full disk that refuses them leaves all old prices in view.
+- **A row counts only from a picture that shows "BUY ITEM" too** (`PlayerShop::buy_item`), since the player's own shop, with its name covered, has "Open Store" there. The picture before or after says nothing, and after the own shop no look begins until the shop was out of sight. In the Mac's stored pictures, also those
+  from a browser, the button was seen in 79 of 81 shops of others, on 169 of 171 of their pages, and in none of 1,983 pictures of the own shop. To let the neighbouring pictures count would have saved none of the 10 rows that were lost. The recordings on Windows were not counted.
+- **Looks with one title are one shop** (`ShopId`), which has the price of its newest look. Where a seller has the item under that title, the looks give way, and for what was sold only to a seller of whom something was sold. The player's own shop takes no look away. This rule stands in one place, `prices::Recorded`, for the values, the history, the averages and "Seen sold".
+  Nothing stored is changed by it.
+- **Why the title alone:** the owner's records were played again with every fourth visit hidden. Of 1,000 values the Mac's lost 554 without looks and 35 with them, and those from a browser 356 and 19, with none made up. To join shops by price and map as well gave the same figures, and would make one shop of three honest ones that ask the same. The records are few: 5 values on the Mac, 39 from a browser.
+- **The open shop is left out as its seller and as its title,** or a look in which it had sold something would judge its own rows. In the player's own shop the seller alone is left out, since others' shops can have that title.
+- **Nothing goes to a seller when the name reads later.** Two pages of a list have no row in common that would prove them to be of one shop. So visits and sales are exactly what they were, which 2,000 made-up evenings show, and no sale is noticed between two looks.
+- **A name that was covered for less than 2 seconds leaves no look.** A shop whose title never reads is not recorded either.
+
+Work item `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`.
 
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
@@ -4618,3 +4633,6 @@ Git history and release 0.1.0 still hold the removed file (section 11, and open 
 
 **The faster pace, spec reviews (2026-12-28)**: reviews of the first drafts, which made the rules go by time, found a dozen rules that had been forgotten. So looks stay at 5 a second at most, and what the pictures between them show is kept apart, for showing alone.
 In the third draft the pictures between could only hide labels; now labels move with their rows. The owner chose 10 as the usual number. A Mac's lasting capture, in which macOS hands over each new picture by itself, comes only if a measurement shows that it is worth it (sections 5.5, 12.5 and 12.8).
+
+**Prices of shops without a readable seller, spec reviews (2026-12-28)**: two rounds of two reviews each. The first round ended the joining of shops by their price, which made one shop of three honest ones, and kept looks out of the visits, whose sales they would have changed. The second found that
+the button "BUY ITEM", once seen, had vouched for rows of the player's own shop that came after it, so it now counts for its own picture alone; that the open shop must be left out by its title too; and that the rule for what was sold stood in two places with two meanings (section 12.5).
