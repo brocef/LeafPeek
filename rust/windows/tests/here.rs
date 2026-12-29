@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use leafpeek_windows::disk::names;
+use leafpeek_windows::disk::{free, names};
 use leafpeek_windows::opener::WinOpener;
 use leafpeek_windows::permissions::WinPermissions;
 use leafpeek_windows::ports::listen_alone;
@@ -225,6 +225,13 @@ fn how_many_names_a_file_has() {
     std::fs::hard_link(&one, &two).unwrap();
     let _open = std::fs::File::open(&one).unwrap(); // nobody is in the way
     assert_eq!((names(&one).unwrap(), names(&two).unwrap(), names(&folder.0).unwrap()), (2, 2, 1));
+}
+
+#[test]
+fn a_folder_s_disk_has_some_room_and_a_missing_one_has_none() {
+    let folder = Folder::new("room \u{fc}");
+    assert!(free(&folder.0).is_some_and(|bytes| (1 << 20..1 << 60).contains(&bytes)));
+    assert_eq!(free(&folder.0.join("no such folder")), None);
 }
 
 #[test]

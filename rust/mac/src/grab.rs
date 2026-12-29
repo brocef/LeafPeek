@@ -64,11 +64,13 @@ impl Placed {
         (side(self.bounds.width), side(self.bounds.height))
     }
 
+    #[cfg(target_os = "macos")] // for `stream` alone
     pub(crate) fn window(&self) -> &GameWindow {
         &self.current
     }
 
     /// Whether a picture of the window has the same size as at another moment, and the game's drawing the same place and size in it.
+    #[cfg(target_os = "macos")]
     pub(crate) fn is_as_large_as(&self, other: &Self) -> bool {
         let inside = |placed: &Self| (placed.size(), placed.current.drawing, placed.current.screen.y - placed.bounds.y);
         self.scale == other.scale && inside(self) == inside(other)

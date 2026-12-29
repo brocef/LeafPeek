@@ -328,7 +328,13 @@ pub mod here {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub mod here {
+    pub use leafpeek_windows::memory::{free as free_memory, used as used_memory};
+    pub use leafpeek_windows::work::{processor_time, programs_time};
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub mod here {
     pub fn free_memory() -> Option<u64> {
         None
