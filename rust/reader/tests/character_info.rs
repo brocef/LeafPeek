@@ -115,6 +115,50 @@ fn three_whole_letters_are_enough_and_two_are_not() {
     }
 }
 
+/// Single pixels of a cover, which touch no ink: the letter's other columns are known, and agree.
+#[test]
+fn a_letter_with_one_unknown_column_is_not_whole_and_white_above_a_cover_says_nothing() {
+    for letters in BOTH {
+        let (mut chance, mut tried) = (Chance(4), 0);
+        for _ in 0..300 {
+            let name = chance.name_apart(8, letters);
+            let (ink, at) = (ink(&name, 85, letters), places(&name, 85, letters));
+            let bare = |row: i64, column: i64| {
+                let is_bare = |row: i64, column: i64| ink.get(row as usize).is_none_or(|row| !row[column as usize]);
+                (-1..=1).all(|down| (-1..=1).all(|right| is_bare(row + down, column + right)))
+            };
+            // A pixel in the third letter with ground all round, and another in its column that does not touch it
+            let columns = at[2].0..at[2].1;
+            let Some((column, row, other)) = columns.clone().find_map(|column| {
+                let rows: Vec<i64> = (0..11).filter(|row| bare(*row, column)).collect();
+                Some((column, *rows.first()?, *rows.iter().find(|row| **row > rows[0] + 1)?))
+            }) else {
+                continue;
+            };
+            tried += 1;
+            let seen = |covered: &dyn Fn(i64, i64) -> bool, white: Option<(i64, i64)>| {
+                let mask = |wanted: bool| {
+                    Mask::by_rows(11, 85, |row, into| {
+                        for (column, pixel) in into.iter_mut().enumerate() {
+                            let at = (row as i64, column as i64);
+                            let is_white = ink[row][column] || white == Some(at);
+                            *pixel = [if !covered(at.0, at.1) && is_white == wanted { 255 } else { 0 }];
+                        }
+                    })
+                };
+                NameBox::of(mask(true).view(), mask(false).view())
+            };
+            let end = at[2].1 + 1;
+            let two = seen(&|its_row, its| its >= end || (its_row, its) == (row, column), None);
+            assert_eq!(two.fit(&name, letters), Some(Fit::NotEnough), "{name}: the third letter is not whole");
+            assert_eq!(seen(&|_, its| its >= end, None).fit(&name, letters), Some(Fit::Same), "{name}");
+            let white = seen(&|its_row, its| (its_row, its) == (row, column), Some((other, column)));
+            assert_eq!(white.fit(&name, letters), Some(Fit::Same), "{name}: white in the column of a covered pixel");
+        }
+        assert!(tried > 30, "{tried}");
+    }
+}
+
 /// What is known of a name's line where these columns are covered.
 fn line(name: &str, width: usize, letters: LetterSet, covered: &std::ops::Range<i64>) -> NameBox {
     let ink = ink(name, width, letters);

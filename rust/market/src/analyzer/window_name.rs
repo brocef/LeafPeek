@@ -22,9 +22,8 @@ use crate::page::Advice;
 
 /// Seconds without a picture of the shop after which it counts as gone. A player can choose one picture a second, and one of them may be missing.
 const GONE: f64 = 2.5;
-/// Seconds for which the name must have been unread before the player is told what to do, and in how many pictures.
+/// Seconds for which the name must have been unread before the player is told what to do. They are between two pictures at least.
 const ADVISED_AFTER: f64 = 2.0;
-const ADVISED_IN: u32 = 2;
 /// The columns of the name's line in a shop.
 const LINE: usize = 85;
 
@@ -34,24 +33,21 @@ struct Doubt {
     name: String,
     /// The places in the name where another letter was seen, and none that fits since.
     places: Vec<usize>,
-    /// In how many pictures one was.
+    /// In how many pictures one was. After the second the name is out until the window proves it anew.
     times: u32,
 }
 
-/// Since when something has been so without a break, by the pictures' own times, and in how many.
+/// Since when something has been so without a break, by the pictures' own times.
 #[derive(Debug, Clone, Copy, Default)]
-struct Lasting {
-    since: Option<f64>,
-    pictures: u32,
-}
+struct Lasting(Option<f64>);
 
 impl Lasting {
     fn see(&mut self, is_so: bool, at: f64) {
-        *self = if is_so { Self { since: self.since.or(Some(at)), pictures: self.pictures + 1 } } else { Self::default() };
+        self.0 = is_so.then(|| self.0.unwrap_or(at));
     }
 
     fn is_long(self, at: f64) -> bool {
-        self.pictures >= ADVISED_IN && self.since.is_some_and(|since| at - since >= ADVISED_AFTER)
+        self.0.is_some_and(|since| at - since >= ADVISED_AFTER)
     }
 }
 
@@ -160,11 +156,6 @@ impl WindowName {
         (self.shop.without_the_window, self.shop.before) = (false, None);
     }
 
-    fn forget(&mut self) {
-        self.forgotten = self.shop.name.take().or(self.forgotten.take());
-        self.begin_anew();
-    }
-
     /// A new picture of the shop.
     fn see(&mut self, state: &State, value: &Json, of_visit: Option<&str>, player: Option<&str>, at: f64) {
         self.shop.button |= value.get("seller_info").and_then(Json::truth) == Some(true);
@@ -209,26 +200,22 @@ impl WindowName {
                 }
                 continue;
             }
-            let times = if let Some(doubt) = known {
+            if let Some(doubt) = known {
                 doubt.times += 1;
                 doubt.places.extend(said.against);
-                doubt.times
             } else {
-                self.shop.doubts.push(Doubt { name: name.clone(), places: said.against, times: 1 });
-                1
-            };
+                self.shop.doubts.push(Doubt { name, places: said.against, times: 1 });
+            }
             // It can be another shop than the one in which the window came
             self.begin_anew();
-            if times > 1 && self.shop.name.as_deref() == Some(&name) {
-                self.forget();
-            }
         }
     }
 
     /// Two pictures in a row proved this name.
     fn accept(&mut self, name: &str) {
         if self.shop.name.as_deref().is_some_and(|held| held != name && !self.is_in_doubt(held)) {
-            self.forget(); // two names for one shop: neither is certain
+            self.forgotten = self.shop.name.take(); // two names for one shop: neither is certain
+            self.begin_anew();
             return;
         }
         self.shop.name = Some(name.to_owned());

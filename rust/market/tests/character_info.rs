@@ -52,6 +52,8 @@ struct Scene {
     name: String,
     /// The columns of the name's line that something covers.
     covered: Range<i64>,
+    /// Columns that something else covers besides.
+    hand: Option<Range<i64>>,
     info: Option<Info>,
     button: bool,
     /// Something lies over the coin, and over these of the three other marks: SELLER INFO and the two arrows.
@@ -69,6 +71,7 @@ fn scene(name: &str) -> Scene {
         title: Some("Wares"),
         name: name.to_owned(),
         covered: 0..0,
+        hand: None,
         info: None,
         button: true,
         coin_hidden: None,
@@ -108,6 +111,9 @@ impl Scene {
         let at = (SHOP.0 + self.moved, SHOP.1);
         drawing.shop(at, &self.name, self.button, self.letters);
         drawing.cover(at, SHOP_LINE, self.covered.clone());
+        if let Some(hand) = &self.hand {
+            drawing.cover(at, SHOP_LINE, hand.clone());
+        }
         if let Some(info) = &self.info {
             let [title, a, b, c, d, left, right, inside] = info.parts;
             let parts = Parts { title, corners: [a, b, c, d], left, right, inside };
@@ -154,6 +160,8 @@ struct Played {
     /// When the newest picture was taken that was no old one sent again.
     newest: f64,
     me: &'static str,
+    /// Whether a shop was ever shown as the player's own.
+    owned: bool,
 }
 
 impl Played {
@@ -166,7 +174,7 @@ impl Played {
         let store = Rc::new(Store::in_memory(Outside::new(Rc::clone(&now), Arc::new(Disk))).map_err(|error| format!("{error:?}")).unwrap());
         let mut runner = Runner::new(Analyzer::new(now), Around::for_tests());
         runner.plugin().open(Rc::clone(&store), String::new()).unwrap();
-        Self { runner, store, clock, was: None, known: RefCell::default(), last: Json::Null, at: 0.0, apart: 0.25, newest: START, me: ME }
+        Self { runner, store, clock, was: None, known: RefCell::default(), last: Json::Null, at: 0.0, apart: 0.25, newest: START, me: ME, owned: false }
     }
 
     fn each(apart: f64) -> Self {
@@ -236,6 +244,7 @@ impl Played {
         let state = Object::new().with("type", "state").with("time", time).with("values", values).with("areas", areas).with("scale", 1).with("text_size", 1.0);
         let state = state.with("picture_time", time).with("new_picture_time", new).with("unread", Json::List(unread));
         if let Some(drawn) = self.runner.receive(&state.into()).unwrap().pop() {
+            self.owned |= drawn.written().contains("Your shop");
             self.last = drawn;
         }
     }
@@ -498,6 +507,7 @@ fn the_player_s_own_name_is_not_taken() {
         played.times(20, Some(&shop.with(MINE)));
         played.end();
         assert_eq!(!played.visits().is_empty(), taken);
+        assert!(!played.owned, "it is taken for the own shop");
     }
 }
 
@@ -641,6 +651,15 @@ fn a_window_that_stays_open_does_not_prove_a_name_in_doubt() {
     let (name, other, covered) = twins(40);
     let (shop, another) = (scene(&name).covered(covered.clone()), scene(&other).covered(covered));
     let mut played = Played::new();
+    // After a single one, while the letter is covered, the window agrees with the three that are left
+    played.prove(&shop);
+    played.see(Some(&another.with(&name)));
+    let mut hidden = shop.with(&name);
+    let hand = places(&name, 85, LetterSet::Windows)[0];
+    hidden.hand = Some(hand.0..hand.1);
+    played.times(6, Some(&hidden));
+    assert!(!played.names(&name));
+    played.see(None);
     played.prove(&shop);
     played.times(2, Some(&another.with(&name)));
     played.times(6, Some(&shop.with(&name)));
@@ -726,6 +745,9 @@ fn the_name_of_the_shop_before_is_given_nowhere() {
             // Nor while its coin is hidden
             played.see(Some(&Scene { coin_hidden: Some([false; 3]), ..b.clone() }));
             assert!(!played.says().contains(&format!("{a}'s shop")));
+            if server.is_none() {
+                assert!(!played.says().contains(CERTAIN), "with the coin hidden, window {from_the_window}");
+            }
             played.end();
             assert_eq!(played.rows_of(&a), BTreeSet::from(["Opal".to_owned(), "Garnet".to_owned()]));
         }
