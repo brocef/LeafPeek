@@ -70,6 +70,7 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
             let what = word("do");
             if what.is_empty() { word("ask") } else { format!("page: {what}") }
         };
+        crate::newer::but_for_nothing_yet(&mut found);
         let (equal, different) = told.entry(kind.clone()).or_default();
         if found.is_empty() {
             *equal += 1;

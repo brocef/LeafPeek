@@ -18,6 +18,21 @@ const LEFT_OUT: &str = "needs it: ";
 /// A report counts the values that were not read.
 const COUNTED: (&str, &str) = (" values read, ", " not read");
 
+/// What the Market Analyzer's page says while nothing is recorded. Python's sentence ends after "the seller's name": it recorded no shop without one, which Rust
+/// does by the shop's title.
+const NOTHING_YET: &str = "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name";
+
+/// Leaves out the differences that are this sentence's alone, and says once that it did.
+pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {
+    let wanted = format!("Python \"{NOTHING_YET}.\", Rust \"{NOTHING_YET} or the shop's title.\"");
+    let all = found.len();
+    found.retain(|(_, why)| *why != wanted);
+    if found.len() < all {
+        static SAID: Once = Once::new();
+        SAID.call_once(|| println!("the page's words for an empty list are otherwise on purpose: a shop is recorded by its title too"));
+    }
+}
+
 /// Rust's answer as it would be without the two.
 pub fn taken_out(answer: Json) -> Json {
     let reported = reports().filter(|report| in_a_text(&answer, &|text| text.contains(report.as_str()))).count();

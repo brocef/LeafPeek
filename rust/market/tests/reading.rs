@@ -147,7 +147,7 @@ fn after_a_write_no_visit_older_than_a_week_is_read() {
     let db = Connection::open(folder.database()).unwrap();
     store.items(0.0).unwrap();
     assert_eq!(store.counts().unwrap().0, 400);
-    let first: Vec<String> = store.take_asked().into_iter().filter(|query| query.contains("not indexed")).collect();
+    let first: Vec<String> = store.take_asked().into_iter().filter(|query| query.contains("listings l not indexed")).collect();
     assert_eq!(first.len(), 1); // once, and as the records lie in the file
     assert!(plan(&db, &first[0]).contains(&"SCAN l".to_owned()));
     let mut visit = a_visit(&mut Chance(2), NOW);

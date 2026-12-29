@@ -57,6 +57,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         }
         let database = evening.changes(&line).unwrap_or(Json::Null);
         differences(line.get("database").unwrap_or(&null), &database, "database", &mut found);
+        crate::newer::but_for_nothing_yet(&mut found);
         if found.is_empty() {
             continue;
         }

@@ -1,0 +1,1 @@
+Another player's shop whose seller LeafPeek could not read, mostly since the seller's own character stands over the name. Its prices are recorded by its title and count towards the [market value](tcw://leafpeek.taxonomy/market-value); those with one title count as one shop.

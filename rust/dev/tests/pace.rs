@@ -49,6 +49,7 @@ fn picture(time: f64, first: usize, (x, y): (i64, i64)) -> Shown {
         price_end_covered: vec![false; SHOWN],
         text_in_view: vec![true; SHOWN],
         own_open: None,
+        buy_item: false,
     };
     let area = ReadArea { x, y, width: 512, height: 400, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: true };
     let looked = Looked { areas: vec![("player_shop", area)], picture: Some((1366, 768)), time: Some(time), ..Looked::default() };

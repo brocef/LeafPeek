@@ -115,6 +115,8 @@ pub struct Look {
     pub last_row_visible: Option<bool>,
     pub scroll_position: Option<i64>,
     pub button: Button,
+    /// The button "BUY ITEM" is seen, which only another player's shop has.
+    pub buy_item: bool,
 }
 
 impl Look {
@@ -137,6 +139,7 @@ impl Look {
                     Some(false) => Button::Stocking,
                 },
             },
+            buy_item: truth("buy_item") == Some(true),
         }
     }
 

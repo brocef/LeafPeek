@@ -56,6 +56,8 @@ pub struct PlayerShop {
     pub text_in_view: Vec<bool>,
     /// True when the player's own shop is open, false while it is being stocked. None when that is not known, and in another player's shop.
     pub own_open: Option<bool>,
+    /// True where the button "BUY ITEM" is seen, which only another player's shop has. False says nothing: the button can be covered or lit.
+    pub buy_item: bool,
 }
 
-record!(PlayerShop { title, seller, rows, first_row_visible, last_row_visible, scroll_position, covered, price_end_covered, text_in_view, own_open });
+record!(PlayerShop { title, seller, rows, first_row_visible, last_row_visible, scroll_position, covered, price_end_covered, text_in_view, own_open, buy_item });

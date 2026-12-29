@@ -289,6 +289,7 @@ pub fn read_window(window: View, context: &Context) -> Result<Seen, Fault> {
         price_end_covered: ends,
         text_in_view: in_view,
         own_open: own_open(window, context.browser),
+        buy_item: buy_item(window, context.browser),
     };
     Ok(Seen { shop, unread, refused })
 }
@@ -309,36 +310,44 @@ fn beside<'a>(one: View<'a>, other: View<'a>) -> impl Iterator<Item = ([u8; 3], 
     one.rows().flatten().copied().zip(other.rows().flatten().copied())
 }
 
-/// One look of the button "Open Store", with the pixels that tell it from the other look and from "BUY ITEM", which another player's shop has there.
+/// A look of the button in this place, with the pixels that tell it from the two other looks: "Open Store" has two in the player's own shop, and another player's
+/// shop has "BUY ITEM" there.
 struct Button {
     look: Pixels,
     tells: Vec<bool>,
 }
 
-/// The orange look, while the shop is being stocked, and the grey one, once it is open. Follows `_open_store`.
-static BUTTONS: LazyLock<[Button; 2]> = LazyLock::new(|| {
-    let (orange, grey) = (templates::OWN_SHOP_OPEN_STORE.colours(), templates::OWN_SHOP_OPEN_STORE_GREY.colours());
-    let buy = templates::PLAYER_SHOP_BUY_ITEM.colours();
-    let differ = |look: &Pixels, other: &Pixels| beside(look.view(), other.view()).map(|(one, other)| one != other).collect::<Vec<_>>();
-    let button = |look: &Pixels, other: &Pixels| {
-        let tells = differ(look, other).into_iter().zip(differ(look, &buy)).map(|(one, other)| one && other).collect();
-        Button { look: look.clone(), tells }
+/// "Open Store" in orange, while the shop is being stocked, and in grey, once it is open; and "BUY ITEM". Follows `_open_store`, which has the first two.
+static BUTTONS: LazyLock<[Button; 3]> = LazyLock::new(|| {
+    let looks = [templates::OWN_SHOP_OPEN_STORE, templates::OWN_SHOP_OPEN_STORE_GREY, templates::PLAYER_SHOP_BUY_ITEM].map(|look| look.colours());
+    let button = |look: &Pixels, others: [&Pixels; 2]| {
+        let [one, other] = others.map(|other| beside(look.view(), other.view()).map(|(one, other)| one != other).collect::<Vec<_>>());
+        Button { look: look.clone(), tells: one.into_iter().zip(other).map(|(one, other)| one && other).collect() }
     };
-    [button(&orange, &grey), button(&grey, &orange)]
+    let [orange, grey, buy] = &looks;
+    [button(orange, [grey, buy]), button(grey, [orange, buy]), button(buy, [orange, grey])]
 });
 
-/// What `PlayerShop::own_open` says. Follows `_own_open`.
-fn own_open(window: View, browser: bool) -> Option<bool> {
-    let face = whole_part(window, area_of(OPEN_STORE))?;
+/// Whether enough of what tells this look is seen in the window.
+fn shown(button: &Button, window: View, browser: bool) -> bool {
+    let Some(face) = whole_part(window, area_of(OPEN_STORE)) else { return false };
     let same = |seen: [u8; 3], drawn: [u8; 3]| {
         if browser { farthest(seen, drawn) <= NEAR_BUTTON && light_off(seen, drawn, Some(LIGHT)) <= NEAR_BUTTON_LIGHT } else { seen == drawn }
     };
-    let shown = |button: &Button| {
-        let telling: Vec<bool> = beside(face, button.look.view()).zip(&button.tells).filter(|(_, tells)| **tells).map(|((seen, drawn), _)| same(seen, drawn)).collect();
-        telling.iter().filter(|same| **same).count() as f64 / telling.len() as f64 >= ENOUGH_OF_BUTTON
-    };
-    let [orange, grey] = &*BUTTONS;
-    if shown(orange) { Some(false) } else { shown(grey).then_some(true) }
+    let telling: Vec<bool> = beside(face, button.look.view()).zip(&button.tells).filter(|(_, tells)| **tells).map(|((seen, drawn), _)| same(seen, drawn)).collect();
+    telling.iter().filter(|same| **same).count() as f64 / telling.len() as f64 >= ENOUGH_OF_BUTTON
+}
+
+/// What `PlayerShop::own_open` says. Follows `_own_open`.
+fn own_open(window: View, browser: bool) -> Option<bool> {
+    let [orange, grey, _] = &*BUTTONS;
+    if shown(orange, window, browser) { Some(false) } else { shown(grey, window, browser).then_some(true) }
+}
+
+/// What `PlayerShop::buy_item` says. Python never had it.
+fn buy_item(window: View, browser: bool) -> bool {
+    let [.., buy] = &*BUTTONS;
+    shown(buy, window, browser)
 }
 
 /// Whether a line of the scroll bar looks as drawn: exactly in the game's own pictures, nearly in a browser's. Follows `_lines_like`, whose brightness is a product
@@ -981,8 +990,79 @@ crate::constants::constants! {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    /// An empty window with a picture in the button's place. The first `covered` of the pixels that tell it lie under something black, and a browser's colours are off.
+    fn with_button(which: usize, covered: usize, browser: bool) -> Pixels {
+        let button = &BUTTONS[which];
+        let (place, (height, width)) = (area_of(OPEN_STORE), (button.look.view().height(), button.look.view().width()));
+        let telling: Vec<usize> = button.tells.iter().enumerate().filter(|(_, tells)| **tells).map(|(at, _)| at).take(covered).collect();
+        let face = Pixels::by_rows(height, width, |row, into| {
+            for (column, (pixel, drawn)) in into.iter_mut().zip(button.look.view().row(row)).enumerate() {
+                let off = if browser { [3, 0, 4][(row + column) % 3] } else { 0 };
+                *pixel = if telling.contains(&(row * width + column)) { BLACK } else { drawn.map(|value| value.saturating_add(off)) };
+            }
+        });
+        with_parts(Pixels::by_rows(400, 512, |_, into| into.fill([90; 3])).view(), &[(place, face)])
+    }
+
+    fn telling(which: usize) -> usize {
+        BUTTONS[which].tells.iter().filter(|tells| **tells).count()
+    }
+
+    #[test]
+    fn buy_item_is_seen_in_another_player_s_shop_alone() {
+        for browser in [false, true] {
+            let [orange, grey, buy] = [0, 1, 2].map(|which| with_button(which, 0, browser));
+            assert_eq!([&orange, &grey, &buy].map(|window| buy_item(window.view(), browser)), [false, false, true], "browser: {browser}");
+            assert_eq!([&orange, &grey, &buy].map(|window| own_open(window.view(), browser)), [Some(false), Some(true), None], "browser: {browser}");
+        }
+    }
+
+    #[test]
+    fn no_pixel_that_tells_a_look_is_in_another() {
+        for (which, button) in BUTTONS.iter().enumerate() {
+            for other in BUTTONS.iter().enumerate().filter(|(other, _)| *other != which).map(|(_, other)| other) {
+                assert!(beside(button.look.view(), other.look.view()).zip(&button.tells).all(|((one, other), tells)| !tells || one != other), "look {which}");
+            }
+        }
+    }
+
+    /// So many that a change of a few says nothing, and so far apart that a browser's colours do not make one look of two.
+    #[test]
+    fn each_look_has_enough_pixels_that_tell_it_from_the_others() {
+        let found: Vec<(usize, usize)> = BUTTONS
+            .iter()
+            .enumerate()
+            .map(|(which, button)| {
+                let others = BUTTONS.iter().enumerate().filter(|(other, _)| *other != which).map(|(_, other)| other);
+                let far = others.map(|other| {
+                    let pixels = beside(button.look.view(), other.look.view()).zip(&button.tells).filter(|(_, tells)| **tells);
+                    pixels.filter(|((one, other), _)| farthest(*one, *other) > NEAR_BUTTON || light_off(*one, *other, Some(LIGHT)) > NEAR_BUTTON_LIGHT).count()
+                });
+                (telling(which), far.min().unwrap_or(0))
+            })
+            .collect();
+        assert!(found.iter().all(|(all, far)| *all >= 400 && 2 * far > *all), "{found:?}");
+    }
+
+    #[test]
+    fn a_button_covered_by_more_than_half_says_nothing() {
+        for browser in [false, true] {
+            let half = telling(2) / 2;
+            assert!(buy_item(with_button(2, half, browser).view(), browser), "browser: {browser}");
+            assert!(!buy_item(with_button(2, half + 1, browser).view(), browser), "browser: {browser}");
+            for own in [0, 1] {
+                for covered in [telling(own) / 2, telling(own) / 2 + 1, telling(own)] {
+                    assert!(!buy_item(with_button(own, covered, browser).view(), browser), "own look {own}, {covered} covered, browser: {browser}");
+                }
+            }
+        }
+        let cut = with_button(2, 0, false);
+        assert!(!buy_item(cut.view().cut(Area { top: 0, left: 0, height: 100, width: 512 }), false));
+    }
 
     #[test]
     fn a_price_is_a_whole_line_up_to_its_m() {

@@ -19,6 +19,7 @@ use crate::field::Field;
 use crate::page::{Action, NoShop, Page, Place, Shop, ShopRow, Told, Whose, Why};
 use crate::prices::{self, Beside, Few, FewPrices, InFull, Line, ListedLine, MarketValue, OwnLast, Pieces, Values, What};
 use crate::scrolling::{self, Choice, Cost, Made};
+use crate::shops::LeftOut;
 use crate::store::{CheckedListing, Closed, Listing, OpenError, Outside, SoldPiece, Store, USUAL_WAIT};
 use crate::verdict::{self, Described, Judgement, Limits, Used, Verdict};
 use crate::visit::Visit;
@@ -177,7 +178,7 @@ impl Run {
 
     fn prices(&self, asked: &str, name: &str, given: &Json, world: Option<&str>) -> Result<Answer<Json>, Wrong> {
         let (store, now) = (&*self.store, || number(given, "now"));
-        let leave_out = given.get("leave_out").and_then(Json::text);
+        let leave_out = &LeftOut::of(given.get("leave_out").and_then(Json::text), None);
         let days = || number(given, "days").map(|days| days as i64);
         Ok(match asked {
             "values" => prices::values(store, name, now()?, leave_out, days()?, world).map(|found| told_values(&found)),
@@ -385,7 +386,7 @@ fn told_listing(row: &Listing) -> Object {
         .with("rows", row.rows)
         .with("was", row.was)
         .with("visit", row.visit)
-        .with("seller", row.seller.as_str())
+        .with("seller", row.seller.clone().unwrap_or_default())
         .with("title", row.title.clone())
         .with("server", row.server.clone())
         .with("channel", told_field(&row.channel))
@@ -653,7 +654,7 @@ pub fn opening(data: &[u8], folder: &Path, files: Arc<dyn Files>) -> Result<(Jso
     let told = |trouble: Trouble| trouble.to_string();
     let tables = store.tables().map_err(told)?;
     let mut found = Object::new();
-    for (table, rows) in &tables {
+    for (table, rows) in tables.iter().filter(|(table, _)| !super::is_of_looks(table)) {
         found.set(table.as_str(), all(rows.iter().map(|row| all(row.iter().map(told_field)))));
     }
     let answer = Object::new()
@@ -661,7 +662,10 @@ pub fn opening(data: &[u8], folder: &Path, files: Arc<dyn Files>) -> Result<(Jso
         .with("until", store.until())
         .with("stocked", super::sorted(store.stocked().into_iter().map(|(seller, server)| all([seller.into(), server.into()]))))
         .with("tables", found)
-        .with("schema", store.schema().map(|made| all(made.into_iter().map(|one| all(one.into_iter().map(Json::from))))).map_err(told)?)
+        .with(
+            "schema",
+            store.schema().map(|made| all(made.into_iter().filter(|[_, name, _]| !super::is_of_looks(name)).map(|one| all(one.into_iter().map(Json::from))))).map_err(told)?,
+        )
         .with("files", files.list(folder).map_err(said)?.len() as i64);
     store.close();
     Ok((only_read, answer.into()))

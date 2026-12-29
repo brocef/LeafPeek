@@ -13,6 +13,7 @@ mod helpers;
 mod inventory;
 mod market;
 mod messages;
+mod newer;
 pub mod overlay;
 mod player_shop;
 pub mod screens;
@@ -89,7 +90,10 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    let mut answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    if let Ok(answer) = &mut answer {
+        newer::without_button(answer);
+    }
     let python = &plain(python.clone());
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),

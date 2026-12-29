@@ -121,6 +121,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         }
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
         let mut found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
+        crate::newer::but_for_nothing_yet(&mut found);
         if one.name == ALL_PAGES {
             let all = found.len();
             found.retain(|(at, why)| !counts_all_pages(at, why));

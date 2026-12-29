@@ -19,11 +19,14 @@ use crate::store::asked;
 const CARD_TITLE: usize = 30;
 pub const CARD_PROBLEM: usize = 120;
 
-/// Why no shop is shown, or nothing of it is recorded.
+/// Why no shop is shown, or what is not recorded of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoShop {
     NoneInSight,
+    /// Nothing of it is recorded.
     SellerNotRead,
+    /// Its seller does not read either, and its prices are recorded without one.
+    PricesKept,
 }
 
 impl NoShop {
@@ -31,6 +34,7 @@ impl NoShop {
         match self {
             Self::NoneInSight => "No player shop in sight. Open one in the game, and its rows show here with their market value.",
             Self::SellerNotRead => "The seller's name is not read, so nothing is recorded.",
+            Self::PricesKept => "Seller's name not read: prices kept without it.",
         }
     }
 }
@@ -161,7 +165,8 @@ impl Page {
         let last = if !problem.is_empty() {
             Row::text(problem).tone("bad").mark("auto").wrap()
         } else if unnamed {
-            neutral("Its seller is not known: nothing is recorded, and no deal is marked")
+            let kept = shown.is_some_and(|shop| shop.why == Some(NoShop::PricesKept));
+            neutral(format!("Its seller is not known: {}, and no deal is marked", if kept { "prices are kept without it" } else { "nothing is recorded" }))
         } else if !ages.is_empty() {
             Row::text(covered_rows(&ages)).tone("remembered").wrap()
         } else if plain {
@@ -217,7 +222,7 @@ impl Page {
             details.push(detail);
         }
         let mut below: Vec<String> = Vec::new();
-        below.extend(unnamed.then(|| NoShop::SellerNotRead.said().to_owned()));
+        below.extend(unnamed.then(|| shop.why.unwrap_or(NoShop::SellerNotRead).said().to_owned()));
         below.extend(verdict.filter(|verdict| !verdict.is_empty()).map(str::to_owned));
         below.push(self.below_the_shop(shop)?);
         if shop.npc_prices {
@@ -234,8 +239,12 @@ impl Page {
     fn below_the_shop(&self, shop: &Shop) -> Answer<String> {
         let days = if shop.days == 1 { "day".to_owned() } else { format!("{} days", shop.days) };
         let stacks = if shop.known().any(|one| whole_stack(one.row.id)) { ", and for throwing stars for a whole stack" } else { "" };
-        // Nobody knows which are its own where the seller is not known
-        let others = if shop.seller.is_none() { "this shop's own among them, if it has any on record" } else { "without this shop's own prices" };
+        // Nobody knows which are its own where the seller is not known, but for those that were kept under its title
+        let others = match (&shop.seller, shop.why) {
+            (Some(_), _) => "without this shop's own prices",
+            (None, Some(NoShop::PricesKept)) => "this shop's own among them, if any were recorded with its seller's name",
+            (None, _) => "this shop's own among them, if it has any on record",
+        };
         let unread = if shop.known().any(|one| one.why == Why::Unread) { " or the records cannot be read now" } else { "" };
         let mut said = format!(
             "Prices are for one item{stacks}. Market value: the last {days}{}, {others}. The percent compares with the sold value; it is “{NONE}” where too few were seen sold{unread}.",

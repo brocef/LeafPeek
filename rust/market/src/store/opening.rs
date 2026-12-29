@@ -51,6 +51,23 @@ const INDEXES: [&str; 4] = [
     "create index if not exists visits_by_seen on visits(seen)",
 ];
 
+/// The looks at other players' shops whose seller's name did not read, and their rows (`looks`). They are apart from the visits, since every question that finds
+/// a shop by its seller would take all of them for one shop. An older LeafPeek leaves both tables alone. Made after all else too, since a full disk refuses them.
+const UNNAMED: [&str; 5] = [
+    "create table if not exists unnamed (id integer primary key, server text, channel integer, map text, title text not null, started real not null, seen real not null)",
+    "create table if not exists unnamed_rows (unnamed integer not null references unnamed(id), name text not null, item_id integer, category text, price integer not null,
+    per_bundle integer not null, count integer not null, sold integer not null, rows integer not null)",
+    "create index if not exists unnamed_rows_by_item on unnamed_rows(name, unnamed)",
+    "create index if not exists unnamed_rows_by_look on unnamed_rows(unnamed)",
+    "create index if not exists unnamed_by_seen on unnamed(seen)",
+];
+
+/// The columns that the questions about looks read. Without one of them there are no looks.
+const OF_LOOKS: [(&str, &[&str]); 2] = [
+    ("unnamed", &["channel", "id", "map", "seen", "server", "started", "title"]),
+    ("unnamed_rows", &["category", "count", "item_id", "name", "per_bundle", "price", "rows", "sold", "unnamed"]),
+];
+
 /// Large sorts: written to a file, as SQLite would, no read that sorts works while the disk is full.
 const IN_MEMORY: &str = "pragma temp_store = memory";
 
@@ -147,12 +164,32 @@ fn check(db: &Db) -> Result<(), OpenError> {
 /// A stored world that is no valid text says nothing, and no question that reads it is answered. So its visits have none from now on.
 /// Follows `_drop_broken_worlds`.
 fn drop_broken_worlds(db: &Db) -> Answer<()> {
-    let worlds = db.rows("select distinct cast(server as blob) from visits where server is not null", &[], |line| Ok((line.bytes(0)?, line.text_if_valid(0)?)))?;
-    let broken: Vec<Vec<u8>> = worlds.into_iter().filter(|(_, text)| text.is_none()).map(|(raw, _)| raw).collect();
-    if broken.is_empty() {
-        return Ok(());
+    for table in if lacks_looks(db)? { &["visits"][..] } else { &["visits", "unnamed"] } {
+        let every = format!("select distinct cast(server as blob) from {table} where server is not null");
+        let worlds = db.rows(&every, &[], |line| Ok((line.bytes(0)?, line.text_if_valid(0)?)))?;
+        let broken: Vec<Vec<u8>> = worlds.into_iter().filter(|(_, text)| text.is_none()).map(|(raw, _)| raw).collect();
+        if !broken.is_empty() {
+            let none = format!("update {table} set server = null where cast(server as blob) = ?");
+            db.whole(|| broken.iter().try_for_each(|raw| db.change(&none, &[raw]).map(|_| ())))?;
+        }
     }
-    db.whole(|| broken.iter().try_for_each(|raw| db.change("update visits set server = null where cast(server as blob) = ?", &[raw]).map(|_| ())))
+    Ok(())
+}
+
+/// Whether either table of the looks, or a column of one, is missing. Then neither is asked.
+pub(super) fn lacks_looks(db: &Db) -> Answer<bool> {
+    for (table, needed) in OF_LOOKS {
+        let there = db.columns(table)?;
+        if !needed.iter().all(|name| there.iter().any(|one| one == name)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Makes the tables of the looks where they are missing, inside a change of the caller's.
+pub(super) fn make_looks(db: &Db) -> Answer<()> {
+    UNNAMED.iter().try_for_each(|statement| db.change(statement, &[]).map(|_| ()))
 }
 
 /// What was refused only for now is passed over.
@@ -205,9 +242,13 @@ impl Store {
         db.whole(|| db.change("update visits set finished = 1 where finished = 0", &[]))?;
         // No room, or another program holds it: all works without them, only slower
         unless_refused(INDEXES.iter().try_for_each(|index| db.run(index)))?;
+        // The same: then the store has no looks until one is written (`write_look`), and every price of the visits is there
+        unless_refused(db.whole(|| make_looks(&db)))?;
         // The same: then only the questions that read such a world are refused
         unless_refused(drop_broken_worlds(&db))?;
+        let no_looks = lacks_looks(&db)?;
         let store = Self::made(outside, Some(db));
+        store.no_looks.set(no_looks);
         store.stocked.replace(stocked.into_iter().filter_map(|(seller, server)| Some((seller?, server))).collect());
         Ok(store)
     }
@@ -246,8 +287,10 @@ impl Store {
         }
         let has = |table: &str, name: &str| db.columns(table).map(|columns| columns.iter().any(|one| one == name));
         let lacks = Lacks { own: !has("visits", "own")?, checks: !(tables.iter().any(|one| one == "slots") && has("checks", "slot")?) };
+        let no_looks = lacks_looks(&db)?;
         let mut store = Self::made(outside, Some(db));
         (store.lacks, store.read_only) = (lacks, true);
+        store.no_looks.set(no_looks);
         Ok(store)
     }
 
@@ -288,6 +331,7 @@ impl Store {
         self.stocked.replace(store.stocked());
         self.until.set(store.until());
         self.in_files.replace(store.in_files.take());
+        self.no_looks.set(store.no_looks.get());
         self.db.replace(store.db.take());
         self.awaited.replace(None);
         self.usual_wait.set(Some(usual)); // as after any refusal, until a write is taken (`unhurry`)

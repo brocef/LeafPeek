@@ -68,7 +68,7 @@ pub struct Context {
 }
 
 /// An empty text says as little as none.
-fn told(text: Option<&String>) -> Option<String> {
+pub(crate) fn told(text: Option<&String>) -> Option<String> {
     text.filter(|text| !text.is_empty()).cloned()
 }
 

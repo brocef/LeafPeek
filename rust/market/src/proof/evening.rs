@@ -221,8 +221,13 @@ impl Evening {
     }
 }
 
+/// The tables as the books have them, without those of the looks, which Python never had.
 pub fn in_form(tables: BTreeMap<String, Vec<Vec<Field>>>) -> Tables {
-    tables.into_iter().map(|(table, rows)| (table, rows.into_iter().map(|row| row.into_iter().map(told).collect()).collect())).collect()
+    tables
+        .into_iter()
+        .filter(|(table, _)| !super::is_of_looks(table))
+        .map(|(table, rows)| (table, rows.into_iter().map(|row| row.into_iter().map(told).collect()).collect()))
+        .collect()
 }
 
 /// Which rows are gone and new. Follows `changes`.

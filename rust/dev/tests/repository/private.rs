@@ -74,6 +74,7 @@ fn another_player_s(value: &Value) -> Vec<&'static str> {
                 price_end_covered: _,
                 text_in_view: _,
                 own_open: _,
+                buy_item: _,
             } = shop;
             for PlayerShopRow { name: _, id: _, category: _, count: _, per_bundle: _, price: _, sold: _, place: _ } in rows.iter().flatten() {}
             return vec!["title", "seller"];
@@ -101,6 +102,7 @@ fn a_report_withholds_another_player_s_words_and_nothing_else() {
         price_end_covered: Vec::new(),
         text_in_view: Vec::new(),
         own_open: None,
+        buy_item: false,
     };
     let value = Value::PlayerShop(shop);
     let kept = telling::readings_file::Kept { readings: vec![("player_shop", types::ToJson::to_json(&value), "")], ..Default::default() };

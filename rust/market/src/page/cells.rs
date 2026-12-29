@@ -12,6 +12,7 @@ use crate::db::{Answer, Trouble};
 use crate::field::Field;
 use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::prices::{self, DAY, Few, GroupPrices, Line, MarketValue, Pieces, What};
+use crate::shops::LeftOut;
 use crate::stacks::whole_stack;
 use crate::store::Listing;
 use crate::under_mouse::stats_text;
@@ -172,14 +173,14 @@ pub fn few(few: &Few, now: f64) -> String {
 /// "5 pieces, 3 shops".
 pub fn pieces<'a>(lines: impl Iterator<Item = &'a Line> + Clone) -> String {
     let many: i64 = lines.clone().map(|line| line.row.rows).sum();
-    let shops = lines.map(|line| line.row.seller.as_str()).collect::<BTreeSet<_>>().len() as i64;
+    let shops = lines.map(|line| line.row.shop()).collect::<BTreeSet<_>>().len() as i64;
     format!("{} piece{}, {} shop{}", commas(many), s(many), commas(shops), s(shops))
 }
 
 /// The sold and the listed value of a price group, each with the pieces it rests on; else its few prices, or why there is none, `none_checked` where nothing was
 /// checked. Follows `_of_pieces`.
 pub fn of_pieces(found: &Pieces, now: f64, none_checked: &str) -> Answer<[Cell; 2]> {
-    let GroupPrices { values, few: some } = prices::of_group(Some(found), None)?;
+    let GroupPrices { values, few: some } = prices::of_group(Some(found), &LeftOut::default())?;
     let any = found.every().next().is_some();
     let cell = |what: What, value: Option<MarketValue>, some: Option<Few>, lines: &[Line]| match (value, some) {
         (Some(value), _) => {
@@ -203,7 +204,7 @@ pub fn lowest(listed: &[Line], now: f64) -> Cell {
 /// What the pieces of a price group cost, in few words: below a button that sets it. What they sold for, or else what shops ask, always with its word: an item's
 /// details are no shop, and there both stand in the figures.
 pub fn leads_to(found: &Pieces, now: f64, none_checked: &str) -> Answer<String> {
-    let GroupPrices { values, few: some } = prices::of_group(Some(found), None)?;
+    let GroupPrices { values, few: some } = prices::of_group(Some(found), &LeftOut::default())?;
     if let Some(value) = values.sold.or(values.listed) {
         let old = value.seen.filter(|seen| now - seen >= DAY).map(|seen| format!(", newest {}", ago(seen, now)));
         return Ok(format!("{} {}{}", value.what.word(), short(value.price), old.unwrap_or_default()));
@@ -288,8 +289,10 @@ pub fn named(name: &str, id: Option<i64>, note: Option<String>) -> Cell {
     noted(cell, note)
 }
 
+/// The seller with the shop's title, or that the name did not read.
 pub fn seller(row: &Listing) -> Cell {
-    let cell = noted(Cell::text(words(&row.seller, SELLER)), note(row.title.as_deref(), TITLE));
+    let name = row.seller.as_ref().map_or_else(|| Cell::text("Not read").tone("unknown"), |seller| Cell::text(words(seller, SELLER)));
+    let cell = noted(name, note(row.title.as_deref(), TITLE));
     if row.own == Some(true) { cell.tone("info").unit("your shop") } else { cell }
 }
 

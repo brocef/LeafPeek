@@ -77,11 +77,15 @@ fn value(kind: &str, json: &Json) -> Result<Json, String> {
         "Inventory" => Value::Inventory(read(json)?),
         "Map" => Value::Map(read(json)?),
         "MapTitle" => Value::MapTitle(read(json)?),
-        "PlayerShop" => Value::PlayerShop(read(json)?),
+        "PlayerShop" => Value::PlayerShop(read(&super::newer::with_button(json))?),
         "Shop" => Value::Shop(read(json)?),
         _ => return Err("Rust has no such value".to_owned()),
     };
-    Ok(value.to_json())
+    let mut told = value.to_json();
+    if let Json::Object(fields) = &mut told {
+        fields.remove(super::newer::NAME);
+    }
+    Ok(told)
 }
 
 /// As the generator's own `an_icon`.

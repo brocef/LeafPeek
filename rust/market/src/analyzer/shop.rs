@@ -25,6 +25,7 @@ use crate::page::{Action, NoShop, Shop, ShopRow as Shown, Why};
 use crate::pairing::{self, pair};
 use crate::prices::{self, FewPrices, GroupPrices, MarketValue, Values, Words};
 use crate::rows::Row as ShopRow;
+use crate::shops::LeftOut;
 use crate::spot::{Spot, slot_of};
 use crate::store::{Store, asked};
 use crate::verdict::{self, Described, Judgement, Verdict};
@@ -33,6 +34,8 @@ use crate::verdict::{self, Described, Judgement, Verdict};
 const NO_COST: &str = "No cost to make: not all of its details read";
 /// As long as the overlay's panel has room for.
 const SELLER_NOT_READ: &str = "Seller's name not read, so nothing is recorded";
+/// The same once the store has the look with the rows in sight (`Looks::recorded`).
+const PRICES_KEPT: &str = "Seller's name not read: prices kept without it";
 /// A monospaced font's line height, for its size: for the verdict's lines.
 const LINE: f64 = 1.2;
 /// A line of the verdict with no figure, on the white backing.
@@ -74,7 +77,7 @@ pub type Paired = (Piece, types::Place, Option<(f64, Option<String>, Option<f64>
 pub struct Asked {
     piece: Piece,
     price: Option<f64>,
-    seller: String,
+    leave_out: LeftOut,
     world: Option<String>,
     days: i64,
     limits: Limits,
@@ -208,10 +211,12 @@ impl Analyzer {
                 self.open_shop = page; // out of sight for less than 2 seconds (`visits::GONE`), or in one picture
             }
             self.places.forget(&self.slots);
-            (self.followed, self.report) = (None, None);
+            (self.followed, self.report, self.title) = (None, None, None);
             return Ok(Vec::new());
         };
-        let Some(seller) = self.seller(value) else {
+        let seller = self.seller(value);
+        self.title = self.title_left_out(state, value, seller.as_deref());
+        let Some(seller) = seller else {
             self.places.forget(&self.slots);
             self.under.forget();
             (self.followed, self.report) = (None, None);
@@ -293,7 +298,7 @@ impl Analyzer {
 
     /// A shop whose seller is not known: the rows that read in this picture. None is remembered, since nothing tells for certain that the shop is still the same
     /// one. It can be the player's own, so nothing is said of whose it is and no deal is marked. There is no visit to keep a check: one that is open is of the shop
-    /// before.
+    /// before. What its rows cost is kept once it is surely another player's (`crate::looks`).
     #[allow(clippy::too_many_arguments)]
     fn unnamed(
         &mut self,
@@ -311,7 +316,7 @@ impl Analyzer {
             let rows = picture.iter().enumerate().map(|(row, (one, _))| (one.clone(), page.map(|page| Spot { page, row }), None)).collect();
             self.open_shop = self.page_shop(store, None, value, false, rows, days).map_err(failed)?;
         }
-        let plain = Drawn::explains(Row::text(SELLER_NOT_READ).colour(GREY), [About::all("player_shop", "seller", "unread")]);
+        let plain = Drawn::explains(Row::text(if self.looks.recorded() { PRICES_KEPT } else { SELLER_NOT_READ }).colour(GREY), [About::all("player_shop", "seller", "unread")]);
         if to_sell_open(state) || under_dialog(state, value) {
             return Ok(vec![plain]);
         }
@@ -516,7 +521,7 @@ impl Analyzer {
         // The description follows the mouse one picture late
         let Some(paired) = paired.filter(|_| new("descriptions", first.0) && new("player_shop", first.1)) else { return Ok(Vec::new()) };
         self.keep(store);
-        let wanted = Asked { piece, price: paired.price, seller: seller.to_owned(), world: self.world.clone(), days, limits };
+        let wanted = Asked { piece, price: paired.price, leave_out: self.left_out(Some(seller)), world: self.world.clone(), days, limits };
         let kept = self.kept.borrow().verdicts.iter().find(|(of, _)| *of == wanted).map(|(_, judged)| Rc::clone(judged));
         let judged = match kept {
             Some(judged) => judged,
@@ -585,6 +590,15 @@ impl Analyzer {
         same.then(|| visit.seller.clone())
     }
 
+    /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit, or of the
+    /// open look where the seller is not known.
+    fn title_left_out(&self, state: &State, value: &Json, seller: Option<&str>) -> Option<String> {
+        let own = value.get("own_open").and_then(Json::truth).is_some() || same_name(seller, super::player(state).as_deref()) == Some(true);
+        let read = value.get("title").and_then(Json::text).filter(|title| !title.is_empty()).map(str::to_owned);
+        let kept = || if seller.is_some() { self.visits.open.as_ref().map(|visit| visit.borrow().title.clone()) } else { self.looks.title() };
+        read.or_else(kept).filter(|_| !own)
+    }
+
     /// The open shop for the page, with the same prices as on the game. `rows` come with their slots, by the page of `RememberedShop`, and for how long each is
     /// covered; those covered now have their check too, so that a row that reads again has the check it had. Without a `seller` the shop says why nothing of it is
     /// recorded, and equipment that needs a hover has no check, since none is kept.
@@ -617,7 +631,7 @@ impl Analyzer {
         let of_visit = || self.visits.open.as_ref().filter(|_| seller.is_some()).map(|visit| visit.borrow().title.clone()).unwrap_or_default();
         Ok(Shop {
             open: true,
-            why: seller.is_none().then_some(NoShop::SellerNotRead),
+            why: seller.is_none().then(|| if self.looks.recorded() { NoShop::PricesKept } else { NoShop::SellerNotRead }),
             seller: seller.map(str::to_owned),
             title: if title.is_empty() { of_visit() } else { title },
             own: mine,
