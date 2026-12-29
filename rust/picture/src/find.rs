@@ -14,8 +14,10 @@ pub const ROUGH: [u8; 3] = [40; 3];
 /// With more places than this left after those pixels, the picture is full of the colours looked for, and is taken to have nothing to find.
 pub const MOST: usize = 2000;
 
-/// So many pixels of a row are tested at once.
+/// So many places of a row are tested at once.
 const PIECE: usize = 32;
+/// The values of so many pixels: blue, green and red of each.
+const VALUES: usize = 3 * PIECE;
 
 /// Where a small picture lies in a larger one: its left column and top row. In a list of places, or of two that fit equally well, the one more to the
 /// left is the smaller, as with Python's pairs.
@@ -90,7 +92,34 @@ impl Finder {
 
     /// `places`, or None as soon as there are more than `most`: a picture can be full of what is looked for.
     pub fn at_most(&self, pixels: View<'_>, most: usize) -> Option<Vec<Place>> {
-        self.gathered(pixels, [0; 3], most, |place| self.off(pixels, place).all(|off| off == 0))
+        let mut places = Vec::new();
+        let Some((rows, columns)) = self.room(pixels) else { return Some(places) };
+        let Some(first) = self.points.first() else { return Some(places) };
+        // Two values of each of the first two pixels rule out nearly every piece of a row
+        let second = self.points.get(1).unwrap_or(first);
+        let tested = [(first, 0), (first, 2), (second, 1), (second, 2)];
+        let wanted = tested.map(|(point, value)| point.colour.get(value).copied().unwrap_or_default());
+        for top in 0..rows {
+            // Each begins with its value for the first place of the row. All have one length and end with that for the last place
+            let seen = tested.map(|(point, value)| {
+                let row = pixels.row(top + point.row).get(point.column..point.column + columns).unwrap_or(&[]).as_flattened();
+                row.get(value..(value + row.len()).saturating_sub(2)).unwrap_or(&[]).as_chunks::<VALUES>()
+            });
+            let [(a, a_rest), (b, b_rest), (c, c_rest), (d, d_rest)] = seen;
+            let whole = a.iter().zip(b).zip(c).zip(d).map(|(((a, b), c), d)| can_fit([a, b, c, d], wanted));
+            for (n, _) in whole.chain([can_fit([a_rest, b_rest, c_rest, d_rest], wanted)]).enumerate().filter(|(_, can)| *can) {
+                for left in n * PIECE..columns.min((n + 1) * PIECE) {
+                    let place = Place { left, top };
+                    if self.points.iter().all(|point| pixels.row(top + point.row).get(left + point.column) == Some(&point.colour)) && self.off(pixels, place).all(|off| off == 0) {
+                        if places.len() == most {
+                            return None;
+                        }
+                        places.push(place);
+                    }
+                }
+            }
+        }
+        Some(places)
     }
 
     /// The one place where the picture appears nearly, or None. This is for a browser's pictures, whose colours are near the game's but never exact.
@@ -116,7 +145,7 @@ impl Finder {
         let values = (self.counted * 3) as f64;
         // The best place so far, by its sum of squared differences: a smaller sum is a smaller score.
         let mut best: Option<(u64, Place)> = None;
-        for place in self.gathered(pixels, rough, MOST, |_| true)? {
+        for place in self.gathered(pixels, rough)? {
             // The sum only grows, so a place is left as soon as it is worse than the best one, or not near.
             let most = best.map_or(u64::MAX, |(sum, _)| sum);
             let mut sum = 0;
@@ -131,12 +160,15 @@ impl Finder {
         Some(best.map(|(_, place)| place))
     }
 
-    /// The places where each of the first pixels is at most `rough` off and that are `wanted`, or None as soon as there are more than `most`.
-    fn gathered(&self, pixels: View<'_>, rough: [u8; 3], most: usize, wanted: impl Fn(Place) -> bool) -> Option<Vec<Place>> {
+    /// In how many rows and columns of these pixels the picture can begin; None when it is larger than they are.
+    fn room(&self, pixels: View<'_>) -> Option<(usize, usize)> {
+        Some(((pixels.height() + 1).checked_sub(self.picture.height())?, (pixels.width() + 1).checked_sub(self.picture.width())?))
+    }
+
+    /// The places where each of the first pixels is at most `rough` off, or None as soon as there are more than `MOST`.
+    fn gathered(&self, pixels: View<'_>, rough: [u8; 3]) -> Option<Vec<Place>> {
         let mut places = Vec::new();
-        let (Some(rows), Some(columns)) = ((pixels.height() + 1).checked_sub(self.picture.height()), (pixels.width() + 1).checked_sub(self.picture.width())) else {
-            return Some(places);
-        };
+        let Some((rows, columns)) = self.room(pixels) else { return Some(places) };
         let Some((first, others)) = self.points.split_first() else { return Some(places) };
         for top in 0..rows {
             let row = pixels.row(top + first.row).get(first.column..first.column + columns).unwrap_or(&[]);
@@ -147,8 +179,8 @@ impl Finder {
                 }
                 for left in piece.iter().enumerate().filter(|&(_, &seen)| alike(first.colour, seen, rough)).map(|(column, _)| n * PIECE + column) {
                     let fits = |point: &Point| pixels.row(top + point.row).get(left + point.column).is_some_and(|&seen| alike(point.colour, seen, rough));
-                    if others.iter().all(fits) && wanted(Place { left, top }) {
-                        if places.len() == most {
+                    if others.iter().all(fits) {
+                        if places.len() == MOST {
                             return None;
                         }
                         places.push(Place { left, top });
@@ -168,6 +200,18 @@ impl Finder {
             own.iter().zip(seen).zip(counts).filter(|(_, counts)| **counts).map(|((own, seen), _)| own.iter().zip(seen).map(squared).sum::<u64>()).sum()
         })
     }
+}
+
+/// Whether one of these places can be the picture's: false only where at none of them all four values are the wanted ones.
+///
+/// All values are looked at, also those that begin at a pixel's green or red and so belong to no place. They can only make it true without need. Sorting
+/// them out first would take longer, above all in WebAssembly and on Intel's processors, which have no instruction for that.
+#[inline(always)]
+fn can_fit([a, b, c, d]: [&[u8]; 4], wanted: [u8; 4]) -> bool {
+    let [for_a, for_b, for_c, for_d] = wanted;
+    // 0 where all four are right. The smallest of all is found without a branch, so the compiler works on many at once
+    let least = a.iter().zip(b).zip(c).zip(d).fold(u8::MAX, |least, (((a, b), c), d)| least.min((a ^ for_a) | (b ^ for_b) | (c ^ for_c) | (d ^ for_d)));
+    least == 0
 }
 
 #[cfg(test)]
