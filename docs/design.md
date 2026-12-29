@@ -2687,7 +2687,7 @@ they came. While the inventory is closed each message counts at once. A tab in s
 - **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
   may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
 - **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
-- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once.
 - **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
 - **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose LeafPeek runs inside a web page, at the interface's normal size, where none is read.
   `leafpeek browser-app` asks there although it reads none either: no plugin is told where the pictures come from, and `Not now` is beside the line.

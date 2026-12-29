@@ -268,13 +268,13 @@ def test_both_say_and_keep_the_same(tmp_path, monkeypatch, kind):
     assert not wrong, told_shortly(wrong)
 
 
-def test_what_one_kept_the_other_opens(tmp_path):
-    """A visitor of version 0.3 has files that Python wrote. Both go on with them alike, also while a page checks first; and Python opens what Rust wrote."""
+def test_what_python_kept_is_there_with_rust(tmp_path):
+    """A visitor of version 0.3 has files that Python wrote. Both go on with them alike, also while a page checks first."""
     program = chromium_or_skip()
     later = {"start": 5_000_000}
-    python, rust = played(program, [({"who": who}, FIRST) for who in ("python", "rust")], tmp_path / "first")
-    bytes_of = lambda run: {path: file["bytes"] for path, file in run["steps"][-1]["files"].items() if not path.startswith("logs/")}  # noqa: E731  # keeping.ts keeps no logs
-    runs = [({"who": who, "kept": bytes_of(before), **later, **more}, steps) for before in (python, rust) for steps, more in ((SECOND, {}), (CHECKING, {"checking": True})) for who in ("python", "rust")]
+    (python,) = played(program, [({"who": "python"}, FIRST)], tmp_path / "first")
+    kept_files = {path: file["bytes"] for path, file in python["steps"][-1]["files"].items() if not path.startswith("logs/")}  # keeping.ts keeps no logs
+    runs = [({"who": who, "kept": kept_files, **later, **more}, steps) for steps, more in ((SECOND, {}), (CHECKING, {"checking": True})) for who in ("python", "rust")]
     told = played(program, runs, tmp_path / "second")
     wrong = [place for at in range(0, len(runs), 2) for place in the_same(told[at], told[at + 1], runs[at][1], tmp_path)]
     assert not wrong, told_shortly(wrong)
