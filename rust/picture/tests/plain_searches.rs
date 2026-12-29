@@ -288,3 +288,69 @@ fn a_piece_of_a_picture_has_places_of_its_own() -> Tried {
     assert_eq!((finder.places(piece(9, 7, 1, 2)), finder.near(piece(9, 7, 1, 2), 400.0, [40; 3])), (Vec::new(), None));
     Ok(())
 }
+
+/// Every exact place, looked for pixel by pixel. `counts`: which of the small picture's pixels count, row by row.
+fn plainly(small: &Pixels, counts: &[bool], pixels: View) -> Vec<Place> {
+    let (rows, columns) = ((pixels.height() + 1).saturating_sub(small.height()), (pixels.width() + 1).saturating_sub(small.width()));
+    let all = (0..rows).flat_map(|top| (0..columns).map(move |left| Place { left, top }));
+    let own: Vec<_> = small.view().rows().flatten().enumerate().map(|(at, pixel)| (at / small.width(), at % small.width(), *pixel)).collect();
+    all.filter(|place| own.iter().zip(counts).all(|((row, column, colour), counts)| !counts || pixels.pixel(place.top + row, place.left + column) == Some(*colour))).collect()
+}
+
+/// Pictures and small pictures of many sizes, in few colours and in many, whole and cut out of larger ones. In each, the small picture is put at some places
+/// as it is and at others with one value of one pixel off by one, also at the edges. `at_most` gives up at one place too many, and not before.
+#[test]
+fn exact_places_are_those_of_a_plain_search_at_every_size_and_edge() -> Tried {
+    let mut chance = Chance(21);
+    let (mut found, mut one_colour) = (0, 0);
+    for case in 0..1500 {
+        let (height, width) = (1 + chance.below(5), 1 + chance.below(if case % 5 == 0 { 70 } else { 9 }));
+        // Rows around the 32 places that are tested at once, and twice and three times as many
+        let columns = (32 * chance.below(4) + chance.below(5)).max(1);
+        let (all_height, all_width) = (height + chance.below(12), width + columns - 1);
+        let colours = [1, 2, 3, 20, 1 << 24].get(case % 5).copied().unwrap_or(1);
+        let colour = |chance: &mut Chance| {
+            let number = if colours < 100 { 77_777 * chance.below(colours) } else { chance.below(colours) };
+            [number as u8, (number >> 8) as u8, (number >> 16) as u8]
+        };
+        let small = Pixels::by_rows(height, width, |_, into| into.iter_mut().for_each(|pixel| *pixel = colour(&mut chance)));
+        let (above, before) = (chance.below(4), chance.below(4));
+        let mut whole =
+            Pixels::by_rows(above + all_height + chance.below(3), before + all_width + chance.below(3), |_, into| into.iter_mut().for_each(|pixel| *pixel = colour(&mut chance)));
+        let mut counts = vec![true; height * width];
+        if case % 3 == 0 {
+            counts.iter_mut().for_each(|counts| *counts = chance.below(4) > 0);
+        }
+        for n in 0..6 {
+            // The first two lie in the corners
+            let (top, left) = match n {
+                0 => (0, 0),
+                1 => (all_height - height, all_width - width),
+                _ => (chance.below(all_height - height + 1), chance.below(all_width - width + 1)),
+            };
+            let (wrong, value) = (chance.below(height * width), chance.below(3));
+            for row in 0..height {
+                let into = whole.row_mut(above + top + row).iter_mut().skip(before + left);
+                for (column, (into, from)) in into.zip(small.view().row(row)).enumerate() {
+                    *into = *from;
+                    if n >= 3 && row * width + column == wrong {
+                        into.iter_mut().skip(value).take(1).for_each(|value| *value ^= 1);
+                    }
+                }
+            }
+        }
+        let only = Mask::by_rows(height, width, |row, into| into.iter_mut().zip(counts.iter().skip(row * width)).for_each(|(into, counts)| *into = [u8::from(*counts)]));
+        let Some(finder) = Finder::new(small.clone(), Some(&only)) else { continue };
+        let pixels = whole.view().cut(leafpeek_picture::Area { top: above, left: before, height: all_height, width: all_width });
+        let plain = plainly(&small, &counts, pixels);
+        assert_eq!(finder.places(pixels), plain, "case {case}: {height} x {width} in {all_height} x {all_width}");
+        assert_eq!(finder.at_most(pixels, plain.len()).as_ref(), Some(&plain), "case {case}");
+        if let Some(fewer) = plain.len().checked_sub(1) {
+            assert_eq!(finder.at_most(pixels, fewer), None, "case {case}");
+        }
+        found += plain.len();
+        one_colour += usize::from(small.view().rows().flatten().all(|pixel| Some(*pixel) == small.view().pixel(0, 0)));
+    }
+    assert!(found > 5000 && one_colour > 300, "{found} places, {one_colour} pictures of one colour: this tries too little");
+    Ok(())
+}
