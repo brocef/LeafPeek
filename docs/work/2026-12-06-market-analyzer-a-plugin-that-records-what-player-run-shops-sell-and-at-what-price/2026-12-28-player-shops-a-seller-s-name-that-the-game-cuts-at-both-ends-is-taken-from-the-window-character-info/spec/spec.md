@@ -31,7 +31,7 @@ The shop's button SELLER INFO opens the window "Character Info", where the whole
 The only pictures of the window are 6 on the Windows computer. These are **assumptions**, and the plan has them checked before any code:
 
 1. The window has a title that is the same for every player, by which it is found.
-2. The name stands on one line, in the letters that names have in shops (`FONT`, `reader/src/names.rs:17`), in one colour on a background that is known.
+2. The name stands on one line, in the letters that names have in shops (`FONT`, `reader/src/names.rs:12`), in one colour on a background that is known.
 3. The shop stays open while the window is.
 4. SELLER INFO stands in every other player's shop.
 
@@ -61,7 +61,7 @@ The order of the two windows does not matter, and neither does which one lies ov
 
 **How often chance agrees.** Of 192 recorded sellers' names, laid over each other in the box, 5 of 36,672 pairs agree in 4 letters or more, and only if a cover hides exactly the places where they differ. The wrong player's window would have to be open as well.
 
-**How it is written.** As the shop's reader would write it, with the same rule for I and l (`with_capital_i`, `reader/src/names.rs:55`). So a seller whose name reads on one day and is covered on another is one seller.
+**How it is written.** As the shop's reader would write it, with the same rule for I and l (`with_capital_i`, `reader/src/names.rs:41`). So a seller whose name reads on one day and is covered on another is one seller.
 
 ### What happens then
 
