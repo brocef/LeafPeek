@@ -320,8 +320,9 @@ pub trait StopRequests {                   // every way the system asks this pro
 }
 ```
 
-- A **process group** (POSIX) is a set of programs that can be sent one signal together. On POSIX a child starts in a new
-  session, so its group holds it and everything it starts; `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
+- A **process group** (POSIX) is a set of programs that can be sent one signal together. On POSIX a child starts as the leader of a new
+  group, which holds it and everything it starts. It is never started by a copy of LeafPeek's own process (`fork`): macOS now and then ended such a copy
+  before the plugin's program had begun, when another thread was just using a part of the system for the first time (3 of 49 starts, 2026-12-28; `rust/mac/src/posix.rs`). `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
   made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
@@ -342,7 +343,7 @@ pub trait StopRequests {                   // every way the system asks this pro
   it a crash. A work item asks for better.
 - A **detached** program (`detached=True`) is one LeafPeek starts for the player, such as the editor or file browser the
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
-  of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
+  of LeafPeek's: on POSIX a group of its own, on Windows no job, a console process group of its own and its own windows,
   out of any job LeafPeek itself is in where that job allows it, and no console (`DETACHED_PROCESS`): a console program
   inherits its starter's, and a plugin's hidden console takes the program with it when the plugin's job ends while the program is still starting (measured by the breakaway item; a program started without one survived every time). That is right because
   only window programs are started so (Explorer and Notepad; a test holds it). Where it does not (the program that started LeafPeek chose
@@ -431,7 +432,7 @@ assume the picture is clean.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the `objc2` packages.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
-  start on an even or an odd pixel. A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac/src/capture.rs`): it takes the window that the last look
+  start on an even or an odd pixel. Nothing is copied on the way: macOS' bytes are read where they are, and the game's own pixels, without the title bar, are written once (`Taken` in `rust/mac/src/grab.rs`, 2026-12-28). A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac/src/capture.rs`): it takes the window that the last look
   found, never searches the list of windows, and gives up when the next look is due. While macOS still works on one that came too late, no other is asked for.
   ScreenCaptureKit reports its result asynchronously. The Mac `FrameSource` hides that: it runs ScreenCaptureKit
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the

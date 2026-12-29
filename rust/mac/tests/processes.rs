@@ -341,6 +341,10 @@ fn starting_a_program_never_copies_this_one() -> Done {
         output(&child)?.read_to_string(&mut printed)?;
         told.push((printed, child.wait(LIMIT)?));
     }
+    // It sees the name that it was called by
+    let named =
+        Program { folder: Some(folder.clone()), environment: environment("/nowhere:/bin"), output: Output::Pipe, ..Program::new(CommandLine::words(["sh", "-c", "echo $0"])) };
+    assert_eq!(line(&mut output(&start(named)?)?)?, "sh");
     let expected = (format!("word its own\n{}\n", folder.canonicalize()?.display()), Some(0));
     std::fs::remove_dir_all(&folder)?;
     assert_eq!(told, vec![expected; 5]);
