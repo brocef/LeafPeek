@@ -1,4 +1,4 @@
-//! What Rust has and Python never had: the window "To sell" and the dragged item, each with its panel, reader and value of one name. The answer books are Python's, so
+//! What Rust has and Python never had: the window "To sell", the dragged item and the window "Character Info", each with its panel, reader and value of one name. The answer books are Python's, so
 //! these names are taken out of Rust's answers before the two are compared, and the comparison says so once.
 //!
 //! Only the name in a list of panels or readers goes, and what says that the panel was not found or not looked for. Were one read in a picture of the books, the
@@ -9,8 +9,10 @@ use std::sync::Once;
 use reader::analysis;
 use types::{Json, Object};
 
-const NAMES: [&str; 2] = ["to_sell", "dragged_item"];
+const NAMES: [&str; 3] = ["to_sell", "dragged_item", "character_info"];
 const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
+/// What a report's file names as left out of it, beside what Python names.
+const WITHHELD: [&str; 2] = ["player_shop.seller_letters", "character_info.seller"];
 /// The host's two sentences that list panels, by their words before the lists.
 const SENTENCES: [&str; 2] = ["what is read: ", "must be `all` or a list of "];
 /// Before the panels that are not read, in the first of them.
@@ -33,7 +35,7 @@ pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {
     }
 }
 
-/// Rust's answer as it would be without the two.
+/// Rust's answer as it would be without them.
 pub fn taken_out(answer: Json) -> Json {
     let reported = reports().filter(|report| in_a_text(&answer, &|text| text.contains(report.as_str()))).count();
     let found = without(&answer, reported);
@@ -64,11 +66,12 @@ fn in_a_text(answer: &Json, is: &dyn Fn(&str) -> bool) -> bool {
     }
 }
 
-/// `reported`: how many of the two a report names.
+/// `reported`: how many of them a report names.
 fn without(answer: &Json, reported: usize) -> Json {
     match answer {
         Json::Text(text) => {
-            let text = reports().fold(text.clone(), |text, report| text.replace(&report, ""));
+            let withheld = WITHHELD.iter().flat_map(|field| [",\r\n  ", ",\n  ", ", "].map(|before| format!("{before}\"{field}\"")));
+            let text = reports().chain(withheld).fold(text.clone(), |text, report| text.replace(&report, ""));
             let text = if SENTENCES.iter().any(|words| text.contains(words)) { unlisted(&text) } else { text };
             fewer(&text, reported).unwrap_or(text).into()
         }
@@ -143,7 +146,7 @@ mod tests {
             r#"["what is read: shop, to_sell; not read, since no plugin that is on needs it: nothing", "x must be `all` or a list of shop, to_sell, not 5"]"#,
             r#"["what is read: shop; not read, since no plugin that is on needs it: nothing", "x must be `all` or a list of shop, not 5"]"#,
         )?;
-        for left_out in ["to_sell", "dragged_item", "to_sell, dragged_item"] {
+        for left_out in ["to_sell", "dragged_item", "to_sell, dragged_item", "to_sell, dragged_item, character_info"] {
             let said = |names: &str| format!(r#""what is read: shop; not read, since no plugin that is on needs it: {names}""#);
             compared(&said(left_out), &said("nothing"))?;
             compared(&said(&format!("inventory, {left_out}")), &said("inventory"))?;
@@ -160,6 +163,17 @@ mod tests {
         stays(r#"{"to_sell": {"value": {"bundle": true, "room": [1, 2]}, "reason": ""}}"#)?;
         stays(r#"{"to_sell": {"value": null, "reason": "off_screen"}}"#)?;
         stays(r#"{"areas": {"to_sell": [1, 2, 232, 142]}}"#)
+    }
+
+    #[test]
+    fn a_report_names_no_field_that_python_lacks() -> Result<(), String> {
+        for end in ["\n", "\r\n"] {
+            let file = |fields: &[&str]| Json::from(fields.iter().map(|field| format!("  \"{field}\"")).collect::<Vec<_>>().join(&format!(",{end}"))).written();
+            let all = ["player_shop.title", "player_shop.seller", "player_shop.seller_letters", "character_info.seller"];
+            compared(&file(&all), &file(&all[..2]))?;
+        }
+        compared(r#""[\"player_shop.seller\", \"player_shop.seller_letters\", \"character_info.seller\"]""#, r#""[\"player_shop.seller\"]""#)?;
+        stays(r#""a sentence with player_shop.seller_letters""#)
     }
 
     #[test]

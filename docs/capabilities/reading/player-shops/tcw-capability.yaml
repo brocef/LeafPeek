@@ -30,6 +30,9 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   above the name, and what it holds or wears can hang over it in every picture of the shop: so it was
   in 4 of the 64 shops, about 1 in 16, in the pictures of one evening (2026-12-19). The mouse pointer
   over the name hides it only while it is there.
+  The window Character Info gives such a name on Windows only, and was tried with cuts of three shops and with made pictures, not in
+  play. It gives none where the name is covered there too, as in one of the three. Two players whose names differ only in what
+  is covered in the shop cannot be told apart.
   The window is found by its coin alone, which no other window captured shows, but
   not every window in the game has been checked. A capital I looks like a lowercase
   l, so in the title and seller words are taken to begin with a capital; a row''s

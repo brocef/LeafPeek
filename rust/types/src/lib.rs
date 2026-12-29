@@ -7,6 +7,7 @@
 mod bits;
 pub mod broke;
 mod channel;
+mod character_info;
 mod descriptions;
 pub mod dragged_item;
 mod events;
@@ -26,6 +27,7 @@ mod to_sell;
 pub mod ui;
 
 pub use channel::ChannelWindow;
+pub use character_info::CharacterInfo;
 pub use descriptions::{Description, Equipment, EquipmentNumbers, Gender, Stat};
 pub use dragged_item::{DraggedItem, Fitting};
 pub use events::{Accepted, Data, Event, Snapshot, Values};

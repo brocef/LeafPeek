@@ -11,10 +11,10 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use picture::LetterSet;
-use reader::analysis::{Asked, Found, NOT_NEEDED, Wanted, analyse_wanted};
+use reader::analysis::{Asked, Found, NOT_LOOKED_FOR, NOT_NEEDED, Wanted, analyse_wanted, corner};
 use reader::display_mode::{self, Counted, DisplayModeCount};
 use reader::kept::Kept;
-use reader::panels::{Fault, Panel};
+use reader::panels::{Fault, Panel, PanelPlace};
 use reader::player_shop::{self, Refusals};
 use reader::{before_play, cash_shop, status_bar, world_channel};
 use system::System;
@@ -430,6 +430,8 @@ struct Core {
     told: Told,
     /// Sellers' names left unread, for the log.
     refusals: Refusals,
+    /// The corner of a player's shop, while it is in sight or its coin alone is hidden.
+    shop_was: Option<PanelPlace>,
     /// When the newest observation was made, for the event about an error.
     last_time: f64,
     /// Since when pictures fail to come.
@@ -479,6 +481,7 @@ impl Core {
             samples: keep_samples.map(|folder| (Samples::new(&folder, around.clone()), ValueSamples::new(&folder, around.clone()))),
             told: Told::default(),
             refusals: Refusals::default(),
+            shop_was: None,
             last_time: 0.0,
             failing: None,
             explained: false,
@@ -607,7 +610,16 @@ impl Core {
         let needed = locked(&self.shared.needed).clone(); // once: the host can replace it while this picture is read
         let (left_out, unneeded) = self.left_out(needed.as_deref());
         let asked = Asked { browser: self.browser, letters, kept: Some(&self.steps), panels: self.panels };
-        let Found { analysis, unseen, lost, faults, undeclared, refused } = analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref() }, &mut |_| ());
+        let Found { analysis, unseen, lost, faults, undeclared, refused } =
+            analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref(), shop_was: self.shop_was }, &mut |_| ());
+        self.shop_was = match analysis.areas.get(player_shop::NAME) {
+            Some(area) => {
+                let (x, y) = corner(area);
+                Some(PanelPlace { x, y })
+            }
+            // Where its coin is hidden it is still where it was, and of one that was not looked for nothing is known
+            None => self.shop_was.filter(|_| analysis.readings.get(player_shop::NAME).is_some_and(|shop| [player_shop::COIN_HIDDEN, NOT_LOOKED_FOR].contains(&shop.reason))),
+        };
         self.tell_faults(&faults);
         self.tell_undeclared(&undeclared);
         if analysis.areas.contains_key(player_shop::NAME) && !left_out.contains(player_shop::NAME) {

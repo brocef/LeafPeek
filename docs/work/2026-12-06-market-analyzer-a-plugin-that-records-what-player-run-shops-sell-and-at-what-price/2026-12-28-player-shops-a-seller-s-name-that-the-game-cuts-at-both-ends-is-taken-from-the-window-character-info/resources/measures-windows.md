@@ -34,3 +34,12 @@ Added on 28 December 2026. **The coin,** by `coin_hidden.py`, over 8,200 picture
 - Every picture with the coin has a second mark in its place.
 
 **The frame of Character Info,** each cut of `tests/fixtures/character-info/` looked for in 600 pictures spread over all recordings, none of which has that window: the title, the four corners, the left and the right edge in none; the top edge in 97, the bottom edge in 21.
+
+## The window after a click, on Windows
+
+Added on 29 December 2026, from a recording of 2,160 pictures, one every 56 ms, 2560 x 1440. `review/round-1.md` says what it answers.
+
+- **With another seller's window open:** the button is pressed for 2 pictures, the old window is gone for 3, then the new one stands there.
+- **With none open:** pressed for 2 pictures, 2 without a window, then the window.
+- **An old window beside another shop:** "not_enough" in 136 pictures of the one, "other" in 141 of the next.
+- **The button's looks:** plain, brighter under the mouse, darker with a shaded top while pressed. Cuts of the last two are on the branch `seller-info-button-looks` (04bb97135). No code needs them, so they are not in `main`.

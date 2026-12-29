@@ -165,7 +165,7 @@ fn it_is_not_even_looked_for_while_nobody_needs_it() {
     let shown = window(&plain(600, 800), AT, &whole(ITEMS));
     let read = |panels: &[&dyn Panel], needed: Option<&'static str>| {
         let asked = Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels };
-        analyse_wanted(&shown, &asked, Wanted { parts: None, needed: Some(&needed.into_iter().collect()) }, &mut |_| ()).analysis
+        analyse_wanted(&shown, &asked, Wanted { needed: Some(&needed.into_iter().collect()), ..Wanted::default() }, &mut |_| ()).analysis
     };
     for (only_when_needed, times) in [(true, 1), (false, 2)] {
         let counted = Counted(AtomicUsize::new(0), only_when_needed);

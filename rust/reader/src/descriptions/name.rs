@@ -286,7 +286,16 @@ mod tests {
                 into.iter_mut().zip(ink.view().row(row)).filter(|(_, [ink])| *ink != 0).for_each(|(pixel, _)| *pixel = colour);
             });
             let (pointer, refused, mut told) = (Cell::new(None), Cell::new(None), Vec::new());
-            let context = Context { browser: false, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+            let context = Context {
+                browser: false,
+                letters: LetterSet::Crossover,
+                whole: picture.view(),
+                start: None,
+                kept: None,
+                pointer: &pointer,
+                refused: &refused,
+                shop: &Cell::default(),
+            };
             let name = name_in(picture.view(), Some(&mut told), false, &context)?;
             Ok::<_, Fault>((name.map(|name| (name.text, name.improved)), told.into_iter().map(|(_, why)| why).collect::<Vec<_>>()))
         };

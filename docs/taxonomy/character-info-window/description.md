@@ -1,0 +1,1 @@
+The game's window "Character Info", which shows one player's name whole. The button SELLER INFO in another player's shop opens it for the seller, so it can tell whose shop it is where the name does not read in the shop itself.

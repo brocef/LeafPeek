@@ -36,7 +36,7 @@ use crate::store::{Store, asked};
 use cells::{Deals, NONE, PROBLEM, VERDICT, WORLD, age, commas, s, words};
 use room::{Draft, LINES, Most};
 
-pub use shop::{NoShop, Shop, ShopRow, Why};
+pub use shop::{Advice, NoShop, Shop, ShopRow, Why};
 
 type Cell = plugin::Cell<Action>;
 type Value = plugin::Value<Action>;

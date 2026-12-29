@@ -99,7 +99,8 @@ fn player_shop(rows: &[&str], position: i64) -> String {
     let (rows, first) = (list(rows.iter().enumerate().map(row).collect()), position == 0);
     format!(
         r#"{{"title": "Wares", "seller": "Somebody", "rows": [{rows}], "first_row_visible": {first}, "last_row_visible": false, "scroll_position": {position},
-        "covered": [{covered}], "price_end_covered": [{no}], "text_in_view": [{yes}], "own_open": null, "buy_item": false}}"#
+        "covered": [{covered}], "price_end_covered": [{no}], "text_in_view": [{yes}], "own_open": null, "buy_item": false,
+        "seller_unread": null, "seller_letters": [], "seller_info": false}}"#
     )
 }
 

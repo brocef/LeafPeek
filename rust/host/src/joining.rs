@@ -13,8 +13,8 @@ use engine::view::{Looked, Shown, Wakes};
 use files::Files;
 use telling::logs::Moment;
 use telling::logs::{self, Core, LogFile, Record};
-use telling::now::{ItemRead, Known, Now, Told};
-use types::{Event, Json, Snapshot, Value};
+use telling::now::{Known, Now, Told};
+use types::{Event, Json, Snapshot};
 
 use crate::core::{Logs, Reads, Saying, Subscribed, locked};
 use crate::driven::Steps;
@@ -95,23 +95,6 @@ impl Sentences {
     }
 }
 
-/// What the sentences ask of the values of one picture.
-fn asked(values: &Snapshot) -> telling::now::Values {
-    let seen = |name: &str| values.get(name).filter(|accepted| accepted.visible).and_then(|accepted| accepted.value.as_ref());
-    let newest = values.0.iter().map(|(_, accepted)| accepted.read_at).reduce(f64::max);
-    let seller = match seen("player_shop") {
-        Some(Value::PlayerShop(shop)) => Some(shop.seller.is_some()),
-        _ => None,
-    };
-    let item = match seen("equipment_numbers") {
-        Some(Value::EquipmentNumbers(numbers)) => {
-            numbers.first().filter(|first| first.name.is_some()).map(|first| if first.stats.is_some() { ItemRead::Stats } else { ItemRead::Name })
-        }
-        _ => None,
-    };
-    telling::now::Values { newest, seller, item }
-}
-
 /// What a plugin tells, as its drawing holds it.
 type Marked = (String, String, String, Option<Vec<(String, Json)>>);
 
@@ -141,7 +124,7 @@ impl Saying for Sentences {
             unread: looked.unread.clone(),
             perhaps: looked.perhaps.clone(),
         };
-        now.see(&looked, asked(values));
+        now.see(&looked, telling::now::Values::of(values));
     }
 
     fn missed(&self) -> bool {

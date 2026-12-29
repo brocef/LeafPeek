@@ -19,7 +19,7 @@ pub const KINDS: [Kind; 10] = [
     ("exp", "EXP", &["exp_text"]),
     ("mesos", "Mesos", &["inventory", "shop"]),
     ("job", "Job", &["job_text"]),
-    ("name", "Name", &["name_text", "name_folded_text"]),
+    ("name", "Name", &["name_text", "name_folded_text", "character_info"]),
     ("gain", "Gain message", &["gain_lines"]),
     ("other", "Something else", &[]),
 ];

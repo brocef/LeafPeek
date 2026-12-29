@@ -8,6 +8,7 @@ mod known;
 mod labels;
 mod shop;
 mod to_sell;
+mod window_name;
 
 #[cfg(feature = "proof")]
 pub(crate) use labels::{deal_colour, wide};
@@ -174,6 +175,8 @@ pub struct Analyzer {
     visits: Visits,
     /// The shops whose seller does not read.
     looks: Looks,
+    /// What the game's window "Character Info" says of the open shop's seller.
+    window_name: window_name::WindowName,
     /// The game's window "To sell", and which item it is for.
     to_sell: to_sell::Window,
     /// The web page, once the store is open.
@@ -253,6 +256,7 @@ impl Analyzer {
             store: None,
             visits: Visits::default(),
             looks: Looks::default(),
+            window_name: window_name::WindowName::default(),
             to_sell: to_sell::Window::default(),
             page: None,
             world: None,
@@ -519,7 +523,7 @@ impl Analyzer {
         let visit = self.visits.open.as_ref().map(|visit| visit.borrow());
         let seller = match shop_in(state) {
             Some(value) => self.seller(value),
-            None => visit.as_ref().map(|visit| visit.seller.clone()),
+            None => visit.as_ref().map(|visit| visit.seller.clone()).filter(|seller| !self.window_name.is_in_doubt(seller)),
         };
         if let Some(seller) = seller {
             let own_world = visit.as_ref().filter(|visit| visit.seller == seller).and_then(|visit| visit.server.clone());
@@ -654,6 +658,12 @@ impl Analyzer {
     /// The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. A setting that is missing takes its default. What is
     /// wrong is said last and stands first: the database can refuse any read of the drawing.
     fn rows(&mut self, state: &State, settings: &Object) -> Result<Vec<Drawn<Action>>, Failure> {
+        // Before all else, so that everything here goes by the name as if it had read in the shop
+        let of_visit = self.visits.open.as_ref().map(|visit| visit.borrow().seller.clone());
+        let named = self.window_name.take(state, of_visit.as_deref(), player(state).as_deref());
+        // Without a title it can be the next shop already. The name is left out of such a picture, and not forgotten
+        let named = named.filter(|named| shop_in(named).is_some_and(|value| self.has_its_title_or_a_row_of_the_visit(value)));
+        let state = named.as_ref().unwrap_or(state);
         self.to_sell.take(state);
         let Some(store) = self.store.clone() else { return Ok(Vec::new()) };
         let limits = self.thresholds(settings);
@@ -731,7 +741,7 @@ fn completed(state: &State) -> Option<State> {
     let names = ["title", "seller", "first_row_visible", "last_row_visible", "scroll_position", "own_open"];
     let mut missing: Vec<(&str, Json)> = names.map(|name| (name, Json::Null)).into();
     missing.extend(["covered", "price_end_covered", "text_in_view"].map(|name| (name, Json::List(Vec::new()))));
-    missing.push(("buy_item", false.into()));
+    missing.extend([("buy_item", false.into()), ("seller_unread", Json::Null), ("seller_letters", Json::List(Vec::new())), ("seller_info", false.into())]);
     let mut state = state.clone();
     let (_, shop) = state.values.0.iter_mut().find(|(name, _)| name == "player_shop")?;
     shop.value = with(whole, &missing).into();

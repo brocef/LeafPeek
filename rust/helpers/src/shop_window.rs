@@ -18,9 +18,10 @@ pub(crate) fn in_sight(state: &State) -> Option<PlayerShop> {
     state.values.get("player_shop").filter(|shop| shop.visible).and_then(|shop| read_shop(&shop.value))
 }
 
-/// The lists that LeafPeek 0.1.0 did not send yet, and two even later ones that are no lists, with what stands for them.
+/// The lists that LeafPeek 0.1.0 did not send yet, and even later fields, with what stands for them.
 const LATER: [&str; 3] = ["covered", "price_end_covered", "text_in_view"];
-const LATER_YET: [(&str, Json); 2] = [("own_open", Json::Null), ("buy_item", Json::Bool(false))];
+const LATER_YET: [(&str, Json); 5] =
+    [("own_open", Json::Null), ("buy_item", Json::Bool(false)), ("seller_unread", Json::Null), ("seller_letters", Json::List(Vec::new())), ("seller_info", Json::Bool(false))];
 
 /// A player's shop as a plugin gets it, also from an older LeafPeek that sends less: what is missing is not known, as Python's `value.get(...)` has it.
 pub fn read_shop(value: &Json) -> Option<PlayerShop> {
@@ -58,7 +59,7 @@ mod tests {
     #[test]
     fn a_shop_of_an_older_leafpeek_says_nothing_of_the_buttons() {
         let shop = r#"{"title": "Wares", "seller": null, "rows": [], "first_row_visible": true, "last_row_visible": true, "scroll_position": 0, "covered": [],
-            "price_end_covered": [], "text_in_view": [], "own_open": true, "buy_item": true}"#;
+            "price_end_covered": [], "text_in_view": [], "own_open": true, "buy_item": true, "seller_unread": "covered", "seller_letters": [["a", 3]], "seller_info": true}"#;
         let read = |gone: &[&str]| {
             let mut shop = Json::parse(shop).ok()?.object()?.clone();
             gone.iter().for_each(|name| drop(shop.remove(name)));
@@ -67,5 +68,10 @@ mod tests {
         assert_eq!(read(&[]), Some((Some(true), true)));
         assert_eq!(read(&["buy_item"]), Some((Some(true), false)));
         assert_eq!(read(&["own_open", "buy_item", "covered"]), Some((None, false)));
+        let mut older = Json::parse(shop).ok().and_then(|shop| shop.object().cloned()).unwrap_or_default();
+        ["seller_unread", "seller_letters", "seller_info"].iter().for_each(|name| drop(older.remove(name)));
+        let told = |shop: Option<PlayerShop>| shop.map(|shop| (shop.seller_unread, shop.seller_letters, shop.seller_info));
+        assert_eq!(told(read_shop(&older.into())), Some((None, Vec::new(), false)));
+        assert_eq!(told(Json::parse(shop).ok().and_then(|shop| read_shop(&shop))), Some((Some("covered".into()), vec![("a".to_owned(), 3)], true)));
     }
 }

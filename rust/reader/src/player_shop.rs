@@ -11,9 +11,11 @@ use picture::colours::{LIGHT, NO_COLOUR, light_off, restored, restored_by_rows, 
 use picture::{Area, Finder, Font, LetterError, Mask, PerSet, Pixels, ROUGH, View, any, marked};
 use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
+use crate::character_info;
 use crate::kept;
+use crate::name_box::NameBox;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons, ShopPlaces, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -108,8 +110,13 @@ const ENOUGH_OF_BUTTON: f64 = 0.5;
 const NEAR_BUTTON: u8 = 40;
 const NEAR_BUTTON_LIGHT: f32 = 8.0;
 
+/// The button SELLER INFO: its column and row. The whole picture of it is compared, since it looks the same in every other player's shop.
+const SELLER_INFO: (usize, usize) = (142, 60);
+
 /// The name of the panel, of its reader and of the value it gives.
 pub const NAME: &str = "player_shop";
+/// Why the window is not found, though it is there: something hides its coin, and another mark of it still stands where it was.
+pub const COIN_HIDDEN: &str = "coin_hidden";
 
 // What is said of a row that does not read, beside whether it is covered: how far the reading came.
 const READ: &str = "read";
@@ -144,10 +151,17 @@ impl Panel for PlayerShopWindow {
     fn locate(&self, context: &Context) -> Result<PanelPlace, NotFound> {
         let coin = COIN_FINDER.as_ref().ok_or(Fault("the coin's picture is of no use"))?;
         let found = if context.browser { coin.places_or_near(context.whole, NEAR_COIN, ROUGH) } else { coin.places(context.whole) };
-        match found[..] {
-            [place] => Ok(PanelPlace { x: place.left as i64 - COIN.0 as i64, y: place.top as i64 - COIN.1 as i64 }),
-            _ => Err(NotFound::because("not_open")),
-        }
+        let places = context.shop.get();
+        let now = if let [place] = found[..] { Some(PanelPlace { x: place.left as i64 - COIN.0 as i64, y: place.top as i64 - COIN.1 as i64 }) } else { None };
+        context.shop.set(ShopPlaces { now: Some(now), ..places });
+        let still_there = || found.is_empty() && places.before.is_some_and(|before| a_mark_is_at(before, context));
+        now.ok_or_else(still_there).map_err(|still_there| {
+            if !still_there {
+                return NotFound::because("not_open");
+            }
+            // Of a window that is not found a plugin is told no reason, but what does not read of it
+            NotFound { reason: COIN_HIDDEN, unread: vec![Unread { part: "window", code: COIN_HIDDEN, facts: Vec::new(), place: None }] }
+        })
     }
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
@@ -161,7 +175,7 @@ impl Panel for PlayerShopWindow {
     /// `row`: 1 is the topmost in sight.
     fn reasons(&self) -> Reasons {
         Reasons {
-            parts: &[("row", &["covered", "in_view", "perhaps_covered"])],
+            parts: &[("row", &["covered", "in_view", "perhaps_covered"]), ("window", &[COIN_HIDDEN])],
             facts: &[("row", None), ("name", Some(&[READ, NOT_READ, NOT_KNOWN])), ("price", Some(&[READ, NOT_READ])), ("count", Some(&[NOT_READ]))],
         }
     }
@@ -274,7 +288,9 @@ pub fn read_window(window: View, context: &Context) -> Result<Seen, Fault> {
         in_view.push(read.text_in_view);
     }
     let title = title(window, context)?;
-    let (seller, refused) = seller(window, context)?;
+    let line = seller_line(window, context);
+    let (seller, refused) = line.as_ref().map_or(Ok((None, None)), |(white, blue)| centred(white, blue, context))?;
+    let left_unread = line.filter(|_| seller.is_none()).map(|(white, blue)| NameBox::of(white.view(), blue.view()));
     let (at, short) = scrolled(window, context)?;
     // An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows and then empty ones
     let last = if short || rows.len() < ROWS { Some(true) } else { at.map(|at| at == SCROLL_END) };
@@ -290,6 +306,9 @@ pub fn read_window(window: View, context: &Context) -> Result<Seen, Fault> {
         text_in_view: in_view,
         own_open: own_open(window, context.browser),
         buy_item: buy_item(window, context.browser),
+        seller_unread: left_unread.as_ref().map(|line| if line.is_covered() { "covered" } else { "in_view" }.into()),
+        seller_letters: left_unread.map(|line| line.whole_letters(context.letters)).unwrap_or_default(),
+        seller_info: character_info::is_read(context) && seller_info(window, false),
     };
     Ok(Seen { shop, unread, refused })
 }
@@ -300,7 +319,7 @@ fn area_of((left, top, width, height): (usize, usize, usize, usize)) -> Area {
 }
 
 /// The part of the window at this place, or None when the picture's edge cuts it off.
-fn whole_part<'a>(window: View<'a>, area: Area) -> Option<View<'a>> {
+pub(crate) fn whole_part<'a>(window: View<'a>, area: Area) -> Option<View<'a>> {
     let part = window.cut(area);
     ((part.height(), part.width()) == (area.height, area.width)).then_some(part)
 }
@@ -348,6 +367,24 @@ fn own_open(window: View, browser: bool) -> Option<bool> {
 fn buy_item(window: View, browser: bool) -> bool {
     let [.., buy] = &*BUTTONS;
     shown(buy, window, browser)
+}
+
+static SELLER_INFO_BUTTON: LazyLock<Pixels> = LazyLock::new(|| templates::PLAYER_SHOP_SELLER_INFO.colours());
+
+/// Whether the button SELLER INFO is seen as a whole.
+fn seller_info(window: View, browser: bool) -> bool {
+    let (left, top) = SELLER_INFO;
+    let drawn = SELLER_INFO_BUTTON.view();
+    let seen = whole_part(window, Area { top, left, height: drawn.height(), width: drawn.width() });
+    seen.is_some_and(|seen| seen.rows().zip(drawn.rows()).all(|(seen, drawn)| line_like(seen, drawn, (NEAR_ARROW, NEAR_ARROW_LIGHT), browser)))
+}
+
+/// Whether a mark of the shop other than its coin stands in its place in a window with this corner: SELLER INFO, or an arrow of the scroll bar.
+fn a_mark_is_at(corner: PanelPlace, context: &Context) -> bool {
+    let AreaSpec { width, height, .. } = PlayerShopReader.area();
+    let (Ok(left), Ok(top)) = (usize::try_from(corner.x), usize::try_from(corner.y)) else { return false };
+    let Some(window) = whole_part(context.whole, Area { top, left, height: height as usize, width: width as usize }) else { return false };
+    seller_info(window, context.browser) || [&BAR.blue, &BAR.grey].into_iter().any(|arrows| arrow_in_sight(window, arrows, context.browser))
 }
 
 /// Whether a line of the scroll bar looks as drawn: exactly in the game's own pictures, nearly in a browser's. Follows `_lines_like`, whose brightness is a product
@@ -520,10 +557,11 @@ fn title(window: View, context: &Context) -> Result<Option<String>, Fault> {
     Ok(found.and_then(|raw| with_capital_i(&raw)).filter(|title| !title.is_empty()))
 }
 
-/// The seller's name, or None, and then perhaps why. Follows `_seller`, and what `_restored_title_and_seller` does for it.
-fn seller(window: View, context: &Context) -> Result<(Option<String>, Option<Refused>), Fault> {
+/// The line with the seller's name: its white pixels, and those of its ground. None where the picture's edge cuts it off. Follows what
+/// `_restored_title_and_seller` does for it.
+pub(crate) fn seller_line(window: View, context: &Context) -> Option<(Mask, Mask)> {
     let (top, left, width) = SELLER;
-    let Some(area) = whole_part(window, Area { top, left, height: LINE, width }) else { return Ok((None, None)) };
+    let area = whole_part(window, Area { top, left, height: LINE, width })?;
     let own = if context.browser {
         let white = restored(area, &[(WHITE, NEAR_SELLER)], NEAR_SELLER_LIGHT);
         let blue = restored_by_rows(area, &SELLER_BLUE, NEAR_SELLER_BLUE, NEAR_SELLER_BLUE_LIGHT);
@@ -540,14 +578,13 @@ fn seller(window: View, context: &Context) -> Result<(Option<String>, Option<Ref
         let its = SELLER_BLUE.get(row).copied().unwrap_or_default();
         into.iter_mut().zip(own.view().row(row)).for_each(|(made, pixel)| *made = [if farthest(*pixel, its) <= 1 { 255 } else { 0 }]);
     });
-    let white = marked(own.view(), |pixel| *pixel == WHITE);
-    centred(&white, &blue, context)
+    Some((marked(own.view(), |pixel| *pixel == WHITE), blue))
 }
 
-/// The text of the seller's centred line. It may have ink in its first or last two columns only when it has `LONGEST_NAME` letters or digits, all of them whole. It
+/// A seller's name in a centred line of any width, or None, and then perhaps why. It may have ink in its first or last two columns only when it has `LONGEST_NAME` letters or digits, all of them whole. It
 /// must begin where the game centres it, hold no space, not end in ".." and leave no room for a letter out of sight at each end. Where it cannot be told whether
 /// a letter is a capital I or an l, it is kept as the font reads it, with l. Follows `_only` with `centred`.
-fn centred(ink: &Mask, background: &Mask, context: &Context) -> Result<(Option<String>, Option<Refused>), Fault> {
+pub(crate) fn centred(ink: &Mask, background: &Mask, context: &Context) -> Result<(Option<String>, Option<Refused>), Fault> {
     const NOTHING: (Option<String>, Option<Refused>) = (None, None);
     let width = ink.width();
     if any(neither(ink, background).view()) || !any(ink.view()) {
@@ -917,7 +954,8 @@ pub mod proof {
     }
 
     pub fn seller(window: View, context: &Context) -> Result<(Option<String>, Option<Refused>), Fault> {
-        super::seller(window, context)
+        // As `_seller`
+        seller_line(window, context).map_or(Ok((None, None)), |(white, blue)| centred(&white, &blue, context))
     }
 
     pub fn own_open(window: View, browser: bool) -> Option<bool> {

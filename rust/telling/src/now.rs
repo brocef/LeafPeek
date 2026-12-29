@@ -19,7 +19,7 @@ mod words;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use types::{Fact, Json, Object, Snapshot, UnreadPart, Value};
+use types::{Fact, Json, Object, PlayerShop, Snapshot, UnreadPart, Value};
 
 pub use words::title_of;
 use words::{HOLDS, OTHER_MANY, OTHER_SAY, PANELS, Words, filled};
@@ -28,6 +28,8 @@ use words::{HOLDS, OTHER_MANY, OTHER_SAY, PANELS, Words, filled};
 const SHORT: usize = 48;
 /// The one reason with which nobody knows whether the panel is open.
 const GAVE_UP: (&str, &str, &str) = ("descriptions", "box", "gave_up");
+/// What only plugins are told, by its reader and part: that a shop's window is still there, though nothing is read of it. Here it counts as one that is not open.
+const FOR_PLUGINS: (&str, &str) = ("player_shop", "window");
 /// Seconds without pictures after which LeafPeek no longer says that it reads (`FAILING` in `leafpeek/engine/loop.py`).
 pub const FAILING: f64 = 3.0;
 
@@ -226,13 +228,30 @@ pub enum ItemRead {
     Stats,
 }
 
+/// How much of a shop's seller was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SellerRead {
+    Read,
+    /// With whether something covers the name; None where that is not known.
+    Unread {
+        covered: Option<bool>,
+    },
+}
+
+impl SellerRead {
+    fn of(shop: &PlayerShop) -> Self {
+        let covered = shop.seller_unread.as_deref().map(|why| why == "covered");
+        if shop.seller.is_some() { Self::Read } else { Self::Unread { covered } }
+    }
+}
+
 /// What `Now` asks of the values of the same picture. Only what was read in that very picture counts (`visible`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Values {
     /// The latest `read_at` of any value.
     pub newest: Option<f64>,
     /// Whether an open shop's seller was read, and never who it is; None without a shop.
-    pub seller: Option<bool>,
+    pub seller: Option<SellerRead>,
     /// None without an item whose name was read.
     pub item: Option<ItemRead>,
 }
@@ -267,7 +286,7 @@ struct Given {
     unread: Vec<UnreadPart>,
     panels: Vec<String>,
     minimap: Option<&'static str>,
-    seller: Option<bool>,
+    seller: Option<SellerRead>,
     item: Option<ItemRead>,
 }
 
@@ -301,7 +320,7 @@ impl Values {
         let item = if let Some(Value::EquipmentNumbers(items)) = seen("equipment_numbers") { items.first() } else { None };
         Self {
             newest: values.0.iter().map(|(_, found)| found.read_at).reduce(f64::max),
-            seller: if let Some(Value::PlayerShop(shop)) = seen("player_shop") { Some(shop.seller.is_some()) } else { None },
+            seller: if let Some(Value::PlayerShop(shop)) = seen("player_shop") { Some(SellerRead::of(shop)) } else { None },
             item: item.filter(|item| item.name.is_some()).map(|item| if item.stats.is_none() { ItemRead::Name } else { ItemRead::Stats }),
         }
     }
@@ -349,12 +368,13 @@ impl Now {
             self.shown = Default::default();
             return;
         };
+        let unread: Vec<UnreadPart> = looked.unread.iter().filter(|one| (one.reader, one.part) != FOR_PLUGINS).cloned().collect();
         let areas = || looked.areas.iter().map(|(name, _)| self.panel(name));
-        let panels = once(areas().chain(looked.unread.iter().map(|one| self.panel(one.reader))));
-        let certain = looked.unread.iter().chain(&looked.perhaps).filter(|one| (one.reader, one.part, one.code) != GAVE_UP);
+        let panels = once(areas().chain(unread.iter().map(|one| self.panel(one.reader))));
+        let certain = unread.iter().chain(&looked.perhaps).filter(|one| (one.reader, one.part, one.code) != GAVE_UP);
         let known = once(areas().chain(certain.map(|one| self.panel(one.reader))));
         let minimap = looked.areas.iter().find(|(name, _)| *name == "minimap").map(|(_, reason)| *reason);
-        self.keep(Given { unread: looked.unread.clone(), panels, minimap, seller: values.seller, item: values.item }, time);
+        self.keep(Given { unread, panels, minimap, seller: values.seller, item: values.item }, time);
         // Not with the first picture after a missed one: a plugin's drawing can still be the one without a picture, which tells nothing
         let long: Vec<_> = self.held.iter().filter(|one| away.is_none() && time - one.since >= one.after).map(|one| &one.what).collect();
         self.shown = (known, say(&long));
@@ -386,8 +406,9 @@ impl Now {
         for one in &given.unread {
             add(&self.panel(one.reader), one.into());
         }
-        if given.seller == Some(false) {
-            add("player_shop", Part::new("player_shop", "seller", "unread"));
+        if let Some(SellerRead::Unread { covered }) = given.seller {
+            let how = covered.map(|covered| (if covered { "covered" } else { "in_view" }.to_string(), Known::Whole(1)));
+            add("player_shop", Part { facts: how.into_iter().collect(), ..Part::new("player_shop", "seller", "unread") });
         }
         // Its other reasons are none: a small minimap shows no name
         if let Some(reason @ ("unreadable" | "not_in_table")) = given.minimap {
@@ -396,7 +417,7 @@ impl Now {
         let mut found = Vec::new();
         for (panel, its) in parts {
             let whole = match panel.as_str() {
-                "player_shop" if given.seller == Some(true) => "all",
+                "player_shop" if given.seller == Some(SellerRead::Read) => "all",
                 "minimap" if given.minimap == Some("") => "all",
                 "descriptions" => given.item.map_or("", |item| if item == ItemRead::Name { "name" } else { "stats" }),
                 _ => "",
