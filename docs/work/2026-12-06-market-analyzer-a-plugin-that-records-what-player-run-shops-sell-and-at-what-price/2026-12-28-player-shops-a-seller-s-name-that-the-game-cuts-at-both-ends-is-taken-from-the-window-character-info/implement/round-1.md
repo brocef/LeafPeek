@@ -10,7 +10,7 @@ Branch `next-character-info-build`, worktree `.claude/worktrees/character-info-b
 4. **The name in the shop:** `market/src/analyzer/window_name.rs`. `rows` asks it before anything else, and `seller`, `likely_world`, `shop` and `step` ask it whether a name is refused.
 5. **The advice:** five lines on the game and on the page, under the line of today.
 6. **Windows alone is switched on.** The time is below. The Mac and the browser wait for their pictures.
-7. **Documents and records:** `bundled-plugins.md`, `plugins.md`, `design.md` (6.5, 9's table of what may be shown, 12.5, review history), `privacy.md`, `compatibility.md`, the release note. Capabilities `reading/player-shops` and `plugins/market-analyzer` changed, term `character-info-window` new.
+7. **Documents and records:** `bundled-plugins.md`, `plugins.md`, `design.md` (6.5, 12.5, the table of what a report may show, the review history), `privacy.md`, `compatibility.md`, the release note. Capabilities `reading/player-shops` and `plugins/market-analyzer` changed, term `character-info-window` new.
 
 **Prices kept without a name before the click** count once, as the seller's. The look stays as it was stored and gives way by its title (`prices::Recorded`). The test plays the whole way: a look long enough to be written, the click, another page, then two more shops, and the value is of 3 shops and not 4. An item that only the look has, from a page not seen again after the click, counts by the title.
 
@@ -21,7 +21,7 @@ Branch `next-character-info-build`, worktree `.claude/worktrees/character-info-b
 - Python: `test_now.py` and `test_built_app.py` pass. `test_rust_reader_in_browser.py` fails 3 of its tests, see "Found beside it".
 - `check-rules` on `rust/` and `leafpeek/`, and `tcw validate`: nothing found.
 
-**Planted faults:** 51, one at a time, each noticed by a test. In the first round 9 passed unnoticed. Seven got a new or sharper test. Two showed code that did nothing, which is gone: a count of pictures beside the 2 seconds, and forgetting a name that was refused already. One plant was no fault, and was replaced by one that is: a letter's ink hangs together, so it is never known in part.
+**Planted faults:** 51, one at a time, each noticed by a test. In the first round 8 passed unnoticed. Five got a new or sharper test. Two showed code that did nothing, which is gone: a count of pictures beside the 2 seconds, and forgetting a name that was refused already. The eighth was no fault, and was replaced by one that is: a letter's ink hangs together, so it is never known in part.
 
 **Wrong windows** (criterion 2): 2 and 3 of 1,000,000 pass, in the letter sets of the Mac and of Windows. 20 may.
 
