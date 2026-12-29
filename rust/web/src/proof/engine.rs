@@ -104,7 +104,7 @@ pub fn value(told: &Value) -> Option<types::Value> {
                 "Inventory" => types::Value::Inventory(read(told)?),
                 "Map" => types::Value::Map(read(told)?),
                 "MapTitle" => types::Value::MapTitle(read(told)?),
-                "PlayerShop" => types::Value::PlayerShop(read(told)?),
+                "PlayerShop" => types::Value::PlayerShop(FromJson::from_json(&super::newer::with_button(&plain(told)?))?),
                 "Shop" => types::Value::Shop(read(told)?),
                 _ => return None,
             }

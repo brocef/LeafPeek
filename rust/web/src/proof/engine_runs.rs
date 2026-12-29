@@ -193,10 +193,12 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
         let asks = asking.still().current(time).map(|wanted| wanted_as(&wanted));
         let hurry: Vec<_> = std::mem::take(&mut *input.asked.lock().unwrap_or_else(PoisonError::into_inner)).into_iter().map(|rate| rate.map(fraction)).collect();
         let log = std::mem::take(&mut *said.lock().unwrap_or_else(PoisonError::into_inner));
-        found.push(json!({
+        let mut answer = json!({
             "events": events(&told), "values": since(&mut values, &accepted), "looked": changed, "reading": reading,
             "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "in_play": [engine.state().now().in_play(time), engine.state().now().in_play(shown_at)], "hurry": hurry, "log": log,
-        }));
+        });
+        super::newer::without_button(&mut answer);
+        found.push(answer);
         if step.get("picture").is_some_and(Value::is_string) {
             shown_at = time;
         }

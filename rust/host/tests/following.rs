@@ -62,6 +62,7 @@ fn shop(rows: &str, bar: Option<i64>) -> PlayerShop {
         price_end_covered: vec![false; each],
         text_in_view: vec![true; each],
         own_open: None,
+        buy_item: false,
     }
 }
 
