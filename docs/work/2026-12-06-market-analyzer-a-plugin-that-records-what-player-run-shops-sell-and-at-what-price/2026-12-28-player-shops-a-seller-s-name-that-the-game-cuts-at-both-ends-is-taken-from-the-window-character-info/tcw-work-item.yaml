@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops: a seller''s name that the game cuts at both ends is taken from
   the window Character Info'
-stage: request
+stage: plan
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
