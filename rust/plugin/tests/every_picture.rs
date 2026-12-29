@@ -102,8 +102,8 @@ fn a_shape_says_what_it_follows_and_is_else_as_it_was() {
         let plain = shape.message();
         for (follows, written) in follows {
             let mut message = shape.clone().following(Follows::ShopRow { row: 0, read_at: 1.0 }).following(follows).message();
-            // As the host takes it from LeafPeek's own plugins
-            assert!(check_shape(&message.clone().into(), &At::NOWHERE, &mut Count { own: true, ..Count::default() }).is_ok());
+            // As the host takes it
+            assert!(check_shape(&message.clone().into(), &At::NOWHERE, &mut Count::default()).is_ok());
             assert_eq!(message.get("follows").map(Json::written).as_deref(), Some(written));
             message.remove("follows");
             assert_eq!(message, plain);

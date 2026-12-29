@@ -137,7 +137,7 @@ mod tests {
         fn take(&self, _: host::given::Line) {}
     }
 
-    /// As in LeafPeek on a computer: they may ask for every picture, and say what a label belongs to.
+    /// As in LeafPeek on a computer: they may ask for every picture. What a label belongs to anybody's plugin may say.
     #[test]
     fn the_plugins_of_a_page_are_leafpeek_s_own() -> Result<(), String> {
         let log: Log = Arc::new(Nowhere);
@@ -156,8 +156,7 @@ mod tests {
         for manifest in found {
             assert_eq!(taken(&manifest), (1, String::new()), "{}", manifest.name);
             // The same plugin.yaml in somebody else's folder
-            let (shapes, why) = taken(&Manifest { own: false, ..manifest });
-            assert!(shapes == 0 && why.contains("follows, which only LeafPeek's own plugins can use"), "{why}");
+            assert_eq!(taken(&Manifest { own: false, ..manifest }), (1, String::new()));
         }
         Ok(())
     }

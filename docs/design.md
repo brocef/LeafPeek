@@ -3348,10 +3348,13 @@ Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_titl
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its
 folder's. The host starts the command in that folder.
 
-**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster, both for LeafPeek's own plugins only, so that they can still change; a plugin of somebody else that uses one is refused with that reason, and `docs/plugins.md` does not name them:
+**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster:
 
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
+  It is for LeafPeek's own plugins only, so that it can still change: a plugin of somebody else that asks for it is refused with that reason, and `docs/plugins.md` does not name it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
+  Every plugin may use it (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`); until then only LeafPeek's own could.
+  It tells a plugin nothing new: the host moves the shape, and the plugin does not learn where to.
 - **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
   Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.

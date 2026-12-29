@@ -83,17 +83,22 @@ fn deals() -> Vec<Group> {
 }
 
 #[test]
-fn only_leafpeek_s_own_plugins_may_say_what_a_shape_follows() -> Result<(), String> {
-    let message = Json::parse(FOLLOWING)?;
-    let refused = Drawing::of(&message, &deals()).err().unwrap_or_default();
-    assert!(refused.contains("follows, which only LeafPeek's own plugins can use in this version"), "{refused}");
-    assert_eq!(Drawing::checked_for(&message, &deals(), true)?.shapes.len(), 3);
+fn what_cannot_be_followed_is_refused_with_its_place() -> Result<(), String> {
+    assert_eq!(Drawing::of(&Json::parse(FOLLOWING)?, &deals())?.shapes.len(), 3);
+    for (right, wrong, why) in [
+        (r#""panel": "descriptions""#, r#""panel": "inventory""#, "a panel that no shape can follow"),
+        (r#""row": 2"#, r#""row": -1"#, "row is not a whole number from 0"),
+        (r#""row": 2"#, r#""row": 2, "seller": "Somebody""#, "a field LeafPeek does not know"),
+    ] {
+        let refused = Drawing::of(&Json::parse(&FOLLOWING.replace(right, wrong))?, &deals()).err().unwrap_or_default();
+        assert!(refused.starts_with("shape ") && refused.contains(why) && !refused.contains("Somebody"), "{refused}");
+    }
     Ok(())
 }
 
 #[test]
 fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result<(), String> {
-    let drawing = Drawing::checked_for(&Json::parse(FOLLOWING)?, &deals(), true)?;
+    let drawing = Drawing::of(&Json::parse(FOLLOWING)?, &deals())?;
     let row = Follows::Row { row: 2, read_at: 812.4 };
     let shown = |of: &dyn Fn(&Follows) -> Option<(i64, i64)>| -> String { drawing.in_place(of, |_| true).get("shapes").map(Json::written).unwrap_or_default() };
     let label = r#"{"shape": "label", "x": 5, "y": 6, "text": "here"}"#;
