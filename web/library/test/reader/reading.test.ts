@@ -276,7 +276,7 @@ describe("what the page is told", () => {
     await game.run(91_000);
     const lines = log.mock.calls.map(([line]) => String(line));
     expect(lines.length).toBe(2);
-    expect(lines[0]).toMatch(/^LeafPeek looked 1[12]\d times in 6[01] seconds, (1\.9|2\.0)\d a second\. The longest gap was (9|10)\d\d ms, a look usually took 60 ms, and the page was hidden, at least for a while\.$/);
+    expect(lines[0]).toMatch(/^\d\d:\d\d:\d\d LeafPeek looked 1[12]\d times in 6[01] seconds, (1\.9|2\.0)\d a second\. The longest gap was (9|10)\d\d ms, a look usually took 60 ms, and the page was hidden, at least for a while\.$/);
     expect(lines[1]).toMatch(/The longest gap was 5\d\d ms, .* in front\.$/);
   });
 });

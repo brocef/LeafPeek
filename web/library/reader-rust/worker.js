@@ -6,7 +6,7 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// e6395e1d74e40967084f78618bb4a14c1ff775749549debff7c27cf05086ed14 web/library/src/reader/reading.ts
+// 757d727f539830430bff8c2b5a4b811184ebaaa468d0d350701aac62c39b3eae web/library/src/reader/reading.ts
 // 7851c79a81961e7f9e29c7bdcbe305dc15ceab994a428bee0bf402a775d67859 web/library/src/reader/rust-worker.ts
 // e83d3c0e467d3feba133c3b9bfa4cfcae45c89f5c4365be24608a3d47c6d4257 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
@@ -14,7 +14,7 @@
 // 25c4af0cc1aaf5ba63a20114f48998b382f88302e8866c3837f7fb1a6c880317 web/library/src/reader/work.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
-// ef8a23d413781609b2d4b46e0d1f3b5ecbee87aeaed294ba04501ba208d78c4b the rest of this file
+// 1c20789a9d7fab0b15565640499474b9191378a4613f18d82c842699cca5c332 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -1433,7 +1433,7 @@ var Reading = class {
 		minute.took.push(took);
 		if (now - minute.since < MINUTE) return;
 		const seconds = (now - minute.since) / 1e3;
-		console.log(`LeafPeek looked ${minute.count} times in ${Math.round(seconds)} seconds, ${(minute.count / seconds).toFixed(2)} a second. The longest gap was ${Math.round(minute.gap)} ms, a look usually took ${Math.round(median(minute.took))} ms, and the page was ${minute.hidden ? "hidden, at least for a while" : "in front"}.`);
+		console.log(`${(/* @__PURE__ */ new Date()).toTimeString().slice(0, 8)} LeafPeek looked ${minute.count} times in ${Math.round(seconds)} seconds, ${(minute.count / seconds).toFixed(2)} a second. The longest gap was ${Math.round(minute.gap)} ms, a look usually took ${Math.round(median(minute.took))} ms, and the page was ${minute.hidden ? "hidden, at least for a while" : "in front"}.`);
 		share.minute = {
 			since: now,
 			count: 0,
