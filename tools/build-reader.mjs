@@ -58,10 +58,9 @@ const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u
 
 /** LeafPeek's version with a checksum of the files, so that an address never changes what it holds. */
 export function versionOf(tree, files) {
-  // While LeafPeek's Python is there, its version counts, as for tools/build_reader.py. Afterwards the one in Rust does.
-  const python = statSync(join(tree, "leafpeek/__init__.py"), { throwIfNoEntry: false });
-  const own = python ? /^__version__ = "([^"]+)"/m.exec(at(tree, "leafpeek/__init__.py")) : /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(at(tree, "rust/Cargo.toml"));
-  if (!own) throw new Stop(`${python ? "leafpeek/__init__.py" : "rust/Cargo.toml"} does not say LeafPeek's version.`);
+  // This is the reader in Rust, so the version in Rust counts, also while LeafPeek's Python with its older one is still there: a site shows players this number.
+  const own = /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(at(tree, "rust/Cargo.toml"));
+  if (!own) throw new Stop("rust/Cargo.toml does not say LeafPeek's version.");
   const version = `${own[1]}-${sha256(Object.keys(files).sort().map((name) => `${sha256(files[name])} ${name}\n`).join("")).slice(0, 12)}`;
   if (!new RegExp(`^${VERSION}$`).test(version)) throw new Stop(`${JSON.stringify(version)} cannot be part of an address: LeafPeek's version may hold only letters, digits, '.', '_' and '-'.`);
   return version;

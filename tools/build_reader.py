@@ -266,11 +266,11 @@ def make(tree: Path, names: Iterable[str], listed: Mapping[str, Any], downloads:
     return version_of(tree, files), files
 
 
-def version_of(tree: Path, files: Mapping[str, bytes]) -> str:
-    """LeafPeek's version with a checksum of the files, so that an address never changes what it holds."""
-    own = re.search(r'^__version__ = "([^"]+)"', (tree / "leafpeek" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE)
+def version_of(tree: Path, files: Mapping[str, bytes], where: str = "leafpeek/__init__.py", line: str = r'^__version__ = "([^"]+)"') -> str:
+    """LeafPeek's version with a checksum of the files, so that an address never changes what it holds. `where` and `line` say which file has it."""
+    own = re.search(line, (tree / where).read_text(encoding="utf-8"), re.MULTILINE)
     if own is None:
-        raise Stop("leafpeek/__init__.py does not say its version.")
+        raise Stop(f"{where} does not say its version.")
     version = f"{own[1]}-{_sha256(''.join(f'{_sha256(files[name])} {name}\n' for name in sorted(files)).encode())[:12]}"
     if not re.fullmatch(VERSION, version):
         raise Stop(f"{version!r} cannot be part of an address: LeafPeek's version may hold only letters, digits, '.', '_' and '-'.")

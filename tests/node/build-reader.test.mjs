@@ -97,6 +97,8 @@ test("a letter of HTML that is not known, and a part without a licence, stop the
 test("a version's folder is made whole, and only the versions made here before go", (t) => {
   const folder = folderFor(t), files = { "worker.js": Buffer.from("work"), "packages.json": Buffer.from("[]") }, version = versionOf(TREE, files);
   assert.match(version, /^\d+\.\d+\.\d+(-dev)?-[0-9a-f]{12}$/);
+  const inRust = readFileSync(join(TREE, "rust", "Cargo.toml"), "utf8").split("[workspace.package]")[1].split('version = "')[1].split('"')[0];
+  assert.equal(version.slice(0, -13), inRust, "the reader is given out under another version than LeafPeek's in Rust");
   const [old, notOurs, left, busy] = ["0.1.0-0123456789ab", "0.1.0-ba9876543210", ".0.1.0-0123456789ab.x.new", ".0.1.0-0123456789ab.y.new"].map((name) => join(folder, name));
   for (const other of [old, notOurs, left, busy]) mkdirSync(other);
   writeFileSync(join(old, "packages.json"), "[]");
