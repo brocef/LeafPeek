@@ -229,7 +229,7 @@ fn each_picture_is_kept_as_it_was_with_its_time_and_its_age() {
     }
     assert_eq!((made.started.get(), made.stopped.get()), (1, 1));
     let said = made.said();
-    assert!(said.contains("180 pictures in 3.0 seconds, 60.0 a second; 0 of them") && said.contains("Lost, since this program was behind: 0."), "{said}");
+    assert!(said.contains("180 pictures in 3.0 seconds, 60.0 a second; 0 of them") && said.contains("Lost, since this program was behind or could not use them: 0."), "{said}");
     assert!(said.contains("They came 12 ms after") || said.contains("They came 13 ms after"), "{said}");
 }
 
@@ -253,7 +253,7 @@ fn lost_pictures_are_counted_and_noted_where_they_are_missing() {
     assert_eq!(notes, [(0.2, "2 pictures were"), (0.5, "1 picture was")]);
     let kinds: Vec<_> = made.holds().into_iter().map(|(_, kind)| kind).collect();
     assert_eq!(kinds, ["window_found", "frame 1", "note", "frame 2", "note"]);
-    assert!(made.said().contains("behind: 3.") && made.said().contains("two pictures: 300 ms"), "{}", made.said());
+    assert!(made.said().contains("could not use them: 3.") && made.said().contains("two pictures: 300 ms"), "{}", made.said());
 }
 
 #[test]
@@ -400,8 +400,77 @@ fn a_disk_that_becomes_full_leaves_a_recording_that_can_be_read() {
 }
 
 #[test]
-fn a_chosen_folder_must_be_there_and_in_no_repository() {
+fn a_folder_in_this_repository_is_refused_whether_or_not_it_is_there() {
     assert!(fits_for_names(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap_err().contains("Git repository"));
-    assert!(fits_for_names(&std::env::temp_dir().join("leafpeek-no-such-folder")).unwrap_err().contains("There is no folder"));
+    assert!(fits_for_names(&Path::new(env!("CARGO_MANIFEST_DIR")).join("no/such/folder")).unwrap_err().contains("Git repository"));
     assert_eq!(fits_for_names(&std::env::temp_dir()), Ok(()));
+}
+
+/// A folder of its own in the computer's place for such, with a data folder, a repository, and links where the system has them.
+struct Places(PathBuf);
+
+impl Places {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().canonicalize().unwrap().join(format!("leafpeek-destination-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(path.join("repository/.git")).unwrap();
+        std::fs::create_dir_all(path.join("own/settings")).unwrap();
+        Self(path)
+    }
+
+    /// Where a recording goes with this LeafPeek folder and this setting `data_folder`.
+    fn chosen(&self, leafpeek: &str, setting: &str, to: Option<&str>) -> Result<PathBuf, String> {
+        let mut around = commands::computer::around();
+        (around.leafpeek, around.home) = (self.0.join(leafpeek), self.0.clone());
+        if !setting.is_empty() {
+            std::fs::write(around.leafpeek.join("settings/core.yaml"), format!("data_folder: '{}'\n", self.0.join(setting).display())).unwrap();
+        }
+        let to = to.map(|to| self.0.join(to).display().to_string());
+        destination("fast", to.as_deref(), &around)
+    }
+}
+
+impl Drop for Places {
+    fn drop(&mut self) {
+        _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn no_way_to_choose_the_folder_leads_into_a_repository() {
+    let places = Places::new("refused");
+    let is_refused = |chosen: Result<PathBuf, String>| chosen.is_err_and(|why| why.contains("is a Git repository"));
+    assert!(is_refused(places.chosen("repository", "", None))); // LEAFPEEK_DATA
+    assert!(is_refused(places.chosen("repository/not/there/yet", "", None)));
+    assert!(is_refused(places.chosen("own", "repository/data", None)));
+    assert!(is_refused(places.chosen("own", "", Some("repository"))));
+    let names: Vec<_> = std::fs::read_dir(places.0.join("repository")).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(names, [".git"]); // nothing was made there
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(places.0.join("repository"), places.0.join("own/recordings")).unwrap();
+        std::fs::remove_file(places.0.join("own/settings/core.yaml")).unwrap();
+        assert!(is_refused(places.chosen("own", "", None)));
+    }
+}
+
+#[test]
+fn a_folder_outside_is_taken_and_made_where_it_is_the_data_folder() {
+    let places = Places::new("taken");
+    assert_eq!(places.chosen("own", "", None), Ok(places.0.join("own/recordings/fast")));
+    assert_eq!(places.chosen("own", "other/data", None), Ok(places.0.join("other/data/recordings/fast")));
+    assert!(places.0.join("other/data/recordings").is_dir());
+    assert_eq!(places.chosen("own", "", Some("own")), Ok(places.0.join("own/fast")));
+    assert!(places.chosen("own", "", Some("missing")).is_err_and(|why| why.contains("There is no folder")));
+    assert!(!places.0.join("missing").exists());
+}
+
+/// macOS said that there was a new picture, and yet there is none: it had no free place, or its pixels were arranged in another way.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_new_picture_that_was_not_copied_is_lost() {
+    use mac::stream::{Sign, Word};
+    let came = |word, dropped| here::came(Sign { at: 1.0, word, picture: None, dropped, age: None }, |_| None).what;
+    assert!(matches!(came(Word::New, true), What::Lost) && matches!(came(Word::New, false), What::Lost));
+    assert!(matches!(came(Word::Idle, false), What::Nothing));
+    assert!(matches!(came(Word::Ended("x".to_owned()), false), What::Ended(_)));
 }

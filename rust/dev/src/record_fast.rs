@@ -9,7 +9,7 @@
 //! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac::stream`), and Windows by one over the same session
 //! with which LeafPeek reads (`rust/windows/src/lasting.rs`).
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
@@ -54,7 +54,7 @@ pub struct Came {
 pub enum What {
     /// The area where the game draws, at the game's own size.
     Picture(Arc<Pixels>),
-    /// There was a picture, but this program was behind, and it is gone.
+    /// There was a picture, but this program was behind or could not use it, and it is gone.
     Lost,
     /// No picture: nothing changed, or the system says why there is none.
     #[cfg_attr(windows, allow(dead_code))] // Windows sends nothing then
@@ -120,21 +120,10 @@ pub fn run(given: &Given, around: &Around) -> Done {
     let whole = |name| given.whole(name).and_then(|number| u32::try_from(number).ok()).unwrap_or(1);
     let asked = Asked { seconds: whole("seconds"), a_second: whole("rate") };
     let name = given.text("name").unwrap_or_default();
-    if !matches!(Path::new(name).components().collect::<Vec<_>>().as_slice(), [Component::Normal(_)]) {
-        return Err(format!("{name:?} is no name for a recording. It lies in the data folder's recordings, so give a name alone. Another folder goes behind --to."));
-    }
+    let path = destination(name, given.text("to"), around)?;
     let (platform, fast) = ((around.platform)()?, here::fast(around)?);
     if let Some(missing) = platform.permissions.missing() {
         return Err(missing);
-    }
-    let path = match given.text("to") {
-        None => around.recording_path(name),
-        Some(to) => around.recording_path(&Path::new(to).join(name).to_string_lossy()),
-    }
-    .map_err(|ended| ended.0)?;
-    let folder = path.parent().unwrap_or(Path::new("."));
-    if given.text("to").is_some() {
-        fits_for_names(folder)?;
     }
     around.hear_stops();
     let person = Person { say: &|line| around.out.line(line), pause: &*around.pause, stops: &|| around.asked.load(Ordering::SeqCst) };
@@ -146,11 +135,36 @@ pub fn run(given: &Given, around: &Around) -> Done {
     Ok(0)
 }
 
-/// A folder that the person chose. It must be there, so that a slip of the pen makes no new one, and in no repository, since the pictures show names.
+/// Where the recording goes. Its folder is there afterwards, and in no repository, however it was chosen: by `--to`, by the setting `data_folder`, by
+/// `LEAFPEEK_DATA` or by a link.
+fn destination(name: &str, to: Option<&str>, around: &Around) -> Result<PathBuf, String> {
+    if !matches!(Path::new(name).components().collect::<Vec<_>>().as_slice(), [Component::Normal(_)]) {
+        return Err(format!("{name:?} is no name for a recording. It lies in the data folder's recordings, so give a name alone. Another folder goes behind --to."));
+    }
+    let given = to.map_or_else(|| name.to_owned(), |to| Path::new(to).join(name).to_string_lossy().into_owned());
+    let folder = |path: &Path| path.parent().unwrap_or(path).to_path_buf();
+    let wanted = folder(&around.recording_there(&given).map_err(|ended| ended.0)?);
+    // One that the person named must be there, so that a slip of the pen makes no new one
+    if to.is_some() && !wanted.is_dir() {
+        return Err(format!("There is no folder {}. Make it first.", wanted.display()));
+    }
+    fits_for_names(&wanted)?; // before anything is made
+    let path = around.recording_path(&given).map_err(|ended| ended.0)?; // LeafPeek takes its own folder where the data folder cannot be made
+    let made = folder(&path);
+    fits_for_names(&made)?;
+    around.shelf.files.make_folders(&made).map_err(|error| format!("The folder {} cannot be made: {error}", made.display()))?;
+    fits_for_names(&made)?; // now that all of it is there, no `..` in its name leads elsewhere
+    Ok(path)
+}
+
+/// The pictures show names, so they go into no repository. Of a folder that is not there yet, what is there of it decides.
 fn fits_for_names(folder: &Path) -> Result<(), String> {
-    let whole = folder.canonicalize().map_err(|_| format!("There is no folder {}. Make it first.", folder.display()))?;
+    let refused = |error: std::io::Error| format!("The folder {} cannot be used: {error}", folder.display());
+    let folder = std::path::absolute(folder).map_err(refused)?;
+    let there = folder.ancestors().find(|above| above.exists()).unwrap_or(&folder);
+    let whole = there.canonicalize().map_err(refused)?;
     match whole.ancestors().find(|above| above.join(".git").exists()) {
-        Some(above) => Err(format!("{} is a Git repository. The pictures show other players' names, so choose a folder outside it.", above.display())),
+        Some(above) => Err(format!("{} is a Git repository. The pictures show other players' names, so choose a folder outside it with --to.", above.display())),
         None => Ok(()),
     }
 }
@@ -399,7 +413,7 @@ impl Told {
             _ => "The system did not say when the screen showed them.".to_owned(),
         };
         format!(
-            "{pictures} pictures in {seconds:.1} seconds, {a_second:.1} a second; {unchanged} of them equal the one before.\nLost, since this program was behind: {lost}. The longest time \
+            "{pictures} pictures in {seconds:.1} seconds, {a_second:.1} a second; {unchanged} of them equal the one before.\nLost, since this program was behind or could not use them: {lost}. The longest time \
              between two pictures: {:.0} ms.\n{age}",
             1000.0 * gap
         )
@@ -481,6 +495,7 @@ mod here {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
+    use mac::grab::Shot;
     use mac::stream::{Lasting, Sign, Taken, Word};
     use system::Clock;
 
@@ -507,6 +522,19 @@ mod here {
         }
     }
 
+    /// `cut` gives the area where the game draws.
+    pub fn came(Sign { at, word, picture, age, .. }: Sign, cut: impl FnOnce(&Shot) -> Option<Arc<Pixels>>) -> Came {
+        let what = match (word, picture) {
+            (Word::Ended(why), _) => What::Ended(why),
+            // One that cannot be cut has another size than was asked for
+            (_, Some(Taken { shot, place: _place })) => cut(&shot).map_or(What::Lost, What::Picture),
+            // It was new, and yet it was not copied: no place was free, or its pixels are arranged in another way than was asked for
+            (Word::New, None) => What::Lost,
+            _ => What::Nothing,
+        };
+        Came { at, age, what }
+    }
+
     struct Lasts {
         capture: Lasting,
         signs: Receiver<Sign>,
@@ -514,15 +542,8 @@ mod here {
 
     impl Runs for Lasts {
         fn next(&mut self, within: f64) -> Option<Came> {
-            let Sign { at, word, picture, dropped, age } = self.signs.recv_timeout(Duration::try_from_secs_f64(within).unwrap_or_default()).ok()?;
-            let what = match (word, picture) {
-                (Word::Ended(why), _) => What::Ended(why),
-                // One that cannot be cut has another size than was asked for
-                (_, Some(Taken { shot, place: _place })) => self.capture.frame(&shot).map_or(What::Lost, |frame| What::Picture(frame.pixels().clone())),
-                _ if dropped => What::Lost,
-                _ => What::Nothing,
-            };
-            Some(Came { at, age, what })
+            let sign = self.signs.recv_timeout(Duration::try_from_secs_f64(within).unwrap_or_default()).ok()?;
+            Some(came(sign, |shot| self.capture.frame(shot).ok().map(|frame| frame.pixels().clone())))
         }
 
         fn window(&self) -> Result<GameWindow, CaptureFailure> {
