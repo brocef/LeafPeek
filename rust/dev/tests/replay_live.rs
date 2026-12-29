@@ -75,7 +75,7 @@ fn a_recording_is_played_to_leafpeek_and_nothing_is_left_behind() {
         assert!(said.contains(words), "{words} is not in:\n{said}");
     }
     // Both runs took the pictures for a game that is played
-    assert!(said.contains("event game_window_found 1") && said.contains("event stint_started 1"), "{said}");
+    assert!(said.contains("event game_window_found 1") && said.contains("event stint_started 1") && said.contains(" sessions 1"), "{said}");
     assert!(!said.contains("Read: 0.0 pictures"), "{said}");
     assert_eq!((folder.names("temporary"), folder.names("data"), folder.names("data/recordings")), (Vec::new(), vec!["recordings".to_owned()], vec!["made".to_owned()]));
 }

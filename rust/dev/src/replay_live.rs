@@ -21,10 +21,12 @@ use commands::{computer, program, run, words};
 use engine::subscriptions::Subscription;
 use frames::clips::Clips;
 use frames::replay::made_on;
+use host::core::Host;
 use host::joining::Reader;
 use server::quiet_server::QuietServer;
 use system::web::{Answer, Web};
 use system::{Platform, System};
+use types::Object;
 
 use crate::making::Done;
 use crate::plugin_program;
@@ -33,6 +35,10 @@ use game::{Allowed, Asked, Film, Game, Goes, Handover, TAIL};
 
 /// Looks a second at leisure: as many as LeafPeek has at each setting above.
 const LOOKS: &str = "5";
+/// The buttons of the Progression Tracker that begin a session and end it, which a player presses. They are pressed so many seconds before the game goes on, and
+/// after its end.
+const BEGIN: (&str, f64) = ("Start session", 0.5);
+const END: (&str, f64) = ("End", 0.5);
 /// How often the engine is looked at, to see when a picture was read. It is asked for two addresses each time, which costs next to nothing.
 const WATCH: Duration = Duration::from_millis(1);
 /// So often in between, the memory is asked for.
@@ -196,9 +202,17 @@ fn play(film: &Arc<Film>, handover: Handover, goes: Goes, wanted: &Wanted) -> Re
     let given = words::program(program::VERSION).parse(&["run", "--port", "0"].map(str::to_owned), 80).map_err(|exit| exit.errors)?;
     let server = QuietServer::bound(&*around.ports, 0, Vec::new()).map_err(|error| error.to_string())?;
     let mut watching = None;
-    let code = run::run_told(&given, &around, server, false, |reader| {
+    let code = run::run_told(&given, &around, server, false, |host, reader| {
         let events = reader.engine.subscribe(KINDS);
-        let watch = Watch { reader: Arc::downgrade(reader), events: events.clone(), game: game.clone(), film: film.clone(), asked, clock: around.clock.clone() };
+        let watch = Watch {
+            host: Arc::downgrade(host),
+            reader: Arc::downgrade(reader),
+            events: events.clone(),
+            game: game.clone(),
+            film: film.clone(),
+            asked,
+            clock: around.clock.clone(),
+        };
         watching = std::thread::Builder::new().name("replay watching".to_owned()).spawn(move || watch.until_the_end()).ok().map(|thread| (thread, events));
     });
     asked.store(true, Ordering::SeqCst); // also when LeafPeek did not even start
@@ -222,7 +236,8 @@ fn play(film: &Arc<Film>, handover: Handover, goes: Goes, wanted: &Wanted) -> Re
 
 /// Looks at the engine from beside it, and ends the run with the film.
 struct Watch {
-    /// Not held, since the run ends its engine itself.
+    /// Neither is held, since the run ends them itself.
+    host: Weak<Host>,
     reader: Weak<Reader<Clips>>,
     events: Arc<Subscription>,
     game: Arc<Game>,
@@ -232,12 +247,22 @@ struct Watch {
 }
 
 impl Watch {
+    fn press(&self, button: &str) {
+        if let Some(host) = self.host.upgrade() {
+            _ = host.send(&Object::new().with("type", "click").with("plugin", "progression_tracker").with("id", button).into()); // where it does not run, there is no session
+        }
+    }
+
     /// What was seen, and whether the film came to its end.
     fn until_the_end(self) -> (Played, bool) {
         let (mut played, mut last, mut turn) = (Played::default(), None, 0_u32);
         let mut begun: Option<(f64, Option<f64>)> = None;
+        let mut presses = [(BEGIN.0, -BEGIN.1), (END.0, self.film.length() + END.1)].into_iter().peekable();
         while !self.asked.load(Ordering::SeqCst) {
             let moment = self.game.moment().unwrap_or(f64::NEG_INFINITY);
+            if let Some((button, _)) = presses.next_if(|(_, at)| moment >= *at) {
+                self.press(button);
+            }
             if moment >= 0.0 && begun.is_none() {
                 begun = Some(((self.clock)(), here::processor_time()));
             }
