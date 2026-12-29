@@ -181,7 +181,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
 | Player shops | Supported | A title with a sign LeafPeek has no picture of, such as "[" or "?", is not read. The count of a "Moon and Sun Cape" reads since 2026-12-26, in one real list. | [player shops][cap-player-shops], [test_cape_count.py][t-cape] |
-| A seller's name from the window "Character Info" | Untested | Built from cuts of three shops at 2560 × 1440 with the interface at double size, and tested with made pictures. Not used in the running game yet ([task][task-seller-info-windows]). The name must be whole in that window, and 3 of its letters whole in the shop. | [character_info.rs][t-character-info], [design.md][design] (6.5) |
+| A seller's name from the window "Character Info" | Untested | Built from cuts of three shops at 2560 × 1440 with the interface at double size, and read right in a recording of 2,160 pictures with two clicks on SELLER INFO. Not used in the running game yet. The name must be whole in that window, and 3 of its letters whole in the shop. | [character_info.rs][t-character-info], [design.md][design] (6.5) |
 | The window "To sell" | Supported | At 2560 × 1440 with the interface at double size, in eight cuts of the owner's recording: of 492 pictures, found in exactly the 158 that show it. Other sizes were not tried. | [to_sell.rs][t-to-sell], [design.md][design] (6.5) |
 | Which item "To sell" is for, and its prices beside it | Supported | At 2560 × 1440 with the interface at double size, in the same eight cuts: of the 12 times that the window opened the item was known in 7, and never taken for another. The other five have no picture from before the window opened. Throwing stars, lines below the window, and the last own price were not seen there. Not used in the running game yet. | [to_sell_recordings.rs][t-to-sell-item], [design.md][design] (6.5) |
 | Item names in descriptions | Supported | Only names whose letters are learned. An improved item's "(+N)" is read for 1 to 7, 9 and 10; with any other N the whole name stays unread. | [item descriptions][cap-descriptions], [the "(+N)" on Windows][w-plus-n], [the "(+5)"][w-plus-5] |
@@ -365,7 +365,6 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-change-channel]: ../tests/test_change_channel.py
 [t-character-info]: ../rust/market/tests/character_info.rs
 [task-seller-info-mac]: ../tasks/seller-info-mac.yaml
-[task-seller-info-windows]: ../tasks/seller-info-windows.yaml
 [t-to-sell]: ../rust/reader/tests/to_sell.rs
 [t-to-sell-item]: ../rust/market/tests/to_sell_recordings.rs
 [t-cash-shop]: ../tests/test_cash_shop.py
