@@ -1042,7 +1042,7 @@ mod tests {
                     let pixels = beside(button.look.view(), other.look.view()).zip(&button.tells).filter(|(_, tells)| **tells);
                     pixels.filter(|((one, other), _)| farthest(*one, *other) > NEAR_BUTTON || light_off(*one, *other, Some(LIGHT)) > NEAR_BUTTON_LIGHT).count()
                 });
-                (telling(which), far.min().unwrap())
+                (telling(which), far.min().unwrap_or(0))
             })
             .collect();
         assert!(found.iter().all(|(all, far)| *all >= 400 && 2 * far > *all), "{found:?}");
