@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/official-web-app/overlay
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/drawing-description
+  changed:
+    - leafpeek.taxonomy/overlay
+    - leafpeek.taxonomy/ui-part
+  removed: []
