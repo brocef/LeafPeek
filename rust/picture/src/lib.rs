@@ -16,7 +16,7 @@ mod resize;
 pub mod spacing;
 
 pub use blur::blurred;
-pub use counting::{Bits, Counted, Shape, Test, places_holding};
+pub use counting::{Bits, Counted, Shape, Test, places_holding, places_within};
 pub use find::{Finder, Place, ROUGH};
 pub use glyphs::{Font, Glyph, LetterError, SPACE, columns};
 pub use grey::grey;

@@ -3,7 +3,7 @@
 
 use leafpeek_picture::{
     Bits, Counted, Grid, Mask, Neighbours, Pixels, Shape, Test, best_match, best_match_from, blurred, components, dilated, dilated_cross, eroded, every_other, grey, halved,
-    in_range, matched, mean, median, opposite, order, percentile, places_holding, resized, resized_doubles,
+    in_range, matched, mean, median, opposite, order, percentile, places_holding, places_within, resized, resized_doubles,
 };
 
 type Outcome = Result<(), &'static str>;
@@ -133,4 +133,20 @@ fn a_shape_is_found_also_where_it_is_cut_off() {
     let test = Test { mask: &bits, held: &bits.held(), shape: &shape, share: 1.0, least: 3 };
     assert_eq!(places_holding([test]), [Counted { row: 32, column: 29, counts: [3] }, Counted { row: 32, column: 34, counts: [8] }]);
     assert_eq!((bits.count(&shape, 32, 34), bits.count(&shape, 32, 35), bits.count(&shape, 99, 0)), (8, 4, 0));
+}
+
+#[test]
+fn places_in_some_rows_and_columns_are_those_of_the_full_list() {
+    let shape = Shape::new(mask(&["####", "#..#", "####"]).view());
+    // Most pixels are set, so that places pass over every side and inside
+    let picture = Mask::by_rows(45, 50, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [u8::from((row * 7 + column * 5) % 11 != 0)]));
+    let bits = Bits::new(picture.view());
+    let held = bits.held();
+    let test = Test { mask: &bits, held: &held, shape: &shape, share: 1.0, least: 2 };
+    let full: Vec<_> = places_holding([test]).iter().map(|place| (place.row, place.column)).collect();
+    for (rows, columns) in [(0..31, 0..999), (31..999, 0..999), (31..45, 0..31), (31..45, 31..999), (40..60, 20..70), (0..999, 0..999), (50..50, 0..9), (99..999, 99..999)] {
+        let wanted: Vec<_> = full.iter().copied().filter(|(row, column)| rows.contains(row) && columns.contains(column)).collect();
+        assert_eq!(places_within(test, rows.clone(), columns.clone()), wanted, "{rows:?}, {columns:?}");
+        assert!(wanted.len() > 10 || rows.start >= 50, "{rows:?}, {columns:?}");
+    }
 }

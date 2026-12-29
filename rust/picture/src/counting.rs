@@ -1,6 +1,8 @@
 //! Counting, at each place of a mask, how many pixels of a small shape fall on it: what the search for the pointer's hand does. Python has a Fourier
 //! transform and correlations for that (`builtin/pointer.py`), whose results it rounds to whole numbers or gives a margin; here they are counted.
 
+use std::ops::Range;
+
 use crate::{Grid, View};
 
 /// The side of a shape's square: that of the pictures of the pointer's hand.
@@ -217,6 +219,28 @@ pub fn places_holding<const T: usize>(tests: [Test<'_>; T]) -> Vec<Counted<T>> {
                 }
             }
             found.push(Counted { row, column, counts });
+        }
+    }
+    found
+}
+
+/// The rows and columns of the places that `places_holding` finds with this one test, but only in these rows and columns, such as those where the shape
+/// lies over an area's side. It has a loop of its own: when the one above could be asked for a part, every other use of it took a fifth longer (2026-12-29).
+pub fn places_within(test: Test<'_>, rows: Range<usize>, columns: Range<usize>) -> Vec<(usize, usize)> {
+    let ((height, _), (tall, wide)) = (test.mask.size, test.mask.places());
+    let (first, columns) = (rows.start, columns.start..columns.end.min(wide));
+    let (mut fewest, mut found) = (Vec::new(), Vec::new());
+    for row in first..rows.end.min(tall) {
+        // As above, the limits change only over the area's top and bottom.
+        if row == first || row <= OUT || row >= height {
+            fewest.clear();
+            fewest.extend(columns.clone().map(|column| test.fewest(row, column)));
+        }
+        let held = test.held.row(row).iter().skip(columns.start);
+        for ((column, fewest), _) in columns.clone().zip(&fewest).zip(held).filter(|((_, fewest), held)| held >= fewest) {
+            if test.mask.count_of(test.shape, row, column, u32::from(*fewest)).is_some() {
+                found.push((row, column));
+            }
         }
     }
     found

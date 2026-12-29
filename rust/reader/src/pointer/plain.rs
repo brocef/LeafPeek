@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use picture::{Area, LetterSet, Pixels, View};
 
-use super::{FORMS, Placed, finds, is_own, search};
+use super::{FORMS, Placed, finds_by, is_own, search_by};
 use crate::panels::{Context, Fault};
 
 type Tried = Result<(), Fault>;
@@ -28,8 +28,11 @@ impl Chance {
     }
 }
 
-/// Of each form, the colour at each of its 32 x 32 places, None where it is see-through.
-static DRAWN: LazyLock<Vec<Vec<Vec<Option<[u8; 3]>>>>> = LazyLock::new(|| {
+/// The colour at each of a form's 32 x 32 places, None where it is see-through.
+type Drawn = Vec<Vec<Option<[u8; 3]>>>;
+
+/// Each form, in the order of the forms.
+static DRAWN: LazyLock<Vec<Drawn>> = LazyLock::new(|| {
     let colour = |solid: &[(usize, usize, [u8; 3])], row, column| solid.iter().find(|(down, right, _)| (*down, *right) == (row, column)).map(|(_, _, colour)| *colour);
     FORMS.all.iter().map(|form| (0..32).map(|row| (0..32).map(|column| colour(&form.solid, row, column)).collect()).collect()).collect()
 });
@@ -112,28 +115,30 @@ fn plain_ground(height: usize, width: usize, colour: [u8; 3]) -> Pixels {
     Pixels::by_rows(height, width, |_, into| into.fill(colour))
 }
 
-/// Asks `search` and `finds` for these areas of the picture, one after the other, as the readers of one picture do. Gives how many hands were found.
+/// Asks `search` and `finds` for these areas of the picture, one after the other, as the readers of one picture do: once as they are, and once as if the
+/// forms shared no square. Gives how many hands were found.
 fn compare(picture: &Pixels, areas: &[Area]) -> Result<usize, Fault> {
-    let (pointer, mut known, mut hands) = (Cell::new(None), None, 0);
-    let context = Context {
-        browser: false,
-        letters: LetterSet::Crossover,
-        whole: picture.view(),
-        start: None,
-        kept: None,
-        pointer: &pointer,
-        refused: &Cell::new(None),
-        shop: &Cell::default(),
-    };
-    for its in areas {
-        let area = picture.view().cut(*its);
-        let plain = plain_search(area);
-        assert_eq!(search(area, &context)?, plain, "searched in {its:?}");
-        assert_eq!(finds(area, &context)?, plain_finds(picture.view(), area, &plain, &mut known), "found in {its:?}");
-        assert_eq!(pointer.get(), known, "the pointer after {its:?}");
-        hands += plain.len();
+    let plainly: Vec<Vec<Placed>> = areas.iter().map(|its| plain_search(picture.view().cut(*its))).collect();
+    for shared in [FORMS.shared.as_ref(), None] {
+        let (pointer, mut known, way) = (Cell::new(None), None, if shared.is_some() { "by the square" } else { "by counting" });
+        let context = Context {
+            browser: false,
+            letters: LetterSet::Crossover,
+            whole: picture.view(),
+            start: None,
+            kept: None,
+            pointer: &pointer,
+            refused: &Cell::new(None),
+            shop: &Cell::default(),
+        };
+        for (its, plain) in areas.iter().zip(&plainly) {
+            let area = picture.view().cut(*its);
+            assert_eq!(&search_by(shared, area, &context)?, plain, "searched {way} in {its:?}");
+            assert_eq!(finds_by(shared, area, &context)?, plain_finds(picture.view(), area, plain, &mut known), "found {way} in {its:?}");
+            assert_eq!(pointer.get(), known, "the pointer {way} after {its:?}");
+        }
     }
-    Ok(hands)
+    Ok(plainly.iter().map(Vec::len).sum())
 }
 
 /// The sides of an area at which the search changes its way, and one on which each strip has its whole length.
