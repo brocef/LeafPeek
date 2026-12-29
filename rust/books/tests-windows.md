@@ -176,7 +176,7 @@ book does not come. Cases were added after that: a shape that changes at its pla
 | `test_topmost_beside_another_overlay_nothing_moves` | book, `moved` |
 | `test_beside_another_overlay_they_are_made_topmost_again_when_they_are_not_in_place` | book, `moved` |
 | `test_beside_another_overlay_and_a_window_that_does_not_cover_the_game_they_are_topmost` | book, `moved` |
-| `test_alone_they_are_made_topmost_at_every_drawing_even_in_place` | book, `moved` |
+| `test_alone_they_are_made_topmost_at_every_drawing_even_in_place` | **Otherwise on purpose**: Rust makes them topmost only when they do not lie right (docs/design.md, section 5.3a). `stacking.rs`, `in_place_with_nothing_else_over_the_game_nothing_moves` and `whatever_does_not_lie_right_is_put_on_top`; book, `moved`: 417 cases that differ, each by a second form of the rule in `windows_book.rs`; live, `own_overlay.rs` |
 | `test_a_window_whose_class_is_only_like_the_overlay_s_covers_the_game` | **MISSING**: a class name that only resembles the overlay's (`above` in `canvas.rs`) |
 | `test_covered_beside_another_overlay_they_go_beneath_the_cover_and_never_beneath_the_other` | book, `moved` |
 | `test_covered_nothing_moves_wherever_another_overlay_lies` | book, `moved` |

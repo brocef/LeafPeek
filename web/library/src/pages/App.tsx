@@ -20,6 +20,7 @@ import { senderOf } from "./send.js";
 import { Settings } from "./Settings.js";
 import { connectionSentence, UNKNOWN, type Sentence } from "./sentence.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
+import { paceText, usePace } from "./usePace.js";
 import { useSnapshot } from "./useSnapshot.js";
 import { useStopping } from "./useStopping.js";
 
@@ -65,6 +66,8 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const { stopping, shuttingDown } = useStopping(snapshot, own?.stopping ?? false);
   const program = own === null ? UNKNOWN : { stopping, command: own.started_with, here: own.here };
   const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading, program);
+  const usable = snapshot.state === "connected" && !stopping; // LeafPeek takes nothing once it is ending
+  const pace = usePace(usable && says == null ? paceText(view.reading) : null); // an app that says something else of reading knows better than the last view
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
   const strip = top == null ? null : <div className="lp-top">{top}</div>;
   const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
@@ -74,7 +77,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
       <LookProvider look={look ?? {}}>
         <div className="lp-app">
           <nav className="lp-side" aria-label="LeafPeek">
-            <Brand version={version} /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
+            <Brand version={version} pace={null} /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
           </nav>
           <main className="lp-main">{strip}{banners(notices)}{banner}</main>
         </div>
@@ -82,7 +85,6 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
     );
   }
 
-  const usable = snapshot.state === "connected" && !stopping; // LeafPeek takes nothing once it is ending
   const send = usable ? sender : null;
   let page: ReactNode;
   if (route === null) {
@@ -105,7 +107,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
     <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} />
+          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} pace={pace} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}

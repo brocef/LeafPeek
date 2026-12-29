@@ -1,6 +1,7 @@
 //! Compares the overlay's part of the package `windows` with what Python gave: the book `rust/books/windows.jsonl.gz`, which `tools/answers_windows.py`
 //! writes. What GDI measures and draws is compared only under the version of Windows that the book was written on.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -35,7 +36,9 @@ impl Letters for Made {
 
 /// Compares the whole book, prints the counts for each function, and says whether nothing differs.
 pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
-    compare_with(file, show, |head| {
+    let spared = Rc::new(Cell::new(0_usize));
+    let counts = spared.clone();
+    let equal = compare_with(file, show, |head| {
         let same_windows = text_of(head, "windows").is_some_and(here);
         move |function, line| {
             let (given, python) = (line.get("arguments")?, line.get("answer")?);
@@ -44,9 +47,43 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
                 return Some(Found::Elsewhere);
             }
             let rust = if of_gdi { by_gdi(function, given)? } else { answer(function, given)? };
-            Some(if rust == *python { Found::Equal } else { Found::Different(rust) })
+            // Rust leaves both windows where Python put them on top once more, on purpose. The answer has to be so in just the cases of `lies_right`
+            let expected = if function == "moved" && *python == json!("Topmost") && lies_right(given)? {
+                counts.set(counts.get() + 1);
+                json!("Stay")
+            } else {
+                python.clone()
+            };
+            Some(if rust == expected { Found::Equal } else { Found::Different(rust) })
         }
-    })
+    })?;
+    println!("moved: in {} of them Rust leaves the windows where Python puts them on top again, on purpose; {LIE_RIGHT} are expected", spared.get());
+    Ok(equal && spared.get() == LIE_RIGHT)
+}
+
+/// In so many cases of the book Python puts both windows on top although they lie right.
+const LIE_RIGHT: usize = 417;
+
+/// Whether the overlay's windows (1 is the drawing, 2 the controls) lie right over a game that nothing covers. Written from the design (docs/design.md, section
+/// 5.3a) and apart from `moved`, so that a mistake there is not made here too: by places in the list and by whole pixels.
+fn lies_right(given: &Value) -> Option<bool> {
+    let is = |window: &Value, name: &str| window.get(name).and_then(Value::as_bool) == Some(true);
+    let windows = given.get("above")?.as_array()?;
+    let place = |handle: i64| windows.iter().position(|window| window.get("handle").and_then(Value::as_i64) == Some(handle) && is(window, "topmost"));
+    let (Some(drawing), Some(controls)) = (place(1), place(2)) else { return Some(false) };
+    if windows.iter().any(|window| is(window, "overlay")) {
+        return Some(false); // Python has a rule of its own there, which Rust follows
+    }
+    let pixels = |rect: &Value, from: &str, size: &str| Some(number_of(rect, from)? as i64..(number_of(rect, from)? + number_of(rect, size)?) as i64);
+    let game = given.get("game")?;
+    let (columns, rows) = (pixels(game, "x", "width")?, pixels(game, "y", "height")?);
+    let over_the_game = |window: &Value| {
+        let Some(rect) = window.get("rect").filter(|rect| !rect.is_null()) else { return true };
+        let (Some(wide), Some(high)) = (pixels(rect, "x", "width"), pixels(rect, "y", "height")) else { return true };
+        wide.into_iter().any(|column| columns.contains(&column)) && high.into_iter().any(|row| rows.contains(&row))
+    };
+    let seen = |window: &Value| is(window, "visible") && !["own", "minimized", "cloaked"].iter().any(|name| is(window, name));
+    Some(drawing < controls && !windows.iter().skip(drawing + 1).any(|window| seen(window) && over_the_game(window)))
 }
 
 /// Whether this is that version of Windows, such as "10.0.26300".

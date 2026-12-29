@@ -249,8 +249,7 @@ are in another folder, `LeafPeekData` in your home folder, and stay.
 LeafPeek 0.4 finds your settings, sessions and prices by itself. 0.3 was a Python program in a folder that you got with Git.
 
 - **Shut the old LeafPeek down first, and never run both at the same time:** they would write into the same files.
-- **Copy your data before you start,** to be safe: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
-- **To go back,** shut the new one down and start the old one. Do not run `git pull` in the old folder: the old program is about to leave the repository, and goes from your folder with it. `git fetch --tags` and then `git checkout v0.3.0` there keep it, or bring it back.
+- **Copy your data before you start** if you may want to return to 0.3, since an older version may not open what 0.4 has kept: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
 
 ### Removing
 
@@ -268,7 +267,15 @@ leafpeek run        # reads the game and starts the plugins that are on, shown a
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
-says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4; up to 8 only while you choose a channel): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
+says how many pictures of the game LeafPeek reads each second at most: 1 to 20, or `-1` for no limit. Until you choose, it is 10.
+
+- **More** lets what is shown follow the game sooner: HP, MP, EXP and the map on the page, and the labels beside a shop's rows. It takes more of the processor and the battery.
+- **What is counted and recorded** goes by 5 pictures a second at most, so a higher number changes nothing there. At 1 many short messages are missed.
+- **On a Mac** the number may not be reached, since macOS can take long to hand over a picture.
+- **While you choose a channel** it is up to 8, whatever you chose.
+
+How many it reads now stands under the version at the top left, and beside the leaf on the overlay's toolbar, such as `10 FPS`.
+
 The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
 and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work.
@@ -318,7 +325,8 @@ on your computer, and not over the internet.
   keyboard.
 - Stop LeafPeek with Shut down on the page's Controls, by closing its console window, or with Ctrl+C or Ctrl+Break in it.
 - After you closed the console window, logged off or shut Windows down, LeafPeek has about 5 seconds to save. A long recording can
-  lose its end. A real logging off was not tried yet, so to be sure, shut LeafPeek down before.
+  lose its end. When you log off or shut down, Windows ends the plugins first, so
+  up to the last 10 seconds of a session can be missing. If they matter, shut LeafPeek down before.
 - With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins
@@ -330,7 +338,8 @@ Four plugins come with LeafPeek.
 - **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
-  the price is from what the item sold for, green for a good deal and red for a bad one.
+  the price is from what the item sold for, green for a good deal and red for a bad one. In your own shop it also shows what an NPC shop
+  pays you, and while you set a price, what it knows of that item beside the window "To sell".
 - **Party Quester:** in the stages of a party quest that ask for items, shows how many of them you hold and how old that number is.
   At https://leafpeek.app up to 4 players of a party see each other's numbers. It has not been tried in play yet.
 
@@ -412,8 +421,8 @@ show names alone.
 
 | Command | |
 |---|---|
-| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings) or a recording. |
-| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as chosen in the settings) or a recording. |
+| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings, but 5 at most, and 4 without a choice) or a recording. |
+| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as for `read`) or a recording. |
 | `leafpeek record NAME` | Records until Ctrl+C. Type a line and press Return to add a note. |
 | `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe` ([docs/recordings.md](docs/recordings.md)). |
 

@@ -58,6 +58,23 @@ fn wrong<T>(text: impl Into<String>) -> Result<T, Wrong> {
 }
 
 impl Manifest {
+    /// Whether its plugin.yaml asks for every picture: `every_picture: true`. Such a plugin only shows something. It gets the message `now` in place of each
+    /// `state`, never both. Only LeafPeek's own plugins may ask for it in this version (`refused`).
+    pub fn every_picture(&self) -> bool {
+        self.asked_for_every_picture() == Some(&Item::Bool(true))
+    }
+
+    fn asked_for_every_picture(&self) -> Option<&Item> {
+        let data = &self.settings.0;
+        data.value(data.root, "every_picture").map(|said| data.get(said))
+    }
+
+    /// Why this plugin cannot be used in this version though its plugin.yaml reads well. Asked once it is known whether it is LeafPeek's `own`.
+    pub fn refused(&self) -> Option<&'static str> {
+        let asks = !matches!(self.asked_for_every_picture(), None | Some(Item::Null | Item::Bool(false)));
+        (asks && !self.own).then_some("its `every_picture` is something that only LeafPeek's own plugins can use in this version")
+    }
+
     /// What a plugin.yaml says. Follows `Manifest.read`. `folder` is the plugin's, whose name is the plugin's.
     pub fn of(content: &[u8], folder: &Path, python: &Path, log: &Log) -> Result<Self, Wrong> {
         let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();

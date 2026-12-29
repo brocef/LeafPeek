@@ -389,7 +389,8 @@ export class Reading {
     minute.took.push(took);
     if (now - minute.since < MINUTE) return;
     const seconds = (now - minute.since) / 1000;
-    console.log(`LeafPeek looked ${minute.count} times in ${Math.round(seconds)} seconds, ${(minute.count / seconds).toFixed(2)} a second. The longest gap was ${Math.round(minute.gap)} ms, ` +
+    // With the time of day: lines that are missing, and a clock of this worker that stood still, show by it alone
+    console.log(`${new Date().toTimeString().slice(0, 8)} LeafPeek looked ${minute.count} times in ${Math.round(seconds)} seconds, ${(minute.count / seconds).toFixed(2)} a second. The longest gap was ${Math.round(minute.gap)} ms, ` +
       `a look usually took ${Math.round(median(minute.took))} ms, and the page was ${minute.hidden ? "hidden, at least for a while" : "in front"}.`);
     share.minute = { since: now, count: 0, looked: began, gap: 0, took: [], hidden: this.hidden };
   }

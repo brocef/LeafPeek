@@ -52,6 +52,8 @@ Any web server can do it, under an address that ends in `/<version>/`:
 - **Name the type** of `leafpeek.wasm` (`application/wasm`).
 - **A policy for the worker** can allow it nothing but this folder: `default-src 'none'; script-src <host>/<folder>/ 'wasm-unsafe-eval'; connect-src <host>/<folder>/`. The program needs `'wasm-unsafe-eval'` to be compiled, and nothing more; no text is run as a script. The tests run under it.
 
+**The version** is LeafPeek's own, from `rust/Cargo.toml`, with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on computers with the same compilers; another Clang can give another version of the same source. Either way one address never changes what it holds.
+
 **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
 
 **How long a page waits,** in Chromium on a Mac that did much else at the same time (2026-12-27, the median of 5). The files came from the same computer, so a player's download comes on top. For comparison, the reader of version 0.3, in Python, whose files were 20 MB at best:

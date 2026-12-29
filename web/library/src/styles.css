@@ -180,6 +180,11 @@
 .lp-brand-name { position: relative; }
 .lp-version { position: absolute; top: 100%; left: 0; margin-top: calc(-1 * var(--s3)); color: var(--lichen);
   font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--face); white-space: nowrap; }
+/* The pictures a second under it; where no version is known, in its place. Its room is there also while it says nothing. */
+.lp-brand-paced { margin-bottom: calc(var(--type-caption-size) * var(--type-caption-line)); }
+.lp-pace { position: absolute; top: 100%; left: 0; margin-top: calc(-1 * var(--s3)); color: var(--lichen);
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--face); white-space: nowrap; }
+.lp-version + .lp-pace { top: calc(100% + var(--type-caption-size) * var(--type-caption-line)); }
 .lp-brand .lp-source { display: flex; margin-left: auto; padding: var(--s2); border-radius: var(--leaf-btn); color: var(--lichen); }
 .lp-brand .lp-source:hover { background: var(--understory); color: var(--vellum); }
 .lp-source svg { width: var(--s6); height: var(--s6); fill: currentColor; }

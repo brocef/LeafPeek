@@ -4,6 +4,8 @@ import { BIGGEST } from "../read/basics.js";
 import type { Declaration } from "../read/view.js";
 
 export const TOO_LARGE = "Too large for this page; change it in the settings file.";
+/** What a field shows, and takes, for the number that means no limit. */
+export const NO_LIMIT = "no limit";
 const WHOLE = /^-?\d+$/;
 const DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/;
 
@@ -13,6 +15,11 @@ function written(limit: number): string {
 }
 
 export function allowed(setting: Declaration): string {
+  const range = within(setting);
+  return setting.no_limit === null ? range : `${range}, or ${written(setting.no_limit)} for ${NO_LIMIT}`;
+}
+
+function within(setting: Declaration): string {
   if (setting.type === "boolean") return "true or false";
   if (setting.type === "text") return "text";
   const kind = setting.type === "integer" ? "a whole number" : "a number";
@@ -31,6 +38,7 @@ function checked(limit: number | null): limit is number {
 export function check(setting: Declaration, text: string): { value: string | number } | { problem: string } {
   if (setting.type === "text") return { value: text };
   const trimmed = text.trim();
+  if (setting.no_limit !== null && trimmed.toLowerCase() === NO_LIMIT) return { value: setting.no_limit };
   const problem = { problem: `Must be ${allowed(setting)}` };
   let value: number;
   if (setting.type === "integer") {
@@ -41,6 +49,7 @@ export function check(setting: Declaration, text: string): { value: string | num
     value = Number(trimmed);
     if (!DECIMAL.test(trimmed) || !Number.isFinite(value)) return problem;
   }
+  if (value === setting.no_limit) return { value };
   if (checked(setting.minimum) && value < setting.minimum) return problem;
   if (checked(setting.maximum) && value > setting.maximum) return problem;
   // JSON writes -0 as 0, so the view would hold 0 and never the -0 sent: "Saved" would never show.

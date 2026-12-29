@@ -16,6 +16,10 @@ proof = []
 name = "reading"
 required-features = ["proof"]
 
+[[test]]
+name = "to_sell"
+required-features = ["proof"]
+
 [dependencies]
 files.workspace = true
 helpers.workspace = true
@@ -26,3 +30,7 @@ reader.workspace = true
 rusqlite.workspace = true
 system.workspace = true
 types.workspace = true
+
+[dev-dependencies]
+picture.workspace = true
+png.workspace = true

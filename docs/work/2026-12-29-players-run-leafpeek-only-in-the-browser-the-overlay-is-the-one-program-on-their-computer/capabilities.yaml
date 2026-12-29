@@ -1,0 +1,28 @@
+new:
+  - leafpeek.capabilities/tools/overlay-program
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/host/item-icons
+  - leafpeek.capabilities/official-web-app/overlay
+  - leafpeek.capabilities/tools/check-rules
+  - leafpeek.capabilities/tools/cut-recordings
+  - leafpeek.capabilities/tools/doctor
+  - leafpeek.capabilities/tools/events
+  - leafpeek.capabilities/tools/items
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/tools/price
+  - leafpeek.capabilities/tools/read
+  - leafpeek.capabilities/tools/record
+  - leafpeek.capabilities/tools/web-page-controls
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/item-icon
+    - leafpeek.taxonomy/local-capture
+    - leafpeek.taxonomy/overlay
+    - leafpeek.taxonomy/platform-layer
+    - leafpeek.taxonomy/settings-window
+  removed: []

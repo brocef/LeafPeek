@@ -176,7 +176,7 @@ impl Default for Given {
             sleep: None,
             now: 1_800_000_000.0,
             hear_breaks: |_| (),
-            program: env!("CARGO_BIN_EXE_leafpeek").into(),
+            program: option_env!("CARGO_BIN_EXE_leafpeek").unwrap_or("leafpeek").into(), // it is only there in this package's own tests
             system: System::HERE,
             permissions: Arc::new(Allowed),
             game: Size { width: 64, height: 48 },

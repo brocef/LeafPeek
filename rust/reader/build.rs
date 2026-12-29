@@ -140,13 +140,17 @@ fn items(tables: &Path) -> Made<String> {
             by_id.insert(id, place);
         }
         let kinds: Vec<&str> = records.iter().map(|record| text_of(record, "sub_category")).collect::<Made<_>>()?;
+        // Only where every record of the name agrees, a record without a price too
+        let mut paid = records.iter().map(|record| record.get("npc_price").and_then(Value::as_u64));
+        let first = paid.next().flatten();
+        let npc_price = first.filter(|_| paid.all(|other| other == first));
         let key = straight(name);
         if !keys.insert((key.clone(), *category)) {
             return Err(format!("two names become the same with a straight apostrophe: {name}").into());
         }
         writeln!(
             text,
-            "    Item {{ name: {name:?}, key: {key:?}, category: Category::{category}, ids: &{ids:?}, sub_category: {:?}, cash: {}, sub_categories: &{:?}, one_item: {} }},",
+            "    Item {{ name: {name:?}, key: {key:?}, category: Category::{category}, ids: &{ids:?}, sub_category: {:?}, cash: {}, sub_categories: &{:?}, one_item: {}, npc_price: {npc_price:?} }},",
             kinds.first().ok_or("an item without a record")?,
             records.iter().any(|record| yes(record, "cash")),
             kinds.iter().collect::<BTreeSet<_>>().iter().collect::<Vec<_>>(),

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use files::{Files, Memory};
-use host::core::locked;
+use host::core::{NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, locked};
 use host::given::Clock;
 use host::screen::{Around, Opens, Screen, Tells};
 use host::targets::Answer;
@@ -115,7 +115,54 @@ fn is_empty(value: &Json) -> bool {
     value == &Json::Bool(false) || value.list().is_some_and(<[Json]>::is_empty)
 }
 
+/// A value that would change what is drawn if the overlay read it, for each name that the host leaves out of the view that it makes for drawing.
+fn odd(name: &str) -> Result<Json, String> {
+    let text = match name {
+        "settings" => r#"{"text_size": 1.9, "capture_delay": 9, "shown": false, "group_none": false, "started": false}"#,
+        "started" => "false",
+        "own_page" => "true",
+        "values" => r#"{"level": {"value": 199, "age": 77}, "map": {"value": "Nowhere", "age": null}}"#,
+        "not_needed" | "silent" => r#"["player_shop", "minimap", "debugger"]"#,
+        "declarations" => r#"{"core": [{"name": "text_size", "type": "number", "default": 1.9, "description": "", "minimum": null, "maximum": null, "restart": true}]}"#,
+        "unsaved" => r#"{"core": ["text_size"]}"#,
+        "web_panel" | "overview" => r#"[{"type": "notice", "text": "Not for the overlay", "tone": "bad"}]"#,
+        "data" => r#"{"shapes": [], "panel": [], "report": {"problem": "none"}}"#,
+        "explains" => "[0, 1, 2]",
+        _ => return Err(format!("no odd value is known for {name}")),
+    };
+    Json::parse(text)
+}
+
+/// The view with every name that the host leaves out for drawing, each with an odd value. Only a view with `earlier`: an older host has none, and the overlay
+/// then takes what the player chose from `settings`.
+fn with_what_is_left_out(view: &Object) -> Result<Object, String> {
+    let mut view = view.clone();
+    if view.get("earlier").and_then(Json::object).is_none() {
+        return Ok(view);
+    }
+    for name in NOT_DRAWN {
+        view.set(name, odd(name)?);
+    }
+    let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default().iter().map(|plugin| {
+        let mut plugin = plugin.object().cloned().unwrap_or_default();
+        NOT_DRAWN_OF_A_PLUGIN.into_iter().try_for_each(|name| odd(name).map(|value| plugin.set(name, value)))?;
+        Ok(Json::Object(plugin))
+    });
+    let plugins = plugins.collect::<Result<Vec<_>, String>>()?;
+    view.set("plugins", plugins);
+    Ok(view)
+}
+
+/// The case is played twice: as it stands, and with what the host leaves out of a view for drawing put in. The book's own views hold none of these names.
 pub fn run(given: &Json) -> Result<Json, String> {
+    let plain = played(given, &|view| Ok(view.clone()))?;
+    if played(given, &with_what_is_left_out)? != plain {
+        return Err("the overlay reads something that `Host::view_to_draw` leaves out (`NOT_DRAWN` in rust/host/src/core/view.rs)".to_owned());
+    }
+    Ok(plain)
+}
+
+fn played(given: &Json, seen: &dyn Fn(&Object) -> Result<Object, String>) -> Result<Json, String> {
     let option = |name: &str| given.get("options").and_then(|options| options.get(name));
     let on = |name: &str| option(name) == Some(&Json::Bool(true));
     let time = Arc::new(Mutex::new(1000.0));
@@ -188,7 +235,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
         };
         let notices: Vec<_> = step.get("notices").and_then(Json::list).unwrap_or_default().iter().filter_map(notice).collect();
         let mut answer = Object::new();
-        match screen.shapes(&view.clone().into(), &notices, &ask) {
+        match screen.shapes(&seen(&view)?.into(), &notices, &ask) {
             Err(mistake) => answer.set("error", format!("{}: {}", mistake.kind, mistake.text)),
             Ok(drawn) => {
                 shapes = drawn;

@@ -12,14 +12,14 @@ pub type Kind = (&'static str, &'static str, &'static [&'static str]);
 
 /// Every reader that comes with LeafPeek is named by some kind.
 pub const KINDS: [Kind; 10] = [
-    ("item", "Item", &["inventory", "inventory_part", "shop", "player_shop", "descriptions"]),
+    ("item", "Item", &["inventory", "inventory_part", "shop", "player_shop", "descriptions", "to_sell", "dragged_item"]),
     ("map", "Map", &["minimap", "change_channel"]),
     ("level", "Level", &["level_badge"]),
     ("hp-mp", "HP or MP", &["hp_text", "mp_text"]),
     ("exp", "EXP", &["exp_text"]),
     ("mesos", "Mesos", &["inventory", "shop"]),
     ("job", "Job", &["job_text"]),
-    ("name", "Name", &["name_text", "name_folded_text"]),
+    ("name", "Name", &["name_text", "name_folded_text", "character_info"]),
     ("gain", "Gain message", &["gain_lines"]),
     ("other", "Something else", &[]),
 ];

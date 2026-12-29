@@ -1,0 +1,23 @@
+new:
+  - leafpeek.capabilities/plugins/load-from-file
+  - leafpeek.capabilities/plugins/write-one
+changed:
+  - leafpeek.capabilities/host/isolation
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/apps/reader-in-browser
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/official-web-app/plugin-pages
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/plugins/party-quester
+  - leafpeek.capabilities/plugins/progression-tracker
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/plugin-kit
+    - leafpeek.taxonomy/plugin-package
+    - leafpeek.taxonomy/shut-in-plugin
+  changed:
+    - leafpeek.taxonomy/app
+    - leafpeek.taxonomy/app/manifest
+    - leafpeek.taxonomy/app/app-protocol
+  removed: []

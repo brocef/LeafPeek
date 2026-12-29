@@ -146,7 +146,7 @@ Each agent has a folder of its own. `types` is changed by one person alone, on r
 
 **5. Switch,** in three parts: Rust joins `main` beside Python; documents, install steps, the plugin guides, the site and release 0.4.0; then Python and `examples/` leave `main` with 0.4.1.
 
-**Going back** is possible until 0.4.1: the site by `vercel rollback`, since the browser's kept files stay readable by both; the program by starting 0.3 from its old folder, or checking out its last tag, on the same data folder.
+**Going back** is possible for the site alone, by `vercel rollback`. For the program it is not promised: the owner decided on 28 December 2026 that no version has to open what a later one kept. A player who may want to return copies the data folder first.
 
 ### Decisions that are the owner's
 
@@ -161,7 +161,7 @@ Each agent has a folder of its own. `types` is changed by one person alone, on r
 3. The list of the Python test functions is complete: each covered by a named case, written again, or not needed with a reason.
 4. **Speed:** over the trial's list of pictures, a whole picture takes at most half of Python's time in the browser, with and without remembered answers, and on both desktops no more than Python's. Single readers may be slower.
 5. **First visit:** the reader's files are at most 5 MB as sent. The trial says whether that number holds.
-6. A data folder of 0.1, 0.2 and 0.3 opens with all settings, records and sessions. After it was used, 0.3 opens the same folder again. The same holds for what a browser keeps (`KEPT_FORMAT`, `host/in_browser.py:23`).
+6. A data folder of 0.1, 0.2 and 0.3 opens with all settings, records and sessions. The same holds for what a browser keeps (`KEPT_FORMAT`, `host/in_browser.py:23`).
 7. The rules check fails on a planted forbidden call in Rust and on a planted package that is not approved.
 8. A fault made on purpose in each reader and each plugin leaves the rest running, on a computer and in the browser.
 9. A computer without Python, Rust and Git can install and run LeafPeek by the README's steps, on a Mac and on Windows.

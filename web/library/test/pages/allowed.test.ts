@@ -4,8 +4,10 @@ import { allowed, check, TOO_LARGE } from "../../src/pages/allowed.js";
 import type { Declaration } from "../../src/read/view.js";
 
 function declared(type: Declaration["type"], minimum: number | null = null, maximum: number | null = null): Declaration {
-  return { name: "x", type, default: null, description: "", minimum, maximum, restart: false, choices: null };
+  return { name: "x", type, default: null, description: "", minimum, maximum, no_limit: null, restart: false, choices: null };
 }
+
+const PACE: Declaration = { ...declared("integer", 1, 20), no_limit: -1 };
 
 describe("allowed", () => {
   it("writes each form as LeafPeek's program does", () => {
@@ -18,6 +20,7 @@ describe("allowed", () => {
     expect(allowed(declared("number", 2.0, 10))).toBe("a number from 2 to 10");
     expect(allowed(declared("boolean"))).toBe("true or false");
     expect(allowed(declared("text"))).toBe("text");
+    expect(allowed(PACE)).toBe("a whole number from 1 to 20, or -1 for no limit"); // rust/host/tests/settings_files.rs checks this one
   });
 });
 
@@ -62,6 +65,15 @@ describe("check", () => {
   it("leaves a limit that is not a safe integer to the host", () => {
     expect(check(declared("integer", 1e20, null), "5")).toEqual({ value: 5 });
     expect(check(declared("number", null, -1e300), "5")).toEqual({ value: 5 });
+  });
+
+  it("takes the number that means no limit, and the words for it, and nothing else outside the limits", () => {
+    for (const text of ["-1", " -1 ", "no limit", "No limit "]) expect(check(PACE, text)).toEqual({ value: -1 });
+    for (const [text, value] of [["1", 1], ["20", 20]] as const) expect(check(PACE, text)).toEqual({ value });
+    for (const text of ["0", "-2", "21", "1.5", "", "limit"]) {
+      expect(check(PACE, text)).toEqual({ problem: "Must be a whole number from 1 to 20, or -1 for no limit" });
+    }
+    expect(check(declared("integer", 1, 20), "no limit")).toEqual({ problem: "Must be a whole number from 1 to 20" });
   });
 
   it("takes any text for a text setting", () => {

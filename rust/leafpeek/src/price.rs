@@ -10,6 +10,7 @@ use std::rc::Rc;
 use market::groups::variation;
 use market::prices;
 use market::scrolling::Made;
+use market::shops::LeftOut;
 use market::store::{Closed, Outside, Store};
 use market::verdict::{Described, Limits, Used, Verdict, judge, judged, money, range_text};
 use python::json::repr_text;
@@ -238,8 +239,8 @@ pub fn run(given: &Given, around: &Around) -> Done {
     let found = judge(
         described,
         given.whole("asking").map(|asking| number(Some(asking), 0) as f64),
-        |name| Ok(prices::values(&store, name, now, None, days, world.as_deref())?.listed),
-        |name| prices::low(&store, name, now, None, days, world.as_deref()),
+        |name| Ok(prices::values(&store, name, now, &LeftOut::default(), days, world.as_deref())?.listed),
+        |name| prices::low(&store, name, now, &LeftOut::default(), days, world.as_deref()),
         limits,
     );
     Ok(report(record, &found.map_err(failed)?, days, named, &around.out))

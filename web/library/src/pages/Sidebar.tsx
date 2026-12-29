@@ -17,12 +17,14 @@ const GITHUB = "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.1
   + "-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 
 /** LeafPeek's leaf and name, and a link to its source. The link opens a tab of its own, since leaving the page could end what it reads.
- * @param version LeafPeek's version, in small text under the name; without one nothing stands there */
-export function Brand({ version }: { version?: string | null }) {
+ * @param version LeafPeek's version, in small text under the name; without one nothing stands there
+ * @param pace how many pictures a second are read, such as "4 FPS", under the version. Null keeps the room for it, so that nothing moves when it comes or
+ * goes; a page that never has one gives none */
+export function Brand({ version, pace }: { version?: string | null; pace?: string | null }) {
   return (
-    <div className="lp-brand">
+    <div className={`lp-brand${pace === undefined ? "" : " lp-brand-paced"}`}>
       <span className="lp-brand-mark" aria-hidden="true" />
-      <span className="lp-brand-name">LeafPeek{version && <span className="lp-version">{`Version ${version}`}</span>}</span>
+      <span className="lp-brand-name">LeafPeek{version && <span className="lp-version">{`Version ${version}`}</span>}{pace && <span className="lp-pace">{pace}</span>}</span>
       <a className="lp-source" href="https://github.com/brocef/LeafPeek" target="_blank" rel="noopener noreferrer" aria-label="LeafPeek on GitHub" title="LeafPeek on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB} /></svg>
       </a>
@@ -40,16 +42,16 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
   );
 }
 
-export function Sidebar({ plugins, route, sentence, controls, foot, version }: {
+export function Sidebar({ plugins, route, sentence, controls, foot, version, pace }: {
   /** Null while no game is shared, when nobody knows them. */
-  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null;
+  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null; pace: string | null;
 }) {
   const entry = (to: Route, current: boolean, children: ReactNode, label?: string, title?: string) => (
     <Link to={to} className={`lp-nav${current ? " lp-nav-current" : ""}`} current={current} label={label} title={title}>{children}</Link>
   );
   return (
     <nav className="lp-side" aria-label="LeafPeek">
-      <Brand version={version} />
+      <Brand version={version} pace={pace} />
       <ConnectionLine sentence={sentence} />
       {entry({ page: "overview" }, route?.page === "overview", "Overview")}
       <div className="lp-nav-head">Plugins</div>

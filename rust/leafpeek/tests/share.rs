@@ -254,7 +254,7 @@ fn an_app_that_the_share_refuses_says_so_once_and_asks_no_more() {
     _ = stream.read(&mut [0; 4096]).unwrap();
     stream.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n").unwrap();
     drop(stream);
-    let said = when("the refusal is not told", || Some(line(&app)).filter(|line| line.contains("403")));
+    let said = when("the refusal is not told", || Some(line(&app)).filter(|line| line.contains("(403)")));
     assert_eq!(
         said,
         format!(
@@ -265,7 +265,7 @@ fn an_app_that_the_share_refuses_says_so_once_and_asks_no_more() {
     assert_eq!(app.ended.join().unwrap(), 0);
     listener.set_nonblocking(true).unwrap();
     assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
-    assert!(!app.lines.iter().any(|line| line.contains("403")));
+    assert!(!app.lines.iter().any(|line| line.contains("(403)")));
 }
 
 #[test]

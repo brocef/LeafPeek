@@ -27,7 +27,7 @@ use host::plugins::{Manifest, Programs, Run, Start, Starts, find};
 use look::Face;
 use system::{Action, Button, Canvas, GameWindow, Shape, Text};
 use telling::logs::Moment;
-use types::{Accepted, Data, Event, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, Value};
+use types::{Accepted, CharacterInfo, Data, Event, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, Value};
 
 #[cfg(windows)]
 use leafpeek_windows::processes::WinProcesses as OwnProcesses;
@@ -166,8 +166,19 @@ fn shown() -> Shown {
         price_end_covered: vec![false],
         text_in_view: vec![true],
         own_open: None,
+        buy_item: true,
+        seller_unread: None,
+        seller_letters: Vec::new(),
+        seller_info: true,
     };
-    let values = [("level", Value::Whole(41)), ("server", Value::Text("Scania".to_owned())), ("player_shop", Value::PlayerShop(shop)), ("chat", Value::Text(CHAT.to_owned()))];
+    let info = CharacterInfo { seller: Some(SELLER.to_owned()), answer: "same".into() };
+    let values = [
+        ("level", Value::Whole(41)),
+        ("server", Value::Text("Scania".to_owned())),
+        ("player_shop", Value::PlayerShop(shop)),
+        ("character_info", Value::CharacterInfo(info)),
+        ("chat", Value::Text(CHAT.to_owned())),
+    ];
     let accepted = values.map(|(name, value)| (name, Accepted { value: Some(value), read_at: 1.0, visible: true }));
     let area = ReadArea { x: 300, y: 200, width: 400, height: 300, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: false };
     Shown {

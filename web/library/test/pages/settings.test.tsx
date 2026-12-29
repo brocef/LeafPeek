@@ -1,6 +1,6 @@
 // Settings (C18, the web half): the core's and a made-up plugin's forms, what each change sends, the page's own check,
 // and what a field says after sending.
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -153,6 +153,49 @@ describe("the core's form", () => {
     field.blur();
     connection.set(settingsView({ screenshots_kept: 70 }));
     expect(field.value).toBe("70");
+  });
+});
+
+describe("the pictures a second", () => {
+  const DESCRIPTION = "The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor.";
+  const PACE = { name: "pictures_per_second", type: "integer", default: 10, description: DESCRIPTION, minimum: 1, maximum: 20, no_limit: -1, restart: false };
+  const paced = (pace: number) => {
+    const shown = settingsView({ pictures_per_second: pace });
+    return { ...shown, declarations: { ...(shown.declarations as object), core: [PACE, ...coreDeclarations] } };
+  };
+  const drawn = (pace: number) => {
+    const connection = new FakeConnection(paced(pace));
+    render(<App connection={connection} look={realLook()} route={{ page: "settings" }} go={() => undefined} />);
+    return { connection, field: within(form()).getByLabelText("Pictures per second") as HTMLInputElement };
+  };
+
+  it("shows no limit for -1, and says what it does", () => {
+    expect(drawn(-1).field.value).toBe("no limit");
+    expect(row("Pictures per second").textContent).toContain(DESCRIPTION);
+  });
+
+  it("sends -1 for either way of writing it, and shows no limit once a view holds it", async () => {
+    for (const text of ["-1", "no limit"]) {
+      const { connection, field } = drawn(10);
+      expect(field.value).toBe("10");
+      await enter("Pictures per second", text);
+      expect(connection.sent).toEqual([{ type: "setting", owner: "core", name: "pictures_per_second", value: -1 }]);
+      connection.set(paced(-1));
+      expect(status("Pictures per second")).toBe("Saved");
+      act(() => field.blur());
+      connection.set(paced(20));
+      expect(field.value).toBe("20");
+      connection.set(paced(-1));
+      expect(field.value).toBe("no limit");
+      cleanup();
+    }
+  });
+
+  it("does not send 21, and says what fits", async () => {
+    const { connection } = drawn(10);
+    await enter("Pictures per second", "21");
+    expect(connection.sent).toEqual([]);
+    expect(status("Pictures per second")).toBe("Must be a whole number from 1 to 20, or -1 for no limit");
   });
 });
 

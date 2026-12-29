@@ -36,7 +36,7 @@ fn run() -> Vec<Argument> {
     vec![
         Argument::flag("--overlay", "overlay", "also draw on top of the game what the plugins draw, with the Settings and Hide buttons"),
         port(PAGE_PORT, &format!("the port of the plugins' page on this computer (default {PAGE_PORT})")),
-        Argument::flag("--record", "record", "also record everything until it stops (about 300 MB a minute)"),
+        Argument::flag("--record", "record", "also record everything until it stops (about 375 MB a minute)"),
         // It changes nothing. Older commands and notes have it, from before the page was always shown
         Argument { hidden: true, ..Argument::flag("--page", "page", "") },
         font_set(),

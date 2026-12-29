@@ -1,7 +1,9 @@
 //! What a drawing may hold is counted over its panel, its parts for web pages and its card together. Follows `test_the_limits_count_both_together` in
 //! `tests/test_web_panel.py`, and `test_the_limits_count_the_three_together` and `test_its_items_are_gathered_too` in `tests/test_overview_parts.py`.
 
+use leafpeek_host::following::Follows;
 use leafpeek_host::plugins::Drawing;
+use leafpeek_host::settings::Group;
 use types::Json;
 
 /// A drawing whose three lists have these parts.
@@ -67,5 +69,45 @@ fn the_items_of_all_three_are_gathered() -> Result<(), String> {
     let table = |item: &str| vec![format!(r#"{{"type": "table", "columns": ["Item"], "rows": [{{"cells": [{{"text": "x", "item": {item}}}]}}]}}"#)];
     let drawing = of([&table("2000000"), &table("\"Blue Potion\""), &table("2000001")])?;
     assert_eq!(drawing.items.into_iter().collect::<Vec<_>>(), [2000000, 2000001, 2000003]);
+    Ok(())
+}
+
+/// A drawing with an outline that follows a row, a line that follows a description, and a label that follows nothing.
+const FOLLOWING: &str = r#"{"type": "draw", "panel": [], "shapes": [
+    {"shape": "outline", "x": 10, "y": 20.5, "width": 3, "height": 4, "when": {"deals": true}, "follows": {"panel": "player_shop", "row": 2, "read_at": 812.4}},
+    {"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "tone": "good", "follows": {"panel": "descriptions", "read_at": 812.4}},
+    {"shape": "label", "x": 5, "y": 6, "text": "here"}]}"#;
+
+fn deals() -> Vec<Group> {
+    vec![Group { name: "deals".to_owned(), description: "Deals".to_owned(), shown: true }]
+}
+
+#[test]
+fn only_leafpeek_s_own_plugins_may_say_what_a_shape_follows() -> Result<(), String> {
+    let message = Json::parse(FOLLOWING)?;
+    let refused = Drawing::of(&message, &deals()).err().unwrap_or_default();
+    assert!(refused.contains("follows, which only LeafPeek's own plugins can use in this version"), "{refused}");
+    assert_eq!(Drawing::checked_for(&message, &deals(), true)?.shapes.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result<(), String> {
+    let drawing = Drawing::checked_for(&Json::parse(FOLLOWING)?, &deals(), true)?;
+    let row = Follows::Row { row: 2, read_at: 812.4 };
+    let shown = |of: &dyn Fn(&Follows) -> Option<(i64, i64)>| -> String { drawing.in_place(of, |_| true).get("shapes").map(Json::written).unwrap_or_default() };
+    let label = r#"{"shape": "label", "x": 5, "y": 6, "text": "here"}"#;
+    assert_eq!(
+        shown(&|follows| Some(if *follows == row { (3, -40) } else { (0, 7) })),
+        format!(
+            r#"[{{"shape": "outline", "x": 13, "y": -19.5, "width": 3, "height": 4, "when": {{"deals": true}}}}, {{"shape": "line", "x1": 1, "y1": 9, "x2": 3, "y2": 11, "tone": "good"}}, {label}]"#
+        )
+    );
+    assert_eq!(shown(&|_| None), format!("[{label}]"));
+    // In its old place each is as it was drawn, to the letter
+    let here = shown(&|_| Some((0, 0)));
+    let plain =
+        FOLLOWING.replace(r#", "follows": {"panel": "player_shop", "row": 2, "read_at": 812.4}"#, "").replace(r#", "follows": {"panel": "descriptions", "read_at": 812.4}"#, "");
+    assert_eq!(here, Drawing::of(&Json::parse(&plain)?, &deals())?.to_json().get("shapes").map(Json::written).unwrap_or_default());
     Ok(())
 }

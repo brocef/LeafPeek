@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::cell::Cell;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use leafpeek_windows::WinWindowFinder;
 use leafpeek_windows::scaling::PhysicalPixels;
 use system::WindowFinder;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, InvalidateRect, PAINTSTRUCT, UpdateWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRect, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
     SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW,
@@ -34,8 +34,13 @@ pub fn may_show() -> bool {
 pub const LONG: Duration = Duration::from_secs(10);
 pub const BACKGROUND: [u8; 3] = [0x99, 0x66, 0x33];
 pub const MARK: [u8; 3] = [0, 0, 0xFF];
-/// A small square changes its colour all the time, as Windows sends a picture only when something in the window changes.
-static BLINKS: AtomicU8 = AtomicU8::new(0);
+/// Where the small square is, as row and column.
+pub const SQUARE: (usize, usize) = (310, 510);
+thread_local! {
+    /// The grey of a small square, on the thread of its window. It changes all the time, as Windows sends a picture only when something in the window
+    /// changes; `Do::Show` holds it still.
+    static GREY: Cell<u8> = const { Cell::new(0) };
+}
 
 unsafe extern "system" fn answers(window: HWND, message: u32, one: WPARAM, two: LPARAM) -> LRESULT {
     // SAFETY: Windows calls it for the window of this test, on the thread that made it; what is made here is given back here.
@@ -47,7 +52,7 @@ unsafe extern "system" fn answers(window: HWND, message: u32, one: WPARAM, two: 
         let canvas = BeginPaint(window, &mut paint);
         let whole = RECT { left: 0, top: 0, right: 4000, bottom: 4000 };
         let (mark, square) = (RECT { right: 10, bottom: 10, ..whole }, RECT { left: 500, top: 300, right: 520, bottom: 320 });
-        for (place, [blue, green, red]) in [(whole, BACKGROUND), (mark, MARK), (square, [BLINKS.fetch_add(40, Ordering::Relaxed); 3])] {
+        for (place, [blue, green, red]) in [(whole, BACKGROUND), (mark, MARK), (square, [GREY.get(); 3])] {
             let brush = CreateSolidBrush(COLORREF(u32::from_le_bytes([red, green, blue, 0])));
             FillRect(canvas, &place, brush);
             let _ = DeleteObject(brush.into());
@@ -62,6 +67,10 @@ pub enum Do {
     Place(i32, i32, i32, i32),
     Minimize,
     Restore,
+    /// The square has this grey, and nothing changes any more.
+    Show(u8),
+    /// The square changes all the time again.
+    Blink,
     Close,
 }
 
@@ -106,17 +115,28 @@ fn run(class: &str, asked: &Receiver<(Do, Sender<()>)>, ready: &Sender<()>) {
         place(window, (300, 200, 1000, 700));
         let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         ready.send(()).unwrap();
+        let mut blinks = true;
         loop {
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&message);
             }
-            let _ = InvalidateRect(Some(window), None, false);
+            if blinks {
+                GREY.set(GREY.get().wrapping_add(40));
+                let _ = InvalidateRect(Some(window), None, false);
+            }
             let Ok((what, done)) = asked.recv_timeout(Duration::from_millis(5)) else { continue };
             match what {
                 Do::Place(x, y, width, height) => place(window, (x, y, width, height)),
                 Do::Minimize => drop(ShowWindow(window, SW_SHOWMINNOACTIVE)),
                 Do::Restore => drop(ShowWindow(window, SW_SHOWNOACTIVATE)),
+                Do::Show(grey) => {
+                    blinks = false;
+                    GREY.set(grey);
+                    let _ = InvalidateRect(Some(window), None, false);
+                    let _ = UpdateWindow(window); // painted when this is back
+                }
+                Do::Blink => blinks = true,
                 Do::Close => {
                     DestroyWindow(window).unwrap();
                     let _ = done.send(());

@@ -1,11 +1,14 @@
 //! The Market Analyzer itself: it takes in each state, records visits, and draws what stands beside a shop's rows. Follows
 //! `leafpeek/plugins/market_analyzer/main.py`, whose head tells what is drawn and why.
 //!
-//! `shop` draws the open shop, `checking` follows the hovers over it, and `labels` places the labels beside its rows.
+//! `shop` draws the open shop, `checking` follows the hovers over it, `labels` places the labels beside its rows, and `to_sell` says what stands beside the window "To sell".
 
 mod checking;
+mod known;
 mod labels;
 mod shop;
+mod to_sell;
+mod window_name;
 
 #[cfg(feature = "proof")]
 pub(crate) use labels::{deal_colour, wide};
@@ -24,9 +27,11 @@ use types::{FromJson, Json, Object, PlayerShop};
 use crate::db::{Answer, Trouble};
 use crate::groups::Group;
 use crate::hovers::Places;
+use crate::looks::{self, Looks};
 use crate::page::{Action, NoShop, Page, Shop, Told};
 use crate::prices::{self, GroupPrices, Groups, MarketValue, OwnLast, Values};
 use crate::rows::Row as ShopRow;
+use crate::shops::LeftOut;
 use crate::store::{Outside, Store, asked};
 use crate::under_mouse::UnderMouse;
 use crate::verdict::Verdict;
@@ -88,14 +93,15 @@ fn failed(trouble: Trouble) -> Failure {
     failure(&trouble)
 }
 
-/// A price's key: the item, the seller that is left out, the world and the days.
-type Key = (String, Option<String>, Option<String>, i64);
+/// A price's key: the item, the shop that is left out, the world and the days.
+type Key = (String, LeftOut, Option<String>, i64);
 
-/// What the prices were worked out from, kept until the store's next write and for `KEPT` seconds at most.
+/// What the prices were worked out from, kept until the store's next write and for `KEPT` seconds at most. The writes of the looks with the open shop's title
+/// change nothing here, since these looks are left out: such a shop is written every 10 seconds while it is open.
 #[derive(Debug, Default)]
 struct Kept {
-    /// The store's count of writes; None before anything is kept.
-    changes: Option<u64>,
+    /// That title, and the store's count of all other writes; None before anything is kept.
+    of: Option<(Option<String>, u64)>,
     /// When they began to be kept.
     since: f64,
     values: HashMap<Key, Values>,
@@ -110,8 +116,8 @@ struct Kept {
 /// The same for equipment that needs a hover, kept for one seller's shop.
 #[derive(Default)]
 struct KeptGroups {
-    /// That seller and the count of the other sellers' writes; None before anything is kept.
-    of: Option<(Option<String>, u64)>,
+    /// That shop and the count of the other sellers' writes; None before anything is kept.
+    of: Option<(LeftOut, u64)>,
     since: f64,
     pieces: HashMap<(String, Option<String>, i64), Groups>,
     prices: HashMap<(Group, Option<String>, i64), GroupPrices>,
@@ -167,18 +173,28 @@ pub struct Analyzer {
     clock: Rc<dyn Fn() -> f64>,
     store: Option<Rc<Store>>,
     visits: Visits,
+    /// The shops whose seller does not read.
+    looks: Looks,
+    /// What the game's window "Character Info" says of the open shop's seller.
+    window_name: window_name::WindowName,
+    /// The game's window "To sell", and which item it is for.
+    to_sell: to_sell::Window,
     /// The web page, once the store is open.
     page: Option<Page>,
     /// The world whose prices are shown (`know_world`), None while none is known.
     world: Option<String>,
     /// Visits still to write, oldest first, each with whether it has ended.
     waiting: Vec<(Shared, bool)>,
+    /// The looks still to write. They wait apart, since no visit's sales depend on them.
+    waiting_looks: Vec<looks::Shared>,
     /// When the database last refused a write, and why, until it takes one.
     refused: Option<(f64, String)>,
     /// Why the records could not be read, as last written to the log.
     logged: Option<String>,
     /// Visits dropped for an error of their own, and not written since.
     lost: Vec<Shared>,
+    /// And the looks.
+    lost_looks: Vec<looks::Shared>,
     /// When the shop last taken in was read, which is its picture's own time.
     taken: Option<f64>,
     kept: RefCell<Kept>,
@@ -206,6 +222,8 @@ pub struct Analyzer {
     under: UnderMouse,
     /// When the shop last taken in by `check` was read.
     checked: Option<f64>,
+    /// The title of the shop in the last drawing, where it is not the player's own. The looks with it are left out of the values that its rows are judged against.
+    title: Option<String>,
     /// The open shop, for the page, from the last drawing.
     open_shop: Shop,
     /// What the last drawing said of the item under the mouse, for the page: the verdict in words, why there is none, and what was read of it.
@@ -220,6 +238,8 @@ pub struct Analyzer {
     placed: Vec<Shared>,
     /// Lines for the plugin's log.
     log: Vec<String>,
+    /// Whether the own shop shows what an NPC shop pays: always, but in the comparison with version 0.3, which did not know it.
+    npc_prices: bool,
 }
 
 impl fmt::Debug for Analyzer {
@@ -235,12 +255,17 @@ impl Analyzer {
             clock,
             store: None,
             visits: Visits::default(),
+            looks: Looks::default(),
+            window_name: window_name::WindowName::default(),
+            to_sell: to_sell::Window::default(),
             page: None,
             world: None,
             waiting: Vec::new(),
+            waiting_looks: Vec::new(),
             refused: None,
             logged: None,
             lost: Vec::new(),
+            lost_looks: Vec::new(),
             taken: None,
             kept: RefCell::default(),
             kept_groups: RefCell::default(),
@@ -255,6 +280,7 @@ impl Analyzer {
             shown: RememberedShop::new(),
             under: UnderMouse::default(),
             checked: None,
+            title: None,
             open_shop: Shop::none(NoShop::NoneInSight, DAYS),
             verdict_words: None,
             not_priced: None,
@@ -263,7 +289,15 @@ impl Analyzer {
             notice: String::new(),
             placed: Vec::new(),
             log: Vec::new(),
+            npc_prices: true,
         }
+    }
+
+    /// As version 0.3 was: nothing is said of what an NPC shop pays, nor of the market value of an item that is on no row.
+    #[cfg(feature = "proof")]
+    #[must_use]
+    pub fn without_npc_prices(self) -> Self {
+        Self { npc_prices: false, ..self }
     }
 
     fn now(&self) -> f64 {
@@ -290,9 +324,11 @@ impl Analyzer {
         store.hurry();
         store.ask_again();
         self.refused = None; // so that what waits is tried once more
+        let look = self.looks.end();
+        self.wait_for(look);
         let open = self.visits.open.clone().map(|open| (open, true)); // a shop still open is written as ended
         let written = self.write_all(&store, open.into_iter().collect());
-        let lost = self.lost.len() as i64 + self.not_saved();
+        let lost = (self.lost.len() + self.lost_looks.len()) as i64 + self.not_saved();
         if lost > 0 {
             self.log.push(format!("{} could not be kept", shop_visits(lost)));
         }
@@ -318,14 +354,23 @@ impl Analyzer {
 
     /// One being stocked has no record.
     fn not_saved(&self) -> i64 {
-        self.waiting.iter().filter(|(visit, _)| visit.borrow().recorded).count() as i64
+        (self.waiting.iter().filter(|(visit, _)| visit.borrow().recorded).count() + self.waiting_looks.len()) as i64
+    }
+
+    /// Has a look written with the next visits. One that waits already is written as it is then.
+    fn wait_for(&mut self, look: Option<looks::Shared>) {
+        let Some(look) = look else { return };
+        self.lost_looks.retain(|other| !Rc::ptr_eq(other, &look)); // tried again
+        if !self.waiting_looks.iter().any(|other| Rc::ptr_eq(other, &look)) {
+            self.waiting_looks.push(look);
+        }
     }
 
     /// Writes the visits, after those still waiting. When the database refuses one (it is locked or full, say), that one and all after it wait, and none is tried
     /// for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not 5 (`Store::hurry`), since nothing is drawn meanwhile.
     /// They are written in order, because a visit's sales are worked out from the same shop's visit before it. Any other error is the visit's own: it is dropped,
     /// or it would hold up the rest for good, and is told once the rest are written. The own shop has no record while it is being stocked: then only that is kept
-    /// (`Store::stocks`).
+    /// (`Store::stocks`). The looks that wait come after the visits, by the same rules.
     fn write_all(&mut self, store: &Store, visits: Vec<(Shared, bool)>) -> Result<(), NotWritten> {
         for (visit, finished) in visits {
             if !visit.borrow().recorded && !visit.borrow().stocking {
@@ -340,7 +385,7 @@ impl Analyzer {
         }
         self.refused = None;
         let (mut taken, mut wrong) = (false, None);
-        if !self.waiting.is_empty() {
+        if !self.waiting.is_empty() || !self.waiting_looks.is_empty() {
             if let Err(why) = store.ready() {
                 if why.is_refusal() {
                     self.refused = Some((self.now(), why.to_string()));
@@ -365,6 +410,23 @@ impl Analyzer {
                 }
             }
         }
+        while !self.waiting_looks.is_empty() {
+            let look = self.waiting_looks.remove(0);
+            let written = store.write_look(&mut look.borrow_mut());
+            match written {
+                Ok(()) => taken = true,
+                Err(why) if why.is_refusal() => {
+                    self.waiting_looks.insert(0, look);
+                    self.refused = Some((self.now(), why.to_string()));
+                    store.hurry();
+                    return Err(NotWritten { why, dropped: wrong.is_some() });
+                }
+                Err(why) => {
+                    self.lost_looks.push(look);
+                    wrong = wrong.or(Some(why));
+                }
+            }
+        }
         if let Err(why) = store.kept() {
             // In a browser: the database has them all, and only its file is tried again
             self.refused = Some((self.now(), why.to_string()));
@@ -383,6 +445,13 @@ impl Analyzer {
     fn step(&mut self, store: &Store, state: &State) -> Result<(), NotWritten> {
         self.take_late(store);
         let value = shop_in(state);
+        let look = value.map(Look::of);
+        let map = state.values.get("map").filter(|map| map.visible).and_then(|map| map.value.get("name")).and_then(Json::text).map(str::to_owned);
+        let context = Context { server: world(state), channel: state.value("channel").and_then(Json::whole), map, character: player(state) };
+        // Before the visits' first write, which can end this early. A picture that is sent again adds nothing to a look, and shows that the shop is still there
+        let picture = state.values.get("player_shop").filter(|_| value.is_some()).map(|shop| shop.read_at).or(state.picture_time);
+        let unnamed = self.looks.see(look.as_ref(), &context, self.now(), picture);
+        self.wait_for(unnamed);
         let read_at = state.values.get("player_shop").map(|shop| shop.read_at).filter(|_| value.is_some_and(|value| seller_in(value).is_some()));
         // Without a seller, only time passes, which ends a visit with no new picture too
         if let (Some(read_at), Some(looked)) = (read_at, state.looked_at("player_shop")) {
@@ -394,8 +463,6 @@ impl Analyzer {
             }
             self.taken = Some(read_at);
         }
-        let map = state.values.get("map").filter(|map| map.visible).and_then(|map| map.value.get("name")).and_then(Json::text).map(str::to_owned);
-        let context = Context { server: world(state), channel: state.value("channel").and_then(Json::whole), map, character: player(state) };
         let broken = RefCell::new(None);
         let known = |seller: &str| -> BTreeSet<String> {
             asked(store.worlds_of(seller), BTreeSet::new()).unwrap_or_else(|why| {
@@ -403,7 +470,6 @@ impl Analyzer {
                 BTreeSet::new()
             })
         };
-        let look = value.map(Look::of);
         let found = self.visits.see(look.as_ref(), &context, self.now(), read_at.or(state.picture_time), &known);
         if let Some(why) = broken.take() {
             return Err(why.into());
@@ -457,7 +523,7 @@ impl Analyzer {
         let visit = self.visits.open.as_ref().map(|visit| visit.borrow());
         let seller = match shop_in(state) {
             Some(value) => self.seller(value),
-            None => visit.as_ref().map(|visit| visit.seller.clone()),
+            None => visit.as_ref().map(|visit| visit.seller.clone()).filter(|seller| !self.window_name.is_in_doubt(seller)),
         };
         if let Some(seller) = seller {
             let own_world = visit.as_ref().filter(|visit| visit.seller == seller).and_then(|visit| visit.server.clone());
@@ -471,18 +537,23 @@ impl Analyzer {
         Ok((newest, assumed))
     }
 
-    /// Begins the kept prices again after a write to the store, or once `KEPT` seconds have passed, so that no price is used long after its listings left the
+    /// Begins the kept prices again after a write to the store that can change them, or once `KEPT` seconds have passed, so that no price is used long after its listings left the
     /// look-back. The seconds are counted either way, so a clock set back begins them again too rather than keeping them until it has caught up.
     fn keep(&self, store: &Store) {
-        let (now, changes) = (self.now(), Some(store.changes()));
+        let (now, of) = (self.now(), Some((self.title.clone(), store.changes_but_looks(self.title.as_deref()))));
         let mut kept = self.kept.borrow_mut();
-        if kept.changes != changes || (now - kept.since).abs() >= KEPT {
-            *kept = Kept { changes, since: now, ..Kept::default() };
+        if kept.of != of || (now - kept.since).abs() >= KEPT {
+            *kept = Kept { of, since: now, ..Kept::default() };
         }
     }
 
+    /// What makes no value for the rows of the open shop, which is this seller's.
+    fn left_out(&self, seller: Option<&str>) -> LeftOut {
+        LeftOut::of(seller, self.title.as_deref())
+    }
+
     fn key(&self, name: &str, seller: Option<&str>, days: i64) -> Key {
-        (name.to_owned(), seller.map(str::to_owned), self.world.clone(), days)
+        (name.to_owned(), self.left_out(seller), self.world.clone(), days)
     }
 
     /// An item's two market values for the rows of this seller's shop, looking back `days`, kept until the next write and for a minute at most.
@@ -492,7 +563,7 @@ impl Analyzer {
         if let Some(found) = self.kept.borrow().values.get(&key) {
             return Ok(found.clone());
         }
-        let found = prices::values(store, name, self.now(), seller, days, self.world.as_deref())?;
+        let found = prices::values(store, name, self.now(), &key.1, days, self.world.as_deref())?;
         self.kept.borrow_mut().values.insert(key, found.clone());
         Ok(found)
     }
@@ -504,7 +575,7 @@ impl Analyzer {
         if let Some(found) = self.kept.borrow().low.get(&key) {
             return Ok(found.clone());
         }
-        let found = prices::low(store, name, self.now(), seller, days, self.world.as_deref())?;
+        let found = prices::low(store, name, self.now(), &key.1, days, self.world.as_deref())?;
         self.kept.borrow_mut().low.insert(key, found.clone());
         Ok(found)
     }
@@ -525,7 +596,8 @@ impl Analyzer {
     /// they are kept for a minute at most, but over the writes of this seller's own shop, every 10 seconds while it is open: its pieces are left out here.
     fn group(&self, store: &Store, group: &Group, seller: Option<&str>, days: i64) -> Answer<GroupPrices> {
         let now = self.now();
-        let others = Some((seller.map(str::to_owned), store.changes_of_others(seller)));
+        let leave_out = self.left_out(seller);
+        let others = Some((leave_out.clone(), store.changes_of_others(seller)));
         let kept = &mut *self.kept_groups.borrow_mut();
         if kept.of != others || (now - kept.since).abs() >= KEPT {
             *kept = KeptGroups { of: others, since: now, ..KeptGroups::default() };
@@ -543,7 +615,7 @@ impl Analyzer {
                 place.insert(prices::by_group(&group.name, found))
             }
         };
-        let found = prices::of_group(pieces.get(&Some(group.clone())), seller)?;
+        let found = prices::of_group(pieces.get(&Some(group.clone())), &leave_out)?;
         kept.prices.insert(key, found.clone());
         Ok(found)
     }
@@ -586,6 +658,13 @@ impl Analyzer {
     /// The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. A setting that is missing takes its default. What is
     /// wrong is said last and stands first: the database can refuse any read of the drawing.
     fn rows(&mut self, state: &State, settings: &Object) -> Result<Vec<Drawn<Action>>, Failure> {
+        // Before all else, so that everything here goes by the name as if it had read in the shop
+        let of_visit = self.visits.open.as_ref().map(|visit| visit.borrow().seller.clone());
+        let named = self.window_name.take(state, of_visit.as_deref(), player(state).as_deref());
+        // Without a title it can be the next shop already. The name is left out of such a picture, and not forgotten
+        let named = named.filter(|named| shop_in(named).is_some_and(|value| self.has_its_title_or_a_row_of_the_visit(value)));
+        let state = named.as_ref().unwrap_or(state);
+        self.to_sell.take(state);
         let Some(store) = self.store.clone() else { return Ok(Vec::new()) };
         let limits = self.thresholds(settings);
         let days = setting(settings, "lookback_days", DAYS);
@@ -596,7 +675,8 @@ impl Analyzer {
         }
         let counted = asked(store.counts().map(Some), None).map_err(failed)?;
         self.know_world(&store, state).map_err(failed)?;
-        let shown = self.shop(&store, state, days, limits)?;
+        let mut shown = self.shop(&store, state, days, limits)?;
+        shown.extend(self.beside_the_window(&store, state, days).map_err(failed)?);
         let unread = store.unread();
         if unread != self.logged {
             self.log.push(match &unread {
@@ -661,6 +741,7 @@ fn completed(state: &State) -> Option<State> {
     let names = ["title", "seller", "first_row_visible", "last_row_visible", "scroll_position", "own_open"];
     let mut missing: Vec<(&str, Json)> = names.map(|name| (name, Json::Null)).into();
     missing.extend(["covered", "price_end_covered", "text_in_view"].map(|name| (name, Json::List(Vec::new()))));
+    missing.extend([("buy_item", false.into()), ("seller_unread", Json::Null), ("seller_letters", Json::List(Vec::new())), ("seller_info", false.into())]);
     let mut state = state.clone();
     let (_, shop) = state.values.0.iter_mut().find(|(name, _)| name == "player_shop")?;
     shop.value = with(whole, &missing).into();
@@ -746,7 +827,9 @@ mod tests {
 
     use files::{Files, Memory};
 
-    use super::{Analyzer, WRITE_EVERY};
+    use super::{Analyzer, DAYS, WRITE_EVERY};
+    use crate::groups::Group;
+    use crate::looks::OneLook;
     use crate::rows::Row;
     use crate::store::{Outside, Store};
     use crate::visit::Visit;
@@ -776,5 +859,49 @@ mod tests {
         now.set(now.get() + WRITE_EVERY);
         assert!(analyzer.write_all(&store, Vec::new()).is_ok() && files.is_file(&folder.join("scans.sqlite3")));
         assert_eq!((analyzer.problems(false), store.counts().unwrap(), store.changes()), (Vec::new(), (1, 1), 1));
+    }
+
+    /// The open shop's own look is written every 10 seconds, and its prices are left out of what stands beside its rows.
+    #[test]
+    fn the_writes_of_a_look_drop_only_the_prices_that_it_can_change() {
+        const NOW: f64 = 1_000_000.0;
+        let clock: Rc<dyn Fn() -> f64> = Rc::new(|| NOW);
+        let store = Store::in_memory(Outside::new(Rc::clone(&clock), Arc::new(Memory::new(|| 1.0)))).map_err(|error| format!("{error:?}")).unwrap();
+        let mut analyzer = Analyzer::new(clock);
+        let opal = Row { name: "Opal".into(), id: None, category: "Etc".into(), price: 700, per_bundle: 1, count: 1, sold: false };
+        let look = |title: &str| {
+            let mut look = OneLook::new(title, NOW);
+            look.rows.add(opal.clone(), 1);
+            store.write_look(&mut look).unwrap();
+        };
+        let visit = || {
+            let mut visit = Visit::new("Seller", NOW);
+            visit.rows.add(opal.clone(), 1);
+            store.write(&mut visit, true, Vec::new(), &Default::default()).unwrap();
+        };
+        let group = Group { name: "Blue Avenger".into(), kind: 104, totals: Vec::new(), left: 0 };
+        // Whether the prices and the pieces of equipment are still kept after a write
+        let kept = |analyzer: &Analyzer, write: &dyn Fn()| {
+            analyzer.values(&store, "Opal", None, DAYS).unwrap();
+            analyzer.group(&store, &group, None, DAYS).unwrap();
+            write();
+            analyzer.keep(&store);
+            let prices = !analyzer.kept.borrow().values.is_empty();
+            analyzer.kept_groups.borrow_mut().prices.clear(); // so that the next question needs the pieces
+            let before = analyzer.kept_groups.borrow().of.clone();
+            analyzer.group(&store, &group, None, DAYS).unwrap();
+            (prices, before == analyzer.kept_groups.borrow().of)
+        };
+        analyzer.title = Some("Wares".into());
+        assert_eq!(kept(&analyzer, &|| look("Wares")), (true, true));
+        assert_eq!(kept(&analyzer, &|| look("Another")), (false, true));
+        assert_eq!(kept(&analyzer, &visit), (false, false));
+        // As many other writes under another title are no sign that nothing changed
+        analyzer.values(&store, "Opal", None, DAYS).unwrap();
+        analyzer.title = Some("Another".into());
+        analyzer.keep(&store);
+        assert!(analyzer.kept.borrow().values.is_empty());
+        analyzer.title = None;
+        assert_eq!(kept(&analyzer, &|| look("Wares")), (false, true));
     }
 }

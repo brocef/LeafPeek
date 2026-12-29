@@ -238,7 +238,31 @@ plugin.run()
 - `state.values["player_shop"].value` also has `own_open`, which means something only in the player's own shop: `True` when the shop is open, `False` while it is being stocked, by the
   button "Open Store". It is `None` when the button cannot be read, and in another player's shop. While the mouse lights or presses the button, it is `None`, or, from a browser, also `False`: the shop is not open yet then. Do not tell by it whose shop it is: compare the seller
   with the character's name. A value from an older LeafPeek has no `own_open`.
+- It also has `buy_item`: `True` where the button "BUY ITEM" is seen, which only another player's shop has. `False` says nothing: something can lie over the button, and the mouse on it lights it, which does not count as seen. It tells of its own picture alone. Before and after, the player's own shop can
+  have stood there. A value from an older LeafPeek has no `buy_item`.
+- Three more of its entries tell of a seller's name that does not read. A value from an older LeafPeek has none of them.
+  - `seller_unread`: `"covered"` where something lies over the name, `"in_view"` where nothing does, as with a name that the game cuts off, and `None` where it reads.
+  - `seller_letters`: the letters that are whole, each with the column in which it begins, such as `[["a", 12], ["b", 18]]`. They are a part of another player's name: do not write them into a log, and do not guess a name from them.
+  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` on a Mac and from a browser.
+- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and only on Windows. Its value `state.values["character_info"]` counts only while it is `visible`:
+  - `answer`: `"same"` where the name in the window is proved to be the shop's seller, `"other"` where it is another one, `"not_enough"` where too little of it can be seen, and `"in_part"` where the window is there and cannot be read, as when something covers a part of it, or when there are two.
+  - `seller`: the name, with `"same"` alone. The name of another player is never given out.
+  - It speaks of its own picture. A window that was open before the shop can be that of a player with a name much alike, so the Market Analyzer takes the name only when it saw the shop without the window first, and in two new pictures in a row.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+
+- The game's window "To sell" is open while `state.areas` has `to_sell`. Its value `state.values["to_sell"]` counts only while it is `visible`: LeafPeek keeps the last one after the window has closed, as it does every value. The window opens when the player lets go of an item over their own shop. The game does not write which item it is for (see `dragged_item`), and LeafPeek does not read the numbers typed there.
+  - `bundle`: `True` while the box "SELL IN A BUNDLE" is ticked, `False` while it is not, `None` while the pointer covers the words that tell it.
+  - `room`: how many pixels of the game's interface there are to the right of the window and below it.
+  - Where the window is: `state.areas["to_sell"]`. A window partly outside the picture, at its left or upper edge, has an area with the reason `off_screen`, and its value is not `visible`.
+  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+
+- `state.values["dragged_item"]` tells, while the inventory is open and a player's shop is in sight, what can be known of an item that the player drags out of it. Slots are counted row by row from 0.
+  - `hand`: the form of the pointer's hand, such as `"closed"`, the only one that drags. `mouse`: the slot it points at, or `None`. `tab`, and `part`, which is `inventory_part` as text.
+  - `fits`: while the hand is closed, each slot whose item can be the one drawn at the hand, with its `picture`. More than one can fit: a dragged Red Potion can also be an Orange Potion. `unknown`: the slots of which that is not known, since something lies over them, or they have a cooldown.
+  - `description`: whether an item's description is open. Then nothing is said of a dragged item, and `described` is the picture of the item in that description.
+  - A picture is a text of 18 rows with 28 pixels each, every pixel with 6 hexadecimal digits for blue, green and red, or `------` where a slot shows no item.
+  - One state alone does not tell which item is dragged. The Market Analyzer follows several, by the rule in docs/design.md (12.5).
+  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
 
 ## What your plugin reads
 
@@ -256,6 +280,9 @@ reads: [player_shop, descriptions]
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
 | `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
+| `to_sell`: the window "To sell", in which a player sets a price for their own shop | `to_sell` | |
+| `character_info`: the window "Character Info", beside a player's shop | `character_info` | |
+| `dragged_item`: the item that the player drags out of the inventory | `dragged_item` | |
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 
@@ -310,6 +337,7 @@ in most windows taller than 768 pixels (not where Default gives exactly double s
 
 **A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
 `not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).
+It has the part `window` with the code `coin_hidden` where the shop does not read because something lies over its coin, by which it is found, while its button "SELLER INFO" or an arrow of its scroll bar still stands where it was in the picture before. The shop has not been closed then. It has no facts and no place.
 
 ## UI parts
 
@@ -699,7 +727,11 @@ A plugin's standard input and output carry its messages, so give every program a
 Windows one given only some gets the plugin's own for the rest: what it prints then gets between the messages, which LeafPeek
 refuses, and what it reads is taken from the plugin. With `sys.stderr`, what it writes goes to the plugin's log.
 
+On a Mac, a plugin whose program is a script given by a path from its folder, such as `./start.sh`, sees its whole path as its own name (`$0` in a shell, `sys.argv[0]` in Python). That path can hold the player's name, so do not print it: what a plugin prints stands in its log.
+
 When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPeek shutting down, or LeafPeek failing to finish starting it), every program it started that is still in its process group (on Windows, its job object) is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`; on Windows, with `TerminateJobObject`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. On Windows they also end if LeafPeek itself is ended. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session or process group of its own (on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`) is not ended; what it writes reaches the plugin's log only until the plugin has ended.
+
+On a Mac, **no program of a plugin may ask at the terminal itself** (`/dev/tty`), as `ssh` does for a password. If LeafPeek was started in a terminal, macOS halts such a program without a word, and a plugin that waits for it waits too. Up to version 0.4.0 it was told at once that there is no terminal. Giving it `stdin=subprocess.DEVNULL` does not help, since it opens the terminal by itself. Tell it not to ask, as `ssh -o BatchMode=yes` does, or start it with `start_new_session=True`: it then has no terminal, but is not ended with the plugin either.
 
 On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured). Such a program, like any other, is given its three streams as said above.
 

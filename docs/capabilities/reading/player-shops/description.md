@@ -28,3 +28,9 @@ same. A row's item name is decided by the table of items, each l tried both ways
 with a lowercase l at a word's start ("Blue One-lined T-Shirt") or a capital I the usual rule cannot decide ("Return Scroll
 to El Nath") is read; a name the table has both ways is left unread. All of this is read from the game's own
 pictures and from a browser's screen sharing with the interface at double size.
+
+While the game's window [To sell](tcw://leafpeek.taxonomy/to-sell-window) is open over the player's own shop, a program is told so: where the window is, whether its box "SELL IN A BUNDLE" is ticked, and how much room there is beside it. It is not told which item the window is for, nor
+the numbers typed there. This is read from the game's own pictures, not from a browser's.
+
+Of a seller's name that does not read, a program is told whether something covers it, and which letters are whole. On Windows, while the game's window [Character Info](tcw://leafpeek.taxonomy/character-info-window) is open beside another player's shop, it is told whether the name there is that of the shop's seller, and the name only where this is proved: the name is whole in that window,
+agrees with all that is seen of it in the shop, and has 3 letters or more whole there. Where something lies over the coin by which the shop is found, but the shop still stands there, the program is told that too.

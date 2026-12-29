@@ -1,0 +1,103 @@
+194 1544 194 276 bag end
+388 1544 194 276 bag etc
+0 1544 194 276 bag middle
+1116 1168 194 276 bag top
+582 1544 194 276 bag use
+922 1168 194 276 bag whole
+539 768 27 400 bar 0
+593 768 27 400 bar 186
+690 2995 568 34 bar 47
+0 3035 568 34 bar 48
+568 3035 568 34 bar 49
+566 768 27 400 bar 93
+512 768 27 400 bar short
+0 0 1366 768 book
+1026 2825 88 42 button open
+1202 2825 88 42 button plain
+1114 2825 88 42 button stocking
+794 2320 560 167 channel 18
+234 2320 560 167 channel 28
+0 1820 580 250 channels Windia 27
+580 1820 580 250 channels Windia 5
+0 2070 580 250 channels Windia none
+776 1544 580 250 channels Zenith 12
+742 3101 106 12 exp 1,089[0.18%]
+954 3101 106 12 exp 408,089[73.44%]
+530 3101 106 12 exp 42,808[7.70%]
+1214 3069 106 12 exp 428,089[77.04%]
+0 3101 106 12 exp 428,189[77.05%]
+106 3101 106 12 exp 428,289[77.07%]
+212 3101 106 12 exp 428,389[77.09%]
+318 3101 106 12 exp 428,489[77.11%]
+424 3101 106 12 exp 428,589[77.12%]
+636 3101 106 12 exp 528,089[95.03%]
+848 3101 106 12 exp 9,421[1.55%]
+0 3113 90 12 hp [0/1513]
+1150 3101 90 12 hp [1104/1513]
+1060 3101 90 12 hp [1204/1513]
+180 3113 90 12 hp [1513/1513]
+90 3113 90 12 hp [4/1513]
+1240 3101 90 12 hp [904/1513]
+1048 2070 234 209 item Blue Avenger
+580 2070 234 225 item Blue Avenger (+6)
+814 2070 234 225 item Bone Helm
+0 2825 240 90 item Bronze Ore
+0 2320 234 193 item Dark Pilfer
+1024 2678 240 90 item Iron Ore
+240 2825 240 90 item Leaf
+350 2513 350 165 item under something
+0 2513 350 165 item under the hand
+884 3069 330 24 map Free Market <3>
+554 3069 330 24 map Henesys
+224 3069 330 24 map Kerning City
+900 3125 300 12 message Leaf x5 earned. (Etc)
+0 3125 300 12 message Orange Potion x1 earned. (Use)
+300 3125 300 12 message Qwerty Blade x1 earned. (Etc)
+840 3113 300 12 message You have gained mesos (+1380)
+540 3113 300 12 message You received EXP (+100)
+600 3125 300 12 message You received EXP (+900)
+450 3113 90 12 mp [1242/1242]
+360 3113 90 12 mp [427/1242]
+270 3113 90 12 mp [527/1242]
+1200 3125 128 11 name Quarmby7
+0 3137 128 11 name Snowhut3
+620 768 461 376 npc one
+0 1168 461 376 npc other
+461 1168 461 376 npc three
+0 2915 230 40 row avenger
+460 2915 230 40 row avenger misread
+0 2995 230 40 row avenger sold
+230 2915 230 40 row avenger2
+1150 2955 230 40 row bow
+460 2955 230 40 row leaf 69
+230 2955 230 40 row leaf 690
+460 2995 230 40 row none
+690 2955 230 40 row ore 3
+920 2955 230 40 row ore sold
+1150 2915 230 40 row potion 10
+690 2915 230 40 row potion 12
+920 2915 230 40 row potion 2
+0 2955 230 40 row potion sold
+230 2995 230 40 row white
+512 2678 512 147 seller Quarmby7
+700 2513 512 147 seller Seller7
+0 2678 512 147 seller Trader9
+0 768 512 400 shop
+844 2825 182 62 sign channels
+662 2825 182 62 sign characters
+480 2825 182 62 sign login
+32 3069 32 32 slot Glowing Dust 2
+64 3069 32 32 slot Glowing Dust 5
+0 3069 32 32 slot Leaf 12
+1360 3035 32 32 slot Leaf 7
+1264 3035 32 32 slot Red Potion 1
+1232 3035 32 32 slot Red Potion 10
+1136 3035 32 32 slot Red Potion 100
+1200 3035 32 32 slot Red Potion 90
+1168 3035 32 32 slot Red Potion 99
+1328 3035 32 32 slot White Potion 4
+1296 3035 32 32 slot White Potion 40
+192 3069 32 32 slot empty
+96 3069 32 32 slot unknown 1
+128 3069 32 32 slot unknown 2
+160 3069 32 32 slot unknown 3

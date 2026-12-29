@@ -1,6 +1,6 @@
 # Organizing recordings
 
-Recordings are large (about 300 MB a minute at the usual 4 pictures a second; the setting `pictures_per_second` changes that in the same measure, and while "Select a world/channel" is shown there are up to twice as many), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
+Recordings are large, about 375 MB a minute, and only parts of them are useful. They hold at most 5 pictures a second, however many `pictures_per_second` lets LeafPeek read: those between are for showing alone and are not kept. With a setting below 5 they are smaller in the same measure. While "Select a world/channel" is shown there are up to 8 a second. After each one, cut out the key moments, give each a category, and delete the rest.
 
 Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another ([README, "Where LeafPeek keeps its files"](../README.md#where-leafpeek-keeps-its-files)).
 
@@ -52,6 +52,50 @@ Windows stay on that computer, like any other, and are sorted there.
 6. **Delete the leftovers.** Deleting cannot be undone, so do the checks in step 5 first. An agent does not need to ask the project owner (decided 2026-12-03), and says afterwards what it deleted.
 
 `leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
+
+## Fast recordings
+
+`cargo dev record-fast [--seconds 20] [--rate 60] [--to FOLDER] NAME` records the running game with every picture that the system hands over, up to 60 a second, where all other recordings hold 10 at most. It shows how fast LeafPeek could read, and what it misses meanwhile. It works on a Mac and on Windows.
+
+- **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 40 to 75 MB.
+- **`--to FOLDER`** puts it on another disk. The folder must be there. The commands of this page then take the recording's whole path.
+- **Never into a Git repository:** it refuses such a folder before any picture is taken, whether it was chosen by `--to`, by the setting `data_folder`, by `LEAFPEEK_DATA` or by a link.
+- **It says beforehand** how much of the disk it may take and how much is free, refuses when that is too little, and stops writing in order before less than 1 GB is left.
+- **To bring one to another computer,** copy its whole folder over the local network or on an external disk, into `recordings/` in the data folder there. Never send it through the repository or a web site. What a recording from Windows holds can be read on a Mac, and the other way round.
+- **It ends early** at Ctrl+C, or when the game's window changes its size, is minimised or is closed. What came before is kept.
+- **It is a recording like any other:** in `recordings/` in the data folder, with names and chat in it, and every command of this page takes it. A picture that equals the one before has an entry `unchanged` and no file.
+- `leafpeek events` and `moments` take each of its pictures for a look, although LeafPeek in play has 5 looks a second at most.
+
+## Playing a recording as if the game ran
+
+`cargo dev replay-live NAME [--setting 10] [--handover …] [--plugins …] [--speed 1]` plays a recording at its own speed to the real `leafpeek run`, and tells how fast LeafPeek was. The game does not wait: whenever LeafPeek asks for a picture, it gets the one that the screen shows at that moment. It is meant for a fast recording (above). Any other works too, but holds fewer pictures than LeafPeek reads.
+
+- **`--setting`** is the player's setting for pictures a second: 1 to 20, or -1 for no limit.
+- **`--handover`** is how long the system takes to hand over a picture: `none`, `fixed:85` (milliseconds), or `measured`, as long as the recording's own pictures took. Without it, 60 to 110 ms as on a Mac, or 3 ms for a recording made on Windows.
+- **`--plugins`** names the plugins that run, with commas between them, or `none`. Without it, those that a player has at first.
+
+Then it plays the recording once more with each look at leisure, and tells where events, sessions and shop visits differ. A difference is no fault by itself: the two runs look at different moments, so a message that shows only briefly can be missed by one of them.
+
+**The times end at the engine's state,** the moment at which what was read could be told to a page or the overlay. Drawing it there comes on top and is not measured.
+
+It prints numbers alone. It has a folder of its own, which goes away with it, and writes nothing into the data folder. If that folder cannot be deleted, its path is printed. A second Ctrl+C ends the program at once and leaves the folder `leafpeek-replay-…` in the computer's temporary folder; it can hold pictures with names, so delete it. The numbers are the best case: the game and the system's own capture take no time from the processor here.
+
+## Counting the messages that LeafPeek misses
+
+`cargo dev messages NAME` takes a fast recording (30 pictures a second or more) and tells how many of the game's messages for EXP, mesos and items LeafPeek misses or tells twice.
+
+- **The reference** is every message that LeafPeek's reader can read in at least one of all the pictures. Each line is followed by its place and its strength.
+- **What is lost:** LeafPeek's own engine reads the same recording at 1, 2, 4, 5, 10 and 15 looks a second, each from eight starting points, and once every picture. What it tells is held against the reference.
+
+What the numbers can show, and what they cannot:
+
+- **EXP** has a check of its own: the messages' sum is held against the status bar.
+- **Mesos and items** have none. "0 missed" says that whatever the reader can read in some picture is also told. A message that it reads in no picture, or always misreads, is missing on both sides. "Pictures with a fresh line that could not be read" hints at one, but only when the line's closing bracket was clear. Looking at the pictures settles it.
+- **Many equal messages at once:** when all six lines say the same, more of it within about 0.13 seconds is not seen. A warning says when six equal lines stood there.
+- **Told twice or two messages:** while two equal messages stand there together, one told twice looks like both told once.
+- **The looks come evenly,** none late or left out. A busy computer does worse; `replay-live` shows that.
+
+It prints numbers alone.
 
 ## Debug pictures
 
@@ -107,7 +151,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    | `kind` | yes | `recording` or `capture` |
    | `platform` | no, default `any` | which computer's pictures the task is for: `mac`, `windows` or `any`; the panel shows a task only when it fits where the game's pictures come from |
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
-   | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
+   | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3.75 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
    | `instructions` | yes | what to do in the game, as short steps in plain words, at most 1,000 letters. A line that begins with `1.` or `-` starts a new row in the panel; other line breaks are spaces |
 

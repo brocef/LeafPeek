@@ -56,7 +56,7 @@ describe("drawing the app's shell on a server", () => {
     };
     const html = renderToString(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
     expect(html).toContain("Kill Counter");
-    expect(html).toContain("Reading · 3 a second");
+    expect(html).toContain("3 FPS");
     expect(html).toContain("What is read");
     expect(html).toContain("Hello.");
   });

@@ -56,6 +56,32 @@ pub struct PlayerShop {
     pub text_in_view: Vec<bool>,
     /// True when the player's own shop is open, false while it is being stocked. None when that is not known, and in another player's shop.
     pub own_open: Option<bool>,
+    /// True where the button "BUY ITEM" is seen, which only another player's shop has. False says nothing: the button can be covered or lit.
+    pub buy_item: bool,
+    /// Why `seller` is not read: "covered" where something lies over the name's line, "in_view" where nothing does, as with a name that the game cuts off at both
+    /// ends. None where it is read.
+    pub seller_unread: Option<Word>,
+    /// Where `seller` is not read: its letters that are seen whole, each with the column of the name's line in which its ink begins. A letter seen in part is not
+    /// among them.
+    pub seller_letters: Vec<(String, i64)>,
+    /// True where the button "SELLER INFO" is seen, and the window "Character Info" that it opens can be read from this kind of picture. The player's own shop has no
+    /// such button.
+    pub seller_info: bool,
 }
 
-record!(PlayerShop { title, seller, rows, first_row_visible, last_row_visible, scroll_position, covered, price_end_covered, text_in_view, own_open });
+record!(PlayerShop {
+    title,
+    seller,
+    rows,
+    first_row_visible,
+    last_row_visible,
+    scroll_position,
+    covered,
+    price_end_covered,
+    text_in_view,
+    own_open,
+    buy_item,
+    seller_unread,
+    seller_letters,
+    seller_info
+});

@@ -1,0 +1,1 @@
+As a developer of LeafPeek, I can record a few seconds of the running game with every picture that macOS or Windows hands over, up to 60 a second. I learn how many came, how many were lost and, on a Mac, how old they were. The recording is one like any other. It goes into the data folder or a folder that I choose, and never into a Git repository.

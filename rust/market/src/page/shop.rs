@@ -9,6 +9,7 @@ use super::{CARD, Cell, OPEN_NOW, Page, Place, Row, Section, Table, TableRow, Va
 use crate::checks::Check;
 use crate::db::Answer;
 use crate::field::Field;
+use crate::npc::NpcPrice;
 use crate::prices::{self, EQUIPMENT_DAYS, Few, FewPrices, MarketValue};
 use crate::rows::Row as InShop;
 use crate::stacks::whole_stack;
@@ -18,11 +19,14 @@ use crate::store::asked;
 const CARD_TITLE: usize = 30;
 pub const CARD_PROBLEM: usize = 120;
 
-/// Why no shop is shown, or nothing of it is recorded.
+/// Why no shop is shown, or what is not recorded of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoShop {
     NoneInSight,
+    /// Nothing of it is recorded.
     SellerNotRead,
+    /// Its seller does not read either, and its prices are recorded without one.
+    PricesKept,
 }
 
 impl NoShop {
@@ -30,6 +34,48 @@ impl NoShop {
         match self {
             Self::NoneInSight => "No player shop in sight. Open one in the game, and its rows show here with their market value.",
             Self::SellerNotRead => "The seller's name is not read, so nothing is recorded.",
+            Self::PricesKept => "Seller's name not read: prices kept without it.",
+        }
+    }
+}
+
+/// What the player can do where a seller's name does not read. None of the lines promises that it will read then, nor names another player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Advice {
+    /// Nothing covers the name, and the window "Character Info" is not there.
+    Click,
+    /// Something covers it, and the window is not there.
+    Uncover,
+    /// The window was there before the shop.
+    CloseFirst,
+    /// The window's name is not the shop's.
+    Another,
+    /// The two windows show too little of the name.
+    NoHelp,
+}
+
+impl Advice {
+    /// As long as the overlay's panel has room for.
+    pub fn on_the_game(self) -> &'static str {
+        match self {
+            Self::Click => "For the seller, click SELLER INFO",
+            Self::Uncover => "Uncover the name, or click SELLER INFO",
+            Self::CloseFirst => "Close Character Info, click SELLER INFO again",
+            Self::Another => "Character Info shows another player",
+            Self::NoHelp => "Character Info did not help with the name",
+        }
+    }
+
+    pub fn on_the_page(self) -> &'static str {
+        match self {
+            Self::Click => "The seller's name cannot be read here. Click SELLER INFO in the shop: the name may be readable there.",
+            Self::Uncover => "Something covers the seller's name. Move the mouse or a window off it, or click SELLER INFO in the shop.",
+            Self::CloseFirst => "Character Info was open before this shop was in sight, so it can be another player's. Close it, then click SELLER INFO in this shop.",
+            Self::Another => "Character Info shows another player. Close it, then click SELLER INFO in this shop.",
+            Self::NoHelp => {
+                "Character Info did not help: too little of the name can be seen in the two windows. If the mouse or a window covers it, move that away. Otherwise this \
+                 shop stays without a seller."
+            }
         }
     }
 }
@@ -81,6 +127,8 @@ pub struct ShopRow {
     pub sold: Option<MarketValue>,
     /// None in another player's shop.
     pub listed: Option<MarketValue>,
+    /// What an NPC shop pays for one, where that is told and known.
+    pub npc: Option<NpcPrice>,
     pub few: FewPrices,
     /// Why there is no value.
     pub why: Why,
@@ -99,9 +147,13 @@ pub struct ShopRow {
 pub struct Shop {
     pub open: bool,
     pub why: Option<NoShop>,
+    /// Beside a reason, once it has lasted.
+    pub advice: Option<Advice>,
     pub seller: Option<String>,
     pub title: String,
     pub own: bool,
+    /// Whether it is told what an NPC shop pays: in the own shop.
+    pub npc_prices: bool,
     /// How far the prices look back.
     pub days: i64,
     /// None for a row of which nothing is known.
@@ -156,7 +208,8 @@ impl Page {
         let last = if !problem.is_empty() {
             Row::text(problem).tone("bad").mark("auto").wrap()
         } else if unnamed {
-            neutral("Its seller is not known: nothing is recorded, and no deal is marked")
+            let kept = shown.is_some_and(|shop| shop.why == Some(NoShop::PricesKept));
+            neutral(format!("Its seller is not known: {}, and no deal is marked", if kept { "prices are kept without it" } else { "nothing is recorded" }))
         } else if !ages.is_empty() {
             Row::text(covered_rows(&ages)).tone("remembered").wrap()
         } else if plain {
@@ -197,6 +250,7 @@ impl Page {
         let unnamed = shop.seller.is_none();
         let both = shop.own; // another player's shop shows nothing of what shops ask
         let mut columns = vec!["Item", "Deal", if unnamed { "Price" } else { "Recorded" }];
+        columns.extend(shop.npc_prices.then_some("NPC"));
         columns.extend(if both { &["Market, sold", "Market, listed"][..] } else { &["Market value"] });
         let (mut rows, mut details) = (Vec::new(), Vec::new());
         for one in &shop.rows {
@@ -211,9 +265,14 @@ impl Page {
             details.push(detail);
         }
         let mut below: Vec<String> = Vec::new();
-        below.extend(unnamed.then(|| NoShop::SellerNotRead.said().to_owned()));
+        below.extend(unnamed.then(|| shop.why.unwrap_or(NoShop::SellerNotRead).said().to_owned()));
+        below.extend(shop.advice.filter(|_| unnamed).map(|advice| advice.on_the_page().to_owned()));
         below.extend(verdict.filter(|verdict| !verdict.is_empty()).map(str::to_owned));
         below.push(self.below_the_shop(shop)?);
+        if shop.npc_prices {
+            let stacks = shop.known().any(|one| one.npc.is_some_and(|price| price.stack));
+            below.push(format!("NPC: what an NPC shop pays you for one.{}", if stacks { " “+”: more with each star in the stack." } else { "" }));
+        }
         let title = shop.seller.as_ref().map_or_else(|| OPEN_NOW.to_owned(), |seller| whose(shop, seller, TITLE));
         let table = Table::new(columns.into_iter().map(str::to_owned).collect(), rows).empty("No row of this shop is read.");
         let lines = below.iter().map(|line| neutral(words(line, VERDICT)).into());
@@ -224,8 +283,12 @@ impl Page {
     fn below_the_shop(&self, shop: &Shop) -> Answer<String> {
         let days = if shop.days == 1 { "day".to_owned() } else { format!("{} days", shop.days) };
         let stacks = if shop.known().any(|one| whole_stack(one.row.id)) { ", and for throwing stars for a whole stack" } else { "" };
-        // Nobody knows which are its own where the seller is not known
-        let others = if shop.seller.is_none() { "this shop's own among them, if it has any on record" } else { "without this shop's own prices" };
+        // Nobody knows which are its own where the seller is not known, but for those that were kept under its title
+        let others = match (&shop.seller, shop.why) {
+            (Some(_), _) => "without this shop's own prices",
+            (None, Some(NoShop::PricesKept)) => "this shop's own among them, if any were recorded with its seller's name",
+            (None, _) => "this shop's own among them, if it has any on record",
+        };
         let unread = if shop.known().any(|one| one.why == Why::Unread) { " or the records cannot be read now" } else { "" };
         let mut said = format!(
             "Prices are for one item{stacks}. Market value: the last {days}{}, {others}. The percent compares with the sold value; it is “{NONE}” where too few were seen sold{unread}.",
@@ -267,6 +330,7 @@ impl Page {
         }
         let deal: Value = if row.sold { sold().into() } else { deals.chip(percent(row.each(), one.sold.as_ref().map(|sold| sold.price)), plain) };
         let mut cells: Vec<Value> = vec![name.into(), deal, price.into()];
+        cells.extend(shop.npc_prices.then(|| one.npc.map_or_else(|| NONE.into(), |price| Cell::text(price.figure()).into())));
         cells.extend(values.into_iter().map(Value::from));
         let none = if shop.seller.is_none() { NONE_YET } else { NONE_CHECKED }; // a hover is not kept where the seller is not known
         self.row(format!("shop {shown} {}", words(&row.name, NAME)), &row.name, cells, Opened { deals, plain, place, none })

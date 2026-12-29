@@ -32,6 +32,8 @@ struct Made {
     ended: AtomicBool,
     /// Done while somebody waits for its end.
     at_end: Arc<Hook>,
+    /// How it was told of pictures.
+    told: Mutex<Vec<&'static str>>,
 }
 
 impl Run for Made {
@@ -48,7 +50,15 @@ impl Run for Made {
         0
     }
     fn send(&self, _: &Json) {}
-    fn send_state(&self, _: &Arc<Vec<u8>>) {}
+    fn send_state(&self, _: &Arc<Vec<u8>>) {
+        locked(&self.told).push("state");
+    }
+    fn send_look(&self, _: &Arc<Vec<u8>>, showing: Option<&Arc<Vec<u8>>>) {
+        locked(&self.told).push(if showing.is_some() { "look and what is shown" } else { "look" });
+    }
+    fn send_showing(&self, _: &Arc<Vec<u8>>) {
+        locked(&self.told).push("what is shown");
+    }
     fn stepped(&self, _: f64) {}
     fn silence(&self) {}
     fn output_ended(&self, _: f64) -> bool {
@@ -85,7 +95,7 @@ struct Makes {
 impl Starts for Makes {
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let intake = Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock);
-        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone() });
+        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default() });
         locked(&self.runs).push(run.clone());
         let meanwhile = locked(&self.at_start).take();
         if let Some(meanwhile) = meanwhile {
@@ -107,16 +117,18 @@ impl Makes {
 
 /// One plugin that is on, and what starts it. `at_end` is done while its program ends.
 fn plugins(at_end: Hook) -> (Arc<Plugins>, Arc<Makes>) {
-    plugins_with(at_end, None)
+    plugins_of(at_end, b"title: One\ncommand: [x]")
+}
+
+fn plugins_of(at_end: Hook, yaml: &[u8]) -> (Arc<Plugins>, Arc<Makes>) {
+    plugins_with(at_end, yaml, None)
 }
 
 /// With what does what the plugin asks, if it may ask.
-fn plugins_with(at_end: Hook, collector: Option<(Arc<dyn Collector>, bool)>) -> (Arc<Plugins>, Arc<Makes>) {
+fn plugins_with(at_end: Hook, yaml: &[u8], collector: Option<(Arc<dyn Collector>, bool)>) -> (Arc<Plugins>, Arc<Makes>) {
     let log: Log = Arc::new(Quiet);
-    let mut manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("/plugins/one"), Path::new("python"), &log);
-    if let (Ok(manifest), Some((_, collects))) = (&mut manifest, &collector) {
-        manifest.collects = *collects;
-    }
+    let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
+    let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
     let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end) });
     let given = Given {
         subscribe: Arc::new(|_| Arc::new(NoEvents)),
@@ -243,7 +255,7 @@ impl Collector for Ends {
 fn a_crash_of_the_development_plugin_ends_its_task_recording_and_that_of_another_does_not() {
     for collects in [true, false] {
         let ends = Arc::new(Ends(AtomicUsize::new(0)));
-        let (plugins, makes) = plugins_with(nothing(), Some((ends.clone(), collects)));
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Some((ends.clone(), collects)));
         plugins.step(0.0, Object::new());
         assert_eq!(ends.0.load(Ordering::SeqCst), 0);
         makes.newest().crashed.store(true, Ordering::SeqCst);
@@ -268,4 +280,40 @@ fn work_is_done_once_with_a_thread_and_without_one() {
         assert!(thread.is_none_or(|thread| thread.join().is_ok()));
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
+}
+
+/// It was told of the last look before it crashed. The run after that one knows nothing of it.
+#[test]
+fn a_plugin_that_is_started_again_is_told_of_the_look_again() {
+    let (plugins, makes) = plugins_of(nothing(), b"title: One\ncommand: [x]\nevery_picture: true");
+    let values = types::Snapshot::default();
+    let look = send::State { time: 0.0, picture_time: None, new_picture_time: None, values: &values, areas: &[], scale: 1, text_size: 1.0, unread: &[] };
+    let to_show = ToShow { number: 1, look, showing: None };
+    let told = || std::mem::take(&mut *locked(&makes.newest().told));
+    plugins.step_with(0.0, &look, &to_show);
+    plugins.show(0.05, &to_show);
+    assert_eq!(told(), ["look", "what is shown"]);
+    makes.newest().crashed.store(true, Ordering::SeqCst);
+    plugins.step_with(0.1, &look, &to_show);
+    plugins.step_with(20.0, &look, &to_show);
+    assert_eq!((makes.count(), told()), (2, vec!["look"]));
+}
+
+/// One that did not ask for every picture gets one state in each step, and nothing between.
+#[test]
+fn only_a_plugin_that_asked_for_every_picture_is_told_of_more_than_the_states() {
+    let values = types::Snapshot::default();
+    let look = send::State { time: 0.0, picture_time: None, new_picture_time: None, values: &values, areas: &[], scale: 1, text_size: 1.0, unread: &[] };
+    let told = |yaml: &[u8]| {
+        let (plugins, makes) = plugins_of(nothing(), yaml);
+        for number in 1..=2 {
+            let to_show = ToShow { number, look, showing: Some(look) };
+            plugins.step_with(number as f64, &look, &to_show);
+            plugins.show(number as f64 + 0.5, &to_show);
+        }
+        locked(&makes.newest().told).clone()
+    };
+    assert_eq!(told(b"title: One\ncommand: [x]"), ["state", "state"]);
+    let each = ["look and what is shown", "what is shown"];
+    assert_eq!(told(b"title: One\ncommand: [x]\nevery_picture: true"), [each, each].concat());
 }

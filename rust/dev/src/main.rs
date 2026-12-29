@@ -2,6 +2,8 @@
 
 mod answers;
 mod book;
+#[cfg(target_os = "macos")]
+mod capture_times;
 mod cases;
 mod commands_book;
 mod development;
@@ -20,6 +22,9 @@ mod mac;
 mod making;
 mod making_book;
 mod market_store;
+mod messages;
+mod newer;
+mod npc_prices;
 #[cfg(test)]
 mod on_and_off;
 mod overlay;
@@ -30,7 +35,9 @@ mod plugin_program;
 mod plugins;
 mod process;
 mod reading;
+mod record_fast;
 mod recorded;
+mod replay_live;
 mod rules;
 mod screens;
 mod server;
@@ -106,6 +113,8 @@ leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev windows <book.jsonl.gz> [--show]
     The same for the book of the overlay on Windows. What GDI measures and draws is compared under the same Windows alone.
+leafpeek-dev capture-times
+    On a Mac, for the owner alone, with the game open: how many pictures a second macOS gives, one at a time and by one lasting capture. It keeps no picture.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
 leafpeek-dev plugin <name>
@@ -203,6 +212,8 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
+        #[cfg(target_os = "macos")]
+        "capture-times" => capture_times::run(),
         "windows" => windows_book::compare(one_file()?, given.show),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),

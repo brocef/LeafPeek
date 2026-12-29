@@ -2,14 +2,16 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use picture::Pixels;
 use reader::analysis::Parts;
-use system::{Clock, Platform, Rect, Size, System};
+use system::{Clock, Frame, Peeked, Platform, Rect, Size, System};
 
+use crate::now::Between;
 use crate::observation::{CaptureReason, GameWindow, Look, Observation, Picture};
 use crate::png_files::{LARGEST, handed_over};
+use crate::schedule::{Schedule, between_looks};
 use crate::subscriptions::locked;
 
 /// Pictures per second, unless the player chose.
@@ -91,7 +93,7 @@ pub trait FrameInput: Send + Sync {
         None
     }
 
-    /// The most pictures a second from now on, but for `hurry`. Nothing, for an input whose pace is not its own.
+    /// The most pictures a second from now on, but for `hurry`; below 0 for no limit. Nothing, for an input whose pace is not its own.
     fn set_rate(&self, _rate: f64) {}
 
     /// At least so many pictures a second for a while, or None when that is over. It never slows an input down.
@@ -108,6 +110,13 @@ pub trait FrameInput: Send + Sync {
     /// The next observation, or None at the end. Waits with `stopped`, so that stopping the engine ends the wait. The error is of this one look; the
     /// next can succeed.
     fn next(&self, stopped: &Stopped) -> Result<Option<Observation>, String>;
+
+    /// The next picture between the last look and the one that `next` gives, or None when there is none any more before that. For showing alone, and asked
+    /// for only by an engine that shows (`Options::showing`), after it has read the picture before. Waits with `stopped`, as `next` does. It changes nothing
+    /// that `next` goes by, and what goes wrong in it is not told.
+    fn between(&self, _stopped: &Stopped) -> Option<Between> {
+        None
+    }
 
     fn close(&self) {}
 }
@@ -128,12 +137,18 @@ struct Pace {
     window: Option<GameWindow>,
     /// When the last picture was asked for, and how long from then until the next one, unless it is hurried.
     looked: Option<(f64, f64)>,
+    /// When the pictures between two looks are taken.
+    schedule: Schedule,
+    /// The last picture given, a look or one between, so that the same one is not read again. Kept only while there are pictures between.
+    given: Option<Arc<Pixels>>,
 }
 
 impl LocalCapture {
-    /// `rate`: pictures a second, for a program that decides this itself; without it, `RATE` until `set_rate`.
+    /// `rate`: pictures a second, for a program that decides this itself; without it, `RATE` until `set_rate`. All of them are looks, so there are never more
+    /// than `schedule::LOOKS`: only `set_rate` brings pictures between.
     pub fn new(platform: Platform, rate: Option<f64>, clock: Clock) -> Self {
-        let pace = Pace { interval: 1.0 / rate.unwrap_or(RATE), hurried: None, window: None, looked: None };
+        let interval = between_looks(rate.unwrap_or(RATE));
+        let pace = Pace { interval, hurried: None, window: None, looked: None, schedule: Schedule::default(), given: None };
         Self { platform, clock, usual_rate: rate.is_none().then_some(RATE), pace: Mutex::new(pace) }
     }
 }
@@ -149,7 +164,9 @@ impl FrameInput for LocalCapture {
 
     /// Holds from the next picture on, so a slower pace before it can delay it by at most that pace's own wait.
     fn set_rate(&self, rate: f64) {
-        locked(&self.pace).interval = 1.0 / rate;
+        let mut pace = locked(&self.pace);
+        pace.interval = between_looks(rate);
+        pace.schedule.set_rate(rate);
     }
 
     /// Holds for the very next picture, as its end does. The search for a window that is gone is never hurried.
@@ -167,7 +184,8 @@ impl FrameInput for LocalCapture {
 
     fn next(&self, stopped: &Stopped) -> Result<Option<Observation>, String> {
         let (looked, hurried, window) = {
-            let pace = locked(&self.pace);
+            let mut pace = locked(&self.pace);
+            pace.schedule.back(self.now());
             (pace.looked, pace.hurried, pace.window.clone())
         };
         if let Some((looked, wait)) = looked {
@@ -183,15 +201,69 @@ impl FrameInput for LocalCapture {
             let mut pace = locked(&self.pace);
             pace.window = window.clone();
             pace.looked = Some((started, if window.is_none() { SEARCH } else { pace.interval }));
+            pace.schedule.end(); // until this look has given a picture
+            pace.given = None;
         }
         let Some(window) = window else {
             return Ok(Some(Observation { time: started, look: Look::Nothing { reason: CaptureReason::WindowGone, window: None } }));
         };
         let look = match self.platform.frames.grab(&window, GRAB) {
-            Ok(frame) => Look::Picture(Picture { window: frame.window().clone(), pixels: frame.pixels().clone(), again: false, parts: None, surface: None }),
+            Ok(frame) => {
+                let mut pace = locked(&self.pace);
+                let due = pace.looked.map_or(started, |(looked, wait)| looked + wait);
+                pace.schedule.looked(started, frame.time(), self.now(), due);
+                pace.given = pace.schedule.has_between().then(|| frame.pixels().clone());
+                Look::Picture(Picture { window: frame.window().clone(), pixels: frame.pixels().clone(), again: false, parts: None, surface: None })
+            }
             Err(failure) => Look::Nothing { reason: failure.reason, window: Some(window) },
         };
         Ok(Some(Observation { time: started, look }))
+    }
+
+    fn between(&self, stopped: &Stopped) -> Option<Between> {
+        loop {
+            let now = self.now();
+            let (window, given, at) = {
+                let mut pace = locked(&self.pace);
+                pace.schedule.back(now);
+                if pace.hurried.is_some() {
+                    return None; // looks come faster now, and take all the time there is
+                }
+                (pace.window.clone()?, pace.given.clone()?, pace.schedule.next(now)?)
+            };
+            if stopped.wait((at - now).max(0.0)) {
+                return None;
+            }
+            let asked = self.now();
+            let until = locked(&self.pace).schedule.ask(asked)?;
+            let until = Instant::now() + Duration::try_from_secs_f64(until - asked).unwrap_or_default();
+            // One of another size belongs to a window that changed: the next look finds out
+            let same_size = |frame: &Frame| (frame.pixels().height(), frame.pixels().width()) == (given.height(), given.width());
+            let peeked = self.platform.frames.peek(&window, until);
+            if matches!(&peeked, Peeked::Same) || matches!(&peeked, Peeked::Picture(frame) if *frame.pixels() == given) {
+                let now = self.now();
+                locked(&self.pace).schedule.unchanged(now);
+                continue; // the next one at its place, since the change may come at once
+            }
+            let frame = match peeked {
+                Peeked::Picture(frame) if same_size(&frame) => frame,
+                Peeked::TooLate => {
+                    locked(&self.pace).schedule.too_late();
+                    return None;
+                }
+                Peeked::Picture(_) | Peeked::Failed | Peeked::Same => {
+                    locked(&self.pace).schedule.end();
+                    return None;
+                }
+            };
+            let now = self.now();
+            let mut pace = locked(&self.pace);
+            if !pace.schedule.came(frame.time(), now) {
+                return None;
+            }
+            pace.given = Some(frame.pixels().clone());
+            return Some(Between { time: asked, window: frame.window().clone(), pixels: frame.pixels().clone() });
+        }
     }
 
     fn close(&self) {

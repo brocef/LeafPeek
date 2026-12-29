@@ -8,21 +8,24 @@ use helpers::covered::{self, Memory, Rule};
 use helpers::shop_window::{PITCH, ROW_PLACE, hovered_points};
 use helpers::{RememberedRow, RememberedShop};
 use plugin::{About, Drawn, Failure, Row, Shape, Text, same_name};
-use reader::tables::equipment::{self, Shared as SharedName};
+use reader::tables::equipment;
 use types::protocol::{Area, State};
 use types::{Json, ToJson};
 
 use super::checking::{ABOVE, place_of};
-use super::labels::{Beside, CHOICES, Edges, LETTER, TALL, WHITE, beside_row, by_choice, deal_colour, shown, wide};
+use super::known::differs;
+use super::labels::{Beside, CHOICES, Edges, LETTER, TALL, WHITE, beside_row, by_choice, deal_colour, shown, wide, with_npc};
 use super::{Analyzer, GREEN, GREY, Limits, OWN, Place, failed};
 use crate::checks::{Check, needs_hover};
 use crate::db::{Answer, Trouble};
 use crate::groups::{self, Group};
 use crate::hovers::stats_of;
+use crate::npc;
 use crate::page::{Action, NoShop, Shop, ShopRow as Shown, Why};
 use crate::pairing::{self, pair};
-use crate::prices::{self, FewPrices, GroupPrices, MarketValue, Words};
+use crate::prices::{self, FewPrices, GroupPrices, MarketValue, Values, Words};
 use crate::rows::Row as ShopRow;
+use crate::shops::LeftOut;
 use crate::spot::{Spot, slot_of};
 use crate::store::{Store, asked};
 use crate::verdict::{self, Described, Judgement, Verdict};
@@ -31,11 +34,13 @@ use crate::verdict::{self, Described, Judgement, Verdict};
 const NO_COST: &str = "No cost to make: not all of its details read";
 /// As long as the overlay's panel has room for.
 const SELLER_NOT_READ: &str = "Seller's name not read, so nothing is recorded";
+/// The same once the store has the look with the rows in sight (`Looks::recorded`).
+const PRICES_KEPT: &str = "Seller's name not read: prices kept without it";
 /// A monospaced font's line height, for its size: for the verdict's lines.
 const LINE: f64 = 1.2;
 /// A line of the verdict with no figure, on the white backing.
 const LINE_GREY: &str = "#606060";
-/// Rows covered at once, or read with the end of their price covered, with no description read, that mean the game's "To sell" dialog: it covers four, the
+/// Rows covered at once, or read with the end of their price covered, with no description read, that mean a window over them: "To sell" covers four, the
 /// pointer's hand two at most.
 const DIALOG_COVERS: usize = 3;
 /// Seconds for which a row is covered before the page says so.
@@ -72,7 +77,7 @@ pub type Paired = (Piece, types::Place, Option<(f64, Option<String>, Option<f64>
 pub struct Asked {
     piece: Piece,
     price: Option<f64>,
-    seller: String,
+    leave_out: LeftOut,
     world: Option<String>,
     days: i64,
     limits: Limits,
@@ -163,8 +168,14 @@ fn covered_for(row: &RememberedRow, now: f64) -> Option<i64> {
     Some(age - age % if age < 60 { 10 } else { 60 })
 }
 
-/// Whether the game's "To sell" dialog, which opens in the player's own shop, lies where the labels stand. A row with a short name and price is read though the
-/// dialog lies over the end of its price, and counts as well.
+/// Whether the game's window "To sell" is open. It opens in the player's own shop alone, so nobody needs to know whose shop it is. One partly outside the
+/// picture has an area too, without a value.
+fn to_sell_open(state: &State) -> bool {
+    state.areas.get("to_sell").is_some()
+}
+
+/// Whether some window lies where the labels stand: one that LeafPeek does not find, or "To sell" in a browser's pictures, where it is not looked for. A row
+/// with a short name and price is read though the window lies over the end of its price, and counts as well.
 fn under_dialog(state: &State, value: &Json) -> bool {
     // No row is true in both
     let covers = list(value, "covered").iter().chain(list(value, "price_end_covered")).filter(|one| one.truth() == Some(true)).count();
@@ -173,11 +184,6 @@ fn under_dialog(state: &State, value: &Json) -> bool {
 
 fn deals(good: usize, bad: usize) -> String {
     format!("{good} good and {bad} bad deal{}", if bad == 1 { "" } else { "s" })
-}
-
-/// Whether a name is that of items that differ, so that a price can be another item's.
-fn differs(name: &str) -> bool {
-    equipment::shared(name) == Some(SharedName::Different)
 }
 
 fn picture_of(value: &Json) -> Vec<Placed> {
@@ -201,14 +207,16 @@ impl Analyzer {
         (self.verdict_words, self.not_priced) = (None, None);
         self.under_lines.clear();
         let (Some(value), Some(area)) = (super::shop_in(state), state.areas.get("player_shop")) else {
-            if page.seller.is_some() && self.visits.open.is_some() && state.picture_time.is_some() {
+            if page.seller.as_ref().is_some_and(|seller| !self.window_name.refuses(seller)) && self.visits.open.is_some() && state.picture_time.is_some() {
                 self.open_shop = page; // out of sight for less than 2 seconds (`visits::GONE`), or in one picture
             }
             self.places.forget(&self.slots);
-            (self.followed, self.report) = (None, None);
+            (self.followed, self.report, self.title) = (None, None, None);
             return Ok(Vec::new());
         };
-        let Some(seller) = self.seller(value) else {
+        let seller = self.seller(value);
+        self.title = self.title_left_out(state, value, seller.as_deref());
+        let Some(seller) = seller else {
             self.places.forget(&self.slots);
             self.under.forget();
             (self.followed, self.report) = (None, None);
@@ -240,6 +248,10 @@ impl Analyzer {
         let some_read = picture.iter().any(|(row, _)| row.is_some());
         let judged = if key.contains(&None) || !(some_read || description_over_all(state, area)) { merged.clone() } else { self.with_the_page(&merged) };
         let mine = same_name(Some(&seller), super::player(state).as_deref()) == Some(true);
+        let hovered = if mine { self.hovered_words(store, state.time, &seller, days).map_err(failed)? } else { None };
+        if let (Some(name), Some(words)) = (self.under_lines.first_mut(), &hovered) {
+            *name += &format!(": {words}");
+        }
         let spots: Vec<Option<Spot>> = (0..judged.len()).map(|number| self.slots.spot(number)).collect();
         let each = || judged.iter().map(|(row, _)| row.as_ref()).zip(&spots);
         // Once, so that all that is said of a row is of one check
@@ -256,7 +268,7 @@ impl Analyzer {
             (true, false) => Row::text("Your shop").colour(OWN),
             _ => Row::text(format!("{seller}'s shop")).colour(GREEN),
         };
-        if mine && under_dialog(state, value) {
+        if to_sell_open(state) || mine && under_dialog(state, value) {
             return Ok(vec![plain.into()]);
         }
         // The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the rows alone can keep a wrong row when
@@ -269,6 +281,7 @@ impl Analyzer {
             let of = self.under.tells().into_iter().map(|(reader, part, code)| About::all(&reader, &part, &code));
             found.push(Drawn::when(vec![Drawn::explains(Row::text(line).colour(GREY), of)], "checks", true));
         }
+        found.extend(hovered.map(|words| Drawn::when(vec![Row::text(words).into()], "values", true)));
         self.follow_not_known(state, value, &judged, &not_known);
         let marks = each().map(|(row, spot)| self.mark(row?, *spot)).collect();
         let judged = Judged { rows: &judged, held, marks, seller: Some(&seller), mine, plain: plain.into(), told };
@@ -276,9 +289,16 @@ impl Analyzer {
         Ok(found)
     }
 
+    /// In the player's own shop, what is known of the price of the item under the mouse, which can still be in the inventory: what an NPC shop pays, and the two
+    /// market values, without those of equipment whose price depends on the piece.
+    fn hovered_words(&self, store: &Store, now: f64, seller: &str, days: i64) -> Answer<Option<String>> {
+        let Some(name) = self.under.name(now).filter(|_| self.npc_prices) else { return Ok(None) };
+        Ok(npc::under_mouse(self.npc(name), &asked(self.market(store, name, Some(seller), days), Values::default())?))
+    }
+
     /// A shop whose seller is not known: the rows that read in this picture. None is remembered, since nothing tells for certain that the shop is still the same
     /// one. It can be the player's own, so nothing is said of whose it is and no deal is marked. There is no visit to keep a check: one that is open is of the shop
-    /// before.
+    /// before. What its rows cost is kept once it is surely another player's (`crate::looks`).
     #[allow(clippy::too_many_arguments)]
     fn unnamed(
         &mut self,
@@ -296,13 +316,16 @@ impl Analyzer {
             let rows = picture.iter().enumerate().map(|(row, (one, _))| (one.clone(), page.map(|page| Spot { page, row }), None)).collect();
             self.open_shop = self.page_shop(store, None, value, false, rows, days).map_err(failed)?;
         }
-        let plain = Drawn::explains(Row::text(SELLER_NOT_READ).colour(GREY), [About::all("player_shop", "seller", "unread")]);
-        if under_dialog(state, value) {
-            return Ok(vec![plain]);
+        let advice = self.window_name.advice().map(|advice| Row::text(advice.on_the_game()).colour(GREY).into());
+        let plain = Drawn::explains(Row::text(if self.looks.recorded() { PRICES_KEPT } else { SELLER_NOT_READ }).colour(GREY), [About::all("player_shop", "seller", "unread")]);
+        if to_sell_open(state) || under_dialog(state, value) {
+            return Ok(std::iter::once(plain).chain(advice).collect());
         }
         self.follow_not_known(state, value, &picture, not_known);
         let judged = Judged { held: vec![None; picture.len()], marks: vec![None; picture.len()], rows: &picture, seller: None, mine: false, plain, told: Vec::new() };
-        self.beside_rows(store, state, area, judged, days, limits).map_err(failed)
+        let mut found = self.beside_rows(store, state, area, judged, days, limits).map_err(failed)?;
+        found.extend(advice); // the shop's line is the last one there, since no verdict is given
+        Ok(found)
     }
 
     /// The rows, and in the place of each that is not known the one that the page's memory has there. A price beside a wrong row is worse than none, so only while
@@ -330,18 +353,26 @@ impl Analyzer {
         let cost: Vec<Edges> = judged.told.iter().filter_map(|one| if let Drawn::Shape(Shape::Text(text)) = one { Some(text) } else { None }).map(edges).collect();
         let (seller, mine) = (judged.seller, judged.mine);
         let no_deals = mine || seller.is_none();
+        // The host moves each label with its row, and the verdict's lines with the description, from picture to picture
+        let read_at = |name: &str| state.values.get(name).map_or(0.0, |value| value.read_at);
+        let (shop_read_at, description) = (read_at("player_shop"), plugin::Follows::Description { read_at: read_at("descriptions") });
         let (mut counts, mut unread, mut drawing) = ([(0, 0); CHOICES], false, Vec::new());
         let shapes = |texts: Vec<Text>| -> Vec<Drawn<Action>> { texts.into_iter().map(|text| Drawn::Shape(Shape::Text(text))).collect() };
         for (number, ((row, place), (held, mark))) in judged.rows.iter().zip(judged.held.iter().zip(&judged.marks)).enumerate() {
+            let its_row = plugin::Follows::ShopRow { row: number, read_at: shop_read_at };
             if self.not_known.get(&number).is_some_and(|since| state.time - since >= NOT_KNOWN_AFTER) {
                 let (x, y, width, height) = ROW_PLACE;
                 let its_place = (x, y + number as f64 * PITCH, width, height);
                 // In place of the percent and the prices, which nearly every row has: hidden only with both
-                drawing.extend(by_choice((0..CHOICES).map(|choice| {
-                    let [deals, values, ..] = shown(choice);
-                    let sign = Beside { good, bad, cost: if deals { &cost } else { &[] }, sign: NOT_KNOWN, ..Beside::default() };
-                    if deals || values { shapes(beside_row(its_place, &sign, area, state).1) } else { Vec::new() }
-                })));
+                drawing.extend(
+                    by_choice((0..CHOICES).map(|choice| {
+                        let [deals, values, ..] = shown(choice);
+                        let sign = Beside { good, bad, cost: if deals { &cost } else { &[] }, sign: NOT_KNOWN, ..Beside::default() };
+                        if deals || values { shapes(beside_row(its_place, &sign, area, state).1) } else { Vec::new() }
+                    }))
+                    .into_iter()
+                    .map(|label| label.following(its_row)),
+                );
             }
             let (Some(row), Some(place)) = (row, place) else { continue };
             let group = held.as_ref().and_then(|check| groups::group_of(&row.name, check));
@@ -358,6 +389,7 @@ impl Analyzer {
             let words = prices::value_words(asked_words, &known, &few);
             let last = if mine || row.sold { Vec::new() } else { asked(self.own_words(store, row), Vec::new())? };
             let names = group.as_ref().filter(|_| known.sold.is_none()).map(|group| vec![groups::named(group), groups::short(group)]).unwrap_or_default();
+            let npc = if mine && !row.sold { self.npc(&row.name).map(|price| price.beside(row.bundle() > 1)) } else { None };
             let clean = second.map(|average| prices::average_words(&average, self.now())).unwrap_or_default();
 
             // Whether the row counts as a deal, if its percent says so, and its labels, while these groups are shown
@@ -386,6 +418,9 @@ impl Analyzer {
                         drawn = signed; // else the sign cost another label its place or a word
                     }
                 }
+                if let Some(npc) = npc.as_ref().filter(|_| values) {
+                    drawn = with_npc(*place, drawn, npc, area, state); // last, so that nothing else gives way to it
+                }
                 // A deal counts too where its percent gave way to the verdict's lines
                 let gave_way = || !given.cost.is_empty() && given.percent.is_some() && beside_row(*place, &Beside { cost: &[], ..given.clone() }, area, state).0;
                 (counted || gave_way(), drawn)
@@ -404,7 +439,7 @@ impl Analyzer {
                 }
                 drawn_by.push(shapes(drawn.clone()));
             }
-            drawing.extend(by_choice(drawn_by));
+            drawing.extend(by_choice(drawn_by).into_iter().map(|label| label.following(its_row)));
         }
         if let Some(seller) = seller.filter(|_| !no_deals && !unread) {
             let line = |(choice, (good, bad)): (usize, (usize, usize))| {
@@ -416,7 +451,7 @@ impl Analyzer {
             drawing.push(judged.plain); // with a price that could not be read, nobody knows how many deals there are
         }
         if !judged.told.is_empty() {
-            drawing.push(Drawn::when(judged.told, "deals", true));
+            drawing.push(Drawn::when(judged.told, "deals", true).following(description));
         }
         Ok(drawing)
     }
@@ -489,7 +524,7 @@ impl Analyzer {
         // The description follows the mouse one picture late
         let Some(paired) = paired.filter(|_| new("descriptions", first.0) && new("player_shop", first.1)) else { return Ok(Vec::new()) };
         self.keep(store);
-        let wanted = Asked { piece, price: paired.price, seller: seller.to_owned(), world: self.world.clone(), days, limits };
+        let wanted = Asked { piece, price: paired.price, leave_out: self.left_out(Some(seller)), world: self.world.clone(), days, limits };
         let kept = self.kept.borrow().verdicts.iter().find(|(of, _)| *of == wanted).map(|(_, judged)| Rc::clone(judged));
         let judged = match kept {
             Some(judged) => judged,
@@ -543,12 +578,13 @@ impl Analyzer {
     /// The shop's seller: the one read now, or while it is covered, the open visit's, as long as the visit lasts (2 seconds after the seller was last read) and the
     /// picture shows the same shop, not another one opened meanwhile. The title, when read, must be the visit's, and one of the rows read must be one the visit saw.
     /// Two shops can have the same title, but of 54 shops opened one after another none showed a row of the one before. With no row read, the title must be read.
-    /// `step` has brought the visit up to date. None when not known.
+    /// `step` has brought the visit up to date. A name that the letters in sight speak against is not given back from there, nor one that has to be proved again
+    /// (`WindowName`). None when not known.
     pub(super) fn seller(&self, value: &Json) -> Option<String> {
         if let Some(seller) = super::seller_in(value) {
             return Some(seller.to_owned());
         }
-        let visit = self.visits.open.as_ref()?.borrow();
+        let visit = self.visits.open.as_ref().map(|visit| visit.borrow()).filter(|visit| !self.window_name.refuses(&visit.seller))?;
         let title = value.get("title").and_then(Json::text).filter(|title| !title.is_empty());
         if title.is_some_and(|title| title != visit.title) {
             return None;
@@ -556,6 +592,22 @@ impl Analyzer {
         let mut rows = list(value, "rows").iter().filter_map(ShopRow::of).peekable();
         let same = if rows.peek().is_none() { title.is_some() } else { rows.any(|row| visit.rows.contains(&row) || visit.last.contains(&row)) };
         same.then(|| visit.seller.clone())
+    }
+
+    /// Whether the title of this shop, which has a seller, reads, or one of its rows is one that the open visit of that seller saw.
+    pub(super) fn has_its_title_or_a_row_of_the_visit(&self, value: &Json) -> bool {
+        let title = value.get("title").and_then(Json::text).is_some_and(|title| !title.is_empty());
+        let visit = self.visits.open.as_ref().map(|visit| visit.borrow()).filter(|visit| super::seller_in(value) == Some(visit.seller.as_str()));
+        title || visit.is_some_and(|visit| list(value, "rows").iter().filter_map(ShopRow::of).any(|row| visit.rows.contains(&row) || visit.last.contains(&row)))
+    }
+
+    /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit, or of the
+    /// open look where the seller is not known.
+    fn title_left_out(&self, state: &State, value: &Json, seller: Option<&str>) -> Option<String> {
+        let own = value.get("own_open").and_then(Json::truth).is_some() || same_name(seller, super::player(state).as_deref()) == Some(true);
+        let read = value.get("title").and_then(Json::text).filter(|title| !title.is_empty()).map(str::to_owned);
+        let kept = || if seller.is_some() { self.visits.open.as_ref().map(|visit| visit.borrow().title.clone()) } else { self.looks.title() };
+        read.or_else(kept).filter(|_| !own)
     }
 
     /// The open shop for the page, with the same prices as on the game. `rows` come with their slots, by the page of `RememberedShop`, and for how long each is
@@ -581,18 +633,21 @@ impl Analyzer {
                 () => Why::Few,
             };
             let GroupPrices { values, few } = prices.unwrap_or_default();
+            let npc = if mine && !row.sold { self.npc(&row.name) } else { None };
             let slot = slot_of(spot, self.shown.pages()).filter(|(_, certain)| *certain).map(|(slot, _)| slot);
             let check = (hover && seller.is_some()).then_some(check);
-            found.push(Some(Shown { row, covered, sold: values.sold, listed: values.listed, few, why, check, slot, page: spot.map(|spot| spot.page), place }));
+            found.push(Some(Shown { row, covered, sold: values.sold, listed: values.listed, npc, few, why, check, slot, page: spot.map(|spot| spot.page), place }));
         }
         let title = value.get("title").and_then(Json::text).unwrap_or_default().to_owned();
         let of_visit = || self.visits.open.as_ref().filter(|_| seller.is_some()).map(|visit| visit.borrow().title.clone()).unwrap_or_default();
         Ok(Shop {
             open: true,
-            why: seller.is_none().then_some(NoShop::SellerNotRead),
+            why: seller.is_none().then(|| if self.looks.recorded() { NoShop::PricesKept } else { NoShop::SellerNotRead }),
+            advice: self.window_name.advice().filter(|_| seller.is_none()),
             seller: seller.map(str::to_owned),
             title: if title.is_empty() { of_visit() } else { title },
             own: mine,
+            npc_prices: mine && self.npc_prices,
             days,
             rows: found,
             list: self.slots.number,
@@ -613,10 +668,7 @@ impl Analyzer {
             };
             return Ok(self.group(store, group, seller, days)?.beside(mine));
         }
-        if differs(&row.name) {
-            return Ok(GroupPrices::default());
-        }
-        Ok(GroupPrices { values: self.values(store, &row.name, seller, days)?, few: FewPrices::default() }.beside(mine))
+        Ok(GroupPrices { values: self.market(store, &row.name, seller, days)?, few: FewPrices::default() }.beside(mine))
     }
 
     /// The value of the item's clean, average piece, for a row whose piece is another: the sold one, or in the player's own shop the listed one where no sold one is
@@ -630,11 +682,7 @@ impl Analyzer {
     /// The last price the player listed the row's item for, the fullest words first. None for equipment that needs a hover, and for a name of different items,
     /// which may not be the player's.
     fn own_words(&self, store: &Store, row: &ShopRow) -> Answer<Vec<String>> {
-        if needs_hover(&row.name) || differs(&row.name) {
-            return Ok(Vec::new());
-        }
-        let last = self.own_last(store, &row.name)?.filter(|last| last.prices.is_some());
-        Ok(last.map(|last| prices::own_words(&last, self.now(), row.bundle() > 1)).unwrap_or_default())
+        Ok(self.own(store, &row.name)?.map(|last| prices::own_words(&last, self.now(), row.bundle() > 1)).unwrap_or_default())
     }
 }
 

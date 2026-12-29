@@ -1,14 +1,22 @@
 //! Starting programs, and being asked to stop, on macOS and Linux. Follows `leafpeek/platform/posix.py`, and `handle_once` in `base.py`.
 //!
-//! A program is started in a session of its own, which makes it the leader of a new process group: a set of processes that one signal ends together.
-//! The terminal's Ctrl+C then reaches LeafPeek alone, which says goodbye to its plugins itself.
+//! A program is started as the leader of a new process group: a set of processes that one signal ends together. The terminal's Ctrl+C then reaches LeafPeek
+//! alone, which says goodbye to its plugins itself.
+//!
+//! **Nothing here may copy LeafPeek's own process** (`fork`), as Rust does for a program with `pre_exec`, or whose file it has to look for in another `PATH`
+//! (`first_started` looks for it instead).
+//! Such a copy has only the one thread that asked for it. On a Mac, if another thread was just setting up a part of the system's library, the copy
+//! finds that half done and macOS ends it, before the program has begun: 3 of 49 starts lost a plugin so (2026-12-28). Otherwise Rust asks the
+//! system for the new program directly (`posix_spawn`), and no copy is made.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -35,41 +43,73 @@ impl Processes for PosixProcesses {
             return Err(wrong("a command as one string is only for Windows; give its words as a list"));
         };
         let (name, arguments) = words.split_first().ok_or_else(|| wrong("a command needs at least the program's name"))?;
-        let mut command = Command::new(name);
-        command.args(arguments);
-        if let Some(folder) = folder {
-            command.current_dir(folder);
-        }
-        if let Some(environment) = environment {
-            command.env_clear().envs(environment);
-        }
         let mut pipes = Pipes::default();
-        command.stdin(match input {
-            Input::Shared => Stdio::inherit(),
-            Input::Nothing => Stdio::null(),
-            Input::File(file) => file.into(),
+        let input = match input {
+            Input::Shared => None,
+            Input::Nothing => Some(File::open("/dev/null")?),
+            Input::File(file) => Some(file),
             Input::Pipe => {
                 let (reader, writer) = io::pipe()?;
                 pipes.input = Some(OwnedFd::from(writer).into());
-                reader.into()
+                Some(OwnedFd::from(reader).into())
             }
-        });
+        };
         let output = match output {
             Output::Shared => io::stdout().as_fd().try_clone_to_owned()?.into(),
             other => file_for(other, &mut pipes.output)?,
         };
-        command.stderr(match errors {
-            Output::Shared => Stdio::inherit(),
-            Output::WithOutput => output.try_clone()?.into(),
-            other => file_for(other, &mut pipes.errors)?.into(),
-        });
-        command.stdout(output);
-        // SAFETY: the function runs in the new process before the program itself, where only calls are allowed that a signal handler may make too.
-        // `setsid` is one, and the function does nothing else but read the number of the last error.
-        unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }) };
-        let started = command.spawn()?;
+        let errors = match errors {
+            Output::Shared => None,
+            Output::WithOutput => Some(output.try_clone()?),
+            other => Some(file_for(other, &mut pipes.errors)?),
+        };
+        let started = first_started(name, folder.as_deref(), environment.as_deref(), |file| {
+            let mut command = Command::new(file);
+            command.arg0(name).args(arguments).process_group(0).stdout(output.try_clone()?);
+            if let Some(folder) = &folder {
+                command.current_dir(folder);
+            }
+            if let Some(environment) = &environment {
+                command.env_clear().envs(environment.iter().map(|(variable, value)| (variable, value)));
+            }
+            if let Some(input) = &input {
+                command.stdin(input.try_clone()?);
+            }
+            if let Some(errors) = &errors {
+                command.stderr(errors.try_clone()?);
+            }
+            command.spawn()
+        })?;
         Ok(Box::new(PosixChild { id: started.id(), stoppable, detached, state: Mutex::new(State { program: started, code: None }), pipes: Mutex::new(pipes) }))
     }
+}
+
+/// Starts the first file of this name that the system can start, looked for as the system's own search (`execvp`) does: from the new program's folder, and in
+/// the `PATH` that it is given. `start` gets the file's whole path and tries it, so the system itself says what this player may run. What is no program, or lacks
+/// the program that its first line names, is passed over. If nothing was started, the error is the one that the system's search gives.
+fn first_started<T>(name: &OsStr, folder: Option<&Path>, environment: Option<&[(OsString, OsString)]>, start: impl Fn(&Path) -> io::Result<T>) -> io::Result<T> {
+    let from = |place: &Path| std::path::absolute(folder.map_or_else(|| place.to_owned(), |folder| folder.join(place)));
+    if name.is_empty() {
+        return Err(io::Error::from_raw_os_error(libc::ENOENT));
+    }
+    // A name with a 0 in it is refused by `start`
+    if name.as_bytes().iter().any(|letter| matches!(letter, b'/' | 0)) {
+        return start(&from(Path::new(name))?);
+    }
+    let path = match environment {
+        Some(environment) => environment.iter().rev().find(|(variable, _)| variable == "PATH").map(|(_, path)| path.clone()),
+        None => std::env::var_os("PATH"),
+    };
+    let path = path.unwrap_or_else(|| "/usr/bin:/bin".into());
+    let mut why = libc::ENOENT;
+    for file in std::env::split_paths(&path).filter_map(|place| from(&place.join(name)).ok()).filter(|file| file.metadata().is_ok()) {
+        match start(&file) {
+            Err(error) if error.raw_os_error() == Some(libc::ENOENT) => {}
+            Err(error) if error.raw_os_error() == Some(libc::EACCES) => why = libc::EACCES,
+            other => return other,
+        }
+    }
+    Err(io::Error::from_raw_os_error(why))
 }
 
 fn wrong(why: &str) -> io::Error {

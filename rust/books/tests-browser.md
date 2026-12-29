@@ -89,7 +89,7 @@ What each needs from LeafPeek besides the web library. Those marked with * ask f
 | `test_share_page_in_browser.py` (7) | `share-page.test.mjs` | A share that was stopped goes on, from the page and from the worker; its request is not given up; a second window is shared too |
 | `test_opened_row_in_browser.py` (6) | `opened-row.test.mjs` | The table is no container; it has no width of its own |
 | `test_overview_in_browser.py` (16) | `overview.test.mjs` | Seven changes of the page's look, each noticed by the tests of what it breaks |
-| `test_rust_reader_in_browser.py`, `test_both_say_and_keep_the_same` (Chromium, Firefox) and `test_what_one_kept_the_other_opens` | `as-python.test.mjs` | The end of a share is not told; a player's settings from before are left out |
+| `test_rust_reader_in_browser.py`, `test_both_say_and_keep_the_same` (Chromium, Firefox) and `test_what_python_kept_is_there_with_rust` | `as-python.test.mjs` | The end of a share is not told; a player's settings from before are left out |
 | `test_rust_reader_in_browser.py`, the others; `test_reader_page_in_browser.py`; `test_kept_in_browser.py`; `test_a_picture_for_somebody_else_holds_no_known_name` | `reader.test.mjs` | The kind of a share is lost; the policy lets the worker reach everything; one file is not put back; each reader has a lock of its own; one hidden place is not covered |
 | `test_rust_reader_after_a_fault.py` (4) | `after-a-fault.test.mjs` | The session, or the settings, are not taken over into the new program; no memory is held back |
 | `test_rust_overlay_in_browser.py` (2) | `overlay.test.mjs` | The page does not keep its key; the overlay does not look at `Origin` |
@@ -99,7 +99,7 @@ What each needs from LeafPeek besides the web library. Those marked with * ask f
 
 `tests/test_answers_in_browser.py` sees that the made-up pictures in `tests/browser/pictures/` are still those that Python draws. It ends with Python: the pictures are kept as they are.
 
-**What Python answered is kept** in `tests/browser/python.json.gz`, with the files that it had written, so `as-python.test.mjs` asks the same as the comparison side by side. Two things need both programs and end with Python: that Python opens what Rust kept, and
+**What Python answered is kept** in `tests/browser/python.json.gz`, with the files that it had written, so `as-python.test.mjs` asks the same as the comparison side by side. One thing needs both programs and ends with Python:
 the first visit of `test_a_player_s_files_from_python_are_there_with_rust`, in which Python runs. In its place Rust goes on with the files that Python had written.
 
 **Since Python went,** `tests/reader_page/both-worker.js` loads the program in Rust alone, and the comments in these pages name the Node files.

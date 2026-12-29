@@ -497,7 +497,16 @@ mod tests {
         for browser in [false, true] {
             let read = |name: &str, price: &str, hidden: usize| {
                 let (row, pointer) = (row(name, price, hidden).map_err(|error| error.to_string())?, Cell::new(None));
-                let context = Context { browser, letters: LetterSet::Crossover, whole: row.view(), start: None, kept: None, pointer: &pointer, refused: &Cell::new(None) };
+                let context = Context {
+                    browser,
+                    letters: LetterSet::Crossover,
+                    whole: row.view(),
+                    start: None,
+                    kept: None,
+                    pointer: &pointer,
+                    refused: &Cell::new(None),
+                    shop: &Cell::default(),
+                };
                 read_row(row.view(), Side::Own, Some(Category::Etc), None, &context).map_err(|fault| fault.0.to_owned())
             };
             let found = read("lron Ore", "24,500 Mesos", 0)?.and_then(|(item, _)| item).map(|item| (item.name, item.price, item.count, item.id));

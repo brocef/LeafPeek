@@ -25,7 +25,7 @@ mod read;
 mod recording;
 pub mod recordings;
 pub mod rules;
-mod run;
+pub mod run;
 mod served;
 pub mod share;
 mod shared_input;

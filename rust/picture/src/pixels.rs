@@ -104,7 +104,9 @@ impl<'a, const N: usize> View<'a, N> {
 
     /// A picture of its own.
     pub fn copied(&self) -> Pixels<N> {
-        Pixels { height: self.area.height, width: self.area.width, values: self.rows().flatten().copied().collect() }
+        let mut values = Vec::with_capacity(self.area.height * self.area.width); // all of the room at once, and no more than that
+        self.rows().for_each(|row| values.extend_from_slice(row));
+        Pixels { height: self.area.height, width: self.area.width, values }
     }
 }
 

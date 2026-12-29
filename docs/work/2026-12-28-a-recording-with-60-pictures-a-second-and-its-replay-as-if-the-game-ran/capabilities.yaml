@@ -1,0 +1,10 @@
+new:
+  - leafpeek.capabilities/tools/record-fast
+  - leafpeek.capabilities/tools/replay-live
+  - leafpeek.capabilities/tools/missed-messages
+changed: []
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

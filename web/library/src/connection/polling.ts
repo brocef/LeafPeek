@@ -18,7 +18,7 @@ export interface PollingOptions {
 }
 
 /** Milliseconds: the wait after an answer, after a failed try, before a try counts as failed, and until the state is lost. */
-export const AFTER_SUCCESS = 200;
+export const AFTER_SUCCESS = 50;
 export const AFTER_FAILURE = 1000;
 export const NO_ANSWER = 2000;
 export const LOST_AFTER = 10_000;
@@ -28,6 +28,10 @@ export const LOST_AT_START = 3000;
  * one from spending most of its time on it. A usual view is a few kilobytes. */
 export const LARGE_VIEW = 300_000;
 export const AFTER_LARGE = 1000;
+/** Once every answer was the same for CALM_AFTER, as while no game is there, the wait is AFTER_CALM until the next one that differs. While somebody plays, the
+ * view changes at least each second. */
+export const CALM_AFTER = 2000;
+export const AFTER_CALM = 200;
 export const REFUSED = "LeafPeek refused this.";
 export const NO_REPLY = "LeafPeek did not answer.";
 
@@ -48,6 +52,7 @@ export class PollingConnection implements Connection {
   private snapshot: Snapshot = { view: null, state: "connecting", failures: 0 };
   private lastText: string | null = null;
   private large = false; // whether lastText is over LARGE_VIEW
+  private changedAt = 0; // when an answer last differed from the one before
   private hadAnswer = false;
   private closed = false;
   private next: unknown = null;
@@ -142,7 +147,10 @@ export class PollingConnection implements Connection {
       if (!ok) view = this.snapshot.view;
     }
     if (ok) {
-      if (text !== this.lastText) this.large = longer(text as string, LARGE_VIEW);
+      if (text !== this.lastText) {
+        this.large = longer(text as string, LARGE_VIEW);
+        this.changedAt = this.clock.now();
+      }
       this.lastText = text;
       this.hadAnswer = true;
       this.loseAfter(LOST_AFTER);
@@ -151,7 +159,13 @@ export class PollingConnection implements Connection {
       const state: ConnectionState = this.snapshot.state === "lost" ? "lost" : this.hadAnswer ? "reconnecting" : "connecting";
       this.change({ view: this.snapshot.view, state, failures: this.snapshot.failures + 1 });
     }
-    this.next = this.clock.setTimeout(() => void this.ask(), !ok ? AFTER_FAILURE : this.large ? AFTER_LARGE : AFTER_SUCCESS);
+    this.next = this.clock.setTimeout(() => void this.ask(), ok ? this.rest() : AFTER_FAILURE);
+  }
+
+  /** The wait after an answer. */
+  private rest(): number {
+    if (this.large) return AFTER_LARGE;
+    return this.clock.now() - this.changedAt < CALM_AFTER ? AFTER_SUCCESS : AFTER_CALM;
   }
 
   /** The state becomes lost `ms` from now, unless an answer comes first. */

@@ -87,6 +87,7 @@ impl Screen {
             self.save();
         }
         self.own.keep_trying(now);
+        self.pace.see(view.get("reading"), now);
         self.pass_on();
         // At the first view, and again when the view says that nobody told it, as after a new start of the host. An older host's view does not say
         if let Some(size) = view.get("text_size")
@@ -180,7 +181,7 @@ impl Screen {
     }
 
     fn grip(&self) -> DockItem {
-        DockItem::Grip(self.drag(Dragged::Dock, (self.dock_at.x, self.dock_at.y)))
+        DockItem::Grip { drag: self.drag(Dragged::Dock, (self.dock_at.x, self.dock_at.y)), pace: self.pace.shown() }
     }
 
     fn dock_items(&self, sizes: &Sizes, measure: Measure, counting: Option<&str>) -> Vec<DockItem> {

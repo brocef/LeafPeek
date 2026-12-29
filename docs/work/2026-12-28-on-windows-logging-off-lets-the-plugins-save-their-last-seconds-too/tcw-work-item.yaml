@@ -1,0 +1,4 @@
+tcw-version: 4.4.2
+title: On Windows, logging off lets the plugins save their last seconds too
+stage: request
+priority: medium

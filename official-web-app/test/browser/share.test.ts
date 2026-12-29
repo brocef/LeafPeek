@@ -874,9 +874,12 @@ it.each(["the button", "the browser"])("a share that %s ends leads back to the f
   expect(await running(page)).toBe(0);
 
   await toReading(page);
+  const pace = page.locator(".lp-version + .lp-pace"); // the pictures read each second, under the version
+  await expect.poll(() => pace.allInnerTexts(), { timeout: LIMIT }).toEqual([expect.stringMatching(/^(<1|\d+) FPS$/)]);
   await end();
   await says(page, ENDED);
   await sideBarSays(page, "Sharing has ended");
+  await expect.poll(() => pace.count()).toBe(0);
   await showsTheLevel(page);
   await there(page, page.getByText(/last known/).first());
   await there(page, button(page, "Save the log"));

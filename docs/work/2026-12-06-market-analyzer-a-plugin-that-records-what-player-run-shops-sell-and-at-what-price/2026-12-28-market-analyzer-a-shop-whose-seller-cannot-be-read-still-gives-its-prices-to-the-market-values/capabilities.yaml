@@ -1,0 +1,11 @@
+# A player's shop whose seller's name does not read is recorded without a seller, and its prices count towards the market values.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/shop-without-a-name
+  changed:
+    - leafpeek.taxonomy/market-value
+  removed: []

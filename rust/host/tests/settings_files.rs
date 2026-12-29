@@ -9,7 +9,7 @@ use files::{Files, Memory};
 use leafpeek_host::data_folder::{chosen, data_folder};
 use leafpeek_host::given::Pause;
 use leafpeek_host::held::Shelf;
-use leafpeek_host::settings::{File, Value, core_declarations};
+use leafpeek_host::settings::{File, Setting, Value, core_declarations, core_setting};
 
 mod hooked;
 use hooked::{Hook, Hooked};
@@ -163,6 +163,75 @@ fn a_new_file_that_does_not_reach_the_disk_takes_nobody_s_place() -> Tried {
     assert_eq!(files.read(Path::new(CORE))?, old);
     assert_eq!(files.list(Path::new("/player/settings"))?.len(), 1, "the new one is gone");
     assert!(!calls(&heard).iter().any(|one| one.starts_with("replace")));
+    Ok(())
+}
+
+const PACE: &str = "pictures_per_second";
+
+/// The pace as `leafpeek run` declares it: its own usual number holds until the player chooses.
+fn with_the_pace(files: Arc<dyn Files>, usual: i64) -> File {
+    let declared = core_declarations().0.into_iter().map(|one| if one.name == PACE { Setting { default: Value::Whole(usual.into()), automatic: true, ..one } } else { one });
+    File::new(Path::new(CORE), "settings/core.yaml", "LeafPeek", declared.collect(), shelf(files), quick(), false)
+}
+
+fn whole(number: i64) -> Value {
+    Value::Whole(number.into())
+}
+
+#[test]
+fn the_pace_goes_from_1_to_20_or_has_no_limit() -> Tried {
+    let pace = core_setting(PACE).ok_or("no pace")?;
+    let taken: Vec<i64> = (-30..=40).filter(|number| pace.fit(&whole(*number)).is_some()).collect();
+    assert_eq!(taken, [-1].into_iter().chain(1..=20).collect::<Vec<_>>());
+    assert_eq!(pace.fit(&Value::Float(1.5)), None);
+    assert_eq!(pace.allowed(), "a whole number from 1 to 20, or -1 for no limit");
+    assert!(pace.description.chars().count() <= 200 && !pace.description.contains('\n'), "as long as any setting's may be");
+    let others = core_declarations().0.into_iter().filter(|one| one.name != PACE);
+    assert!(others.into_iter().all(|one| one.no_limit.is_none() && !one.allowed().contains("no limit")));
+    Ok(())
+}
+
+#[test]
+fn no_limit_is_kept_in_the_file_and_a_number_that_does_not_fit_gives_the_usual_one() -> Tried {
+    let files = disk(None)?;
+    let mut file = with_the_pace(files.clone(), 10);
+    file.open(1, None);
+    assert!(file.set(PACE, whole(-1)).1.is_empty());
+    let now = String::from_utf8(files.read(Path::new(CORE))?)?;
+    assert!(now.contains("(a whole number from 1 to 20, or -1 for no limit, or auto; default: auto)\npictures_per_second: -1\n"), "{now}");
+    for (written, holds) in [("-1", -1), ("20", 20), ("1", 1), ("0", 10), ("-2", 10), ("21", 10), ("1.5", 10)] {
+        let mut file = with_the_pace(disk(Some(format!("{PACE}: {written}\n").as_bytes()))?, 10);
+        let told = file.open(1, None);
+        assert_eq!(file.value(PACE), Some(&whole(holds)), "{written}");
+        let refused = format!("settings/core.yaml: {PACE} must be a whole number from 1 to 20, or -1 for no limit, or auto, not {written}; using 10");
+        assert_eq!(told, if written == holds.to_string() { vec![] } else { vec![refused] });
+    }
+    Ok(())
+}
+
+/// 0.2 and 0.3 wrote `auto` until the player chose, so their usual 4 stands in no file as a number.
+#[test]
+fn a_file_of_an_older_leafpeek_gets_the_new_usual_pace_and_a_chosen_4_stays() -> Tried {
+    let old = [
+        include_str!("../../books/old-settings/0.1.0/core.yaml"),
+        include_str!("../../books/old-settings/0.2.0/core.yaml"),
+        include_str!("../../books/old-settings/0.3.0/core.yaml"),
+    ];
+    for old in old {
+        let files = disk(Some(old.as_bytes()))?;
+        let mut file = with_the_pace(files.clone(), 10);
+        assert_eq!((file.open(1, None), file.value(PACE)), (vec![], Some(&whole(10))), "{old}");
+        file.set("font_set", text("windows"));
+        assert!(String::from_utf8(files.read(Path::new(CORE))?)?.contains("pictures_per_second: auto\n"), "it is still nobody's choice");
+    }
+    for number in [1, 4, 5] {
+        let chosen = old[2].replace("pictures_per_second: auto", &format!("pictures_per_second: {number}"));
+        let files = disk(Some(chosen.as_bytes()))?;
+        let mut file = with_the_pace(files.clone(), 10);
+        assert_eq!((file.open(1, None), file.value(PACE)), (vec![], Some(&whole(number))));
+        file.set("font_set", text("windows"));
+        assert!(String::from_utf8(files.read(Path::new(CORE))?)?.contains(&format!("pictures_per_second: {number}\n")));
+    }
     Ok(())
 }
 

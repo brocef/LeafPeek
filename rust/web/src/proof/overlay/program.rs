@@ -136,6 +136,9 @@ impl Canvas for Made {
     }
 }
 
+/// Far more than the rounding of a time in the cases, and far less than any time that the overlay goes by.
+const ROUNDED: f64 = 1e-9;
+
 pub fn over_the_game(given: &Json) -> Result<Json, String> {
     let made = Made::default();
     let mut over = Overlay::new(Arc::new(made.clone()), Box::new(made.clone()), truth(given, "log_words")?);
@@ -172,7 +175,10 @@ pub fn over_the_game(given: &Json) -> Result<Json, String> {
                 Ok(vec![Text::new(1.5, 2.0, known).into(), Outline::new(x, y, width, 5.0).into()])
             }
         };
-        let log = over.step(number(step, "now")?, if placed { Some(&mut place) } else { None }, &mut draw).map_err(|error| error.to_string())?;
+        // Rust does not hand the canvas what it shows already within a tenth of a second (`SAME` in over_the_game.rs), and Python does. Steps meant to be
+        // that far apart are a little less in some cases, by the rounding of the sums that made their times
+        let now = number(step, "now")? + found.len() as f64 * ROUNDED;
+        let log = over.step(now, if placed { Some(&mut place) } else { None }, &mut draw).map_err(|error| error.to_string())?;
         let told = made.with(|asked| std::mem::take(&mut asked.told));
         found.push(Object::new().with("told", Json::List(told)).with("logged", log.is_some()).into());
     }

@@ -28,6 +28,17 @@ pub struct Context<'a> {
     pub pointer: &'a Cell<Option<Placed>>,
     /// Why the player shop's reader left the seller's name unread, for the log alone (`player_shop::Refusals`).
     pub refused: &'a Cell<Option<Refused>>,
+    /// Where a player's shop is, for those that look at it together with another window, or while its coin is hidden.
+    pub shop: &'a Cell<ShopPlaces>,
+}
+
+/// The corner of a player's shop in this picture and in earlier ones.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ShopPlaces {
+    /// Where it was last, while it has been in sight since, or something still shows that it is there (`player_shop::COIN_HIDDEN`). An engine hands it in.
+    pub before: Option<PanelPlace>,
+    /// What the search in this picture said, once it was made: None within where no shop is found.
+    pub now: Option<Option<PanelPlace>>,
 }
 
 /// Where a panel's corner is in the picture. It can lie outside, when only a part of the panel is in the picture.
@@ -95,6 +106,11 @@ pub trait Panel: Sync {
 
     /// The panel's readers, in the order in which they run.
     fn readers(&self) -> &'static [&'static dyn Reader];
+
+    /// Whether it is not even looked for while nobody needs it. Of the other panels the place is always asked for, needed or not, as in Python.
+    fn only_when_needed(&self) -> bool {
+        false
+    }
 
     /// Its values that must agree with each other and are accepted together.
     fn checks(&self) -> &'static [&'static dyn GroupCheck] {

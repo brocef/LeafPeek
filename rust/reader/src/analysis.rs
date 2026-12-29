@@ -11,23 +11,38 @@ use types::rules::Reasons;
 use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
+use crate::character_info::CharacterInfoWindow;
 use crate::descriptions::DescriptionPanel;
+use crate::dragged_item::DraggedItemPanel;
 use crate::gain_messages::GainMessages;
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
 use crate::minimap::Minimap;
-use crate::panels::{AreaSpec, Context, FAILED, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, FAILED, Fault, NotFound, Panel, PanelPlace, Reader, ShopPlaces};
 use crate::player_shop::{PlayerShopWindow, Refused};
 use crate::scale::{Decided, decided_start};
 use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
+use crate::to_sell::ToSellWindow;
 
 /// The panels that the trial's answer books compare, which name no others: `rust/books/made.jsonl`.
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
-/// found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel];
+/// found out. The last three, "To sell", the dragged item and "Character Info", Python does not have.
+pub static ALL: &[&dyn Panel] = &[
+    &StatusBar,
+    &GainMessages,
+    &ShopWindow,
+    &PlayerShopWindow,
+    &InventoryWindow,
+    &DescriptionPanel,
+    &Minimap,
+    &ChannelPanel,
+    &ToSellWindow,
+    &DraggedItemPanel,
+    &CharacterInfoWindow,
+];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.
@@ -60,8 +75,11 @@ pub struct Wanted<'a> {
     /// How the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it names are looked
     /// for, each in its place.
     pub parts: Option<&'a Parts>,
-    /// The names of the panels whose contents somebody needs, None for all. The others are looked for too, but no reader of theirs runs.
+    /// The names of the panels whose contents somebody needs, None for all. The others are looked for too, but for those that
+    /// are `Panel::only_when_needed`, and no reader of theirs runs.
     pub needed: Option<&'a BTreeSet<&'static str>>,
+    /// Where a player's shop was in the picture before (`ShopPlaces::before`).
+    pub shop_was: Option<PanelPlace>,
 }
 
 /// What an engine is told beside the answers.
@@ -79,7 +97,7 @@ pub struct Found {
     pub refused: Option<Refused>,
 }
 
-/// The reason of a panel that was found and not read, since nobody needs what stands in it.
+/// The reason of a panel that was found and not read, or not even looked for, since nobody needs what stands in it.
 pub const NOT_NEEDED: &str = "not_needed";
 /// The reason of a panel that a picture sent in parts does not name.
 pub const NOT_LOOKED_FOR: &str = "not_looked_for";
@@ -105,7 +123,8 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
     let size = Size::of(decided.start);
     let whole = decided.pixels.view();
     let (pointer, refused) = (Cell::new(None), Cell::new(None));
-    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept, pointer: &pointer, refused: &refused };
+    let shop = Cell::new(ShopPlaces { before: wanted.shop_was, now: None });
+    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept, pointer: &pointer, refused: &refused, shop: &shop };
     let named = wanted.parts.and_then(|parts| parts.places.as_deref());
     let unnamed = |panel: &dyn Panel| named.is_some_and(|places| !places.iter().any(|(name, _)| *name == panel.name()));
     let unneeded = |panel: &dyn Panel| wanted.needed.is_some_and(|needed| !needed.contains(panel.name()));
@@ -116,6 +135,9 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
         .map(|panel| {
             if unnamed(*panel) {
                 return (*panel, Err(NotFound::because(NOT_LOOKED_FOR)));
+            }
+            if panel.only_when_needed() && unneeded(*panel) {
+                return (*panel, Err(NotFound::because(NOT_NEEDED)));
             }
             let known = decided.bar.clone().filter(|_| panel.name() == status_bar::NAME);
             let mut place = known.unwrap_or_else(|| locate(*panel, &context));

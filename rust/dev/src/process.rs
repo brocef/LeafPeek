@@ -75,6 +75,12 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
     Ok(Some(vec![program.into(), "plugin".into(), name.into()]))
 }
 
+/// Whether a plugin's folder is one of LeafPeek's own, by its place and not by the order in which the folders are looked through.
+fn is_ours(folder: &Path) -> bool {
+    let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins").canonicalize();
+    ours.is_ok_and(|ours| folder.canonicalize().is_ok_and(|folder| folder.parent() == Some(&*ours)))
+}
+
 /// Where the lines go that LeafPeek prints: warnings and worse.
 type Printed = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -114,7 +120,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
     let options = Options {
         settings_folder: None,
         home: home.unwrap_or_default(),
-        manifests: find(&Disk, &folders, Path::new("python"), &log),
+        manifests: find(&Disk, &folders, Path::new("python"), &log).into_iter().map(|one| host::plugins::Manifest { own: is_ours(&one.folder), ..one }).collect(),
         development: None,
         browser: words.browser,
         local: false,

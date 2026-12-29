@@ -47,7 +47,8 @@ pub fn run(given: &Json) -> Result<Json, String> {
             frame: None,
         };
         let look = Look::Picture(Picture { window, pixels: pixels.clone(), again: false, parts: None, surface: None });
-        reader.engine.process(&Observation { time: *locked(&time), look }, None);
+        let now = *locked(&time); // not in the call, which would hold the clock while the engine asks for the time
+        reader.engine.process(&Observation { time: now, look }, None);
         last = Some(pixels);
     }
     let program = frames::Program { version: "VERSION".to_owned(), platform: "mac".to_owned(), os: String::new() };

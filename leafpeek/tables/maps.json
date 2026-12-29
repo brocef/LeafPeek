@@ -5,7 +5,7 @@
   "licence": "CC BY 4.0",
   "licence_url": "https://creativecommons.org/licenses/by/4.0/",
   "credit": "Data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0",
-  "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records with no name are left out. An item's category is taken from the first digit of its ID. An item is marked `one_item` when several IDs have its name and their records agree in every field but the ID and the picture's address; equipment is never marked. Made with `leafpeek tables update` (docs/game-data.md).",
+  "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records with no name are left out. An item's category is taken from the first digit of its ID. An item is marked `one_item` when several IDs have its name and their records agree in every field but the ID and the picture's address; equipment is never marked. What an NPC shop pays the player for one of an item is kept as `npc_price`, from the `price` in items.json; an item has none where OSMS has none or marks it `notSale` or `quest`, and one of cash_shop.json never has. A price written as text is kept as its number. Made with `leafpeek tables update` (docs/game-data.md).",
   "names": "The game's names are (c) Nexon. No licence here covers them.",
   "client_build": "fc4e96e4b9c33ffa29f31f0ef4214fc7748bf162",
   "generation": "a8fcc99f60fba47cf99497870696606c21ea0a27c566dcc99e85ae12a7057bc5",

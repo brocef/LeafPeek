@@ -36,8 +36,8 @@ use stats::Lines;
 
 pub use boxes::{dots, has_its_dot};
 pub use browser::{NEAR_TINT, near_line_boxes};
-pub(crate) use edge::WIDEST;
-pub use edge::{hovered_points, tinted};
+pub(crate) use edge::{TIPS, WIDEST};
+pub use edge::{box_begins, has_makers_line, hovered_points, tinted};
 pub use learning::{LabelledLine, ROW_DEPENDS_ON_OWNER, ValueBox, ValueLine, candidates, item_ids, name_line, shown_forms, value_boxes, value_labels, value_lines, why_no_line};
 
 /// Steps from inside, for the comparison with Python only.
@@ -524,7 +524,7 @@ mod tests {
         });
         let (pointer, refused) = (Cell::new(None), Cell::new(None));
         let start = browser.then_some((0, 0));
-        let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start, kept: None, pointer: &pointer, refused: &refused };
+        let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start, kept: None, pointer: &pointer, refused: &refused, shop: &Cell::default() };
         (DescriptionPanel.locate(&context), DescriptionReader.read(picture.view(), &context).unwrap_or_default())
     }
 
@@ -535,7 +535,16 @@ mod tests {
             for browser in [false, true] {
                 let picture = Pixels::by_rows(height, width, |_, _| ());
                 let (pointer, refused) = (Cell::new(None), Cell::new(None));
-                let context = Context { browser, letters: LetterSet::Crossover, whole: picture.view(), start: None, kept: None, pointer: &pointer, refused: &refused };
+                let context = Context {
+                    browser,
+                    letters: LetterSet::Crossover,
+                    whole: picture.view(),
+                    start: None,
+                    kept: None,
+                    pointer: &pointer,
+                    refused: &refused,
+                    shop: &Cell::default(),
+                };
                 assert!(DescriptionPanel.locate(&context).is_err_and(|why| why.reason == "not_open"), "{height} x {width}, browser: {browser}");
             }
         }

@@ -3,6 +3,7 @@
 use engine::Observation;
 use engine::engine::choose_set;
 use engine::inputs::{FrameInput, LocalCapture, Stopped};
+use engine::schedule::LOOKS;
 use host::settings::{self, Value};
 use picture::LetterSet;
 
@@ -26,15 +27,17 @@ pub fn font_set(given: &Given, around: &Around) -> String {
     }
 }
 
-/// How many pictures a second the player chose, or None without a choice that fits. Follows `rate_setting`.
+/// How many pictures a second the player chose, or None without a choice that fits. Follows `rate_setting`. At most 5, also for no limit: what these commands
+/// say counts and tells of changes, and that goes by looks alone.
 fn rate(around: &Around) -> Option<f64> {
     let name = "pictures_per_second";
     let value = settings::core_setting(name)?.fit(&around.setting(name)?)?;
-    match value {
-        Value::Whole(number) => number.to_string().parse().ok(),
-        Value::Float(number) => Some(number),
-        _ => None,
-    }
+    let chosen: f64 = match value {
+        Value::Whole(number) => number.to_string().parse().ok()?,
+        Value::Float(number) => number,
+        _ => return None,
+    };
+    Some(if chosen < 0.0 { LOOKS } else { chosen.min(LOOKS) })
 }
 
 /// Follows the recording that is named, or else the running game.

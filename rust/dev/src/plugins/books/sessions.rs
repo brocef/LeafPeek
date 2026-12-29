@@ -142,7 +142,8 @@ pub fn session(given: &Json) -> Result<Json, String> {
         let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(|one| one.get("name")?.text());
         for plugin in plugins {
             let messages = newest(plugin).filter(|run| host::plugins::Run::running(run.as_ref())).map(|run| run.taken()).unwrap_or_default();
-            let (states, others): (Vec<Json>, Vec<Json>) = messages.into_iter().partition(|one| one.get("type").and_then(Json::text) == Some("state"));
+            let messages = messages.into_iter().map(as_a_state);
+            let (states, others): (Vec<Json>, Vec<Json>) = messages.partition(|one| one.get("type").and_then(Json::text) == Some("state"));
             if !others.is_empty() {
                 sent.set(plugin, others);
             }
@@ -165,6 +166,18 @@ pub fn session(given: &Json) -> Result<Json, String> {
     let player = Json::from(player.display().to_string()).written(); // on Windows each stroke in it is doubled
     let answers = Json::from(answers).written().replace(VERSION, "{version}").replace(player.trim_matches('"'), "{folder}");
     Ok(with_plain_strokes(Json::parse(&answers)?))
+}
+
+/// A `now` as the state that Python's LeafPeek sent in its place: it has the same fields, and says besides whether it is a look.
+fn as_a_state(message: Json) -> Json {
+    match message {
+        Json::Object(mut now) if now.get("type").and_then(Json::text) == Some("now") => {
+            now.remove("look");
+            now.set("type", "state");
+            now.into()
+        }
+        other => other,
+    }
 }
 
 /// Seconds within which a host's plugins have to draw something. They need less than one; it only ends a comparison that would wait for ever.

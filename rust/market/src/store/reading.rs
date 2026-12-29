@@ -1,6 +1,7 @@
 //! The listings and sales that prices are made from, and what the web page lists. Follows the queries at the end of `Store`.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
 use std::rc::Rc;
 
 use rusqlite::ToSql;
@@ -13,6 +14,7 @@ use crate::db::Line;
 use crate::field::{Exact, Field, divided};
 use crate::names::{Name, Names};
 use crate::ordered::Ordered;
+use crate::shops::ShopId;
 use crate::slot_sales::can_be_rows;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
 use crate::stacks::whole_stack;
@@ -46,8 +48,10 @@ pub struct Listing {
     pub rows: i64,
     /// What the same shop asked for one before, where that was another price.
     pub was: Option<f64>,
+    /// The visit's number; below 0 that of a look (`Store::unnamed_of`), so that neither is taken for the other.
     pub visit: i64,
-    pub seller: String,
+    /// None where the seller's name did not read.
+    pub seller: Option<String>,
     pub title: Option<String>,
     pub server: Option<String>,
     pub channel: Field,
@@ -58,6 +62,16 @@ pub struct Listing {
     pub own: Option<bool>,
     /// The price for one.
     pub each: f64,
+}
+
+impl Listing {
+    /// The shop that it is of.
+    pub fn shop(&self) -> ShopId<&str> {
+        match &self.seller {
+            Some(seller) => ShopId::Seller(seller),
+            None => ShopId::Title(self.title.as_deref().unwrap_or_default()),
+        }
+    }
 }
 
 /// A check, and its slot's number, None where that is not certain.
@@ -130,6 +144,37 @@ type OneShop = (Rc<Dates>, Vec<Sighting>);
 
 /// What a listing's rows are alike in: their visit, price and bundle, and whether they are sold.
 type Alike = (i64, Field, Field, bool);
+/// And how many there are of each.
+type Times = Vec<(Alike, i64)>;
+
+/// How many places of a shop's list, on all its pages, showed an item's rows, by the visit.
+#[derive(Debug, Default)]
+pub struct InPlaces(HashMap<i64, Times>);
+
+impl InPlaces {
+    fn of(&self, key: &Alike) -> i64 {
+        self.0.get(&key.0).and_then(|its| its.iter().find(|(one, _)| one == key)).map_or(0, |(_, times)| *times)
+    }
+
+    /// How many rows the visits of these listings saw, for each of `by`. A picture shows one page, so where the places tell of more rows than any one picture
+    /// showed, they count. Not in the player's own shop: its visit is cut into parts, and a part can have a row at two places after another was taken out.
+    pub fn rows<'a, T: Eq + Hash + Clone>(&self, listings: impl Iterator<Item = &'a Listing>, by: impl Fn(&Listing) -> T) -> Ordered<(T, i64), i64> {
+        let mut listed: Ordered<(T, i64), (bool, Times)> = Ordered::default();
+        for row in listings {
+            let (own, its) = listed.or_default((by(row), row.visit));
+            *own = row.own == Some(true);
+            if let Some(times) = entry(its, &alike(row)) {
+                *times += row.rows;
+            }
+        }
+        let rows = |own: bool, (one, times): &(Alike, i64)| if own { *times } else { self.of(one).max(*times) };
+        listed.iter().map(|(key, (own, its))| (key.clone(), its.iter().map(|one| rows(*own, one)).sum())).collect()
+    }
+}
+
+fn alike(row: &Listing) -> Alike {
+    (row.visit, row.price.clone(), row.per_bundle.clone(), row.sold)
+}
 
 /// The price for one of a listing. Python raises for a text or a bundle of 0.
 pub(crate) fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64> {
@@ -143,8 +188,8 @@ pub(crate) fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64>
     }
 }
 
-/// The columns of `Store::listing_query`.
-fn listing(line: &Line) -> Answer<Listing> {
+/// The columns of `Store::listing_query`, or of `Store::unnamed_of`, where no seller is.
+pub(super) fn listing(line: &Line) -> Answer<Listing> {
     let (id, price, per_bundle) = (line.field(1)?, line.field(3)?, line.field(4)?);
     Ok(Listing {
         each: each(&id, &price, &per_bundle)?,
@@ -158,7 +203,7 @@ fn listing(line: &Line) -> Answer<Listing> {
         rows: line.whole(7)?,
         was: line.number_or_none(8)?,
         visit: line.whole(9)?,
-        seller: line.name(10)?,
+        seller: line.text(10)?,
         title: line.text(11)?,
         server: line.text(12)?,
         channel: line.field(13)?,
@@ -215,11 +260,15 @@ impl Store {
         Ok(self.ask_one("select max(seen) from visits", &[], |line| line.number_or_none(0))?.flatten())
     }
 
-    /// Every recorded name, the one listed most since then first.
+    /// Every recorded name, the one listed most since then first. The looks at shops whose seller did not read count too.
     pub fn items(&self, since: f64) -> Answer<Vec<Item>> {
-        let every = self.with_names(Names::every)?;
+        let mut every = self.with_names(Names::every)?;
+        self.add_names_in_looks(&mut every)?;
         let query = "select l.name, sum(l.rows) from visits v cross join listings l on l.visit = v.id where v.seen >= ? group by l.name";
-        let lately: HashMap<String, i64> = self.ask(query, &[&since], |line| Ok((line.name(0)?, line.whole(1)?)))?.into_iter().collect();
+        let mut lately: HashMap<String, i64> = self.ask(query, &[&since], |line| Ok((line.name(0)?, line.whole(1)?)))?.into_iter().collect();
+        for (name, rows) in self.rows_in_looks(since)? {
+            *lately.entry(name).or_default() += rows;
+        }
         let item = |(name, one): (&String, &Name)| {
             let listings = lately.get(name).copied().unwrap_or(0);
             Item { name: name.clone(), id: one.id(), category: one.category.clone(), seen: one.seen, listings }
@@ -273,7 +322,7 @@ impl Store {
 
     fn listings(&self, query: &str, given: &[&dyn ToSql], world: Option<&str>) -> Answer<Vec<Listing>> {
         let found = self.ask(query, given, listing)?;
-        let mut found = self.of_world(world, found, |one| (&one.seller, one.server.as_deref()))?;
+        let mut found = self.of_world(world, found, |one| (one.seller.as_deref().unwrap_or_default(), one.server.as_deref()))?;
         for row in found.iter_mut().filter(|row| row.was.is_some() && whole_stack(row.id.whole())) {
             row.was = self.stack_was(row)?;
         }
@@ -283,17 +332,31 @@ impl Store {
     /// The old price of a listing of throwing stars, as `compare` finds it. The stored one can be the price of a single star, by which an older LeafPeek
     /// compared: it also took a stack with fewer stars for a new price. Follows `_stack_was`.
     fn stack_was(&self, row: &Listing) -> Answer<Option<f64>> {
-        let servers = self.servers(&row.seller, row.server.as_deref())?;
-        let earlier = self.last_finished(&row.seller, "id < ?", Some(row.visit), &servers)?;
+        let seller = row.seller.as_deref().unwrap_or_default();
+        let servers = self.servers(seller, row.server.as_deref())?;
+        let earlier = self.last_finished(seller, "id < ?", Some(row.visit), &servers)?;
         let prices = |visit: Option<i64>| self.ask("select price from listings where visit = ? and name = ?", &[&visit, &row.name], |line| line.number(0));
         let (before, now) = (prices(earlier)?, prices(Some(row.visit))?);
         Ok(before.iter().copied().reduce(f64::min).filter(|_| !before.iter().any(|price| now.contains(price))))
     }
 
+    /// In how many places the visits since then showed an item's rows. Nothing where an older LeafPeek did not keep the places.
+    pub fn in_places(&self, name: &str, since: f64) -> Answer<InPlaces> {
+        let mut found = InPlaces::default();
+        if self.lacks.checks {
+            return Ok(found);
+        }
+        let query = "select visit, price, per_bundle, sold, count(*) from slots where name = ?
+                        and visit in (select l.visit from listings l join visits v on v.id = l.visit where l.name = ? and v.seen >= ?) group by 1, 2, 3, 4";
+        for (key, times) in self.ask(query, &[&name, &name, &since], |line| Ok(((line.whole(0)?, line.field(1)?, line.field(2)?, line.truth(3)?), line.whole(4)?)))? {
+            found.0.entry(key.0).or_default().push((key, times));
+        }
+        Ok(found)
+    }
+
     /// As `listings_of`, each with what was read of its pieces and did not end. Follows `checked_listings`.
     pub fn checked_listings(&self, name: &str, since: f64, world: Option<&str>) -> Answer<Vec<CheckedListing>> {
         let mut checks: Vec<(Alike, Vec<Slotted>)> = Vec::new();
-        let mut alike: Vec<(Alike, i64)> = Vec::new();
         if !self.lacks.checks {
             let query = format!(
                 "select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
@@ -305,28 +368,24 @@ impl Store {
                     its.push((check, slot));
                 }
             }
-            let query =
-                "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4";
-            alike = self.ask(query, &[&since, &name], |line| Ok(((line.whole(0)?, line.field(1)?, line.field(2)?, line.truth(3)?), line.whole(4)?)))?;
         }
+        let places = self.in_places(name, since)?;
         let found = self.listings_of(name, since, world)?;
-        let key = |row: &Listing| (row.visit, row.price.clone(), row.per_bundle.clone(), row.sold);
-        let mut listed: Vec<(Alike, i64)> = Vec::new();
+        let mut listed: Times = Vec::new();
         for row in &found {
-            if let Some(times) = entry(&mut listed, &key(row)) {
+            if let Some(times) = entry(&mut listed, &alike(row)) {
                 *times += row.rows;
             }
         }
-        let seen = |key: &Alike| alike.iter().find(|(one, _)| one == key).map_or(0, |(_, times)| *times);
         let with_checks = |listing: Listing| {
             // Alike rows that differ in their count are two listings: the first has the checks
-            let key = key(&listing);
+            let key = alike(&listing);
             let its = take(&mut checks, &key).unwrap_or_default();
             let alike = take(&mut listed, &key).map_or(listing.rows, |times| {
                 let others = times - listing.rows;
                 // A row that sold while the shop was open is listed for sale too
-                let gone = if listing.sold { 0 } else { seen(&(key.0, key.1.clone(), key.2.clone(), true)) };
-                (times - gone).max(seen(&key)).max(its.len() as i64 + others) - others
+                let gone = if listing.sold { 0 } else { places.of(&(key.0, key.1.clone(), key.2.clone(), true)) };
+                (times - gone).max(places.of(&key)).max(its.len() as i64 + others) - others
             });
             CheckedListing { listing, checks: its, alike }
         };
@@ -555,7 +614,10 @@ impl Store {
     pub fn identity(&self, name: &str) -> Answer<(Field, Field)> {
         let query = "select item_id, category from listings where name = ? order by rowid limit 1";
         let found = self.ask_one(query, &[&name], |line| Ok((line.field(0)?, line.field(1)?)))?;
-        Ok(found.unwrap_or((Field::Null, "".into())))
+        Ok(match found {
+            Some(found) => found,
+            None => self.identity_in_looks(name)?.unwrap_or((Field::Null, "".into())),
+        })
     }
 }
 

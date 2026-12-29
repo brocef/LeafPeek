@@ -13,7 +13,7 @@ each way to run LeafPeek.
 ## What is read, and when
 
 **While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar, the minimap and the window "Change Channel". It reads your inventory, NPC shops, players' shops, item descriptions and the gain
-messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. On the screens before the game it reads the world and the channel that you choose, and otherwise only which of the screens is shown: nothing of your login ID, and nothing of your characters. In play it reads the same two from the game's window "Change Channel" when you open it. Both are given to your plugins, and
+messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. On Windows it also reads the name in the game's window "Character Info" while that is open beside a player's shop, to see whether it is that shop's seller. It keeps the name only then, with the shop: another player's name from there goes nowhere, not into a log either. On the screens before the game it reads the world and the channel that you choose, and otherwise only which of the screens is shown: nothing of your login ID, and nothing of your characters. In play it reads the same two from the game's window "Change Channel" when you open it. Both are given to your plugins, and
 LeafPeek's log gets a line with them. It does look for where these windows are, also when it does not read them: so that the overlay can keep
 clear of them, and so that plugins know that one is open.
 
@@ -28,7 +28,7 @@ always whole, and so are the recordings.
 | **What is read** | Pictures of the game's window | Pictures of what you share: choose the game's window alone, since a whole screen shows more | The same as in the web app |
 | **Where it is read** | On your computer | In your browser, on your computer | On the server |
 | **Where the pictures go** | Nowhere. Some are saved on your computer (below) | Nowhere, but for one that you add to a problem report | To the server |
-| **What is kept of your game** | Settings, sessions, shop visits with the sellers' names, some recordings and pictures, logs: on your computer | Settings, sessions, and shop visits with the sellers' names: in your browser | What whoever runs it chooses |
+| **What is kept of your game** | Settings, sessions, shop visits with the sellers' names and the shops' titles, or with the title alone where the name was not read, some recordings and pictures, logs: on your computer | Settings, sessions, and shop visits with the sellers' names and the shops' titles, or with the title alone where the name was not read: in your browser | What whoever runs it chooses |
 | **What is kept of you** | Nothing elsewhere | On the site: your Discord identity, your sign-ins, your reports, your party while it goes on, and requests in logs | What whoever runs it chooses |
 | **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, in part the companies that run it for them, and for problems that you report an AI assistant from Anthropic. In a party: its members see the name you chose and how many of the items you hold | Whoever runs it |
 
@@ -42,7 +42,7 @@ always whole, and so are the recordings.
   Pictures of the login, the channels and your characters are left out where LeafPeek recognises these screens, which is with the game at 1366 × 768 or 2560 × 1440, and at every size until your character first stands in the game. At another size, one can still be saved
   after you log out of the game: as such a picture after 5 seconds, or in a recording whose moment was less than 15 seconds before you logged out or less than 10 seconds after you came back.
 - **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No new one is kept while no plugin that is on needs the inventory or NPC shops; no setting turns it off.
-- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names, the world and the channel, where they are known. They stay until you delete them.
+- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names and titles, the world and the channel, where they are known. A shop whose seller's name was not read is kept too, with its title and its prices. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.
 
 **What it saves when you ask:** Capture, on the web page's Controls or in the overlay's settings window, saves one whole picture of the game on your computer. It shows other players' names and chat, and goes nowhere by itself.
@@ -122,7 +122,7 @@ The site's own Privacy Policy, at `/privacy` there, tells all of it, with the sm
 
 ### What your browser keeps
 
-Your settings, your sessions, and the shops that you looked at, with the sellers' names. The site gets none of it but the settings that go along with a problem that you report. It stays in the browser when you
+Your settings, your sessions, and the shops that you looked at, with the sellers' names and the shops' titles. A shop whose seller's name was not read is kept too, with its title and its prices. The site gets none of it but the settings that go along with a problem that you report. It stays in the browser when you
 sign out, and whoever uses the same browser on your computer can read it. If you joined the overlay, its key lies there too. The page `/privacy` has a button that deletes all of it, also when you are signed out.
 
 Cookies keep you signed in, and serve nothing else.

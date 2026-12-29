@@ -36,7 +36,7 @@ use crate::store::{Store, asked};
 use cells::{Deals, NONE, PROBLEM, VERDICT, WORLD, age, commas, s, words};
 use room::{Draft, LINES, Most};
 
-pub use shop::{NoShop, Shop, ShopRow, Why};
+pub use shop::{Advice, NoShop, Shop, ShopRow, Why};
 
 type Cell = plugin::Cell<Action>;
 type Value = plugin::Value<Action>;
@@ -335,7 +335,7 @@ impl Page {
         let search = Input::new("search", "Search", Action::Search).placeholder("Search an item, for example Meat").value(self.asked.as_str());
         let mut under = match told.shop.as_ref().map_or(Some(NoShop::NoneInSight), |shop| shop.why) {
             Some(NoShop::NoneInSight) => vec!["No player shop in sight.".to_owned()],
-            Some(NoShop::SellerNotRead) => vec!["The seller's name is not read, so nothing is kept.".to_owned()],
+            Some(NoShop::SellerNotRead | NoShop::PricesKept) => vec!["The seller's name is not read, so nothing is kept.".to_owned()],
             None if told.under.is_empty() => vec![NOTHING_UNDER.to_owned()],
             None => told.under.clone(),
         };
