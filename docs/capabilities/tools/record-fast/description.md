@@ -1,0 +1,1 @@
+As a developer of LeafPeek, I can record a few seconds of the running game with every picture that a Mac hands over, up to 60 a second and without loss. I learn how many came, how many were lost and how old they were. The recording is one like any other, and stays in the data folder.

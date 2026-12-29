@@ -53,6 +53,15 @@ Windows stay on that computer, like any other, and are sorted there.
 
 `leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
 
+## Fast recordings
+
+`cargo dev record-fast [--seconds 20] [--rate 60] NAME` records the running game with every picture that the system hands over, up to 60 a second, where all other recordings hold 10 at most. It shows how fast LeafPeek could read, and what it misses meanwhile. So far it works on a Mac alone.
+
+- **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 75 MB.
+- **It ends early** at Ctrl+C, or when the game's window changes its size, is minimised or is closed. What came before is kept.
+- **It is a recording like any other:** in `recordings/` in the data folder, with names and chat in it, and every command of this page takes it. A picture that equals the one before has an entry `unchanged` and no file.
+- `leafpeek events` and `moments` take each of its pictures for a look, although LeafPeek in play has 5 looks a second at most.
+
 ## Debug pictures
 
 While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row (the time in which a panel is closed does not count), at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.

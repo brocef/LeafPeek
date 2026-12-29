@@ -36,6 +36,7 @@ mod plugin_program;
 mod plugins;
 mod process;
 mod reading;
+mod record_fast;
 mod recorded;
 mod rules;
 mod screens;

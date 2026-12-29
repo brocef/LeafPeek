@@ -2,7 +2,8 @@
 
 use commands::arguments::{Act, Argument, Count, Kind, Parser, Value};
 
-pub const NAMES: [&str; 9] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand", "readme-pictures"];
+pub const NAMES: [&str; 10] =
+    ["record-fast", "tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand", "readme-pictures"];
 
 /// Python's commands work in the copy of LeafPeek whose code runs. A program that is built is in none.
 fn copy() -> Argument {
@@ -115,12 +116,22 @@ fn readme_pictures() -> Vec<Argument> {
     ]
 }
 
+fn record_fast() -> Vec<Argument> {
+    let whole = |name, dest, default, most, help: &str| Argument { default: Value::Whole(default), ..Argument::option(name, dest, Kind::Within(1, most), help) };
+    vec![
+        Argument::place("name", Count::One, "what the recording is called in the data folder's recordings"),
+        whole("--seconds", "seconds", 20, 600, "how long it lasts at most; the pictures wait in memory meanwhile (default: 20)"),
+        whole("--rate", "rate", 60, 120, "the most pictures a second (default: 60)"),
+    ]
+}
+
 pub fn program() -> Parser {
     let command = |name: &'static str, help: &str, arguments| Parser::new(&format!("leafpeek-dev {name}"), name, help, arguments);
     let tables_help = "bring the tables of the game's items, maps, and equipment and scrolls, or the list of shared icons, up to date (docs/game-data.md)";
     let commands = vec![
         command("tables", tables_help, tables()),
         command("collect", "collect data guided by a collection guide", collect()),
+        command("record-fast", "record the game with every picture that the system hands over, for a few seconds (docs/recordings.md)", record_fast()),
         command("label", "view recorded frames and write or check their labels, on a page on this computer", label()),
         command("minimap-font", "learn the full minimap title's letters from recordings whose titles you name", minimap_font()),
         command("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item", description_font()),
