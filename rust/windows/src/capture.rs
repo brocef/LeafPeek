@@ -154,14 +154,43 @@ struct Shared {
     window_closed: AtomicBool,
 }
 
-struct Now {
-    newest: Option<Arc<Held>>,
+/// `P` is a picture, and another one in the tests.
+struct Now<P = Held> {
+    newest: Option<Arc<P>>,
     last_arrival: Option<f64>,
     trouble: Option<Trouble>,
     /// The size that the pool was made with.
     pool: Size,
     /// After the end nothing more is kept.
     over: bool,
+}
+
+/// What became of a picture that arrived, with those that are to be given back. That asks Windows, so it is done without the lock.
+enum Kept<P> {
+    AfterTheEnd(Arc<P>),
+    /// The window changed its size. No picture from a pool of the old size is used.
+    OfAnotherSize(Arc<P>, Option<Arc<P>>),
+    InPlaceOf(Option<Arc<P>>),
+}
+
+impl<P> Now<P> {
+    fn take(&mut self, new: Arc<P>, size: Size, arrived: f64) -> Kept<P> {
+        if self.over {
+            return Kept::AfterTheEnd(new);
+        }
+        if size != self.pool {
+            self.pool = size;
+            return Kept::OfAnotherSize(new, self.newest.take());
+        }
+        self.last_arrival = Some(arrived);
+        Kept::InPlaceOf(self.newest.replace(new))
+    }
+
+    /// Nothing is kept from now on.
+    fn end(&mut self) -> Option<Arc<P>> {
+        self.over = true;
+        self.newest.take()
+    }
 }
 
 fn size(of: SizeInt32) -> Size {
@@ -179,23 +208,19 @@ impl Shared {
         };
         let whole = frame.ContentSize()?;
         let new = Arc::new(Held { size: size(whole), arrived: now, card: self.card.clone(), frame });
-        let mut state = held(&self.now);
-        if state.over {
-            return Ok(());
+        let size = new.size;
+        let kept = held(&self.now).take(new, size, now);
+        match kept {
+            Kept::AfterTheEnd(new) => drop(new),
+            Kept::OfAnotherSize(new, old) => {
+                drop((new, old));
+                return pool.Recreate(&self.card.for_capture()?, FORMAT, BUFFERS, whole);
+            }
+            Kept::InPlaceOf(old) => {
+                self.changed.notify_all();
+                drop(old);
+            }
         }
-        if new.size != state.pool {
-            // The window changed its size. No picture from a pool of the old size is used
-            state.pool = new.size;
-            let old = state.newest.take();
-            drop(state);
-            drop((new, old));
-            return pool.Recreate(&self.card.for_capture()?, FORMAT, BUFFERS, whole);
-        }
-        state.last_arrival = Some(now);
-        let old = state.newest.replace(new);
-        drop(state);
-        self.changed.notify_all();
-        drop(old); // without the lock, since it asks Windows
         Ok(())
     }
 }
@@ -294,11 +319,7 @@ impl Session for WgcSession {
             let _ = self.item.RemoveClosed(closing);
         }
         let _ = session.Close();
-        let old = {
-            let mut now = held(&self.shared.now);
-            now.over = true;
-            now.newest.take()
-        };
+        let old = held(&self.shared.now).end();
         drop(old);
         let _ = self.pool.Close();
     }
@@ -315,6 +336,24 @@ mod tests {
     use windows::Win32::Foundation::E_FAIL;
 
     use super::*;
+
+    #[test]
+    fn the_newest_picture_is_kept_and_after_the_end_none() {
+        let [size, other] = [100, 101].map(|width| Size { width, height: 80 });
+        let mut now = Now { newest: None, last_arrival: None, trouble: None, pool: size, over: false };
+        assert!(matches!(now.take(Arc::new(1), size, 1.0), Kept::InPlaceOf(None)));
+        assert!(matches!(now.take(Arc::new(2), size, 2.0), Kept::InPlaceOf(Some(old)) if *old == 1));
+        assert_eq!((now.newest.as_deref(), now.last_arrival), (Some(&2), Some(2.0)));
+        // Both are given back, and the next one of the new size is kept
+        assert!(matches!(now.take(Arc::new(3), other, 3.0), Kept::OfAnotherSize(new, Some(old)) if (*new, *old) == (3, 2)));
+        assert_eq!((now.newest.as_deref(), now.last_arrival), (None, Some(2.0)));
+        assert!(matches!(now.take(Arc::new(4), other, 4.0), Kept::InPlaceOf(None)));
+        assert_eq!(now.end().as_deref(), Some(&4));
+        for late in [size, other] {
+            assert!(matches!(now.take(Arc::new(5), late, 5.0), Kept::AfterTheEnd(new) if *new == 5));
+        }
+        assert_eq!((now.newest.as_deref(), now.last_arrival, now.pool), (None, Some(4.0), other));
+    }
 
     #[test]
     fn only_a_refused_access_is_a_missing_permission() {

@@ -283,20 +283,21 @@ fn an_old_file_that_was_held_at_the_start_is_turned_off_once() {
 /// Where the player keeps the records is never guessed.
 #[test]
 fn the_data_folder_is_found_in_a_file_held_for_a_moment_and_never_taken_for_the_usual_one() {
+    let elsewhere = if cfg!(windows) { "C:/elsewhere" } else { "/elsewhere" }; // a whole path, which on Windows begins with a drive
     for make in [true, false] {
         let memory = Arc::new(Memory::new(|| 0.0));
         memory.make_folders(Path::new("/player/settings")).unwrap();
-        memory.write(Path::new("/player/settings/core.yaml"), b"data_folder: /elsewhere\n").unwrap();
+        memory.write(Path::new("/player/settings/core.yaml"), format!("data_folder: {elsewhere}\n").as_bytes()).unwrap();
         let left = Arc::new(Mutex::new(2));
         let holds = Arc::clone(&left);
         let hook: Hook = Box::new(move |what, _| if what == "read" && refused(&mut holds.lock().unwrap()) { Err(ErrorKind::PermissionDenied.into()) } else { Ok(()) });
         let shelf = Shelf { files: Arc::new(Hooked { files: memory, hook }), may_not_read: Arc::new(|_, _| false), stamp: Arc::new(String::new) };
         let found = || data_folder(Path::new("/player"), Path::new("/home"), &shelf, &(Arc::new(|_| ()) as Pause), make);
-        assert_eq!(found().unwrap(), Path::new("/elsewhere"));
+        assert_eq!(found().unwrap(), Path::new(elsewhere));
         *left.lock().unwrap() = ALWAYS;
         assert!(matches!(found(), Err(Problem::StillHeld(_, why)) if why.contains("your settings")));
         *left.lock().unwrap() = 0;
-        assert_eq!(found().unwrap(), Path::new("/elsewhere"));
+        assert_eq!(found().unwrap(), Path::new(elsewhere));
     }
 }
 

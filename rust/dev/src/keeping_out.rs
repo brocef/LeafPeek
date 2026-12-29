@@ -109,10 +109,10 @@ impl KeepingOut {
     }
 
     /// The files that somebody wrote into the home folder made here, or into its data folder: who does that would write into the player's.
-    pub fn written(&self) -> Vec<String> {
+    pub fn written(&self) -> Vec<PathBuf> {
         let mut found = Vec::new();
         below(&self.home, &mut found);
-        found.iter().map(|path| path.strip_prefix(&self.home).unwrap_or(path).display().to_string()).collect()
+        found.iter().map(|path| path.strip_prefix(&self.home).unwrap_or(path).to_owned()).collect()
     }
 }
 
@@ -205,10 +205,10 @@ mod tests {
         let [roaming, local] = ["Roaming", "Local"].map(|name| cfg!(windows).then(|| home.join("AppData").join(name)));
         assert_eq!((given("APPDATA"), given("LOCALAPPDATA")), (roaming, local));
         assert_eq!((given("OWN"), given("CARGO_HOME").is_some()), (Some("1".into()), true));
-        assert_eq!(kept.written(), Vec::<String>::new());
+        assert_eq!(kept.written(), Vec::<PathBuf>::new());
         std::fs::create_dir_all(home.join("LeafPeekData")).unwrap();
         std::fs::write(home.join("LeafPeekData/a"), b"").unwrap();
-        assert_eq!(kept.written(), [Path::new("LeafPeekData").join("a").display().to_string()]);
+        assert_eq!(kept.written(), [Path::new("LeafPeekData").join("a")]);
         drop(kept);
         assert!(!home.exists());
     }
