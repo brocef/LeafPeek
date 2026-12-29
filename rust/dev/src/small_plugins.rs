@@ -28,7 +28,7 @@ fn begun(book: &str, web: bool) -> Result<Send, String> {
 }
 
 /// The value that a change makes of the one before.
-fn changed(before: &Json, change: &Json) -> Result<Json, String> {
+pub fn changed(before: &Json, change: &Json) -> Result<Json, String> {
     let Some(changes) = change.get("~").and_then(Json::object) else { return Ok(change.clone()) };
     let gone = change.get("-").and_then(Json::list).unwrap_or_default();
     match before {
@@ -101,23 +101,23 @@ fn checksum(answer: &Json) -> String {
     sha256::of(closely(&plain(answer, true)).as_bytes()).chars().take(16).collect()
 }
 
-/// The first place where two answers differ, in words.
-fn difference(python: &Json, rust: &Json, at: &str) -> Option<String> {
-    match (python, rust) {
-        (Json::Object(one), Json::Object(other)) => {
-            let missing = other.names().find(|name| !one.has(name)).map(|name| format!("{at}/{name}: only Rust has it"));
-            let inside = |(name, value): (&str, &Json)| match other.get(name) {
-                Some(there) => difference(value, there, &format!("{at}/{name}")),
-                None => Some(format!("{at}/{name}: only Python has it")),
+/// The first place where two answers differ, in words. `who`: whose the two are.
+pub fn difference(who: (&str, &str), one: &Json, other: &Json, at: &str) -> Option<String> {
+    match (one, other) {
+        (Json::Object(ours), Json::Object(theirs)) => {
+            let missing = theirs.names().find(|name| !ours.has(name)).map(|name| format!("{at}/{name}: only {} has it", who.1));
+            let inside = |(name, value): (&str, &Json)| match theirs.get(name) {
+                Some(there) => difference(who, value, there, &format!("{at}/{name}")),
+                None => Some(format!("{at}/{name}: only {} has it", who.0)),
             };
-            one.iter().find_map(inside).or(missing)
+            ours.iter().find_map(inside).or(missing)
         }
-        (Json::List(one), Json::List(other)) => {
-            let inside = one.iter().zip(other).enumerate().find_map(|(place, (one, other))| difference(one, other, &format!("{at}/{place}")));
-            inside.or_else(|| (one.len() != other.len()).then(|| format!("{at}: Python has {}, Rust {}", one.len(), other.len())))
+        (Json::List(ours), Json::List(theirs)) => {
+            let inside = ours.iter().zip(theirs).enumerate().find_map(|(place, (one, other))| difference(who, one, other, &format!("{at}/{place}")));
+            inside.or_else(|| (ours.len() != theirs.len()).then(|| format!("{at}: {} has {}, {} {}", who.0, ours.len(), who.1, theirs.len())))
         }
-        _ if python == rust => None,
-        _ => Some(format!("{at}:\n    Python {}\n    Rust   {}", python.written(), rust.written())),
+        _ if one == other => None,
+        _ => Some(format!("{at}:\n    {:6} {}\n    {:6} {}", who.0, one.written(), who.1, other.written())),
     }
 }
 
@@ -156,7 +156,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
                 answer = changed(&answer, python)?;
             }
             let python = if python.is_null() { Json::Null } else { compared(&unpacked(&answer)) };
-            rust.map(|rust| difference(&python, &rust, ""))
+            rust.map(|rust| difference(("Python", "Rust"), &python, &rust, ""))
         };
         let why = why.unwrap_or_else(|why| Some(format!("could not be asked: {why}")));
         let Some(why) = why else {

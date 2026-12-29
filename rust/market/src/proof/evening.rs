@@ -104,7 +104,7 @@ fn made(database: &Json, connection: Connection) -> Result<Connection, String> {
 }
 
 /// Every table's rows, as `Store::tables` gives them, through another connection.
-fn tables(db: &Db) -> Answer<BTreeMap<String, Vec<Vec<Field>>>> {
+pub(super) fn tables(db: &Db) -> Answer<BTreeMap<String, Vec<Vec<Field>>>> {
     let names = db.rows("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'", &[], |line| line.name(0))?;
     let rows = |name: &String| {
         let columns = db.columns(name)?.len();
@@ -113,7 +113,7 @@ fn tables(db: &Db) -> Answer<BTreeMap<String, Vec<Vec<Field>>>> {
     names.into_iter().map(|name| Ok((name.clone(), rows(&name)?))).collect()
 }
 
-fn told(field: Field) -> Json {
+pub(super) fn told(field: Field) -> Json {
     match field {
         Field::Null => Json::Null,
         Field::Int(number) => number.into(),

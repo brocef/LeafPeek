@@ -100,7 +100,7 @@ fn bag(arguments: &Json) -> Option<Json> {
 
 /// The value after such a change as the tool's `difference` writes: in a list of one the new value; or an object with the changes by key, or by place
 /// in a list, and with the keys that are gone under "-".
-fn changed(before: &Json, change: &Json) -> Option<Json> {
+pub fn changed(before: &Json, change: &Json) -> Option<Json> {
     match (before, change) {
         (_, Json::Null) => Some(before.clone()),
         (_, Json::List(new)) => new.first().cloned(),
