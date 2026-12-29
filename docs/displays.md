@@ -576,7 +576,7 @@ async function share() {                                         // called in th
     `late` (no answer within 10 seconds after it was due) or `not running`.
   - **Nothing of it leaves the browser by itself. A page that sends it must say so.** Show the player the very picture first, ask them to look for other players' names, and send it only at their press. A name can still be in it: LeafPeek does not know every window of the game, and in `nearlyWhole` the names
     over the characters stand as they are, so never send that one whole.
-- **The log** goes to the browser's console, with one line a minute on how the reading goes, and `reader.lines()` gives it to the page. It can hold values read from the game.
+- **The log** goes to the browser's console, with one line a minute on how the reading goes, which begins with the time of day, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
 
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
