@@ -45,6 +45,10 @@ pub struct State {
     scale: Cell<f64>,
     /// Until the mouse is let go. The view can show another button before that.
     held: RefCell<Option<Held>>,
+    /// It is to be drawn, and macOS has not had it draw yet.
+    waits: Cell<bool>,
+    /// How often it drew, for tests.
+    drawings: Cell<usize>,
 }
 
 define_class!(
@@ -103,7 +107,8 @@ define_class!(
 
 impl View {
     pub fn new(main: MainThreadMarker, events: &Rc<Events>) -> Retained<Self> {
-        let state = State { events: events.clone(), content: RefCell::default(), scale: Cell::new(1.0), held: RefCell::default() };
+        let state =
+            State { events: events.clone(), content: RefCell::default(), scale: Cell::new(1.0), held: RefCell::default(), waits: Cell::default(), drawings: Cell::default() };
         let view = Self::alloc(main).set_ivars(state);
         // SAFETY: `initWithFrame:` is what makes an NSView, and takes a rectangle.
         unsafe { msg_send![super(view), initWithFrame: draw::rect(0.0, 0.0, 1.0, 1.0)] }
@@ -112,6 +117,21 @@ impl View {
     pub fn put(&self, content: Content, scale: f64) {
         self.ivars().content.replace(content);
         self.ivars().scale.set(scale);
+    }
+
+    /// Has macOS draw it anew when it next draws, which is in the canvas' `wait`.
+    pub fn mark(&self) {
+        self.ivars().waits.set(true);
+        self.setNeedsDisplay(true);
+    }
+
+    /// Whether it was marked and has not drawn since.
+    pub fn waits(&self) -> bool {
+        self.ivars().waits.get()
+    }
+
+    pub fn drawings(&self) -> usize {
+        self.ivars().drawings.get()
     }
 
     fn tell(&self, event: Event) {
@@ -158,7 +178,9 @@ impl View {
     }
 
     fn draw(&self) {
-        let State { content, scale, .. } = self.ivars();
+        let State { content, scale, waits, drawings, .. } = self.ivars();
+        waits.set(false);
+        drawings.set(drawings.get() + 1);
         let scale = scale.get();
         match &*content.borrow() {
             Content::Nothing | Content::Scroll(_) => {}

@@ -11,6 +11,7 @@ pub mod choose;
 #[cfg(target_os = "macos")]
 pub mod disk;
 pub mod grab;
+pub mod keeping;
 #[cfg(target_os = "macos")]
 pub mod memory;
 pub mod opener;

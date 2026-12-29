@@ -2,6 +2,7 @@
 //! button, each scroll area and the dialog has a small window of its own that takes the mouse, so that all other clicks go to the game. Follows
 //! `MacCanvas` in `leafpeek/platform/mac/overlay.py`.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -13,10 +14,11 @@ use objc2_app_kit::{
     NSWindowNumberListOptions, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode};
-use system::{Button, Canvas, Event, Face, GameWindow, Rect, Shape, canvas_scale};
+use system::{Button, Canvas, Dialog, Event, Face, GameWindow, Rect, ScrollArea, Shape, canvas_scale};
 
 use crate::choose::{WindowInfo, is_covered};
 use crate::draw::{self, rect};
+use crate::keeping::{Drawing, Seen, Stood, Why, Window, again};
 use crate::list;
 use crate::views::{Content, Events, View};
 
@@ -31,6 +33,8 @@ const KEPT: usize = 2000;
 struct Pane {
     window: Retained<NSPanel>,
     view: Retained<View>,
+    /// Where it was last asked to stand, as AppKit counts places.
+    asked: Cell<Rect>,
 }
 
 impl Pane {
@@ -48,12 +52,24 @@ impl Pane {
         window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle);
         let view = View::new(main, events);
         window.setContentView(Some(&view));
-        Self { window, view }
+        Self { window, view, asked: Cell::new(Rect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }) }
     }
 
     fn put(&self, content: Content, scale: f64) {
         self.view.put(content, scale);
-        self.view.setNeedsDisplay(true);
+        self.view.mark();
+    }
+
+    /// As AppKit counts places: from the bottom left corner of the main screen.
+    fn stand(&self, place: Rect) {
+        self.asked.set(place);
+        self.window.setFrame_display(rect(place.x, place.y, place.width, place.height), false);
+    }
+
+    fn seen(&self) -> Window {
+        let frame = self.window.frame();
+        let place = Rect { x: frame.origin.x, y: frame.origin.y, width: frame.size.width, height: frame.size.height };
+        Window { place, per_point: self.window.backingScaleFactor(), visible: self.window.isVisible() }
     }
 
     fn put_away(&self) {
@@ -80,7 +96,7 @@ impl Ground {
     /// Puts a window where a shape stands in the game's picture.
     fn place(&self, pane: &Pane, x: f64, y: f64, width: f64, height: f64) {
         let (s, top) = (self.scale, self.area.y + y * self.scale);
-        pane.window.setFrame_display(rect(self.area.x + x * s, self.main_height - top - height * s, width * s, height * s), false);
+        pane.stand(Rect { x: self.area.x + x * s, y: self.main_height - top - height * s, width: width * s, height: height * s });
     }
 }
 
@@ -106,6 +122,22 @@ pub struct Shown {
     pub from_front: Option<usize>,
 }
 
+/// How many windows of each kind the last drawing took; the others are put away.
+#[derive(Clone, Copy)]
+struct Uses {
+    scrolls: usize,
+    buttons: usize,
+    dialog: bool,
+    dialog_buttons: usize,
+}
+
+/// The last drawing that is in sight.
+struct Drawn {
+    uses: Uses,
+    stood: Stood,
+    at: Instant,
+}
+
 pub struct MacCanvas {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
@@ -118,6 +150,10 @@ pub struct MacCanvas {
     scrolls: Vec<Pane>,
     /// What macOS says of the game's window, and whether another program's window covers it. A test hands in its own.
     game: Look,
+    /// None while nothing is in sight.
+    drawn: Option<Drawn>,
+    /// Why the last `keep` said false, for tests.
+    why: Option<Why>,
     /// Widths in points, by text, size in points, face and weight.
     widths: HashMap<(String, u64, Face, u16), f64>,
 }
@@ -135,7 +171,8 @@ impl MacCanvas {
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory); // no icon in the Dock, and never active
         let events = Rc::<Events>::default();
         let drawing = Pane::new(main, &events, false);
-        Ok(Self { main, app, events, drawing, buttons: Vec::new(), dialog: None, dialog_buttons: Vec::new(), scrolls: Vec::new(), game, widths: HashMap::new() })
+        let (buttons, dialog_buttons, scrolls) = Default::default();
+        Ok(Self { main, app, events, drawing, buttons, dialog: None, dialog_buttons, scrolls, game, drawn: None, why: None, widths: HashMap::new() })
     }
 
     fn main_height(&self) -> Option<f64> {
@@ -177,58 +214,151 @@ impl MacCanvas {
         }
     }
 
-    /// The scroll areas' windows directly above the drawing, so that the buttons, which are placed after them, lie above them all.
-    fn show_scrolls(&mut self, shapes: &[Shape], ground: Ground) {
-        let scrolls: Vec<_> = shapes.iter().filter_map(|shape| if let Shape::ScrollArea(area) = shape { Some(area) } else { None }).collect();
+    /// What macOS says of the game's window, and whether it is covered; None when it is closed, minimized or on another desktop.
+    fn on_screen(&self, id: u64) -> Option<(WindowInfo, bool)> {
+        (self.game)(id).filter(|(info, _)| info.on_screen)
+    }
+
+    /// Every window that the last drawing took: the drawing, the scroll areas, the buttons, the dialog and its buttons.
+    fn in_use(&self, uses: Uses) -> impl Iterator<Item = &Pane> {
+        let dialog = self.dialog.iter().filter(move |_| uses.dialog);
+        [&self.drawing]
+            .into_iter()
+            .chain(self.scrolls.iter().take(uses.scrolls))
+            .chain(self.buttons.iter().take(uses.buttons))
+            .chain(dialog)
+            .chain(self.dialog_buttons.iter().take(uses.dialog_buttons))
+    }
+
+    fn seen(&self, uses: Uses, main_height: f64) -> Seen {
+        Seen { main_height, windows: self.in_use(uses).map(Pane::seen).collect() }
+    }
+
+    /// Puts the windows in their order, from the lowest to the highest. That is done at every drawing and at every look at the game: macOS may have brought one
+    /// of them before the others. All are on the drawing's layer, so what covers the game covers them too.
+    fn order(&self, id: u64, (info, covered): (&WindowInfo, bool), uses: Uses) {
+        self.order_drawing(id, info, covered);
+        let level = self.drawing.window.level();
+        let number = |pane: &Pane| pane.window.windowNumber();
+        // Each directly above the window `below`, so that the first one ends up highest. Gives the highest window then.
+        let above = |panes: &[Pane], count: usize, below: isize| {
+            panes.iter().take(count).for_each(|pane| pane.above(below, level));
+            panes.iter().take(count).next().map_or(below, number)
+        };
+        let highest = above(&self.scrolls, uses.scrolls, number(&self.drawing));
+        let highest = above(&self.buttons, uses.buttons, highest);
+        if let Some(dialog) = self.dialog.as_ref().filter(|_| uses.dialog) {
+            dialog.above(highest, level);
+            above(&self.dialog_buttons, uses.dialog_buttons, number(dialog));
+        }
+    }
+
+    /// How many scroll areas there are, each with its window in place.
+    fn place_scrolls(&mut self, shapes: &[Shape], ground: Ground) -> usize {
+        let scrolls: Vec<&ScrollArea> = shapes.iter().filter_map(|shape| if let Shape::ScrollArea(area) = shape { Some(area) } else { None }).collect();
         while self.scrolls.len() < scrolls.len() {
             self.scrolls.push(Pane::new(self.main, &self.events, true));
         }
         for (pane, area) in self.scrolls.iter().zip(&scrolls) {
             ground.place(pane, area.x, area.y, area.width, area.height);
             pane.view.put(Content::Scroll(area.wheel.clone()), ground.scale);
-            pane.above(self.drawing.window.windowNumber(), self.drawing.window.level());
         }
         for pane in self.scrolls.iter().skip(scrolls.len()) {
             pane.view.put(Content::Nothing, ground.scale);
             pane.put_away();
         }
+        scrolls.len()
     }
 
     fn show_now(&mut self, window: &GameWindow, shapes: &[Shape]) {
-        let game = (self.game)(window.id).filter(|(info, _)| info.on_screen);
-        let (Some((info, covered)), Some(main_height)) = (game, self.main_height()) else {
-            return self.hide(); // closed, minimised, or on another desktop
+        let (Some((info, covered)), Some(main_height)) = (self.on_screen(window.id), self.main_height()) else {
+            return self.hide();
         };
+        draw::lacked(); // what an earlier drawing lacked does not count for this one
         let (area, scale) = (window.screen, canvas_scale(window));
         let ground = Ground { area, scale, main_height };
-        self.drawing.window.setFrame_display(rect(area.x, main_height - area.y - area.height, area.width, area.height), false);
+        self.drawing.stand(Rect { y: main_height - area.y - area.height, ..area });
         self.drawing.put(Content::Shapes(shapes.iter().filter(|shape| shape.draws()).cloned().collect()), scale);
-        self.order_drawing(window.id, &info, covered);
-        self.show_scrolls(shapes, ground);
-
-        let level = self.drawing.window.level();
-        let number = |pane: &Pane| pane.window.windowNumber();
-        let has_scrolls = shapes.iter().any(|shape| matches!(shape, Shape::ScrollArea(_)));
-        let mut highest = self.scrolls.first().filter(|_| has_scrolls).map_or(number(&self.drawing), number);
+        let scrolls = self.place_scrolls(shapes, ground);
         let new = || Pane::new(self.main, &self.events, true);
-        if show_buttons(&mut self.buttons, shapes, ground, (highest, level), new) {
-            highest = self.buttons.first().map_or(highest, number);
+        let buttons = place_buttons(&mut self.buttons, shapes, ground, new);
+        let dialog: Option<&Dialog> = shapes.iter().find_map(|shape| if let Shape::Dialog(dialog) = shape { Some(dialog) } else { None });
+        if let Some(dialog) = dialog {
+            let pane = self.dialog.get_or_insert_with(new);
+            ground.place(pane, dialog.x, dialog.y, dialog.width, dialog.height);
+            pane.put(Content::Dialog(dialog.clone()), scale);
+        } else {
+            self.dialog.iter().for_each(Pane::put_away);
         }
-        // The dialog above the highest button, and its own buttons above it. That is done at every drawing, since the other buttons were just put above
-        // the drawing again. All are on the drawing's layer, so what covers the game covers them too.
-        let Some(dialog) = shapes.iter().find_map(|shape| if let Shape::Dialog(dialog) = shape { Some(dialog) } else { None }) else {
-            return self.dialog.iter().chain(&self.dialog_buttons).for_each(Pane::put_away);
+        let dialog_buttons = place_buttons(&mut self.dialog_buttons, dialog.map_or(&[], |dialog| &dialog.contents), ground, new);
+        let uses = Uses { scrolls, buttons, dialog: dialog.is_some(), dialog_buttons };
+        self.order(window.id, (&info, covered), uses);
+        let stood = Stood { asked: self.in_use(uses).map(|pane| pane.asked.get()).collect(), seen: self.seen(uses, main_height) };
+        self.drawn = Some(Drawn { uses, stood, at: Instant::now() });
+    }
+
+    /// The error is why the shapes have to be shown again.
+    fn keep_now(&mut self, window: &GameWindow) -> Result<(), Why> {
+        let drawn = self.drawn.as_ref().ok_or(Why::NotShown)?;
+        let (Some((info, covered)), Some(main_height)) = (self.on_screen(window.id), self.main_height()) else {
+            self.hide(); // through `hide`, so that a drag ends
+            return Ok(());
         };
-        let pane = self.dialog.get_or_insert_with(new);
-        ground.place(pane, dialog.x, dialog.y, dialog.width, dialog.height);
-        pane.put(Content::Dialog(dialog.clone()), scale);
-        pane.above(highest, level);
-        show_buttons(&mut self.dialog_buttons, &dialog.contents, ground, (number(pane), level), new);
+        let waits = self.in_use(drawn.uses).any(|pane| pane.view.waits()); // a scroll area is never marked, so it never waits
+        let drawing = Drawing { age: drawn.at.elapsed(), lacked: draw::lacked(), waits };
+        if let Some(why) = again(&drawn.stood, &self.seen(drawn.uses, main_height), drawing) {
+            return Err(why);
+        }
+        self.order(window.id, (&info, covered), drawn.uses);
+        Ok(())
+    }
+
+    /// Why the last `keep` said false; None when it said true. For tests.
+    pub fn why(&self) -> Option<Why> {
+        self.why
+    }
+
+    /// How often each window in use drew, for tests: the drawing, the scroll areas, which never do, the buttons, the dialog and its buttons.
+    pub fn drawings(&self) -> Vec<usize> {
+        self.drawn.iter().flat_map(|drawn| self.in_use(drawn.uses)).map(|pane| pane.view.drawings()).collect()
+    }
+
+    /// The window at this place of `state`, for tests.
+    fn pane(&self, number: usize) -> Option<&Pane> {
+        self.all().nth(number)
+    }
+
+    /// Moves a window by so many points behind the canvas' back, for tests.
+    pub fn nudge(&self, number: usize, by: f64) {
+        if let Some(pane) = self.pane(number) {
+            let place = pane.seen().place;
+            pane.window.setFrame_display(rect(place.x + by, place.y, place.width, place.height), false);
+        }
+    }
+
+    /// Brings a window before all others of its layer, as macOS may do with one that was clicked. For tests.
+    pub fn bring_to_front(&self, number: usize) {
+        if let Some(pane) = self.pane(number) {
+            pane.window.orderFrontRegardless();
+        }
+    }
+
+    /// As if macOS had not given something while the windows drew, for tests: a picture that is drawn into nothing.
+    pub fn lack(&self) {
+        let pixels = std::sync::Arc::new(picture::Pixels::by_rows(1, 1, |_, _| ()));
+        draw::draw(&system::Picture::new(0.0, 0.0, 1.0, 1.0, pixels).into(), draw::Placed { scale: 1.0, dx: 0.0, dy: 0.0 });
+    }
+
+    /// Presses the mouse on a window, for tests, which move no real mouse.
+    pub fn press(&self, number: usize) {
+        if let Some(pane) = self.pane(number) {
+            pane.view.pressed(NSEvent::mouseLocation());
+        }
     }
 }
 
-/// Each button's window directly above the window `below`, on its layer, so that the first button ends up highest. Whether there was any button.
-fn show_buttons(panes: &mut Vec<Pane>, shapes: &[Shape], ground: Ground, (below, level): (isize, isize), new: impl Fn() -> Pane) -> bool {
+/// How many buttons there are, each with its window in place.
+fn place_buttons(panes: &mut Vec<Pane>, shapes: &[Shape], ground: Ground, new: impl Fn() -> Pane) -> usize {
     let buttons: Vec<&Button> = shapes.iter().filter_map(|shape| if let Shape::Button(button) = shape { Some(button) } else { None }).collect();
     while panes.len() < buttons.len() {
         panes.push(new());
@@ -236,15 +366,19 @@ fn show_buttons(panes: &mut Vec<Pane>, shapes: &[Shape], ground: Ground, (below,
     for (pane, button) in panes.iter().zip(&buttons) {
         ground.place(pane, button.x, button.y, button.width, button.height);
         pane.put(Content::Button((*button).clone()), ground.scale);
-        pane.above(below, level);
     }
     panes.iter().skip(buttons.len()).for_each(Pane::put_away);
-    !buttons.is_empty()
+    buttons.len()
 }
 
 impl Canvas for MacCanvas {
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]) {
         autoreleasepool(|_| self.show_now(window, shapes));
+    }
+
+    fn keep(&mut self, window: &GameWindow) -> bool {
+        self.why = autoreleasepool(|_| self.keep_now(window)).err();
+        self.why.is_none()
     }
 
     /// A drag that is under way ends, since its button goes: its windows get no more of the mouse that count.
@@ -253,6 +387,7 @@ impl Canvas for MacCanvas {
             pane.view.let_go();
             pane.put_away();
         }
+        self.drawn = None;
     }
 
     fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event)) {
@@ -284,6 +419,7 @@ impl Canvas for MacCanvas {
 
     fn close(&mut self) {
         self.all().for_each(|pane| pane.window.close());
+        self.drawn = None;
     }
 
     /// Kept in points, so that a width serves every scale with the same size of the font.

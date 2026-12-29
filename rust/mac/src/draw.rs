@@ -4,7 +4,7 @@
 //! Places are not rounded: AppKit smooths the edges. A line with a thickness or dashes runs along the same pixels as on Windows, so that both systems
 //! draw the same.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr::{self, NonNull};
 
@@ -44,6 +44,14 @@ thread_local! {
     /// fonts that were let go and are asked for again. There are few, one for each face, weight and size that is shown. AppKit draws on the main thread
     /// alone, so there is one such table.
     static FONTS: RefCell<HashMap<(Face, Weight, u64), Retained<NSFont>>> = RefCell::default();
+    /// Whether macOS did not give something, or did not draw, since `lacked` was last asked. For the thread, since AppKit calls the drawing itself and has no
+    /// use for an answer.
+    static LACKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether anything was missing from a drawing since this was last asked. What was drawn is then not what was wanted, and has to be drawn again.
+pub fn lacked() -> bool {
+    LACKED.replace(false)
 }
 
 /// None when macOS gives no font, all the same; AppKit then writes in its usual one.
@@ -69,7 +77,10 @@ fn font(face: Face, weight: u16, points: f64) -> Option<Retained<NSFont>> {
             Face::Mono => msg_send![class!(NSFont), monospacedSystemFontOfSize: points, weight: weight],
         }
     };
-    let made = made?;
+    let Some(made) = made else {
+        LACKED.set(true);
+        return None;
+    };
     FONTS.with_borrow_mut(|fonts| fonts.insert(key, made.clone()));
     Some(made)
 }
@@ -244,7 +255,7 @@ fn dot(shape: &Dot, at: Placed) {
 /// Lays the picture's pixels, made for the screen's own (two to a point on a Retina screen), on whole ones, so that AppKit has nothing to smooth.
 fn picture(shape: &Picture, at: Placed) {
     let s = at.scale;
-    let Some(context) = NSGraphicsContext::currentContext() else { return };
+    let Some(context) = NSGraphicsContext::currentContext() else { return LACKED.set(true) };
     let context = context.CGContext();
     let place = CGContext::convert_rect_to_device_space(Some(&context), rect(at.x(shape.x), at.y(shape.y), shape.width * s, shape.height * s));
     let whole = |edge: f64| (edge + 0.5).floor();
@@ -253,16 +264,19 @@ fn picture(shape: &Picture, at: Placed) {
     if columns <= 0.0 || rows <= 0.0 || shape.opacity <= 0.0 {
         return;
     }
-    let Some(image) = bitmap(&shape.at(columns as usize, rows as usize)) else { return };
+    let Some(image) = bitmap(&shape.at(columns as usize, rows as usize)) else { return LACKED.set(true) };
     let to = CGContext::convert_rect_to_user_space(Some(&context), rect(left, top, columns, rows));
     // SAFETY: a constant of AppKit, set before the program starts and never changed.
     let interpolation = unsafe { NSImageHintInterpolation };
     let none = NSNumber::new_usize(NSImageInterpolation::None.0);
     let hints = NSDictionary::from_slices(&[interpolation], &[none.as_ref() as &AnyObject]);
     // SAFETY: the one hint is a number under the name of the interpolation, as AppKit wants it.
-    unsafe {
+    let drew = unsafe {
         image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(to, rect(0.0, 0.0, 0.0, 0.0), NSCompositingOperation::SourceOver, shape.opacity, true, Some(&hints))
     };
+    if !drew {
+        LACKED.set(true);
+    }
 }
 
 /// AppKit's picture of these pixels, in the colours' space of everything else that is drawn.
@@ -371,4 +385,22 @@ pub fn button(button: Option<&Button>, area: NSRect, scale: f64) {
     let detail = NSString::from_str(&button.detail);
     let taken = size(&detail, &looks);
     write(&detail, width - margin - taken.width, (height - taken.height) / 2.0, &looks);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn a_picture_with_no_place_to_draw_is_noted_until_somebody_asks() {
+        let at = Placed { scale: 1.0, dx: 0.0, dy: 0.0 };
+        let shape = Picture::new(0.0, 0.0, 1.0, 1.0, Arc::new(picture::Pixels::by_rows(1, 1, |_, _| ())));
+        assert!(!lacked());
+        assert!(font(Face::Mono, 500, 12.0).is_some() && !lacked());
+        draw(&shape.into(), at); // nothing is being drawn into on this thread
+        assert!(lacked());
+        assert!(!lacked());
+    }
 }
