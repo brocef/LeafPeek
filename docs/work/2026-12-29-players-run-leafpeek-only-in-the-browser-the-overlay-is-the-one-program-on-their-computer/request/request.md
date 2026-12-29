@@ -28,3 +28,11 @@ The owner's message in chat, 29 December 2026.
 - `2026-12-26-official-web-app-connect-the-overlay-for-the-first-time-from-the-tab-that-already-shares-the-game-and-keep` — how the overlay is connected
 - `2026-12-28-overlay-on-windows-now-and-then-the-whole-overlay-is-gone-for-one-frame` — the overlay matters more now
 - Branches `next-port-share` and `next-port-home` — ways to run that this decision ends; not to be merged meanwhile
+
+## Added 2026-12-29
+
+The owner's answers, the same day:
+
+- **Signing in stays needed on the official site,** also for reading the game alone. "At least" there: somebody who runs their own copy of the web app may decide otherwise.
+- **The next version may come out before the browser can do all that the local program does.** The prices beside the window "To sell" and a seller's name from "Character Info" stay in local development meanwhile, and are to come to the browser afterwards.
+- **Plugins:** only LeafPeek's own run on the site until others can be loaded there with the kit, which has an item of its own.
