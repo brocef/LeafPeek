@@ -39,7 +39,7 @@ const TITLE_ROWS: i64 = 30;
 const EDGE_ROWS: usize = 4;
 
 /// Whether the window is read from this kind of picture. It is measured on Windows alone. In a Mac's pictures and in a browser's it is not looked for, and no shop says
-/// that its button would help.
+/// that its button would help. The letters decide: a player who sets those of Windows by hand on a Mac says that the pictures look as they do there.
 pub(crate) fn is_read(context: &Context) -> bool {
     !context.browser && context.letters == LetterSet::Windows
 }

@@ -6,7 +6,8 @@
 //! - Two new pictures in a row gave the same name.
 //! - The shop has the button SELLER INFO, and the name is not the player's own.
 //!
-//! It holds while the shop stays in sight, also with the window closed. Nothing of it is stored.
+//! It holds while the shop stays in sight, also with the window closed. Nothing of it is stored. A picture in which the title does not read gets it only with a row
+//! that the visit saw (`Analyzer::rows`), since it can show the next shop already.
 //!
 //! **Doubt.** A letter that is seen whole in the shop and that a name does not have speaks against the name. That can be another shop, opened without a picture
 //! between the two. The name then counts for nothing until the letter in that place is seen and fits, and the second time it is forgotten. This holds as well for a

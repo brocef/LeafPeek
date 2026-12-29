@@ -661,6 +661,8 @@ impl Analyzer {
         // Before all else, so that everything here goes by the name as if it had read in the shop
         let of_visit = self.visits.open.as_ref().map(|visit| visit.borrow().seller.clone());
         let named = self.window_name.take(state, of_visit.as_deref(), player(state).as_deref());
+        // Without a title it can be the next shop already. The name is left out of such a picture, and not forgotten
+        let named = named.filter(|named| shop_in(named).is_some_and(|value| self.has_its_title_or_a_row_of_the_visit(value)));
         let state = named.as_ref().unwrap_or(state);
         self.to_sell.take(state);
         let Some(store) = self.store.clone() else { return Ok(Vec::new()) };

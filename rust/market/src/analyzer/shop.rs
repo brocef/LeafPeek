@@ -594,6 +594,13 @@ impl Analyzer {
         same.then(|| visit.seller.clone())
     }
 
+    /// Whether the title of this shop, which has a seller, reads, or one of its rows is one that the open visit of that seller saw.
+    pub(super) fn has_its_title_or_a_row_of_the_visit(&self, value: &Json) -> bool {
+        let title = value.get("title").and_then(Json::text).is_some_and(|title| !title.is_empty());
+        let visit = self.visits.open.as_ref().map(|visit| visit.borrow()).filter(|visit| super::seller_in(value) == Some(visit.seller.as_str()));
+        title || visit.is_some_and(|visit| list(value, "rows").iter().filter_map(ShopRow::of).any(|row| visit.rows.contains(&row) || visit.last.contains(&row)))
+    }
+
     /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit, or of the
     /// open look where the seller is not known.
     fn title_left_out(&self, state: &State, value: &Json, seller: Option<&str>) -> Option<String> {

@@ -784,6 +784,53 @@ fn a_name_in_doubt_does_not_come_back_after_a_picture_without_a_shop() {
     assert!(played.names(name), "{}", played.says());
 }
 
+/// A name that holds is given to no shop that could be another one: where the title does not read, a row must be one that the visit saw.
+#[test]
+fn a_shop_without_a_title_needs_a_row_of_the_visit() {
+    let (name, covered) = covered_name(13);
+    let shop = scene(&name).covered(covered);
+    let next = shop.rows(&[("Zircon", 3)]);
+    let without_a_title = |scene: &Scene| Scene { title: None, ..scene.clone() };
+    let mut played = Played::new();
+    played.prove(&shop);
+    played.see(Some(&without_a_title(&shop)));
+    assert!(played.names(&name), "{}", played.says());
+    played.see(Some(&without_a_title(&next)));
+    assert!(!played.names(&name), "{}", played.says());
+    // It is left out, and not forgotten
+    played.see(Some(&shop));
+    assert!(played.names(&name), "{}", played.says());
+    played.see(Some(&without_a_title(&next)));
+    played.times(4, Some(&Scene { title: Some("Other wares"), ..next.clone() }));
+    assert!(!played.names(&name));
+    played.end();
+    assert_eq!(played.rows_of(&name), BTreeSet::from(["Opal".to_owned()]));
+}
+
+/// Two names proved for one shop, which differ only where the shop shows nothing: neither is certain.
+#[test]
+fn a_second_name_for_the_same_shop_takes_both_away() {
+    let (name, other, covered) = (0..1000)
+        .find_map(|seed| {
+            let (name, covered) = covered_name(seed);
+            let last = name.chars().count() - 1;
+            let hidden = covered.contains(&places(&name, 85, LetterSet::Windows)[last].0);
+            let other = hidden.then(|| std::panic::catch_unwind(|| with_another_letter(&name, last)).ok()).flatten()?;
+            Some((name, other, covered))
+        })
+        .unwrap();
+    let shop = scene(&name).covered(covered);
+    let mut played = Played::new();
+    played.prove(&shop);
+    played.times(2, Some(&shop));
+    played.see(Some(&shop.with(&other)));
+    assert!(played.names(&name), "one picture proves nothing");
+    for _ in 0..6 {
+        played.see(Some(&shop.with(&other)));
+        assert!(!played.names(&name) && !played.names(&other), "{}", played.says());
+    }
+}
+
 /// The player's own shop takes nothing over from the shop before it, which can have the same title.
 #[test]
 fn the_player_s_own_shop_gets_no_advice() {
