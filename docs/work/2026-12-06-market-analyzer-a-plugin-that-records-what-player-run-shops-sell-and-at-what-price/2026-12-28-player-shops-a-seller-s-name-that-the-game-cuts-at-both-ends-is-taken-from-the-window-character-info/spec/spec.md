@@ -1,6 +1,6 @@
 # Spec: a seller's name is taken from the window Character Info
 
-Paths are in `rust/` unless they begin with `docs/`. The change is for the Rust version alone. It is built after `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`, whose words it uses: a **shop without a name**, and a **look**, one such shop window until it is closed.
+Paths are in `rust/` unless they begin with `docs/`. The change is for the Rust version alone. A **shop without a name** is another player's shop whose seller did not read. What its prices are good for is the item `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`; neither item waits for the other.
 
 ## Capability changes
 
@@ -35,7 +35,7 @@ The only pictures of the window are 6 on the Windows computer. These are **assum
 3. The shop stays open while the window is.
 4. SELLER INFO stands in every other player's shop.
 
-If the first or the second is wrong, the spec is opened again. The third may be wrong: the design holds either way.
+If one of the first three is wrong, the spec is opened again. The third counts too since the other item was revised: nothing is given to a seller for a shop that is out of sight.
 
 ## Design
 
@@ -55,9 +55,9 @@ All must hold:
 1. **It read alike in two pictures in a row.**
 2. **It agrees with the shop at every pixel in sight:** ink where the shop has ink, and blue where it has blue. Drawn at the same place, in the same letters. One pixel that differs refuses it.
 3. **Enough is in sight:** at least 4 of its letters, and half of them, stand wholly where nothing covers the box. A name that is only cut always has: of 12 capital W, the widest letter, 6 are whole in the box, and of any other letter 8 or more.
-4. **The shop is still the one looked at:** open, or closed less than a minute ago. So it works also if the window closes the shop.
+4. **The shop is in sight,** and was without a break since that part of its name was seen, under one title.
 
-The order of the two windows does not matter, and neither does which one lies over the other: what the shop showed of the name is kept while the look lasts.
+The order of the two windows does not matter, and neither does which one lies over the other: what the shop showed of the name is kept while the shop stays in sight.
 
 **How often chance agrees.** Of 192 recorded sellers' names, laid over each other in the box, 5 of 36,672 pairs agree in 4 letters or more, and only if a cover hides exactly the places where they differ. The wrong player's window would have to be open as well.
 
@@ -65,11 +65,11 @@ The order of the two windows does not matter, and neither does which one lies ov
 
 ### What happens then
 
-The look gets its name, as when a covered name reads: its rows go to the seller's visit, once, and the record without a name is deleted in the same change of the database.
+From then on the shop is as if its seller had read: a visit begins, with colours, deals, hovers and sales. That lasts while the shop stays in sight, the title is the same and what is in sight of the name agrees with it.
 
-From then on the shop is as if its seller had read: colours, deals, hovers and sales. That lasts while the title is the same and what is in sight of the name agrees with it. It is lost with the look: when the shop is closed for a minute, or another one is opened.
+**What was seen before the name** does not go to the seller. The page in sight is read again at once; an earlier page is recorded with the seller when the player turns back to it. If the other item is built, its prices are kept without a name until then, and count once.
 
-If the name is the player's own, nothing is recorded under another's, by the rule of the other item.
+If the name is the player's own, it is the player's own shop, as when the name reads there.
 
 ### What the player is told
 
@@ -109,7 +109,7 @@ With made-up names and shops, in both letter sets.
 2. **Another player's window:** none of 10,000 random pairs of names is taken, whole, cut, or with a random cover over the shop's box.
 3. **One letter more or less, or another letter,** also at the ends that are out of sight: refused where the drawing differs in one pixel in sight. Where it does not, the case is counted and written down.
 4. **A covered name** with 4 letters and half of them in sight is known. With fewer it is not, and the line for that is said.
-5. **Every order:** window before shop, shop before window, the window over the shop's name, the shop closed by the window and opened again within a minute. Each gives the seller. After 61 seconds none does.
+5. **Every order:** window before shop, shop before window, the window over the shop's name. Each gives the seller. After one picture without the shop, the name has to agree anew.
 6. **The next shop:** with the first seller's window still open, another shop with the same title gets no name from it.
 7. **I and l:** a name with either is written the same from both windows.
 8. **The lines** are those of the table, each in its case alone. None is longer than 47 letters, and none has a name of a player that is not the shop's.

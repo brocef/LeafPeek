@@ -2,7 +2,7 @@
 
 Paths are in `rust/` unless they begin with `docs/`, `tasks/` or `leafpeek/`. No Python file changes. Where 0.4.1 has moved a file, the new place counts. The near tests run after each step, and `cargo dev test` once before the merge, on the Mac and on Windows.
 
-**Start when the blocking item is merged.** Step 1 needs no code and can be done before.
+This item and `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values` can be built in either order. Both need the field `buy_item` of `PlayerShop` (step 1 of that plan): the first one built adds it.
 
 Every new test is seen to fail first. The **planted faults** of a step are made by hand in the finished code, for a moment, to see that a test fails.
 
@@ -38,7 +38,7 @@ The six pictures are of one shop. `tasks/seller-info-windows.yaml` and `tasks/se
 - The files' answers stay on the computer where they were recorded. The session there gives the measures 1 to 9 for them.
 - The Mac's recording also says whether the window looks the same there.
 
-**Done when** the four assumptions of the spec are each answered. If the title or the letters are not as assumed, back to the spec.
+**Done when** the four assumptions of the spec are each answered. If the title or the letters are not as assumed, or the shop does not stay open, back to the spec.
 
 ## 2. What the shop shows of a name that does not read
 
@@ -79,12 +79,12 @@ The six pictures are of one shop. `tasks/seller-info-windows.yaml` and `tasks/se
 
 ## 5. The shop gets its name
 
-- `market/src/look.rs`: the look keeps what was in sight of the name, joined over its pictures while they agree. A picture that does not agree begins another look.
-- `market/src/analyzer.rs`: the name of the window, once it read alike in two pictures, is asked against the open look, or the one that ended less than a minute ago. When it is the same, `Looks::named` hands over, as for a name that reads. From then on the name is put into the shop's value before anything else sees it, so that `Visits`, the remembered rows and the hovers need no change.
+- Create `market/src/shop_name.rs`: it keeps what was in sight of the open shop's name, joined over its pictures while they agree. A picture that does not agree, one without the shop, or another title begins it anew.
+- `market/src/analyzer.rs`: the name of the window, once it read alike in two pictures, is asked against the open shop. When it is the same, the name is put into the shop's value from then on, before anything else sees it. So `Visits`, the remembered rows and the hovers need no change.
 - The name is written with `with_capital_i`, as the shop's reader does.
-- Create `market/tests/character_info.rs`, through `proof::evening::Evening`: criteria 1, 5, 6 and 7, and that `listings` is as if the name had read in the shop.
+- Create `market/tests/character_info.rs`, through `proof::evening::Evening`: criteria 1, 5, 6 and 7, and that `listings` is as if the name had read in the shop from that picture on.
 
-**Planted faults:** keep the name for the next shop with the same title; take it after one picture; take it 61 seconds after closing.
+**Planted faults:** keep the name for the next shop with the same title; take it after one picture; keep it over a picture without the shop.
 
 **Done when** the tests pass and the books are equal.
 
