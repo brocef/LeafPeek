@@ -6,10 +6,12 @@
 //! - `writing` writes a visit, and sees to it that two LeafPeeks on one database count a sale once.
 //! - `earlier` gives what the shop's visits before this one saw.
 //! - `reading` gives the listings and sales that prices are made from.
+//! - `unnamed` writes and gives the shops of other players whose seller's name did not read.
 
 mod earlier;
 mod opening;
 mod reading;
+mod unnamed;
 mod writing;
 
 use std::cell::{Cell, RefCell};
@@ -90,6 +92,9 @@ pub struct Store {
     /// In which worlds each seller was seen, and the same count for these.
     worlds_kept: RefCell<Option<Worlds>>,
     worlds_version: Cell<Option<i64>>,
+    /// What the looks say of each item's name, and the same count for it.
+    in_looks: RefCell<Option<ByName>>,
+    in_looks_version: Cell<Option<i64>>,
     changes: Cell<u64>,
     /// How many of the writes were of each seller.
     written: RefCell<HashMap<String, u64>>,
@@ -101,6 +106,8 @@ pub struct Store {
     names: RefCell<HashMap<String, HashSet<String>>>,
     /// What an older file that is only read lacks.
     lacks: Lacks,
+    /// Whether it lacks the tables of the looks (`unnamed`): one that is only read, or a disk that was full when it was opened.
+    no_looks: Cell<bool>,
     read_only: bool,
     /// Every question so far, for tests of how much is read.
     #[cfg(feature = "proof")]
@@ -134,12 +141,15 @@ impl Store {
             version: Cell::default(),
             worlds_kept: RefCell::default(),
             worlds_version: Cell::default(),
+            in_looks: RefCell::default(),
+            in_looks_version: Cell::default(),
             changes: Cell::default(),
             written: RefCell::default(),
             mine: RefCell::default(),
             last: RefCell::default(),
             names: RefCell::default(),
             lacks: Lacks::default(),
+            no_looks: Cell::default(),
             read_only: false,
             #[cfg(feature = "proof")]
             asked: RefCell::default(),
@@ -424,7 +434,12 @@ impl Store {
 impl Store {
     /// On a database that another store has opened already: nothing in it is changed.
     pub fn as_it_is(connection: rusqlite::Connection, outside: Outside) -> Answer<Self> {
-        Ok(Self::made(outside, Some(Db::with(connection, USUAL_WAIT)?)))
+        let db = Db::with(connection, 0)?;
+        let no_looks = opening::lacks_looks(&db).unwrap_or(true); // it can be held or damaged on purpose, and then nobody waits for it here
+        db.set_wait(USUAL_WAIT)?;
+        let store = Self::made(outside, Some(db));
+        store.no_looks.set(no_looks);
+        Ok(store)
     }
 
     /// What `tables` gives, of a database that no store has opened.
@@ -457,6 +472,7 @@ impl Store {
     pub fn connection<T>(&self, change: impl FnOnce(&rusqlite::Connection) -> Result<T, String>) -> Result<T, String> {
         self.every.replace(None);
         self.worlds_kept.replace(None);
+        self.in_looks.replace(None);
         self.db.borrow().as_ref().map(|db| change(db.connection())).unwrap_or_else(|| Err("the store is closed".to_owned()))
     }
 }

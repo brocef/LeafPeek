@@ -18,6 +18,7 @@ use crate::field::Field;
 use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::ordered::Ordered;
 use crate::prices::{self, DAY, EQUIPMENT_DAYS, Groups, History, JOKE, Line, ListedLine, Pieces, Values, WEEK, What};
+use crate::shops::LeftOut;
 use crate::stacks::whole_stack;
 use crate::store::{Item, Listing};
 use crate::worlds::counts_for;
@@ -208,14 +209,15 @@ impl Page {
             (of_pieces(&found, now, NONE_CHECKED)?, lowest(&found.listed, now), prices::days(lately, now)?)
         } else {
             let world = self.world.as_deref();
-            let (listings, sales) = (self.store.listings_of(name, now - WEEK, world)?, self.store.sales(name, now - WEEK, world)?);
+            let (recorded, nobody) = (prices::Recorded::of(&self.store, name, now - WEEK, world)?, LeftOut::default());
             let places = self.store.in_places(name, now - WEEK)?;
             let cell = |what: What, value: Option<prices::MarketValue>, times| money(value.map(|value| value.price)).note(seen(what.word(), times));
             let values = [
-                cell(What::Sold, prices::sold_from(&listings, &sales, None)?, prices::how_many(&prices::seen_sold(&listings, &places, &sales))),
-                cell(What::Listed, prices::listed_from(&listings, None)?, prices::how_many(&prices::seen_listed(&listings, &places))),
+                cell(What::Sold, recorded.sold_value(&nobody)?, prices::how_many(&recorded.seen_sold(&places))),
+                cell(What::Listed, recorded.listed_value(&nobody)?, prices::how_many(&recorded.seen_listed(&places))),
             ];
-            (values, money(prices::lowest_now(&listings)), prices::days(&listings, now)?)
+            let offered = recorded.offered();
+            (values, money(prices::lowest_now(&offered)), prices::days(offered, now)?)
         };
         let days: Vec<f64> = days.into_iter().filter(|day| is_number(*day)).collect();
         let line = match days.as_slice() {
@@ -392,7 +394,7 @@ impl Page {
         if !several {
             return Ok(place(row));
         }
-        let worlds = self.store.worlds_of(&row.seller)?;
+        let worlds = row.seller.as_deref().map(|seller| self.store.worlds_of(seller)).transpose()?.unwrap_or_default();
         let world = counts_for(row.server.as_deref(), &worlds).filter(|world| !world.is_empty()).map_or_else(|| NO_WORLD.to_owned(), |world| words(world, WORLD));
         Ok(format!("{world} · {}", place(row)))
     }

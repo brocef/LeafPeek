@@ -25,6 +25,7 @@ use crate::page::{Action, NoShop, Shop, ShopRow as Shown, Why};
 use crate::pairing::{self, pair};
 use crate::prices::{self, FewPrices, GroupPrices, MarketValue, Values, Words};
 use crate::rows::Row as ShopRow;
+use crate::shops::LeftOut;
 use crate::spot::{Spot, slot_of};
 use crate::store::{Store, asked};
 use crate::verdict::{self, Described, Judgement, Verdict};
@@ -74,7 +75,7 @@ pub type Paired = (Piece, types::Place, Option<(f64, Option<String>, Option<f64>
 pub struct Asked {
     piece: Piece,
     price: Option<f64>,
-    seller: String,
+    leave_out: LeftOut,
     world: Option<String>,
     days: i64,
     limits: Limits,
@@ -208,10 +209,12 @@ impl Analyzer {
                 self.open_shop = page; // out of sight for less than 2 seconds (`visits::GONE`), or in one picture
             }
             self.places.forget(&self.slots);
-            (self.followed, self.report) = (None, None);
+            (self.followed, self.report, self.title) = (None, None, None);
             return Ok(Vec::new());
         };
-        let Some(seller) = self.seller(value) else {
+        let seller = self.seller(value);
+        self.title = self.title_left_out(state, value, seller.as_deref());
+        let Some(seller) = seller else {
             self.places.forget(&self.slots);
             self.under.forget();
             (self.followed, self.report) = (None, None);
@@ -516,7 +519,7 @@ impl Analyzer {
         // The description follows the mouse one picture late
         let Some(paired) = paired.filter(|_| new("descriptions", first.0) && new("player_shop", first.1)) else { return Ok(Vec::new()) };
         self.keep(store);
-        let wanted = Asked { piece, price: paired.price, seller: seller.to_owned(), world: self.world.clone(), days, limits };
+        let wanted = Asked { piece, price: paired.price, leave_out: self.left_out(Some(seller)), world: self.world.clone(), days, limits };
         let kept = self.kept.borrow().verdicts.iter().find(|(of, _)| *of == wanted).map(|(_, judged)| Rc::clone(judged));
         let judged = match kept {
             Some(judged) => judged,
@@ -583,6 +586,14 @@ impl Analyzer {
         let mut rows = list(value, "rows").iter().filter_map(ShopRow::of).peekable();
         let same = if rows.peek().is_none() { title.is_some() } else { rows.any(|row| visit.rows.contains(&row) || visit.last.contains(&row)) };
         same.then(|| visit.seller.clone())
+    }
+
+    /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit.
+    fn title_left_out(&self, state: &State, value: &Json, seller: Option<&str>) -> Option<String> {
+        let own = value.get("own_open").and_then(Json::truth).is_some() || same_name(seller, super::player(state).as_deref()) == Some(true);
+        let read = value.get("title").and_then(Json::text).filter(|title| !title.is_empty()).map(str::to_owned);
+        let of_visit = || self.visits.open.as_ref().filter(|_| seller.is_some()).map(|visit| visit.borrow().title.clone());
+        read.or_else(of_visit).filter(|_| !own)
     }
 
     /// The open shop for the page, with the same prices as on the game. `rows` come with their slots, by the page of `RememberedShop`, and for how long each is

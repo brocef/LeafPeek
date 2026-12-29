@@ -14,6 +14,7 @@ use crate::db::Line;
 use crate::field::{Exact, Field, divided};
 use crate::names::{Name, Names};
 use crate::ordered::Ordered;
+use crate::shops::ShopId;
 use crate::slot_sales::can_be_rows;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
 use crate::stacks::whole_stack;
@@ -47,8 +48,10 @@ pub struct Listing {
     pub rows: i64,
     /// What the same shop asked for one before, where that was another price.
     pub was: Option<f64>,
+    /// The visit's number; below 0 that of a look (`Store::unnamed_of`), so that neither is taken for the other.
     pub visit: i64,
-    pub seller: String,
+    /// None where the seller's name did not read.
+    pub seller: Option<String>,
     pub title: Option<String>,
     pub server: Option<String>,
     pub channel: Field,
@@ -59,6 +62,16 @@ pub struct Listing {
     pub own: Option<bool>,
     /// The price for one.
     pub each: f64,
+}
+
+impl Listing {
+    /// The shop that it is of.
+    pub fn shop(&self) -> ShopId<&str> {
+        match &self.seller {
+            Some(seller) => ShopId::Seller(seller),
+            None => ShopId::Title(self.title.as_deref().unwrap_or_default()),
+        }
+    }
 }
 
 /// A check, and its slot's number, None where that is not certain.
@@ -175,8 +188,8 @@ pub(crate) fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64>
     }
 }
 
-/// The columns of `Store::listing_query`.
-fn listing(line: &Line) -> Answer<Listing> {
+/// The columns of `Store::listing_query`, or of `Store::unnamed_of`, where no seller is.
+pub(super) fn listing(line: &Line) -> Answer<Listing> {
     let (id, price, per_bundle) = (line.field(1)?, line.field(3)?, line.field(4)?);
     Ok(Listing {
         each: each(&id, &price, &per_bundle)?,
@@ -190,7 +203,7 @@ fn listing(line: &Line) -> Answer<Listing> {
         rows: line.whole(7)?,
         was: line.number_or_none(8)?,
         visit: line.whole(9)?,
-        seller: line.name(10)?,
+        seller: line.text(10)?,
         title: line.text(11)?,
         server: line.text(12)?,
         channel: line.field(13)?,
@@ -247,11 +260,15 @@ impl Store {
         Ok(self.ask_one("select max(seen) from visits", &[], |line| line.number_or_none(0))?.flatten())
     }
 
-    /// Every recorded name, the one listed most since then first.
+    /// Every recorded name, the one listed most since then first. The looks at shops whose seller did not read count too.
     pub fn items(&self, since: f64) -> Answer<Vec<Item>> {
-        let every = self.with_names(Names::every)?;
+        let mut every = self.with_names(Names::every)?;
+        self.add_names_in_looks(&mut every)?;
         let query = "select l.name, sum(l.rows) from visits v cross join listings l on l.visit = v.id where v.seen >= ? group by l.name";
-        let lately: HashMap<String, i64> = self.ask(query, &[&since], |line| Ok((line.name(0)?, line.whole(1)?)))?.into_iter().collect();
+        let mut lately: HashMap<String, i64> = self.ask(query, &[&since], |line| Ok((line.name(0)?, line.whole(1)?)))?.into_iter().collect();
+        for (name, rows) in self.rows_in_looks(since)? {
+            *lately.entry(name).or_default() += rows;
+        }
         let item = |(name, one): (&String, &Name)| {
             let listings = lately.get(name).copied().unwrap_or(0);
             Item { name: name.clone(), id: one.id(), category: one.category.clone(), seen: one.seen, listings }
@@ -305,7 +322,7 @@ impl Store {
 
     fn listings(&self, query: &str, given: &[&dyn ToSql], world: Option<&str>) -> Answer<Vec<Listing>> {
         let found = self.ask(query, given, listing)?;
-        let mut found = self.of_world(world, found, |one| (&one.seller, one.server.as_deref()))?;
+        let mut found = self.of_world(world, found, |one| (one.seller.as_deref().unwrap_or_default(), one.server.as_deref()))?;
         for row in found.iter_mut().filter(|row| row.was.is_some() && whole_stack(row.id.whole())) {
             row.was = self.stack_was(row)?;
         }
@@ -315,8 +332,9 @@ impl Store {
     /// The old price of a listing of throwing stars, as `compare` finds it. The stored one can be the price of a single star, by which an older LeafPeek
     /// compared: it also took a stack with fewer stars for a new price. Follows `_stack_was`.
     fn stack_was(&self, row: &Listing) -> Answer<Option<f64>> {
-        let servers = self.servers(&row.seller, row.server.as_deref())?;
-        let earlier = self.last_finished(&row.seller, "id < ?", Some(row.visit), &servers)?;
+        let seller = row.seller.as_deref().unwrap_or_default();
+        let servers = self.servers(seller, row.server.as_deref())?;
+        let earlier = self.last_finished(seller, "id < ?", Some(row.visit), &servers)?;
         let prices = |visit: Option<i64>| self.ask("select price from listings where visit = ? and name = ?", &[&visit, &row.name], |line| line.number(0));
         let (before, now) = (prices(earlier)?, prices(Some(row.visit))?);
         Ok(before.iter().copied().reduce(f64::min).filter(|_| !before.iter().any(|price| now.contains(price))))
@@ -596,7 +614,10 @@ impl Store {
     pub fn identity(&self, name: &str) -> Answer<(Field, Field)> {
         let query = "select item_id, category from listings where name = ? order by rowid limit 1";
         let found = self.ask_one(query, &[&name], |line| Ok((line.field(0)?, line.field(1)?)))?;
-        Ok(found.unwrap_or((Field::Null, "".into())))
+        Ok(match found {
+            Some(found) => found,
+            None => self.identity_in_looks(name)?.unwrap_or((Field::Null, "".into())),
+        })
     }
 }
 

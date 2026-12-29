@@ -34,6 +34,11 @@ use crate::visits::{Context, Shared, Visits, compare};
 /// What went wrong with a line of the book: it is none, or asks something that is not known here.
 pub type Wrong = String;
 
+/// Whether a table or an index is one of the looks', which Python never had and the books lack.
+fn is_of_looks(name: &str) -> bool {
+    name.starts_with("unnamed")
+}
+
 // --- Out of the book ---
 
 fn field<'a>(of: &'a Json, name: &str) -> Result<&'a Json, Wrong> {

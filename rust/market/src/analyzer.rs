@@ -29,6 +29,7 @@ use crate::hovers::Places;
 use crate::page::{Action, NoShop, Page, Shop, Told};
 use crate::prices::{self, GroupPrices, Groups, MarketValue, OwnLast, Values};
 use crate::rows::Row as ShopRow;
+use crate::shops::LeftOut;
 use crate::store::{Outside, Store, asked};
 use crate::under_mouse::UnderMouse;
 use crate::verdict::Verdict;
@@ -90,8 +91,8 @@ fn failed(trouble: Trouble) -> Failure {
     failure(&trouble)
 }
 
-/// A price's key: the item, the seller that is left out, the world and the days.
-type Key = (String, Option<String>, Option<String>, i64);
+/// A price's key: the item, the shop that is left out, the world and the days.
+type Key = (String, LeftOut, Option<String>, i64);
 
 /// What the prices were worked out from, kept until the store's next write and for `KEPT` seconds at most.
 #[derive(Debug, Default)]
@@ -112,8 +113,8 @@ struct Kept {
 /// The same for equipment that needs a hover, kept for one seller's shop.
 #[derive(Default)]
 struct KeptGroups {
-    /// That seller and the count of the other sellers' writes; None before anything is kept.
-    of: Option<(Option<String>, u64)>,
+    /// That shop and the count of the other sellers' writes; None before anything is kept.
+    of: Option<(LeftOut, u64)>,
     since: f64,
     pieces: HashMap<(String, Option<String>, i64), Groups>,
     prices: HashMap<(Group, Option<String>, i64), GroupPrices>,
@@ -210,6 +211,8 @@ pub struct Analyzer {
     under: UnderMouse,
     /// When the shop last taken in by `check` was read.
     checked: Option<f64>,
+    /// The title of the shop in the last drawing, where it is not the player's own. The looks with it are left out of the values that its rows are judged against.
+    title: Option<String>,
     /// The open shop, for the page, from the last drawing.
     open_shop: Shop,
     /// What the last drawing said of the item under the mouse, for the page: the verdict in words, why there is none, and what was read of it.
@@ -262,6 +265,7 @@ impl Analyzer {
             shown: RememberedShop::new(),
             under: UnderMouse::default(),
             checked: None,
+            title: None,
             open_shop: Shop::none(NoShop::NoneInSight, DAYS),
             verdict_words: None,
             not_priced: None,
@@ -496,8 +500,13 @@ impl Analyzer {
         }
     }
 
+    /// What makes no value for the rows of the open shop, which is this seller's.
+    fn left_out(&self, seller: Option<&str>) -> LeftOut {
+        LeftOut::of(seller, self.title.as_deref())
+    }
+
     fn key(&self, name: &str, seller: Option<&str>, days: i64) -> Key {
-        (name.to_owned(), seller.map(str::to_owned), self.world.clone(), days)
+        (name.to_owned(), self.left_out(seller), self.world.clone(), days)
     }
 
     /// An item's two market values for the rows of this seller's shop, looking back `days`, kept until the next write and for a minute at most.
@@ -507,7 +516,7 @@ impl Analyzer {
         if let Some(found) = self.kept.borrow().values.get(&key) {
             return Ok(found.clone());
         }
-        let found = prices::values(store, name, self.now(), seller, days, self.world.as_deref())?;
+        let found = prices::values(store, name, self.now(), &key.1, days, self.world.as_deref())?;
         self.kept.borrow_mut().values.insert(key, found.clone());
         Ok(found)
     }
@@ -519,7 +528,7 @@ impl Analyzer {
         if let Some(found) = self.kept.borrow().low.get(&key) {
             return Ok(found.clone());
         }
-        let found = prices::low(store, name, self.now(), seller, days, self.world.as_deref())?;
+        let found = prices::low(store, name, self.now(), &key.1, days, self.world.as_deref())?;
         self.kept.borrow_mut().low.insert(key, found.clone());
         Ok(found)
     }
@@ -540,7 +549,8 @@ impl Analyzer {
     /// they are kept for a minute at most, but over the writes of this seller's own shop, every 10 seconds while it is open: its pieces are left out here.
     fn group(&self, store: &Store, group: &Group, seller: Option<&str>, days: i64) -> Answer<GroupPrices> {
         let now = self.now();
-        let others = Some((seller.map(str::to_owned), store.changes_of_others(seller)));
+        let leave_out = self.left_out(seller);
+        let others = Some((leave_out.clone(), store.changes_of_others(seller)));
         let kept = &mut *self.kept_groups.borrow_mut();
         if kept.of != others || (now - kept.since).abs() >= KEPT {
             *kept = KeptGroups { of: others, since: now, ..KeptGroups::default() };
@@ -558,7 +568,7 @@ impl Analyzer {
                 place.insert(prices::by_group(&group.name, found))
             }
         };
-        let found = prices::of_group(pieces.get(&Some(group.clone())), seller)?;
+        let found = prices::of_group(pieces.get(&Some(group.clone())), &leave_out)?;
         kept.prices.insert(key, found.clone());
         Ok(found)
     }
