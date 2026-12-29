@@ -137,16 +137,22 @@ fn a_shape_is_found_also_where_it_is_cut_off() {
 
 #[test]
 fn places_in_some_rows_and_columns_are_those_of_the_full_list() {
-    let shape = Shape::new(mask(&["####", "#..#", "####"]).view());
+    let small = Shape::new(mask(&["####", "#..#", "####"]).view());
+    // One with pixels in the last row of the largest square. They are the first to leave the area, and enough others stay in it
+    let largest = Mask::by_rows(32, 32, |row, into| {
+        into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [u8::from(matches!((row, column), (0, 0) | (9, 4) | (20, 8) | (31, 5 | 31)))]);
+    });
     // Most pixels are set, so that places pass over every side and inside
     let picture = Mask::by_rows(45, 50, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [u8::from((row * 7 + column * 5) % 11 != 0)]));
     let bits = Bits::new(picture.view());
     let held = bits.held();
-    let test = Test { mask: &bits, held: &held, shape: &shape, share: 1.0, least: 2 };
-    let full: Vec<_> = places_holding([test]).iter().map(|place| (place.row, place.column)).collect();
-    for (rows, columns) in [(0..31, 0..999), (31..999, 0..999), (31..45, 0..31), (31..45, 31..999), (40..60, 20..70), (0..999, 0..999), (50..50, 0..9), (99..999, 99..999)] {
-        let wanted: Vec<_> = full.iter().copied().filter(|(row, column)| rows.contains(row) && columns.contains(column)).collect();
-        assert_eq!(places_within(test, rows.clone(), columns.clone()), wanted, "{rows:?}, {columns:?}");
-        assert!(wanted.len() > 10 || rows.start >= 50, "{rows:?}, {columns:?}");
+    for shape in [&small, &Shape::new(largest.view())] {
+        let test = Test { mask: &bits, held: &held, shape, share: 1.0, least: 2 };
+        let full: Vec<_> = places_holding([test]).iter().map(|place| (place.row, place.column)).collect();
+        for (rows, columns) in [(0..31, 0..999), (31..999, 0..999), (31..45, 0..31), (31..45, 31..999), (40..60, 20..70), (0..999, 0..999), (50..50, 0..9), (99..999, 99..999)] {
+            let wanted: Vec<_> = full.iter().copied().filter(|(row, column)| rows.contains(row) && columns.contains(column)).collect();
+            assert_eq!(places_within(test, rows.clone(), columns.clone()), wanted, "{rows:?}, {columns:?}");
+            assert!(wanted.len() > 10 || rows.start >= 50, "{rows:?}, {columns:?}");
+        }
     }
 }

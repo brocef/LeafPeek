@@ -190,7 +190,7 @@ pub struct Counted<const T: usize> {
     pub counts: [u32; T],
 }
 
-/// The places, row by row, that pass every test: what `_left` finds with its Fourier transforms, and `_exact_candidates` with a share of 1. The
+/// The places, row by row, that pass every test: what `_left` finds with its Fourier transforms. The
 /// masks have the same size. It is quickest with the test first that the fewest places pass.
 pub fn places_holding<const T: usize>(tests: [Test<'_>; T]) -> Vec<Counted<T>> {
     let Some(first) = tests.first() else { return vec![] };
