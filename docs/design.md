@@ -1254,6 +1254,18 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
 
   Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
+- **The window "Character Info"** (2026-12-29; `rust/reader/src/character_info.rs`, `name_box.rs`): the name of a shop's seller, where the shop does not show it as a whole. The shop cuts a name wider than 85 columns off at both ends. This window, which the shop's button "SELLER INFO" opens, has 106. A wrong name gives one player's prices to another, so all of this errs towards no name.
+  - **Read only beside a player's shop, and on Windows alone.** The window was not seen on a Mac nor from a browser. One constant switches it on (`is_read`).
+  - **Of each pixel of a name** it is known that it is ink, that it is ground, or nothing. White is no ink where its column has a covered pixel or where it touches one, since a weapon that hangs over the name has 16 to 25 pixels as white as the ink. A letter counts as whole only when all its columns are known.
+  - **A name is proved** when it is whole in the window, agrees with every known pixel of the shop's line, and at least 3 of its letters are whole in the shop. Of another player's window about 1 in 169,000 passes then, 1 in 12,000 with 2 letters, and 1 in 2.5 million with 4, by a model with 99,000 made names. With the finished reader 2 and 3 of a million wrong pairs pass, in the two letter sets.
+  - **The comparison is made in the reader,** which has both windows in one picture. So another player's name never leaves it: the answer is a word.
+  - **Where the window is** comes from two of its corners at their distance, or from one corner with the title in the window's upper rows. The title alone, one corner or a side edge alone, or parts of two windows say that it is there and cannot be read.
+    A corner's pixels outside the round frame are left out, or it would be found only before one background. Without them the two upper corners and the lower left one stand in many pictures without the window (142, 106 and 33 of 600), so alone only the lower right one counts (in none).
+  - **When it counts as closed:** only when no part of it is seen. The top and the bottom edge say nothing, since other windows draw the same.
+  - **A name covered in the shop at its end and in the window at its beginning stays unread.** To join the two parts was struck: the one real case has a single letter whole in both, and 1 in 480 wrong windows would pass. To be taken up again with a recording that has 3.
+  - **A shop with its coin hidden** is not a closed one. Where the coin is not found, "SELLER INFO" and the two arrows are looked at in the places where they were in the picture before, and nowhere else. If one stands there the reason is `coin_hidden`. In the Mac's recordings the coin was hidden in 9 pictures of a shop beside 2,311, and in 2 of the 9 an arrow still stood there.
+
+  Work item `2026-12-28-player-shops-a-seller-s-name-that-the-game-cuts-at-both-ends-is-taken-from-the-window-character-info`.
 - **The dragged item** (2026-12-28; `rust/reader/src/dragged_item.rs`): what one picture of the open inventory says of an item at the closed hand. Python never had this reader, and the comparison leaves it out as it does "To sell".
   - **The game draws the item half see-through:** each pixel is the middle between the item's and what lies behind, give or take one step for rounding. The slot still shows the item meanwhile.
   - **A slot's item fits** when what would have to lie behind is a possible colour at every pixel. At least 30 pixels must be left beside the hand, the slot's shadow and the rows of the count.
@@ -2928,6 +2940,17 @@ Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-rea
 
 Work item `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`.
 
+**Its name can come from the window "Character Info"** (decided 2026-12-29; `rust/market/src/analyzer/window_name.rs`; the reader's side is in 6.5). The name is put into the shop's value before anything else sees it, so visits, deals and sales go as if it had read in the shop. Nothing of the rules below is stored.
+
+- **Three conditions** beside the reader's proof. A picture showed the shop without the window, and a later one has both, so a window left open from the shop before says nothing. Two new pictures in a row gave the name; one that a browser sends again is no second one. "SELLER INFO" was seen, and the name is not the player's own.
+- **It is forgotten** when a picture has no shop, when none came for 2.5 seconds, when the title is another one, and when the shop's own line reads. 2.5 seconds, since a player can choose one picture a second and one can be missing. A hidden coin keeps it.
+- **A letter that disagrees puts the name in doubt:** a letter that is whole in the shop, and that the name does not have there. It can be another shop, opened without a picture between. The name is out until that place is seen again and fits, and a second such letter forgets it. Rows read meanwhile go to no seller, also when the name comes back.
+- **The same holds for a name that the shop's own line gave,** which the visit still open would lend to the next shop with the same title and a row in common. `Analyzer::seller`, the world whose prices are shown and the page of the shop before all ask `WindowName::refuses`.
+- **What was kept without a name in the same shop counts once.** The look stays as it is stored, and gives way to the seller by its title for each item that the visit has (`prices::Recorded`). An item that only the look has, from a page not seen again, counts by the title.
+- **What the player is told** comes after 2 seconds without the name, in two pictures at least, and only where "SELLER INFO" was seen, so never in the own shop. No line promises that the name will read, and none names another player.
+
+Work item `2026-12-28-player-shops-a-seller-s-name-that-the-game-cuts-at-both-ends-is-taken-from-the-window-character-info`.
+
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
 
@@ -3456,6 +3479,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     |---|---|---|
     | Status bar | the badge, the level, the job, HP, MP and EXP with their labels | the character's name |
     | Player's shop | the coin, each row, and the scroll bar | all the rest of its window: title, seller, visitors, chat |
+    | Character Info | nothing | the whole window with a margin, also where only a corner or its title is in sight |
     | Shop of the game | the coin, the mesos, the tabs, and each row | nothing |
     | Inventory | the title, the tabs, each slot, the mesos, and the scroll bar's arrows and handle | nothing |
     | Item descriptions | nothing | the line with the name of the item's maker |
@@ -4642,3 +4666,5 @@ In the third draft the pictures between could only hide labels; now labels move 
 
 **Prices of shops without a readable seller, spec reviews (2026-12-28)**: two rounds of two reviews each. The first round ended the joining of shops by their price, which made one shop of three honest ones, and kept looks out of the visits, whose sales they would have changed. The second found that
 the button "BUY ITEM", once seen, had vouched for rows of the player's own shop that came after it, so it now counts for its own picture alone; that the open shop must be left out by its title too; and that the rule for what was sold stood in two places with two meanings (section 12.5).
+
+**A seller's name from Character Info, spec reviews (2026-12-28)**: two rounds. They struck the joining of a name from the two windows, corrected the count of wrong windows that pass, which had taken a cover's white for ink, and found that the open visit's seller would pass to the next shop all the same, so the refusal holds everywhere (sections 6.5 and 12.5).

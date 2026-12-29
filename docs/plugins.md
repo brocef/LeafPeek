@@ -240,6 +240,14 @@ plugin.run()
   with the character's name. A value from an older LeafPeek has no `own_open`.
 - It also has `buy_item`: `True` where the button "BUY ITEM" is seen, which only another player's shop has. `False` says nothing: something can lie over the button, and the mouse on it lights it, which does not count as seen. It tells of its own picture alone. Before and after, the player's own shop can
   have stood there. A value from an older LeafPeek has no `buy_item`.
+- Three more of its entries tell of a seller's name that does not read. A value from an older LeafPeek has none of them.
+  - `seller_unread`: `"covered"` where something lies over the name, `"in_view"` where nothing does, as with a name that the game cuts off, and `None` where it reads.
+  - `seller_letters`: the letters that are whole, each with the column in which it begins, such as `[["a", 12], ["b", 18]]`. They are a part of another player's name: do not write them into a log, and do not guess a name from them.
+  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` on a Mac and from a browser.
+- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and only on Windows. Its value `state.values["character_info"]` counts only while it is `visible`:
+  - `answer`: `"same"` where the name in the window is proved to be the shop's seller, `"other"` where it is another one, `"not_enough"` where too little of it can be seen, and `"in_part"` where the window is there and cannot be read, as when something covers a part of it, or when there are two.
+  - `seller`: the name, with `"same"` alone. The name of another player is never given out.
+  - It speaks of its own picture. A window that was open before the shop can be that of a player with a name much alike, so the Market Analyzer takes the name only when it saw the shop without the window first, and in two new pictures in a row.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 - The game's window "To sell" is open while `state.areas` has `to_sell`. Its value `state.values["to_sell"]` counts only while it is `visible`: LeafPeek keeps the last one after the window has closed, as it does every value. The window opens when the player lets go of an item over their own shop. The game does not write which item it is for (see `dragged_item`), and LeafPeek does not read the numbers typed there.
@@ -273,6 +281,7 @@ reads: [player_shop, descriptions]
 | `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
 | `to_sell`: the window "To sell", in which a player sets a price for their own shop | `to_sell` | |
+| `character_info`: the window "Character Info", beside a player's shop | `character_info` | |
 | `dragged_item`: the item that the player drags out of the inventory | `dragged_item` | |
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
@@ -328,6 +337,7 @@ in most windows taller than 768 pixels (not where Default gives exactly double s
 
 **A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
 `not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).
+It has the part `window` with the code `coin_hidden` where the shop does not read because something lies over its coin, by which it is found, while its button "SELLER INFO" or an arrow of its scroll bar still stands where it was in the picture before. The shop has not been closed then. It has no facts and no place.
 
 ## UI parts
 

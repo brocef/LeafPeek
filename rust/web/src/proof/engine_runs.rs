@@ -197,7 +197,7 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
             "events": events(&told), "values": since(&mut values, &accepted), "looked": changed, "reading": reading,
             "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "in_play": [engine.state().now().in_play(time), engine.state().now().in_play(shown_at)], "hurry": hurry, "log": log,
         });
-        super::newer::without_button(&mut answer);
+        super::newer::without_newer(&mut answer);
         found.push(answer);
         if step.get("picture").is_some_and(Value::is_string) {
             shown_at = time;

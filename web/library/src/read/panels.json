@@ -6,6 +6,7 @@
   {"panel": "inventory", "shown_as": "Inventory", "keys": ["inventory", "inventory_part"]},
   {"panel": "shop", "shown_as": "NPC shop", "keys": ["shop"]},
   {"panel": "player_shop", "shown_as": "Player shop", "keys": ["player_shop"]},
+  {"panel": "character_info", "shown_as": "Character Info", "keys": ["character_info"]},
   {"panel": "to_sell", "shown_as": "To sell", "keys": ["to_sell"]},
   {"panel": "descriptions", "shown_as": "Item descriptions", "keys": ["descriptions"]},
   {"panel": "dragged_item", "shown_as": "Dragged item", "keys": ["dragged_item"]}

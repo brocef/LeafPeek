@@ -48,7 +48,7 @@ fn state(pixels: &Pixels, letters: LetterSet, time: f64, times: &mut BTreeMap<St
     let needed: BTreeSet<&'static str> = NEEDED.into();
     let (mut last, mut took) = (Instant::now(), 0.0);
     let asked = Asked { browser: false, letters, kept: None, panels: ALL };
-    let found = analyse_wanted(pixels, &asked, Wanted { parts: None, needed: Some(&needed) }, &mut |step| {
+    let found = analyse_wanted(pixels, &asked, Wanted { needed: Some(&needed), ..Wanted::default() }, &mut |step| {
         if step == "dragged_item" {
             took = last.elapsed().as_secs_f64() * 1000.0;
         }

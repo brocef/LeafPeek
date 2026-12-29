@@ -326,6 +326,7 @@ fn shop(of: &Json) -> Result<Option<Shop>, Wrong> {
             Some("seller not read") => Some(NoShop::SellerNotRead),
             _ => None,
         },
+        advice: None, // nor this
         seller: of.get("seller").and_then(text_of),
         title: of.get("title").and_then(text_of).unwrap_or_default(),
         own: field(of, "own")?.truth().unwrap_or(false),

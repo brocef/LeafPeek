@@ -103,8 +103,16 @@ impl Seen {
 
     /// Looks at one picture, whose interface has its normal size. `at`: the recording and the picture's file.
     fn look(&mut self, pixels: &Pixels, at: &str) -> Result<(), Fault> {
-        let context =
-            Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+        let context = Context {
+            browser: false,
+            letters: LetterSet::Crossover,
+            whole: pixels.view(),
+            start: None,
+            kept: None,
+            pointer: &Cell::new(None),
+            refused: &Cell::new(None),
+            shop: &Cell::default(),
+        };
         if let Ok(place) = ShopWindow.locate(&context) {
             self.look_at_shop(pixels.view().cut(part(pixels, place, SHOP)), &context)?;
         }

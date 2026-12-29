@@ -547,8 +547,9 @@ def test_a_plugin_marks_the_part_of_its_panel_that_tells_it():
 
 def test_a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others():
     """Else two stats would be one, or a drawing with hundreds of parts of somebody's own reader would be too large."""
+    only_in_rust = {"player_shop": {"covered", "in_view"}}  # how the seller's name does not read: one part all the same, so no mark needs it
     for panel, its in hosts._words()["panels"].items():
-        named = {name for words in its.get("parts", ()) for name in [*re.findall("{(.*?)}", words["say"]), *([words["with"]] if "with" in words else [])]} - {"count"}
+        named = {name for words in its.get("parts", ()) for name in [*re.findall("{(.*?)}", words["say"]), *([words["with"]] if "with" in words else [])]} - {"count"} - only_in_rust.get(panel, set())
         assert {"box" if name == "item" else name for name in named} == set(NAMED.get(panel, ())), panel
     facts = {"box": 1, "stat": "STR", "line": 4, "read": 3}
     assert Explains(Row("x"), [Failed(*STAT, facts, None), Failed("somebody.names", "name", "torn", facts, None)]).of == ((*STAT, (("box", 1), ("stat", "STR"))), ("somebody.names", "name", "torn"))

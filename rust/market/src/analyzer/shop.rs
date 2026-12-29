@@ -207,7 +207,7 @@ impl Analyzer {
         (self.verdict_words, self.not_priced) = (None, None);
         self.under_lines.clear();
         let (Some(value), Some(area)) = (super::shop_in(state), state.areas.get("player_shop")) else {
-            if page.seller.is_some() && self.visits.open.is_some() && state.picture_time.is_some() {
+            if page.seller.as_ref().is_some_and(|seller| !self.window_name.refuses(seller)) && self.visits.open.is_some() && state.picture_time.is_some() {
                 self.open_shop = page; // out of sight for less than 2 seconds (`visits::GONE`), or in one picture
             }
             self.places.forget(&self.slots);
@@ -316,13 +316,16 @@ impl Analyzer {
             let rows = picture.iter().enumerate().map(|(row, (one, _))| (one.clone(), page.map(|page| Spot { page, row }), None)).collect();
             self.open_shop = self.page_shop(store, None, value, false, rows, days).map_err(failed)?;
         }
+        let advice = self.window_name.advice().map(|advice| Row::text(advice.on_the_game()).colour(GREY).into());
         let plain = Drawn::explains(Row::text(if self.looks.recorded() { PRICES_KEPT } else { SELLER_NOT_READ }).colour(GREY), [About::all("player_shop", "seller", "unread")]);
         if to_sell_open(state) || under_dialog(state, value) {
-            return Ok(vec![plain]);
+            return Ok(std::iter::once(plain).chain(advice).collect());
         }
         self.follow_not_known(state, value, &picture, not_known);
         let judged = Judged { held: vec![None; picture.len()], marks: vec![None; picture.len()], rows: &picture, seller: None, mine: false, plain, told: Vec::new() };
-        self.beside_rows(store, state, area, judged, days, limits).map_err(failed)
+        let mut found = self.beside_rows(store, state, area, judged, days, limits).map_err(failed)?;
+        found.extend(advice); // the shop's line is the last one there, since no verdict is given
+        Ok(found)
     }
 
     /// The rows, and in the place of each that is not known the one that the page's memory has there. A price beside a wrong row is worse than none, so only while
@@ -575,12 +578,13 @@ impl Analyzer {
     /// The shop's seller: the one read now, or while it is covered, the open visit's, as long as the visit lasts (2 seconds after the seller was last read) and the
     /// picture shows the same shop, not another one opened meanwhile. The title, when read, must be the visit's, and one of the rows read must be one the visit saw.
     /// Two shops can have the same title, but of 54 shops opened one after another none showed a row of the one before. With no row read, the title must be read.
-    /// `step` has brought the visit up to date. None when not known.
+    /// `step` has brought the visit up to date. A name that the letters in sight speak against is not given back from there, nor one that has to be proved again
+    /// (`WindowName`). None when not known.
     pub(super) fn seller(&self, value: &Json) -> Option<String> {
         if let Some(seller) = super::seller_in(value) {
             return Some(seller.to_owned());
         }
-        let visit = self.visits.open.as_ref()?.borrow();
+        let visit = self.visits.open.as_ref().map(|visit| visit.borrow()).filter(|visit| !self.window_name.refuses(&visit.seller))?;
         let title = value.get("title").and_then(Json::text).filter(|title| !title.is_empty());
         if title.is_some_and(|title| title != visit.title) {
             return None;
@@ -588,6 +592,13 @@ impl Analyzer {
         let mut rows = list(value, "rows").iter().filter_map(ShopRow::of).peekable();
         let same = if rows.peek().is_none() { title.is_some() } else { rows.any(|row| visit.rows.contains(&row) || visit.last.contains(&row)) };
         same.then(|| visit.seller.clone())
+    }
+
+    /// Whether the title of this shop, which has a seller, reads, or one of its rows is one that the open visit of that seller saw.
+    pub(super) fn has_its_title_or_a_row_of_the_visit(&self, value: &Json) -> bool {
+        let title = value.get("title").and_then(Json::text).is_some_and(|title| !title.is_empty());
+        let visit = self.visits.open.as_ref().map(|visit| visit.borrow()).filter(|visit| super::seller_in(value) == Some(visit.seller.as_str()));
+        title || visit.is_some_and(|visit| list(value, "rows").iter().filter_map(ShopRow::of).any(|row| visit.rows.contains(&row) || visit.last.contains(&row)))
     }
 
     /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit, or of the
@@ -632,6 +643,7 @@ impl Analyzer {
         Ok(Shop {
             open: true,
             why: seller.is_none().then(|| if self.looks.recorded() { NoShop::PricesKept } else { NoShop::SellerNotRead }),
+            advice: self.window_name.advice().filter(|_| seller.is_none()),
             seller: seller.map(str::to_owned),
             title: if title.is_empty() { of_visit() } else { title },
             own: mine,
