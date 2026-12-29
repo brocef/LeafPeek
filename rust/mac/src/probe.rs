@@ -46,7 +46,7 @@ pub fn told(clock: Clock) -> (String, Vec<(&'static str, Pixels)>) {
     line(format!("\nlargest: id {id}, {scale} pixels to a point"));
     for (label, scale) in [("at point size", 1.0), ("at pixel size", scale as f64)] {
         let shot = source.shot(id, (bounds.width * scale) as usize, (bounds.height * scale) as usize, Duration::from_secs(5));
-        match shot.map_err(|failure| format!("{:?} {}", failure.reason, failure.detail)).and_then(|shot| shot.pixels()) {
+        match shot.map_err(|failure| format!("{:?} {}", failure.reason, failure.detail)).and_then(|shot| Ok(shot.taken()?.pixels())) {
             Ok(pixels) => {
                 line(format!("  ScreenCaptureKit capture {label}: {} × {} pixels", pixels.width(), pixels.height()));
                 pictures.push((label, pixels));

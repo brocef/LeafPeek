@@ -305,8 +305,13 @@ impl Asks for MadeUp {
     fn shot(&self, _id: u64, width: usize, height: usize, _timeout: Duration) -> Result<Shot, CaptureFailure> {
         self.asked.borrow_mut().extend([width, height]);
         let (bytes, height, width) = self.shot.clone().map_err(|why| CaptureFailure::new(CaptureReason::Failed, why))?;
-        Ok(Shot { bytes, height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time: 0.0 })
+        Ok(made_shot(bytes, height, width))
     }
+}
+
+/// A picture as macOS gives it, of blue, green, red and one more byte for each pixel.
+fn made_shot(bytes: Vec<u8>, height: usize, width: usize) -> Shot {
+    Shot { bytes: Box::new(bytes), height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time: 0.0 }
 }
 
 fn grabbed(given: &Value) -> Option<Value> {
@@ -360,10 +365,15 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
             json!(grab::reason_without_capture(perhaps(given, "info", info)?.as_ref(), &screens).map(|reason| reason.word().to_uppercase()))
         }
         "scale_at" => json!(grab::scale_at(bounds(given.get("bounds")?)?, &list(given, "screens", screen)?)),
-        "game_pixels" => Array::from_pixels(&grab::game_pixels(Array::of(given.get("pixels")?)?.pixels()?, whole(given, "scale")?)).written(),
+        "game_pixels" => {
+            let pixels: Pixels = Array::of(given.get("pixels")?)?.pixels()?;
+            let bytes = pixels.view().rows().flatten().flat_map(|&[blue, green, red]| [blue, green, red, 255]).collect();
+            let shot = made_shot(bytes, pixels.height(), pixels.width());
+            Array::from_pixels(&shot.taken().ok()?.game_pixels(whole(given, "scale")?).pixels()).written()
+        }
         "cgimage_to_bgr" => {
             let shot = Shot {
-                bytes: Array::of(given.get("bytes")?)?.bytes,
+                bytes: Box::new(Array::of(given.get("bytes")?)?.bytes),
                 height: whole(given, "height")?,
                 width: whole(given, "width")?,
                 bytes_per_row: whole(given, "bytes_per_row")?,
@@ -371,7 +381,7 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
                 arranged: whole(given, "arranged")?,
                 time: 0.0,
             };
-            shot.pixels().map_or_else(|why| json!({"error": why}), |pixels| Array::from_pixels(&pixels).written())
+            shot.taken().map_or_else(|why| json!({"error": why}), |taken| Array::from_pixels(&taken.pixels()).written())
         }
         "grab" => grabbed(given)?,
         "open_command" => {

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_core_foundation::CFRetained;
+use objc2_core_foundation::{CFData, CFRetained};
 use objc2_core_graphics::{CGDataProvider, CGImage, CGPreflightScreenCaptureAccess, kCGColorSpaceSRGB};
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
@@ -228,13 +228,24 @@ fn said(error: Option<&NSError>) -> String {
     error.map_or_else(|| "None".to_owned(), |error| format!("{error:?}"))
 }
 
+/// The bytes of a picture, which Core Graphics copied for LeafPeek. They are read where they are, since a picture has up to 17 MB.
+struct Copied(CFRetained<CFData>);
+
+impl AsRef<[u8]> for Copied {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: nobody changes these bytes while they are borrowed. `CGDataProviderCopyData` made them for this caller, as a `CFData`, which cannot be changed
+        // once it is made; and they live as long as `self` holds it.
+        unsafe { self.0.as_bytes_unchecked() }
+    }
+}
+
 /// The bytes of a picture, and how they are arranged.
 fn shot(image: &CGImage, time: f64) -> Shot {
     let provider = CGImage::data_provider(Some(image));
-    let bytes = CGDataProvider::data(provider.as_deref()).map(|data| data.to_vec()).unwrap_or_default();
+    let bytes = CGDataProvider::data(provider.as_deref());
     let image = Some(image);
     Shot {
-        bytes,
+        bytes: bytes.map_or_else(|| Box::new([]) as Box<dyn AsRef<[u8]>>, |bytes| Box::new(Copied(bytes))),
         height: CGImage::height(image),
         width: CGImage::width(image),
         bytes_per_row: CGImage::bytes_per_row(image),
@@ -385,7 +396,7 @@ mod tests {
         }
 
         fn shot(&(grey, width, height): &Self::Image, time: f64) -> Shot {
-            Shot { bytes: vec![grey; 4 * width * height], height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time }
+            Shot { bytes: Box::new(vec![grey; 4 * width * height]), height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time }
         }
     }
 
