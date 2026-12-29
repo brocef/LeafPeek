@@ -55,9 +55,9 @@ Windows stay on that computer, like any other, and are sorted there.
 
 ## Fast recordings
 
-`cargo dev record-fast [--seconds 20] [--rate 60] NAME` records the running game with every picture that the system hands over, up to 60 a second, where all other recordings hold 10 at most. It shows how fast LeafPeek could read, and what it misses meanwhile. So far it works on a Mac alone.
+`cargo dev record-fast [--seconds 20] [--rate 60] NAME` records the running game with every picture that the system hands over, up to 60 a second, where all other recordings hold 10 at most. It shows how fast LeafPeek could read, and what it misses meanwhile. It works on a Mac and on Windows.
 
-- **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 75 MB.
+- **Its pictures wait in memory** until it ends, about 190 MB for each second at 1366 × 768. It refuses what takes more than a quarter of the free memory, and says how many seconds fit. On the disk each second takes about 40 to 75 MB.
 - **It ends early** at Ctrl+C, or when the game's window changes its size, is minimised or is closed. What came before is kept.
 - **It is a recording like any other:** in `recordings/` in the data folder, with names and chat in it, and every command of this page takes it. A picture that equals the one before has an entry `unchanged` and no file.
 - `leafpeek events` and `moments` take each of its pictures for a look, although LeafPeek in play has 5 looks a second at most.

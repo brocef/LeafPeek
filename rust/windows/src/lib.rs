@@ -9,6 +9,7 @@
 
 pub mod choose;
 pub mod grab;
+pub mod lasting;
 pub mod mouse;
 pub mod paint;
 pub mod stacking;
@@ -30,6 +31,8 @@ pub mod letters;
 #[cfg(windows)]
 mod look;
 #[cfg(windows)]
+pub mod memory;
+#[cfg(windows)]
 pub mod opener;
 #[cfg(windows)]
 mod own;
@@ -45,21 +48,24 @@ pub mod scaling;
 pub mod web;
 
 #[cfg(windows)]
-pub use here::{WinCanvas, WinWindowFinder, frame_source, platform};
+pub use here::{WinCanvas, WinWindowFinder, frame_source, lasting, platform};
 
 #[cfg(windows)]
 mod here {
     use std::sync::Arc;
+    use std::time::Duration;
 
-    use system::{Canvas, Clock, Platform};
+    use system::{Canvas, Clock, GameWindow, Platform};
 
     pub use crate::canvas::WinCanvas;
 
     use crate::capture::WgcSession;
     use crate::grab::{Asks, Session, Trouble, WinFrameSource};
+    use crate::lasting::Lasting;
     pub use crate::look::WinWindowFinder;
 
-    struct Windows(WinWindowFinder, Clock);
+    /// With the least time between two pictures; None: as Windows has it.
+    struct Windows(WinWindowFinder, Clock, Option<Duration>);
 
     impl Asks for Windows {
         fn look(&self, handle: u64) -> std::io::Result<Option<crate::choose::Seen>> {
@@ -67,7 +73,7 @@ mod here {
         }
 
         fn session(&self, handle: u64) -> Result<std::sync::Arc<dyn Session>, Trouble> {
-            Ok(std::sync::Arc::new(WgcSession::start(handle, self.1.clone())?))
+            Ok(std::sync::Arc::new(WgcSession::start(handle, self.1.clone(), self.2)?))
         }
     }
 
@@ -82,8 +88,14 @@ mod here {
         }
     }
 
+    /// Every picture of this window from now on, up to so many a second. `platform` was called before.
+    pub fn lasting(window: &GameWindow, a_second: u32, clock: Clock) -> Result<Lasting, String> {
+        let apart = Duration::from_secs(1) / (4 * a_second.max(1)); // a quarter: the screen's own pictures seldom fall on the right moment
+        Lasting::start(Box::new(Windows(WinWindowFinder::default(), clock.clone(), Some(apart))), window, a_second, clock)
+    }
+
     /// Takes the pictures of the game's window. `clock` gives the time of each.
     pub fn frame_source(clock: Clock) -> WinFrameSource {
-        WinFrameSource::new(Box::new(Windows(WinWindowFinder::default(), clock.clone())), clock)
+        WinFrameSource::new(Box::new(Windows(WinWindowFinder::default(), clock.clone(), None)), clock)
     }
 }

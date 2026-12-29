@@ -6,8 +6,8 @@
 //!
 //! It never asks the system for the permission to record the screen: without it, it says so and ends.
 //!
-//! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac::stream`). For Windows two things are missing: `Runs` over the present capture,
-//! whose `peek` waits for each new picture (`rust/windows/src/grab.rs`), and how much memory is free.
+//! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac::stream`), and Windows by one over the same session
+//! with which LeafPeek reads (`rust/windows/src/lasting.rs`).
 
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -52,6 +52,7 @@ pub enum What {
     /// There was a picture, but this program was behind, and it is gone.
     Lost,
     /// No picture: nothing changed, or the system says why there is none.
+    #[cfg_attr(windows, allow(dead_code))] // Windows sends nothing then
     Nothing,
     /// The capture ended by itself.
     Ended(String),
@@ -468,14 +469,63 @@ mod here {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod here {
+    use std::time::Duration;
+
+    use leafpeek_windows::lasting::{Lasting, Next};
+    use system::Clock;
+
+    use super::*;
+
+    pub struct Windows(Clock);
+
+    pub fn fast(around: &Around) -> Result<Windows, String> {
+        Ok(Windows(around.clock.clone()))
+    }
+
+    impl Fast for Windows {
+        fn free_memory(&self) -> Option<u64> {
+            leafpeek_windows::memory::free()
+        }
+
+        fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String> {
+            Ok(Box::new(Lasts(leafpeek_windows::lasting(window, a_second, self.0.clone())?)))
+        }
+    }
+
+    struct Lasts(Lasting);
+
+    impl Runs for Lasts {
+        fn next(&mut self, within: f64) -> Option<Came> {
+            let next = self.0.next(Duration::try_from_secs_f64(within).unwrap_or_default())?;
+            let (at, what) = match next {
+                Next::Picture(at, pixels) => (at, What::Picture(Arc::new(pixels))),
+                Next::Lost(at) => (at, What::Lost),
+                Next::Ended(why) => (0.0, What::Ended(why)),
+            };
+            Some(Came { at, age: None, what })
+        }
+
+        fn window(&self) -> Result<GameWindow, CaptureFailure> {
+            self.0.window()
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.0.stop();
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod here {
     use super::*;
 
     pub enum None {}
 
     pub fn fast(_: &Around) -> Result<None, String> {
-        Err("record-fast works on a Mac alone so far.".to_owned())
+        Err("record-fast works on a Mac and on Windows alone.".to_owned())
     }
 
     impl Fast for None {

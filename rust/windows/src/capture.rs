@@ -11,7 +11,7 @@ use std::time::Duration;
 use picture::{Area, Pixels};
 use system::{Clock, Size};
 use windows::Foundation::Metadata::ApiInformation;
-use windows::Foundation::TypedEventHandler;
+use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -216,7 +216,8 @@ struct Running {
 }
 
 impl WgcSession {
-    pub(crate) fn start(handle: u64, clock: Clock) -> Result<Self> {
+    /// `apart`: the least time between two pictures. Without it Windows takes its own, about 16 ms, which on a screen with 144 pictures a second gives only 48.
+    pub(crate) fn start(handle: u64, clock: Clock, apart: Option<Duration>) -> Result<Self> {
         let started = clock();
         // SAFETY: Windows takes any number for a window here, and gives an error when there is none.
         let item: GraphicsCaptureItem = unsafe { factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForWindow(window(handle)) }?;
@@ -232,6 +233,11 @@ impl WgcSession {
         session.SetIsCursorCaptureEnabled(false)?;
         if ApiInformation::IsPropertyPresent(&HSTRING::from(SESSION), &HSTRING::from("IsBorderRequired"))? {
             session.SetIsBorderRequired(false)?; // no yellow border around the game while LeafPeek watches
+        }
+        if let Some(apart) = apart
+            && ApiInformation::IsPropertyPresent(&HSTRING::from(SESSION), &HSTRING::from("MinUpdateInterval"))?
+        {
+            session.SetMinUpdateInterval(TimeSpan { duration: (apart.as_nanos() / 100) as i64 })?; // in steps of 100 ns
         }
         let shared = made.shared.clone();
         let closing = made.item.Closed(&TypedEventHandler::new(move |_, _| {
