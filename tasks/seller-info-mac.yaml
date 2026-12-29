@@ -6,7 +6,10 @@ title: SELLER INFO on the Mac
 work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-28-player-shops-a-seller-s-name-that-the-game-cuts-at-both-ends-is-taken-from-the-window-character-info
 kind: capture          # recording or capture
 platform: mac          # mac, windows or any
-amount: 2              # how many results finish the task
+amount: 4              # how many results finish the task
 delay: 5               # seconds counted down before each picture
 instructions: |
-  Capture a player's shop with the window that SELLER INFO opens beside it, in two shops.
+  Capture the window that SELLER INFO opens beside a player's shop.
+  1. In two shops, with both windows open.
+  2. After closing the shop while Character Info is open.
+  3. A shop with the mouse resting on SELLER INFO.
