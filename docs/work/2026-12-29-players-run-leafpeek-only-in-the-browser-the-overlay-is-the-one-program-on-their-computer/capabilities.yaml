@@ -1,16 +1,11 @@
 new:
   - leafpeek.capabilities/tools/overlay-program
 changed:
-  - leafpeek.capabilities/apps/connect
   - leafpeek.capabilities/apps/displays
-  - leafpeek.capabilities/apps/drive-host
   - leafpeek.capabilities/apps/overlay
   - leafpeek.capabilities/frames/local-capture
-  - leafpeek.capabilities/frames/push
   - leafpeek.capabilities/host/item-icons
   - leafpeek.capabilities/official-web-app/overlay
-  - leafpeek.capabilities/official-web-app/share-screen
-  - leafpeek.capabilities/tools/browser-check
   - leafpeek.capabilities/tools/check-rules
   - leafpeek.capabilities/tools/cut-recordings
   - leafpeek.capabilities/tools/doctor
@@ -21,27 +16,13 @@ changed:
   - leafpeek.capabilities/tools/read
   - leafpeek.capabilities/tools/record
   - leafpeek.capabilities/tools/web-page-controls
-removed:
-  - leafpeek.capabilities/apps/embed
-  - leafpeek.capabilities/frames/areas-only
-  - leafpeek.capabilities/frames/capture-agent
-  - leafpeek.capabilities/host/process
-  - leafpeek.capabilities/tools/browser-share
-  - leafpeek.capabilities/tools/browser-share/home-network
+removed: []
 taxonomy:
   new: []
   changed:
-    - leafpeek.taxonomy/embedding-application
-    - leafpeek.taxonomy/engine-embedding
     - leafpeek.taxonomy/item-icon
     - leafpeek.taxonomy/local-capture
-    - leafpeek.taxonomy/official-web-app
     - leafpeek.taxonomy/overlay
     - leafpeek.taxonomy/platform-layer
-    - leafpeek.taxonomy/recording-and-replay
     - leafpeek.taxonomy/settings-window
-  removed:
-    - leafpeek.taxonomy/capture-agent
-    - leafpeek.taxonomy/frame/frame-stream
-    - leafpeek.taxonomy/frame-streaming
-    - leafpeek.taxonomy/host-process
+  removed: []
