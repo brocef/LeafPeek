@@ -19,6 +19,11 @@ const VALUES: [&str; 13] = ["level", "exp", "exp_percent", "hp", "hp_max", "mp",
 /// Those of them that are decided from several pictures, and so go by looks alone.
 const OF_LOOKS: [&str; 2] = ["server", "channel"];
 
+/// What the overlay of `leafpeek run` never reads of a view that has `earlier`, which this host always sends: of the view itself, and of each plugin's entry.
+/// `view_to_draw` leaves these out. Whatever the overlay reads one day has to go from here; `rust/dev/tests/pace.rs` and the book `host-loop.jsonl` check it.
+pub const NOT_DRAWN: [&str; 6] = ["settings", "values", "not_needed", "silent", "declarations", "unsaved"];
+pub const NOT_DRAWN_OF_A_PLUGIN: [&str; 7] = ["started", "settings", "own_page", "web_panel", "overview", "data", "explains"];
+
 /// The HTML that shows a plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Page {
@@ -85,6 +90,17 @@ impl Host {
     /// What every display shows now. Places are in pixels of the picture. The values, the pictures a second and the shapes that follow something go by every
     /// picture. All else goes by looks: the places of the panels too, by which the dock and the cards stand.
     pub fn view(&self) -> Object {
+        self.view_with(true)
+    }
+
+    /// The same without what the overlay of this program does not read (`NOT_DRAWN`). It is made anew at each look of the overlay, so nothing in it grows old, and
+    /// what is left out took most of the time: a question to the disk for each plugin, above all.
+    pub fn view_to_draw(&self) -> Object {
+        self.view_with(false)
+    }
+
+    fn view_with(&self, whole: bool) -> Object {
+        let wants = |name: &str| whole || !NOT_DRAWN.contains(&name);
         let now = (self.clock)(); // before the values: in the other order, one just read would look old
         let Seen { look: shown, showing, .. } = self.seen();
         let looked = &shown.looked;
@@ -111,8 +127,12 @@ impl Host {
         view.set("minimap_bottom", minimap_edge(&shown, "minimap_bottom", |area| area.y));
         view.set("notices", notices.iter().map(|(text, tone)| Object::new().with("text", text.as_str()).with("tone", *tone).into()).collect::<Json>());
         view.set("notice", notices.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>().join("   "));
-        view.set("settings", object(&self.values(CORE)));
-        view.set("values", status_bar_values(&shown, &showing, now));
+        if wants("settings") {
+            view.set("settings", object(&self.values(CORE)));
+        }
+        if wants("values") {
+            view.set("values", status_bar_values(&shown, &showing, now));
+        }
         let reads = showing.reading.is_reading();
         let (reason, per_second) = match showing.reading {
             ReadingStatus::Waiting => (None, None),
@@ -127,10 +147,16 @@ impl Host {
             .map(|(plugin, drawing)| (plugin.manifest().name.as_str(), drawing.as_ref()))
             .collect();
         view.set("now", if reads { self.saying.entries(&telling) } else { Json::List(Vec::new()) });
-        view.set("not_needed", not_needed);
-        view.set("silent", self.plugins.silent());
-        view.set("declarations", Json::Object(self.declared.iter().map(|(owner, own)| (owner.as_str(), own.iter().map(|one| declaration(owner, one)).collect())).collect()));
-        view.set("plugins", plugins.iter().map(|(plugin, drawing)| self.plugin_view(plugin, drawing)).collect::<Json>());
+        if wants("not_needed") {
+            view.set("not_needed", not_needed);
+        }
+        if wants("silent") {
+            view.set("silent", self.plugins.silent());
+        }
+        if wants("declarations") {
+            view.set("declarations", Json::Object(self.declared.iter().map(|(owner, own)| (owner.as_str(), own.iter().map(|one| declaration(owner, one)).collect())).collect()));
+        }
+        view.set("plugins", plugins.iter().map(|(plugin, drawing)| self.plugin_view(plugin, drawing, whole)).collect::<Json>());
         let items: BTreeSet<i64> = plugins.iter().flat_map(|(_, drawing)| drawing.items.iter().copied()).collect();
         let icons = self.icons.as_ref().and_then(|icons| icons.versions(&items));
         view.set("icons", icons.map(|icons| Json::Object(icons.into_iter().map(|(id, version)| (id.to_string(), version.into())).collect())));
@@ -139,7 +165,9 @@ impl Host {
         view.set("earlier", earlier);
         view.set("share", self.share(looked));
         view.set("before_play", looked.before_play);
-        view.set("unsaved", unsaved);
+        if wants("unsaved") {
+            view.set("unsaved", unsaved);
+        }
         view
     }
 
@@ -188,10 +216,9 @@ impl Host {
     }
 
     /// One plugin's entry. `started` and `settings` come from the same values, so they always agree.
-    fn plugin_view(&self, plugin: &Running, drawing: &Drawing) -> Json {
+    fn plugin_view(&self, plugin: &Running, drawing: &Drawing, whole: bool) -> Json {
+        let wants = |name: &str| whole || !NOT_DRAWN_OF_A_PLUGIN.contains(&name);
         let manifest = plugin.manifest();
-        let values = self.values(&manifest.name);
-        let started = values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value));
         let groups = manifest.groups.iter().map(|group| {
             let found = Object::new().with("name", group.name.as_str()).with("description", group.description.as_str()).with("shown", group.shown);
             Json::Object(found)
@@ -200,14 +227,19 @@ impl Host {
         found.set("short_title", manifest.short_title.clone());
         found.set("on", plugin.on());
         found.set("problem", self.for_player(&plugin.shown_problem()));
-        found.set("started", started);
-        found.set("settings", object(&values));
-        found.set("own_page", matches!(self.page(&manifest.name), Some(Ok(Page::Own(_)))));
+        if wants("started") || wants("settings") {
+            let values = self.values(&manifest.name);
+            found.set("started", values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value)));
+            found.set("settings", object(&values));
+        }
+        if wants("own_page") {
+            found.set("own_page", matches!(self.page(&manifest.name), Some(Ok(Page::Own(_)))));
+        }
         found.set("groups", groups.collect::<Json>());
         let drawing = {
             // Locked once for the drawing, so that all its shapes are of one picture. It knows the look of every drawing, since the plugins got that after it
             let followed = locked(&self.following);
-            drawing.in_place(|follows| followed.following.place(follows))
+            drawing.in_place(|follows| followed.following.place(follows), wants)
         };
         if let Json::Object(drawing) = drawing {
             found.update(drawing);
