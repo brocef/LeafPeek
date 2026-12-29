@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: The overlay only draws what a fixed, checked description says, and tells the
   plugin what was clicked
-stage: spec
+stage: implement
 priority: medium

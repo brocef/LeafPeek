@@ -1,0 +1,421 @@
+# Plan: one kit for every plugin
+
+The spec beside this says what and why. Here is in which order, in which files, and what proves each step.
+
+**Names used here.** "B 9" is step 9 in the plan of `2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer`. "O 1a" is step 1a in the plan of `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`. "The Python branch" is `rust-next-without-python`, which is finished and waits for the owner's word.
+
+**The numbers are those of the spec's section 14.** Its steps 1 to 5 and 7 are planned here, in parts with letters. Its steps 6 and 8 to 12 are child items, at the end.
+
+**For every step:** a branch of its own, `plugin-kit-<step>`; the tests near it while building, then the project's full run once before its merge, on the Mac and on the Windows PC; `npm test`; `check-rules rust/`; `tcw validate`; and the project's usual review. `web/library/src/share/` is changed by none, and none touches the overlay's connection.
+
+## Order
+
+| Step | What | After | Can begin now? | Merged before Python is gone? |
+|---|---|---|---|---|
+| T1 | Trial: who is to blame for an end | – | **yes** | never merged |
+| T2 | Trial: the budget for files | – | **yes** | never merged |
+| 1a | The kit's ground, the function for tests, the first example | O 1a | **yes**, once O 1a is in `main` | yes |
+| 1b | `leafpeek run` starts a plugin file with Node | 1a | after 1a | yes |
+| 1c | Tables, items, formats and the look | 1a | after 1a | yes |
+| 1d | The helpers | 1a | after 1a | yes |
+| 2 | A plugin gets only what it reads | – | **yes** | yes |
+| 3a | The frame, the guard and the plugin's worker | 1a, T1, T2 | after these | better after |
+| 3b | The core speaks to plugins outside of it, and the view waits for them | 3a | after 3a | better after |
+| 3c | What happens when a plugin goes wrong | 3b | after 3b | better after |
+| 4a | Party Quester in TypeScript, not used yet | 1c | after 1c | yes |
+| 4b | The gate | 3c, 4a | after these | – |
+| 4c | The official site lets the frames in | 3a | after 3a | better after |
+| 4d | Party Quester changes over | 4b, 4c, B 12 | no | no |
+| 5a | The kit's files | 1b, 3b | after these | better after |
+| 5b | Room, and one store that is full | 5a | after 5a | better after |
+| 5c | One LeafPeek for each data folder, also on a disk without locks | – | **yes** | yes |
+| 7a | The core keeps, starts and removes plugins from files | 2, 3c, 5b, O 4a | no | no |
+| 7b | The library's functions and pages | 7a | no | no |
+| 7c | The whole in a real browser | 7b, O 4b, and 4d if the gate holds | no | no |
+
+**Nobody has to approve a change to the overlay's connection here,** since none is made. For the owner: 4b's numbers if a limit fails, and before the first deployment with 4d a word as for each deployment.
+
+### Why "better after"
+
+**The Python branch changes nearly every file of `web/library/src/reader/`,** mostly one comment each, and `tools/build-reader.mjs`, `web/local-app/reader/worker.config.ts` and `web/local-app/scripts/`. It also takes away the second reader, `python.ts`. Steps 3 and 5 build on the same files.
+
+So they may be built on top of that branch while it waits, and are merged after it. If the owner does not want it for long, they can be merged first, and that branch has the small merge.
+
+**Steps 1, 2, 4a and 5c do not have this problem.** Mostly they are new files. They share with that branch only `package.json`, `rust/dev/src/main.rs`, `rust/dev/tests/repository/main.rs`, and other sections of `docs/plugins.md`.
+
+**B's plan moves none of the files of steps 1 to 5.** B 1 changes names in the tests of `rust/host/src/plugins/program.rs`, where 1b changes the code.
+
+### Which run side by side
+
+| At the same time | Who | They share |
+|---|---|---|
+| T1 and T2 | Mac; Windows, then changed over | nothing |
+| 2 and 5c, beside O 1a | Mac; Windows; Mac | nothing |
+| 1b, 1c and 1d | Windows; Mac; Mac | the list in `web/plugin-kit/src/index.ts`, one line each |
+| 4a, beside 3a | Windows; Mac | nothing |
+| 4c, beside 3b | any two agents | nothing |
+| 4b | Mac and Windows, one after the other for their full runs | nothing |
+| 5a, beside 4b | Mac; Windows | nothing: 4b changes no code |
+| 3a, 3b, 3c; 5a, 5b; 7a, 7b, 7c | one after the other | they build on each other |
+
+3c and 5a both change `web/plugin-kit/src/guard.ts` and `rust/web/src/shut_in.rs`. Whoever comes second merges `main` first.
+
+## First what was never tried
+
+Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is never merged. They use made-up plugins and nothing of the site. What they found is a comment on this item. Each runs in the whole Chromium, not in the small one without windows, since only the whole one gives the frames a process of their own.
+
+### T1. Who is to blame for an end
+
+**The question:** does the rule of the spec's section 7 ("When all end at once") bring ours back each time, and count none of their ends?
+
+- **The page:** four frames with guards as ours, one as a plugin from a file, and a reader's worker that asks each guard once a second and holds the rule in a few lines of JavaScript.
+- **Case 1:** the plugin from a file fills its memory. It is started again five times within 10 minutes of the page's own clock, which the trial can run faster.
+- **Case 2:** ours end apart: one is ended by the page, others 5 and 30 seconds after it, while the plugin from a file runs.
+- **Case 3:** an end 61 seconds after the last plugin from a file has stopped, and then four more.
+- **Case 4:** the computer sleeps for some minutes, on the Mac and on Windows. Nothing is ended.
+- **Case 5:** the page lies behind another window for 10 minutes. Browsers slow down hidden pages; nothing is ended.
+
+| Outcome | Then |
+|---|---|
+| Ours draw again within 10 seconds in 1 and 2, none is counted, and in 3 all five count | 3c is built as the spec says |
+| Two questions without an answer come too early in 4 or 5 | More questions, or a longer pause between them, as long as 10 seconds hold. The new number goes into the spec |
+| Ours do not come back | Stop, and back to the spec: a second domain is the way out that it names |
+
+### T2. The budget for files
+
+**The question:** does the guard bound what hostile code hands over, without ever ending the Market Analyzer?
+
+- **Case 1:** bytes as large as the plugin's room, announced rightly, again and again without a pause.
+- **Case 2:** 1,000 files of 1 KB, again and again.
+- **Case 3:** 120 MB every 5 seconds for 10 minutes, with a room of 180 MB.
+- **Case 4:** case 3, while the reader is made to stand still for 3 seconds now and then, as when it reads a hard picture.
+- **Measured:** how long the reader is held up at most, how much memory each process has at its highest, and how many files arrive.
+
+| Outcome | Then |
+|---|---|
+| 1 and 2 are ended, the reader is held up for at most 100 ms; 3 and 4 are never ended | 5a is built as the spec says |
+| 3 or 4 is ended | The count begins when the reader has taken a file and not when the plugin hands it over. If that is not enough, back to the spec for another number |
+| The reader is held up longer | Files go over in parts of a fixed size. That changes "one message" in the spec's section 6, so it goes back there |
+
+**What these leave open:** Firefox and Safari. Step 4c looks at them.
+
+## 1. The kit
+
+### 1a. The kit's ground, the function for tests, the first example
+
+- **New, `web/plugin-kit/`,** a workspace of npm with the name `@leafpeek/plugin-kit`:
+  - `package.json`, `tsconfig.json` (without the types of the browser and of Node), `vite.config.ts`
+  - `src/index.ts`: what a plugin gets
+  - `src/kit.ts`: `on`, `draw`, `webPanel`, `overview`, `settings`, `handed`, `report`, `where`, `clock`, `room`, `limits`
+  - `src/messages.ts`: the messages of `docs/plugins.md`, "In another language", in and out
+  - `src/actions.ts`: an element's id from the function that it calls
+  - `src/manifest.ts`: finds the comment at the head of a file. What it says is checked by the core alone
+  - `src/testing.ts`: takes a plugin and messages, and gives back what it draws. It reads the form of the answer books
+  - `test/kit.test.ts`, `test/testing.test.ts`, `test/plugin-has-no-browser.test.ts`
+- **There already from O 1a:** `src/elements.d.ts`.
+- **New, `examples/plugins/`:** `kill-counter.js`, the example of the spec.
+- **New:** `tests/node/example-plugins.test.mjs`, which runs each example with the function for tests.
+- **Changed:** `package.json` (the workspace; `build:kit`), `package-lock.json`, `docs/plugins.md` (a first section on the kit, whose examples the test takes out of the document and runs).
+- **Proof:** the made-up plugin of `tests/plugins/every_part`, written once more in JavaScript in the kit's tests, gives drawings that the core's check accepts. `leafpeek-dev` is asked for that, through a new word `check-drawing` that reads a drawing from standard input (`rust/dev/src/main.rs`, `rust/dev/src/plugins.rs`).
+- **Meets:** the first half of criterion 6 (it runs without the browser), criterion 16 for what is there so far, criterion 15.
+
+### 1b. `leafpeek run` starts a plugin file with Node
+
+- **New:** `web/plugin-kit/src/node.ts`, built into `web/plugin-kit/built/node.mjs`, which is committed. It reads messages from standard input, one a line, and writes the answers.
+- **Changed:**
+  - `rust/host/src/plugins/manifest.rs`: reads the manifest from the comment too, with `name`, `version`, `kit` and `reads` needed there; `find` takes a `.js` file in a folder for plugins
+  - `rust/host/src/plugins/program.rs`: starts Node with the kit's program and the file. Without Node 24 the plugin's page says so in one line
+  - `rust/leafpeek/src/making.rs`: finds Node as it finds the player's Python today
+  - `rust/dev/tests/repository/built.rs`: `node.mjs` is as its sources are
+- **Tests:** `rust/host/tests/package.rs` (each wrong manifest and what it says; a file of more than 2 MB; one name twice), `rust/leafpeek/tests/run.rs` (the example draws under `leafpeek run` with made-up pictures).
+- **On Windows too,** since programs are started and ended there in another way.
+- **Unchanged:** plugins with a `plugin.yaml` and a command of their own.
+
+### 1c. Tables, items, formats and the look
+
+- **New in `web/plugin-kit/src/`:** `items.ts` (by name, several of one name, the price an NPC pays, `lookAlikes`, `straight`), `equipment.ts`, `maps.ts`, `format.ts`, and `look.ts`, which `leafpeek-dev look` writes.
+- **The tables are not copied.** The kit gets `items.json`, `shared-icons.json`, `pictures.json`, `equipment.json` and `maps.json` from `leafpeek/tables/` as text, when the manifest names them.
+- **Formats:** `web/library/src/read/formats.ts` stays where it is, and `format.ts` takes from it. The spec speaks of moving it to a place for both. That is not needed: the kit is built into one file, and the library may go on without knowing the kit.
+- **Changed:** `rust/dev/src/look_files.rs` (writes `look.ts`), `rust/dev/tests/repository/look.rs`.
+- **Tests:** `web/plugin-kit/test/items.test.ts` and `equipment.test.ts` with answers that the Rust version gives. They are new cases, written by a new word `kit-answers` of `leafpeek-dev` (`rust/dev/src/kit_answers.rs`) into `web/plugin-kit/test/answers/`. They ask for every item with a look-alike, every name that several items share, and 500 others. `format.test.ts` uses `tests/ui_parts/formats.json`.
+- **Meets:** what Party Quester needs of criterion 10.
+
+### 1d. The helpers
+
+- **New in `web/plugin-kit/src/helpers/`:** `rates.ts` (`RateTracker`), `stretches.ts`, `presence.ts`, `remembered-shop.ts`, `shop-slots.ts`, `covered.ts`, `whereabouts.ts`, `shop-window.ts` (places in it), `names.ts` (`same_name`, and the rule for a name seen in part).
+- **Tests:** `web/plugin-kit/test/helpers.test.ts` runs all of `rust/books/helpers.jsonl`.
+- **Proof that the test sees faults:** one planted fault for each helper makes it fail. They are named in the merge's note.
+- **Meets:** criterion 10 for `helpers.jsonl`.
+
+## 2. Only what it reads
+
+- **New:** `rust/host/src/plugins/portion.rs`. It knows for each value and each reader its panel, from `reader::analysis::ALL`, and makes the part of a state for a set of panels.
+- **Changed:**
+  - `rust/host/src/plugins/running.rs`: today there is one line for all plugins (`OfLooks`, and the same for what is shown). From now on there is one for each different set of panels, made at the first plugin that needs it
+  - `rust/types/src/protocol/send.rs`: a state is written with its values and `unread` left out by a rule
+  - `rust/host/src/plugins/manifest.rs`: keeps what `reads` names, beside what is read because of it
+  - `docs/plugins.md` ("What your plugin reads"), `docs/design.md`
+- **What the manifest names counts, and not what its events bring.** `events: [exp_received]` has the gain messages read (`manifest.rs:123`), but the plugin does not get their values. `docs/plugins.md` already tells authors to name what they take.
+- **A plugin that says nothing about `reads`** gets everything, as today. That exists only under `leafpeek run`, since a package must say it.
+- **`areas` stays whole** for all.
+- **Answer books: none changes.** Every state in `host-loop.jsonl` and `host-process.jsonl.gz` was looked at for this plan. Where one has a panel's value or something unread, the plugin says nothing about `reads`. `host-plugins.jsonl.gz` hands over its lines ready made, which do not pass this place.
+- **Tests:** `rust/host/tests/only_what_it_reads.rs`: one plugin for each panel that reads it alone, one with `reads: []` beside the Market Analyzer and the Debugger, and events only as named. The Tracker's test on what is bought in a player's shop runs with the state that it really gets.
+- **Speed:** the time of a step with all four plugins, before and after, with the recorded evenings. If it grows by more than a tenth of a millisecond on the Mac, the values are written once and put together for each set.
+- **Meets:** criterion 9.
+
+## 3. Shut in
+
+### 3a. The frame, the guard and the plugin's worker
+
+- **New in `web/plugin-kit/src/`:** `frame.ts` (the one script of the frame), `guard.ts` (what passes, how much, and the answers to the reader's questions), `worker.ts` (takes `Worker` away, loads the plugin by `import()`, gives it the kit).
+- **New:** `web/plugin-kit/plugin-frame.html`, a form into which the build puts the script. The build makes the policy with the script's checksum beside it.
+- **New in `web/library/src/reader/plugins/`:** `frames.ts` (the page's side: makes and ends frames, takes "ready" once and only from that frame's window), `channels.ts` (the reader's side: one channel for each plugin, the questions, and the second check of what arrives).
+- **Changed:**
+  - `web/library/src/reader/messages.ts`, `reader.ts`, `work.ts`: the page and the worker tell each other to start and end a plugin, and hand the channel over
+  - `tools/build-reader.mjs`: puts `plugin-frame.html`, the kit, the built plugins and the tables among the reader's files, which so get their version and checksum
+  - `tools/reader-page.mjs`: gives `plugin-frame.html` its own policy, in place of the one for the other files
+  - `web/library/reader-rust/worker.js`: built anew
+- **Tests:**
+  - `web/plugin-kit/test/guard.test.ts` and `frame.test.ts`: kinds, lengths, pace; a second message, and one from another window
+  - `web/library/test/reader/plugins.test.ts`: "ready" from another window, or twice
+  - `tests/browser/plugin-ways-out.test.mjs` with `tests/reader_page/plugin-ways-out.js`: all ways of criterion 1, over http and https. The certificate is made by the test for 127.0.0.1. One server listens for the packets of WebRTC and WebTransport
+  - in the same file, the control: a page without the policy, from which packets do arrive. Without it, silence would prove nothing
+- **Meets:** criteria 1 and 2 (Chromium), 20 for the library's server, 21.
+
+### 3b. The core speaks to plugins outside of it, and the view waits for them
+
+- **New:** `rust/web/src/shut_in.rs`: a second `Starts` with its `Run` (`rust/host/src/plugins/run.rs`). What the host sends gathers in a list that each call from the page's worker takes along. What a plugin says comes in by a new call, `heard`, with the number of its channel and not its name.
+- **Changed:**
+  - `rust/web/src/page.rs`: the calls `heard`, `file_heard`, `plugin_gone` and `alive`
+  - `rust/web/src/plugins.rs`: chooses between a plugin in the program and one that is shut in. All four of ours are still in the program
+  - `rust/host/src/driven/mod.rs`: the view is made when all plugins have answered, or after 50 ms, and once more for those that are late. With no shut-in plugin everything is as today
+  - `web/library/src/reader/rust.ts`, `reading.ts`: take the list along and keep the 50 ms
+- **Waiting states** are replaced by the newest, events never, as `send_state` does for programs.
+- **Tests:** `rust/web/src/page.rs` (its own tests, with a made-up plugin that answers at once, late, or not), `rust/host/tests/handed.rs`, `web/library/test/reader/reading.test.ts`, `tests/browser/plugin-draws.test.mjs` (the example draws in a real browser on the library's page).
+- **Proof that nothing else changed:** the reader's answer books and `tests/browser/reader.test.mjs` pass as they are.
+- **Meets:** criterion 6.
+
+### 3c. What happens when a plugin goes wrong
+
+Built on what T1 and T2 found.
+
+- **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, stopped and counted.
+- **Changed:**
+  - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five
+  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, and counts questions and not seconds
+  - `web/plugin-kit/src/guard.ts`: the pace, the size, and what is taken before the plugin is ready
+  - `rust/web/src/shut_in.rs`: the same limits once more, without trust in the guard; the message `refused`
+  - `docs/design.md` (section on plugins)
+- **"From a file"** is known here by the field that exists, `own`, until O 4a brings `from`.
+- **Tests:**
+  - `rust/host/tests/blame.rs`: the whole table of the spec's section 7, ends 0, 5, 30, 59 and 61 seconds apart, and a faulty plugin of ours that is turned off in spite of one from a file
+  - `tests/browser/plugin-goes-wrong.test.mjs`: criterion 3; criterion 4 with ours played by copies of the example; criterion 5 but for the files. It looks at what the page tells the test's server
+  - `rust/web/src/shut_in.rs` (its own tests): everything of criterion 5 without a guard
+- **The full test of memory** takes a whole Chromium and much memory. It is one test that runs in the full run and not in the quick one, and never twice at the same time.
+- **Meets:** criteria 3, 4 and 5, but for what 5a adds.
+
+## 4. Party Quester, and the gate
+
+### 4a. Party Quester in TypeScript, not used yet
+
+- **New:** `plugins/party_quester/` with `plugin.yaml`, `index.ts`, `party.ts`, `stacks.ts` and `words.ts`, after the files of `rust/quester/src/`; `plugins/built/party_quester.js`, committed; `plugins/tsconfig.json` without the types of the browser and Node; `plugins/vite.config.ts`.
+- **New tests:**
+  - `plugins/test/books.test.ts`: all 4,473 messages of `rust/books/quester.jsonl`
+  - `tests/node/plugins-use-the-kit.test.mjs`: a plugin's folder imports from itself and the kit alone, and is checked without `fetch` and `document`. A planted line that breaks each rule makes it fail
+- **Changed:** `package.json` (the workspace and `build:plugins`), `rust/dev/tests/repository/built.rs`.
+- **Nobody uses it yet.** The Rust version stays the one that players have.
+- **Meets:** criterion 7, the first two tests, and criterion 10 for `quester.jsonl`.
+
+### 4b. The gate
+
+Measured before the change-over, so that nothing has to be taken back when a limit fails.
+
+- **New:** `tests/browser/measure/gate.mjs`, run by hand. It plays the recorded evenings through the reader with the Rust version, then with the one in TypeScript, then with four copies under different names.
+- **Where:** the Mac and the Windows PC, in Chrome, with the window behind another one.
+- **The numbers of the spec's section 11,** with the computers and the date, are a comment on this item.
+- **If all hold:** 4d, the trial for the Market Analyzer, and the other plugins can go on.
+- **If one fails:** the numbers go to the owner with a proposal. Steps 5 and 7 can go on, since other developers' plugins do not depend on the gate. No plugin of ours is moved.
+- **Meets:** criterion 14.
+
+### 4c. The official site lets the frames in
+
+**This comes before 4d and not with the spec's step 8.** Once Party Quester changes over, the site itself needs a frame for it. What waits for step 8 is only the loading of strangers' files.
+
+- **Changed in `official-web-app/`:** `shared/reader-files.ts` (one policy for `plugin-frame.html`, in place of that for the other files), `shared/policy.ts` (`frame-src` with that one file), `Caddyfile` (both, in the same words).
+- **Tests there:** `test/plain/reader-files.test.ts`, `test/plain/policy.test.ts`, `test/container/compose.test.ts` and `test/two-builds/site.test.ts` (one policy and not two), and new `test/browser/plugin-ways-out.test.ts`, which runs the hostile plugin of 3a under the site's real policy with a signed-in player.
+- **By hand, by an agent:** the same hostile plugin in Firefox and in WebKit, with the result in `docs/compatibility.md`. The spec asks for it before step 8. It is done here, because from 4d on our own plugin needs the frame in every browser that a player uses.
+- **If a browser fails to shut it in or to run it:** the site says there that plugins do not run, and this goes to the owner before a deployment.
+- **Meets:** criteria 1 (the site's own policy), 2 and 20.
+
+### 4d. Party Quester changes over
+
+- **Changed:**
+  - `rust/web/src/plugins.rs`: Party Quester comes from its file and is shut in
+  - `rust/leafpeek/src/own_plugins.rs`: `leafpeek run` starts the built file with Node
+  - `rust/dev/src/small_plugins.rs`, `rust/dev/src/testing.rs`, `rust/dev/src/plugin_program.rs`: without Party Quester
+  - `rust/Cargo.toml`, `rust/web/Cargo.toml`, `rust/leafpeek/Cargo.toml`, `rust/dev/Cargo.toml`: without `quester`
+- **Deleted:** `rust/quester/` and `leafpeek/plugins/party_quester/`. The book stays.
+- **Tests:** `tests/browser/built-as-a-strangers.test.mjs`: the built file under another name draws the same as the built-in one. `official-web-app/test/browser/party.test.ts` passes unchanged.
+- **After B 12,** so that no player of a new version runs it outside the browser and would need Node.
+- **Meets:** criterion 7 whole, for Party Quester.
+
+## 5. Files, room and saving
+
+### 5a. The kit's files
+
+- **New:** `web/plugin-kit/src/files.ts` (`read`, `write`, `append`, `remove`, `list`), `examples/plugins/shopping-list.js`, the second example, with a table, settings and a file.
+- **Changed:**
+  - `web/plugin-kit/src/guard.ts`: bytes only when announced, the budget over 10 seconds, one at a time
+  - `web/plugin-kit/src/node.ts`: writes in the plugin's folder itself, a new file first that then takes the old one's place
+  - `rust/web/src/shut_in.rs`: names, lengths and the budget once more; a file takes its place only when it is whole
+  - `web/library/src/reader/rust.ts`: hands the bytes over beside the text
+- **At its end** a plugin has 2 seconds, and then the reader makes its last save (`web/library/src/reader/work.ts`).
+- **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5; a worker ended in the middle of handing over 100 MB; two tabs.
+- **Meets:** criterion 5 whole, criterion 18 but for the database, criterion 19.
+
+### 5b. Room, and one store that is full
+
+- **New:** `rust/host/src/plugins/room.rs`: the order of the spec's section 6 as one function: which file belongs to which of the four rows, what there is, and what may still be written.
+- **Changed:**
+  - `web/library/src/reader/keeping.ts`: the numbers of the four rows; holds back one store by itself and saves the rest; says which one
+  - `web/library/src/reader/messages.ts`: `Keeping` names the store that is full
+  - `web/library/src/pages/PluginPage.tsx` and `Banner.tsx`: the line that tells the player
+  - `rust/web/src/shut_in.rs`: refuses with `no room`; tells the guard what is left
+  - `rust/host/src/in_browser.rs`: no new picture of an item beyond its row
+  - `docs/browser-reader.md`, `docs/design.md`
+- **The same table in both languages:** `tests/room.json` holds made-up folders and what may be kept. `rust/host/tests/room.rs` and `web/library/test/reader/keeping.test.ts` both use it.
+- **Tests in a real browser:** `tests/browser/room.test.mjs`: the folders of criterion 17, but for "not let in", which 7a brings.
+- **Meets:** criterion 17 in part.
+
+### 5c. One LeafPeek for each data folder, also on a disk without locks
+
+- **Changed:** `rust/leafpeek/src/around.rs` (says whether the disk knows locks; today such a disk stops nobody), `rust/leafpeek/src/making.rs` (then no plugin starts that keeps data, and a line says why).
+- **Which plugins keep data:** ours, by a list that goes with the field `own`; from 1b on, a package that asks for files or a database in its manifest.
+- **Tests:** `rust/leafpeek/tests/run.rs`, with files that refuse a lock, and with a second start on the same folder.
+- **The other half of the spec's sentence,** a database with a journal beside it, belongs to the kit's database (child item).
+- **Meets:** criterion 22.
+
+## 7. Loading, removing and standing in
+
+### 7a. The core keeps, starts and removes plugins from files
+
+- **New:** `rust/host/src/plugins/loaded.rs`: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`; what is new against the version before; the copy for a stand-in; "Go back".
+- **New:** `rust/host/src/plugins/names_of_others.rs`: the one list of fields with other players' names, and the switch in its two positions. **The switch stands at "no" until the owner has answered,** since that position gives a plugin less.
+- **Changed:**
+  - `rust/web/src/page.rs`: the calls `look_at_package`, `load`, `remove`, `go_back`
+  - `rust/web/src/shut_in.rs`: a channel is tied to one place when it is made
+  - `rust/host/src/plugins/room.rs`: whether it is let in, for its code, what it asks to keep, and the copy
+  - `rust/host/src/plugins/portion.rs`: leaves out what the switch says
+  - `rust/host/src/plugins/running.rs`: ours start first; `from` is `file` for these, by the field of O 4a
+- **Tests:** `rust/host/tests/loaded.rs`: criterion 12 with bytes compared, a save that comes after "Go back", names with `../`, a file that asks for more than before; `rust/host/tests/names_of_others.rs`: both positions of the switch.
+- **Meets:** criteria 12 and 23.
+
+### 7b. The library's functions and pages
+
+- **Changed:**
+  - `web/library/src/reader/reader.ts`, `index.ts`: `look at`, `load`, `load again`, `remove` and `go back` as functions
+  - `web/library/src/pages/`: new `LoadPlugin.tsx` (the button, the list before loading, the two sentences) and `LoadedPlugins.tsx`; `PluginPage.tsx` (from a file, the time it takes, "Stopped, because…"), `routes.ts`, `navigation.tsx`
+  - `web/local-app/reader/main.tsx`: switches it on for the small page
+- **A page of somebody else's** gets the functions, and the button only when it asks for it. So the official site shows nothing new until its own step.
+- **Tests:** `web/library/test/pages/load-plugin.test.tsx`: each line of the list, only what is new at an update, the missing tick without room, the line on Party Quester's numbers. `npm run check:next`.
+
+### 7c. The whole in a real browser
+
+- **New tests:** `tests/browser/load-plugin.test.mjs`: loading, removing, standing in and going back on the small page; no code has run before "Load"; two tabs; the rest of criterion 17. `tests/browser/plugin-goes-wrong.test.mjs`: criterion 4 once more with a file that was really loaded.
+- **Documents:** the sync below.
+- **Meets:** criteria 4, 13, 16, 17 and 19 whole.
+
+## Documentation Sync
+
+Written with the step that brings the change, and looked through once more at the end with the `documentation-sync` skill.
+
+| Document | What | Step |
+|---|---|---|
+| `docs/plugins.md` [Public-Plugin-API] | the kit, the package, only what it reads, files and room, what ends a plugin, trying it in the browser and with Node. "In another language" stays, for development | 1a to 7c |
+| `examples/` | `examples/plugins/` with a README of a few lines | 1a, 5a |
+| `docs/displays.md` [Public-Display-API] | the reader's functions for plugins, the policy that a page needs for the frame | 3a, 7b |
+| `docs/browser-reader.md` | the new files, their policy, the four rows of room | 3a, 5b |
+| `docs/design.md` [Design-Decision] | where plugins run and what shuts them in; blame; room; what stays of `own`; a dated line in the review history | 2, 3, 5b |
+| `docs/privacy.md` | what a plugin from a file can see and cannot do | 7c |
+| `docs/compatibility.md` | browsers in which plugins are shut in, with what 4c found | 4c |
+| `docs/for-developers.md` | the site's policy for one's own site | 3a |
+| `docs/bundled-plugins.md` | Party Quester's place | 4d |
+| `README.md` [Public-API] | one sentence on loading a plugin and one on writing one | 7c |
+| `CONTRIBUTING.md`, `AGENTS.md` | `web/plugin-kit/`, `plugins/`, what is built and committed | 1a, 4a |
+| `docs/screenshots/` | only if a picture shows a changed page | 7b |
+| `docs/release-notes/upcoming/<this item>.md` [User-Visible] | one store that is full no longer stops the others; a plugin gets only what it reads; loading from a file on one's own page | 2, 5b, 7c |
+| Not touched | `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`, `docs/look.md` | |
+
+**Records,** by the `capabilities-create` and `taxonomy-create` skills: `plugins/write-one` and the terms `plugin-kit`, `plugin-package`, `app/manifest` in 1b; `host/isolation`, `apps/reader-in-browser`, `shut-in-plugin`, `app`, `app/app-protocol` in 3c; `plugins/party-quester` in 4d; `plugins/load-from-file`, `host/manage-apps`, `apps/displays` in 7c. `official-web-app/plugin-pages` and the other two plugins' records go with their child items.
+
+## Verification
+
+What tests cannot check. Each result is a comment on this item.
+
+| | Where | One sentence for the owner |
+|---|---|---|
+| Q1 | the site in a preview or locally, after 4d | Play a party quest with Party Quester on, and say whether its numbers and your party's are right. |
+| Q2 | the same evening | Say whether reading or the overlay felt slower than before. |
+| Q3 | the small page, after 7c | Load `examples/plugins/kill-counter.js`, and say whether the list before "Load" tells you in plain words what it may do. |
+| Q4 | the small page, after 7c | Load a stand-in for Party Quester and go back to LeafPeek's own, and say whether everything is as it was. |
+
+**By an agent:** Firefox and WebKit (4c); the gate on both computers (4b); the frames on Windows in Edge (3c).
+
+**No recording is needed from the owner,** so there is no collection task.
+
+## Every criterion of the spec
+
+| Criterion | Step |
+|---|---|
+| 1, 2 | 3a, 4c |
+| 3 | 3c |
+| 4 | T1, 3c, 7c |
+| 5 | T2, 3c, 5a |
+| 6 | 1a, 3b |
+| 7 | 4a and 4d; for each other plugin in its child item |
+| 8 | child item "Nothing in the core knows LeafPeek's own plugins" |
+| 9 | 2 |
+| 10 | 1d, 4a; the rest in the child items of the Tracker, the Debugger, the database and the Market Analyzer |
+| 11 | the folder: O R; opening it: the child items of the Tracker and the Market Analyzer |
+| 12, 23 | 7a |
+| 13 | 7a, 7c |
+| 14 | 4b |
+| 15 | every step |
+| 16 | 1a, 7c |
+| 17 | 5b, 7c |
+| 18 | 5a; the database in its child item, the 15 seconds of an open shop in the Market Analyzer's |
+| 19 | 5a, 7c |
+| 20 | 3a, 4c |
+| 21 | 3a |
+| 22 | 5c |
+| 24 | child item of the trial |
+
+## The child items
+
+Each has a request with what the spec says. None is planned yet. They lie beside this item and not inside its folder (`--flat`), because paths inside it would be too long for Windows.
+
+| Spec's step | Child item | Waits for, in this item or elsewhere |
+|---|---|---|
+| 6 | `2026-12-29-trial-for-the-market-analyzer-sqlite-and-a-year-s-records-in-a-shut-in-plugin` | 4b |
+| – | `2026-12-29-the-plugin-kit-has-a-database` | the trial, 5b |
+| 8 | `2026-12-29-players-load-plugins-from-files-on-the-official-site` | 7c, the texts, the owner |
+| 9 | `2026-12-29-the-progression-tracker-is-written-with-the-plugin-kit` | 4b, 5b, its new book |
+| 10 | `2026-12-29-the-debugger-is-written-with-the-plugin-kit` | 4b, 4d, O 2 |
+| 11 | `2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit`, with a spec of its own | the trial, the database, its new books, O 2 |
+| 12 | `2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins` | the three plugins |
+
+**What is entered as a blocker** is only what has to be finished as a whole. An item that waits for a single step of this one or of the overlay's names that step in its request.
+
+**This item is finished when its children are.** Criteria 7, 8, 10, 11, 18 and 24 are met only there.
+
+**The database comes after the trial,** though the trial needs SQLite. The trial builds it as a throwaway, because its numbers decide how a store is saved.
+
+## Risks that stay
+
+- **The rule on blame and the budget for files are untried** until T1 and T2. Step 3 rests on both.
+- **From 4d on our own plugins need a frame** in every browser that players use. Firefox and Safari have never been tried with LeafPeek. 4c finds out before a deployment.
+- **The gate can fail.** Then the kit is there for others, and ours stay in Rust until the owner has decided.
+- **The view can come up to 50 ms later** when a plugin is slow. The gate measures it.
+- **Two versions of the helpers** have to stay equal until the last plugin has moved. `helpers.jsonl` holds them together.
+- **The owner's answer on other players' names** is open. 7a builds both positions and begins with "no".
+- **All plugins share a process in Chromium.** One from a file can still interrupt ours each time that the player starts it.
