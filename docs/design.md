@@ -3777,6 +3777,9 @@ time order:
 - **frame**: time, window identifier, window geometry, and either a whole lossless PNG, or a list of
   **positioned crops** (each a PNG plus its frame position), which replay reads but nothing writes yet; and, when it was timed,
   how long the capture took;
+- **unchanged** (written by `cargo dev record-fast` alone, which keeps up to 60 pictures a second): the time of a picture that
+  equals the one before, without a file. Whatever plays a recording passes over it. This entry and the frames of such a
+  recording have an `age` where the system tells it: so many seconds before its time the screen had shown the picture;
 - **capture failure**: time and reason (section 5.2);
 - **window found / lost**: time, window identifier and geometry;
 - **note**: time and text typed while recording;

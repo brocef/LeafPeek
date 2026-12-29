@@ -6,7 +6,7 @@ use std::path::Path;
 
 use files::Files;
 use frames::cutting::{self, Purpose};
-use frames::recording::read_entries;
+use frames::recording::{UNCHANGED, read_entries};
 use frames::{Problem, labels};
 use types::Json;
 
@@ -85,6 +85,9 @@ fn summarise(files: &dyn Files, path: &Path) -> Result<Vec<String>, Problem> {
         format!("drawing sizes: {}", listed(sizes.iter().map(|(width, height)| format!("{width} × {height}")).collect(), "none")),
         format!("windows found / lost: {} / {}", of_kind("window_found"), of_kind("window_lost")),
     ];
+    if of_kind(UNCHANGED) > 0 {
+        lines.push(format!("pictures equal to the one before: {}", of_kind(UNCHANGED)));
+    }
     if let Some(category) = header.get("category").filter(is_something) {
         lines.push(format!("category: {}", said(category)));
     }

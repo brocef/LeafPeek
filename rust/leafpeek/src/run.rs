@@ -10,7 +10,7 @@ use files::Files;
 use frames::clips::Clips;
 use host::collecting::OfEngine;
 use host::core::Host;
-use host::joining::CoreLogs;
+use host::joining::{CoreLogs, Reader};
 use host::screen::{self, IconPixels, Opens, Screen, Tells};
 use host::targets::{Answer, Targets};
 use look::Tone;
@@ -187,6 +187,11 @@ fn canvas(wanted: bool, clicked: bool, make: impl FnOnce() -> Result<Overlay, En
 }
 
 pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -> Done {
+    run_told(given, around, server, clicked, |_, _| ())
+}
+
+/// The same. `told` is given the host and the engine before they start, for a developer's command that measures the real run (`cargo dev replay-live`).
+pub fn run_told(given: &Given, around: &Around, server: QuietServer, clicked: bool, told: impl FnOnce(&Arc<Host>, &Arc<Reader<Clips>>)) -> Done {
     let (page, port) = (address(server.port()), server.port());
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
@@ -222,6 +227,7 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     let _settings = around.hold_settings()?; // `making::host` holds the data folder, which can be another one
     let (host, reader, _held) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);
+    told(&host, &reader);
     if let Some(collector) = &collector {
         collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone() }));
     }

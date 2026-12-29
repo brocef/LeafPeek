@@ -18,7 +18,7 @@ files.workspace = true
 helpers.workspace = true
 host.workspace = true
 frames.workspace = true
-mac.workspace = true
+mac = { workspace = true, features = ["lasting"] }
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 overlay.workspace = true

@@ -35,7 +35,8 @@ pub struct Shot {
 }
 
 /// Where the window is now, and how it is pictured there.
-struct Placed {
+#[derive(Clone)]
+pub(crate) struct Placed {
     bounds: Rect,
     current: GameWindow,
     scale: usize,
@@ -43,7 +44,7 @@ struct Placed {
 
 impl Placed {
     /// Or why the window cannot be pictured.
-    fn of(macos: &impl Asks, window: &GameWindow) -> Result<Self, CaptureFailure> {
+    pub(crate) fn of(macos: &impl Asks, window: &GameWindow) -> Result<Self, CaptureFailure> {
         if !macos.permitted() {
             return Err(CaptureFailure::new(CaptureReason::PermissionMissing, "Screen Recording is not allowed"));
         }
@@ -58,12 +59,24 @@ impl Placed {
     }
 
     /// The width and the height, in pixels, of a picture of the whole window.
-    fn size(&self) -> (usize, usize) {
+    pub(crate) fn size(&self) -> (usize, usize) {
         let side = |points: f64| points.round_ties_even() as usize * self.scale;
         (side(self.bounds.width), side(self.bounds.height))
     }
 
-    fn frame(self, shot: &Shot) -> Result<Frame, CaptureFailure> {
+    #[cfg(all(target_os = "macos", feature = "lasting"))] // for `stream` alone
+    pub(crate) fn window(&self) -> &GameWindow {
+        &self.current
+    }
+
+    /// Whether a picture of the window has the same size as at another moment, and the game's drawing the same place and size in it.
+    #[cfg(all(target_os = "macos", feature = "lasting"))]
+    pub(crate) fn is_as_large_as(&self, other: &Self) -> bool {
+        let inside = |placed: &Self| (placed.size(), placed.current.drawing, placed.current.screen.y - placed.bounds.y);
+        self.scale == other.scale && inside(self) == inside(other)
+    }
+
+    pub(crate) fn frame(self, shot: &Shot) -> Result<Frame, CaptureFailure> {
         let failed = |detail: String| CaptureFailure::new(CaptureReason::Failed, detail);
         // Python lets this one error through to its caller; here it is a reason like the others.
         let pixels = shot.pixels().map_err(failed)?;
