@@ -1,13 +1,21 @@
 //! Starting programs, and being asked to stop, on macOS and Linux. Follows `leafpeek/platform/posix.py`, and `handle_once` in `base.py`.
 //!
-//! A program is started in a session of its own, which makes it the leader of a new process group: a set of processes that one signal ends together.
-//! The terminal's Ctrl+C then reaches LeafPeek alone, which says goodbye to its plugins itself.
+//! A program is started as the leader of a new process group: a set of processes that one signal ends together. The terminal's Ctrl+C then reaches LeafPeek
+//! alone, which says goodbye to its plugins itself.
+//!
+//! **Nothing here may copy LeafPeek's own process** (`fork`), as Rust does for a program with `pre_exec`, or whose file it has to look for in another `PATH`.
+//! Such a copy has only the one thread that asked for it. On a Mac, if another thread was just setting up a part of the system's library, the copy
+//! finds that half done and macOS ends it, before the program has begun: 3 of 49 starts lost a plugin so (2026-12-28). Otherwise Rust asks the
+//! system for the new program directly (`posix_spawn`), and no copy is made.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
@@ -35,8 +43,8 @@ impl Processes for PosixProcesses {
             return Err(wrong("a command as one string is only for Windows; give its words as a list"));
         };
         let (name, arguments) = words.split_first().ok_or_else(|| wrong("a command needs at least the program's name"))?;
-        let mut command = Command::new(name);
-        command.args(arguments);
+        let mut command = Command::new(in_full(name, folder.as_deref(), environment.as_deref()));
+        command.arg0(name).args(arguments).process_group(0);
         if let Some(folder) = folder {
             command.current_dir(folder);
         }
@@ -64,12 +72,25 @@ impl Processes for PosixProcesses {
             other => file_for(other, &mut pipes.errors)?.into(),
         });
         command.stdout(output);
-        // SAFETY: the function runs in the new process before the program itself, where only calls are allowed that a signal handler may make too.
-        // `setsid` is one, and the function does nothing else but read the number of the last error.
-        unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }) };
         let started = command.spawn()?;
         Ok(Box::new(PosixChild { id: started.id(), stoppable, detached, state: Mutex::new(State { program: started, code: None }), pipes: Mutex::new(pipes) }))
     }
+}
+
+/// Where a program's file is, as the system would find it from the new program's folder and with its `PATH`. The name as it is, when it is nowhere: starting it
+/// then says why it cannot be.
+fn in_full(name: &OsStr, folder: Option<&Path>, environment: Option<&[(OsString, OsString)]>) -> PathBuf {
+    let from = |place: &Path| std::path::absolute(folder.map_or_else(|| place.to_owned(), |folder| folder.join(place)));
+    if name.as_bytes().contains(&b'/') {
+        return from(Path::new(name)).unwrap_or_else(|_| name.into());
+    }
+    let path = match environment {
+        Some(environment) => environment.iter().rev().find(|(variable, _)| variable == "PATH").map(|(_, path)| path.clone()),
+        None => std::env::var_os("PATH"),
+    };
+    let path = path.unwrap_or_else(|| "/usr/bin:/bin".into());
+    let program = |file: &PathBuf| file.metadata().is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0);
+    std::env::split_paths(&path).filter_map(|place| from(&place.join(name)).ok()).find(program).unwrap_or_else(|| name.into())
 }
 
 fn wrong(why: &str) -> io::Error {

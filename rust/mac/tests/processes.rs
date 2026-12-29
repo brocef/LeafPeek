@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -302,11 +302,55 @@ fn a_program_gets_the_folder_the_environment_and_the_pipes_that_were_asked_for()
 }
 
 #[test]
-fn a_program_is_the_leader_of_a_session_of_its_own() -> Done {
+fn a_program_is_the_leader_of_a_group_of_its_own() -> Done {
     let child = start(script("read line"))?;
     let number = child.id() as libc::pid_t;
-    // SAFETY: both calls take a number and only answer with one.
-    assert_eq!(unsafe { (libc::getsid(number), libc::getpgid(number)) }, (number, number));
+    // SAFETY: the call takes a number and only answers with one.
+    assert_eq!(unsafe { libc::getpgid(number) }, number);
+    Ok(())
+}
+
+/// How often this test program was copied, which `counted` below notes.
+static COPIED: AtomicUsize = AtomicUsize::new(0);
+
+extern "C" fn counted() {
+    COPIED.fetch_add(1, Ordering::SeqCst);
+}
+
+/// A copy of a program with several threads can be ended by macOS before the new program begins (the top of `posix.rs`). The system calls `counted` before each.
+/// Tried as plugins are started, with a folder and an environment of their own: a program by its whole path, by a path from its folder, and by its name alone.
+#[test]
+fn starting_a_program_never_copies_this_one() -> Done {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `counted` may be called at any time and on any thread, since it only adds to a number; and it is there as long as the program.
+    assert_eq!(unsafe { libc::pthread_atfork(Some(counted), None, None) }, 0);
+    let folder = std::env::temp_dir().join(format!("leafpeek-uncopied-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("programs"))?;
+    let file = folder.join("programs/own");
+    std::fs::write(&file, "#!/bin/sh\necho \"$1 $OWN\"; pwd -P\n")?;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
+    let environment = |path: &str| Some(vec![("PATH".into(), path.into()), ("OWN".into(), "its own".into())]);
+    let (whole, programs) = (file.to_string_lossy().into_owned(), folder.join("programs").to_string_lossy().into_owned());
+    let mut told = Vec::new();
+    for (name, path) in
+        [(whole.as_str(), "/usr/bin:/bin"), ("programs/own", "/usr/bin:/bin"), ("./programs/own", "/usr/bin:/bin"), ("own", &format!("/nowhere:{programs}")), ("own", "programs")]
+    {
+        let command = CommandLine::words([name, "word"]);
+        let child = start(Program { folder: Some(folder.clone()), environment: environment(path), output: Output::Pipe, ..Program::new(command) })?;
+        let mut printed = String::new();
+        output(&child)?.read_to_string(&mut printed)?;
+        told.push((printed, child.wait(LIMIT)?));
+    }
+    let expected = (format!("word its own\n{}\n", folder.canonicalize()?.display()), Some(0));
+    std::fs::remove_dir_all(&folder)?;
+    assert_eq!(told, vec![expected; 5]);
+    assert_eq!(COPIED.load(Ordering::SeqCst), 0);
+    // The system does call it: a program with `pre_exec` is started by a copy
+    let mut copied = std::process::Command::new("/usr/bin/true");
+    // SAFETY: the function does nothing.
+    unsafe { std::os::unix::process::CommandExt::pre_exec(&mut copied, || Ok(())) };
+    assert!(copied.status()?.success());
+    assert_eq!(COPIED.load(Ordering::SeqCst), 1);
     Ok(())
 }
 
