@@ -41,3 +41,5 @@ From the owner, the same day:
 
 - **No special access:** none of the plugins that this project develops has any, except perhaps the Debugger and the Development plugin. So the Progression Tracker, the Market Analyzer and Party Quester have none.
 - **Plain JavaScript has to do:** the owner asked whether a developer could write a plugin in it. The kit must therefore work from plain JavaScript, without a build step, whatever language our own plugins are written in. One of the examples is in plain JavaScript.
+- **TypeScript** is the language of our own plugins and of the kit (confirmed by the owner). Other developers may use plain JavaScript.
+- **Drawing on the game** goes only through the overlay's fixed description, which has a work item of its own.
