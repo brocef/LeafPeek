@@ -6,12 +6,15 @@ mod folder;
 mod records;
 
 use std::path::Path;
+use std::rc::Rc;
 
 use folder::Folder;
 use leafpeek_market::field::Field;
+use leafpeek_market::page::{Action, Page, Told};
 use leafpeek_market::prices;
 use leafpeek_market::shops::LeftOut;
 use leafpeek_market::store::{Store, USUAL_WAIT};
+use plugin::Given;
 use records::{NOW, look, looked, outside, row, visited};
 use rusqlite::Connection;
 
@@ -100,6 +103,22 @@ fn an_item_seen_only_in_looks_is_among_the_items() {
     looked(&other, "Wares", 70.0, &[("Topaz", 5, false)]);
     assert_eq!((items(&store), items(&other)), (items(&read_only(&folder.database())), items(&store)));
     assert_eq!(items(&store).len(), 3);
+}
+
+#[test]
+fn an_item_s_page_says_that_the_seller_was_not_read() {
+    let store = Rc::new(records::store());
+    visited(&store, "Seller A", "Some wares", 60.0, &[("Topaz", 5, false)]);
+    looked(&store, "Made-up wares", 60.0, &[("Opal", 100, false)]);
+    let mut page = Page::new(store, Rc::new(|| NOW));
+    page.act(Action::Search, Given::Text("opal".to_owned()));
+    let told = Told { problems: Vec::new(), shop: None, verdict: None, under: Vec::new() };
+    let sections: Vec<String> = page.parts(&told, -10, 10).unwrap().iter().map(|part| types::Json::from(part.message()).written()).collect();
+    let item = sections.iter().find(|section| section.contains("Made-up wares")).unwrap_or_else(|| panic!("{sections:?}"));
+    assert!(item.contains("Not read") && item.contains("Opal"), "{item}");
+    // The newest listings and the counts are those of shops with a seller
+    let others: String = sections.iter().filter(|section| *section != item).cloned().collect();
+    assert!(others.contains("Some wares") && others.contains("1 shop visit,"), "{others}");
 }
 
 #[test]

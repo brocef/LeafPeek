@@ -26,6 +26,7 @@ use types::{FromJson, Json, Object, PlayerShop};
 use crate::db::{Answer, Trouble};
 use crate::groups::Group;
 use crate::hovers::Places;
+use crate::looks::{self, Looks};
 use crate::page::{Action, NoShop, Page, Shop, Told};
 use crate::prices::{self, GroupPrices, Groups, MarketValue, OwnLast, Values};
 use crate::rows::Row as ShopRow;
@@ -170,6 +171,8 @@ pub struct Analyzer {
     clock: Rc<dyn Fn() -> f64>,
     store: Option<Rc<Store>>,
     visits: Visits,
+    /// The shops whose seller does not read.
+    looks: Looks,
     /// The game's window "To sell", and which item it is for.
     to_sell: to_sell::Window,
     /// The web page, once the store is open.
@@ -178,12 +181,16 @@ pub struct Analyzer {
     world: Option<String>,
     /// Visits still to write, oldest first, each with whether it has ended.
     waiting: Vec<(Shared, bool)>,
+    /// The looks still to write. They wait apart, since no visit's sales depend on them.
+    waiting_looks: Vec<looks::Shared>,
     /// When the database last refused a write, and why, until it takes one.
     refused: Option<(f64, String)>,
     /// Why the records could not be read, as last written to the log.
     logged: Option<String>,
     /// Visits dropped for an error of their own, and not written since.
     lost: Vec<Shared>,
+    /// And the looks.
+    lost_looks: Vec<looks::Shared>,
     /// When the shop last taken in was read, which is its picture's own time.
     taken: Option<f64>,
     kept: RefCell<Kept>,
@@ -244,13 +251,16 @@ impl Analyzer {
             clock,
             store: None,
             visits: Visits::default(),
+            looks: Looks::default(),
             to_sell: to_sell::Window::default(),
             page: None,
             world: None,
             waiting: Vec::new(),
+            waiting_looks: Vec::new(),
             refused: None,
             logged: None,
             lost: Vec::new(),
+            lost_looks: Vec::new(),
             taken: None,
             kept: RefCell::default(),
             kept_groups: RefCell::default(),
@@ -309,9 +319,11 @@ impl Analyzer {
         store.hurry();
         store.ask_again();
         self.refused = None; // so that what waits is tried once more
+        let look = self.looks.end();
+        self.wait_for(look);
         let open = self.visits.open.clone().map(|open| (open, true)); // a shop still open is written as ended
         let written = self.write_all(&store, open.into_iter().collect());
-        let lost = self.lost.len() as i64 + self.not_saved();
+        let lost = (self.lost.len() + self.lost_looks.len()) as i64 + self.not_saved();
         if lost > 0 {
             self.log.push(format!("{} could not be kept", shop_visits(lost)));
         }
@@ -337,14 +349,23 @@ impl Analyzer {
 
     /// One being stocked has no record.
     fn not_saved(&self) -> i64 {
-        self.waiting.iter().filter(|(visit, _)| visit.borrow().recorded).count() as i64
+        (self.waiting.iter().filter(|(visit, _)| visit.borrow().recorded).count() + self.waiting_looks.len()) as i64
+    }
+
+    /// Has a look written with the next visits. One that waits already is written as it is then.
+    fn wait_for(&mut self, look: Option<looks::Shared>) {
+        let Some(look) = look else { return };
+        self.lost_looks.retain(|other| !Rc::ptr_eq(other, &look)); // tried again
+        if !self.waiting_looks.iter().any(|other| Rc::ptr_eq(other, &look)) {
+            self.waiting_looks.push(look);
+        }
     }
 
     /// Writes the visits, after those still waiting. When the database refuses one (it is locked or full, say), that one and all after it wait, and none is tried
     /// for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not 5 (`Store::hurry`), since nothing is drawn meanwhile.
     /// They are written in order, because a visit's sales are worked out from the same shop's visit before it. Any other error is the visit's own: it is dropped,
     /// or it would hold up the rest for good, and is told once the rest are written. The own shop has no record while it is being stocked: then only that is kept
-    /// (`Store::stocks`).
+    /// (`Store::stocks`). The looks that wait come after the visits, by the same rules.
     fn write_all(&mut self, store: &Store, visits: Vec<(Shared, bool)>) -> Result<(), NotWritten> {
         for (visit, finished) in visits {
             if !visit.borrow().recorded && !visit.borrow().stocking {
@@ -359,7 +380,7 @@ impl Analyzer {
         }
         self.refused = None;
         let (mut taken, mut wrong) = (false, None);
-        if !self.waiting.is_empty() {
+        if !self.waiting.is_empty() || !self.waiting_looks.is_empty() {
             if let Err(why) = store.ready() {
                 if why.is_refusal() {
                     self.refused = Some((self.now(), why.to_string()));
@@ -384,6 +405,23 @@ impl Analyzer {
                 }
             }
         }
+        while !self.waiting_looks.is_empty() {
+            let look = self.waiting_looks.remove(0);
+            let written = store.write_look(&mut look.borrow_mut());
+            match written {
+                Ok(()) => taken = true,
+                Err(why) if why.is_refusal() => {
+                    self.waiting_looks.insert(0, look);
+                    self.refused = Some((self.now(), why.to_string()));
+                    store.hurry();
+                    return Err(NotWritten { why, dropped: wrong.is_some() });
+                }
+                Err(why) => {
+                    self.lost_looks.push(look);
+                    wrong = wrong.or(Some(why));
+                }
+            }
+        }
         if let Err(why) = store.kept() {
             // In a browser: the database has them all, and only its file is tried again
             self.refused = Some((self.now(), why.to_string()));
@@ -402,6 +440,13 @@ impl Analyzer {
     fn step(&mut self, store: &Store, state: &State) -> Result<(), NotWritten> {
         self.take_late(store);
         let value = shop_in(state);
+        let look = value.map(Look::of);
+        let map = state.values.get("map").filter(|map| map.visible).and_then(|map| map.value.get("name")).and_then(Json::text).map(str::to_owned);
+        let context = Context { server: world(state), channel: state.value("channel").and_then(Json::whole), map, character: player(state) };
+        // Before the visits' first write, which can end this early. A picture that is sent again adds nothing to a look, and shows that the shop is still there
+        let picture = state.values.get("player_shop").filter(|_| value.is_some()).map(|shop| shop.read_at).or(state.picture_time);
+        let unnamed = self.looks.see(look.as_ref(), &context, self.now(), picture);
+        self.wait_for(unnamed);
         let read_at = state.values.get("player_shop").map(|shop| shop.read_at).filter(|_| value.is_some_and(|value| seller_in(value).is_some()));
         // Without a seller, only time passes, which ends a visit with no new picture too
         if let (Some(read_at), Some(looked)) = (read_at, state.looked_at("player_shop")) {
@@ -413,8 +458,6 @@ impl Analyzer {
             }
             self.taken = Some(read_at);
         }
-        let map = state.values.get("map").filter(|map| map.visible).and_then(|map| map.value.get("name")).and_then(Json::text).map(str::to_owned);
-        let context = Context { server: world(state), channel: state.value("channel").and_then(Json::whole), map, character: player(state) };
         let broken = RefCell::new(None);
         let known = |seller: &str| -> BTreeSet<String> {
             asked(store.worlds_of(seller), BTreeSet::new()).unwrap_or_else(|why| {
@@ -422,7 +465,6 @@ impl Analyzer {
                 BTreeSet::new()
             })
         };
-        let look = value.map(Look::of);
         let found = self.visits.see(look.as_ref(), &context, self.now(), read_at.or(state.picture_time), &known);
         if let Some(why) = broken.take() {
             return Err(why.into());

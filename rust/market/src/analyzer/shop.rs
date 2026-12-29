@@ -34,6 +34,8 @@ use crate::verdict::{self, Described, Judgement, Verdict};
 const NO_COST: &str = "No cost to make: not all of its details read";
 /// As long as the overlay's panel has room for.
 const SELLER_NOT_READ: &str = "Seller's name not read, so nothing is recorded";
+/// The same once the store has the look.
+const PRICES_KEPT: &str = "Seller's name not read: prices kept without it";
 /// A monospaced font's line height, for its size: for the verdict's lines.
 const LINE: f64 = 1.2;
 /// A line of the verdict with no figure, on the white backing.
@@ -296,7 +298,7 @@ impl Analyzer {
 
     /// A shop whose seller is not known: the rows that read in this picture. None is remembered, since nothing tells for certain that the shop is still the same
     /// one. It can be the player's own, so nothing is said of whose it is and no deal is marked. There is no visit to keep a check: one that is open is of the shop
-    /// before.
+    /// before. What its rows cost is kept once it is surely another player's (`crate::looks`).
     #[allow(clippy::too_many_arguments)]
     fn unnamed(
         &mut self,
@@ -314,7 +316,7 @@ impl Analyzer {
             let rows = picture.iter().enumerate().map(|(row, (one, _))| (one.clone(), page.map(|page| Spot { page, row }), None)).collect();
             self.open_shop = self.page_shop(store, None, value, false, rows, days).map_err(failed)?;
         }
-        let plain = Drawn::explains(Row::text(SELLER_NOT_READ).colour(GREY), [About::all("player_shop", "seller", "unread")]);
+        let plain = Drawn::explains(Row::text(if self.looks.recorded() { PRICES_KEPT } else { SELLER_NOT_READ }).colour(GREY), [About::all("player_shop", "seller", "unread")]);
         if to_sell_open(state) || under_dialog(state, value) {
             return Ok(vec![plain]);
         }
@@ -628,7 +630,7 @@ impl Analyzer {
         let of_visit = || self.visits.open.as_ref().filter(|_| seller.is_some()).map(|visit| visit.borrow().title.clone()).unwrap_or_default();
         Ok(Shop {
             open: true,
-            why: seller.is_none().then_some(NoShop::SellerNotRead),
+            why: seller.is_none().then(|| if self.looks.recorded() { NoShop::PricesKept } else { NoShop::SellerNotRead }),
             seller: seller.map(str::to_owned),
             title: if title.is_empty() { of_visit() } else { title },
             own: mine,
