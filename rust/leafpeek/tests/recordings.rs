@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use common::{Folder, Given, run_on};
 use files::{Disk, Files};
-use system::StopRequests;
+use frames::recording::{Folder as How, Writer};
+use frames::{Local, Program, Tools};
+use system::{GameWindow, Rect, Size, StopRequests};
 
 /// The player presses Ctrl+C at the moment in which this picture is taken from the disk.
 #[derive(Debug)]
@@ -119,4 +121,57 @@ fn ctrl_c_while_a_recording_is_read_stops_quietly() {
         assert!(whole.starts_with(before) && whole.len() > before.len(), "{command}: what came before stays\n{whole}\n{said}");
         assert_eq!(read, 2, "{command}: nothing more is read");
     }
+}
+
+/// `cargo dev record-fast` writes 60 pictures a second, with `unchanged` for one that equals the one before. The commands say the same of them as of every sixth.
+#[test]
+fn a_recording_with_60_pictures_a_second_is_followed_like_any_other() {
+    let folder = Folder::new();
+    let window = GameWindow {
+        id: 7,
+        owner: String::new(),
+        title: String::new(),
+        screen: Rect { x: 0.0, y: 0.0, width: 1024.0, height: 768.0 },
+        drawing: Size { width: 1024, height: 768 },
+        frame: None,
+    };
+    let local = || Local { written: "2026-12-28T18:00:00+01:00".to_owned(), stamp: String::new(), microsecond: 0 };
+    let program = Program { version: "0.4.0".to_owned(), platform: "mac".to_owned(), os: "a test".to_owned() };
+    let tools = Tools { files: Arc::new(Disk), log: engine::Log::default(), clock: Arc::new(|| 0.0), local: Arc::new(local), program: Arc::new(program) };
+    // Three levels, each for a second and a half
+    for (name, every) in [("fast", 1), ("slow", 6)] {
+        let mut writer = Writer::new(&tools, &folder.0.join("recordings").join(name), "", Some(0.0), How::New).unwrap();
+        writer.window_found(&window, Some(0.0)).unwrap();
+        for number in (0..270).step_by(every) {
+            let time = f64::from(number) / 60.0;
+            if every == 1 && number % 3 == 1 {
+                writer.unchanged(time, Some(0.01)).unwrap();
+                continue;
+            }
+            let picture = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../books/pictures/bar-level-{:03}-own-mac.png", 1 + number / 90));
+            writer.packed(std::fs::read(picture).map_err(|error| error.to_string()), time, &window, Some(0.01)).unwrap();
+        }
+        writer.close().unwrap();
+    }
+    let says = |words: &[&str]| {
+        let run = run_on(&folder.0, words, Given::default());
+        let code = run.ended.join().unwrap();
+        assert_eq!((code, run.errors.lock().unwrap().as_str()), (0, ""), "{words:?}");
+        run.lines.iter().collect::<String>()
+    };
+    let info = says(&["recording", "info", "fast"]);
+    assert!(info.contains("length: 4.5 s\nframes: 180\n") && info.contains("equal to the one before: 90\n"), "{info}");
+    assert!(!says(&["recording", "info", "slow"]).contains("equal to the one before"));
+    // Without the times, which can be a tenth of a second apart
+    let untimed = |text: String| text.lines().map(|line| line.split_once(" s  ").map_or(line, |(_, rest)| rest).to_owned()).collect::<Vec<_>>();
+    for command in ["read", "events"] {
+        let (fast, slow) = (untimed(says(&[command, "fast"])), untimed(says(&[command, "slow"])));
+        assert!(fast.len() > 2, "{fast:?}");
+        assert_eq!(fast, slow, "{command}");
+    }
+    assert!(says(&["recording", "moments", "fast"]).contains("overview: "));
+    let cut = says(&["recording", "cut", "fast", "part", "--start", "1", "--end", "2", "--category", "checking"]);
+    assert_eq!(cut, "part: 41 frames\n");
+    assert!(says(&["recording", "info", "part"]).contains("equal to the one before: 20\n"));
+    assert!(says(&["read", "part"]).lines().count() > 0);
 }
