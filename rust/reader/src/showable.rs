@@ -19,7 +19,7 @@ use crate::analysis::{ALL, locate};
 use crate::panels::{Context, FAILED, PanelPlace};
 use crate::scale::{Source, decided_start};
 use crate::tables::templates;
-use crate::{descriptions, inventory, player_shop, shop, status_bar};
+use crate::{character_info, descriptions, inventory, player_shop, shop, status_bar};
 
 pub type Rect = (i64, i64, i64, i64);
 
@@ -82,7 +82,7 @@ pub fn showable(pixels: &Pixels, letters: LetterSet, pieces: Pieces) -> Option<S
     let decided = decided_start(pixels, true);
     let whole = decided.pixels.view();
     let (pointer, refused) = (Cell::new(None), Cell::new(None));
-    let context = Context { browser: true, letters, whole, start: decided.start, kept: None, pointer: &pointer, refused: &refused };
+    let context = Context { browser: true, letters, whole, start: decided.start, kept: None, pointer: &pointer, refused: &refused, shop: &Cell::default() };
     let look = |name: &str| decided.bar.clone().filter(|_| name == status_bar::NAME);
     let places: Vec<_> = ALL.iter().map(|panel| (panel.name(), look(panel.name()).unwrap_or_else(|| locate(*panel, &context)))).collect();
     if places.iter().any(|(_, place)| place.as_ref().is_err_and(|missing| missing.reason == FAILED)) {
@@ -109,6 +109,7 @@ pub fn showable(pixels: &Pixels, letters: LetterSet, pieces: Pieces) -> Option<S
         hidden.extend(around(SHOP_WINDOW, &[SHOP_COIN, SHOP_ROWS]).into_iter().map(|part| moved(part, found.x, found.y)));
     }
     hidden.extend(shop_windows(&shops));
+    hidden.extend(character_windows(whole));
     let bar = place_of(status_bar::NAME);
     hidden.extend(bar.map(|bar| moved(CHARACTER_NAME, bar.x, bar.y)));
 
@@ -134,7 +135,7 @@ fn where_the_size_is_not_known(pixels: &Pixels) -> Vec<Rect> {
     for (down, across) in STARTS {
         let blocks = |length: usize, start: usize| length.saturating_sub(start) / 2 * 2;
         let half = halved(pixels.view().cut(Area { top: down, left: across, height: blocks(pixels.height(), down), width: blocks(pixels.width(), across) }));
-        let parts = [name(Source::Whole(half.view()))].into_iter().chain(shop_windows(&shops(half.view())));
+        let parts = [name(Source::Whole(half.view()))].into_iter().chain(shop_windows(&shops(half.view()))).chain(character_windows(half.view()));
         found.extend(parts.filter_map(|part| in_the_picture(part, Some((down, across)), pixels)));
     }
     found
@@ -176,6 +177,11 @@ fn shops(whole: View) -> BTreeSet<(i64, i64)> {
 
 fn shop_windows(shops: &BTreeSet<(i64, i64)>) -> Vec<Rect> {
     shops.iter().flat_map(|(x, y)| around(SHOP_WINDOW, &[]).into_iter().map(|part| moved(part, *x, *y))).collect()
+}
+
+/// Every window "Character Info", which shows a player's name and can lie over a shop's rows, with the margin round it. Python has nothing of this kind.
+fn character_windows(whole: View) -> Vec<Rect> {
+    character_info::near_windows(whole).into_iter().flat_map(|window| around(window, &[])).collect()
 }
 
 /// Other lists have the same arrows, but not as far apart. Python first looks at the green alone, to be quicker; what then counts is the same. Follows

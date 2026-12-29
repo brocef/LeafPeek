@@ -63,6 +63,9 @@ fn shop(rows: &str, bar: Option<i64>) -> PlayerShop {
         text_in_view: vec![true; each],
         own_open: None,
         buy_item: false,
+        seller_unread: None,
+        seller_letters: Vec::new(),
+        seller_info: false,
     }
 }
 

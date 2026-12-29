@@ -15,7 +15,7 @@ use server::page_link::{self, Asked, By, Code, Hello};
 use server::quiet_server::{self, Place};
 use server::web_page::{App, Controls, Host, Refused, WebPage};
 use telling::logs::{self, Around, Failures, Hiding, Level, Lines, LogFile, Moment, Record};
-use telling::now::{self, ItemRead, Known, Looked, Now, Part, Told, Values};
+use telling::now::{self, ItemRead, Known, Looked, Now, Part, SellerRead, Told, Values};
 use telling::readings_file::{self, Kept};
 use types::{Data, Event, Json, Object, ReadArea, UnreadPart};
 
@@ -476,7 +476,10 @@ fn what_is_read(of: Given) -> Answer {
             _ => None,
         };
         let newest = step.0.get("newest").and_then(Json::number).or(time).filter(|_| some);
-        now.see(&looked, Values { newest, seller: seller.filter(|_| seen), item: item.filter(|_| seen) });
+        now.see(
+            &looked,
+            Values { newest, seller: seller.filter(|_| seen).map(|read| if read { SellerRead::Read } else { SellerRead::Unread { covered: None } }), item: item.filter(|_| seen) },
+        );
         let entries: Json = now.entries(&telling).iter().map(Json::from).collect();
         answers.push(Object::new().with("missed", now.missed()).with("entries", entries));
     }
@@ -520,7 +523,7 @@ fn readings(of: Given) -> Answer {
     let plugins: Vec<_> = of.fields("plugins").into_iter().map(|(name, one)| (name, one.clone())).collect();
     let file = readings_file::readings_file(&kept, of.text("about")?, &readers, "NOW", "VERSION", &plugins);
     let (read, not) = readings_file::counted(&file);
-    Ok(Object::new().with("file", file.written()).with("counted", vec![read as i64, not as i64]).into())
+    Ok(crate::newer::taken_out(Object::new().with("file", file.written()).with("counted", vec![read as i64, not as i64]).into()))
 }
 
 // ------------------------------------------------------------------------------------------------------------- the diagnostics

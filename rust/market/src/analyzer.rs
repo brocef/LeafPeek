@@ -731,7 +731,7 @@ fn completed(state: &State) -> Option<State> {
     let names = ["title", "seller", "first_row_visible", "last_row_visible", "scroll_position", "own_open"];
     let mut missing: Vec<(&str, Json)> = names.map(|name| (name, Json::Null)).into();
     missing.extend(["covered", "price_end_covered", "text_in_view"].map(|name| (name, Json::List(Vec::new()))));
-    missing.push(("buy_item", false.into()));
+    missing.extend([("buy_item", false.into()), ("seller_unread", Json::Null), ("seller_letters", Json::List(Vec::new())), ("seller_info", false.into())]);
     let mut state = state.clone();
     let (_, shop) = state.values.0.iter_mut().find(|(name, _)| name == "player_shop")?;
     shop.value = with(whole, &missing).into();

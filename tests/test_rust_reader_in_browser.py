@@ -151,7 +151,7 @@ VERSION = re.compile(r"\bLeafPeek \d+\.\d+\.\d+(-dev)?")
 RUNS_ON = re.compile(r"(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$", re.MULTILINE)
 
 
-PANELS_OF_RUST = ("to_sell", "dragged_item")  # those that 0.4 reads and Python does not, in the order in which it names them
+PANELS_OF_RUST = ("to_sell", "dragged_item", "character_info")  # those that 0.4 reads and Python does not, in the order in which it names them
 ANOTHER_PACE = re.compile(r"^# The most pictures read each second.*\n", re.MULTILINE)  # what settings/core.yaml says above `pictures_per_second`
 
 

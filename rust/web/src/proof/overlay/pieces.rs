@@ -31,7 +31,8 @@ pub fn pieces(given: &Json) -> Result<Json, String> {
     let (panel, place) = (text(given, "panel")?, PanelPlace { x: number(given, "x")? as i64, y: number(given, "y")? as i64 });
     let answers = list(given, "changes").iter().map(|change| {
         let pixels = changed(&whole, change).ok_or("a change is not understood")?;
-        let context = Context { browser: true, letters, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+        let context =
+            Context { browser: true, letters, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None), shop: &Cell::default() };
         let found = plain_view::pieces(&context, panel, place).ok_or("no such panel")?.map_err(|fault| fault.0)?;
         Ok(found.into_iter().map(|(x, y, width, height)| Json::from(vec![x, y, width, height])).collect::<Json>())
     });

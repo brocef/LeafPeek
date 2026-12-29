@@ -9,7 +9,7 @@ use types::{Json, Object, ReadArea};
 const FORMAT: i64 = 1;
 /// The values' fields that hold other players' words. Any new reader of another player's text adds its fields here; the player's own name, gains and
 /// items are kept, since reading them is what a report is about.
-const WITHHELD: [(&str, [&str; 2]); 1] = [("player_shop", ["title", "seller"])];
+const WITHHELD: [(&str, &[&str]); 2] = [("player_shop", &["title", "seller", "seller_letters"]), ("character_info", &["seller"])];
 /// The reason of a value that nobody needed, so that it was not read.
 const NOT_NEEDED: &str = "not_needed";
 /// Why the Market Analyzer made no check of a hover, or that it did.
@@ -104,18 +104,18 @@ pub fn readings_file(kept: &Kept, about: &str, readers: &[&str], created: &str, 
         ("completed", named(kept.completed.iter().map(|(name, value)| (*name, object([("value", withhold(name, value))]))).collect())),
         ("areas", named(kept.areas.iter().map(|(name, one)| (*name, area(one))).collect())),
         ("accepted", named(kept.accepted.iter().map(|one| (one.name, accepted(one))).collect())),
-        ("withheld", Json::List(WITHHELD.iter().flat_map(|(name, fields)| fields.map(|field| Json::Text(format!("{name}.{field}")))).collect())),
+        ("withheld", Json::List(WITHHELD.iter().flat_map(|(name, fields)| fields.iter().map(move |field| Json::Text(format!("{name}.{field}")))).collect())),
         ("plugins", named(plugins.iter().map(|(name, one)| (*name, said(one, kept.time))).collect())),
     ])
 }
 
 /// The value, with "withheld" in each field of another player's words for which something was read.
 fn withhold(name: &str, value: &Json) -> Json {
-    let fields = WITHHELD.iter().find(|(known, _)| *known == name).map(|(_, fields)| fields);
+    let fields = WITHHELD.iter().find(|(known, _)| *known == name).map(|(_, fields)| *fields);
     let (Some(fields), Json::Object(object)) = (fields, value) else { return value.clone() };
     let mut object = object.clone();
     for field in fields {
-        if object.get(field).is_some_and(|value| *value != Json::Null) {
+        if object.get(field).is_some_and(|value| *value != Json::Null && value.list().is_none_or(|all| !all.is_empty())) {
             object.set(*field, text("withheld"));
         }
     }

@@ -98,7 +98,7 @@ impl<'a> Window<'a> {
 }
 
 pub(crate) fn hand_in(whole: View, window: Area, browser: bool, letters: LetterSet) -> Result<Option<Mask>, Fault> {
-    let context = Context { browser, letters, whole, start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+    let context = Context { browser, letters, whole, start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None), shop: &Cell::default() };
     pointer::hand_dragging_alone(whole, window, pointer::BESIDE, 0, &context)
 }
 

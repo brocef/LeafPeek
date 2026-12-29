@@ -400,6 +400,7 @@ mod tests {
             kept: None,
             pointer: &pointer,
             refused: &std::cell::Cell::new(None),
+            shop: &std::cell::Cell::default(),
         };
         let part = |left: usize, width: usize| picture.view().cut(Area { top: 0, left, height: 60, width });
         // The first window shows no hand, so nothing is known yet; the second one shows it whole
@@ -424,6 +425,7 @@ mod tests {
                 kept: None,
                 pointer: &std::cell::Cell::new(None),
                 refused: &std::cell::Cell::new(None),
+                shop: &std::cell::Cell::default(),
             };
             let window = Area { top: 0, left: 0, height: 60, width: 34 };
             assert_eq!(hand_dragging(picture.view(), window, BESIDE, 0, &context)?.is_some(), covers, "{name}");

@@ -5,13 +5,14 @@ use std::collections::BTreeSet;
 
 use reader::analysis;
 use types::{
-    ChannelWindow, Description, DraggedItem, Equipment, EquipmentNumbers, Fitting, GainLine, Inventory, Map, MapTitle, PlayerShop, PlayerShopRow, Shop, ShopItem, Slot, Stat,
-    ToSell, Value,
+    ChannelWindow, CharacterInfo, Description, DraggedItem, Equipment, EquipmentNumbers, Fitting, GainLine, Inventory, Map, MapTitle, PlayerShop, PlayerShopRow, Shop, ShopItem,
+    Slot, Stat, ToSell, Value,
 };
 
-/// Every value of LeafPeek's readers. None is another player's word as a whole; `player_shop` has two such fields, below.
-const VALUES: [&str; 25] = [
+/// Every value of LeafPeek's readers. None is another player's word as a whole; `player_shop` and `character_info` have such fields, below.
+const VALUES: [&str; 26] = [
     "channel_window",
+    "character_info",
     "character_name",
     "character_name_folded",
     "descriptions",
@@ -62,6 +63,7 @@ fn another_player_s(value: &Value) -> Vec<&'static str> {
         // The slots' pictures are the player's own items
         Value::DraggedItem(DraggedItem { hand: _, mouse: _, tab: _, part: _, description: _, described: _, fits, unknown: _ }) => for Fitting { slot: _, picture: _ } in fits {},
         Value::ToSell(ToSell { bundle: _, room: _ }) => {}
+        Value::CharacterInfo(CharacterInfo { seller: _, answer: _ }) => return vec!["seller"],
         Value::PlayerShop(shop) => {
             let PlayerShop {
                 title: _,
@@ -75,9 +77,12 @@ fn another_player_s(value: &Value) -> Vec<&'static str> {
                 text_in_view: _,
                 own_open: _,
                 buy_item: _,
+                seller_unread: _,
+                seller_letters: _,
+                seller_info: _,
             } = shop;
             for PlayerShopRow { name: _, id: _, category: _, count: _, per_bundle: _, price: _, sold: _, place: _ } in rows.iter().flatten() {}
-            return vec!["title", "seller"];
+            return vec!["title", "seller", "seller_letters"];
         }
     }
     Vec::new()
@@ -103,13 +108,17 @@ fn a_report_withholds_another_player_s_words_and_nothing_else() {
         text_in_view: Vec::new(),
         own_open: None,
         buy_item: false,
+        seller_unread: None,
+        seller_letters: vec![("Q".to_owned(), 3)],
+        seller_info: false,
     };
-    let value = Value::PlayerShop(shop);
-    let kept = telling::readings_file::Kept { readings: vec![("player_shop", types::ToJson::to_json(&value), "")], ..Default::default() };
+    let window = CharacterInfo { seller: Some("Anotherseller".to_owned()), answer: "same".into() };
+    let values = [("player_shop", Value::PlayerShop(shop)), ("character_info", Value::CharacterInfo(window))];
+    let kept = telling::readings_file::Kept { readings: values.iter().map(|(name, value)| (*name, types::ToJson::to_json(value), "")).collect(), ..Default::default() };
     let file = telling::readings_file::readings_file(&kept, "a made-up report", &[], "", "", &[]);
-    let told: Vec<String> = another_player_s(&value).into_iter().map(|field| format!("player_shop.{field}")).collect();
+    let told: Vec<String> = values.iter().flat_map(|(name, value)| another_player_s(value).into_iter().map(move |field| format!("{name}.{field}"))).collect();
     let withheld: Vec<&str> = file.get("withheld").and_then(types::Json::list).unwrap().iter().filter_map(types::Json::text).collect();
     assert_eq!(withheld, told);
     let text = file.written();
-    assert!(!text.contains("Madeupseller") && !text.contains("a made-up title"), "{text}");
+    assert!(!text.contains("Madeupseller") && !text.contains("Anotherseller") && !text.contains("\"Q\"") && !text.contains("a made-up title"), "{text}");
 }

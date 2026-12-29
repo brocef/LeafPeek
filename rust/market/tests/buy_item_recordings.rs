@@ -35,7 +35,7 @@ fn shop(path: &Path, browser: bool, letters: LetterSet) -> Option<PlayerShop> {
     let pixels = opened(path)?;
     let needed: BTreeSet<&'static str> = ["player_shop"].into();
     let asked = Asked { browser, letters, kept: None, panels: ALL };
-    let mut found = analyse_wanted(&pixels, &asked, Wanted { parts: None, needed: Some(&needed) }, &mut |_| {});
+    let mut found = analyse_wanted(&pixels, &asked, Wanted { needed: Some(&needed), ..Wanted::default() }, &mut |_| {});
     match found.analysis.readings.remove("player_shop")?.value? {
         Value::PlayerShop(shop) => Some(shop),
         _ => None,
