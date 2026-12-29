@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: Players run LeafPeek only in the browser; the overlay is the one program on
   their computer
-stage: plan
+stage: implement
 priority: medium
 blocked-by:
 - leafpeek.work/2026-12-27-the-switch-python-leaves-main-and-the-documents-speak-of-the-rust-version
