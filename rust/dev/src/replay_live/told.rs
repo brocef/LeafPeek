@@ -25,7 +25,7 @@ struct Read {
     moment: f64,
     number: usize,
     look: bool,
-    /// Seconds from when the screen showed it to when what was read could be shown.
+    /// Seconds from when the screen showed it to when what was read stood in the engine's state. When a page or the overlay drew it is not known.
     age: f64,
     /// Seconds from when LeafPeek had it to then.
     reading: f64,
@@ -72,10 +72,15 @@ pub fn speed(film: &Film, played: &Played, set: &Set) -> String {
     let gave = |wanted| played.asked.iter().filter(counts).filter(|asked| asked.gave == wanted).count();
     lines.push(format!("  Other questions: {} with nothing new, {} too late, {} without a picture", gave(Gave::Same), gave(Gave::TooLate), gave(Gave::Nothing)));
     if (recorded as f64) < FEW * film.length() {
-        lines.push("  This recording holds few pictures a second. LeafPeek reads some of them twice, and the times to the view also hold the wait for the next one.".to_owned());
+        lines.push(
+            "  This recording holds few pictures a second. LeafPeek reads some of them twice, and the times to the engine's state also hold the wait for the next one.".to_owned(),
+        );
     }
     if !read.is_empty() {
-        lines.push(format!("  From the screen to the view: {}", milliseconds(read.iter().map(|one| one.age).collect())));
+        lines.push(format!(
+            "  From the screen to the engine's state: {}. Drawing it on the page or over the game comes on top, and is not measured",
+            milliseconds(read.iter().map(|one| one.age).collect())
+        ));
         lines.push(format!("  Of that, reading: {}", milliseconds(read.iter().map(|one| one.reading).collect())));
         let mut slowest: Vec<&Read> = read.iter().filter(|one| one.look).collect();
         slowest.sort_by(|one, other| other.reading.total_cmp(&one.reading));
@@ -160,7 +165,7 @@ mod tests {
             "10 different pictures in 1.0 s, and 11.0 a second came",
             "Read: 3.0 pictures a second (3), of them 2.0 looks a second (2)",
             "1 with nothing new, 1 too late, 0 without",
-            "to the view: middle 80 ms, 95 of 100 within 100 ms, longest 100 ms",
+            "From the screen to the engine's state: middle 80 ms, 95 of 100 within 100 ms, longest 100 ms. Drawing it",
             "The slowest looks: 30 ms at 0.4 s, 10 ms at 0.2 s",
             "Missed: 7 of 10 pictures; the longest time in the game without a picture that was read: 580 ms",
             "25% of one core for LeafPeek, 5% of one core for its plugins",

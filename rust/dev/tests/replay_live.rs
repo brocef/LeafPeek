@@ -28,11 +28,15 @@ impl Folder {
     }
 
     fn runs(&self, words: &[&str]) -> Output {
+        self.command("replay-live", words)
+    }
+
+    fn command(&self, name: &str, words: &[&str]) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev"));
         for variable in ["TMPDIR", "TEMP", "TMP"] {
             command.env(variable, self.0.join("temporary"));
         }
-        command.arg("replay-live").args(words).env("LEAFPEEK_DATA", self.0.join("data")).output().unwrap()
+        command.arg(name).args(words).env("LEAFPEEK_DATA", self.0.join("data")).output().unwrap()
     }
 }
 
@@ -71,7 +75,8 @@ fn a_recording_is_played_to_leafpeek_and_nothing_is_left_behind() {
     let ran = folder.runs(&["made", "--setting=-1", "--handover", "fixed:3"]);
     let said = String::from_utf8_lossy(&ran.stdout).into_owned();
     assert!(ran.status.success(), "{said}\n{}", String::from_utf8_lossy(&ran.stderr));
-    for words in ["60 different pictures in 1.5 s, and 60.7 a second came", "Setting -1, handover 3 ms, speed 1", "  Read: ", "to the view: middle", "The same in both: "] {
+    for words in ["60 different pictures in 1.5 s, and 60.7 a second came", "Setting -1, handover 3 ms, speed 1", "  Read: ", "to the engine's state: middle", "The same in both: "]
+    {
         assert!(said.contains(words), "{words} is not in:\n{said}");
     }
     // Both runs took the pictures for a game that is played
@@ -88,4 +93,18 @@ fn what_is_no_recording_is_refused_before_anything_starts() {
         assert!(!ran.status.success() && ran.stdout.is_empty(), "{words:?}");
     }
     assert_eq!(folder.names("temporary"), Vec::<String>::new());
+}
+
+/// The setting `data_folder` names one that is not there. Looking for a recording in it makes nothing.
+#[test]
+fn a_recording_s_name_alone_makes_no_data_folder() {
+    let folder = Folder::new("no-data");
+    let elsewhere = folder.0.join("elsewhere");
+    std::fs::create_dir_all(folder.0.join("data/settings")).unwrap();
+    std::fs::write(folder.0.join("data/settings/core.yaml"), format!("data_folder: '{}'\n", elsewhere.display())).unwrap();
+    for command in ["replay-live", "messages"] {
+        let ran = folder.command(command, &["missing"]);
+        assert!(!ran.status.success() && String::from_utf8_lossy(&ran.stderr).contains("no recording of this name"), "{command}");
+        assert!(!elsewhere.exists(), "{command}");
+    }
 }

@@ -85,19 +85,21 @@ pub fn run(given: &Given, around: &Around) -> Done {
     if !(0.1..=10.0).contains(&speed) {
         return Err("--speed must be from 0.1 to 10".to_owned());
     }
-    let path = around.recording_path(text("recording")).map_err(|ended| ended.0)?;
+    let path = around.recording_there(text("recording")).map_err(|ended| ended.0)?;
     let files = &*around.shelf.files;
     let system = made_on(files, &path).map_err(|_| "There is no recording of this name.".to_owned())?;
     around.out.line("Unpacking the pictures …");
     let film = Arc::new(Film::read(files, &path, here::free_memory().map_or(u64::MAX, |free| free / 2))?);
     let handover = handover(given.text("handover"), system, &film)?;
     around.out.line(format!("Playing {:.0} seconds as if the game ran …", film.length() / speed));
+    let temporary = std::env::temp_dir();
+    around.out.line(format!("Ctrl+C ends it in order. A second one would leave a folder leafpeek-replay-… in {}, which can hold pictures with names.", temporary.display()));
     let wanted = Wanted { setting, plugins, windows: system == Some(System::Windows) };
-    let Some(live) = play(&film, Goes::On(speed, handover.clone()), &wanted)? else { return Err("Ended before the recording was over, as you asked.".to_owned()) };
+    let Some(live) = play(&film, Goes::On(speed, handover.clone()), &wanted, &around.errors)? else { return Err("Ended before the recording was over, as you asked.".to_owned()) };
     around.out.line(told::speed(&film, &live, &told::Set { setting, handover: handover.text(), speed }));
     around.out.line(format!("\nPlaying {:.0} seconds again, with each look at leisure, to compare …", film.length()));
     let slow = Wanted { setting: LOOKS, ..wanted };
-    let Some(leisure) = play(&film, Goes::AtLeisure, &slow)? else { return Err("Ended before it could be compared, as you asked.".to_owned()) };
+    let Some(leisure) = play(&film, Goes::AtLeisure, &slow, &around.errors)? else { return Err("Ended before it could be compared, as you asked.".to_owned()) };
     around.out.line(counted::compared(&live.counted, &leisure.counted));
     Ok(0)
 }
@@ -127,16 +129,16 @@ fn handover(asked: Option<&str>, system: Option<System>, film: &Film) -> Result<
     }
 }
 
-/// A folder in the computer's own place for such, which goes away with this.
-struct Folder(PathBuf);
+/// A folder in the computer's own place for such, which goes away with this. Where it cannot, that is said, since it can hold pictures with names.
+struct Folder(PathBuf, Print);
 
 impl Folder {
-    fn new() -> Result<Self, String> {
+    fn new(says: Print) -> Result<Self, String> {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let name = format!("leafpeek-replay-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
         let path = std::env::temp_dir().canonicalize().map_err(|error| error.to_string())?.join(name);
         std::fs::create_dir(&path).map_err(|error| format!("no folder for the replay could be made: {error}"))?;
-        Ok(Self(path))
+        Ok(Self(path, says))
     }
 
     fn write(&self, name: &str, text: &str) -> Result<(), String> {
@@ -148,7 +150,9 @@ impl Folder {
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        _ = std::fs::remove_dir_all(&self.0);
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            self.1.line(format!("The replay's folder could not be deleted ({error}). It can hold pictures with names, so delete it yourself: {}", self.0.display()));
+        }
     }
 }
 
@@ -181,8 +185,8 @@ enum Goes {
 }
 
 /// Runs LeafPeek with this film for its whole length. None when it was asked to stop before.
-fn play(film: &Arc<Film>, goes: Goes, wanted: &Wanted) -> Result<Option<Played>, String> {
-    let folder = Folder::new()?;
+fn play(film: &Arc<Film>, goes: Goes, wanted: &Wanted, says: &Print) -> Result<Option<Played>, String> {
+    let folder = Folder::new(says.clone())?;
     let letters = if wanted.windows { "windows" } else { "crossover" };
     folder.write("settings/core.yaml", &format!("pictures_per_second: {}\nfont_set: {letters}\n", wanted.setting))?;
     for name in plugin_program::NAMES {
@@ -366,6 +370,22 @@ mod tests {
         assert_eq!(named("debugger, market_analyzer"), Ok(vec!["debugger", "market_analyzer"]));
         assert_eq!(named("none"), Ok(Vec::new()));
         assert!(named("debuger").is_err_and(|why| why.contains("party_quester")));
+    }
+
+    #[test]
+    fn a_folder_that_stays_behind_is_named() {
+        let said = Arc::new(Mutex::new(String::new()));
+        let to = said.clone();
+        let says = Print(Arc::new(move |text| to.lock().unwrap_or_else(PoisonError::into_inner).push_str(text)));
+        let folder = Folder::new(says.clone()).unwrap_or_else(|why| unreachable!("{why}"));
+        let path = folder.0.clone();
+        drop(folder);
+        assert!(!path.exists() && said.lock().is_ok_and(|said| said.is_empty()));
+        // A file in its place cannot be deleted as a folder
+        assert!(std::fs::write(&path, "").is_ok());
+        drop(Folder(path.clone(), says));
+        assert!(said.lock().is_ok_and(|said| said.contains("delete it yourself") && said.contains(&path.display().to_string())));
+        assert!(std::fs::remove_file(path).is_ok());
     }
 
     #[test]
