@@ -1,6 +1,6 @@
 # Plan: a seller's name is taken from the window Character Info
 
-Paths are in `rust/` unless they begin with `docs/`, `tasks/`, `tests/` or `leafpeek/`. No Python file changes. The near tests run after each step, and `cargo dev test` once before the merge, on the Mac and on Windows.
+Paths are in `rust/` unless they begin with `docs/`, `tasks/`, `tests/` or `leafpeek/`. No Python file that runs in play changes; a list of names (`leafpeek/host/plugins.py`) and two tests do (corrected while building). The near tests run after each step, and `cargo dev test` once before the merge, on the Mac and on Windows.
 
 **Built after its neighbour,** `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values` (branch `next-unread-seller`). That is an order of building, since both change the same files, and no blocker by content.
 
@@ -67,9 +67,9 @@ Every new test is seen to fail first. The **planted faults** of a step are made 
 ## 3. The window, and a name that is whole in it
 
 - `leafpeek/builtin/templates/character-info.png`: the title, the four corners, and the left and right edge, one below the other. Not the top and the bottom edge, which other windows have too.
-- Create `types/src/character_info.rs`: `CharacterInfo { seller, answer }`. The answer is `"same"`, `"other"`, `"not_enough"`, `"no_shop"` or `"in_part"`, and `seller` is there only with the first. `types/src/lib.rs`, `types/src/readings.rs`.
+- Create `types/src/character_info.rs`: `CharacterInfo { seller, answer }`. The answer is `"same"`, `"other"`, `"not_enough"` or `"in_part"` (corrected while building: no `"no_shop"`, since the window is looked for beside a shop alone, so that other pictures take no longer), and `seller` is there only with the first. `types/src/lib.rs`, `types/src/readings.rs`.
 - Create `reader/src/character_info.rs`:
-  - The panel, `only_when_needed`. It is found by its title, or by two of its corners at their distance (316 x 179) where the title is covered. Any other part of one, and more than one window, gives `"in_part"`: it is there, and nothing is read. Only a picture with no part at all is one without the window.
+  - The panel, `only_when_needed`. It is found by two of its corners at their distance (316 x 179), or by one corner with the title in its top 30 rows. (Corrected while building: where the title stands in the window was measured nowhere, so the title alone gives `"in_part"`.) Any other part of one, and more than one window, gives `"in_part"`: it is there, and nothing is read. Only a picture with no part at all is one without the window. (Corrected while building: of single corners only the lower right one counts. The pixels outside the round frame are what lies behind the window, so they are not compared, and without them the other three stand in 142, 106 and 33 of 600 pictures without it.)
   - The reader finds the shop in the same picture by its coin, reads the name's line (rows 130 to 140, columns 12 to 117), and compares by the spec's rule.
   - One constant says from which pictures it reads: Windows alone. Elsewhere the panel answers `not_open`, and `seller_info` is false.
 - `reader/src/player_shop.rs`: `centred` and `may_be_cut` take the box's width, so that the window's line follows the same rules, and a name wider than 106 columns is not read there.
@@ -77,7 +77,7 @@ Every new test is seen to fail first. The **planted faults** of a step are made 
 - `reader/src/showable.rs`: the whole window with a margin is hidden, over all that is shown.
 - Create `reader/tests/character_info.rs`: made windows with made names; criteria 2, 3, 4, 17 and 18; each part of the window alone in sight, two windows, and a window partly outside the picture, which all say that it is there. The test with the real recordings is ignored where they are absent.
 
-**Planted faults:** compare the ink and not the ground; ask for 2 letters; take two windows for none; take a lone corner for none; hide only the name's line in a report.
+**Planted faults:** compare the ink and not the ground; ask for 2 letters; take two windows for none; take the lone lower right corner for none; hide only the name's line in a report.
 
 **Done when** the tests pass, A and C give their seller on Windows, B gives none, and the window or a part of it is found in no stored picture that lacks it. Gates 2, 10 and 12 are answered then. If one is false, nothing further is built.
 
