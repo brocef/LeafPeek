@@ -31,7 +31,7 @@ use types::Object;
 use crate::making::Done;
 use crate::plugin_program;
 use counted::{Counted, KINDS};
-use game::{Allowed, Asked, Film, Game, Goes, Handover, TAIL};
+use game::{Allowed, Asked, Film, Game, Handover, Leisure, TAIL};
 
 /// Looks a second at leisure: as many as LeafPeek has at each setting above.
 const LOOKS: &str = "5";
@@ -93,11 +93,11 @@ pub fn run(given: &Given, around: &Around) -> Done {
     let handover = handover(given.text("handover"), system, &film)?;
     around.out.line(format!("Playing {:.0} seconds as if the game ran …", film.length() / speed));
     let wanted = Wanted { setting, plugins, windows: system == Some(System::Windows) };
-    let Some(live) = play(&film, handover.clone(), Goes::On(speed), &wanted)? else { return Err("Ended before the recording was over, as you asked.".to_owned()) };
+    let Some(live) = play(&film, Goes::On(speed, handover.clone()), &wanted)? else { return Err("Ended before the recording was over, as you asked.".to_owned()) };
     around.out.line(told::speed(&film, &live, &told::Set { setting, handover: handover.text(), speed }));
     around.out.line(format!("\nPlaying {:.0} seconds again, with each look at leisure, to compare …", film.length()));
     let slow = Wanted { setting: LOOKS, ..wanted };
-    let Some(leisure) = play(&film, Handover::none(), Goes::AtLeisure, &slow)? else { return Err("Ended before it could be compared, as you asked.".to_owned()) };
+    let Some(leisure) = play(&film, Goes::AtLeisure, &slow)? else { return Err("Ended before it could be compared, as you asked.".to_owned()) };
     around.out.line(counted::compared(&live.counted, &leisure.counted));
     Ok(0)
 }
@@ -172,8 +172,16 @@ fn wait(seconds: f64, asked: &AtomicBool) {
     }
 }
 
+/// How the game goes on.
+enum Goes {
+    /// By itself, so many times as fast as the clock, with pictures that take a time to come.
+    On(f64, Handover),
+    /// From one look to the next, once LeafPeek is done.
+    AtLeisure,
+}
+
 /// Runs LeafPeek with this film for its whole length. None when it was asked to stop before.
-fn play(film: &Arc<Film>, handover: Handover, goes: Goes, wanted: &Wanted) -> Result<Option<Played>, String> {
+fn play(film: &Arc<Film>, goes: Goes, wanted: &Wanted) -> Result<Option<Played>, String> {
     let folder = Folder::new()?;
     let letters = if wanted.windows { "windows" } else { "crossover" };
     folder.write("settings/core.yaml", &format!("pictures_per_second: {}\nfont_set: {letters}\n", wanted.setting))?;
@@ -186,7 +194,15 @@ fn play(film: &Arc<Film>, handover: Handover, goes: Goes, wanted: &Wanted) -> Re
     let errors = Arc::new(Mutex::new(Vec::<String>::new()));
     let mut around = computer::around();
     let sleeps = Box::new(|seconds: f64| std::thread::sleep(Duration::try_from_secs_f64(seconds).unwrap_or_default()));
-    let game = Arc::new(Game::new(film.clone(), handover, goes, around.clock.clone(), sleeps));
+    let game = Arc::new(match goes {
+        Goes::On(speed, handover) => Game::new(film.clone(), handover, speed, around.clock.clone(), sleeps),
+        Goes::AtLeisure => {
+            let clock = Arc::new(Leisure::new(around.clock.clone()));
+            let here = clock.clone();
+            around.clock = Arc::new(move || here.now());
+            Game::at_leisure(film.clone(), clock)
+        }
+    });
     let (shown, says) = (game.clone(), errors.clone());
     around.platform = Box::new(move || {
         Ok(Platform { windows: shown.clone(), frames: shown.clone(), permissions: Arc::new(Allowed), overlay: || Err("a replay draws nothing over a game".to_owned()) })

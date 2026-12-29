@@ -53,8 +53,8 @@ Two new ones, for developers of LeafPeek alone: `tools/record-fast` and `tools/r
 - It runs the real `leafpeek run` in this program, with a made game in place of the window, a temporary folder in place of the data folder, no web site and no overlay.
 - **All pictures are decoded beforehand.**
 - **The game's time** goes on by the computer's clock. When LeafPeek asks, it gets the newest picture that the screen showed by that moment, after the handover time, and never an older one than before.
-- **Handover:** `fixed:MS`; `none`; or `measured`, which is what each picture took in this recording (`took`), or, where it does not say, 60 to 110 ms as measured on a Mac.
-- **The run at leisure** gets the same recording, each look at its time, and nothing goes on until LeafPeek has read it.
+- **Handover:** `fixed:MS`; `none`; or `measured`, which is what each picture took in this recording (`took`). Without the option: 60 to 110 ms, as measured on a Mac, or 3 ms for a recording made on Windows. How long the pictures of an old recording took is no measure of `leafpeek run`, so it is only used when asked for.
+- **The run at leisure** goes by a clock that LeafPeek and the game share. It stands still while a look is read, and then goes on to the next look. So every run sees the same pictures at the same times.
 - **It prints counts and times only,** never a name or a text from the game.
 
 ## Acceptance criteria

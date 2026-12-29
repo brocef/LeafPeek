@@ -166,13 +166,48 @@ impl Handover {
     }
 }
 
-/// How the game's time goes.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Goes {
-    /// By the clock, so many times as fast.
-    On(f64),
-    /// From one look to the next by the time that is meant to lie between them, however long LeafPeek takes. So every run sees the same pictures.
-    AtLeisure,
+/// A clock that stands still while LeafPeek reads a look, and then goes on to when the next one is due, however long the reading took. LeafPeek and the game both go by
+/// it, so every run sees the same pictures at the same times.
+pub struct Leisure {
+    clock: Clock,
+    last: Mutex<Option<Last>>,
+}
+
+/// The last look: when it was on the computer's clock and on this one, and whether there was no window.
+#[derive(Clone, Copy)]
+struct Last {
+    real: f64,
+    here: f64,
+    gone: bool,
+}
+
+/// Seconds between two looks: as usual, and while the channels before play are shown (`engine::inputs`). Without a window it is a multiple of the first.
+const LOOKS: f64 = 0.2;
+const HURRIED: f64 = 0.125;
+/// So soon after a look, nothing but its reading is going on.
+const READING: f64 = 0.1;
+
+impl Leisure {
+    pub fn new(clock: Clock) -> Self {
+        Self { clock, last: Mutex::default() }
+    }
+
+    pub fn now(&self) -> f64 {
+        let real = (self.clock)();
+        let Some(last) = *self.last.lock().unwrap_or_else(PoisonError::into_inner) else { return real };
+        let since = real - last.real;
+        let gone_on = match since {
+            _ if since < READING => 0.0,
+            _ if since < f64::midpoint(HURRIED, LOOKS) => HURRIED,
+            _ if last.gone => LOOKS * (since / LOOKS).floor().max(1.0),
+            _ => LOOKS,
+        };
+        last.here + gone_on
+    }
+
+    fn looked(&self, here: f64, gone: bool) {
+        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(Last { real: (self.clock)(), here, gone });
+    }
 }
 
 /// One question for a picture, or for the window where there was none.
@@ -205,8 +240,6 @@ struct Going {
     asked: Vec<Asked>,
     /// The picture that LeafPeek had last.
     given: Option<usize>,
-    /// At leisure: when the last look was, on the clock and in the game.
-    look: Option<(f64, f64, bool)>,
     /// One that was not waited for to its end is still under way until then.
     busy: f64,
 }
@@ -214,21 +247,27 @@ struct Going {
 pub struct Game {
     film: Arc<Film>,
     handover: Handover,
-    goes: Goes,
+    /// So many times as fast as the clock.
+    speed: f64,
     clock: Clock,
+    /// The clock, when it is this one.
+    leisure: Option<Arc<Leisure>>,
     /// Waits so many seconds.
     wait: Box<dyn Fn(f64) + Send + Sync>,
     closed: AtomicBool,
     going: Mutex<Going>,
 }
 
-/// Seconds between two looks: as usual, while the channels before play are shown, and after a look without a window (`engine::inputs`).
-const LOOKS: [f64; 2] = [0.2, 0.125];
-const SEARCH: f64 = 2.0;
-
 impl Game {
-    pub fn new(film: Arc<Film>, handover: Handover, goes: Goes, clock: Clock, wait: Box<dyn Fn(f64) + Send + Sync>) -> Self {
-        Self { film, handover, goes, clock, wait, closed: AtomicBool::new(false), going: Mutex::default() }
+    /// As the game goes on by itself, so many times as fast as the clock.
+    pub fn new(film: Arc<Film>, handover: Handover, speed: f64, clock: Clock, wait: Box<dyn Fn(f64) + Send + Sync>) -> Self {
+        Self { film, handover, speed, clock, leisure: None, wait, closed: AtomicBool::new(false), going: Mutex::default() }
+    }
+
+    /// The game waits for LeafPeek, which must go by the same clock. Pictures are handed over at once.
+    pub fn at_leisure(film: Arc<Film>, clock: Arc<Leisure>) -> Self {
+        let here = clock.clone();
+        Self { leisure: Some(clock), ..Self::new(film, Handover::none(), 1.0, Arc::new(move || here.now()), Box::new(|_| ())) }
     }
 
     fn going(&self) -> MutexGuard<'_, Going> {
@@ -242,36 +281,21 @@ impl Game {
 
     /// Seconds since the game's beginning, below 0 while the first picture stands still; None before the first question.
     pub fn moment(&self) -> Option<f64> {
-        let going = self.going();
-        match self.goes {
-            Goes::On(speed) => going.begun.map(|begun| ((self.clock)() - begun - LEAD) * speed),
-            Goes::AtLeisure => going.look.map(|(_, moment, _)| moment),
-        }
+        self.going().begun.map(|begun| self.since(begun, (self.clock)()))
     }
 
-    /// The moment that a question at this time is for. Never one before the last.
-    fn asks(&self, going: &mut Going, now: f64, look: bool) -> f64 {
-        let begun = *going.begun.get_or_insert(now);
-        match self.goes {
-            Goes::On(speed) => (now - begun - LEAD) * speed,
-            Goes::AtLeisure => {
-                let (at, before, gone) = going.look.unwrap_or((now, -LEAD, false));
-                if !look {
-                    return before;
-                }
-                let since = now - at;
-                let [usual, hurried] = LOOKS;
-                let step = match going.look {
-                    None => 0.0,
-                    Some(_) if gone => SEARCH,
-                    Some(_) if since < f64::midpoint(usual, hurried) => hurried,
-                    Some(_) => usual,
-                };
-                let moment = before + step;
-                let gone = matches!(self.film.shown(self.film.at(moment)).1, Shows::Gone);
-                going.look = Some((now, moment, gone));
-                moment
-            }
+    fn since(&self, begun: f64, now: f64) -> f64 {
+        (now - begun - LEAD) * self.speed
+    }
+
+    /// The moment that a question at this time is for.
+    fn asks(&self, going: &mut Going, now: f64) -> f64 {
+        self.since(*going.begun.get_or_insert(now), now)
+    }
+
+    fn looked(&self, at: f64, gone: bool) {
+        if let Some(leisure) = &self.leisure {
+            leisure.looked(at, gone);
         }
     }
 
@@ -283,26 +307,13 @@ impl Game {
     fn window(&self) -> Option<GameWindow> {
         let now = (self.clock)();
         let mut going = self.going();
-        let there = match self.goes {
-            Goes::On(speed) => {
-                let begun = *going.begun.get_or_insert(now);
-                self.film.at((now - begun - LEAD) * speed)
-            }
-            // The look itself is counted in `grab`, unless there is no window to ask for one
-            Goes::AtLeisure => {
-                let before = going.look;
-                let moment = self.asks(&mut going, now, true);
-                let place = self.film.at(moment);
-                if !matches!(self.film.shown(place).1, Shows::Gone) {
-                    going.look = before;
-                }
-                place
-            }
-        };
-        match self.film.shown(there).1 {
+        let moment = self.asks(&mut going, now);
+        let place = self.film.at(moment);
+        match self.film.shown(place).1 {
+            // This is the look: no picture is asked for
             Shows::Gone => {
-                let moment = self.film.shown(there).0;
-                Self::note(&mut going, now, now, (moment, there), true, Gave::Nothing);
+                Self::note(&mut going, now, now, (moment, place), true, Gave::Nothing);
+                self.looked(now, true);
                 None
             }
             Shows::Picture(number) => self.film.pictures.get(number).map(|picture| picture.window.clone()),
@@ -336,11 +347,12 @@ impl FrameSource for Game {
         let at = (self.clock)();
         let (moment, place, takes) = {
             let mut going = self.going();
-            let moment = self.asks(&mut going, at, true);
+            let moment = self.asks(&mut going, at);
             // The system finishes what it is still at work on first
             (moment, self.film.at(moment), self.handover.of(going.asked.len()) + (going.busy - at).max(0.0))
         };
         (self.wait)(takes.min(timeout.as_secs_f64()));
+        self.looked(at, false);
         let answer = match self.film.shown(place).1 {
             _ if takes > timeout.as_secs_f64() => Err(CaptureFailure::new(CaptureReason::TimedOut, "")),
             Shows::Picture(number) => self.frame(number).map(|frame| (number, frame)),
@@ -363,7 +375,7 @@ impl FrameSource for Game {
             if going.busy > at || self.closed.load(Ordering::SeqCst) {
                 return Peeked::Failed;
             }
-            let moment = self.asks(&mut going, at, false);
+            let moment = self.asks(&mut going, at);
             (moment, self.film.at(moment), self.handover.of(going.asked.len()))
         };
         (self.wait)(takes.min(left));
