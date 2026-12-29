@@ -18,6 +18,8 @@ use crate::{Problem, Tools, pictures};
 pub const FORMAT: i64 = 1;
 pub const ENTRIES_FILE: &str = "recording.jsonl";
 pub const FRAMES_FOLDER: &str = "frames";
+/// The kind of entry for a picture that equals the one before.
+pub const UNCHANGED: &str = "unchanged";
 /// What was said about the recording later; it takes the place of those parts of the header.
 pub const ABOUT_FILE: &str = "about.json";
 
@@ -130,6 +132,21 @@ impl Writer {
         Ok(name)
     }
 
+    /// Saves a picture that is a PNG already, made by `engine::png_files::encoded` from one of the window's drawing size: several can be made at once, and are
+    /// then written in their order. `age` is how many seconds before `time` the screen showed it, where the system tells.
+    pub fn packed(&mut self, png: Result<Vec<u8>, String>, time: f64, window: &GameWindow, age: Option<f64>) -> Result<(), Problem> {
+        let name = self.next_name();
+        self.frames += 1;
+        pictures::write_packed(&*self.tools.files, &self.path.join(&name), || png)?;
+        self.entry_of(&name, time, window, ("age", age))
+    }
+
+    /// Says that a picture came which equals the one before. It has no file, and whoever plays the recording passes over it.
+    pub fn unchanged(&self, time: f64, age: Option<f64>) -> Result<(), Problem> {
+        let fields = age.map_or_else(Object::new, |age| Object::new().with("age", python::rounded(age, 4)));
+        self.entry(UNCHANGED, fields, Some(time))
+    }
+
     /// The first half of `frame`: the picture's file. Its name is used up by it, also when it fails.
     pub(crate) fn picture(&mut self, name: &str, pixels: &Pixels, window: &GameWindow) -> Result<(), Problem> {
         let (height, width) = (pixels.height(), pixels.width());
@@ -147,9 +164,13 @@ impl Writer {
 
     /// The second half of `frame`: the entry of a picture that is written.
     pub(crate) fn framed(&mut self, name: &str, time: f64, window: &GameWindow, took: Option<f64>) -> Result<(), Problem> {
+        self.entry_of(name, time, window, ("took", took))
+    }
+
+    fn entry_of(&mut self, name: &str, time: f64, window: &GameWindow, (what, seconds): (&str, Option<f64>)) -> Result<(), Problem> {
         let entry =
             with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform).with("format", "png").with("file", name);
-        self.write(if let Some(took) = took { entry.with("took", python::rounded(took, 4)) } else { entry })?;
+        self.write(if let Some(seconds) = seconds { entry.with(what, python::rounded(seconds, 4)) } else { entry })?;
         self.saved += 1;
         Ok(())
     }

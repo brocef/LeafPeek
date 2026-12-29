@@ -118,11 +118,20 @@ impl Around {
 
     /// A recording's folder: a name alone is one in the data folder, and a path is taken as it is. Follows `recording_path`.
     pub fn recording_path(&self, name: &str) -> Result<PathBuf, Ended> {
+        self.recording_in(name, true)
+    }
+
+    /// The same for a recording that has to be there already: no folder is made for it.
+    pub fn recording_there(&self, name: &str) -> Result<PathBuf, Ended> {
+        self.recording_in(name, false)
+    }
+
+    fn recording_in(&self, name: &str, make: bool) -> Result<PathBuf, Ended> {
         let given = from_home(name, &self.home);
         if given.is_absolute() || given.components().count() > 1 {
             return Ok(given);
         }
-        Ok(self.data_folder(true)?.join("recordings").join(given))
+        Ok(self.data_folder(make)?.join("recordings").join(given))
     }
 
     /// What a variable of the environment holds; empty when it is not there.

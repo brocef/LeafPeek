@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: LeafPeek needs less than half of the computer time for each picture, and its
+  plugins start without a crash
+stage: qa
+priority: high
+effort: medium
+complexity: medium

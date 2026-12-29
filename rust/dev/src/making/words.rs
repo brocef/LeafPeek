@@ -2,7 +2,20 @@
 
 use commands::arguments::{Act, Argument, Count, Kind, Parser, Value};
 
-pub const NAMES: [&str; 9] = ["tables", "collect", "label", "minimap-font", "description-font", "build-templates", "learn-pictures", "cut-pointer-hand", "readme-pictures"];
+pub const NAMES: [&str; 12] = [
+    "record-fast",
+    "replay-live",
+    "messages",
+    "tables",
+    "collect",
+    "label",
+    "minimap-font",
+    "description-font",
+    "build-templates",
+    "learn-pictures",
+    "cut-pointer-hand",
+    "readme-pictures",
+];
 
 /// Python's commands work in the copy of LeafPeek whose code runs. A program that is built is in none.
 fn copy() -> Argument {
@@ -115,12 +128,42 @@ fn readme_pictures() -> Vec<Argument> {
     ]
 }
 
+fn record_fast() -> Vec<Argument> {
+    let whole = |name, dest, default, most, help: &str| Argument { default: Value::Whole(default), ..Argument::option(name, dest, Kind::Within(1, most), help) };
+    vec![
+        Argument::place("name", Count::One, "what the recording is called in the data folder's recordings"),
+        whole("--seconds", "seconds", 20, 600, "how long it lasts at most; the pictures wait in memory meanwhile (default: 20)"),
+        whole("--rate", "rate", 60, 120, "the most pictures a second (default: 60)"),
+        Argument::option("--to", "to", Kind::Text, "a folder for the recording, such as one on another disk, outside any repository (default: the data folder's recordings)"),
+    ]
+}
+
+fn replay_live() -> Vec<Argument> {
+    let setting = "the player's setting for pictures a second: 1 to 20, or -1 for no limit (default: 10)";
+    let handover = "how long the system takes to hand over a picture: none, fixed:85 (milliseconds), or measured (as long as the recording's own took, where it says so); \
+                    default: 60 to 110 ms, as on a Mac, and fixed:3 for a recording made on Windows";
+    vec![
+        Argument::place("recording", Count::One, "a recording's name in the data folder, or its folder"),
+        Argument { default: Value::Text("10".to_owned()), ..Argument::option("--setting", "setting", Kind::Text, setting) },
+        Argument::option("--handover", "handover", Kind::Text, handover),
+        Argument::option("--plugins", "plugins", Kind::Text, "the plugins that run, with commas between them, or none (default: those that a player has at first)"),
+        Argument { default: Value::Number(1.0), ..Argument::option("--speed", "speed", Kind::Number, "how many times as fast as the game the recording is played (default: 1)") },
+    ]
+}
+
 pub fn program() -> Parser {
     let command = |name: &'static str, help: &str, arguments| Parser::new(&format!("leafpeek-dev {name}"), name, help, arguments);
     let tables_help = "bring the tables of the game's items, maps, and equipment and scrolls, or the list of shared icons, up to date (docs/game-data.md)";
     let commands = vec![
         command("tables", tables_help, tables()),
         command("collect", "collect data guided by a collection guide", collect()),
+        command("record-fast", "record the game with every picture that the system hands over, for a few seconds (docs/recordings.md)", record_fast()),
+        command("replay-live", "play a recording to LeafPeek as if the game ran, and tell how fast LeafPeek was (docs/recordings.md)", replay_live()),
+        command(
+            "messages",
+            "tell how many of the messages for EXP, mesos and items LeafPeek misses, by a fast recording (docs/recordings.md)",
+            vec![Argument::place("recording", Count::One, "a fast recording's name in the data folder, or its folder")],
+        ),
         command("label", "view recorded frames and write or check their labels, on a page on this computer", label()),
         command("minimap-font", "learn the full minimap title's letters from recordings whose titles you name", minimap_font()),
         command("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item", description_font()),

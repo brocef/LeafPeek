@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: Record the game with 60 pictures a second
+Status: Partial
+Gaps: Tried with the real game on Windows alone, not yet on a Mac
+Subject:
+- leafpeek.taxonomy/recording-and-replay

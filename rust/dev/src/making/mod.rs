@@ -54,6 +54,9 @@ fn run(given: &Given, around: &Around) -> Done {
     match given.text("command").unwrap_or_default() {
         "tables" => tables::run(given),
         "collect" => collect::run(given, around),
+        "record-fast" => crate::record_fast::run(given, around),
+        "messages" => crate::messages::run(given, around),
+        "replay-live" => crate::replay_live::run(given, around),
         "label" => label::run(given, around),
         "minimap-font" => minimap_font::run(given, around),
         "description-font" => description_font::run(given, around),

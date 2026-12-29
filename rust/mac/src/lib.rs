@@ -8,7 +8,11 @@
 //! `windows` alone, and beside each use stands why it is right.
 
 pub mod choose;
+#[cfg(target_os = "macos")]
+pub mod disk;
 pub mod grab;
+#[cfg(target_os = "macos")]
+pub mod memory;
 pub mod opener;
 pub mod permissions;
 #[cfg(unix)]
@@ -24,6 +28,8 @@ mod draw;
 mod list;
 #[cfg(target_os = "macos")]
 pub mod probe;
+#[cfg(all(target_os = "macos", feature = "lasting"))]
+pub mod stream;
 #[cfg(target_os = "macos")]
 pub mod views;
 #[cfg(target_os = "macos")]

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_core_foundation::CFRetained;
+use objc2_core_foundation::{CFData, CFRetained};
 use objc2_core_graphics::{CGDataProvider, CGImage, CGPreflightScreenCaptureAccess, kCGColorSpaceSRGB};
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
@@ -165,6 +165,14 @@ pub struct Described(Retained<SCWindow>);
 // count of users Objective-C keeps right on any thread.
 unsafe impl Send for Described {}
 
+impl Described {
+    /// What macOS goes by to picture this one window alone.
+    pub(crate) fn filter(&self) -> Retained<SCContentFilter> {
+        // SAFETY: a new filter for a window that ScreenCaptureKit described itself.
+        unsafe { SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &self.0) }
+    }
+}
+
 impl Kit for ScreenCaptureKit {
     type Window = Described;
     type Image = CFRetained<CGImage>;
@@ -199,15 +207,14 @@ impl Kit for ScreenCaptureKit {
     }
 
     fn picture(&self, window: &Described, width: usize, height: usize, answer: impl Fn(Result<CFRetained<CGImage>, String>) + Send + 'static) {
-        // SAFETY: a filter for this one window, and plain settings: a size in pixels, the colours' space, a constant of Core Graphics, and no mouse pointer.
-        let (filter, settings) = unsafe {
-            let filter = SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window.0);
+        // SAFETY: plain settings: a size in pixels, the colours' space, a constant of Core Graphics, and no mouse pointer.
+        let settings = unsafe {
             let settings = SCStreamConfiguration::new();
             settings.setWidth(width);
             settings.setHeight(height);
             settings.setColorSpaceName(kCGColorSpaceSRGB); // the screen's own colours would give other numbers on each screen
             settings.setShowsCursor(false);
-            (filter, settings)
+            settings
         };
         let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
             // SAFETY: null, or an object that lives at least as long as this call; `retain` makes the picture live on.
@@ -215,7 +222,7 @@ impl Kit for ScreenCaptureKit {
             answer(image.ok_or_else(|| said(error)));
         });
         // SAFETY: as for the list of windows above. `answer` may be used on any thread, since it is `Send`, and macOS calls the handler once.
-        unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &settings, Some(&handler)) };
+        unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&window.filter(), &settings, Some(&handler)) };
     }
 
     fn shot(image: &CFRetained<CGImage>, time: f64) -> Shot {
@@ -224,17 +231,28 @@ impl Kit for ScreenCaptureKit {
 }
 
 /// What macOS says of an error.
-fn said(error: Option<&NSError>) -> String {
+pub(crate) fn said(error: Option<&NSError>) -> String {
     error.map_or_else(|| "None".to_owned(), |error| format!("{error:?}"))
+}
+
+/// The bytes of a picture, which Core Graphics copied for LeafPeek. They are read where they are, since a picture has up to 17 MB.
+struct Copied(CFRetained<CFData>);
+
+impl AsRef<[u8]> for Copied {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: nobody changes these bytes while they are borrowed. `CGDataProviderCopyData` made them for this caller, as a `CFData`, which cannot be changed
+        // once it is made; and they live as long as `self` holds it.
+        unsafe { self.0.as_bytes_unchecked() }
+    }
 }
 
 /// The bytes of a picture, and how they are arranged.
 fn shot(image: &CGImage, time: f64) -> Shot {
     let provider = CGImage::data_provider(Some(image));
-    let bytes = CGDataProvider::data(provider.as_deref()).map(|data| data.to_vec()).unwrap_or_default();
+    let bytes = CGDataProvider::data(provider.as_deref());
     let image = Some(image);
     Shot {
-        bytes,
+        bytes: bytes.map_or_else(|| Box::new([]) as Box<dyn AsRef<[u8]>>, |bytes| Box::new(Copied(bytes))),
         height: CGImage::height(image),
         width: CGImage::width(image),
         bytes_per_row: CGImage::bytes_per_row(image),
@@ -385,7 +403,7 @@ mod tests {
         }
 
         fn shot(&(grey, width, height): &Self::Image, time: f64) -> Shot {
-            Shot { bytes: vec![grey; 4 * width * height], height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time }
+            Shot { bytes: Box::new(vec![grey; 4 * width * height]), height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time }
         }
     }
 
