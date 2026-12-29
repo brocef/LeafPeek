@@ -326,10 +326,28 @@ fn what_is_said_changes_once_the_prices_are_kept() {
         assert!(words.contains(now), "{now} is missing: {words}");
     }
     assert!(!words.contains("nothing is recorded"));
+    // A page of its list that never shows the button is not kept, and the mouse on the button of the page before changes nothing
+    played.see(3.0, Some(&Window { buy_item: false, ..window.clone() }));
+    assert!(said(&played).contains(kept));
+    let next = Window { buy_item: false, ..shop("Wares", None, &[("Garnet", 100, 1)]) };
+    played.watch(4.0, 20.0, Some(&next));
+    let words = said(&played);
+    assert!(words.contains("so nothing is recorded") && !words.contains("prices kept without it") && played.kept() == ["Opal"], "{words}");
+    played.see(20.0, Some(&Window { buy_item: true, ..next }));
+    assert!(said(&played).contains(kept));
     // The button was never seen: nothing is kept, and it says so
     let mut played = Played::in_memory(true);
     played.watch(0.0, 20.0, Some(&Window { buy_item: false, ..window }));
     assert!(said(&played).contains("so nothing is recorded") && played.kept().is_empty());
+}
+
+#[test]
+fn the_page_says_what_a_shop_is_recorded_by_while_nothing_is() {
+    let mut played = Played::in_memory(true);
+    played.see(0.0, None);
+    let words = played.last.as_ref().unwrap().written();
+    let empty = "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name or the shop's title.";
+    assert!(words.contains(empty), "{words}");
 }
 
 /// The rows of the shop itself, which is left out by its title as soon as it has one.
@@ -351,6 +369,26 @@ fn a_shop_s_own_look_makes_no_value_for_its_rows() {
     }
     played.watch(200.0, 203.0, Some(&shop("Fourth", Some("Seller B"), &offers)));
     assert!(beside(&played).contains("+100%"), "{}", beside(&played));
+}
+
+/// While the title is covered too, the look goes on, and the shop is known by the title that it had.
+#[test]
+fn a_shop_s_own_look_makes_no_value_while_its_title_is_covered() {
+    let mut played = Played::in_memory(true);
+    for (from, title) in [(0.0, "One"), (20.0, "Two")] {
+        played.watch(from, from + 5.0, Some(&shop(title, None, &[("Opal", 100, 0)])));
+        played.watch(from + 5.0, from + 20.0, None);
+    }
+    let window = shop("Wares", None, &[("Opal", 100, 0), ("Opal", 200, 1)]);
+    played.watch(40.0, 43.0, Some(&window));
+    played.see(43.0, Some(&Window { title: None, ..window }));
+    let beside = played.last.as_ref().unwrap().get("shapes").unwrap().written();
+    assert!(played.kept().len() == 4 && !beside.contains("100%") && !beside.contains("sold 100"), "{beside}");
+    // Another shop has the value
+    played.watch(44.0, 50.0, None);
+    played.watch(50.0, 53.0, Some(&shop("Fourth", None, &[("Opal", 200, 1)])));
+    let beside = played.last.as_ref().unwrap().get("shapes").unwrap().written();
+    assert!(beside.contains("+100%") && beside.contains("sold 100"), "{beside}");
 }
 
 /// A shop whose name is covered and comes back, beside two others, with what it asks.

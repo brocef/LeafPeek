@@ -2921,7 +2921,9 @@ Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-rea
 - **Why the title alone:** the owner's records were played again with every fourth visit hidden. Of 1,000 values the Mac's lost 554 without looks and 35 with them, and those from a browser 356 and 19, with none made up. To join shops by price and map as well gave the same figures, and would make one shop of three honest ones that ask the same. The records are few: 5 values on the Mac, 39 from a browser.
 - **The open shop is left out as its seller and as its title,** or a look in which it had sold something would judge its own rows. In the player's own shop the seller alone is left out, since others' shops can have that title.
 - **Nothing goes to a seller when the name reads later.** Two pages of a list have no row in common that would prove them to be of one shop. So visits and sales are exactly what they were, which 2,000 made-up evenings show, and no sale is noticed between two looks.
-- **A name that was covered for less than 2 seconds leaves no look.** A shop whose title never reads is not recorded either.
+- **A name that was covered for less than 2 seconds leaves no look.** A shop whose title never reads is not recorded either. The seconds are those of the pictures' own times, so the computer's clock can be set back meanwhile. A state that is older than the last picture changes nothing.
+- **The panel says "prices kept without it" only while the look has every row in sight.** So a page that never showed "BUY ITEM" says that nothing is recorded. It goes by the rows and not by the button, or the line would change each time the mouse is on the button.
+- **The look's own writes, every 10 seconds, drop no kept price:** its title is left out of all prices beside its rows, also while the title is covered, and the pieces of equipment come from visits alone.
 
 Work item `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`.
 

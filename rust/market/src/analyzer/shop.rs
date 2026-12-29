@@ -34,7 +34,7 @@ use crate::verdict::{self, Described, Judgement, Verdict};
 const NO_COST: &str = "No cost to make: not all of its details read";
 /// As long as the overlay's panel has room for.
 const SELLER_NOT_READ: &str = "Seller's name not read, so nothing is recorded";
-/// The same once the store has the look.
+/// The same once the store has the look with the rows in sight (`Looks::recorded`).
 const PRICES_KEPT: &str = "Seller's name not read: prices kept without it";
 /// A monospaced font's line height, for its size: for the verdict's lines.
 const LINE: f64 = 1.2;
@@ -590,12 +590,13 @@ impl Analyzer {
         same.then(|| visit.seller.clone())
     }
 
-    /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit.
+    /// The open shop's title, or None in the player's own shop: others' shops can have that title. While it does not read, it is that of the open visit, or of the
+    /// open look where the seller is not known.
     fn title_left_out(&self, state: &State, value: &Json, seller: Option<&str>) -> Option<String> {
         let own = value.get("own_open").and_then(Json::truth).is_some() || same_name(seller, super::player(state).as_deref()) == Some(true);
         let read = value.get("title").and_then(Json::text).filter(|title| !title.is_empty()).map(str::to_owned);
-        let of_visit = || self.visits.open.as_ref().filter(|_| seller.is_some()).map(|visit| visit.borrow().title.clone());
-        read.or_else(of_visit).filter(|_| !own)
+        let kept = || if seller.is_some() { self.visits.open.as_ref().map(|visit| visit.borrow().title.clone()) } else { self.looks.title() };
+        read.or_else(kept).filter(|_| !own)
     }
 
     /// The open shop for the page, with the same prices as on the game. `rows` come with their slots, by the page of `RememberedShop`, and for how long each is

@@ -33,13 +33,15 @@ pub struct OneLook {
     pub rows: Counted<Row>,
     /// Its record in the store, once written.
     pub number: Option<i64>,
-    written: f64,
+    /// Seconds since it began, and since it was last given to be written, both by the pictures' own time: the computer's clock can be set back meanwhile.
+    age: f64,
+    unwritten: f64,
 }
 
 impl OneLook {
     pub fn new(title: &str, now: f64) -> Self {
         let (title, rows) = (title.to_owned(), Counted::default());
-        Self { title, server: None, channel: None, map: None, started: now, seen: now, rows, number: None, written: f64::NEG_INFINITY }
+        Self { title, server: None, channel: None, map: None, started: now, seen: now, rows, number: None, age: 0.0, unwritten: f64::INFINITY }
     }
 }
 
@@ -54,21 +56,38 @@ pub struct Looks {
     own: bool,
     /// When the newest picture that was taken in was taken.
     taken: Option<f64>,
+    /// The time now, when the last one was taken in.
+    now: f64,
+    /// Whether the open look has every row that was in sight last. A picture in which none reads leaves it as it was.
+    all_in_sight: bool,
 }
 
 impl Looks {
-    /// Whether the shop in sight is a look that the store has.
+    /// Whether the shop in sight is a look that the store has, with the rows in sight: a page of its list that never showed "BUY ITEM" is not in it. It goes by the
+    /// rows and not by the button, which the mouse hides now and then, so that what the panel says of it does not come and go.
     pub fn recorded(&self) -> bool {
-        self.open.as_ref().is_some_and(|open| open.borrow().number.is_some())
+        self.all_in_sight && self.open.as_ref().is_some_and(|open| open.borrow().number.is_some())
     }
 
-    /// The look to write now, if one is. `look`: the shop when its window is seen. `picture`: when the newest picture was taken, None when none comes. The same
-    /// picture again changes nothing.
+    /// The open look's title, also while it does not read.
+    pub fn title(&self) -> Option<String> {
+        self.open.as_ref().map(|open| open.borrow().title.clone())
+    }
+
+    /// The look to write now, if one is. `look`: the shop when its window is seen. `picture`: when the newest picture was taken, None when none comes, on a clock
+    /// that never goes back. The same picture again changes nothing, and neither does an older one: the host's state can still have the time of the picture before
+    /// the one that a shop was read in.
     pub fn see(&mut self, look: Option<&Look>, context: &Context, now: f64, picture: Option<f64>) -> Option<Shared> {
-        if picture.is_some() && picture == self.taken {
+        if picture.zip(self.taken).is_some_and(|(picture, taken)| picture <= taken) {
             return None;
         }
-        self.taken = picture;
+        // Without pictures' times a clock that was set back counts as no time
+        let passed = picture.zip(self.taken).map_or(now - self.now, |(picture, taken)| picture - taken).max(0.0);
+        (self.taken, self.now) = (picture.or(self.taken), now);
+        if let Some(open) = &self.open {
+            let open = &mut *open.borrow_mut();
+            (open.age, open.unwritten) = (open.age + passed, open.unwritten + passed);
+        }
         let Some(look) = look else {
             // Where no picture comes, nobody knows what stood there meanwhile
             self.own = self.own && picture.is_none();
@@ -80,10 +99,13 @@ impl Looks {
             return self.end();
         }
         if seller.is_some() {
-            let short = self.open.as_ref().is_some_and(|open| now - open.borrow().started < FIRST);
+            let short = self.open.as_ref().is_some_and(|open| open.borrow().age < FIRST);
             return self.end().filter(|_| !short);
         }
-        let title = told(look.title.as_ref()).filter(|_| !self.own)?; // one whose title does not read adds nothing, and ends nothing
+        let Some(title) = told(look.title.as_ref()).filter(|_| !self.own) else {
+            self.compare(look);
+            return None; // one whose title does not read adds nothing, and ends nothing
+        };
         let server = told(context.server.as_ref());
         let another = |open: &Shared| {
             let open = open.borrow();
@@ -100,13 +122,22 @@ impl Looks {
             if look.buy_item {
                 Counted::of(look.read().cloned()).iter().for_each(|(row, times)| open.rows.at_least(row.clone(), times));
             }
-            let due = !open.rows.is_empty() && now - open.started >= FIRST && now - open.written >= WRITE_EVERY;
+            let due = !open.rows.is_empty() && open.age >= FIRST && open.unwritten >= WRITE_EVERY;
             if due {
-                open.written = now;
+                open.unwritten = 0.0;
             }
             due
         };
+        self.compare(look);
         ended.or(due.then_some(shared))
+    }
+
+    /// Whether the open look has the rows in sight.
+    fn compare(&mut self, look: &Look) {
+        let has = |row: &Row| self.open.as_ref().is_some_and(|open| open.borrow().rows.count(row) > 0);
+        if look.read().next().is_some() {
+            self.all_in_sight = look.read().all(has);
+        }
     }
 
     /// Ends the open look, and gives it when there is something to write.
@@ -271,10 +302,61 @@ mod tests {
         assert!(looks.see(Some(&shown), &context(None), 1000.0, Some(5.0)).is_none());
         assert!(looks.see(None, &context(None), 1000.1, Some(5.0)).is_none());
         assert!(looks.see(None, &context(None), 1000.2, Some(6.0)).is_some());
-        // Where no picture comes any more, the look ends, but after the own shop nobody knows that it was out of sight
-        looks.see(Some(&own(&[], Button::Open)), &context(None), 1001.0, Some(7.0));
-        looks.see(None, &context(None), 1002.0, None);
-        looks.see(Some(&shown), &context(None), 1003.0, Some(9.0));
+        // An older one, beside a shop that was read in a newer picture already
+        looks.see(Some(&shown), &context(None), 1000.3, Some(7.0));
+        assert!(looks.see(None, &context(None), 1000.4, Some(6.5)).is_none() && looks.open.is_some());
+        assert!(looks.see(None, &context(None), 1000.5, Some(6.6)).is_none() && looks.see(Some(&shown), &context(None), 1000.6, Some(7.0)).is_none());
+        assert_eq!(looks.title().as_deref(), Some(TITLE));
+        assert!(looks.see(None, &context(None), 1000.7, Some(8.0)).is_some());
+        looks.see(Some(&shown), &context(None), 1000.8, Some(7.5)); // and none begins by one
         assert!(looks.end().is_none());
+        // Where no picture comes any more, the look ends, but after the own shop nobody knows that it was out of sight
+        looks.see(Some(&own(&[], Button::Open)), &context(None), 1001.0, Some(9.0));
+        looks.see(None, &context(None), 1002.0, None);
+        looks.see(Some(&shown), &context(None), 1003.0, Some(11.0));
+        assert!(looks.end().is_none());
+    }
+
+    /// The computer's clock goes back by 100 seconds in a look, and the seller's name reads some seconds later.
+    #[test]
+    fn a_clock_that_is_set_back_loses_no_look() {
+        for with_pictures in [true, false] {
+            let picture = |at: f64| Some(at).filter(|_| with_pictures);
+            let mut looks = Looks::default();
+            let mut written = Vec::new();
+            for step in 0..=60_u32 {
+                let at = f64::from(step) * 0.25;
+                let now = if at < 1.0 { 1000.0 + at } else { 900.0 + at };
+                if looks.see(Some(&shop(&["Opal"])), &context(None), now, picture(at)).is_some() {
+                    written.push(at);
+                }
+            }
+            // Without a picture's time the moment of the change counts as none
+            assert_eq!(written, if with_pictures { [2.0, 12.0] } else { [2.25, 12.25] }, "{with_pictures}");
+            let mut looks = Looks::default();
+            looks.see(Some(&shop(&["Opal"])), &context(None), 1000.0, picture(0.0));
+            (1..=5_u32).for_each(|at| drop(looks.see(Some(&shop(&["Opal"])), &context(None), 900.0 + f64::from(at), picture(f64::from(at)))));
+            assert!(looks.see(Some(&named("Seller")), &context(None), 906.0, picture(6.0)).is_some());
+        }
+    }
+
+    #[test]
+    fn a_page_that_never_showed_the_button_is_not_said_to_be_recorded() {
+        let (mut looks, mut at) = (Looks::default(), 0.0);
+        let mut said = |look: Look| {
+            at += 1.0;
+            looks.see(Some(&look), &context(None), 1000.0 + at, Some(at));
+            looks.open.as_ref().unwrap().borrow_mut().number = Some(1);
+            looks.recorded()
+        };
+        assert!(said(shop(&["Opal", "Garnet"])));
+        // The mouse on the button, a description over the rows, and the title out of sight
+        assert!(said(covered(&["Opal", "Garnet"])) && said(covered(&["Garnet"])) && said(covered(&[])));
+        assert!(said(Look { title: None, ..covered(&["Opal"]) }));
+        // Another page, of which one row was on the page before
+        assert!(!said(covered(&["Garnet", "Topaz"])) && !said(covered(&[])));
+        assert!(!said(Look { title: None, ..shop(&["Garnet", "Topaz"]) }));
+        assert!(said(covered(&["Opal"])));
+        assert!(said(shop(&["Garnet", "Topaz"])) && said(covered(&["Garnet", "Topaz"])));
     }
 }

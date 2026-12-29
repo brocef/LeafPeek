@@ -142,7 +142,7 @@ impl Page {
             }
         }
         let mut empty = if self.asked.is_empty() {
-            "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name.".to_owned()
+            "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name or the shop's title.".to_owned()
         } else {
             format!("Nothing recorded is called “{asked}”.")
         };

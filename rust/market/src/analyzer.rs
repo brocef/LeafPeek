@@ -95,11 +95,12 @@ fn failed(trouble: Trouble) -> Failure {
 /// A price's key: the item, the shop that is left out, the world and the days.
 type Key = (String, LeftOut, Option<String>, i64);
 
-/// What the prices were worked out from, kept until the store's next write and for `KEPT` seconds at most.
+/// What the prices were worked out from, kept until the store's next write and for `KEPT` seconds at most. The writes of the looks with the open shop's title
+/// change nothing here, since these looks are left out: such a shop is written every 10 seconds while it is open.
 #[derive(Debug, Default)]
 struct Kept {
-    /// The store's count of writes; None before anything is kept.
-    changes: Option<u64>,
+    /// That title, and the store's count of all other writes; None before anything is kept.
+    of: Option<(Option<String>, u64)>,
     /// When they began to be kept.
     since: f64,
     values: HashMap<Key, Values>,
@@ -532,13 +533,13 @@ impl Analyzer {
         Ok((newest, assumed))
     }
 
-    /// Begins the kept prices again after a write to the store, or once `KEPT` seconds have passed, so that no price is used long after its listings left the
+    /// Begins the kept prices again after a write to the store that can change them, or once `KEPT` seconds have passed, so that no price is used long after its listings left the
     /// look-back. The seconds are counted either way, so a clock set back begins them again too rather than keeping them until it has caught up.
     fn keep(&self, store: &Store) {
-        let (now, changes) = (self.now(), Some(store.changes()));
+        let (now, of) = (self.now(), Some((self.title.clone(), store.changes_but_looks(self.title.as_deref()))));
         let mut kept = self.kept.borrow_mut();
-        if kept.changes != changes || (now - kept.since).abs() >= KEPT {
-            *kept = Kept { changes, since: now, ..Kept::default() };
+        if kept.of != of || (now - kept.since).abs() >= KEPT {
+            *kept = Kept { of, since: now, ..Kept::default() };
         }
     }
 
@@ -816,7 +817,9 @@ mod tests {
 
     use files::{Files, Memory};
 
-    use super::{Analyzer, WRITE_EVERY};
+    use super::{Analyzer, DAYS, WRITE_EVERY};
+    use crate::groups::Group;
+    use crate::looks::OneLook;
     use crate::rows::Row;
     use crate::store::{Outside, Store};
     use crate::visit::Visit;
@@ -846,5 +849,49 @@ mod tests {
         now.set(now.get() + WRITE_EVERY);
         assert!(analyzer.write_all(&store, Vec::new()).is_ok() && files.is_file(&folder.join("scans.sqlite3")));
         assert_eq!((analyzer.problems(false), store.counts().unwrap(), store.changes()), (Vec::new(), (1, 1), 1));
+    }
+
+    /// The open shop's own look is written every 10 seconds, and its prices are left out of what stands beside its rows.
+    #[test]
+    fn the_writes_of_a_look_drop_only_the_prices_that_it_can_change() {
+        const NOW: f64 = 1_000_000.0;
+        let clock: Rc<dyn Fn() -> f64> = Rc::new(|| NOW);
+        let store = Store::in_memory(Outside::new(Rc::clone(&clock), Arc::new(Memory::new(|| 1.0)))).map_err(|error| format!("{error:?}")).unwrap();
+        let mut analyzer = Analyzer::new(clock);
+        let opal = Row { name: "Opal".into(), id: None, category: "Etc".into(), price: 700, per_bundle: 1, count: 1, sold: false };
+        let look = |title: &str| {
+            let mut look = OneLook::new(title, NOW);
+            look.rows.add(opal.clone(), 1);
+            store.write_look(&mut look).unwrap();
+        };
+        let visit = || {
+            let mut visit = Visit::new("Seller", NOW);
+            visit.rows.add(opal.clone(), 1);
+            store.write(&mut visit, true, Vec::new(), &Default::default()).unwrap();
+        };
+        let group = Group { name: "Blue Avenger".into(), kind: 104, totals: Vec::new(), left: 0 };
+        // Whether the prices and the pieces of equipment are still kept after a write
+        let kept = |analyzer: &Analyzer, write: &dyn Fn()| {
+            analyzer.values(&store, "Opal", None, DAYS).unwrap();
+            analyzer.group(&store, &group, None, DAYS).unwrap();
+            write();
+            analyzer.keep(&store);
+            let prices = !analyzer.kept.borrow().values.is_empty();
+            analyzer.kept_groups.borrow_mut().prices.clear(); // so that the next question needs the pieces
+            let before = analyzer.kept_groups.borrow().of.clone();
+            analyzer.group(&store, &group, None, DAYS).unwrap();
+            (prices, before == analyzer.kept_groups.borrow().of)
+        };
+        analyzer.title = Some("Wares".into());
+        assert_eq!(kept(&analyzer, &|| look("Wares")), (true, true));
+        assert_eq!(kept(&analyzer, &|| look("Another")), (false, true));
+        assert_eq!(kept(&analyzer, &visit), (false, false));
+        // As many other writes under another title are no sign that nothing changed
+        analyzer.values(&store, "Opal", None, DAYS).unwrap();
+        analyzer.title = Some("Another".into());
+        analyzer.keep(&store);
+        assert!(analyzer.kept.borrow().values.is_empty());
+        analyzer.title = None;
+        assert_eq!(kept(&analyzer, &|| look("Wares")), (false, true));
     }
 }

@@ -51,6 +51,7 @@ impl Store {
             look.rows.keys().for_each(|row| add(kept, row.name.clone(), &name_of(row, look.seen)));
         }
         self.changes.set(self.changes() + 1);
+        *self.written_looks.borrow_mut().entry(look.title.clone()).or_default() += 1;
         Ok(())
     }
 

@@ -121,7 +121,8 @@ On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and s
 
 Where the seller's name does not read, mostly because the seller's own character stands over it, the rows that read are shown all the same, on the game and on the page, and no deal is marked.
 Their prices are recorded without a seller, after 2 seconds, and count towards the market values: then the line says `Seller's name not read: prices kept without it`. That needs the shop's title, and a row counts only from a picture in which the shop's button `BUY ITEM` is in sight,
-since your own shop has another button there. Until then, and where nothing is recorded, the line says `Seller's name not read, so nothing is recorded`.
+since your own shop has another button there. Until then, and on a page of the shop's list that was never in sight together with that button, the line says `Seller's name not read, so nothing is recorded`.
+Of equipment that can be scrolled such a price counts towards no market value, since its stats are not kept without a seller. It counts only towards the price of a clean piece, from which `Cost to make` is worked out.
 Shops without a name that have the same title count as one shop, with the newest price. Where LeafPeek saw a seller with that title have the item, that seller's own price counts in their place. On an item's page such a shop has `Not read` in place of the seller, with its title. What such a shop sells between two looks is not noticed as sold, and "Newest listings" and the numbers of visits and listings leave it out.
 Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
