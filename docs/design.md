@@ -493,7 +493,11 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     outside its windows. Two full-size updates at 2560 × 1440 take about 0.6 ms.
   - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
   - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
-  - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
+  - **Stacking**: topmost when nothing covers the game. They are put there only when they do not lie right (decided 2026-12-29, work item
+    `2026-12-29-the-overlay-is-drawn-anew-only-when-what-it-shows-has-changed`): when one of them is not topmost, when they are not in their order above the game, or when
+    another window that can be seen lies above the drawing and shares at least one pixel with the game. One that lets clicks through counts too, and one whose place
+    Windows does not say. Until then they were put on top at every drawing. So another program's topmost window that lies wholly beside the game may now stay above
+    ours; the two do not meet, but its shadow may fall on the overlay. When another window covers it, the two lie directly above the game,
     beneath the first visible window above it that is not ours, so that what covers the game covers them too. (Hidden windows are
     passed over: the real game's own hidden text-input windows lie directly above it, and Windows refuses, with access denied, to
     place ours beneath them, which left ours above every window, or behind the game; measured 2026-12-21.) When that window is
@@ -507,7 +511,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
     never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
     when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
-    that opened over them without covering the game; alone they do. One older LeafPeek, which does not know this, comes to rest too: it
+    that opened over them without covering the game; alone they do, where it touches the game. One older LeafPeek, which does not know this, comes to rest too: it
     lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24). Two older ones go on changing places.
   - **The shapes' drawing** (`rust/windows/src/paint.rs`) needs no window. Text comes from GDI, with
     greyscale smoothing (Consolas for texts, Segoe UI for buttons). GDI's width of a text is where the next letter would begin, and ink may
