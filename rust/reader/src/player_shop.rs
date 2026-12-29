@@ -1030,6 +1030,24 @@ mod tests {
         }
     }
 
+    /// So many that a change of a few says nothing, and so far apart that a browser's colours do not make one look of two.
+    #[test]
+    fn each_look_has_enough_pixels_that_tell_it_from_the_others() {
+        let found: Vec<(usize, usize)> = BUTTONS
+            .iter()
+            .enumerate()
+            .map(|(which, button)| {
+                let others = BUTTONS.iter().enumerate().filter(|(other, _)| *other != which).map(|(_, other)| other);
+                let far = others.map(|other| {
+                    let pixels = beside(button.look.view(), other.look.view()).zip(&button.tells).filter(|(_, tells)| **tells);
+                    pixels.filter(|((one, other), _)| farthest(*one, *other) > NEAR_BUTTON || light_off(*one, *other, Some(LIGHT)) > NEAR_BUTTON_LIGHT).count()
+                });
+                (telling(which), far.min().unwrap())
+            })
+            .collect();
+        assert!(found.iter().all(|(all, far)| *all >= 400 && 2 * far > *all), "{found:?}");
+    }
+
     #[test]
     fn a_button_covered_by_more_than_half_says_nothing() {
         for browser in [false, true] {
