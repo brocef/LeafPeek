@@ -80,7 +80,7 @@ the site's page ── hidden frame, sandbox="allow-scripts" ── worker: the 
 | The page | A worker has no `document`, `window` or `parent`; the frame is of another origin | none of them exists there |
 | Other plugins' data | Each frame has an origin of its own; the data come only through the channel | a message to a channel of the same name was not heard |
 | The pictures | They are never sent to it | |
-| The internet | The policy of the frame, which the worker inherits | all 7 ways that were tried were refused, and no request arrived |
+| The internet | The policy of the frame, which the worker inherits | all 10 ways that were tried were refused, also from a further worker, and nothing arrived |
 | The overlay's port on the computer | The same policy, and the browser's permission is the site's alone | refused |
 
 **The policy of `plugin-frame.html`:**
@@ -92,11 +92,12 @@ frame-ancestors 'self'; sandbox allow-scripts
 
 The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'` is for the kit's database. There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
 
-**The site's own policy** (`official-web-app/shared/policy.ts`) gets one word: `frame-src 'self'`. Today no frame is allowed at all. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy.
+**The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy.
 
-**Why a worker inside the frame, and not the frame alone.** Three reasons:
+**Why a worker inside the frame, and not the frame alone.** Four reasons:
 
-- A frame could send data away without a request that the policy covers: by leading itself to another address, or by WebRTC, a way for browsers to talk directly. The policy's list for `connect-src` names neither. In a worker neither exists.
+- **WebRTC,** a way for browsers to talk directly, gets out of the frame's document in spite of the policy. Measured in Chromium and in WebKit: packets arrived. In the worker it does not exist.
+- **A document can lead itself to another address.** Measured: to a stranger's server it was stopped, to the site it was not. A worker cannot do this. So the frame's fixed script never does anything because of what the worker says, but to pass on that it failed.
 - An endless loop in a frame can hold up the page where both share a process. A worker has a thread of its own.
 - A worker can be ended at once, from outside.
 
@@ -337,7 +338,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 
 ## Acceptance criteria
 
-1. In a real browser, with the site's own policy, a hostile plugin tries every way listed in `tests/browser/` for this: at least `fetch`, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, WebTransport, `import` and `importScripts` of an address, a worker of the site, IndexedDB, caches, the site's private files, cookies, locks, `eval`, and a message channel by name. Each is refused, and the test's server has no request from it.
+1. In a real browser, with the site's own policy, a hostile plugin tries every way listed in `tests/browser/` for this: at least `fetch`, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, WebTransport, WebRTC, `import` and `importScripts` of an address, a worker of the site, IndexedDB, caches, the site's private files, cookies, locks, `eval`, and a message channel by name. Each is refused, and nothing reaches the test's servers, one of which listens for the packets of WebRTC and WebTransport. A second test puts a script into the frame's document that leads it to another address of the site: no request arrives.
 2. The test of number 1 runs in Chromium, over http and over https. It is run by hand in Firefox and in WebKit before step 6, with the result in `docs/compatibility.md`.
 3. A plugin with an endless loop: the other plugins' drawings and the reading go on, and it is started anew within 15 seconds.
 4. A plugin that fills its memory: in a whole Chromium the page and the reader go on. The test looks at the reader's pictures and not at the browser's own report, which names the page wrongly.
@@ -375,11 +376,12 @@ This is too much for one item. The plan stage should make an item of each step. 
 
 On 29 December 2026, on the development Mac, with made-up pages on 127.0.0.1 that had the site's policy and headers. Nothing of the site itself was used.
 
-- **The ways out that were tried:** `fetch` in two ways, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, `import` of an address and of a `data:` text, `eval`, `new Function`, IndexedDB, caches, the site's private files, storage buckets, cookies, locks, a message channel by name, and a worker from the site. WebTransport was not tried, since that Chromium offers it only to secure pages.
+- **The ways out that were tried:** `fetch` in two ways, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, `import` of an address and of a `data:` text, `eval`, `new Function`, IndexedDB, caches, the site's private files, storage buckets, cookies, locks, a message channel by name, and a worker from the site. Also WebRTC, WebTransport, `importScripts`, and `fetch` and `importScripts` from a further worker that the plugin made.
 - **Chromium 159 (headless):** the ways out, speed, start, copying 5, 20 and 100 MB, an endless loop (the page went on at full pace, and the frame was gone in under 1 ms), memory.
 - **The whole Chromium 159:** the frame has a process of its own, and the page goes on after the plugin's memory is used up. In the small headless one both share a process, and the page ended too.
-- **WebKit 27.2:** the same ways out were refused. It gives a plugin an empty cache of its own. It offers WebTransport, which was not tried. There and back took 1 ms at 99 of 100.
-- **It was tried over plain http.** Chromium then said that the frame is no secure page, and so did not offer it some things at all, such as caches and WebTransport. Over https it may offer them. So the test of criterion 1 has to run over https too, and has to try WebTransport there.
-- **Not measured:** https, Firefox, Safari itself, Windows, Android, a page behind the game, and any real plugin in TypeScript.
+- **WebKit 27.2:** the same ways out were refused. It gives a plugin an empty cache of its own. It offers WebTransport and refuses to connect. There and back took 1 ms at 99 of 100.
+- **Over http and over https** the answers were the same, in both browsers. The https page had a certificate made for the trial.
+- **In the frame's own document,** with the same policy: WebRTC sent packets, WebTransport was refused, leading itself to another server was stopped by the page's `frame-src`, and leading itself to the site worked. As a check of the trial itself, a page without a policy sent packets with both WebRTC and WebTransport.
+- **Not measured:** Firefox, Safari itself, Windows, Android, a page behind the game, and any real plugin in TypeScript.
 
 Documentation read the same day: MDN on `iframe`, `Content-Security-Policy`, `connect-src` and `Worker.terminate()`; Content Security Policy Level 3; the WebAssembly Web API; and Chromium's "Process Model and Site Isolation", which names version 127.
