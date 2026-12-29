@@ -62,15 +62,27 @@ In the browser the four plugins are compiled into the reader (`web/src/plugins.r
 **Each plugin runs in a worker, inside a hidden frame that belongs to no site.** All plugins run so, ours too.
 
 ```
-the site's page ── hidden frame, sandbox="allow-scripts" ── worker: the kit and the plugin
-       │                                                        │
-       └── LeafPeek's reader, a worker ─────── a direct channel ┘
+the site's page ── hidden frame, sandbox="allow-scripts"
+       │                   └── the guard, a worker of LeafPeek's
+       │                          │        └── the kit and the plugin, a worker made by the guard
+       └── LeafPeek's reader ─────┘
+           a worker          a channel
 ```
 
 1. The page makes a frame with `sandbox="allow-scripts"` and nothing more. The browser then gives it an origin of its own that equals no other, not even that of the next plugin's frame.
 2. The frame loads one small file, `plugin-frame.html`, which lies beside the reader's files and has a policy of its own.
-3. The page hands it the kit's and the plugin's code as text, and one end of a channel. The reader's worker gets the other end.
-4. The frame makes a worker from the text. From then on the plugin and the reader talk directly, and the page has no part in it.
+3. The page hands it the code as text, and one end of a channel. The reader's worker gets the other end.
+4. The frame makes the guard, and the guard makes the plugin's worker. From then on the page has no part in it.
+
+**The guard** is a few lines of LeafPeek's own. The plugin can only speak to it, and it passes on to the reader what is allowed (section 7). It lies in the plugin's process and not in the reader's, so what it refuses never reaches the reader. The plugin cannot change it: a worker has no way into another one but messages.
+
+**The frame's script does one thing once.**
+
+- It says "ready" to the page, takes one message, and only from its parent. Then it listens no more.
+- It makes the guard and gives it the channel. It listens to nothing from the guard, and keeps nothing by which it could pass something on.
+- So nothing that a plugin sends is ever used in the frame's document, where more would be possible (below).
+
+**The page takes one word from the frame:** "ready", once, and only if it comes from that frame's own window. It never does anything because of a plugin's message. Whether a plugin still lives, the reader finds out by itself.
 
 **What stops what:**
 
@@ -92,12 +104,12 @@ frame-ancestors 'self'; sandbox allow-scripts
 
 The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'` is for the kit's database. There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
 
-**The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy.
+**The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit, over http and over https. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy **in place of** the one for the reader's files. A browser applies two policies both, and the older one forbids the frame's script. Tried: with both, the script did not run.
 
 **Why a worker inside the frame, and not the frame alone.** Four reasons:
 
 - **WebRTC,** a way for browsers to talk directly, gets out of the frame's document in spite of the policy. Measured in Chromium and in WebKit: packets arrived. In the worker it does not exist.
-- **A document can lead itself to another address.** Measured: to a stranger's server it was stopped, to the site it was not. A worker cannot do this. So the frame's fixed script never does anything because of what the worker says, but to pass on that it failed.
+- **A document can lead itself to another address.** Measured: to a stranger's server it was stopped, to the site it was not. A worker cannot do this.
 - An endless loop in a frame can hold up the page where both share a process. A worker has a thread of its own.
 - A worker can be ended at once, from outside.
 
@@ -107,8 +119,8 @@ The checksum is that of the one script in the file (in the measurement `'unsafe-
 
 ### 2. What this does not stop
 
-- **Using the processor.** A plugin can keep one core busy. LeafPeek ends one that does not answer (section 6). One that answers and wastes time in between is only shown: the plugin's page says how much time it takes.
-- **Using memory.** Chrome and Edge on a computer give such a frame a process of its own since version 127. When a plugin used up its memory, that process ended and the page went on (measured). On Android, and in a browser that does not separate them, the whole tab can end. What was saved is kept.
+- **Using the processor.** A plugin can keep one core busy. LeafPeek ends one that does not answer (section 7). One that answers and wastes time in between is only shown: the plugin's page says how much time it takes.
+- **Using memory.** Chrome and Edge on a computer keep such frames out of the page's process since version 127. But **all plugins' frames share one process** (seen in Chromium 159). One that fills its memory ends all plugins, ours too. The page and the reader go on. Section 7 says how ours come back. On Android, and in a browser that does not separate them, the whole tab can end.
 - **A drawing that deceives.** A plugin can show wrong numbers, or draw something that looks like LeafPeek. The overlay's spec, section 6, says how a player finds out whose a drawing is.
 - **Telling somebody who looks at the screen.** What a plugin draws can be seen in a stream or a picture.
 - **A fault in the browser itself.**
@@ -160,7 +172,7 @@ Rejected: a ZIP file, which a browser cannot open without more code, and which a
 
 Below stands: "LeafPeek does not know who wrote this. It cannot reach your account or the internet. It can show you wrong things." Pressing "Load" is the player's leave for exactly this list.
 
-**Keeping.** The file is kept with LeafPeek's other files in the browser, as `plugins/<name>.js`. So "Delete my data" takes it too, and it counts in the limit of 200 MB. The next visit starts it if it was on.
+**Keeping.** Everything of a plugin from a file has one place, apart from ours: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`. The folders and settings files of LeafPeek's own plugins (`plugin-data/<name>/`, `settings/plugins/<name>.yaml`) are never given to it. "Delete my data" takes both, and both count in the limits of section 6. The next visit starts it if it was on.
 
 **Updating.** The player loads the newer file. LeafPeek says from which version to which, and asks again only for what was not in the list before. The data stay. Where the browser allows it (Chrome and Edge), "Load again" reads the same file once more with one press, for the developer who has just changed it.
 
@@ -168,10 +180,11 @@ Below stands: "LeafPeek does not know who wrote this. It cannot reach your accou
 
 **In the place of a built-in one.** A file with the name of one of LeafPeek's plugins takes its place. The two never run at the same time.
 
-- **The stand-in begins with a copy of the built-in one's data,** if the player ticks that (it is ticked at first). The original is not touched.
+- **The stand-in begins with a copy of the built-in one's data and settings,** if the player ticks that (it is ticked at first). The copy goes into the stand-in's own place. Where it does not fit (section 6), the tick is missing and a line says why. Settings are copied where the name and the kind are the same.
+- **The place belongs to the channel and not to the name.** When the reader starts a plugin, it ties the channel to one place. No message names a place or a plugin, so a forged one cannot reach another.
+- **A save that comes after "Go back"** still goes into the stand-in's place, during its 2 seconds to end. After that its channel is closed and nothing of it is read. The built-in one starts only then.
 - **"Go back to LeafPeek's own"** starts the built-in one with its data as they were. What the stand-in kept stays until the player deletes it.
 - **The two are not merged.** That would need knowledge of what each has done.
-- **Settings** are copied where the name and the kind are the same.
 - **`Party Quester`** has one more line in the list: the numbers that this plugin gives go to the player's party.
 
 Rejected: letting the stand-in work on the same data. One mistake by a stranger would then cost a year's records.
@@ -199,6 +212,10 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 | Short prices and numbers | Market, Tracker | `leafpeek.format` |
 | How much room a list of parts takes of the limits | Market (`page.rs`, `count`) | `leafpeek.room` |
 | `same_name`; the reader's rule for a name seen in part | Market | `leafpeek.helpers` |
+| The look's colours, by name and by tone (`market/src/analyzer/labels.rs:4`) | Market | `leafpeek.look`, written from `look.json` by the look's build |
+| The names of an item that look like this one in this tab (`icons::could_be`, `quester/src/stacks.rs:181`) | Party Quester | `leafpeek.items.lookAlikes(name, tab)`, empty when the picture tells |
+| A name in the form in which it is looked up (`tables::straight`, `market/src/page/cells.rs:5`) | Market | `leafpeek.items.straight(name)`; the kit's own searches use it too |
+| The largest number, and the earliest and latest time that a drawing may hold (`page/cells.rs:6`) | Market | `leafpeek.limits`, from the overlay's description |
 | What a report of development mode keeps | Market | `report`, asked of every plugin, in development mode alone |
 
 **Plain functions, not messages.** Tables, helpers and formats lie in the kit, so a plugin calls them and has the answer at once. The kit loads a table only when the manifest names it: `tables: [items, equipment, maps]`. The three have 0.87 MB together as they lie in the repository.
@@ -209,9 +226,13 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 
 **A plugin gets only what it reads.** The core leaves out of `state` every value, and every entry of `unread`, that belongs to a panel that the manifest does not name. The status bar, the map, the world and the channel are always there. This holds for ours too.
 
+**Places stay for every plugin.** `areas` says where on the picture something lies, and nothing of what stands there. The Progression Tracker needs it: it uses the place of a player's shop, which its manifest does not name, to know that a shop is open (`tracker/src/looks.rs:10`, 103). What is bought there would else count as gained. The test on this (`test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing`) stays, and runs with the state that the Tracker really gets.
+
+**Events are limited in the same way:** a plugin gets the kinds that its manifest names, and the list shown at loading says them.
+
 ### 6. Storage
 
-**Files.** `leafpeek.files` has `read`, `write`, `append`, `remove` and `list`. A name is one word with an ending, without a folder. `write` is whole or did not happen.
+**Files.** `leafpeek.files` has `read`, `write`, `append`, `remove` and `list`. A name is one word with an ending, without a folder. `write` is whole or did not happen. A file has at most 1 MB; the database is the exception.
 
 **A database.** The Market Analyzer needs one. Its store has 10 tables with 10 indexes. About 60 questions join, group and sort them, and look at 30 days of listings at a time. A comment in its code says that a year's records are more than 100 MB (`market/src/db.rs:237`).
 
@@ -220,11 +241,43 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 - **The questions stay as they are,** and are answered at once, without a message. The Market Analyzer asks while it draws, and can go on doing so.
 - **The file stays as it is.** `scans.sqlite3` of 0.4.0 opens, since it is the same SQLite and the same tables.
 - **A plugin can harm only itself.** A question that never ends, or a fault in SQLite, is inside its own shut-in worker.
-- **How it is saved:** the kit hands the whole file to the reader after a change, as is done inside the reader today (`market/src/store/opening.rs`, `keep`). For a large file it waits ten times as long as the last save took, at most 30 seconds, which is the rule that the reader has for the browser's storage (`web/library/src/reader/keeping.ts`).
+- **How it is saved:** the kit hands the whole file to the reader after a change, as is done inside the reader today (`market/src/store/opening.rs`, `keep`).
 - **Copying costs little:** 20 MB went over in 3 ms and 100 MB in 16 ms (measured).
 - **The bytes of the WebAssembly program are handed over,** not the compiled program: the browser refuses to pass that to another origin.
 
-A plugin may keep 100 MB, and says in its manifest how much it wants if that is more than 5. All of LeafPeek together has 200 MB, as today.
+#### Room
+
+Today all of LeafPeek may keep 200 MB and 2,000 files, and **when that is passed nothing at all is saved any more** (`web/library/src/reader/keeping.ts:190`). A single plugin must not bring that about.
+
+| | May keep |
+|---|---|
+| All plugins from files together, with their code and copies | 50 MB and 200 files |
+| One of them | 5 MB, or what its manifest asks for and the player allowed, up to those 50 |
+| LeafPeek's own plugins and settings | the rest, up to the 200 MB |
+| Of that, kept free for small files | 20 MB: no database, copy or plugin from a file may bring the whole above 180 MB |
+
+- **The reader refuses a write that does not fit,** before it touches the folder. The file before it stays. The plugin is told `no room`, and its page tells the player.
+- **The guard refuses it earlier:** it knows how much the plugin may still send.
+- **A copy for a stand-in** is measured before it is made. One that does not fit is not offered.
+- **An old store above 180 MB** still opens and is shown whole, since 0.4.0 allowed up to 200. Nothing new is added to it, and the player is told. What the Market Analyzer deletes first, so that this never comes, is for its own spec: a year's records are more than 100 MB, and today it deletes none by age.
+
+#### When something counts as kept
+
+There are two steps, and the kit has a word for each:
+
+1. **Handed over:** the reader has the whole file. `write` is settled then, or fails with a reason.
+2. **Kept:** the browser has it on the disk. The page says so, as it does today.
+
+| What is ended | What is lost |
+|---|---|
+| The plugin, or the process of all plugins | What was not handed over. Small files are handed over at once, so the Tracker loses nothing of them. The Market Analyzer writes an open shop every 10 seconds (`market/src/visits.rs:44`), and the kit hands the database over right after each write. So **at most the last 10 seconds of an open shop** |
+| The tab or the browser | Besides, what the reader had not kept yet: usually 1 second, and at most 30 when saving is slow (`keeping.ts`, `EVERY`, `LONGEST`) |
+
+**No half file.** A file goes over as one message, which arrives whole or not at all. The reader compares its length with the one announced, and for a database the first 16 bytes and the number of pages in its header. Only then does it take the old file's place. In the browser's storage one save is one transaction, as today.
+
+**No older file over a newer one.** A plugin has one handing-over at a time, and a new run starts only after the channel of the last one is closed.
+
+**Two tabs.** The lock that the reader has today is enough. A reader takes the player's part before it loads anything (`web/library/src/reader/work.ts:57`, `hold.ts`), and lets it go after the last save (line 136). Plugins have no other way to the data than through their reader, and start after it has the part. So no plugin runs in a tab without the lock. When another tab asks for the part, plugins get their 2 seconds first.
 
 **Rejected:**
 
@@ -242,15 +295,50 @@ A plugin may keep 100 MB, and says in its manifest how much it wants if that is 
 |---|---|
 | An error in one of its functions | The kit writes it into the plugin's log and goes on. One in `draw` stands in its panel. As today |
 | An error while it starts | The plugin is off, and its page says why |
-| It does not answer for 10 seconds | Its worker is ended and started anew. The number is the one that programs have today |
+| It does not answer for 10 seconds, but its guard does | It hangs. The guard ends its worker, and it is started anew. The number is the one that programs have today |
+| Its guard does not answer two questions in a row, one second apart | The browser has ended it. See "When all end at once" |
 | It ends or is ended 5 times in 10 minutes | It is turned off. As today (`running.rs`, `CRASHES`) |
-| It sends too many messages | Only its newest drawing is kept. At 1,000 messages between two steps it is ended |
+| It sends more than 200 messages or 4 MB of text in a second, also before it has said that it is ready | The guard ends it |
+| It sends something that no message may be | The guard ends it |
 | A drawing is refused | The last good one stays, and its problem says why. The plugin gets a message `refused` with the same words, which the kit writes into the browser's console |
-| A message above 1 MB, or a file above its limit | It is dropped, with a line in the log |
+| A text above 1 MB | The guard ends it |
+| A file above its room | It is refused, and the plugin is told (section 6) |
 
 **The reader never waits for a plugin.** It sends the state and goes on. States that wait are replaced by the newest, as for programs today (`host/src/plugins/run.rs`, `send_state`). Events are never dropped before a plugin counts as hanging.
 
-**Who watches:** the reader's worker, by the time of the plugin's last answer. It asks the page to end the frame. A page that sleeps does so when it wakes, and until then the plugin costs a core at most.
+**Who watches:** the reader's worker. It counts questions without an answer and not seconds, so a computer that slept ends nothing. The browser itself gives no sign: the channel's `close` event did not come when the process ended (tried in Chromium 159).
+
+#### What the channel takes
+
+Hostile code can go around the kit and send anything that a browser can send. So neither the reader nor the guard relies on the kit.
+
+- **Two kinds of messages:** a text, and the bytes of one file, right after a text that announced their name and length.
+- **Anything else ends the plugin:** an object, a list, a number, a channel that is handed along, bytes that nobody announced.
+- **The guard checks** the kind, the length and the pace. It does not look into the text.
+- **The reader checks all of that once more,** and then the form, the names and the amounts, with the core's strict check. A text that is nested deeper than 900 is refused (`types/src/json_reader.rs:13`).
+- **Before the plugin has said that it is ready,** only that one message is taken.
+
+**Why the guard and not the reader alone.** When the reader sees a message, the browser has already delivered it, into the reader's memory. Tried, with the plugin going around the kit:
+
+| | The reader alone | With the guard |
+|---|---|---|
+| Texts of 1,000 letters without a pause, in 3 seconds | about 850,000 arrived in Chromium, 4,000,000 in WebKit | 201 |
+| Six texts of 500 million letters | all six arrived; the reader stood still for 0.5 s in Chromium and 1.4 s in WebKit | none; it stood still for 15 and 68 ms |
+| There and back, 99 of 100 | 0.3 ms | 0.4 ms |
+
+The flood then fills only the plugins' process, and what happens there is the next part.
+
+#### When all end at once
+
+All plugins' frames share a process, so one can end all. That must not count against ours: five crashes in 10 minutes turn a plugin off (`running.rs:23`).
+
+- **It is an end of all** when the guards of two or more plugins fall silent within 2 seconds of each other.
+- **It counts as a crash for none of LeafPeek's plugins.** They start again at once.
+- **Every plugin from a file that was on stays off** until the player starts it again. Nobody can tell which of several it was. Its page says: "Ended by the browser together with all plugins. This happens when a plugin uses too much memory. Start it again if you trust it."
+- **At each start of the reader ours come first,** and those from files once ours have drawn, or after 5 seconds.
+- **If only ours were running,** it was one of them. They start again after the waits that a crash has today, and after five times in 10 minutes they stay off, with a line for the player.
+
+Tried with four plugins as ours and one that fills its memory: all four drew again at their full pace, none had a crash counted, and the page and the reader had no pause above 15 ms.
 
 **At the end of the reader** each plugin has 2 seconds to save, as today. Then the reader makes its last save.
 
@@ -266,7 +354,7 @@ The site knows one plugin by its name: Party Quester, whose counts it reads from
 
 **`plugins/<name>/`** at the root of the repository holds each plugin: its manifest and its TypeScript. `plugins/built/<name>.js` holds the built file, which is committed, as the reader's worker is today. `examples/plugins/` holds two in plain JavaScript: the counter above, and one that uses a table, settings and a file.
 
-**The built-in ones are loaded in the same way as a stranger's file.** The core gets their files and knows only that they came with LeafPeek, for the sign on the overlay. The field `own` goes.
+**The built-in ones are loaded in the same way as a stranger's file.** The core gets their files and knows only that they came with LeafPeek: for the sign on the overlay (`from`, which the overlay's step 4 makes), for their place and room, and for the order of starting. None of this gives a plugin more to see or to draw. The field `own` goes.
 
 **Three tests hold them to the kit:**
 
@@ -281,6 +369,12 @@ The site knows one plugin by its name: Party Quester, whose counts it reads from
 - **Without the game,** the kit has a function that hands a plugin the messages of a recording and gives back what it draws. It is what our own answer books use.
 - **Programs in other languages** go on working in `leafpeek run`, over the same messages, for development.
 
+**Saving there.** Messages are lines of text, so files do not go through them. `hello` names the plugin's folder, as today. The kit's program for Node writes there itself: a new file first, which then takes the old one's place. `write` and the database behave the same for the plugin. The database is the kit's own SQLite there too, so what is tried is what players get.
+
+**One LeafPeek for each data folder.** This is so already: a second one says "LeafPeek already runs with the folder …" and does not start (`leafpeek/src/around.rs:175`, `making.rs:100`). One gap is closed: on a disk that knows no locks both start today. From now on LeafPeek says so there and does not start plugins that keep data.
+
+**This matters now,** because the plugin holds the database in memory and writes it whole. Two would overwrite each other, which SQLite prevented until now. For the same reason a database with a journal left beside it (`-journal`, `-wal`) is not opened by the new version. A line says to start 0.4.0 with it once.
+
 ### 11. Speed
 
 **What was measured** in Chromium 159 on the development Mac, with a state of 35 KB (a full inventory, a shop and 60 parts that do not read) and a drawing of 8 rows:
@@ -290,7 +384,8 @@ The site knows one plugin by its name: Party Quester, whose counts it reads from
 | There and back, as an object | 0.1 ms | 0.3 ms | 2.0 ms |
 | There and back, as JSON text | 0.1 ms | 0.3 ms | 0.7 ms |
 | What the sender itself spends | under 0.1 ms | 0.1 ms | |
-| Making the frame, the worker and the plugin, tried twice | 4 and 5 ms | | |
+| There and back as JSON text, through the guard | 0.2 ms | 0.4 ms | 0.7 ms |
+| Making the frame, one worker and the plugin, tried twice, without the guard | 4 and 5 ms | | |
 
 The browser's clock there has steps of 0.1 ms, so smaller numbers are not known. A picture comes every 200 ms at the most often. Crossing the border costs next to nothing. What is not known is how fast the plugins themselves are in JavaScript.
 
@@ -304,73 +399,144 @@ The browser's clock there has steps of 0.1 ms, so smaller numbers are not known.
 | From the picture to the finished view, more than today | 20 ms at 95 of 100 |
 | Party Quester's own time for each state | 5 ms at 95 of 100 |
 | Memory for one plugin with the item table | 40 MB |
-| Reading to the first drawing, more than today | 300 ms with all four plugins |
+| Memory for four plugins, with their guards | 120 MB |
+| Reading to the first drawing, more than today, with four plugins | 300 ms |
 
-If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured again before the Market Analyzer's Rust version goes.
+**Four plugins** are four copies of Party Quester under different names, since no other one is moved by then.
 
-### 12. The same answers
+If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured with the real four before the Market Analyzer's Rust version goes.
 
-Each plugin has an answer book: messages and what was drawn after each. It is independent of the language. There are 4,473 entries for Party Quester, 1,676 for the Debugger and 9,808 for the Market Analyzer, whose books also hold what its database had afterwards.
+### 12. The Market Analyzer: a trial first, then an item of its own
+
+**Decided:** the Market Analyzer gets an item and a spec of its own. Right after Party Quester's gate comes a trial, whose numbers that spec begins with.
+
+**The trial,** all in TypeScript and in the shut-in worker: SQLite built for it; a made-up store of a year, of at least 120 MB; the heaviest of today's questions; the labels of one full shop; one save.
+
+| | Limit |
+|---|---|
+| The heaviest question | 150 ms at 95 of 100 |
+| From a state with a full shop to its labels | 50 ms at 95 of 100 |
+| Opening the store | 2 s |
+| One save, for the plugin | 250 ms |
+| One save, for the reader's own work | 50 ms |
+| Memory of the plugin with the store | 400 MB |
+| SQLite's program | 1.5 MB, and 0.6 MB as it is downloaded |
+
+The same is measured with the Rust version, as a comparison. The limits are chosen and not measured. They follow from this: a look comes every 200 ms, a question that takes longer than that makes labels late, and the reader must never wait.
+
+**If a limit fails,** the numbers go to the owner with a proposal: a smaller store (what is deleted by age), saving only the changed pages, or the fallback.
+
+**The fallback, for the time between only:** the Rust version as WebAssembly, in the same shut-in worker behind the same guard, with the same messages and no special access. It ends when the version in TypeScript holds the limits. Until then the first two tests of section 9 name it as their one exception.
+
+**"To sell" and "Character Info" are moved with it.** They stay in local development until the browser can read them; the owner has agreed. About 900 lines rest on them (`to_sell.rs`, `analyzer/to_sell.rs`, `analyzer/window_name.rs`). `leafpeek run` hands the new plugin those panels as it does today.
+
+### 13. The same answers
+
+An answer book holds messages and what was answered to each, whatever the language. This is what there is today:
+
+| Plugin | What there is | What is missing |
+|---|---|---|
+| Party Quester | 4,473 messages with their drawings | nothing known |
+| Debugger | 1,676 messages with their drawings | nothing known |
+| Progression Tracker | 91 made-up runs of the whole plugin, of 2,541 steps, with what changed in panel, card, data and files; and 375 runs of its counting rule alone. All in the form for single functions | the messages as they are sent, the whole drawings, and long evenings: only 332 steps are events |
+| Market Analyzer | five books, 9,808 messages of evenings among them | all that came after 0.3.0: "To sell", "Character Info", a dragged item, prices without a seller's name. The books were written by the Python version, which had none of it |
+
+**New books are recorded from the Rust version before a plugin moves.** That is an item of its own. The form it needs, which is the one of Party Quester's and the Debugger's books:
+
+- The first line names the book, its format and the version of LeafPeek.
+- Then a line for each message: `run` (the name of the run), `given` (the message exactly as the host sends it), `answer` (every message that came back, whole), and at a run's first line `web`, `date` with its zone, and `files`, what lies in its folder at the beginning.
+- `files` again wherever a file changed: a text file whole, and of a database the rows that are gone and that are new, as in the market's books.
+- As in those books, a line may hold only what differs from the one before.
+- **For the Tracker:** its 91 runs once more in this form, and made-up evenings with all kinds of events that it asks for, until each planted fault that they can notice is noticed (`leafpeek-dev faults`).
+- **For the Market Analyzer:** runs with values for `to_sell`, `dragged_item` and `character_info`, and shops whose seller does not read, from the tests in `rust/market/tests`.
+- No line holds a real player's name.
+
+**The inner books.** They ask single parts of a plugin and not the whole:
+
+| Book | | Why |
+|---|---|---|
+| `helpers.jsonl` | moves | the kit's helpers answer the same questions |
+| the counting rule in `tracker.jsonl` | moves | rare cases of counting hardly show in a drawing |
+| `market-store.jsonl.gz` | moves | it holds the database's answers, old and damaged files, and the page |
+| `market-visits.jsonl.gz` | moves | it notices faults that no evening does (`faults-market.md`). So the new code keeps the same parts: visits, pages, rows |
+| `market-held.jsonl.gz` | in part | runs in which another program holds the database are given up. Those with a write that is refused stay |
+| `market-together.jsonl.gz` | given up | several LeafPeeks on one database, which can no longer be (section 10) |
 
 The kit's function for tests runs them in Node. Numbers are compared as numbers, since JavaScript writes 1.0 as 1. Whole numbers above 2^53 cannot be held exactly: the kit's database refuses to give one. The Rust version does it otherwise in made-up cases, which are listed as the only differences allowed.
 
-### 13. The order of work
+### 14. The order of work
 
 This is too much for one item. The plan stage should make an item of each step. Each can be merged alone, and leaves everything working.
+
+**The browser-only item comes first.** After it no player runs a plugin outside the browser, so none needs an old version there.
 
 | Step | What | Waits for |
 |---|---|---|
 | 1 | The kit, its types from the overlay's description, the function for tests, the example in plain JavaScript, and the start with Node | the overlay's step 1 |
-| 2 | A plugin gets only the panels that it reads | nothing |
-| 3 | The frame, the channel, and what section 7 says, on the library's own page | 1 |
-| 4 | Party Quester in TypeScript, in the browser; then the gate | 3 |
-| 5 | Loading, keeping and removing a file, and standing in, on the library's own page | 4, the overlay's step 4 |
-| 6 | The same on the official site | 5, the texts, the owner |
-| 7 | The Progression Tracker, with files | 4 |
-| 8 | The Debugger | 4, the overlay's step 2 |
-| 9 | The database in the kit | 4 |
-| 10 | The Market Analyzer, in parts: store, visits, prices, labels, page | 9, the overlay's step 2 |
-| 11 | The Rust versions and `own` go | all of these, and the browser-only item |
+| 2 | A plugin gets only what it reads | nothing |
+| 3 | The frame, the guard, the channel, and what section 7 says, on the library's own page | 1 |
+| 4 | Party Quester; then the gate | 3, the browser-only item |
+| 5 | Files, room and saving, in the browser and with Node | 3 |
+| 6 | The trial for the Market Analyzer | 4 |
+| 7 | Loading, removing and standing in, on the library's own page | 2, 4, 5, the overlay's step 4 |
+| 8 | The same on the official site | 7, the texts, the owner |
+| 9 | The Progression Tracker | 4, 5, its new book |
+| 10 | The Debugger | 4, the overlay's step 2 |
+| 11 | The Market Analyzer, with the kit's database: **an item with its own spec** | 5, 6, its new book, the overlay's step 2 |
+| 12 | The field `own` goes | 9, 10, 11 |
 
-**The two versions stand side by side for a while.** Players who run `leafpeek run` 0.4.0 have no Node, so there the plugins in Rust have to stay until the browser-only item ends that way of playing. Until then a change to a plugin has to be made twice. So a plugin gets no new features while it is moved.
+**Each Rust version goes in its plugin's own step,** once the books agree and `leafpeek run` starts the new one with Node. So a plugin exists twice only while it is being moved, and gets no new features in that time.
 
-**The Market Analyzer's scope waits for the browser-only item.** Three of the panels that it uses are read only by LeafPeek's own capture and never from a browser: `to_sell`, `dragged_item` and `character_info` (`docs/compatibility.md`). About 1,000 lines rest on them (`to_sell.rs`, `analyzer/to_sell.rs`, `analyzer/window_name.rs`). They are moved last, and only if the browser's reader is to read those panels.
+**No circle with the overlay's item.** Its step 4 makes the field `from` out of what the core knows today: a plugin came with LeafPeek, or it lay in the folder for plugins of `leafpeek run`. It needs nothing of the kit. Step 7 here then sets the same field for a plugin from a file.
 
 ## Acceptance criteria
 
 1. In a real browser, with the site's own policy, a hostile plugin tries every way listed in `tests/browser/` for this: at least `fetch`, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, WebTransport, WebRTC, `import` and `importScripts` of an address, a worker of the site, IndexedDB, caches, the site's private files, cookies, locks, `eval`, and a message channel by name. Each is refused, and nothing reaches the test's servers, one of which listens for the packets of WebRTC and WebTransport. A second test puts a script into the frame's document that leads it to another address of the site: no request arrives.
-2. The test of number 1 runs in Chromium, over http and over https. It is run by hand in Firefox and in WebKit before step 6, with the result in `docs/compatibility.md`.
+2. The test of number 1 runs in Chromium, over http and over https. It is run by hand in Firefox and in WebKit before step 8, with the result in `docs/compatibility.md`.
 3. A plugin with an endless loop: the other plugins' drawings and the reading go on, and it is started anew within 15 seconds.
-4. A plugin that fills its memory: in a whole Chromium the page and the reader go on. The test looks at the reader's pictures and not at the browser's own report, which names the page wrongly.
-5. A plugin that sends 100,000 drawings as fast as it can: the reader's time for each picture grows by at most 5 ms, and the plugin is ended.
+4. A plugin from a file that fills its memory, in a whole Chromium, with all of ours running: the page and the reader go on. Within 10 seconds all of ours draw again. After the player has started it five times more within 10 minutes, ours are still on, and none has a crash counted. The plugin from the file is off after each time. The test looks at what the page tells the test's server and not at the browser's own report, which names the page wrongly.
+5. **Plugins that go around the kit** and speak to the channel directly. One each sends: small texts without a pause, also before it is ready; a text of 500 million letters; an object; an object with a channel handed along; bytes that it did not announce; bytes of another length than announced; a text nested 10,000 deep; a file named `../x`; and drawings without a pause. Each is ended or refused as section 7 says, and the reader is never held up for more than 100 ms. The reader's own checks are tested once more without the guard, with all of these but the first two.
 6. The example in plain JavaScript is loaded as it lies in the repository and draws.
-7. The three tests of section 9 pass for all four plugins. Each fails when a line that breaks it is put in.
-8. After step 11 no `own` and no name of a plugin stands in `rust/host/src` and `rust/web/src`, outside of tests and but for `TURNED_OFF_ONCE` (`settings/mod.rs:20`), which old settings files need.
-9. A plugin with `reads: []` gets a state without `player_shop` while the Market Analyzer runs.
-10. All entries of the four answer books agree, but for the listed ones with numbers above 2^53.
-11. A folder that the released version 0.4.0 wrote in a browser, with sessions, a running session, settings and a database, is opened by the new reader. The Progression Tracker shows the running session, and the Market Analyzer the same prices as 0.4.0 did. The folder is made with 0.4.0 before step 7 and is kept as a test file, with made-up names.
-12. A stand-in for the Market Analyzer that deletes all its data: after "Go back to LeafPeek's own" the prices are there as before.
+7. The three tests of section 9 pass for each plugin from the step that moves it on. Each fails when a line that breaks it is put in.
+8. After step 12 no `own` and no name of a plugin stands in `rust/host/src` and `rust/web/src`, outside of tests and but for `TURNED_OFF_ONCE` (`settings/mod.rs:20`), which old settings files need.
+9. While the Market Analyzer and the Debugger run, a plugin with `reads: []` gets a state in which `values` and `unread` name nothing but the status bar, the map, the world and the channel, and only the events that it named. For each panel there is a plugin that reads it alone and gets no other. `areas` is whole for all.
+10. All entries of the books that section 13 keeps agree, also the newly recorded ones, but for the listed ones with numbers above 2^53.
+11. A folder that the released version 0.4.0 wrote in a browser, with sessions, a running session, settings and a database, is opened by the new reader. The Progression Tracker shows the running session, and the Market Analyzer the same prices as 0.4.0 did. The folder is made with 0.4.0 before step 9 and is kept as a test file, with made-up names.
+12. A stand-in for the Market Analyzer that deletes all its data, changes its settings, and hands over another database in its last 2 seconds: after "Go back to LeafPeek's own" the bytes of the built-in one's database and settings file are those from before.
 13. Loading a file whose manifest asks for more than the version before shows what is new. Until the player presses "Load", none of its code has run: a test's plugin would have sent a message.
 14. The numbers of the gate stand in this item, with the computers and the date.
 15. `packages.json` and `package-lock.json` name no package from outside that they do not name now, and neither does `rust/approved.toml`.
 16. `docs/plugins.md` describes the kit. Every example in it is run by a test.
+17. **A greedy plugin does not stop saving.** A plugin from a file writes until it is refused, with LeafPeek's own data at 10 MB and again at 175 MB. Each time the Tracker's running session is saved afterwards, and is there after the page is loaded anew.
+18. A worker that is ended in the middle of handing over a database leaves the file before it, whole. After a kill during an open shop at most 10 seconds of that shop are missing.
+19. With two tabs only the one that holds the part has running plugins. After the part goes over, the second one shows what the first saved last.
+20. The answer for `plugin-frame.html` has one policy and not two, from the site's own server and with the Caddyfile.
+21. A frame that gets a second message, or one from another window than its parent, does nothing. A page that gets "ready" from another window, or twice, does nothing.
+22. A second `leafpeek run` on the same folder does not start and says why. On a disk without locks no plugin that keeps data starts.
+23. The numbers of the trial of section 12 stand in the Market Analyzer's item.
 
 ## Risks
 
-- **The Market Analyzer is large:** about 17,100 lines without its proofs. A mistake there gives wrong prices without a sound. The books and the side-by-side time are the guard. It comes last for this reason.
+- **The Market Analyzer is large:** about 17,100 lines without its proofs. A mistake there gives wrong prices without a sound. The books are what protects against it, and they have to be completed first (section 13). It comes last for this reason.
 - **A drawing that is a step late.** Labels in a shop could show for a moment what no longer holds. The core already hides a shape that follows a row that has gone. The Market Analyzer's books of shops are run with answers that come late.
-- **Two databases' worth of memory.** The plugin holds the database, and the reader holds its file for the browser's storage. That is so today too, but then in one program. With 100 MB it is 200 MB. If a player ever gets there, only changed pages should be sent.
+- **Two databases' worth of memory.** The plugin holds the database, and the reader holds its file for the browser's storage. That is so today too, but then in one program. With 100 MB it is 200 MB. The trial of section 12 measures it.
+- **All plugins share a process,** so a plugin from a file can interrupt ours, once for each time that the player starts it. The open shop's last 10 seconds are then lost, and nothing is noted for the few seconds until ours run again. Only a second domain for each plugin might separate them, and that was not tried.
+- **The guard is one more worker for each plugin.** Its memory is in the gate's limit.
 - **A browser weakens or changes the sandbox.** The test of criterion 1 runs with every new Chromium that the tests get. The way out is a second domain.
 - **SQLite as a program of its own** has not been built yet. Its size is assumed to be about 1 MB before compression. It is loaded only for a plugin that asks for a database.
 - **Firefox was not measured:** the test page did not hold there. Its documentation says the same as for the others. LeafPeek has never been tried with Firefox either (`docs/compatibility.md`).
 - **People load files from strangers.** The design limits what such a file can do, and the page says it in plain words. It cannot make a wrong number right.
 
+## Decided since the first version
+
+- "To sell" and "Character Info" stay in local development until the browser can read them, and move with the Market Analyzer.
+- The kit is not given out on npm at first. Its types are one file to download.
+- Loading on the official site waits for the texts of its Terms and Privacy Policy, and for the owner.
+- A plugin from a file has the word "file" as its sign, and no button "Report issue" (the overlay's spec).
+
 ## Open for the owner
 
-1. **The word on the official site.** Its Terms and Privacy Policy say nothing of plugins from others. Proposed: step 6 waits until the text about them is agreed. Steps 1 to 5 do not wait.
-2. **May a loaded plugin see other players' names** (sellers, shop titles), if it asks for the panel and the player allows it? Proposed: yes, with a plain line in the list. It cannot send them away. Without it nobody can write a plugin for shops.
-3. **Is the kit given out on npm?** Proposed: not at first. The types are one file to download, and nothing has to be installed. Publishing makes each change a promise.
-4. **If the browser never reads "To sell" and "Character Info":** may the Market Analyzer lose what rests on them? Proposed: yes for players, since they could not see it in the browser anyway. The Rust code stays in the history.
+**May a loaded plugin see other players' names** (sellers, shop titles), if it asks for the panel and the player allows it? Proposed: yes, with a plain line in the list. It cannot send them away. Without it nobody can write a plugin for shops.
 
 ## What was measured
 
@@ -382,6 +548,9 @@ On 29 December 2026, on the development Mac, with made-up pages on 127.0.0.1 tha
 - **WebKit 27.2:** the same ways out were refused. It gives a plugin an empty cache of its own. It offers WebTransport and refuses to connect. There and back took 1 ms at 99 of 100.
 - **Over http and over https** the answers were the same, in both browsers. The https page had a certificate made for the trial.
 - **In the frame's own document,** with the same policy: WebRTC sent packets, WebTransport was refused, leading itself to another server was stopped by the page's `frame-src`, and leading itself to the site worked. As a check of the trial itself, a page without a policy sent packets with both WebRTC and WebTransport.
+- **The narrow `frame-src`,** over http and https in both browsers: the frame ran, and its request to another address of the site did not arrive. With `'self'` it arrived. With the reader files' policy beside the frame's own, the script did not run.
+- **The guard,** in the whole Chromium and in WebKit: a flood, very large texts, and the way there and back (section 7).
+- **One plugin that fills its memory beside four others,** in the whole Chromium, whose memory for JavaScript was set to 200 MB so that it went quickly: section 7. There an end was noticed by drawings that did not come for 2 seconds, and not yet by the guard's answers.
 - **Not measured:** Firefox, Safari itself, Windows, Android, a page behind the game, and any real plugin in TypeScript.
 
 Documentation read the same day: MDN on `iframe`, `Content-Security-Policy`, `connect-src` and `Worker.terminate()`; Content Security Policy Level 3; the WebAssembly Web API; and Chromium's "Process Model and Site Isolation", which names version 127.

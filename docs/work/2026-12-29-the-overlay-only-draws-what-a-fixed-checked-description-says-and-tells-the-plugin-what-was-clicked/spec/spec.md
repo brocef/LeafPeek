@@ -73,6 +73,7 @@ LeafPeek already does this for its look: `look.json` is the one source, a comman
 |---|---|
 | The constants and tables in `types/src/ui/check/words.rs` | both checks |
 | `elements.d.ts` in the kit's folder | the kit's types |
+| `web/library/src/overlay/elements.ts` | the page's end: as data, since which version each element, field and word exists, and what stands in for a newer part (section 5) |
 | The tables of parts, shapes and limits in `docs/plugins.md` | developers |
 
 **The rules between fields stay code.** Examples are "a tone or a colour, never both" and "at most one figure in a value". A table that could say them would be a language of its own. Each such rule has a sentence in the description and at least one case that breaks it.
@@ -92,7 +93,7 @@ The overlay asks for a little less than the core does:
 - **No `follows`.** The core puts such a shape in its place and takes the field away (`Drawing::in_place`). The overlay refuses it.
 - **No parts for pages.** `web_panel`, `overview` and `data` are not sent to the overlay today, and are dropped unread if they come.
 
-The kit has no check of its own. It gets the core's answer (the kit's spec, "When a drawing is refused"). A third check in JavaScript would have to be kept equal for no gain in safety.
+The kit has no check of its own. It gets the core's answer (the kit's spec, section 7). A third check in JavaScript would have to be kept equal for no gain in safety.
 
 ### 3. What the overlay checks of a view
 
@@ -100,14 +101,19 @@ The check stands between the connection and everything else, in the place of `fi
 
 **The frame of the view.** The description lists each key that the overlay uses, and what it may hold: `picture`, `scale`, `share`, `before_play`, `status_bar`, `areas`, `minimap_right`, `minimap_bottom`, `notices`, `reading`, `now`, `icons`, `text_size`, `earlier`, `elements` and `plugins`. A key that is not listed is dropped unread, since a newer page may send more. A listed key with a wrong value refuses the view.
 
-**Each plugin.** `name`, `title`, `short_title`, `on`, `problem`, `groups`, `explains`, `from` (section 6), `panel` and `shapes`.
+**Each plugin.** `name`, `title`, `short_title`, `on`, `problem`, `groups`, `from` (section 6), `panel` and `shapes`. `explains` is not used by the overlay, and is dropped unread like every key that is not listed.
 
 - A name has 1 to 40 letters, of `a` to `z`, digits, `_` and `-`. It is a key in `overlay.json`, so it may be nothing else.
 - Two plugins with one name refuse the view.
 
-**A plugin's drawing is judged by itself.** When one is refused, its card shows one line instead: "This drawing was refused by the overlay". The other plugins are drawn. The log gets the place of the mistake and never the text, as in the core today.
+**Two kinds of refusal,** which must not be mixed up:
 
-**A refused view changes nothing.** The view before it stays until it is 5 seconds old, as today.
+| | What is wrong | What happens |
+|---|---|---|
+| **A refused drawing** | only `panel` or `shapes` of one plugin | the view is taken. This plugin's card shows one line, "This drawing was refused by the overlay", and none of its shapes. All others are drawn from the new view |
+| **A refused view** | anything else: the frame of the view, or a plugin's name, title, groups or another field beside its drawing | nothing of the view is taken. The view before it stays until it is 5 seconds old, as today (`leafpeek/src/elsewhere.rs:42`) |
+
+**The log** gets the place of the mistake, and never a text of the view, as in the core today. Numbers may stand there once they have passed their limits: the overlay writes the size of the shared picture when it does not fit the game's window (`elsewhere.rs:169`), and that line stays.
 
 ### 4. The overlay's own limits
 
@@ -118,9 +124,19 @@ The check stands between the connection and everything else, in the place of `fi
 | One plugin's drawing | the core's limits | the same code |
 | All drawings together | 3,000 shapes, 3,000 entries of panels, 40,000 letters | see below |
 | Buttons on the game | 30, as today | each is a window |
-| Size of a label's letters | 40 times the interface's scale | the largest in our answer books is 32.8, at scale 2 |
+| A plugin's title | 1 to 40 letters | not limited today; ours have at most 19 |
+| Its short title | 16 letters, as today | |
+| Its groups | 8, each with a name of 1 to 40 letters and a description of 120, as today for the first and the last (`host/src/settings/declare.rs:16`) | |
+| Its problem | 500 letters | |
+| `areas` | 100, each with a name of 1 to 40 letters of `a` to `z`, digits and `_`; its four numbers finite and at most 32,768 from 0, width and height not below 0 | places are remembered for some seconds after they are gone (`overlay/src/keep_out.rs`, `Steady`) |
+| Places remembered | 200; a new name beyond that is passed over | names that change with each view would pile up |
+| Size of a label's letters, in the picture's pixels as it comes | from 4 to 40 times the interface's scale | our answer books have 5 to 32.8. Today 0 and numbers below it pass (`types/src/ui/check/shapes.rs:94`) |
 | Texts of LeafPeek itself (notices, `now`, a problem) | 500 letters each, 50 of each kind | |
 | Views taken | the newest one at each look; an older one that waits is dropped | |
+
+**The 40,000 letters** count what stands in panels and shapes. Titles, groups, notices and names have the limits of their own above, and do not count there.
+
+**The core has the same limits** for titles, groups and the least size of a label, when it loads a plugin or checks its drawing. So a plugin's author learns of them there, and no view is refused because of one plugin's long title.
 
 **Beyond the limit for all together,** plugins are drawn in the order of the view as long as they fit. Those after that show the line "Not drawn: too much on the game at once". One greedy plugin can therefore push out others. The player sees which are left out and can stop the greedy one.
 
@@ -133,8 +149,20 @@ Our own plugins are far below all this. In the answer books the Market Analyzer 
 **`elements` is a whole number, 1 at first.** It rises when an element, a field or a word is added. Nothing is taken away or given another meaning without a new number of the connection (`LINK`, `page_link.rs`), which exists for that.
 
 - **The overlay says its number** when a page has joined, as a new field of the message `joined`. An overlay that says none is one of 0.4, and gets what it gets today.
-- **A newer page sends only what the older overlay knows.** The description says since when each thing exists, so the page's end leaves out newer fields, and puts the notice "Needs a newer overlay" in the place of a newer part.
-- **An older page with a newer overlay** needs nothing.
+- **The page says its number** in each view, as `elements`.
+- **A newer page sends only what the older overlay knows.** The code for that is a new file, `web/library/src/overlay/older.ts`, which `viewMessage` in `less.ts` calls with the number from `joined`. It reads the written `elements.ts`, leaves out newer fields and shapes, and puts the notice "Needs a newer overlay" in the place of a newer part. It knows no element by name, so a new one needs no change there.
+
+**With version 0.4.0, in both directions:**
+
+| | What is missing | What it means |
+|---|---|---|
+| A page of 0.4.0, the new overlay | `elements` in the view | version 1 |
+| | `from` of a plugin | `leafpeek`: a page of 0.4.0 has only LeafPeek's own plugins |
+| The new page, an overlay of 0.4.0 | `elements` in `joined` | the page sends version 1. `elements` and `from` go along, and that overlay passes over them, as over every key that it does not know |
+
+A page that says its number and leaves out `from` has its view refused. So a page that is newer cannot forget the sign unseen.
+
+**Version 1 holds everything that a view of 0.4.0 can hold** from LeafPeek's own plugins. The core there already turns old forms into new ones. This is tested with recorded views and not only assumed (criteria 14 and 15).
 
 So the overlay can refuse strictly, and a player with last month's overlay still sees everything else.
 
@@ -144,17 +172,17 @@ So the overlay can refuse strictly, and a player with last month's overlay still
 
 **The overlay shows it on everything that has a name:**
 
-- The title bar of a card from a file begins with a fixed sign, and its chip on the dock has the same sign.
+- The title bar of a card from a file begins with a fixed sign: the word "file" in small letters, in the look's quiet colour. Its chip on the dock has the same.
 - The settings window says "Loaded from a file" beside the plugin.
 - The line about a plugin's problem names the plugin as the settings window does.
+- It has no button "Report issue". LeafPeek cannot help there, and an address from the plugin would break the rule of section 7.
 
-**A title cannot take a name that is taken.** The core refuses to load a plugin whose title, without regard to capitals, spaces and letters that look alike, is "LeafPeek" or that of a plugin that comes with it. One that takes the place of a built-in plugin gets that plugin's title from the core, with the sign.
+**A title cannot take a name that is taken.** The core refuses to load a plugin whose title, without regard to capitals and spaces, is "LeafPeek" or that of a plugin that comes with it. One that takes the place of a built-in plugin gets that plugin's title from the core, with the sign. Letters that only look alike are not compared: no list of them is complete, and the sign tells the two apart.
 
-**Shapes on the game have no name.** A label looks the same whoever drew it, and a sign on each would cover the game. So there are three other rules:
+**Shapes on the game have no name.** A label looks the same whoever drew it, and a sign on each would cover the game. So there are two other rules:
 
 - Shapes are never clickable, and lie below everything of LeafPeek's own. This holds today and gets a test.
-- With the settings window open at a plugin, only that plugin's shapes are drawn in full, and all others faintly. So the player can find out whose a label is.
-- "Show on game" hides a plugin's shapes at once, as today.
+- "Show on game" hides a plugin's shapes at once, as today. So a player finds out whose a label is by switching plugins off one after the other.
 
 **What this does not stop:** a plugin can draw labels and outlines that look like a card or a button of LeafPeek's, somewhere on the game. A press on it goes to the game. The sentence that the player reads when loading a file says so (the kit's spec).
 
@@ -167,10 +195,10 @@ This is the whole list for an overlay that serves a page. The program has no oth
 | Sends a click with the plugin's name and the element's id | a press on an element of a plugin | the id, at most 500 letters |
 | Sends `started` for a plugin | Start or Stop in the settings window | nothing |
 | Sends the text size | the player, and a new view | nothing |
-| Opens LeafPeek's issues page | Report issue | nothing: the address is a fixed text |
+| Opens LeafPeek's issues page | Report issue, of LeafPeek and its own plugins | nothing: the address is a fixed text |
 | Opens the browser at the page to join, by the small file `overlay-join.html`, and keeps the key in `overlay-page.json` | the player's command | nothing: both come before the first view |
 | Writes `overlay.json` | a drag, a fold, a choice | the plugins' names as keys, and `earlier` once |
-| Writes its log | itself | nothing: no text of a view goes there |
+| Writes its log | itself | no text; the size of the shared picture, as two numbers within their limits |
 
 **The type says it.** What is made from a plugin's drawing gets a type that has one kind of action, the click. The settings window's actions are made only by the overlay's own code. So a mistake there does not compile.
 
@@ -187,33 +215,47 @@ This is the whole list for an overlay that serves a page. The program has no oth
 3. **The overlay's check, its limits, `elements` in `joined`, and the page's end.** A person reviews this, since it changes `page_link.rs`.
 4. **Whose drawing it is.**
 
-None of them waits for the browser-only item. Step 3 changes files that the browser-only item will move into the overlay's own program, so the two should not be worked on at the same time. Step 4 has to be there before the official site lets anybody load a plugin.
+**Steps 1 and 2 wait for nothing.** Steps 3 and 4 wait for step 4 of the browser-only item, which makes the overlay a program of its own and moves the files that they change:
+
+| Named here | After the browser-only item |
+|---|---|
+| `server/src/page_link.rs` | `rust/link` |
+| `host/src/screen/`, parts of `host/src/targets.rs` | `rust/screen` |
+| `leafpeek/src/elsewhere.rs` | `rust/overlay-program` |
+
+`types` and `overlay` stay where they are, and the new program may use both. So the check adds no package to it.
+
+**Step 4 makes the field `from`** out of what the core knows today, and needs nothing of the kit. It has to be there before anybody can load a plugin from a file.
 
 ## Acceptance criteria
 
 1. A test runs `leafpeek-dev elements` and fails if any file it writes differs from the one in the repository.
 2. For every element, field and word in the description there is at least one case in `tests/ui_parts/valid.json`. For every field and every limit there is one in `refused.json`. A test compares the lists and names what is missing.
 3. The core's check gives for all cases of `valid.json` and `refused.json` the same answers as before step 1.
-4. The overlay's check refuses each case of `refused.json`, and each old form, when it arrives in a view through a real connection on 127.0.0.1. After each one the view from before is still drawn, and a good view that follows is drawn.
-5. A view with one refused drawing and two good ones shows both good ones, and the line about the refused one.
-6. **Hostile messages:** a test sends through a real connection: half a JSON text, lists nested 10,000 deep, `1e999`, a text with half a letter, 1 MB of buttons, 51 plugins, two plugins with one name, a name with `../`, and 200,000 random changes of good views. The overlay goes on after every one that does not end the connection. No message makes it stop with an error of the program.
+4. **A refused view:** each fault in the frame of a view or beside a plugin's drawing, one for each limit of section 4, arrives through a real connection on 127.0.0.1. After each one the view from before is still drawn, and a good view that follows is drawn.
+5. **A refused drawing:** each case of `refused.json`, and each old form, arrives as the drawing of one plugin beside two good ones, in a view that is new for all three. The two good ones are drawn from the new view, and the third has the line about the refusal and no shapes.
+6. **Hostile messages:** a test sends through a real connection: half a JSON text, lists nested 10,000 deep, `1e999`, a text with half a letter, 1 MB of buttons, 51 plugins, two plugins with one name, a name with `../`, a title of 41 letters, 101 areas, new names of areas in each of 10,000 views, and 200,000 random changes of good views. The overlay goes on after every one that does not end the connection. No message makes it stop with an error of the program. Its memory at the end is at most 50 MB above that at the beginning.
 7. During the test of number 6 the stand-in that opens places, writes files and sends messages records nothing beyond the table of section 7.
 8. The type of what an element of a plugin can do has one kind, the click. A test lists the kinds of that type without a catch-all, so that a second one stops the build until somebody looks at it.
 9. Checking a view at every limit takes less than 50 ms on the Mac used for development, in a release build. The measured number is written into `docs/plugins.md`.
 10. An overlay with the description's number 1 and a page with a made-up number 2 draw everything of number 1, and the notice in place of the new part.
-11. A plugin from a file has the sign on its card, on its chip and in the settings window. One that comes with LeafPeek has none.
+11. A plugin from a file has the word "file" on its card and on its chip, "Loaded from a file" in the settings window, and no Report issue. One that comes with LeafPeek has none of the words, and has the button.
 12. `grep` finds no `Count::own` and no `own` in `types/src/ui`.
 13. A made-up plugin that is not LeafPeek's uses `follows`, and its shape moves with the row.
+14. **A page of 0.4.0:** views recorded from the released version 0.4.0, with all four plugins on, a player's shop, an NPC's shop, the inventory and a description, give the same drawing in the new overlay as in the one before step 3.
+15. **An overlay of 0.4.0:** the new page's messages for the same pictures give the same drawing in the released overlay's code as its own page's did.
+16. A view with `elements` and without `from` is refused. One without both is drawn, with no sign.
+17. A made-up version 2 of `elements.json` with a new part, field and word changes what `older.ts` leaves out, without a change to that file.
 
 ## Risks
 
 - **The strict check refuses something that was drawn until now.** The lenient reader hid mistakes. Step 1 therefore runs the answer books of all four plugins through the overlay's check before step 3 turns it on.
 - **A page and an overlay of different age.** The page's end has to leave out what is newer. Criterion 10 covers a made-up version, since there is no real one yet.
 - **The limits for all plugins together are a choice, not a measurement.** They can be raised without a new version, since the overlay's answer to too much is a line and no error.
-- **Letters that look alike.** The test for a title that is taken finds the common ones and not all of them. The sign is what counts.
+- **A title that only looks like one of ours** is not refused. The sign is what tells them apart.
+- **The recorded views of 0.4.0** have to be made before the code changes, with made-up names of players.
 - **The check uses Rust's own reading of JSON** (`types/src/json_reader.rs`). A fault there is a fault in the overlay. Criterion 6 aims at it.
 
-## Open for the owner
+## Decided since the first version
 
-1. **The sign for a plugin from a file.** Proposed: the word "file" in small letters before the title, in the look's quiet colour. A word needs no explanation, and a new picture would.
-2. **Report issue for a plugin from a file.** Today every plugin's button opens LeafPeek's issues page. Proposed: for such a plugin the button is left out, since we cannot help, and an address given by the plugin would break the rule of section 7.
+The sign is the word "file". A plugin from a file has no Report issue. Similar letters are not compared, and other plugins' shapes are not drawn faintly. Nothing is open for the owner here.
