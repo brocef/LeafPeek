@@ -2,7 +2,8 @@
 
 Usage: python3 replay.py scans.sqlite3 [another.sqlite3 ...]. It only reads, and prints counts alone: no name of a player or an item, and no title.
 
-What it leaves out: worlds (nearly no record has one), equipment (its prices go by its stats) and sales noticed between two visits (one in all records).
+What it leaves out: worlds (nearly no record has one), equipment (its prices go by its stats; it is over half of all rows) and sales noticed between two visits
+(one in all records). Joining by title is tested by the records of the Mac alone: those from a browser have only 3 visits to a shop seen before.
 """
 import random
 import sqlite3
@@ -59,13 +60,14 @@ def by_title_or_price_and_map_or_none(one, other, prices):
     return by_title(one, other, prices) or ((one[3] == other[3] or None in (one[3], other[3])) and bool(prices(one) & prices(other)))
 
 
-def shops(them, same, prices, in_groups):
-    """The records of each shop. Looks that are the same shop are one, and none is left where a seller has the item too; `in_groups`: grouped before that."""
+def shops(them, same, prices, in_groups, named=None):
+    """The records of each shop. Looks that are the same shop are one, and none is left where a seller has the item too; `in_groups`: grouped before that.
+    `named`: the sellers' records that take looks away, where those are not the ones among `them`."""
     sellers, looks = defaultdict(list), []
     for one in them:
         sellers[one[1]].append(one) if one[1] is not None else looks.append(one)
     # The player's own shop takes no look away; by the old rule it did
-    named = [one for its in sellers.values() for one in its if not (one[4] and in_groups)]
+    named = [one for one in ([one for one in them if one[1] is not None] if named is None else named) if not (one[4] and in_groups)]
     if same is None:
         return list(sellers.values()) + [[one] for one in looks]
     known = [any(same(one, other, prices) for other in named) for one in looks]
@@ -98,7 +100,12 @@ def values(them, same, in_groups=True):
         newest = max(shop, key=lambda one: one[0])
         if newest[5]:
             asked.append(min(newest[5]))
-    paid = [statistics.median(set().union(*(one[6] for one in shop))) for shop in shops([one for one in them if one[6]], same, lambda one: one[6], in_groups)]
+    # As the program (`prices::Recorded`): a seller of whom something was seen sold takes looks away by the title of every record of the item, also of those that
+    # only offer it
+    sold = [one for one in them if one[6]]
+    sellers = {one[1] for one in sold if one[1] is not None}
+    named = [one for one in them if one[1] in sellers]
+    paid = [statistics.median(set().union(*(one[6] for one in shop))) for shop in shops(sold, same, lambda one: one[6], in_groups, named)]
     return middle(asked), middle(paid)
 
 
