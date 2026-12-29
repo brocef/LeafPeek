@@ -189,16 +189,23 @@ pub struct Taken<'a> {
 }
 
 impl Shot {
+    /// Its pixels, or why they cannot be read. The last row may lack the bytes that only fill up the others, but no pixel may be missing: what is not there would be
+    /// read as black, and could move the place where the blocks start.
     pub fn taken(&self) -> Result<Taken<'_>, String> {
         if self.bits_per_pixel != 32 {
             return Err(format!("unexpected pixel format: {} bits per pixel", self.bits_per_pixel));
+        }
+        let bytes = (*self.bytes).as_ref();
+        let needed = if self.width == 0 { 0 } else { self.height.checked_sub(1).map_or(0, |rows| rows.saturating_mul(self.bytes_per_row).saturating_add(4 * self.width)) };
+        if bytes.len() < needed {
+            return Err(format!("the picture ended early: {} bytes, expected {needed}", bytes.len()));
         }
         let order = match (self.arranged & BYTE_ORDER == LITTLE_32, OPACITY_FIRST.contains(&(self.arranged & OPACITY))) {
             (true, _) => Order::BlueGreenRedOther,
             (false, true) => Order::OtherRedGreenBlue,
             (false, false) => Order::RedGreenBlueOther,
         };
-        Ok(Taken { bytes: (*self.bytes).as_ref(), bytes_per_row: self.bytes_per_row, order, top: 0, left: 0, step: 1, height: self.height, width: self.width })
+        Ok(Taken { bytes, bytes_per_row: self.bytes_per_row, order, top: 0, left: 0, step: 1, height: self.height, width: self.width })
     }
 }
 
@@ -344,6 +351,32 @@ mod tests {
             let expected = plain(&shot, colours, (top, left, step), bar, (height, width));
             assert_eq!(taken.map(|taken| taken.pixels()), Ok(expected), "case {case}: {height} x {width}, blocks at {top}, {left}");
         }
+    }
+
+    /// Small shots of odd and even sizes, where the last block, the first, or both are cut in half.
+    #[test]
+    fn a_block_that_is_cut_at_an_edge_counts_as_one_of_the_games_pixels() {
+        for (height, width, top, left) in (0..256).map(|at| (3 + at % 8, 3 + at / 8 % 8, at / 64 % 2, at / 128)) {
+            // A block that begins before the shot is half in it, and is left out
+            let block = |at: usize, start: usize| (at + 2 - start) / 2;
+            let colour = |row: usize, column: usize| [40 + block(row, top) as u8, 80 + block(column, left) as u8, 7];
+            let bytes: Vec<u8> = (0..height).flat_map(|row| (0..width).flat_map(move |column| [colour(row, column), [0; 3]].concat().into_iter().take(4))).collect();
+            let shot = Shot { bytes: Box::new(bytes), height, width, bytes_per_row: 4 * width, bits_per_pixel: 32, arranged: 0x2002, time: 0.0 };
+            let expected = Pixels::by_rows((height - top).div_ceil(2), (width - left).div_ceil(2), |row, into| {
+                into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = colour(top + 2 * row, left + 2 * column));
+            });
+            assert_eq!(shot.taken().map(|taken| taken.game_pixels(2).pixels()), Ok(expected), "{height} x {width}, blocks at {top}, {left}");
+        }
+    }
+
+    #[test]
+    fn a_picture_whose_bytes_end_early_is_refused() {
+        let shot = |bytes: usize, height, width| Shot { bytes: Box::new(vec![9; bytes]), height, width, bytes_per_row: 16, bits_per_pixel: 32, arranged: 0x2002, time: 0.0 };
+        let read = |shot: &Shot| shot.taken().map(|taken| taken.game_pixels(2).pixels().height());
+        assert_eq!(read(&shot(44, 3, 3)), Ok(2)); // the last row lacks only what fills up the others
+        assert_eq!(read(&shot(43, 3, 3)), Err("the picture ended early: 43 bytes, expected 44".to_owned()));
+        assert_eq!(read(&shot(0, 3, 3)), Err("the picture ended early: 0 bytes, expected 44".to_owned()));
+        assert_eq!((read(&shot(0, 0, 3)), read(&shot(0, 3, 0)).is_ok()), (Ok(0), true));
     }
 
     #[test]
