@@ -119,7 +119,7 @@ impl Program for OverTheGame<'_> {
     }
 
     fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
-        self.screen.shapes(&self.host.view().into(), &[self.watching.notice()], ask)
+        self.screen.shapes(&self.host.view_to_draw().into(), &[self.watching.notice()], ask)
     }
 
     fn act(&mut self, event: Event) {

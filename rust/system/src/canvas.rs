@@ -30,6 +30,12 @@ pub trait Canvas {
     /// Lays itself over the area where the game draws and shows these shapes. It hides when the game is not on the screen.
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
 
+    /// The shapes and the window are those of the last `show`. Puts what is shown where it belongs among the other windows, or hides it, as `show` does, without
+    /// drawing. False when it has to be shown again.
+    fn keep(&mut self, _window: &GameWindow) -> bool {
+        false
+    }
+
     /// A drag that is under way ends with it: the next `wait` tells of it as `done`.
     fn hide(&mut self);
 

@@ -1,4 +1,5 @@
-//! The real Debugger and the real Market Analyzer in a host, with a stand-in for what the engine shows: what moves between two looks, and what does not.
+//! LeafPeek's real plugins in a host, with a stand-in for what the engine shows: what moves between two looks, and what does not; and that the overlay draws the
+//! same from the view that is made for it as from the whole one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::collections::BTreeSet;
@@ -10,11 +11,18 @@ use engine::reading_status::ReadingStatus;
 use engine::subscriptions::Subscriptions;
 use engine::view::{Looked, Shown, Wakes};
 use files::{Files, Memory};
-use host::core::{Host, Options, Reads, Subscribed, locked};
+use host::core::{Host, NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, Options, Reads, Subscribed, locked};
 use host::driven::{InProgram, Speaks};
-use host::given::{Clock, CoreLog};
+use host::given::{Clock, CoreLog, Line};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
+use host::plugins::find;
+use host::screen::{Around, Opens, Screen, Tells};
+use host::targets::Answer;
+use overlay::Ask;
+use overlay::settings::OverlaySettings;
+use system::Shape;
+use system::desktop::Target;
 use telling::logs::Moment;
 use types::{Accepted, Description, DraggedItem, EquipmentNumbers, Fitting, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, ToSell, Value};
 use web::plugins::{Clocks, made, manifests};
@@ -107,17 +115,55 @@ struct Played {
     host: Arc<Host>,
     shows: Arc<Shows>,
     now: Arc<Mutex<f64>>,
+    files: Arc<Memory>,
+}
+
+/// A plugin that sends all that a plugin can send.
+struct Full;
+
+impl Speaks for Full {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        if message.get("type").and_then(Json::text) != Some("state") {
+            return Ok(Vec::new());
+        }
+        let drawing = r#"{"type": "draw",
+            "shapes": [{"shape": "label", "x": 300, "y": 300, "text": "beside an item"}],
+            "panel": [{"type": "notice", "text": "on the card"}],
+            "web_panel": [{"type": "notice", "text": "on the page"}],
+            "overview": [{"type": "notice", "text": "on the Overview"}],
+            "data": {"some": "data"},
+            "explains": [{"at": 0, "of": [["player_shop", "rows", "covered"]]}]}"#;
+        Ok(vec![Json::parse(drawing)?])
+    }
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 impl Played {
     fn new() -> Self {
+        let played = Self::beside(&[], None);
+        played.host.send(&Json::parse(r#"{"type": "turn", "plugin": "debugger", "on": true}"#).unwrap()).unwrap();
+        played
+    }
+
+    /// With more plugins, by their names and what stands in their plugin.yaml: each is a `Full`. `reads` is what the host itself needs, None when it does not say.
+    fn beside(more: &[(&str, &str)], reads: Option<Vec<String>>) -> Self {
         let (files, now) = (Arc::new(Memory::new(|| 1.8e12)), Arc::new(Mutex::new(1000.0)));
-        let shared: Arc<dyn Files> = files;
+        for (name, yaml) in more {
+            let folder = Path::new("/more").join(name);
+            files.make_folders(&folder.join("web")).unwrap();
+            files.write(&folder.join("plugin.yaml"), yaml.as_bytes()).unwrap();
+            files.write(&folder.join("web/index.html"), b"a page of its own").unwrap();
+        }
+        let shared: Arc<dyn Files> = files.clone();
         let (time, moment) = (now.clone(), Arc::new(|| Moment { seconds: 1.8e9, offset: 0 }));
         let clock: Clock = Arc::new(move || *locked(&time));
         let places = Places { files: shared.clone(), now: moment, clock: clock.clone(), home: None, version: "0".to_owned(), system: "a test".to_owned(), hiding: None };
         let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|line| eprintln!("{line}"))));
         let core = logs.clone() as Arc<dyn CoreLog>;
+        let mut more_plugins = find(files.as_ref(), &[PathBuf::from("/more")], Path::new("python"), &core);
+        more_plugins.iter_mut().for_each(|manifest| manifest.own = true);
         let shows = Arc::new(Shows(Mutex::default(), Subscriptions::new(engine::Log::default())));
         let (engine, plugin_logs) = (shows.clone(), logs.clone());
         let clocks = Clocks { date: Arc::new(|| "2027-01-15T08:00:00+00:00".to_owned()), seconds: Arc::new(|| 1.8e9), web_page: true };
@@ -127,7 +173,7 @@ impl Played {
             folder: PathBuf::from("/data/host"),
             settings_folder: None,
             home: PathBuf::from("/home"),
-            manifests: manifests(&core).unwrap(),
+            manifests: [manifests(&core).unwrap(), more_plugins].concat(),
             development: None,
             browser: false,
             local: false,
@@ -136,13 +182,13 @@ impl Played {
             log_file_kb: None,
             log_files_kept: None,
             font_set: None,
-            reads: None,
+            reads,
             hide: None,
             collector: None,
             icons: None,
             starts: Arc::new(InProgram {
                 makes: Box::new(move |manifest, around| {
-                    let plugin = made(&manifest.name, around, &clocks)?;
+                    let Some(plugin) = made(&manifest.name, around, &clocks) else { return Some(Box::new(Full)) };
                     Some(if manifest.name == "debugger" { Box::new(Kept(plugin, kept.clone())) } else { plugin })
                 }),
                 version: "0".to_owned(),
@@ -160,8 +206,7 @@ impl Played {
             opening_pause: Arc::new(|_| ()),
         };
         let host = Host::new(options).unwrap_or_else(|why| panic!("{why:?}"));
-        host.send(&Json::parse(r#"{"type": "turn", "plugin": "debugger", "on": true}"#).unwrap()).unwrap();
-        Self { drawn, host, shows, now }
+        Self { drawn, host, shows, now, files }
     }
 
     /// The engine has read this, and the host steps.
@@ -546,4 +591,106 @@ fn a_look_that_misses_a_number_does_not_bring_the_older_one_back_in_the_debugger
     let found: Vec<_> = drawn.iter().map(|(look, drawing)| (*look, says(drawing))).collect();
     assert_eq!(found, [(true, [false, true]), (false, [true, false]), (true, [true, false]), (false, [true, false])]);
     assert_eq!(drawn[2].1.get("shapes"), drawn[3].1.get("shapes"), "both drawings of the pair are the same");
+}
+
+struct Nobody;
+
+impl CoreLog for Nobody {
+    fn take(&self, _: Line) {}
+}
+
+impl Opens for Nobody {
+    fn local(&self) -> bool {
+        true
+    }
+    fn page(&self) -> bool {
+        true
+    }
+    fn of(&self, _: &str, _: &str) -> Result<Answer, String> {
+        Err("nothing opens here".to_owned())
+    }
+    fn open(&self, _: Target, _: Tells) {}
+}
+
+/// What the overlay draws for each of these views, one after the other.
+fn drawn(views: &[Json]) -> Vec<Vec<Shape>> {
+    let around = Around {
+        send: Box::new(|_| ()),
+        capture: Some(Box::new(|| ())),
+        opens: Box::new(Nobody),
+        pixels: None,
+        log: Arc::new(Nobody),
+        clock: Arc::new(|| 5.0),
+        time: Arc::new(|| 1.8e9),
+        ahead: Box::new(|_| Some(0)),
+    };
+    let mut screen = Screen::new(around, OverlaySettings::unkept());
+    let ask = Ask { measure: &|text, size, _, _| text.len() as f64 * size / 2.0, pointer: &|| None };
+    views.iter().map(|view| screen.shapes(view, &[], &ask).unwrap()).collect()
+}
+
+/// Whether there is something in it: not null, false, or an empty text, list or object.
+fn is_filled(value: Option<&Json>) -> bool {
+    !matches!(value.map(Json::written).as_deref(), None | Some("null" | "false" | "\"\"" | "[]" | "{}"))
+}
+
+/// The view without what is not drawn, and the names of what was filled there.
+fn without_the_rest(mut view: types::Object, filled: &mut BTreeSet<String>) -> types::Object {
+    for name in NOT_DRAWN {
+        assert!(view.get(name).is_some(), "the whole view has no {name}");
+        filled.extend(is_filled(view.get(name)).then(|| name.to_owned()));
+        view.remove(name);
+    }
+    let mut plugins = view.get("plugins").and_then(Json::list).unwrap().to_vec();
+    for plugin in &mut plugins {
+        let Json::Object(plugin) = plugin else { panic!("a plugin's entry is an object") };
+        for name in NOT_DRAWN_OF_A_PLUGIN {
+            assert!(plugin.get(name).is_some(), "a plugin's entry has no {name}");
+            filled.extend(is_filled(plugin.get(name)).then(|| format!("a plugin's {name}")));
+            plugin.remove(name);
+        }
+    }
+    view.set("plugins", plugins);
+    view
+}
+
+#[test]
+fn the_view_that_is_made_for_drawing_lacks_only_what_the_overlay_does_not_read() {
+    let settings = "settings:\n  size: {type: integer, default: 3, description: How large}\n";
+    let quiet = format!("title: Full\ncommand: [python, full.py]\n{settings}");
+    let says = format!("{quiet}reads: [player_shop]\n");
+    let mut filled = BTreeSet::new();
+    // A view names either the plugins that do not say what they read, or what nobody needs, never both. So in one host every plugin is on, and in the other one only
+    // the made one, which needs little
+    for (yaml, all_on) in [(&quiet, true), (&says, false)] {
+        let played = Played::beside(&[("full", yaml)], Some(Vec::new()));
+        // A file that is empty just now is about to be written by somebody, so the change is not saved yet
+        played.files.make_folders(Path::new("/data/host/settings/plugins")).unwrap();
+        played.files.write(Path::new("/data/host/settings/plugins/full.yaml"), b"").unwrap();
+        for message in [r#"{"type": "turn", "plugin": "full", "on": true}"#, r#"{"type": "setting", "owner": "full", "name": "size", "value": 7}"#] {
+            played.host.send(&Json::parse(message).unwrap()).unwrap();
+        }
+        for name in ["debugger", "market_analyzer", "party_quester", "progression_tracker"] {
+            let turn = format!(r#"{{"type": "turn", "plugin": "{name}", "on": {all_on}}}"#);
+            played.host.send(&Json::parse(&turn).unwrap()).unwrap();
+        }
+        let mut views = Vec::new();
+        for time in [1000.0, 1000.2, 1000.4, 1000.6, 1000.8, 1001.0] {
+            played.look(&Own::at(time, (100, 50)));
+            let (whole, less) = (played.host.view(), played.host.view_to_draw());
+            assert_eq!(Json::from(without_the_rest(whole.clone(), &mut filled)).written(), Json::from(less.clone()).written());
+            views.push((Json::from(whole), Json::from(less)));
+        }
+        let (whole, less): (Vec<Json>, Vec<Json>) = views.into_iter().unzip();
+        let shapes = drawn(&whole);
+        assert_eq!(shapes, drawn(&less));
+        let texts = format!("{shapes:?}");
+        for (text, is_drawn) in [("beside an item", true), ("on the card", true), ("NPC 35", all_on), ("on the page", false), ("on the Overview", false)] {
+            assert_eq!(texts.contains(text), is_drawn, "{text}");
+        }
+        let names: Vec<_> = whole[0].get("plugins").and_then(Json::list).unwrap().iter().filter_map(|one| one.get("name")?.text()).collect();
+        assert!(names.len() == 5 && names.contains(&"party_quester") && names.contains(&"progression_tracker"), "{names:?}");
+    }
+    let all: BTreeSet<String> = NOT_DRAWN.iter().map(|name| (*name).to_owned()).chain(NOT_DRAWN_OF_A_PLUGIN.iter().map(|name| format!("a plugin's {name}"))).collect();
+    assert_eq!(filled, all, "each name that is left out has to have something in it here, or this proves nothing of it");
 }

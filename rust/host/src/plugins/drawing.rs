@@ -153,12 +153,12 @@ impl Drawing {
 
     /// The drawing as it was checked: nothing in it that was not, and only the new forms. Its shapes still say what they follow.
     pub fn to_json(&self) -> Json {
-        self.with_shapes(self.shapes.clone())
+        self.with_shapes(self.shapes.clone(), |_| true)
     }
 
     /// The drawing as displays get it, with its shapes in their places. `place` says how far a shape is to be moved that follows something, or None while it
-    /// is hidden. No display is told what a shape follows.
-    pub fn in_place(&self, place: impl Fn(&Follows) -> Option<Moved>) -> Json {
+    /// is hidden. No display is told what a shape follows. `wants` says of each field whether it is given at all.
+    pub fn in_place(&self, place: impl Fn(&Follows) -> Option<Moved>, wants: impl Fn(&str) -> bool) -> Json {
         let shape = |shape: &Json| {
             let (Some(fields), Some(follows)) = (shape.object(), shape.get("follows")) else { return Some(shape.clone()) };
             let by = place(&Follows::of(follows)?)?; // one that nobody can place is hidden too
@@ -171,12 +171,21 @@ impl Drawing {
             }
             Some(fields.into())
         };
-        self.with_shapes(self.shapes.iter().filter_map(shape).collect())
+        self.with_shapes(self.shapes.iter().filter_map(shape).collect(), wants)
     }
 
-    fn with_shapes(&self, shapes: Vec<Json>) -> Json {
-        let explains: Json = self.explains.keys().filter_map(|&at| i64::try_from(at).ok()).map(Json::Whole).collect();
-        let found = Object::new().with("shapes", shapes).with("panel", self.panel.clone()).with("web_panel", self.web_panel.clone());
-        found.with("overview", self.overview.clone()).with("data", self.data.clone()).with("explains", explains).into()
+    fn with_shapes(&self, shapes: Vec<Json>, wants: impl Fn(&str) -> bool) -> Json {
+        let mut found = Object::new().with("shapes", shapes);
+        let mut give = |name: &str, make: &dyn Fn() -> Json| {
+            if wants(name) {
+                found.set(name, make());
+            }
+        };
+        give("panel", &|| self.panel.clone().into());
+        give("web_panel", &|| self.web_panel.clone().into());
+        give("overview", &|| self.overview.clone().into());
+        give("data", &|| self.data.clone());
+        give("explains", &|| self.explains.keys().filter_map(|&at| i64::try_from(at).ok()).map(Json::Whole).collect());
+        found.into()
     }
 }

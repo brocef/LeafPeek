@@ -289,6 +289,7 @@ pub trait Permissions {
 
 pub trait Canvas {                         // the overlay's windows over the game (section 12.8)
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
+    fn keep(&mut self, window: &GameWindow) -> bool;                  // nothing changed: looks at the game without drawing; false: show it again
     fn hide(&mut self);
     fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event));   // while the operating system draws
     fn close(&mut self);
@@ -493,7 +494,11 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     outside its windows. Two full-size updates at 2560 × 1440 take about 0.6 ms.
   - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
   - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
-  - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
+  - **Stacking**: topmost when nothing covers the game. They are put there only when they do not lie right (decided 2026-12-29, work item
+    `2026-12-29-the-overlay-is-drawn-anew-only-when-what-it-shows-has-changed`): when one of them is not topmost, when they are not in their order above the game, or when
+    another window that can be seen lies above the drawing and shares at least one pixel with the game. One that lets clicks through counts too, and one whose place
+    Windows does not say. Until then they were put on top at every drawing. So another program's topmost window that lies wholly beside the game may now stay above
+    ours; the two do not meet, but its shadow may fall on the overlay. When another window covers it, the two lie directly above the game,
     beneath the first visible window above it that is not ours, so that what covers the game covers them too. (Hidden windows are
     passed over: the real game's own hidden text-input windows lie directly above it, and Windows refuses, with access denied, to
     place ours beneath them, which left ours above every window, or behind the game; measured 2026-12-21.) When that window is
@@ -507,7 +512,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
     never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
     when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
-    that opened over them without covering the game; alone they do. One older LeafPeek, which does not know this, comes to rest too: it
+    that opened over them without covering the game; alone they do, where it touches the game. One older LeafPeek, which does not know this, comes to rest too: it
     lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24). Two older ones go on changing places.
   - **The shapes' drawing** (`rust/windows/src/paint.rs`) needs no window. Text comes from GDI, with
     greyscale smoothing (Consolas for texts, Segoe UI for buttons). GDI's width of a text is where the next letter would begin, and ink may
@@ -929,6 +934,14 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 - **The interface's size.** Of the four halved pictures only the pieces in which the status bar is looked for are made, and the whole of the one that is chosen.
 - **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
   product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
+
+**The hand in the game's own pictures** (decided 2026-12-29, work item `2026-12-29-the-mouse-s-hand-is-looked-for-first-where-it-last-was`; `rust/reader/src/pointer.rs`). While a player's shop is open, this search took the most time.
+
+- **One square for all forms.** Squares of 4 × 4 pixels stand in all nine forms of the hand, pixel for pixel. LeafPeek takes one that stands exactly once in each form, and one search for it finds every hand that lies wholly in the picture.
+- **If exactly one whole hand is seen in a window,** it is the pointer, and nothing else is looked for. Otherwise pixels are counted as before, but only along the window's four sides, where a hand can be cut off.
+- **The hands found are the same as before,** and none depends on an earlier picture. The hand's last place was the first idea. It is not used: it cannot show that no second hand is there, and in more than half of the stored pictures with a shop no whole hand is in sight.
+- **A new form of the hand** may lack the square. LeafPeek then takes another one that all forms share. If there is none, it counts everywhere as before, which is slower, and a test fails so that somebody notices.
+- **A browser's pictures** keep their way, since their colours are never exactly the game's.
 
 **The third round of 2026-12-25** (work items `2026-12-25-faster-third-round-every-other-pixel-the-status-bar-s-texts-and-the-gain-messages-and-no-memory-left-behind` and
 `2026-12-24-the-gain-messages-read-a-little-faster-two-shortcuts-with-the-same-answers`) was made for LeafPeek's own capture. Every answer stayed the same:
@@ -3704,9 +3717,12 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 
 **How often the overlay draws** (decided 2026-12-28, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`): 20 times a second whatever the player chose, and 30 with no limit. Until then it was 10.
 
-- **Shapes that did not change** are handed to the system again only 10 times a second, so that the drawing stays above the game and goes when the game does.
+- **Shapes that did not change** are not drawn again (decided 2026-12-29, work item `2026-12-29-the-overlay-is-drawn-anew-only-when-what-it-shows-has-changed`). They are still made and compared at each look, so nothing that moves with the clock can be missed. 10 times a second the overlay looks at the game all the same, so that it stays above the game and goes when the game does.
+- **On a Mac they are drawn again** when something may have spoiled what stands there: a window that is not where it was put, another screen or another height of the main screen, a font or a picture that macOS did not give, or a window that has not drawn yet (`rust/mac/src/keeping.rs`). And every 2 seconds in any case, since LeafPeek cannot see everything, such as waking from sleep. So an old picture is gone after 2 seconds at the latest.
+- **On Windows** the same shapes were never painted again. There the two windows are only put on top less often (section 5.3a).
+- **The view for the overlay** of `leafpeek run` leaves out what the overlay never reads (`NOT_DRAWN` in `rust/host/src/core/view.rs`). It is made anew at each look, so nothing in it grows old.
 - **After a drawing it rests** at least as long as the drawing took, up to 0.1 seconds, so a slow computer draws less often.
-- What this costs the processor is not measured yet.
+- **What it costs a Mac's processor**: in ordinary play 14 drawings of the same shapes in 30 seconds, where there were about 260, and 0 to 3 while a player's shop is open, where there were about 225. The drawing takes 0.01 to 0.02 ms for each picture that is read in play (0.19 to 0.38 before) and 0.08 to 0.16 in a shop (0.37 to 0.72), and the view 0.03 to 0.06 (0.09 to 0.15). Measured 2026-12-29 without a limit on the pictures, with recordings in place of the game and the drawing in memory, without the buttons' windows; the larger numbers of the drawing are for a Retina screen. What macOS itself needs to put the windows together is in no number.
 
 **Before play** (decided 2026-12-25; 6.3a). While the view says `before_play`, the overlay looks as after Hide: the mark and Show alone, with a dot where something is wrong. It does not go altogether, since the player must be able to
 reach Settings and Shut down. Show opens it until play, and Hide or "Hide all drawings" there minimizes it again; neither changes what the player hid in play, which counts again once the game is in sight. The settings
@@ -4668,3 +4684,5 @@ In the third draft the pictures between could only hide labels; now labels move 
 the button "BUY ITEM", once seen, had vouched for rows of the player's own shop that came after it, so it now counts for its own picture alone; that the open shop must be left out by its title too; and that the rule for what was sold stood in two places with two meanings (section 12.5).
 
 **A seller's name from Character Info, spec reviews (2026-12-28)**: two rounds. They struck the joining of a name from the two windows, corrected the count of wrong windows that pass, which had taken a cover's white for ink, and found that the open visit's seller would pass to the next shop all the same, so the refusal holds everywhere (sections 6.5 and 12.5).
+
+**The overlay is drawn anew only when something changed, spec review (2026-12-29)**: one round. It shortened the time between two drawings of the same shapes in any case from 10 seconds to 2, and added three reasons to draw again on a Mac: a window that macOS put elsewhere than it was asked to, a picture that macOS says it did not draw, and a window that has not drawn yet. It also found two tests that could not have failed (sections 5, 5.3a and 12.8).
