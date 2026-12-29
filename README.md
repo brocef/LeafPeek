@@ -189,8 +189,6 @@ flowchart TB
 **To use LeafPeek without installing anything,** open https://leafpeek.app in Chrome or Edge on a computer. It runs in your
 browser, is in an early state, and asks you to sign in with Discord. The rest of this section is for LeafPeek on your own computer.
 
-**Version 0.4.0 comes in the next days** (written on 28 December 2026). Until then the release page has 0.3.0, which is installed as [its own README](https://github.com/brocef/LeafPeek/blob/v0.3.0/README.md#install) says, and the links below to files of 0.4.0 do not open yet.
-
 LeafPeek is one program to download. It needs nothing else: no Python, no Git and no installer. Both files are on
 [the release page](https://github.com/brocef/LeafPeek/releases/latest). The two archives there named "Source code" are for developers.
 

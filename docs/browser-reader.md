@@ -68,7 +68,7 @@ python tools/build_reader.py
 
 The clone's `.git` folder and the program `git` do as well, and need no list.
 
-**The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. With `--rust` that holds only for computers with the same compilers, since each builds the program itself; another Clang can give another version of the same source. Either way one address never changes what it holds.
+**The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`: for the reader in Rust the one in `rust/Cargo.toml`, for the one in Python that of `leafpeek/__init__.py`. The same source gives the same version and the same bytes on every computer. With `--rust` that holds only for computers with the same compilers, since each builds the program itself; another Clang can give another version of the same source. Either way one address never changes what it holds.
 
 **Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, and the Development plugin.
 

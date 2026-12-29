@@ -1,0 +1,11 @@
+# A shop's seller whose name does not read in the shop is known from the game's window Character Info, and the player is told to open it.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/reading/player-shops
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/character-info-window
+  changed: []
+  removed: []

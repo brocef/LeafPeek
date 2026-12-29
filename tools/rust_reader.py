@@ -174,7 +174,7 @@ def make(tree: Path, listed: Mapping[str, Any]) -> tuple[str, dict[str, bytes]]:
         package.setdefault("in", [FILE, *(["worker.js"] if package["name"] == "LeafPeek" else [])])
     head = "The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n"
     files["packages.json"], files["licences.txt"] = build_reader._json([package for package, _ in parts]), written(head, parts)
-    return build_reader.version_of(tree, files), files
+    return build_reader.version_of(tree, files, "rust/Cargo.toml", r'(?s)^\[workspace\.package\][^\[]*?^version = "([^"]+)"'), files  # the reader in Rust has its own version
 
 
 def parts_of(tree: Path, listed: Mapping[str, Any], found: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
