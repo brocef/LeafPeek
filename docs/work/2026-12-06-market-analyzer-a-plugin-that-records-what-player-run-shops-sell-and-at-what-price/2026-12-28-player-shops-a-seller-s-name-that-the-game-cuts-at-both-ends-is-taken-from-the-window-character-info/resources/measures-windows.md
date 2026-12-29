@@ -19,3 +19,7 @@ By the Windows session on 28 December 2026, from recordings that stay on that co
 **Not known:** whether Character Info stays open when the shop is closed or another one is opened; how the button looks under the mouse; the window on a Mac and from a browser.
 
 REQUEST PARTY is grey in C and green in A and B, so it does not serve to find the window. Title, rim, edges and the left rim of the name's box are the same to the pixel in A and C. The cuts are in `tests/fixtures/character-info/`, at the interface's size.
+
+## The button on the Mac
+
+Added on 28 December 2026, from recordings on the Mac: SELLER INFO stands at column 145, row 63 from the shop's corner, 80 x 18. In 9 pictures of other players' shops, from 6 recordings, no pixel differs from the cut. In the player's own shop 590 of 1,440 differ.
