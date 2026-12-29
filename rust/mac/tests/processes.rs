@@ -317,6 +317,64 @@ extern "C" fn counted() {
     COPIED.fetch_add(1, Ordering::SeqCst);
 }
 
+/// Which of several files of one name is started, or the error, and what the system's own search (`execvp`) gives. A part of the test below, which counts the copies
+/// that are made meanwhile.
+fn which_program_is_started() -> Result<(Vec<String>, Vec<String>), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("leafpeek-which-{}", std::process::id()));
+    let place = |place: &str| folder.join(place).to_string_lossy().into_owned();
+    // `others` may be run by everybody but its owner, who runs this test
+    for (name, text, mode) in [
+        ("good/tool", "#!/bin/sh\necho good\n", 0o755),
+        ("second/tool", "#!/bin/sh\necho second\n", 0o755),
+        ("others/tool", "#!/bin/sh\necho others\n", 0o011),
+        ("plain/tool", "#!/bin/sh\necho plain\n", 0o644),
+        ("lacking/tool", "#!/no/such/program\n", 0o755),
+        ("bare/tool", "echo bare\n", 0o755), // no first line that names a program: the shell runs it
+    ] {
+        std::fs::create_dir_all(folder.join(name).parent().ok_or("no folder")?)?;
+        std::fs::write(folder.join(name), text)?;
+        std::fs::set_permissions(folder.join(name), std::fs::Permissions::from_mode(mode))?;
+    }
+    std::fs::create_dir_all(folder.join("folder/tool"))?;
+    let (missing, denied) = ("No such file or directory (os error 2)", "Permission denied (os error 13)");
+    let path = |places: &[&str]| vec![places.iter().map(|name| place(name)).collect::<Vec<_>>().join(":")];
+    let cases: Vec<(String, Vec<String>, &str)> = vec![
+        ("tool".into(), path(&["none", "good", "second"]), "good"),
+        ("tool".into(), path(&["others", "good"]), "good"),
+        ("tool".into(), path(&["plain", "good"]), "good"),
+        ("tool".into(), path(&["folder", "good"]), "good"),
+        ("tool".into(), path(&["lacking", "good"]), "good"),
+        ("tool".into(), path(&["bare", "good"]), "bare"),
+        ("tool".into(), [path(&["second"]), path(&["good"])].concat(), "good"), // the last `PATH` counts
+        ("tool".into(), path(&["none"]), missing),
+        ("tool".into(), path(&["lacking"]), missing),
+        ("tool".into(), path(&["others", "none"]), denied),
+        ("tool".into(), path(&["plain"]), denied),
+        ("tool".into(), path(&["folder", "none"]), denied),
+        (String::new(), path(&["good"]), missing),
+        (place("none/tool"), path(&["good"]), missing),
+        (place("plain/tool"), path(&["good"]), denied),
+        ("plain/tool".into(), path(&["good"]), denied),
+        ("to\0ol".into(), path(&["good"]), "nul byte found in provided data"),
+        // Without a `PATH`: these are in the two places where the system then looks
+        ("true".into(), Vec::new(), ""),
+        ("sh".into(), Vec::new(), ""),
+    ];
+    let mut found = Vec::new();
+    for (name, paths, _) in &cases {
+        let environment = Some(paths.iter().map(|path| ("PATH".into(), path.into())).collect());
+        let program = Program { folder: Some(folder.clone()), environment, input: Input::Nothing, output: Output::Pipe, ..Program::new(CommandLine::words([name])) };
+        found.push(match start(program) {
+            Ok(child) => line(&mut output(&child)?)?,
+            Err(error) => error.to_string(),
+        });
+    }
+    std::fs::remove_dir_all(&folder)?;
+    let said = |(name, paths, _): &(String, Vec<String>, &str), said: &str| format!("{name:?} in {paths:?}: {said}");
+    Ok((cases.iter().zip(&found).map(|(case, found)| said(case, found)).collect(), cases.iter().map(|case| said(case, case.2)).collect()))
+}
+
 /// A copy of a program with several threads can be ended by macOS before the new program begins (the top of `posix.rs`). The system calls `counted` before each.
 /// Tried as plugins are started, with a folder and an environment of their own: a program by its whole path, by a path from its folder, and by its name alone.
 #[test]
@@ -348,6 +406,8 @@ fn starting_a_program_never_copies_this_one() -> Done {
     let expected = (format!("word its own\n{}\n", folder.canonicalize()?.display()), Some(0));
     std::fs::remove_dir_all(&folder)?;
     assert_eq!(told, vec![expected; 5]);
+    let (found, wanted) = which_program_is_started()?;
+    assert_eq!(found, wanted);
     assert_eq!(COPIED.load(Ordering::SeqCst), 0);
     // The system does call it: a program with `pre_exec` is started by a copy
     let mut copied = std::process::Command::new("/usr/bin/true");
