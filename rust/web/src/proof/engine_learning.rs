@@ -129,7 +129,7 @@ pub fn learner(arguments: &Map<String, Value>) -> Option<Value> {
         Some(match at(0)?.as_str()? {
             "complete" => {
                 let Given { pixels, readings, areas } = Given::of(&pictures, step, 1)?;
-                or_fault(learner.complete(pixels, &readings, &areas).map(|(named, found)| json!([slots(named, &readings), new(&found)])))
+                or_fault(learner.complete(&Arc::new(pixels.clone()), &readings, &areas, false).map(|(named, found)| json!([slots(named, &readings), new(&found)])))
             }
             "gained" => {
                 let event = |told: &Value| {

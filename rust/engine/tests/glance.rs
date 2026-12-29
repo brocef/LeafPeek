@@ -734,6 +734,7 @@ fn the_item_under_the_mouse_keeps_its_name_while_its_slot_reads_the_same() -> Do
     for row in 0..2 * SIZE {
         pixels.row_mut(top + row).iter_mut().skip(left).take(2 * SIZE).enumerate().for_each(|(at, to)| *to = item.pixel(row / 2, at / 2).unwrap_or_default());
     }
+    let pixels = Arc::new(pixels);
     let analysis = analyse_in_steps(&plain, &Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels: ALL }, &mut |_| ());
     let (mut readings, mut areas) = (analysis.readings, analysis.areas);
     let area = areas.get("inventory").cloned().ok_or("the inventory is open")?;
@@ -747,10 +748,10 @@ fn the_item_under_the_mouse_keeps_its_name_while_its_slot_reads_the_same() -> Do
     let name = |learner: &Learner, readings: &Readings| {
         Ok::<_, String>(name_in(learner.known(&pixels, readings, &areas).map_err(fault)?.and_then(|reading| reading.value).as_ref(), slot))
     };
-    learner.complete(&pixels, &readings, &areas).map_err(fault)?;
+    learner.complete(&pixels, &readings, &areas, false).map_err(fault)?;
     assert_eq!(name(&learner, &readings)?, None); // one look is not enough, and a picture between is no second one
     assert_eq!(name(&learner, &readings)?, None);
-    let (looked, _) = learner.complete(&pixels, &readings, &areas).map_err(fault)?;
+    let (looked, _) = learner.complete(&pixels, &readings, &areas, false).map_err(fault)?;
     assert_eq!(name_in(looked.and_then(|reading| reading.value).as_ref(), slot).as_deref(), Some("Made Leaf"));
     assert_eq!(name(&learner, &readings)?.as_deref(), Some("Made Leaf"));
     // Also without the description; but not once its slot, or the tab, reads otherwise.
@@ -766,7 +767,7 @@ fn the_item_under_the_mouse_keeps_its_name_while_its_slot_reads_the_same() -> Do
     }
     // The next look without it ends it.
     readings.insert("descriptions", Reading::none("not_open"));
-    learner.complete(&pixels, &readings, &areas).map_err(fault)?;
+    learner.complete(&pixels, &readings, &areas, false).map_err(fault)?;
     assert_eq!(name(&learner, &readings)?, None);
     Ok(())
 }
