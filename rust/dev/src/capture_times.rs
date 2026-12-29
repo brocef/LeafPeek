@@ -559,7 +559,7 @@ mod tests {
     /// A new picture, or "idle".
     fn sign(at: f64, new: bool) -> Sign {
         let picture = new.then(|| {
-            let shot = Shot { bytes: vec![4; 16], height: 2, width: 2, bytes_per_row: 8, bits_per_pixel: 32, arranged: 0x2002, time: at };
+            let shot = Shot { bytes: Box::new(vec![4; 16]), height: 2, width: 2, bytes_per_row: 8, bits_per_pixel: 32, arranged: 0x2002, time: at };
             Taken { shot, place: Places::new(1).take().unwrap_or_else(|| unreachable!("the first place is free")) }
         });
         Sign { at, word: if new { Word::New } else { Word::Idle }, picture, dropped: false, age: Some(0.01) }

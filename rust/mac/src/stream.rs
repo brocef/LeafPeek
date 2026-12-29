@@ -256,7 +256,7 @@ fn copied(pixels: &CVPixelBuffer) -> Option<Shot> {
         CVPixelBufferUnlockBaseAddress(pixels, READ_ONLY);
         bytes?
     };
-    Some(Shot { bytes, height, width, bytes_per_row, bits_per_pixel: 32, arranged: ARRANGED, time: 0.0 })
+    Some(Shot { bytes: Box::new(bytes), height, width, bytes_per_row, bits_per_pixel: 32, arranged: ARRANGED, time: 0.0 })
 }
 
 define_class!(
@@ -525,7 +525,7 @@ mod tests {
     #[test]
     fn a_picture_is_copied_as_it_was() {
         let shot = copied(made(BGRA)).unwrap_or_else(|| unreachable!("it has the right format"));
-        let pixels = shot.pixels().unwrap_or_else(|why| unreachable!("{why}"));
+        let pixels = shot.taken().unwrap_or_else(|why| unreachable!("{why}")).pixels();
         let wanted: Vec<_> = (0..(WIDTH * HEIGHT) as u8).map(|pixel| [4 * pixel, 4 * pixel + 1, 4 * pixel + 2]).collect();
         assert_eq!((pixels.width(), pixels.height()), (WIDTH, HEIGHT));
         assert_eq!(pixels.view().rows().flatten().copied().collect::<Vec<_>>(), wanted);
