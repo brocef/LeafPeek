@@ -19,3 +19,16 @@ The owner's report from the running game on Windows, version 0.4.0, 2560 x 1440,
 - `2026-12-26-player-shops-a-seller-s-name-that-fills-its-box-to-the-last-column-is-read-when-all-12-letters-are-whole`: its spec names a cut name as a non-goal.
 - `2026-12-23-player-shops-a-seller-s-name-of-12-wide-letters-fills-its-box-and-is-never-read-so-that-shop-is-not-recorded`: the item before it.
 - Recording `shop-seller-name-20261228`, 6 pictures, in the data folder of the Windows computer only, since it shows players' names.
+
+## Added 2026-12-28
+
+**The owner's decision,** in the Windows session: the way by Character Info, and LeafPeek tells the player about it. In their words: "tell the player in the overlay and/or web UI if the shop isn't reading due to failure to parse the shop owner name. If that happens, then the player can click the "Seller Info" button (as I did in the screenshot you just took) which opens a more readable window".
+
+So this item has two parts, which belong together, since the advice helps only once the window is read:
+
+1. **The advice.** Where a shop's seller does not read, the overlay and the page say so and say what to do: click SELLER INFO in the shop. Today they say only "Seller's name not read, so nothing is recorded" (the item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`, at qa). The advice goes once the name is known.
+2. **The name from Character Info,** as described above.
+
+For the spec to settle: whether the advice also comes where the name is only covered for a moment or by another window (then moving that window away is the better advice), and what is said when Character Info is open but shows another player.
+
+What such a shop's prices are still good for without a name is an item of its own: `2026-12-28-market-analyzer-a-shop-whose-seller-cannot-be-read-still-gives-its-prices-to-the-market-values`.
