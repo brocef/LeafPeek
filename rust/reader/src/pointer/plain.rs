@@ -215,3 +215,62 @@ fn two_hands_and_covered_ones_are_found_as_plainly_in_area_after_area() -> Tried
     assert!(hands > 100 && one > 10 && more > 8, "{hands} hands, {one} pictures with one whole hand, {more} with more");
     Ok(())
 }
+
+/// One whole hand inside the area, and another that is whole in the picture but reaches over one side of the area, so that its square may lie outside. There
+/// are two, so neither is the pointer.
+#[test]
+fn a_second_whole_hand_that_reaches_over_a_side_is_counted_too() -> Tried {
+    let (height, width, corner, mut above) = (90, 95, 40, 0);
+    for form in 0..FORMS.all.len() {
+        for out in [1, 8, 16, 20, 26] {
+            for (top, left) in [(-out, 30), (height as i64 - 32 + out, 30), (30, -out), (30, width as i64 - 32 + out)] {
+                // The other one stands in the corner farthest from it
+                let far = |at: i64, side: usize| if at < 30 { side as i64 - 32 } else { 0 };
+                let hands = [(top, left), (far(top, height), far(left, width))].map(|(top, left)| Placed { form, top: top + corner, left: left + corner });
+                let picture = hands.iter().fold(plain_ground(height + 80, width + 80, PALE), |picture, hand| draw(&picture, *hand, 0));
+                let area = Area { top: corner as usize, left: corner as usize, height, width };
+                // What is left of a hand that is cut off can fit several forms
+                let seen = own_inside(picture.view().cut(area), Placed { form, top, left }) >= 8;
+                assert!(compare(&picture, &[area])? > usize::from(seen), "{top}, {left}");
+                above += usize::from(seen && out == 26 && top == -out);
+            }
+        }
+    }
+    assert!(above > 0, "no hand reached so far over the top that its square was outside and was still seen");
+    Ok(())
+}
+
+/// A hand cut off by one row or column, with the wrong colour in the pixel that reaches farthest into the area: there the strip along that side ends.
+#[test]
+fn a_hand_over_a_side_does_not_fit_when_its_innermost_pixel_is_covered() -> Tried {
+    let side = 70;
+    let last = side as i64 - 31;
+    for form in 0..FORMS.all.len() {
+        for (top, left) in [(-1, 20), (last, 20), (20, -1), (20, last)] {
+            let hand = Placed { form, top, left };
+            let solid = FORMS.all.get(form).map_or(&[][..], |form| &form.solid);
+            let innermost = solid.iter().max_by_key(|(down, right, _)| {
+                let (down, right) = (*down as i64, *right as i64);
+                if top == -1 {
+                    down
+                } else if top == last {
+                    -down
+                } else if left == -1 {
+                    right
+                } else {
+                    -right
+                }
+            });
+            let Some((down, right, _)) = innermost else { return Err(Fault("a form without pixels")) };
+            let covered = (top + *down as i64, left + *right as i64);
+            let whole = draw(&plain_ground(side, side, PALE), hand, 0);
+            let picture = Pixels::by_rows(side, side, |row, into| {
+                into.copy_from_slice(whole.view().row(row));
+                into.iter_mut().enumerate().filter(|(column, _)| (row as i64, *column as i64) == covered).for_each(|(_, pixel)| *pixel = [1, 2, 3]);
+            });
+            let area = [Area { top: 0, left: 0, height: side, width: side }];
+            assert_eq!((compare(&whole, &area)?, compare(&picture, &area)?), (1, 0), "{hand:?}");
+        }
+    }
+    Ok(())
+}
