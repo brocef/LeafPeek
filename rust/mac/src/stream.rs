@@ -414,10 +414,19 @@ fn why(failure: CaptureFailure) -> String {
 
 /// Seconds that the processor has worked for this program so far, on all of its cores together. What macOS itself does for a capture is not in it.
 pub fn processor_time() -> f64 {
+    time_of(libc::RUSAGE_SELF)
+}
+
+/// The same for the programs that this one started and that are over.
+pub fn programs_time() -> f64 {
+    time_of(libc::RUSAGE_CHILDREN)
+}
+
+fn time_of(whom: libc::c_int) -> f64 {
     // SAFETY: a struct of numbers alone, for which 0 is a value.
     let mut used: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: it only writes into `used`, which lives until the call is over.
-    unsafe { libc::getrusage(libc::RUSAGE_SELF, &raw mut used) };
+    unsafe { libc::getrusage(whom, &raw mut used) };
     let seconds = |time: libc::timeval| time.tv_sec as f64 + f64::from(time.tv_usec) / 1e6;
     seconds(used.ru_utime) + seconds(used.ru_stime)
 }

@@ -38,6 +38,7 @@ mod process;
 mod reading;
 mod record_fast;
 mod recorded;
+mod replay_live;
 mod rules;
 mod screens;
 mod server;

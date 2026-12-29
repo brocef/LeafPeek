@@ -62,6 +62,18 @@ Windows stay on that computer, like any other, and are sorted there.
 - **It is a recording like any other:** in `recordings/` in the data folder, with names and chat in it, and every command of this page takes it. A picture that equals the one before has an entry `unchanged` and no file.
 - `leafpeek events` and `moments` take each of its pictures for a look, although LeafPeek in play has 5 looks a second at most.
 
+## Playing a recording as if the game ran
+
+`cargo dev replay-live NAME [--setting 10] [--handover …] [--plugins …] [--speed 1]` plays a recording at its own speed to the real `leafpeek run`, and tells how fast LeafPeek was. The game does not wait: whenever LeafPeek asks for a picture, it gets the one that the screen shows at that moment. It is meant for a fast recording (above). Any other works too, but holds fewer pictures than LeafPeek reads.
+
+- **`--setting`** is the player's setting for pictures a second: 1 to 20, or -1 for no limit.
+- **`--handover`** is how long the system takes to hand over a picture: `none`, `fixed:85` (milliseconds), or `measured`, as long as the recording's own pictures took. Without it, 60 to 110 ms as on a Mac, or 3 ms for a recording made on Windows.
+- **`--plugins`** names the plugins that run, with commas between them, or `none`. Without it, those that a player has at first.
+
+Then it plays the recording once more with each look at leisure, and tells where events, sessions and shop visits differ. A difference is no fault by itself: the two runs look at different moments, so a message that shows only briefly can be missed by one of them.
+
+It prints numbers alone. It has a folder of its own, which goes away with it, and writes nothing into the data folder. The numbers are the best case: the game and the system's own capture take no time from the processor here.
+
 ## Debug pictures
 
 While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row (the time in which a panel is closed does not count), at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.

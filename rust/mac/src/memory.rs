@@ -14,9 +14,26 @@ pub fn free() -> Option<u64> {
     (answer == libc::KERN_SUCCESS).then(|| (u64::from(told.free_count) + u64::from(told.external_page_count)) * page)
 }
 
+/// Bytes that this program holds now, as the Activity Monitor counts them. None where macOS does not tell.
+pub fn used() -> Option<u64> {
+    // SAFETY: a struct of numbers alone, for which 0 is a value.
+    let mut told: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    // SAFETY: `told` lives until the call is over, and is what this version of the question fills.
+    let answer = unsafe { libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, (&raw mut told).cast()) };
+    (answer == 0).then_some(told.ri_phys_footprint)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_this_program_takes_is_counted() {
+        let before = used().unwrap_or_default();
+        let more = vec![7_u8; 64 << 20];
+        assert!(before > 0 && used().is_some_and(|after| after >= before + (60 << 20)), "{before}, {:?}", used());
+        drop(more);
+    }
 
     #[test]
     fn some_memory_is_free_and_not_more_than_a_computer_has() {
