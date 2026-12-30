@@ -8,6 +8,7 @@ use std::sync::Once;
 
 use host::settings::{Setting, Value, core_declarations};
 use reader::analysis;
+use types::ui::check::ELEMENTS;
 use types::{Json, Object};
 use web::proof::newer::{SMALL_LABELS, TOO_SMALL};
 
@@ -85,7 +86,7 @@ pub fn taken_out(answer: Json) -> Json {
     let found = without(&answer, reported);
     if found.written() != answer.written() {
         static SAID: Once = Once::new();
-        SAID.call_once(|| println!("`{}` are taken out of Rust's answers first: Python never had them", NAMES.join("` and `")));
+        SAID.call_once(|| println!("`{}` and the view's `elements` are taken out of Rust's answers first: Python never had them", NAMES.join("` and `")));
     }
     found
 }
@@ -124,7 +125,8 @@ fn without(answer: &Json, reported: usize) -> Json {
         }
         Json::List(all) => all.iter().map(|one| without(one, reported)).collect(),
         Json::Object(fields) => {
-            fields.iter().filter(|(name, value)| !NAMES.contains(name) || !not_found(value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
+            let newer = |name: &str, value: &Json| NAMES.contains(&name) && not_found(value) || name == "elements" && *value == ELEMENTS.into() && fields.has("minimap_right");
+            fields.iter().filter(|(name, value)| !newer(name, value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
         }
         _ => answer.clone(),
     }
@@ -207,6 +209,13 @@ mod tests {
         stays(r#"{"to_sell": {"value": {"bundle": true, "room": [1, 2]}, "reason": ""}}"#)?;
         stays(r#"{"to_sell": {"value": null, "reason": "off_screen"}}"#)?;
         stays(r#"{"areas": {"to_sell": [1, 2, 232, 142]}}"#)
+    }
+
+    #[test]
+    fn a_view_s_number_goes_and_no_other_number() -> Result<(), String> {
+        compared(r#"[{"view": {"elements": 1, "picture": null, "minimap_right": null}}]"#, r#"[{"view": {"picture": null, "minimap_right": null}}]"#)?;
+        stays(r#"{"elements": 2, "minimap_right": null}"#)?;
+        stays(r#"{"elements": 1, "plugins": []}"#)
     }
 
     #[test]

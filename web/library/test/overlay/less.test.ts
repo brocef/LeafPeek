@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { LARGEST, passed, viewMessage } from "../../src/overlay/less.js";
 import { VIEW } from "./stand-ins.js";
 
-const sent = (view: unknown) => {
-  const text = viewMessage(view);
+const sent = (view: unknown, known: number | null = 1) => {
+  const text = viewMessage(view, known);
   return text === null ? null : JSON.parse(text);
 };
 
@@ -26,11 +26,19 @@ describe("what goes to the overlay", () => {
     for (const none of [null, undefined, [], "view", 5]) expect(sent(none)).toBeNull();
   });
 
+  it("holds to an overlay with a number what that overlay knows, and to one without what the first description has", () => {
+    const later = { type: "later part" }, view = { ...VIEW, elements: 3, plugins: [{ name: "tracker", panel: [later], shapes: [] }] };
+    const parts = (known: number | null) => { const { elements, plugins } = sent(view, known).view; return [elements, plugins[0].panel[0].type]; };
+    expect([parts(3), parts(4), parts(2), parts(null)]).toEqual([[3, "later part"], [3, "later part"], [2, "notice"], [1, "notice"]]);
+    // A view of version 1, or of a host that says no version, goes to every overlay as it is
+    for (const known of [null, 1, 2]) for (const old of [{ ...VIEW, elements: 1 }, VIEW]) expect(sent(old, known).view).toEqual(old);
+  });
+
   it("is never larger than the overlay takes, counted in bytes", () => {
-    const empty = viewMessage({ ...VIEW, later: "" })!.length;
-    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty) })).toHaveLength(LARGEST);
-    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty + 1) })).toBeNull();
-    expect(viewMessage({ ...VIEW, later: "é".repeat(LARGEST / 2) })).toBeNull();
+    const empty = viewMessage({ ...VIEW, later: "" }, 1)!.length;
+    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty) }, 1)).toHaveLength(LARGEST);
+    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty + 1) }, 1)).toBeNull();
+    expect(viewMessage({ ...VIEW, later: "é".repeat(LARGEST / 2) }, 1)).toBeNull();
   });
 });
 

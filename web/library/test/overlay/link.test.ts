@@ -525,6 +525,21 @@ describe("what a joined page sends", () => {
     expect(after(page)).toEqual([{ type: "view", view: VIEW }, { type: "same" }, { type: "same" }, { type: "view", view: other }, { type: "view", view: VIEW }]);
   });
 
+  it("is what the overlay knows, by the number that it gave as the page joined", async () => {
+    const page = plays(), panel = [{ type: "later part" }], view = { ...VIEW, elements: 2, plugins: [{ name: "tracker", shapes: [], panel }] };
+    const gets = async (more: object) => {
+      await page.joins(undefined, more);
+      page.shows(view).link.look();
+      const { elements, plugins } = page.socket.sent.at(-1)!.view;
+      page.socket.onclose!();
+      await why(page.link);
+      return [elements, plugins[0].panel[0].type];
+    };
+    expect(await gets({ elements: 2 })).toEqual([2, "later part"]);
+    expect(await gets({})).toEqual([1, "notice"]); // an overlay of 0.4.0, also after a newer one
+    for (const odd of [0, -1, 1.5, "2", null, [2]]) expect(await gets({ elements: odd }), JSON.stringify(odd)).toEqual([1, "notice"]);
+  });
+
   it("is nothing without a look", async () => {
     clock();
     const page = await joined();

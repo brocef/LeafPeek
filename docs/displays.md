@@ -57,12 +57,14 @@ host.stop()                                      # plugins have 2 seconds to sav
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
+`view()` has `elements` (below), `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. LeafPeek's own page server adds `controls` ("LeafPeek's own controls", below). Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
+- `elements` is the version of the description of what can be drawn, today 1. It rises when a part, a shape, a field or a word is added ([plugins.md](plugins.md#ui-parts)). A display that reads leniently can ignore it. A host of 0.4.0 or older does not send it, and its views
+  hold what version 1 has.
 - `reading` says how reading goes: `{"state", "reason", "per_second", "missed"}`. `state` is `waiting` (no picture yet), `reading`
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
@@ -1057,7 +1059,7 @@ the code or the key.
 | 1 | page | `{"type": "hello", "link": 1, "by": "code" or "key", "n": …}` |
 | 2 | overlay | `{"type": "hello", "link": 1, "m": …, "proof": …}` |
 | 3 | page, once the overlay's proof is right | `{"type": "proof", "proof": …}` |
-| 4 | overlay, once the page's proof is right | `{"type": "joined", "leafpeek": "<its version>"}` |
+| 4 | overlay, once the page's proof is right | `{"type": "joined", "leafpeek": "<its version>", "elements": 1}` |
 
 - **`n` and `m`** are 32 random bytes each, new for every connection. Bytes are written in base64url without `=`: 43 letters.
 - **A proof** is an HMAC-SHA-256 with the secret's 32 bytes as its key. It is made over six lines, joined by line feeds: `leafpeek-overlay-1`, the word `overlay` or `page` for who
@@ -1083,6 +1085,8 @@ the code or the key.
 | overlay | `{"type": "send", "message": …}` | A display's message (above, "The view and the messages"), such as `setting` or `text_size` |
 | overlay | `{"type": "replaced"}` | Another page has proved itself and is the overlay's now. The connection ends, and this page should not connect again by itself |
 
+- **A page that is newer than the overlay sends less.** `elements` in `joined` is the version of the description of what can be drawn that the overlay knows. Leave out of a view what came later, and set the view's own `elements` to that number.
+  An overlay of 0.4.0 says no number: send it version 1. `@leafpeek/web/overlay` does this for you ("What an older overlay gets", below).
 - **Messages of an unknown type** are passed over. Anything that is not a JSON object ends the connection, and so do `NaN`, `Infinity` and a number too large
   to hold, such as `1e999`: JSON has none of them.
 - **A view must fit:** `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 (or `picture` null, before the first one), and `plugins` a list of at most 200. Any other
@@ -1159,6 +1163,10 @@ The tab in which the player joined may be another one than the tab that reads th
 | `permission()` | What the browser says of the permission: `granted`, `denied` or `prompt`. It asks the player nothing. |
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
+- **What an older overlay gets:** what it knows, by the number that it gave as the page joined.
+  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups.
+  - A newer field is left out, and so is a field with a newer word: what is usual counts then. A newer shape is left out.
+  - A part that says nothing without what is newer, such as a table with a new kind of figure in a cell, gets the notice too.
 - **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
 - **One joined link for each page.** A link for which the player pressed ends the page's other links that were connected before, once it has joined. Until then they work on, so a wrong code costs the player nothing. A look never takes
   the overlay from another link of the page. Call `end()` on a link that you will not use any more.
@@ -1186,6 +1194,7 @@ If your page has a policy (`Content-Security-Policy`), its `connect-src` needs `
 
 `link` is the number, today 1. **It rises only when an older overlay would draw something wrong,** and only when a release has an overlay with the new number
 already, since a player who is told to update must find something to update to. What is only new needs no new number: the overlay passes it over.
+`elements` is another number. It says which drawings an overlay knows, and never keeps a page out.
 
 - The greetings and the proofs stay the same for every number, `leafpeek-overlay-1` included. **Both ends prove themselves first, also when the numbers differ.** So no
   stranger can make the overlay show a line on the game.

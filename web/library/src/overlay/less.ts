@@ -1,4 +1,5 @@
 // What goes from a page to the overlay, and what comes back from it (docs/displays.md, "After `joined`").
+import { isObject, older } from "./older.js";
 
 /** The largest message that the overlay takes, in bytes. */
 export const LARGEST = 2 ** 20;
@@ -8,20 +9,17 @@ const NOT_DRAWN = new Set(["values", "declarations", "settings", "unsaved"]), NO
 
 type Some = Record<string, unknown>;
 
-export function isObject(given: unknown): given is Some {
-  return typeof given === "object" && given !== null && !Array.isArray(given);
-}
-
 const without = (whole: Some, left: Set<string>): Some => Object.fromEntries(Object.entries(whole).filter(([name]) => !left.has(name)));
 const between = (given: unknown, [least, most]: readonly [number, number]): boolean => typeof given === "number" && given >= least && given <= most;
 
-/** The view without what the overlay does not draw, as the message to send; null for one that the overlay would pass over, or that is too large to send. */
-export function viewMessage(view: unknown): string | null {
+/** The view without what the overlay does not draw, as the message to send. `known` is the number that the overlay gave its description of what can be drawn, or null for one of 0.4, which gives none; it gets
+ * what the first description holds. Null for one that the overlay would pass over, or that is too large to send. */
+export function viewMessage(view: unknown, known: number | null): string | null {
   if (!isObject(view) || !between(view.scale, SCALES) || !Array.isArray(view.plugins) || view.plugins.length > PLUGINS) return null;
   const picture = view.picture ?? null; // null before the first one
   if (picture !== null && !(Array.isArray(picture) && picture.length === 2 && picture.every((side) => between(side, SIDES)))) return null;
   const plugins = view.plugins.map((plugin) => (isObject(plugin) ? without(plugin, NOT_DRAWN_OF_A_PLUGIN) : plugin));
-  const text = JSON.stringify({ type: "view", view: { ...without(view, NOT_DRAWN), plugins } });
+  const text = JSON.stringify({ type: "view", view: older({ ...without(view, NOT_DRAWN), plugins }, known ?? 1) });
   return text.length <= LARGEST && new TextEncoder().encode(text).length <= LARGEST ? text : null;
 }
 

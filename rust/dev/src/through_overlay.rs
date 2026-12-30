@@ -9,7 +9,7 @@ use std::sync::Arc;
 use host::given::{CoreLog, Line, Log};
 use host::plugins::Drawing;
 use host::settings::Group;
-use types::ui::check::{Drawn, check_view};
+use types::ui::check::{Drawn, ELEMENTS, check_view};
 use types::{Json, Object};
 use web::plugins::manifests;
 
@@ -62,7 +62,12 @@ impl Way {
 
 /// Why the overlay would not take the view that a host shows, or a drawing in it.
 pub fn take_view(view: &Json) -> Result<(), String> {
-    let view = Json::parse_text_strictly(&view.written())?;
+    let mut view = Json::parse_text_strictly(&view.written())?;
+    // The core does not say yet where a plugin comes from (`from`: step 4a of the item "The overlay only draws what a fixed, checked description says"), and the overlay
+    // refuses a view that says its number and not this. Until then it is looked at like one of 0.4.0, which says neither. This goes when `from` comes
+    if let Json::Object(view) = &mut view {
+        view.remove("elements").filter(|number| *number == ELEMENTS.into()).ok_or("the view does not say its number")?;
+    }
     let taken = check_view(&view).map_err(|wrong| format!("the overlay does not take the view: {wrong}"))?;
     let (all, with_places) = VIEWS.get();
     VIEWS.set((all + 1, with_places + usize::from(view.get("areas").and_then(Json::object).is_some_and(|areas| !areas.is_empty()))));

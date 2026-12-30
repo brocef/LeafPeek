@@ -5,7 +5,8 @@
 // WHAT IT SENDS AFTERWARDS: what the overlay draws of the view, when that has changed; else that it still holds, once for each new look at the game. Never a picture.
 // WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or stay joined twice: a link that the player connected ends the page's others once it has joined.
 import type { Connection } from "../connection/connection.js";
-import { isObject, LARGEST, passed, viewMessage } from "./less.js";
+import { LARGEST, passed, viewMessage } from "./less.js";
+import { isObject } from "./older.js";
 import { onceGranted, permission } from "./permission.js";
 import { isWritten, LINK, prove, proved, random, type Round, secretOf } from "./proof.js";
 
@@ -96,6 +97,7 @@ export class OverlayLink {
   private phase: "opening" | "greeted" | "proving" | "joined" = "opening"; // of `socket`
   private limit: ReturnType<typeof setTimeout> | undefined; // ends a joining that takes too long
   private unwatch: () => void = () => undefined; // stops waiting for the player's Allow
+  private known: number | null = null; // the number of the overlay's description of what can be drawn, while joined; null for an overlay of 0.4, which says none
   private shown: string | null = null; // the view that the overlay holds, as it was sent
   private sharing = false; // whether a game is shared, by `look` and `nothing`
   private tried = -Infinity; // when the last try began
@@ -219,7 +221,7 @@ export class OverlayLink {
 
   private async hear(socket: WebSocket, round: Round, message: Record<string, unknown>): Promise<void> {
     if (this.phase === "joined") return this.obey(message);
-    if (this.phase === "proving") return message.type === "joined" ? this.join(socket, round, message.leafpeek) : this.leave({ why: "stranger" });
+    if (this.phase === "proving") return message.type === "joined" ? this.join(socket, round, message) : this.leave({ why: "stranger" });
     const { type, link, m, proof } = message, secret = await this.secret;
     if (type !== "hello" || !Number.isInteger(link) || !isWritten(m)) return this.leave({ why: "stranger" });
     round.m = m;
@@ -231,7 +233,7 @@ export class OverlayLink {
     if (link !== LINK) this.leave({ why: (link as number) < LINK ? "overlay too old" : "page too old" });
   }
 
-  private async join(socket: WebSocket, round: Round, version: unknown): Promise<void> {
+  private async join(socket: WebSocket, round: Round, { leafpeek: version, elements }: Record<string, unknown>): Promise<void> {
     clearTimeout(this.limit);
     const keep = this.keep;
     if (keep) { // the overlay has saved the key before it said that the page has joined, and the code is used up
@@ -255,6 +257,7 @@ export class OverlayLink {
     }
     if (this.socket !== socket) return; // `keep` or a listener can have ended it
     this.phase = "joined";
+    this.known = Number.isInteger(elements) && (elements as number) >= 1 ? (elements as number) : null;
     if (!this.sharing) this.say({ type: "nothing" });
     this.set({ stage: "joined", why: null, overlay: typeof version === "string" ? version.slice(0, 100) : null });
   }
@@ -294,7 +297,7 @@ export class OverlayLink {
   private show(): void {
     const { view, state } = this.connection.current();
     if (state !== "connected" || this.socket!.bufferedAmount > LARGEST) return; // an overlay that takes nothing any more gets no more
-    const message = viewMessage(view);
+    const message = viewMessage(view, this.known);
     if (message === null) return; // the overlay would pass over it and hold the one before, so nothing is said of that one either
     if (message === this.shown) this.say({ type: "same" });
     else this.socket!.send(message);

@@ -145,7 +145,8 @@ fn element(data: &Json, name: &str, element: &Json) -> String {
             "list" | "object" if of == "part" || data.get("objects").and_then(|all| all.get(of)).is_some_and(|object| object.get("numbers").is_none()) => format!(", of: {of:?}"),
             _ => String::new(),
         };
-        format!("      {name}: {{ since: {}{more} }},\n", field.get("since").and_then(Json::whole).unwrap_or_default())
+        let needed = if is(field, "needed") || is(field, "figure") { ", needed: true" } else { "" };
+        format!("      {name}: {{ since: {}{more}{needed} }},\n", field.get("since").and_then(Json::whole).unwrap_or_default())
     };
     let fields: String = entries(element, &["fields"]).map(field).collect();
     if fields.is_empty() { found + " },\n" } else { format!("{found}, fields: {{\n{fields}    }} }},\n") }
@@ -155,7 +156,7 @@ fn element(data: &Json, name: &str, element: &Json) -> String {
 pub fn versions(data: &Json) -> String {
     let mut found = format!(
         "// {NOTICE}\n\n// Since which version of the description each element, field and word exists, for a page that is newer than the overlay.\n\n\
-         export interface Field {{\n  since: number;\n  /** The list in `words` that its word is of. */\n  word?: string;\n  /** What stands in it, or in each entry of its list: one of `objects`, or \"part\". */\n  of?: string;\n}}\n\n\
+         export interface Field {{\n  since: number;\n  /** The list in `words` that its word is of. */\n  word?: string;\n  /** What stands in it, or in each entry of its list: one of `objects`, or \"part\". */\n  of?: string;\n  /** What it stands in says nothing without it: it has to be there, or it is the one figure of a value. */\n  needed?: true;\n}}\n\n\
          export interface Element {{\n  since: number;\n  fields?: Record<string, Field>;\n  /** It is one of these `objects`. */\n  either?: string[];\n}}\n\n\
          export interface Elements {{\n  version: number;\n  words: Record<string, Record<string, number>>;\n  /** What each shape and each part at the top of a panel may have besides. */\n  top: Record<string, Field>;\n  \
          parts: Record<string, Element>;\n  shapes: Record<string, Element>;\n  objects: Record<string, Element>;\n  /** What stands in the place of a part that the overlay does not know yet. */\n  instead: {{ type: string; text: string; tone: string }};\n}}\n\n\

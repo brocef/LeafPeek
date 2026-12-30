@@ -3447,6 +3447,8 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
 - **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
 - **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
+- **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
+  list `elements.ts`, and names no element itself. A part that would say something wrong without what is left out becomes the notice, too, since half a price is worse than none.
 - **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
 - **It never brings up the browser's question by itself.** That takes the player's press.
 - **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.
