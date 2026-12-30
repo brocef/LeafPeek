@@ -39,7 +39,7 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 A plugin can be **one file in JavaScript.** It needs no build step and imports nothing: LeafPeek hands it everything it uses, the plugin kit.
 
-**The kit is being built.** So far only its function for tests runs such a file (below). LeafPeek itself cannot start one yet; until then write a plugin as ["Writing one"](#writing-one) says.
+**The kit is being built.** So far `leafpeek run` starts such a file on a developer's own computer (["Trying it with LeafPeek"](#trying-it-with-leafpeek)). In the players' browsers LeafPeek cannot start one yet.
 
 This is a whole plugin, [`examples/plugins/kill-counter.js`](../examples/plugins/kill-counter.js):
 
@@ -75,6 +75,7 @@ export default (leafpeek) => {
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+- **It has at most 2 MB.**
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
 
@@ -83,7 +84,7 @@ export default (leafpeek) => {
 - `structuredClone`, for a copy of a state that you want to keep;
 - `console`, which writes into the plugin's log, as `leafpeek.log` does.
 
-LeafPeek takes away what a browser has besides, such as `fetch`. An `import` fails.
+LeafPeek takes away what a browser or Node has besides, such as `fetch` or `process`. An `import` fails.
 
 **What stays as it is.** The number under `kit` grows only when something is taken away from the kit or changes its meaning, and not when something is added. A LeafPeek with a lower number refuses the plugin, and says that it needs a newer LeafPeek.
 
@@ -400,6 +401,26 @@ A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by Leaf
 **`leafpeek.look`** has the colours of LeafPeek's look, for a shape that needs a colour of its own: `look.colours.canopy`, and for each `tone` its `colour`, its `mark` and its `chip` with `fill` and `text`, such as
 `look.tones.warning.chip.fill`. Where a `tone` will do, take that ([docs/look.md](look.md)).
 
+### Trying it with LeafPeek
+
+`leafpeek run` starts a plugin's file on your own computer. It needs:
+
+- **a copy of LeafPeek's repository,** and a LeafPeek that was built in it and lies there: `cargo run --release -p leafpeek -- run`, in `rust/`;
+- **Node 24 or newer,** in a folder that `PATH` names. Without it the plugin is off, and its page says so.
+
+Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins. Its own name does not matter, as long as it ends in `.js`: the plugin is called what `name` in the manifest says. Then start LeafPeek.
+
+**This is no protection.** The file is a program with all your own rights here. LeafPeek takes the names of Node away, as it takes away those of a browser, so that you notice what a plugin will not have. A file that wants to can get at them all the same. So start only files that you trust.
+
+- **After a change of the code** turn the plugin off and on, on its page under Settings: each start reads the file anew.
+- **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
+- **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
+- **An error while the plugin starts** stands in its panel and in its log.
+- **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
+- **An error in a timer** or in a promise is told in the log, and the plugin goes on.
+- **One that ends or hangs** is started again, and is turned off after five times in 10 minutes, as any plugin. Nothing else stops for it.
+- **A name can be there once.** Of two files with one name the second is left out, and so is one with the name of a plugin of LeafPeek's. The log says so.
+
 ### Trying it without the game
 
 The kit's function for tests hands a plugin messages and says what it drew:
@@ -420,8 +441,9 @@ test("two kills are counted", () => {
 
 - **So far this works only in a copy of LeafPeek's repository,** after `npm install` and `npm run build:kit`: the kit is not published yet. Your file and its test can lie in any folder of it.
 - **`play` takes the plugin's file,** so that the manifest at its head counts too. It looks at the manifest as LeafPeek does, fills in the settings' defaults, and leaves out the panels that the manifest does not name. It also takes the function alone: then it knows no manifest, and no defaults.
+- **It says the words of LeafPeek's log** for a manifest that LeafPeek would not take. It reads only plain YAML: an unusual form, such as `010`, `1:30` or a date without quotes, is an error in a test alone.
 - **It can be in TypeScript,** `kill-counter.ts`, as far as that adds only types: Node takes them away, and refuses an `enum`. LeafPeek itself takes JavaScript alone.
-- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust.
+- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust. It also cannot wait with `await` outside of a function.
 - **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
 - **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
 - **The log says what went wrong,** and why LeafPeek would refuse a drawing: `LeafPeek would refuse this drawing. panel 2, stat: it has no value.` LeafPeek itself has the last word; `play` goes by the same description of the parts.

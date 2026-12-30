@@ -66,7 +66,7 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 
 ### Node, for web work
 
-Only changing the web code (`web/`) needs Node; playing, and the tests in Rust, never do. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. The tests in Rust do not either, but for `rust/leafpeek/tests/with_node.rs`, which looks at nothing without it and says so. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
 
@@ -87,6 +87,9 @@ first, so that one command is enough; `npm run build:reader` builds it alone. A 
 which Git ignores. `npm test` does so first.
 
 - **It has no browser and no Node:** its sources and every plugin are checked without the types of both.
+- **`web/plugin-kit/built/node.mjs`** is the kit with `src/node.ts`, by which `leafpeek run` starts a plugin's file. It is committed, and `npm run build:kit` writes it. After a change of the kit's sources, or of
+  `web/library/src/read/formats.ts`, commit it too: a test of `leafpeek-dev` fails until then.
+- **What a manifest may say** is checked twice, in `src/declared.ts` and in `rust/host/src/plugins/package.rs`, in the same words. `tests/plugin-manifests.json` holds both to that: a new rule gets a case there.
 - **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
 - **The types of the values and messages** in `src/values.ts` and `src/messages.ts` are written by hand. After a change of what a plugin is sent, run `cargo dev kit-states` and add the change there.
   The command writes `src/panels.ts`, which says to which panel each value belongs, and `test/answers/states.ts`: messages with every value, by which `npm test` checks the types. A new value has to be added to `rust/dev/src/kit_states.rs`; the command names one that is missing.
