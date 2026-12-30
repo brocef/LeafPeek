@@ -158,6 +158,7 @@ export default (leafpeek) => {
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
 | `version` | LeafPeek's version |
+| `helpers` | answers to questions that many plugins have, such as how much EXP an hour brings (["The kit's helpers"](#the-kits-helpers)) |
 | `limits`, `room(list)` | the ["limits"](#ui-parts) of a drawing, and how much of them this list takes: `shapes`, `entries`, `points`, `letters`, `ids` and `buttons` |
 | `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
 | `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. So far LeafPeek takes it from its own plugins alone |
@@ -190,6 +191,234 @@ test("two kills are counted", () => {
 - **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
 - **`play(plugin, messages, { settings })`** gives the plugin its settings. Name all that it reads: the function does not know the manifest.
 - **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
+
+## The kit's helpers
+
+`leafpeek.helpers` answers questions that many plugins have, as LeafPeek's own plugins answer them:
+
+| Question | Helper |
+|---|---|
+| How much EXP does an hour bring? | [`RateTracker`](#a-rate-and-time-that-does-not-count) |
+| How long did the player really play? | [`Stretches`](#a-rate-and-time-that-does-not-count) |
+| Is the player there? | [`Presence`](#whether-the-player-is-there) |
+| Which row of a shop is this, also on its second page? | [`ShopSlots`, `slotOf`](#the-rows-of-a-players-shop) |
+| What stands in the rows that the mouse covers? | [`RememberedShop`](#the-rows-of-a-players-shop) |
+| The same for another list, such as the inventory? | [`covered`](#any-other-list-under-the-mouse) |
+| Where in the window is a row, and where is the mouse? | [`shopWindow`, `hoveredPoints`](#places-in-the-shops-window) |
+| Which world and channel is it now? | [`whereaboutsInWords`](#the-world-and-the-channel-in-words) |
+| Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
+
+- **Those with a capital letter are made with `new`,** once, where your plugin starts. They remember what you give them. The others are plain functions and numbers.
+- **All times are in seconds,** as `state.time` and an event's `time`.
+- **`null` means that it is not known.** No helper guesses.
+
+### A rate, and time that does not count
+
+This shows the EXP per hour. While no pictures come the rate stands still, and afterwards it goes on from there:
+
+```js
+export default (leafpeek) => {
+  const { RateTracker, Stretches } = leafpeek.helpers;
+  const leftOut = new Stretches();
+  const exp = new RateTracker({ minutes: 10, leftOut });
+
+  leafpeek.on("exp_progress", ({ time, data }) => {
+    if (data.amount > 0) exp.add(time, data.amount);
+  });
+  leafpeek.on("capture_paused", ({ time }) => leftOut.begin("no pictures", time));
+  leafpeek.on("capture_resumed", ({ time }) => leftOut.end("no pictures", time));
+
+  leafpeek.draw(({ time }) => {
+    const rate = exp.perHour(time);
+    return [{ type: "stat", label: "EXP per hour", value: rate === null ? "not yet" : { number: Math.round(rate) } }];
+  });
+};
+```
+
+**`RateTracker`** looks back over the last `minutes` that count, 10 if you do not say.
+
+- **`add(time, amount)`** takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain.
+- **`perHour(time)`** is `null` until 30 seconds count (`RateTracker.shortest`).
+- **Without `leftOut`** the tracker keeps the time that it leaves out itself. `skip(start, end)` then tells it of a stretch.
+
+**`Stretches`** is time that does not count. Each second is left out once, however many reasons there are.
+
+- **`begin(reason, time)` and `end(reason, time)`** are for what goes on, such as a pause. Time counts again once no reason is open. `cancel(reason)` says that there was no such stretch after all.
+- **`add(start, end)`** is for a stretch that is over.
+- **`seconds(start, end)`** says how much between two times is left out: `end - start - leftOut.seconds(start, end)` is how long the player really played.
+- **`since`** is when time stopped counting, or `null`. `goesOn(reason)` and `begun(reason)` say it for one reason, and `all()` lists every stretch.
+- **`forget(before)`** drops what is long over.
+
+### Whether the player is there
+
+`Presence` tells it from the pictures alone, never from the keys or the mouse. A sign is what seldom happens unless somebody plays: EXP that rises, a gain message, HP that falls, another map, a window that opens.
+
+```js
+export default (leafpeek) => {
+  let presence = null;
+  let away = 0;
+
+  const ended = (silence) => {
+    if (silence?.away) away += silence.end - silence.start;
+  };
+  for (const kind of ["exp_progress", "exp_received", "mesos_gained", "item_gained", "stint_started", "game_window_found", "capture_resumed"]) {
+    leafpeek.on(kind, (event) => ended(presence?.hear(event)));
+  }
+
+  leafpeek.draw((state) => {
+    presence ??= new leafpeek.helpers.Presence(state.time);
+    ended(presence.see(state));
+    return [
+      presence.awaySince !== null && { type: "notice", text: "Nobody seems to be there" },
+      { type: "stat", label: "Away", value: `${Math.round(away)} s` },
+    ];
+  });
+};
+```
+
+- **It begins with the `time` of a state.** `leafpeek.clock` is another clock.
+- **Give it every state and every event** that can hold a sign, in the order in which they come.
+- **`awaySince`** is the time of the last sign once the player is away, after 120 seconds without one. `new Presence(time, { awayAfter: 300 })` waits longer.
+- **`see` and `hear` give the silence that a sign has just ended,** or `null`: its `start`, `end`, `sign` (such as `"another map"`), and `away`, whether it was long enough.
+- **`sign(time, words)`** is for a sign that only your plugin knows, such as a click on its button.
+- **It knows only what your plugin gets.** Windows count without being named in `reads`; EXP, HP and the map are always read.
+
+### The rows of a player's shop
+
+The mouse and the description of an item cover some rows, and those are `null` in `state.values.player_shop`. The window shows six rows at a time, so a row on the second page looks like one on the first. Two helpers mend that:
+
+```js
+export default (leafpeek) => {
+  const { RememberedShop, ShopSlots } = leafpeek.helpers;
+  const shop = new RememberedShop();
+  const slots = new ShopSlots();
+
+  leafpeek.draw((state) => {
+    shop.follow(state);
+    slots.follow(state);
+    if (!state.values.player_shop?.visible) return []; // no shop is in sight
+    return [
+      { type: "row", pieces: [{ text: slots.pageText() }] },
+      ...shop.rows.map(({ entry, remembered }, at) => ({
+        type: "row",
+        pieces: [{ text: `${slots.rowText(at)}: ${entry?.name ?? "covered"}` }],
+        tone: remembered ? "remembered" : "neutral",
+      })),
+    ];
+  });
+};
+```
+
+Give both every state, also those without a shop: so they know when it was closed. `RememberedShop` keeps its rows for 2 seconds more, since a picture can miss the window. The manifest needs `reads: [player_shop, descriptions]`.
+
+**`RememberedShop`** is **for showing only.** A covered row can have been sold meanwhile. What you save, count or compare must come from `state.values.player_shop`.
+
+- **`rows`** are the places of the list, from the top. Each has its `entry` (the row, or `null`), `remembered`, `readAt`, `coveredSince`, `left` (its page was turned away since) and `byBar` (the scroll bar said which page it is on).
+- **`page` and `pages`** say which page is in sight and how many there are. A page is `"top"`, `"bottom"`, or the bar's `scroll_position` between them.
+- **`underMouse`** is the place whose description is open, where that is certain.
+- **`new RememberedShop({ isItem })`** takes a function that says whether an item has a name. With it, a row that was sold is forgotten as soon as the description over its place names another item. `movedFrom` is then the first place that is no longer as it was.
+
+**`ShopSlots`** knows the true place of a row.
+
+- **`rowText(at)`** is `7`; `7?` where that is only likely, since a longer list is still possible; and `?+1` where the page is not known. `pageText()` is `page 2 of 3`.
+- **`spot(at)`** is what to keep of a row. `slotOf(spot, slots.pages)` gives its `number` and whether it is `certain`, also later, when more pages were seen.
+- **`number`** grows when the list is another one: what you kept by page is then of the old one.
+- **`length`** says how many of the rows in sight belong to the list. The others are empty places below it.
+
+### Any other list under the mouse
+
+`covered.remember` does the same for a list of your own choice. This one is the inventory:
+
+```js
+export default (leafpeek) => {
+  const { covered } = leafpeek.helpers;
+  let memory = null;
+
+  leafpeek.draw(({ values }) => {
+    const inventory = values.inventory;
+    if (!inventory?.visible) {
+      memory = null; // another window may open next
+      return [];
+    }
+    const { tab, slots } = inventory.value;
+    const picture = slots.map((slot) => ({ entry: slot.name && { name: slot.name, count: slot.count }, place: slot.place }));
+    const found = covered.remember(memory, [tab, values.inventory_part?.value], picture, inventory.read_at);
+    memory = found.memory;
+    return found.places.filter(({ entry }) => entry).map(({ entry, remembered }) => ({
+      type: "row",
+      pieces: [{ text: `${entry.count} ${entry.name}` }],
+      tone: remembered ? "remembered" : "neutral",
+    }));
+  });
+};
+```
+
+- **You hand it** the memory of the picture before, a key, the list as it reads now, and when it was read. The key is what says which part of the list is in sight, with `null` for what does not read.
+- **You get** the `memory` to keep, and the `places` to show. Each has `entry`, `place`, `readAt` and `remembered`.
+- **Something old is shown only while the list has surely not moved:** the key is the same, at least one place reads as before and none otherwise, and the entries would fit at no other place of the list.
+- **A fifth argument changes how lists are compared:** `same(now, before)`; `complete(now, before)`, which fills an entry that reads in part; `shifts`, by how many places the list can scroll; and `unknownDiffers: true`, for which a key that does not read counts as a change.
+- **`covered.unmoved(memory, key, picture, rule)`** only asks whether the list has moved. **`covered.pairs(memory.places, picture)`** lists the entries that read in both.
+
+### Places in the shop's window
+
+`shopWindow` has the numbers of the window of a player's shop, in pixels of the game's interface. `state.areas` says where the window is and how large such a pixel is. This draws a line beside the third row:
+
+```js
+export default (leafpeek) => {
+  const { firstRow, pitch } = leafpeek.helpers.shopWindow;
+
+  leafpeek.draw(({ areas, values }) => {
+    const window = areas.player_shop;
+    if (!window || !values.player_shop?.visible) return [];
+    const x = window.x + firstRow.x * window.scale;
+    const y = window.y + (firstRow.y + 2 * pitch) * window.scale;
+    return [{ shape: "line", x1: x, y1: y, x2: x, y2: y + firstRow.height * window.scale, tone: "good" }];
+  });
+};
+```
+
+- **`rows`** is 6, how many are in sight at once. **`pitch`** is from the top of one row to the top of the next. **`scrollEnd`** is the `scroll_position` of a list scrolled to its end.
+- **`hoveredPoints(place)`** gives the two points where the mouse can be while a description shows, from the `place` of an entry in `state.values.descriptions`. They are in pixels of `state.areas.descriptions`.
+
+### The world and the channel in words
+
+```js
+export default (leafpeek) => {
+  let world = null;
+  let text = "";
+
+  leafpeek.on("whereabouts_changed", ({ data }) => {
+    text = leafpeek.helpers.whereaboutsInWords(data, world);
+    world = data.server;
+  });
+  leafpeek.draw(() => [text && { type: "notice", text }]);
+};
+```
+
+It says `world Windia, channel 3`, and `channel 5` when only the channel is another one. The second argument is the world that was known before.
+
+### Names of players
+
+```js
+export default (leafpeek) => {
+  const { sameName, compareLetters } = leafpeek.helpers;
+  let seller = null; // the last one that read
+
+  leafpeek.draw(({ values }) => {
+    if (!values.player_shop?.visible) return [];
+    const shop = values.player_shop.value;
+    if (shop.seller) seller = shop.seller;
+    else if (seller && compareLetters(seller, shop.seller_letters).against.length > 0) seller = null; // it is somebody else's shop
+    const own = sameName(seller, values.character_name_folded?.value);
+    return [{ type: "notice", text: own === null ? "Whose shop is this?" : own ? "Your own shop" : "Somebody else's shop" }];
+  });
+};
+```
+
+- **`sameName(one, other)`** takes a capital I and a small l for the same letter, since the status bar draws them alike. It is `null` when a name is missing.
+- **`compareLetters(name, letters)`** is for a seller's name of which a part is covered. `player_shop.seller_letters` has the letters that still read. It gives the places in the name, from 0, that `agree`, and those that they are `against`. One letter against a
+  name is enough to rule it out. Letters that agree prove little, since many names have an `e` in the same place.
+- **Names are other players' own.** Never write one into the log or into a report.
 
 ## Writing one
 

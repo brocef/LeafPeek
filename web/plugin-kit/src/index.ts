@@ -2,6 +2,7 @@
 export { COMPUTERS_CLOCK, type Clock } from "./clock.js";
 export type { Drawn, DrawnPart, DrawnShape, Explains, ListOf, Room, WithActions } from "./drawn.js";
 export type * from "./elements.js";
+export type * from "./helpers/types.js";
 export { type Around, type LeafPeek, type Plugin, Running } from "./kit.js";
 export { LIMITS } from "./limits.js";
 export { manifestOf } from "./manifest.js";

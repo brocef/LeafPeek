@@ -3,6 +3,7 @@ import { type Uses, collected, joined, partsOf, plain } from "./actions.js";
 import type { Clock } from "./clock.js";
 import type { Drawn, DrawnPart, ListOf, Room } from "./drawn.js";
 import { Errors, errorRow } from "./errors.js";
+import { HELPERS, type Helpers } from "./helpers/index.js";
 import { LIMITS } from "./limits.js";
 import type { Draw, Event, Settings, State, ToPlugin } from "./messages.js";
 import { room } from "./room.js";
@@ -42,6 +43,8 @@ export interface LeafPeek {
   room(drawn: ListOf<Drawn>): Room;
   /** The limits of what a plugin can draw. */
   readonly limits: typeof LIMITS;
+  /** Answers to questions that many plugins have, such as how much EXP an hour brings, or which rows of a shop the mouse covers. */
+  readonly helpers: Helpers;
   /** Writes a line into the plugin's log. Never write a name or a text of another player there. */
   log(text: string): void;
 }
@@ -108,6 +111,7 @@ export class Running {
       version,
       room,
       limits: LIMITS,
+      helpers: HELPERS,
       log: (text: string) => String(text).split("\n").forEach((line) => this.#around.log(line)),
     });
   }

@@ -1,0 +1,68 @@
+// The kit's helpers against the answer book that those in Rust are held to, rust/books/helpers.jsonl. tests/node/plugin-kit-helpers.test.mjs asks both what the book does not.
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { equal, rounded, sum } from "../src/helpers/common.js";
+import { HELPERS } from "../src/helpers/index.js";
+import { ELSEWHERE, answer, unpacked } from "./helpers-answers.js";
+import { isItem } from "./item-names.js";
+
+const lines = readFileSync(new URL("../../../rust/books/helpers.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line));
+const asked = new Map<string, any[]>();
+for (const line of lines) asked.set(line.function, [...(asked.get(line.function) ?? []), line]);
+
+test("the book has what is asked here, and nothing that nobody answers", () => {
+  // A name that is new here needs an answer in helpers-answers.ts, or a word in ELSEWHERE why none is the kit's
+  const own = [...asked].filter(([name]) => !ELSEWHERE.test(name)).map(([name, cases]) => [name, cases.length]);
+  expect(Object.fromEntries(own)).toEqual({ helper_constants: 1, helper_said: 18, helper_slots: 63, helper_remembered: 123, helper_rate: 29, helper_stretches: 10, helper_presence: 29, helper_covered: 51 });
+});
+
+test.each(["helper_said", "helper_slots", "helper_remembered", "helper_rate", "helper_stretches", "helper_presence", "helper_covered"])("%s answers as the book has it", (name) => {
+  const different: string[] = [];
+  for (const line of asked.get(name) ?? []) {
+    try {
+      // To the last bit, as Rust's are
+      expect(answer(HELPERS, name, unpacked(line.arguments), isItem)).toStrictEqual(unpacked(line.answer));
+    } catch (error) {
+      different.push(`${line.case}: ${(error as Error).message}`);
+    }
+  }
+  expect(different.slice(0, 3), `${different.length} cases differ`).toEqual([]);
+});
+
+test("the numbers that a plugin can ask for are the core's", () => {
+  // The other numbers of this entry are inside the helpers, whose answers show them, but for the kinds of events, which are the core's
+  const { rows, pitch, row_place, scroll_end, hovered, shortest } = unpacked(asked.get("helper_constants")?.[0].answer);
+  const { firstRow, ...others } = HELPERS.shopWindow;
+  expect([others, Object.values(firstRow)]).toEqual([{ rows, pitch, scrollEnd: scroll_end }, row_place]);
+  expect(HELPERS.hoveredPoints([100, 200, 0, 0])).toEqual(hovered);
+  expect(HELPERS.RateTracker.shortest).toBe(shortest);
+});
+
+test("sums, halves and comparisons are LeafPeek's, and not JavaScript's", () => {
+  expect([sum(Array(10).fill(0.1)), sum([1e100, 1, -1e100]), sum([])]).toEqual([1, 1, 0]);
+  expect([0.5, 1.5, 2.5, 2.4, 2.6, 7].map(rounded)).toEqual([0, 2, 2, 2, 3, 7]);
+  expect([equal({ a: [1, null], b: 2 }, { b: 2, a: [1, null] }), equal({ a: 1 }, { b: 1 }), equal([1], { 0: 1 }), equal({ a: undefined }, {}), equal(null, {})]).toEqual([true, false, false, false, false]);
+});
+
+test("a rate that has its own time left out forgets what it no longer needs, and one that shares it does not", () => {
+  const leftOut = new HELPERS.Stretches();
+  leftOut.add(100, 200);
+  const shared = new HELPERS.RateTracker({ minutes: 1, leftOut });
+  for (const time of [0, 1000, 2000]) shared.add(time, 1);
+  expect(leftOut.all()).toEqual([[100, 200]]);
+});
+
+test("names count as the same with I and l alike, and letters speak for and against one", () => {
+  const { sameName, compareLetters } = HELPERS;
+  expect([sameName("Ilona", "llona"), sameName("Ann", "Anna"), sameName("", "Ann"), sameName("Ann", null)]).toEqual([true, false, null, null]);
+  expect(compareLetters("Ann", [])).toEqual({ agree: [], against: [] });
+  expect(compareLetters("Änn", [["n", 40]])).toEqual({ agree: [], against: [] });
+  expect(compareLetters("Ann", [["n", 40], ["😀", 1], ["n", 0]])).toEqual({ agree: [1], against: [3] });
+});
+
+test("letters say of a name what they say in Rust", () => {
+  // tests/node/plugin-kit-helpers.test.mjs asks many more, where there is a cargo. These are some of its questions, with what Rust answered
+  const cases = JSON.parse(readFileSync(new URL("answers/letters.json", import.meta.url), "utf8")) as { name: string; seen: [string, number][]; agree: number[]; against: number[] }[];
+  expect(cases.length).toBeGreaterThan(20);
+  for (const { name, seen, ...said } of cases) expect(HELPERS.compareLetters(name, seen), name).toEqual(said);
+});

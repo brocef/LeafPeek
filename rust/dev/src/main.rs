@@ -18,6 +18,7 @@ mod hidden;
 mod host;
 mod json_book;
 mod keeping_out;
+mod kit_helpers;
 mod look_files;
 mod mac;
 mod making;
@@ -187,6 +188,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
+    if command == "kit-helpers" {
+        return kit_helpers::run(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
+    }
     if command == "check-drawing" {
         return plugins::check_drawings(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
     }
@@ -235,7 +239,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}\n{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, elements::HELP, faults::HELP)),
+        _ => Err(format!("{}\n{}\n{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, elements::HELP, kit_helpers::HELP, faults::HELP)),
     }
 }
 

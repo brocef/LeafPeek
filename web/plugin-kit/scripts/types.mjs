@@ -1,8 +1,8 @@
 // Writes the kit's types into dist/, those of a plugin in one file, so that somebody can take that file alone. TypeScript itself writes one for each source.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KIT = fileURLToPath(new URL("..", import.meta.url));
@@ -16,15 +16,16 @@ function tsc(...words) {
 const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-types-"));
 try {
   tsc("-p", "tsconfig.json", "--noEmit", "false", "--declaration", "--emitDeclarationOnly", "--outDir", folder);
-  const written = new Set(readdirSync(folder));
   // elements.d.ts holds types alone, and TypeScript copies no such file
-  const text = (name) => readFileSync(written.has(`${name}.d.ts`) ? join(folder, `${name}.d.ts`) : join(KIT, "src", `${name}.d.ts`), "utf8");
-  const FROM = /^(import|export) (?:type )?(\{[^}]*\}|\*) from "\.\/([^"]+)\.js";\n/gm;
+  const text = (name) => readFileSync([folder, join(KIT, "src")].map((of) => join(of, `${name}.d.ts`)).find(existsSync), "utf8");
+  const FROM = /^(import|export) (?:type )?(\{[^}]*\}|\*) from "(\.[^"]+)\.js";\n/gm;
+  /** The source that another one takes from, by its name below src/. */
+  const beside = (name, other) => posix.join(posix.dirname(name), other);
   /** The source of this name and all that its types rest on, but for `known`. */
   const reached = (name, known = new Set(), found = new Set()) => {
     if (known.has(name) || found.has(name)) return found;
     found.add(name);
-    for (const [, , , other] of text(name).matchAll(FROM)) reached(other, known, found);
+    for (const [, , , other] of text(name).matchAll(FROM)) reached(beside(name, other), known, found);
     return found;
   };
   const joined = (names) => [...names].map((name) => text(name).replaceAll(FROM, "").replaceAll("\nexport {};\n", "\n").trim()).filter((one) => one !== "").join("\n\n");
@@ -32,7 +33,7 @@ try {
   const kit = reached("index"), testing = reached("testing", kit);
   const taken = new Set();
   for (const name of testing) {
-    for (const [, , names, other] of text(name).matchAll(FROM)) if (kit.has(other)) for (const one of names.slice(1, -1).split(",")) taken.add(one.replace("type ", "").trim());
+    for (const [, , names, other] of text(name).matchAll(FROM)) if (kit.has(beside(name, other))) for (const one of names.slice(1, -1).split(",")) taken.add(one.replace("type ", "").trim());
   }
   writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${joined(kit)}\n`);
   writeFileSync(join(KIT, "dist", "testing.d.ts"), `import type { ${[...taken].sort().join(", ")} } from "./plugin-kit.js";\n\n${joined(testing)}\n`);
