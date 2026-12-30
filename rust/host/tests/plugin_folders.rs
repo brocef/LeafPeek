@@ -57,6 +57,32 @@ fn a_folder_of_plugins_that_cannot_be_opened_is_told_and_the_others_are_found() 
     Ok(())
 }
 
+/// Nor does it take one in which a plugin has another name than these, or that of the core's settings.
+#[test]
+fn the_name_of_a_plugin_s_folder_has_1_to_40_plain_letters() -> Tried {
+    let files = Memory::new(|| 0.0);
+    let (longest, longer) = ("a".repeat(40), "a".repeat(41));
+    let (good, wrong) = (["my-plugin_2", longest.as_str()], ["My Plugin", "my plugin", "my.plugin", "größe", longer.as_str()]);
+    for name in good.iter().chain(&wrong).chain(&["core"]) {
+        let folder = Path::new("/plugins").join(name);
+        files.make_folders(&folder)?;
+        files.write(&folder.join("plugin.yaml"), b"title: One\ncommand: [x]\n")?;
+    }
+    let told = Arc::new(Told::default());
+    let log: Log = told.clone();
+    let mut names: Vec<String> = find(&files, &[PathBuf::from("/plugins")], Path::new("python"), &log).into_iter().map(|one| one.name).collect();
+    names.sort();
+    assert_eq!(names, [longest.as_str(), "my-plugin_2"]);
+    let told = std::mem::take(&mut *told.0.lock().unwrap_or_else(PoisonError::into_inner));
+    assert!(told.iter().all(|line| line.level == Level::Error));
+    let said = |what: &str| told.iter().filter(|line| line.text.contains(what)).count();
+    assert_eq!(
+        (said("cannot be used: ValueError: the name of its folder must be 1 to 40 of the letters a to z, digits, _ and -"), said("names the core's settings")),
+        (wrong.len(), 1)
+    );
+    Ok(())
+}
+
 /// The overlay takes no view in which one title is empty or longer, so such a plugin would cost the others their drawings.
 #[test]
 fn a_title_has_1_to_40_letters() -> Tried {

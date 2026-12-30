@@ -26,7 +26,7 @@ pub const THINNEST: i64 = 1;
 pub const THICKEST: i64 = 2;
 /// The least `size` of a label.
 pub const SMALLEST_LABEL: i64 = 4;
-/// The largest `size` of a label that the overlay takes, times the `scale` of the view.
+/// The largest `size` in which the overlay draws a label, times the `scale` of the view.
 pub const LARGEST_LABEL: i64 = 40;
 /// Columns of a table.
 pub const MOST_COLUMNS: usize = 12;

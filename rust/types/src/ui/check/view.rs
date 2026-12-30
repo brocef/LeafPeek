@@ -91,6 +91,9 @@ pub struct Taken {
     pub drawings: Vec<Drawn>,
 }
 
+/// The core's own name among the owners of settings. In `earlier` and in the overlay's file it stands beside the plugins' names, so no plugin may have it.
+const CORE: &str = "core";
+
 /// The view as it may be drawn, or the place of the mistake for which nothing of it is taken.
 pub fn check_view(view: &Json) -> Checked<Taken> {
     let Some(fields) = view.object() else { return Err(Wrong::new("Wrong", "the view is not an object")) };
@@ -108,6 +111,9 @@ pub fn check_view(view: &Json) -> Checked<Taken> {
         let place = At::top("plugin", number);
         let Json::Object(mut plugin) = plugin else { continue };
         let name = field(&plugin, "name").text().unwrap_or_default().to_owned();
+        if name == CORE {
+            return Err(place.wrong("a plugin with the name of the core's own settings"));
+        }
         if names.contains(&name) {
             return Err(place.wrong("two plugins with one name"));
         }
@@ -158,9 +164,11 @@ fn check_drawing(sent: &Json, plugin: &Object, scale: f64) -> Checked<(Count, Ve
         if old || shape.get("follows").is_some() {
             return Err(place.wrong("a form that only the core takes"));
         }
-        let shape = check_grouped(shape, &place, &mut count, Some(&groups), |shape, count| check_shape(shape, &place, count))?;
-        if shape.get("size").and_then(Json::number).is_some_and(|size| size > LARGEST_LABEL as f64 * scale) {
-            return Err(place.wrong(format!("size is above {LARGEST_LABEL} times the scale")));
+        let mut shape = check_grouped(shape, &place, &mut count, Some(&groups), |shape, count| check_shape(shape, &place, count))?;
+        // It can have been made for the scale of a moment ago, so it is drawn smaller and not refused
+        let largest = LARGEST_LABEL as f64 * scale;
+        if shape.get("size").and_then(Json::number).is_some_and(|size| size > largest) {
+            shape.set("size", largest);
         }
         shapes.push(shape.into());
     }
@@ -187,11 +195,11 @@ fn check_drawing(sent: &Json, plugin: &Object, scale: f64) -> Checked<(Count, Ve
 /// What the player chose before the overlay kept its own settings. It comes from old files, so a wrong entry costs only itself.
 fn check_earlier(earlier: &Object, plugins: &[String]) -> Object {
     let mut found = Object::new();
-    if let Some(Ok(core)) = earlier.get("core").and_then(Json::object).map(|core| lines(core, VIEW_EARLIER_CORE, &At::NOWHERE)) {
-        found.set("core", core);
+    if let Some(Ok(core)) = earlier.get(CORE).and_then(Json::object).map(|core| lines(core, VIEW_EARLIER_CORE, &At::NOWHERE)) {
+        found.set(CORE, core);
     }
     let mut room = MOST_CHOICES;
-    for plugin in plugins.iter().filter(|plugin| *plugin != "core") {
+    for plugin in plugins {
         let known = |name: &str| name == "shown" || name.strip_prefix("show_").is_some_and(|group| group.chars().count() <= LONGEST_NAME);
         let choices = earlier.get(plugin).and_then(Json::object).into_iter().flat_map(Object::iter).filter(|(name, value)| known(name) && value.truth().is_some());
         let choices: Object = choices.take(room).map(|(name, value)| (name, value.clone())).collect();
@@ -225,10 +233,13 @@ fn lines(fields: &Object, lines: &[Line], place: &At) -> Result<Object, Out> {
     Ok(found)
 }
 
+/// Whether a plugin or a group can have this name: 1 to 40 of `a` to `z`, digits, `_` and `-`.
+pub fn is_plugin_name(name: &str) -> bool {
+    (1..=LONGEST_NAME).contains(&name.len()) && name.bytes().all(|letter| matches!(letter, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+}
+
 fn is_name(value: &Json, with_dash: bool) -> bool {
-    value.text().is_some_and(|name| {
-        (1..=LONGEST_NAME).contains(&name.len()) && name.bytes().all(|letter| matches!(letter, b'a'..=b'z' | b'0'..=b'9' | b'_') || letter == b'-' && with_dash)
-    })
+    value.text().is_some_and(|name| is_plugin_name(name) && (with_dash || !name.contains('-')))
 }
 
 /// What is taken of a field's value; None where it counts as not there.

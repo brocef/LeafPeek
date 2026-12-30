@@ -47,7 +47,7 @@
     "thinnest": {"is": 1, "a": "number", "since": 1, "says": "The thinner `thickness` of an outline or a line."},
     "thickest": {"is": 2, "a": "number", "since": 1, "says": "The thicker one. There is none between them."},
     "smallest_label": {"a": "number", "is": 4, "since": 1, "says": "The least `size` of a label."},
-    "largest_label": {"a": "number", "is": 40, "since": 1, "says": "The largest `size` of a label that the overlay takes, times the `scale` of the view."},
+    "largest_label": {"a": "number", "is": 40, "since": 1, "says": "The largest `size` in which the overlay draws a label, times the `scale` of the view."},
     "most_columns": {"is": 12, "since": 1, "says": "Columns of a table."},
     "deepest": {"is": 3, "since": 1, "says": "Levels of parts: a section's parts are the second, their sections' parts the third."},
     "most_spark": {"is": 200, "since": 1, "says": "Numbers in a `spark`."},
@@ -272,7 +272,7 @@
       "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "since": 1, "says": "only with the tones `good` and `bad`"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
       "style": {"holds": "word", "of": "label_styles", "default": "plain", "since": 1},
-      "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay takes at most 40 times the scale of the interface"},
+      "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay draws them at most 40 times the scale of the interface high"},
       "anchor": {"holds": "word", "of": "anchors", "default": "top-left", "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "background": {"holds": "colour", "since": 1, "says": "a chip's only"},
@@ -409,7 +409,7 @@
       "at": {"holds": "places", "least": 0, "most": 1500, "needed": true, "beyond": "passed over", "since": 1, "says": "in which parts of its panel: lists of numbers from 0 to 1,500, so many together"}
     }},
     "plugin": {"since": 1, "says": "a plugin, beside its `panel` and its `shapes`", "fields": {
-      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same"},
+      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same, and none is called `core`"},
       "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1},
       "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one counts as not there, and the title is shown"},
       "on": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1},

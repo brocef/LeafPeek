@@ -239,9 +239,12 @@ fn a_view_of_0_4_0_says_neither_a_version_nor_where_its_plugins_come_from() {
 }
 
 #[test]
-fn two_plugins_with_one_name_refuse_the_view_and_nothing_else_is_a_view() {
+fn two_plugins_with_one_name_and_one_named_core_refuse_the_view() {
     let two = r#"{"scale": 1, "plugins": [{"name": "a", "title": "A", "on": true}, {"name": "a", "title": "B", "on": true}]}"#;
     assert_eq!(check_view(&json(two)).unwrap_err().text, "plugin 2: two plugins with one name");
+    // The core's settings stand under its name in `earlier`, and those of the overlay's window in its file
+    let core = r#"{"scale": 1, "earlier": {"core": {"shown": false}}, "plugins": [{"name": "core", "title": "A", "on": true}]}"#;
+    assert_eq!(check_view(&json(core)).unwrap_err().text, "plugin 1: a plugin with the name of the core's own settings");
     for none in ["null", "[]", "7", "\"x\"", "{}"] {
         assert!(check_view(&json(none)).is_err(), "{none}");
     }
@@ -408,14 +411,81 @@ fn a_row_without_a_type_inside_another_part_is_one_line() {
     assert_eq!(taken(&view_of(&[&many(2000), &many(MOST_SHAPES_TOGETHER - 1999)])).drawings, [Drawn::Taken, Drawn::TooMuch]);
 }
 
+/// One that is higher can have been made for the scale of a moment ago. It is drawn as high as may be, and the drawing stays.
 #[test]
-fn a_label_is_at_most_forty_times_as_high_as_the_scale() {
+fn a_label_is_drawn_at_most_forty_times_as_high_as_the_scale() {
     let label = |size: &str| json(&format!(r#"{{"panel": [], "shapes": [{{"shape": "label", "x": 1, "y": 2, "text": "x", "size": {size}}}]}}"#));
-    for (scale, size, fits) in
-        [("1", "4", true), ("1", "3.99", false), ("1", "40", true), ("1", "40.01", false), ("2", "80", true), ("2", "81", false), ("0.25", "10", true), ("0.25", "11", false)]
+    let place = ["plugins", "shapes", "size"].map(|name| Step::Key(name.to_owned()));
+    let place = [place[0].clone(), Step::At(0), place[1].clone(), Step::At(0), place[2].clone()];
+    let drawn = |scale: &str, size: &str| {
+        let found = taken(&with(&view_of(&[&label(size)]), &[Step::Key("scale".to_owned())], Some(&json(scale))));
+        (found.drawings[0] == Drawn::Taken).then(|| at(&found.view, &place).number().unwrap())
+    };
+    for (scale, size, wanted) in
+        [("1", "4", 4.0), ("1", "40", 40.0), ("1", "40.01", 40.0), ("1", "20000", 40.0), ("2", "80", 80.0), ("2", "81", 80.0), ("0.25", "10", 10.0), ("0.25", "11", 10.0)]
     {
-        let view = with(&view_of(&[&label(size)]), &[Step::Key("scale".to_owned())], Some(&json(scale)));
-        assert_eq!(taken(&view).drawings[0] == Drawn::Taken, fits, "{size} at {scale}");
+        assert_eq!(drawn(scale, size), Some(wanted), "{size} at {scale}");
+    }
+    assert_eq!([drawn("1", "3.99"), drawn("1", "20001")], [None, None]);
+}
+
+/// The other tests take the numbers from elements.json, so they would follow a wrong one. These are written by hand from section 4 of the spec of
+/// "The overlay only draws what a fixed, checked description says".
+#[test]
+fn the_numbers_of_a_view_are_those_of_the_spec() {
+    let description = Description::read();
+    let of_a_view = [
+        ("view.elements", 1.0, 1.0),
+        ("view.scale", 0.25, 16.0),
+        ("view.status_bar", -32_768.0, 32_768.0),
+        ("view.minimap_right", -32_768.0, 32_768.0),
+        ("view.minimap_bottom", -32_768.0, 32_768.0),
+        ("view.areas", 0.0, 100.0),
+        ("view.text_size", 0.6, 2.5),
+        ("view.notices", 0.0, 50.0),
+        ("view.now", 0.0, 50.0),
+        ("view.plugins", 0.0, 50.0),
+        ("picture.width", 1.0, 16_384.0),
+        ("picture.height", 1.0, 16_384.0),
+        ("area.left", -32_768.0, 32_768.0),
+        ("area.top", -32_768.0, 32_768.0),
+        ("area.width", 0.0, 32_768.0),
+        ("area.height", 0.0, 32_768.0),
+        ("reading.reason", 1.0, 40.0),
+        ("reading.per_second", 0.0, 1000.0),
+        ("notice.text", 0.0, 500.0),
+        ("now.unread", 0.0, 50.0),
+        ("unread.short", 0.0, 500.0),
+        ("unread.do", 0.0, 500.0),
+        ("unread.told_by", 0.0, 50.0),
+        ("teller.at", 0.0, 1500.0),
+        ("plugin.title", 1.0, 40.0),
+        ("plugin.short_title", 1.0, 16.0),
+        ("plugin.problem", 0.0, 500.0),
+        ("plugin.groups", 0.0, 8.0),
+        ("group.description", 0.0, 120.0),
+        ("earlier_core.text_size", 0.6, 2.5),
+        ("earlier_core.capture_delay", 0.0, 30.0),
+    ];
+    let mut found = Vec::new();
+    for object in description.element("view").object().unwrap().names() {
+        for (name, field) in description.fields(&format!("view.{object}")).filter(|(_, field)| field.get("least").or(field.get("most")).is_some()) {
+            let end = |name: &str| description.limit(field, name).and_then(|limit| limit.number()).unwrap();
+            found.push((format!("{object}.{name}"), end("least"), end("most")));
+        }
+    }
+    assert_eq!(found, of_a_view.map(|(name, least, most)| (name.to_owned(), least, most)));
+    let limits = [
+        ("most_shapes_together", 3000),
+        ("most_entries_together", 3000),
+        ("most_letters_together", 40_000),
+        ("longest_name", 40),
+        ("most_choices", 1000),
+        ("smallest_label", 4),
+        ("largest_label", 40),
+    ];
+    for (name, is) in limits {
+        assert_eq!(description.element(&format!("limits.{name}")).get("is"), Some(&Json::Whole(is)), "{name}");
     }
 }
 

@@ -44,11 +44,16 @@ fn numbers(items: impl IntoIterator<Item = i64>) -> Json {
     items.into_iter().map(Json::Whole).collect()
 }
 
+/// Python took any folder name, and Rust takes 1 to 40 plain letters. The cases' two other names are played as these, which sort in the same place, and are
+/// put back in the answer, so that all the rest of such a case is still compared. `rust/host/tests/plugin_folders.rs` looks at the names themselves.
+const PLAYED_AS: [(&str, &str); 2] = [("Three", "0-played-as-three"), ("é", "z-played-as-e-acute")];
+
 /// `manifests`: what `find` makes of a folder.
 pub fn manifests(given: &Json) -> Result<Json, String> {
     let (files, root) = (Memory::new(|| 0.0), Path::new("<folder>/plugins"));
     let said = |error: std::io::Error| error.to_string();
     for (name, content) in given.get("plugins").and_then(Json::object).ok_or("no plugins")?.iter() {
+        let name = PLAYED_AS.iter().find(|(its, _)| *its == name).map_or(name, |(_, played)| played);
         if name.ends_with(".txt") {
             files.make_folders(root).and_then(|()| files.write(&root.join(name), b"no plugin")).map_err(said)?;
             continue;
@@ -70,7 +75,8 @@ pub fn manifests(given: &Json) -> Result<Json, String> {
         made.with("settings", vec![list(declared.into_iter().map(|setting| setting.name)), texts(problems)]).into()
     };
     let found: Json = found.into_iter().map(one).collect();
-    Ok(Object::new().with("found", found).with("log", taken(&told)).into())
+    let answer = Json::from(Object::new().with("found", found).with("log", taken(&told))).written();
+    Json::parse(&PLAYED_AS.iter().fold(answer, |answer, (its, played)| answer.replace(played, its)))
 }
 
 /// `drawing`: a drawing checked as a whole.

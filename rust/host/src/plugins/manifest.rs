@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
-use types::ui::check::LONGEST_TITLE;
 pub(crate) use types::ui::check::SHORT_TITLE;
+use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, is_plugin_name};
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART};
@@ -78,6 +78,10 @@ impl Manifest {
     /// What a plugin.yaml says. Follows `Manifest.read`. `folder` is the plugin's, whose name is the plugin's.
     pub fn of(content: &[u8], folder: &Path, python: &Path, log: &Log) -> Result<Self, Wrong> {
         let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // As with the title below: for one such name the overlay takes nothing of a view
+        if !is_plugin_name(&name) {
+            return wrong(format!("the name of its folder must be 1 to {LONGEST_NAME} of the letters a to z, digits, _ and -"));
+        }
         let text = files::decoded(content).map_err(|why| ("UnicodeDecodeError", why))?;
         let text = text.replace("\r\n", "\n").replace('\r', "\n"); // as Python reads a text file
         let data = yaml::load(&text).map_err(|error| (error.name, error.text))?;

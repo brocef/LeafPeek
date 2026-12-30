@@ -41,7 +41,8 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 **The kit for Python (`from leafpeek.plugin import …`) belongs to version 0.3** and does not come with 0.4: LeafPeek is no Python package any more. This page still shows most things with it, since each part, setting and limit is the same in the messages. `state.values` in an example is `values` in the message `state`, `Row(…)` is `{"type": "row", …}`, and so on.
 
-A plugin is a folder with two files. `plugin.yaml`:
+A plugin is a folder with two files. The folder's name is the plugin's: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`, such as `kill-counter`. LeafPeek
+leaves out a plugin with any other name, with a line in the log saying why. `plugin.yaml`:
 
 ```yaml
 title: Kill Counter
@@ -560,7 +561,7 @@ in small letters.
 | Shape | Kit | Fields |
 |---|---|---|
 | `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`), nothing between them; [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with; in this version only for LeafPeek's own plugins |
-| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels from 4 (`12`), how high its letters are; the overlay takes at most 40 times the scale of the interface; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
+| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels from 4 (`12`), how high its letters are; the overlay draws them at most 40 times the scale of the interface high; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
 | `line` | `Line` | `x1`: pixels; `y1`: pixels; `x2`: pixels; `y2`: pixels; [`tone`]: a tone (`good`), unlike the other shapes, since a line without a colour was green before there were tones; [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, as an outline's |
 
 <!-- End of the shapes. -->
@@ -610,14 +611,15 @@ the browser may send it anything. The function for it is there (`rust/types/src/
 It keeps to what `view` in `rust/types/src/ui/elements.json` says of each field: the least, the most, and what happens beyond. A mistake in one plugin's panel
 or shapes costs only that plugin's drawing. A mistake beside the drawings, such as a scale of 100, refuses the whole view. A key that nobody listed is dropped.
 
-Three things are stricter than for a plugin:
+Some things are stricter than for a plugin:
 
 - **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row
   keeps a colour that is no tone's, which the host leaves in it. A row without a type inside a section or a `detail` is drawn as the line "Needs a newer
   LeafPeek", since the host passes it on as it came.
-- **The size of a label** is at most 40 times the scale of the interface.
+- **A label** is drawn at most 40 times the scale of the interface high. A larger one is made smaller.
+- **No plugin is named `core`,** and a view in which one is gets refused.
 - **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That
-  one, and each after it that draws something, is left out.
+  one, and each after it that draws something, is left out. What belongs to a hidden group counts too.
 
 A view at every limit, 925,168 bytes, is checked in about 2.6 ms (a release build on the project's Mac, 2026-12-29).
 

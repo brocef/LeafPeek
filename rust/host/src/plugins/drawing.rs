@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use reader::tables::icons;
 use types::protocol::Fact;
 pub(crate) use types::ui::check::MOST_BUTTONS;
-use types::ui::check::{At, Checked, Count, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
+use types::ui::check::{At, Checked, Count, FARTHEST, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 
 use crate::following::{Follows, Moved};
@@ -41,12 +41,13 @@ fn icon(item: &Json) -> Option<i64> {
     .map(i64::from)
 }
 
-/// A place moved by so many pixels. A whole number stays one.
+/// A place moved by so many pixels. A whole number stays one. None where no shape can stand, since the overlay would refuse the whole drawing for it.
 fn moved(at: &Json, by: i64) -> Option<Json> {
-    match at {
-        Json::Whole(at) => at.checked_add(by).map(Json::Whole),
-        other => other.number().map(|at| Json::Fraction(at + by as f64)),
-    }
+    let to = match at {
+        Json::Whole(at) => Json::Whole(at.checked_add(by)?),
+        other => Json::Fraction(other.number()? + by as f64),
+    };
+    to.number().is_some_and(|to| to.abs() <= FARTHEST as f64).then_some(to)
 }
 
 fn as_json(parts: Vec<Object>) -> Vec<Json> {
