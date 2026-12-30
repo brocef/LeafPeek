@@ -198,7 +198,7 @@ mod tests {
         let log: Log = Arc::new(Nowhere);
         let found = manifests(&log)?;
         assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), MANIFESTS.map(|(name, _)| name));
-        assert!(found.iter().all(|one| one.own && one.refused().is_none()));
+        assert!(found.iter().all(|one| one.own));
         assert!(found.iter().any(|one| one.name == "debugger" && one.every_picture()));
         let label =
             br#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 6, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 9.5}}]}"#;

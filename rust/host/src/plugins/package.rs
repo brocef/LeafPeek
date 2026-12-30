@@ -301,9 +301,7 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     let on = data.pairs(root).iter().find(|&&(name, _)| is_true(data.get(name))).map(|&(_, on)| data.get(on)).or_else(|| field("on"));
     let given = |item: &&Item| !matches!(item, Item::Null); // of a plugin itself, a name without a value says nothing
     let on = looked.truth(on.filter(given), "on", true, "its ")?;
-    if looked.truth(field("every_picture").filter(given), "every_picture", false, "its ")? {
-        return Err("it asks for \"every_picture\", which LeafPeek does not take yet from a plugin with the kit".to_owned());
-    }
+    looked.truth(field("every_picture").filter(given), "every_picture", false, "its ")?;
     let Some(reads) = field("reads") else {
         return Err("it needs \"reads\": a list of the panels that the plugin reads, if only as [], or all".to_owned());
     };

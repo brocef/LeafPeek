@@ -135,7 +135,7 @@ test("a manifest that LeafPeek would not take whole is an error", () => {
     [manifest(reads, "events: [value_changed:shop]"), "there is no value whose change is told of this name"],
     [manifest(reads, "evnets: []"), 'there is no field "evnets". Did you mean "events"?'],
     [manifest(reads, "command: [python, main.py]"), 'it has a "command"'],
-    [manifest(reads, "every_picture: true"), 'it asks for "every_picture", which LeafPeek does not take yet from a plugin with the kit'],
+    [manifest(reads, "every_picture: 1"), 'its "every_picture" has to be true or false'],
     [manifest(reads, 'on: "x"'), 'its "on" has to be true or false'],
     [manifest(reads, "short_title: Much too long a title"), 'its "short_title" has to be a text of at most 16 letters'],
     [manifest(reads, "groups:", "  a: {shown: true}"), 'under "groups", a: it needs a "description"'],
@@ -143,7 +143,7 @@ test("a manifest that LeafPeek would not take whole is an error", () => {
     [manifest(reads, "groups:", ...Array.from({ length: 9 }, (_, at) => `  g${at}: {description: x}`)), 'it has more than 8 "groups"'],
     ["reads: [", "line 1 of the manifest: a [ is not closed"],
   ] as const) expect(start(text), text).toThrow(why);
-  for (const text of [manifest(reads, "on: false", "every_picture: false", "short_title: Kills", "events: [died, value_changed:map]", "groups:", "  a: {description: x, shown: false}"), manifest("reads: all", "tables: []")]) expect(start(text)).not.toThrow();
+  for (const text of [manifest(reads, "on: false", "every_picture: true", "short_title: Kills", "events: [died, value_changed:map]", "groups:", "  a: {description: x, shown: false}"), manifest("reads: all", "tables: []")]) expect(start(text)).not.toThrow();
 });
 
 test("a setting that LeafPeek would leave out is an error, and so is a test's that it would never send", () => {

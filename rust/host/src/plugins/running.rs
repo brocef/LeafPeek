@@ -450,9 +450,9 @@ impl Running {
         self.given.collector.as_ref().filter(|_| self.manifest.collects)
     }
 
-    /// Whether it gets what is shown, from every picture, in place of what looks alone say. Never one of somebody else.
+    /// Whether it gets what is shown, from every picture, in place of what looks alone say.
     fn shows(&self) -> bool {
-        self.manifest.own && self.manifest.every_picture()
+        self.manifest.every_picture()
     }
 
     /// Passes on what a picture that came between two steps shows, to a plugin that asked for it and runs. All else waits for the next step.

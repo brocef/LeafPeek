@@ -933,11 +933,11 @@ fn kind(message: &Json) -> &str {
     message.get("type").and_then(Json::text).unwrap_or_default()
 }
 
-/// The pictures come far faster than the steps, and without a pause: each as soon as the plugin that shows something was told of the one before.
+/// The pictures come far faster than the steps, and without a pause: each as soon as the plugin that shows something was told of the one before. That one is somebody else's.
 #[test]
 fn every_picture_reaches_the_plugin_that_shows_and_the_others_are_stepped_as_without() -> Tried {
     const PICTURES: u32 = 400;
-    let Made { host, shows, heard, .. } = made(true, real())?;
+    let Made { host, shows, heard, .. } = made(false, real())?;
     let first = Seen::shop("ABC", Some(0)).look(1.0);
     shows.picture(first.clone(), Showing::of_look(&first));
     host.start()?;
@@ -1003,19 +1003,6 @@ fn every_picture_reaches_the_plugin_that_shows_and_the_others_are_stepped_as_wit
     Ok(())
 }
 
-#[test]
-fn a_plugin_of_somebody_else_that_asks_for_every_picture_is_refused() -> Tried {
-    let Made { host, files, .. } = made(false, real())?;
-    assert!(host.knows("records") && !host.knows("shows"));
-    host.start()?;
-    host.stop();
-    let log = String::from_utf8(files.read(Path::new("/data/host/logs/core.log"))?)?;
-    let told: Vec<&str> = log.lines().filter(|line| line.contains("cannot be used")).collect();
-    let [told] = told.as_slice() else { return Err(format!("{told:?}").into()) };
-    assert!(told.contains("shows cannot be used: its `every_picture` is something that only LeafPeek's own plugins can use in this version"), "{told}");
-    Ok(())
-}
-
 /// A look with these numbers, in a picture that shows the status bar and a player's shop.
 fn values(time: f64, hp: i64, channel: i64, left: i64) -> Shown {
     let area = |x, scale| ReadArea { width: 300, height: 20, ..area(x, 700, scale) };
@@ -1048,7 +1035,7 @@ fn the_view_says_where_a_plugin_comes_from_and_no_plugin_can() -> Tried {
         }
         for view in [host.view(), host.view_to_draw()] {
             let said: Vec<_> = entries(&view).iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap_or_default().to_owned())).collect();
-            let wanted: Vec<_> = if own { vec![["records", "One", "file"], ["shows", "One", "leafpeek"]] } else { vec![["records", "One", "file"]] };
+            let wanted = [["records", "One", "file"], ["shows", "One", if own { "leafpeek" } else { "file" }]];
             assert_eq!(said, wanted);
         }
         host.stop();

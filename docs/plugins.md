@@ -279,6 +279,16 @@ export default ({ draw, settings }) => {
 export default (leafpeek) => {};
 ```
 
+### Every picture
+
+LeafPeek does not look closely at each picture that comes. Between two looks it reads only what changes fast. A plugin gets a state for each look, and that is right for nearly all of them.
+
+One that **only shows** what the game shows can ask for more, with `every_picture: true` in its manifest:
+
+- **Its `draw` is then called for each picture,** with the newest values. It gets no more than other plugins do, only sooner.
+- **`state.look`** is `false` where the picture is only for showing. Count and remember nothing by such a state: a value that was misread once can stand in it. Events come as they do for every plugin.
+- **In a web page there is no difference:** each picture that is read there is a look, five in a second at most. So it matters only in local development.
+
 ### The events
 
 What `event.data` holds, for each `event.kind`. When each comes is said in [design.md](design.md), sections 7.5 and 8. Every event has besides `time`, `stint` and `sequence`.
@@ -445,7 +455,6 @@ test("two kills are counted", () => {
 - **It says the words of LeafPeek's log** for a manifest that LeafPeek would not take. It reads only plain YAML: an unusual form, such as `010`, `1:30` or a date without quotes, is an error in a test alone.
 - **It can be in TypeScript,** `kill-counter.ts`, as far as that adds only types: Node takes them away, and refuses an `enum`. LeafPeek itself takes JavaScript alone.
 - **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust. It also cannot wait with `await` outside of a function.
-- **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
 - **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
 - **The log says what went wrong,** and why LeafPeek would refuse a drawing: `LeafPeek would refuse this drawing. panel 2, stat: it has no value.` LeafPeek itself has the last word; `play` goes by the same description of the parts.
 - **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
