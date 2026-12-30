@@ -1,6 +1,7 @@
 // What tools/reader-page.mjs gives out, with made-up files in place of the built page and the reader. The page itself is tried in tests/browser/reader.test.mjs.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Stop } from "../../tools/program-parts.mjs";
 import { everything, filesIn, listening, put, serverOf } from "../../tools/reader-page.mjs";
 
-const READER = { "worker.js": Buffer.from("worker"), "leafpeek.wasm": Buffer.from([0, 97, 115, 109]), "licences.txt": Buffer.from("© text"), "packages.json": Buffer.from("{}") };
+const FRAME = `<!doctype html><script>made up</script>`, READER = { "plugin-frame.html": Buffer.from(FRAME), "worker.js": Buffer.from("worker"), "leafpeek.wasm": Buffer.from([0, 97, 115, 109]), "licences.txt": Buffer.from("© text"), "packages.json": Buffer.from("{}") };
 
 function made(t) {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-reader-page-"));
@@ -54,6 +55,15 @@ test("the licences and the list of parts are shown and not downloaded", async (t
 test("the worker may load only what lies beside it", async (t) => {
   const { port, ask } = await served(t), only = `127.0.0.1:${port}/reader/1-0/`;
   assert.equal((await ask("/reader/1-0/worker.js")).headers["content-security-policy"], `default-src 'none'; script-src ${only} 'wasm-unsafe-eval'; connect-src ${only}`);
+});
+
+test("the frame of a plugin has one policy, its own, and the page may show that frame and no other address", async (t) => {
+  const { port, ask } = await served(t), frame = await ask("/reader/1-0/plugin-frame.html");
+  const sum = createHash("sha256").update("made up").digest("base64");
+  assert.equal(frame.headers["content-security-policy"], `default-src 'none'; script-src 'sha256-${sum}' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts`);
+  assert.deepEqual([frame.headers["content-type"], frame.headers["cache-control"]], ["text/html; charset=utf-8", "no-store"]);
+  const page = (await ask("/")).headers["content-security-policy"];
+  assert.ok(page.endsWith(`; frame-src 127.0.0.1:${port}/reader/1-0/plugin-frame.html`), page);
 });
 
 test("browsers keep only what never changes under its address", async (t) => {
