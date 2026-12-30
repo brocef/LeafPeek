@@ -100,6 +100,8 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
     make: (checks) => coreOf(loaded.make(checks)),
     async last() {
       ended = true;
+      plugins.close(); // LeafPeek failed for good: no plugin goes on while the last save is made
+      pixels?.end();
       return keeping ? await saved(keeping) : null;
     },
   }];

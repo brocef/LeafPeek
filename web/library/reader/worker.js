@@ -15,11 +15,11 @@
 // cb86399ecf08eba408810931bdc4b32d54364b572a6a3a8a5921eb81e30619af web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 693a9766b0a5570c9a3e2d4c5227ff3cec8335612a49b0d3b1e5cbf8d69ed6b0 web/library/src/reader/work.ts
+// 6e732f6584741c48012ad7988b99344ca50be9689ea2d046d54338c9a2d687ac web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 669f73c662e638cd3a92dc87c3824be1071d9940965e4c10148189e06972c5a5 the rest of this file
+// 374b91c903c33b20cf641249ded92b13381065fd702d19b262342e6311a096b2 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -2179,6 +2179,8 @@ async function load(checking, keep, waits = false) {
 		make: (checks) => coreOf(loaded.make(checks)),
 		async last() {
 			ended = true;
+			plugins.close();
+			pixels?.end();
 			return keeping ? await saved(keeping) : null;
 		}
 	}];

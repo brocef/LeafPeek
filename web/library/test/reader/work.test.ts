@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a program made anew over a click ends the plugins and the fetching of pictures of the old one, each once", async () => {
+test("a program made anew over a click ends the plugins and the fetching of pictures of the old one, each once, and so does one that is given up", async () => {
   const told: FromReader[] = [], heard = new Map<string, () => void>();
   const comes = (type: FromReader["type"]) => new Promise<void>((settle) => heard.set(type, settle));
   vi.stubGlobal("postMessage", (message: FromReader) => {
@@ -55,4 +55,11 @@ test("a program made anew over a click ends the plugins and the fetching of pict
   expect([made.length, anew.mock.calls.length, plugins.mock.calls.length, pixels.mock.calls.length]).toEqual([2, 1, 1, 1]);
   expect([canvas.mock.calls.length, made[0].picture.mock.calls.length, made[1].picture.mock.calls.length, told.filter(({ type }) => type === "failed").length]).toEqual([1, 0, 0, 0]);
   expect(warn).not.toHaveBeenCalled();
+
+  // It breaks over each further click too, until it is given up. Then no plugin goes on, and none starts any more
+  const close = vi.spyOn(Channels.prototype, "close"), given = comes("failed");
+  for (let ask = 2; ask < 10; ask += 1) say({ type: "send", ask, message: {} } as ToReader);
+  await given;
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(told.filter(({ type }) => type === "failed")).toHaveLength(1);
 });
