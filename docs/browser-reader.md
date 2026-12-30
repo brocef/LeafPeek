@@ -87,31 +87,53 @@ the page ── hidden frame, sandbox="allow-scripts"
 
 | | What it does |
 |---|---|
-| `sandbox="allow-scripts"` on the frame | The browser gives the frame an origin that equals no other. So the plugin has nothing of your site: no sign-in, no storage, no files, and nothing of another plugin |
+| `sandbox="allow-scripts"` on the frame | The browser gives the frame an origin that equals no other. So the plugin has nothing of your site: no sign-in, no storage, no files, and no permission that a player gave it. It has nothing of another plugin either, but for [one thing in Safari](#in-which-browsers) |
 | The policy of `plugin-frame.html` | The frame and its workers may load nothing and connect to nothing |
 
 **The policy:**
 
 ```
-default-src 'none'; script-src 'sha256-…' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
+default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
 ```
 
 - **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
+- **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
 - **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
 
 **Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it.
 
-**What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, more than 200 messages or 4,000,000 letters in a second, or more than 1,000,000 letters at once. The reader checks the same once more (`web/library/src/reader/plugins/`).
+**What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
 
-**What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it.
+**How much is too much:** 200 messages or 4,000,000 letters a second. The guard counts them over 10 seconds and the reader over 20. Both can stand still for a while in a hidden page on a busy computer, and what an honest plugin said meanwhile then comes all at once. `allowed.ts` works the numbers out: a plugin that writes 100 lines a second, the most that the kit lets out, and draws 25 times a second is not ended when each of the two stands still for 5 seconds. LeafPeek asks for 5 drawings a second at most.
+
+**A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced. So a plugin cannot write what looks like a line of LeafPeek's own.
+
+**What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it. WebGPU, by which a plugin could use the graphics processor, goes with them. A plugin that got around the kit would have it in Safari.
 
 **What this does not stop:**
 
-- A plugin can keep the processor busy and fill the memory.
+- A plugin can keep the processor busy and fill the memory. In Chromium one that was ended inside a single long call of the browser's own, such as sorting 30 million numbers, kept a processor core busy for another 20 to 40 seconds.
 - It can draw wrong numbers.
 - With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
 
-**The tests:** `tests/browser/plugin-ways-out.test.mjs` has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it.
+### In which browsers
+
+| | Chrome, Edge, Firefox | Safari |
+|---|---|---|
+| LeafPeek's own plugins | run | run |
+| Plugins from files, by strangers | may run | **are not loaded at first** |
+
+**Why not in Safari:** in WebKit, its engine, all plugins share the browser's `caches`. What one writes there another can read, also after the browser was started anew, and it stays when the player deletes LeafPeek's data. So a plugin could keep something that nobody knows of, or hand it to another plugin. LeafPeek's own do not use `caches`.
+
+**The browser is asked, and not its name:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. Nothing uses it yet, since no plugin can be loaded from a file so far.
+
+### The tests
+
+They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where they are on the computer.
+
+- **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
+- **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
+- **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
 
 ## When it breaks
 

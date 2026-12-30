@@ -304,6 +304,8 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox, Safari | Mac or Windows | Not supported | The page needs `MediaStreamTrackProcessor`, which they do not offer to a page. The official web app then names Chrome and Edge in the place of its button. Not tried in either. | [the share kit][share-kit] |
 
+**Plugins from files** cannot be loaded yet. When they can, it will not be in Safari at first: its engine lets all plugins share one storage ([browser-reader.md](browser-reader.md#in-which-browsers)). LeafPeek's own plugins are not concerned.
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
