@@ -4,13 +4,15 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { ReadView, ViewControls } from "../read/view.js";
 import { Refused, useAsk } from "./Ask.js";
+import { namedInWords } from "./Named.js";
 import type { Sender } from "./send.js";
 import { CORE, labelOf, RUN } from "./Settings.js";
 
 /** The settings LeafPeek holds but could not write to their files, each with whose it is: "Font set (LeafPeek)". */
 export function unsavedSettings(view: Pick<ReadView, "unsaved" | "plugins">): string[] {
   return Object.entries(view.unsaved).flatMap(([owner, names]) => {
-    const title = owner === CORE ? "LeafPeek" : view.plugins.find((plugin) => plugin.name === owner)?.title ?? owner;
+    const plugin = owner === CORE ? undefined : view.plugins.find(({ name }) => name === owner);
+    const title = plugin ? namedInWords(plugin) : owner === CORE ? "LeafPeek" : owner;
     return names.map((name) => `${owner !== CORE && name === RUN ? "Run" : labelOf(name)} (${title})`);
   });
 }

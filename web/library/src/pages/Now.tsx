@@ -7,6 +7,7 @@ import { markOf, toneClasses } from "../parts/tone.js";
 import { panels } from "../read/panels.js";
 import type { Tone } from "../read/types.js";
 import type { ViewNow, ViewPlugin } from "../read/view.js";
+import { Named } from "./Named.js";
 
 /** Sentences of one panel that are shown; the rest are counted. */
 const SHOWN = 2;
@@ -57,9 +58,10 @@ export function Now({ told, plugins }: { told: Told | null; plugins: ViewPlugin[
         ))}
         {others.map((entry) => <Line key={entry.panel} name={entry.title} {...said(entry, true, !unneeded.has(entry.panel))} />)}
       </ul>
-      {told?.silent.map((name) => (
-        <p key={name} className="lp-read-note">Everything is read while {plugins.find((plugin) => plugin.name === name)?.title ?? name} is on, since LeafPeek cannot tell what it needs.</p>
-      ))}
+      {told?.silent.map((name) => {
+        const silent = plugins.find((plugin) => plugin.name === name);
+        return <p key={name} className="lp-read-note">Everything is read while {silent ? <Named plugin={silent} /> : name} is on, since LeafPeek cannot tell what it needs.</p>;
+      })}
     </section>
   );
 }

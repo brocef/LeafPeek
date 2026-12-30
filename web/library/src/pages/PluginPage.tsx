@@ -10,6 +10,7 @@ import { Part } from "../parts/Parts.js";
 import type { ViewPlugin } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { place, type Placed } from "./layout.js";
+import { LOADED, Named, problemOf } from "./Named.js";
 import { NOTHING } from "./Overview.js";
 import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
@@ -40,11 +41,12 @@ export function PluginPage({ plugin, send, overlayTooOldForFiles = false }: { pl
   return (
     <>
       <header className="lp-page-head">
-        <h1>{plugin.title}</h1>
+        <h1><Named plugin={plugin} /></h1>
+        {plugin.from === "file" && <span className="lp-loaded">{LOADED}</span>}
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
       {overlayTooOldForFiles && plugin.from === "file" && <Banner text={OVERLAY_TOO_OLD} tone="warning" />}
-      {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
+      {plugin.problem !== "" && <Banner text={problemOf(plugin)} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">
           {drawn(placed)}

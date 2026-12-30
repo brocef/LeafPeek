@@ -3450,6 +3450,7 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
   list `elements.ts`, and names no element itself.
   - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **At most 20 notices stand in one panel** (decided 2026-12-30). Many newer parts whose groups differ in turn would each have one, and the overlay would refuse the drawing for its length. Past 20 a newer part is left out without a notice.
   - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
     that it names for version 2 into `prints`.
   - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
@@ -3745,6 +3746,7 @@ What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other a
 - **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
 - **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and on its chip; "file ·" before its title in the settings window's list and in the line about its problem;
   and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **The web pages show the same sign** wherever they say the title of such a plugin (`web/library/src/pages/Named.tsx`), and "Loaded from a file" on its page. A screen reader hears "from a file". A test draws every page and looks for a title without it.
 - **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
   that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
   `leafpeek run` the own plugin still wins, so none does yet.
