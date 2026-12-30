@@ -4,8 +4,8 @@
 book. What GDI, Windows' library for drawing, measures and draws is compared only on the version of Windows that the book names, and is left out elsewhere:
 `text_widths`, and the cases of `drawn` with GDI's letters. The other cases of `drawn` have letters that are worked out, and run on every computer.
 
-The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs`, `own_window.rs` and `scaling.rs` in `rust/windows/tests/`,
-`canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs`, `processes.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
+The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs` and `own_only.rs` in `rust/windows/tests/`; `grab.rs`, `here.rs`, `own_overlay.rs`, `own_window.rs` and `scaling.rs` in `rust/windows-dev/tests/`;
+`canvas.rs`, `own.rs`, `processes.rs` and `details.rs` in `rust/windows/src/`; `capture.rs`, `permissions.rs` and `processes.rs` in `rust/windows-dev/src/`; `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
   `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **They passed on
@@ -226,11 +226,11 @@ book does not come. Cases were added after that: a shape that changes at its pla
 
 | Python | Rust |
 |---|---|
-| `test_nothing_is_missing_where_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
+| `test_nothing_is_missing_where_windows_can_capture` | `here.rs`, `nothing_is_missing_and_a_window_that_is_gone_gives_no_picture` |
 | `test_an_older_windows_is_told_which_version_it_needs` | `permissions.rs`, `an_older_windows_is_told_which_version_it_needs` |
 | `test_a_windows_without_the_capture_classes_is_told_the_same` | the same |
 | `test_request_does_nothing` | not needed: Windows' part has no such function; the one of the trait does nothing |
-| `test_this_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
+| `test_this_windows_can_capture` | `here.rs`, `nothing_is_missing_and_a_window_that_is_gone_gives_no_picture` |
 
 ## tests/test_win_stacking.py
 

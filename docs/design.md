@@ -267,7 +267,8 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. Only these two may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What only developers' programs may hold (pictures of the game's window, starting programs, https, opening things) is in packages of its own, `rust/mac-dev/` and `rust/windows-dev/`,
+which hand on all of the plain ones. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -445,7 +446,7 @@ assume the picture is clean.
 
 ### 5.3a Windows implementation
 
-`rust/windows/`, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
+`rust/windows/` with `rust/windows-dev/`, which takes the pictures and starts programs, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
 facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not

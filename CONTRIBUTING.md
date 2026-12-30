@@ -26,7 +26,7 @@ cargo run -q -p leafpeek -- check-rules .
 ```
 
 It looks through files in Rust, and in Python for plugins in that language, for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
-first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/windows/`,
+first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/mac-dev/`, `rust/windows/`, `rust/windows-dev/`,
 `rust/system/`) or to the packages against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
@@ -179,7 +179,7 @@ cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1
 
 ```powershell
 $env:LEAFPEEK_LIVE = "1"
-cargo test -p leafpeek-windows -- --test-threads=1                 # taking pictures, and the overlay's windows
+cargo test -p leafpeek-windows-dev -- --test-threads=1             # taking pictures, and the overlay's windows
 cargo test -p leafpeek --test closing -- --ignored                 # LeafPeek whose console window is closed
 ```
 
