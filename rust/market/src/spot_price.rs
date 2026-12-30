@@ -52,8 +52,8 @@ mod tests {
 
     #[test]
     fn a_price_is_for_a_spot_from_100_000_and_from_1_000_times_what_an_npc_pays() {
-        // NPCs pay 80, 200, 160 and 5
-        assert!(is_spot("Silver Ore", 500_000.0) && is_spot("Opal Ore", 9_999_999.0) && is_spot("Red Potion", 100_000.0));
+        // NPCs pay 80, 200, 160, 5 and 2
+        assert!(is_spot("Silver Ore", 500_000.0) && is_spot("Opal Ore", 9_999_999.0) && is_spot("Red Potion", 100_000.0) && is_spot("Apple", 100_000.0));
         assert!(is_spot("Silver Ore", 100_000.0) && !is_spot("Silver Ore", 99_999.0));
         assert!(is_spot("Amethyst Ore", 200_000.0) && !is_spot("Amethyst Ore", 199_999.0));
         assert!(!is_spot("Red Potion", 99_999.0));

@@ -698,7 +698,7 @@ fn not_opened() -> Run {
 }
 
 /// Prices for a shop's spot. The rule asks what an NPC shop pays, so every item here is one of the game's: 80 mesos for Silver Ore, 200 for Amethyst Ore, 160 for Opal
-/// Ore, and 1 for scrolls and the feather, which says nothing.
+/// Ore, 2 for an apple, and 1 for scrolls and the feather, which says nothing.
 fn spots() -> Vec<Run> {
     const ORE: &str = "Silver Ore";
     const SPOT: i64 = 500_000;
@@ -759,7 +759,7 @@ fn spots() -> Vec<Run> {
         [
             ("Amethyst Ore", 199_999, 1, 1),
             ("Amethyst Ore", 200_000, 1, 1),
-            ("Red Potion", 100_000, 1, 1),
+            ("Apple", 100_000, 1, 1),
             ("Mushmom Spore", 315_000, 1, 1),
             ("Flaming Feather", 9_999_999, 1, 1),
             ("Gloves Attack Scroll: Intermediate", 9_999_999, 1, 1),
