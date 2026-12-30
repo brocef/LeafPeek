@@ -71,7 +71,8 @@ export default (leafpeek) => {
   - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`;
   - `version`: three numbers;
   - `kit`: the number of the kit's contract, `1`;
-  - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads)).
+  - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
+  - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
 
@@ -158,6 +159,9 @@ export default (leafpeek) => {
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
 | `version` | LeafPeek's version |
+| `items`, `equipment`, `maps` | what LeafPeek knows of the game (["The game's tables"](#the-games-tables)) |
+| `format` | numbers, prices and times as texts: `number`, `price`, `exactPrice`, `priceRange`, `age` and `clock` (["Texts and colours"](#texts-and-colours)) |
+| `look` | the colours of LeafPeek's look (the same) |
 | `limits`, `room(list)` | the ["limits"](#ui-parts) of a drawing, and how much of them this list takes: `shapes`, `entries`, `points`, `letters`, `ids` and `buttons` |
 | `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
 | `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. So far LeafPeek takes it from its own plugins alone |
@@ -168,6 +172,91 @@ export default (leafpeek) => {
 /** @type {import("./plugin-kit.js").Plugin} */
 export default (leafpeek) => {};
 ```
+
+### The game's tables
+
+LeafPeek comes with tables of the game's items, equipment and maps. **A plugin gets those that its manifest names under `tables`.** Then they are simply there: no file to open, and nothing to wait for.
+
+This plugin adds up what an NPC would pay for everything that was picked up:
+
+```js
+/* leafpeek-plugin
+name: npc_value
+title: NPC Value
+version: 1.0.0
+kit: 1
+events: [item_gained]
+reads: []
+tables: [items]
+*/
+export default (leafpeek) => {
+  let mesos = 0;
+  let unknown = 0;
+
+  leafpeek.on("item_gained", ({ data }) => {
+    const price = leafpeek.items.npcPrice(data.item);
+    if (price === null) unknown += data.count;
+    else mesos += price * data.count;
+  });
+
+  leafpeek.draw(() => [
+    { type: "stat", label: "An NPC pays", value: { price: mesos } },
+    unknown && { type: "notice", text: `and ${leafpeek.format.number(unknown)} without a known price` },
+  ]);
+};
+```
+
+**`leafpeek.items`**, with `tables: [items]`:
+
+| | |
+|---|---|
+| `named(name)`, `named(name, "Use")` | the item of this full name, or `null`. The second looks in one category alone: `Equip`, `Use`, `Setup`, `Etc` or `Cash` |
+| `allNamed(name)` | a list, since a name can be in several categories |
+| `byId(id)` | the item with the game's ID, or `null` |
+| `several(name)` | whether several items have this name |
+| `npcPrice(name)` | what an NPC's shop pays for one. `null` where that is not known, or where items of the name differ in it |
+| `lookAlikes(name, tab)` | the names that an item can have which LeafPeek knew by its picture, in this tab of the inventory (`state.values.inventory`). Empty when the picture tells which it is |
+| `pictureKnown(name)` | whether LeafPeek knows the item's picture |
+| `straight(name)` | the name with straight apostrophes, to compare names yourself. The functions here take both kinds |
+
+An item has `name`, `category`, `ids`, `id` (`null` when several have the name), `sub_category`, `sub_categories`, `cash`, `one_item` and `npc_price`.
+
+**`leafpeek.equipment`**, with `tables: [equipment]`:
+
+| | |
+|---|---|
+| `of(name, gender, kind)` | every piece with exactly this name. `gender` (`"F"`, `"M"`) and `kind` can be left out |
+| `byId(id)` | the piece with the game's ID, or `null` |
+| `sameBuild(one, other)` | whether two pieces have the same standard stats, slots and kind |
+| `kindOfType("Outfit")`, `typeOfKind(105)` | from the type in a description to the kind, and back; `null` for none |
+| `scrollsFor(kind)` | the scrolls for this kind, each with `name`, `kind`, `tier`, `success`, `destroy` (chances from 0 to 1) and `adds` |
+| `shared(name)` | of a name that several of the game's IDs have: `"one item"`, `"different items"` or `"not known"`; `null` for any other |
+| `statNames` | the names of all stats |
+
+A piece has `id`, `name`, `gender`, `kind` (the first three digits of its ID), `slots` and `stats`, such as `{ "Weapon Def.": 5 }`.
+
+**`leafpeek.maps`**, with `tables: [maps]`: `byId(id)`, and `titled(street, name)`, a list, since several maps can have one title. A map has `id`, `name`, `street`, `region` and `town`.
+
+- **Nobody can change a table.** What the functions give is LeafPeek's own.
+- **A name that did not read is `null`,** and these functions refuse it: `slot.name && leafpeek.items.npcPrice(slot.name)`.
+- **A table that the manifest does not name** gives an error that says how to name it.
+- Where the tables come from, and what is not in them: [docs/game-data.md](game-data.md).
+
+### Texts and colours
+
+A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by LeafPeek itself. **`leafpeek.format`** is for a number inside a text:
+
+| | |
+|---|---|
+| `number(1234.5)`, `number(1234.5, 2)` | `1,235`, `1,234.50` |
+| `price(1380000)`, `price(1380000, true)` | `1.38M`, `~1.38M` |
+| `exactPrice(1380000)` | `1,380,000` |
+| `priceRange(744000, 1380000)` | `744K – 1.38M` |
+| `age(53)` | `53 s ago` |
+| `clock(time)`, `clock(time, "UTC")` | `2026-12-15 14:03`, in the player's time zone or in the one named |
+
+**`leafpeek.look`** has the colours of LeafPeek's look, for a shape that needs a colour of its own: `look.colours.canopy`, and for each `tone` its `colour`, its `mark` and its `chip` with `fill` and `text`, such as
+`look.tones.warning.chip.fill`. Where a `tone` will do, take that ([docs/look.md](look.md)).
 
 ### Trying it without the game
 
@@ -189,6 +278,23 @@ test("two kills are counted", () => {
 - **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
 - **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
 - **`play(plugin, messages, { settings })`** gives the plugin its settings. Name all that it reads: the function does not know the manifest.
+- **The game's tables** a test hands over itself. In LeafPeek's repository they lie in `leafpeek/tables/`:
+
+```js
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { tableTexts } from "@leafpeek/plugin-kit";
+import { event, play, state } from "@leafpeek/plugin-kit/testing";
+import npcValue from "./npc-value.js";
+
+test("two caps are worth 600 mesos", () => {
+  const tables = tableTexts(["items"], (file) => readFileSync(`leafpeek/tables/${file}`, "utf8"));
+  const { last } = play(npcValue, [event("item_gained", { item: "Brown Skullcap", count: 2 }), state()], { tables });
+  assert.deepEqual(last.panel, [{ type: "stat", label: "An NPC pays", value: { price: 600 } }]);
+});
+```
+
 - **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
 
 ## Writing one
