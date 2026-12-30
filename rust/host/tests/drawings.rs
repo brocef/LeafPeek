@@ -64,6 +64,17 @@ fn the_limits_count_all_three_together() -> Result<(), String> {
     Ok(())
 }
 
+/// Rows without a type go to the overlay as parts, and it counts each with its pieces. Those for web pages it never gets.
+#[test]
+fn old_rows_of_the_panel_count_as_the_parts_that_they_become() -> Result<(), String> {
+    of([&old_rows(1500), &old_rows(400), &old_rows(100)])?;
+    assert_eq!(of([&old_rows(1501), &[], &[]]).err().as_deref(), Some("too much to draw: more than 1,500 panel entries"));
+    of([&[old_rows(1000), notices(500, 0)].concat(), &old_rows(1000), &[]])?;
+    assert!(of([&[old_rows(1000), notices(501, 0)].concat(), &[], &[]]).is_err());
+    of([&[], &old_rows(2000), &[]])?;
+    Ok(())
+}
+
 #[test]
 fn the_items_of_all_three_are_gathered() -> Result<(), String> {
     let table = |item: &str| vec![format!(r#"{{"type": "table", "columns": ["Item"], "rows": [{{"cells": [{{"text": "x", "item": {item}}}]}}]}}"#)];
@@ -109,6 +120,10 @@ fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result
         )
     );
     assert_eq!(shown(&|_| None), format!("[{label}]"));
+    // One that would stand beyond the farthest place is left out alone: the outline begins at 10, 20.5 and the line at 1, 2
+    let outline = |by| shown(&|follows| (*follows == row).then_some(by)).contains("outline");
+    assert_eq!([(19_990, 0), (19_991, 0), (0, 19_979), (0, 19_980), (-20_010, 0), (-20_011, 0), (i64::MAX, 0)].map(outline), [true, false, true, false, true, false, false]);
+    assert!(shown(&|_| Some((19_998, 0))).ends_with(&format!("{label}]")));
     // In its old place each is as it was drawn, to the letter
     let here = shown(&|_| Some((0, 0)));
     let plain =

@@ -50,6 +50,7 @@ export const ELEMENTS: Elements = {
       wrap: { since: 1 },
       mark: { since: 1, word: "marks" },
       tone: { since: 1, word: "tones" },
+      colour: { since: 1 },
     } },
     pairs: { since: 1, fields: {
       pairs: { since: 1, of: "pair" },

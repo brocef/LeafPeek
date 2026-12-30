@@ -3,12 +3,12 @@
     "What a plugin can draw, and what the overlay takes of a view: every element with its fields, words and limits. This file is the one place that says it.",
     "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
     "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning.",
-    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `says` is for people.",
+    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
     "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`.",
     "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
     "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
-    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them.",
-    "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. `missing` is what counts where the field is not there; without it the field is left out."
+    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. One stays as it is: a row without a `type` inside a section or a table row's `detail`. The core checks it and passes it on, and the overlay draws one line in its place, \"Needs a newer LeafPeek\".",
+    "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. A key that is not listed is dropped unread, while in a drawing it refuses the drawing. `missing` is what counts where the field is not there; without it the field is left out."
   ],
   "version": 1,
   "kinds": {
@@ -32,8 +32,8 @@
     "groups": "an object: names of the plugin's groups, each with true or false",
     "name": "text of 1 to `longest_name` letters: `a` to `z`, digits, `_` and `-`",
     "area name": "the same without `-`",
-    "named": "an object: `keys` of this kind, each with one `of` this",
-    "in order": "a list with these `fields` in this order",
+    "lists by name": "an object: `keys` of this kind, each with a list like one of `in order`",
+    "in order": "a list with a value for each of these `fields`, in this order and without their names",
     "places": "a list of lists of whole numbers from 0 to `most`, at most `most` of them together",
     "earlier": "an object: `core` with the fields of `earlier_core`, and plugins' names with `shown` and `show_` and a group's name, each true or false"
   },
@@ -46,12 +46,14 @@
     "strongest": {"is": 3, "a": "number", "since": 1, "says": "The strongest `strength` of a tone."},
     "thinnest": {"is": 1, "a": "number", "since": 1, "says": "The thinner `thickness` of an outline or a line."},
     "thickest": {"is": 2, "a": "number", "since": 1, "says": "The thicker one. There is none between them."},
+    "smallest_label": {"a": "number", "is": 4, "since": 1, "says": "The least `size` of a label."},
+    "largest_label": {"a": "number", "is": 40, "since": 1, "says": "The largest `size` in which the overlay draws a label, times the `scale` of the view."},
     "most_columns": {"is": 12, "since": 1, "says": "Columns of a table."},
     "deepest": {"is": 3, "since": 1, "says": "Levels of parts: a section's parts are the second, their sections' parts the third."},
     "most_spark": {"is": 200, "since": 1, "says": "Numbers in a `spark`."},
     "fewest_spark": {"is": 2, "since": 1, "says": "The fewest numbers in a `spark`."},
     "most_drawn": {"is": 2000, "since": 1, "called": "shapes", "says": "Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one."},
-    "most_panel": {"is": 1500, "since": 1, "called": "panel entries", "says": "Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows without a `type`."},
+    "most_panel": {"is": 1500, "since": 1, "called": "panel entries", "says": "Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes."},
     "most_points": {"is": 4000, "since": 1, "called": "chart points", "says": "Each series point, each band's point and each spark number."},
     "most_letters": {"is": 20000, "since": 1, "called": "letters", "says": "Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice."},
     "most_ids": {"is": 200, "since": 1, "called": "ids", "says": "Everything that can be clicked, typed in or paged."},
@@ -60,7 +62,7 @@
     "longest_button": {"is": 40, "since": 1, "called": "button text", "unit": "letters", "says": "A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range."},
     "longest_id": {"is": 500, "since": 1, "called": "one id", "unit": "letters", "says": "Its letters count among the letters of the drawing too."},
     "most_data": {"is": 200000, "since": 1, "called": "data", "unit": "bytes", "says": "The drawing's `data`, written as JSON. The overlay never gets it."},
-    "most_shapes_together": {"is": 3000, "since": 1, "says": "On the overlay: the shapes of all plugins together. Plugins are drawn in the order of the view as long as they fit."},
+    "most_shapes_together": {"is": 3000, "since": 1, "says": "On the overlay: the shapes of all plugins together, and the pieces of rows without a `type`. Plugins are drawn in the order of the view as long as they fit."},
     "most_entries_together": {"is": 3000, "since": 1, "says": "On the overlay: the panel entries of all plugins together."},
     "most_letters_together": {"is": 40000, "since": 1, "says": "On the overlay: the letters in panels and shapes of all plugins together."},
     "longest_name": {"is": 40, "since": 1, "says": "Letters of the name of a plugin, a group or an area."},
@@ -87,7 +89,7 @@
   "at_the_top": {
     "says": "What each shape and each part at the top of a panel may have besides.",
     "fields": {
-      "when": {"holds": "groups", "since": 1, "says": "It is drawn only while these groups are shown (`true`) or hidden (`false`)."}
+      "when": {"holds": "groups", "since": 1, "says": "It is drawn only while these groups are shown (`true`) or hidden (`false`). It names at least one group, and only groups that the plugin declares."}
     }
   },
   "parts": {
@@ -96,7 +98,8 @@
       "mono": {"holds": "truth", "default": false, "since": 1, "says": "monospaced"},
       "wrap": {"holds": "truth", "default": false, "since": 1, "says": "drawn on as many lines as it needs"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
-      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "colour": {"holds": "colour", "from_the_core": true, "since": 1, "says": "in place of a tone: that of a row without a `type`, where it is none of `colour_tones`"}
     }},
     "pairs": {"since": 1, "kit": "Pairs", "fields": {
       "pairs": {"holds": "list", "of": "pair", "needed": true, "since": 1, "says": "whose values are right-aligned"},
@@ -257,7 +260,7 @@
       "width": {"holds": "place", "needed": true, "since": 1},
       "height": {"holds": "place", "needed": true, "since": 1},
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
-      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
+      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1, "says": "nothing between them"},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with (below, \"Shapes that go along\")"}
     }},
@@ -269,7 +272,7 @@
       "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "since": 1, "says": "only with the tones `good` and `bad`"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
       "style": {"holds": "word", "of": "label_styles", "default": "plain", "since": 1},
-      "size": {"holds": "place", "default": 12, "since": 1, "says": "how high its letters are"},
+      "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay draws them at most 40 times the scale of the interface high"},
       "anchor": {"holds": "word", "of": "anchors", "default": "top-left", "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "background": {"holds": "colour", "since": 1, "says": "a chip's only"},
@@ -280,7 +283,7 @@
       "y1": {"holds": "place", "needed": true, "since": 1},
       "x2": {"holds": "place", "needed": true, "since": 1},
       "y2": {"holds": "place", "needed": true, "since": 1},
-      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "good", "since": 1, "says": "unlike the other shapes, since a line without a colour was green before there were tones"},
       "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "follows": {"holds": "object", "of": "follows", "since": 1, "says": "as an outline's"}
@@ -307,7 +310,7 @@
         "y": {"holds": "place", "needed": true, "since": 1},
         "text": {"holds": "text", "needed": true, "since": 1},
         "colour": {"holds": "colour", "since": 1},
-        "size": {"holds": "place", "since": 1},
+        "size": {"holds": "place", "least": "smallest_label", "since": 1},
         "right": {"holds": "truth", "default": false, "since": 1},
         "background": {"holds": "colour", "or_null": true, "since": 1},
         "follows": {"holds": "object", "of": "follows", "since": 1}
@@ -334,7 +337,7 @@
     "a time form without a time": {"of": "value", "since": 1, "says": "`time_form` stands only beside a `time`."},
     "a price range with its low end above its high end": {"of": "value", "since": 1, "says": "In a `price_range`, 0 ≤ low ≤ high."},
     "a strength with a tone other than good or bad": {"of": "value", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
-    "a strength with no tone": {"of": "label", "since": 1, "says": "The same: `strength` needs one of these tones beside it."},
+    "a strength with no tone": {"of": "label", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
     "an item in a stat": {"of": "value", "since": 1, "says": "`item` stands only in a table's cell."},
     "an item beside only a price": {"of": "value", "since": 1, "says": "`item` stands only beside a `text` or a `button`."},
     "a typed row with a colour": {"of": "row", "since": 1, "says": "A row with a `type` names a tone, never a colour."},
@@ -347,20 +350,20 @@
     "a band point whose low is above its high": {"of": "band", "since": 1, "says": "In each point of a band, `low` is not above `high`."},
     "chosen is not one of the chips": {"of": "chips", "since": 1, "says": "`chosen` is the id of one of the `choices`."},
     "parts nested deeper than 3": {"of": "section", "since": 1, "says": "Parts stand at most `deepest` levels deep: at the top, and in a section or a row's `detail`."},
-    "a detail nested deeper than 3": {"of": "table_row", "since": 1, "says": "The same, for a row's `detail`."},
+    "a detail nested deeper than 3": {"of": "table_row", "since": 1, "says": "The parts of a `detail` stand one level deeper than the table, and at most `deepest` levels deep."},
     "a shape with a tone and a colour": {"of": "outline", "since": 1, "says": "A shape has a tone or a colour, never both."},
-    "a label with a tone and a background": {"of": "label", "since": 1, "says": "Nor has it a tone and a background."},
+    "a label with a tone and a background": {"of": "label", "since": 1, "says": "A label with a tone has no background."},
     "a background on a plain label": {"of": "label", "since": 1, "says": "Only a chip has a background."}
   },
   "view": {
     "view": {"since": 1, "says": "the frame of a view", "fields": {
       "elements": {"holds": "whole", "least": 1, "most": "version", "missing": 1, "beyond": "refused", "since": 1, "says": "the version of this description that the page draws by"},
-      "picture": {"holds": "in order", "of": "picture", "or_null": true, "beyond": "refused", "since": 1, "says": "`null` before the first one"},
+      "picture": {"holds": "in order", "of": "picture", "or_null": true, "beyond": "refused", "since": 1, "says": "`[width, height]`, or `null` before the first one"},
       "scale": {"holds": "number", "least": 0.25, "most": 16, "needed": true, "beyond": "refused", "since": 1},
       "status_bar": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1, "says": "where it begins, from the top"},
       "minimap_right": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
       "minimap_bottom": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
-      "areas": {"holds": "named", "keys": "area name", "of": "area", "least": 0, "most": 100, "beyond": "refused", "since": 1, "says": "the places of the panels"},
+      "areas": {"holds": "lists by name", "keys": "area name", "of": "area", "least": 0, "most": 100, "beyond": "refused", "since": 1, "says": "the places of the panels, each `[left, top, width, height]`"},
       "share": {"holds": "object", "of": "share", "or_null": true, "beyond": "refused", "since": 1},
       "before_play": {"holds": "truth", "missing": false, "beyond": "refused", "since": 1},
       "text_size": {"holds": "number", "least": 0.6, "most": 2.5, "or_null": true, "beyond": "refused", "since": 1},
@@ -398,7 +401,7 @@
     }},
     "unread": {"since": 1, "says": "one thing that does not read", "fields": {
       "short": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
-      "do": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1, "says": "only asked whether it is empty"},
+      "do": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1, "says": "only asked whether it is empty, which a cut does not change"},
       "told_by": {"holds": "list", "of": "teller", "least": 0, "most": 50, "beyond": "first", "since": 1, "says": "the plugins that tell it themselves"}
     }},
     "teller": {"since": 1, "says": "a plugin that tells it", "fields": {
@@ -406,9 +409,9 @@
       "at": {"holds": "places", "least": 0, "most": 1500, "needed": true, "beyond": "passed over", "since": 1, "says": "in which parts of its panel: lists of numbers from 0 to 1,500, so many together"}
     }},
     "plugin": {"since": 1, "says": "a plugin, beside its `panel` and its `shapes`", "fields": {
-      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same"},
+      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same, and none is called `core`"},
       "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1},
-      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1},
+      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one counts as not there, and the title is shown"},
       "on": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1},
       "from": {"holds": "word", "of": "sources", "beyond": "refused", "since": 1, "says": "where `elements` is missing too, it is `leafpeek`; else it is needed"},
       "problem": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},

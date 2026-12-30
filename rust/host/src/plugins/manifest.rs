@@ -8,6 +8,7 @@ use std::sync::Arc;
 use files::Files;
 use types::protocol::RENAMED;
 pub(crate) use types::ui::check::SHORT_TITLE;
+use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, is_plugin_name};
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART};
@@ -80,6 +81,10 @@ impl Manifest {
     /// What a plugin.yaml says. Follows `Manifest.read`. `folder` is the plugin's, whose name is the plugin's.
     pub fn of(content: &[u8], folder: &Path, python: &Path, log: &Log) -> Result<Self, Wrong> {
         let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // As with the title below: for one such name the overlay takes nothing of a view
+        if !is_plugin_name(&name) {
+            return wrong(format!("the name of its folder must be 1 to {LONGEST_NAME} of the letters a to z, digits, _ and -"));
+        }
         let text = files::decoded(content).map_err(|why| ("UnicodeDecodeError", why))?;
         let text = text.replace("\r\n", "\n").replace('\r', "\n"); // as Python reads a text file
         let data = yaml::load(&text).map_err(|error| (error.name, error.text))?;
@@ -89,6 +94,10 @@ impl Manifest {
         }
         let entry = |name: &str| data.value(root, name);
         let Some(title) = entry("title").and_then(|title| word(data.get(title))) else { return wrong("its title must be text") };
+        // The overlay takes no view with such a title, and so none of the other plugins' drawings
+        if title.as_ref().is_ok_and(|title| !(1..=LONGEST_TITLE).contains(&title.chars().count())) {
+            return wrong(format!("its title must have 1 to {LONGEST_TITLE} letters"));
+        }
         let Some(command) = entry("command").and_then(|command| words(&data, command)) else { return wrong("its command must be a list of words") };
         let command = command.into_iter().map(|part| part.map(|part| if part == "python" { python.to_string_lossy().into_owned() } else { part }));
         let command = command.collect::<Result<Vec<_>, _>>()?;

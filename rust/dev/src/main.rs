@@ -48,6 +48,7 @@ mod small_plugins;
 #[cfg(test)]
 mod strips;
 mod testing;
+mod through_overlay;
 mod time;
 mod together;
 mod visits;
@@ -82,6 +83,8 @@ leafpeek-dev hidden <book.jsonl.gz> [--show] [--first]
     The same for what stays on the game while groups of drawings are hidden.
 leafpeek-dev guides <book.jsonl> [--show] [--first]
     The same for how collection guides are read.
+leafpeek-dev through-overlay <tracker.jsonl>
+    Whether the overlay's own check takes all that the Progression Tracker draws in its book. The other plugins' books ask it while they are compared.
 leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences.
 leafpeek-dev making <book.jsonl.gz> [--show] [--first]
@@ -205,15 +208,16 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "commands" => commands_book::compare(one_file()?, pictures()?, given.show, given.first),
         "rules" => rules::compare(one_file()?, given.show, given.first),
         "words" => words::compare(one_file()?, given.show, given.first),
+        "through-overlay" => through_overlay::tracker(one_file()?),
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "together" => together::compare(one_file()?, given.show, given.first),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, server::OTHERWISE, given.show, given.first),
-        "host" => json_book::compare_but(one_file()?, "host-loop", host::WANTED, host::answer, given.show, given.first),
+        "host" => json_book::compare_but(one_file()?, "host-loop", host::WANTED, host::answer, given.show, given.first).map(|equal| through_overlay::some_views_went() && equal),
         "hidden" => hidden::compare(one_file()?, given.show, given.first),
         "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
         "recordings" => recorded::compare(one_file()?, given.show, given.first),
-        "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
+        "ground" => json_book::compare_but(one_file()?, "ground", &newer::in_ground(), web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
         #[cfg(target_os = "macos")]

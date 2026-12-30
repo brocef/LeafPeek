@@ -31,7 +31,7 @@ const TIMING: &str = "timing_";
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 39] = [
+const BOOKS: [(&str, &str, Option<&str>); 40] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -69,6 +69,7 @@ const BOOKS: [(&str, &str, Option<&str>); 39] = [
     ("settings.jsonl.gz", "host-books", None),
     ("showable.jsonl", "showable", Some("rust/books/showable")),
     ("tracker.jsonl", "functions", None),
+    ("tracker.jsonl", "through-overlay", None),
     ("windows.jsonl.gz", "windows", None),
     ("words.jsonl", "words", None),
 ];
@@ -193,7 +194,7 @@ fn books(top: &Path, own: &Path) -> Result<Vec<Job>, String> {
         if let Some(pictures) = pictures {
             command.arg("--pictures").arg(top.join(pictures));
         }
-        Job { name: format!("book {book}"), command }
+        Job { name: if *how == "through-overlay" { format!("book {book} through the overlay's check") } else { format!("book {book}") }, command }
     };
     Ok(BOOKS.iter().map(job).collect())
 }

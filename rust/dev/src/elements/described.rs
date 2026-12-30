@@ -2,10 +2,13 @@
 
 use types::{Json, Object};
 
+use super::{constants, typescript};
+
 /// The groups of elements that have fields, with the words before an element's name in a message.
 const GROUPS: [&[&str]; 6] = [&["at_the_top"], &["parts"], &["objects"], &["shapes"], &["old", "parts"], &["old", "shapes"]];
 /// What a field can say of itself.
-const OF_A_FIELD: [&str; 15] = ["holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
+const OF_A_FIELD: [&str; 16] =
+    ["from_the_core", "holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
 const BEYOND: [&str; 4] = ["refused", "cut", "first", "passed over"];
 
 pub fn entries<'a>(whole: &'a Json, path: &[&str]) -> impl Iterator<Item = (&'a str, &'a Json)> + use<'a> {
@@ -19,6 +22,11 @@ pub fn text<'a>(entry: &'a Json, name: &str) -> &'a str {
 
 pub fn is(entry: &Json, name: &str) -> bool {
     entry.get(name) == Some(&Json::Bool(true))
+}
+
+/// The fields that a plugin may give an element.
+pub fn fields_of(element: &Json) -> impl Iterator<Item = (&str, &Json)> {
+    entries(element, &["fields"]).filter(|(_, field)| !is(field, "from_the_core"))
 }
 
 /// A limit of a field: a number, or the name of one.
@@ -48,6 +56,45 @@ fn with_fields(data: &Json) -> Vec<(String, &Json)> {
     found
 }
 
+/// Whether this can be a name in Rust and in TypeScript: small letters, digits and `_`, a letter first.
+fn is_a_name(name: &str) -> bool {
+    name.starts_with(|letter: char| letter.is_ascii_lowercase()) && name.chars().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_')
+}
+
+/// Whether this can be the name of a type.
+fn is_a_type(name: &str) -> bool {
+    name.starts_with(|letter: char| letter.is_ascii_uppercase()) && name.chars().all(|letter| letter.is_ascii_alphanumeric())
+}
+
+/// Each name that is written into Rust or TypeScript as it stands has to be one there.
+fn check_names(data: &Json) -> Result<(), String> {
+    let elements = with_fields(data);
+    let fields = elements.iter().flat_map(|(place, element)| entries(element, &["fields"]).map(move |(name, _)| (place.as_str(), name)));
+    let lists = ["limits", "words", "old_colours"].into_iter().flat_map(|group| entries(data, &[group]).map(move |(name, _)| (group, name)));
+    let own = elements.iter().filter_map(|(place, _)| place.rsplit_once('.'));
+    if let Some((place, name)) = fields.chain(lists).chain(own).find(|(_, name)| !is_a_name(name)) {
+        return Err(format!("{place}: \"{name}\" cannot be a name in Rust and TypeScript"));
+    }
+    for (list, entry) in entries(data, &["words"]) {
+        if let Some((word, _)) = entries(entry, &["words"]).find(|(word, _)| !is_a_name(&word.replace('-', "_"))) {
+            return Err(format!("words.{list}: \"{word}\" is no word of small letters, digits, _ and -"));
+        }
+    }
+    let mut types: Vec<String> = Vec::new();
+    let of_words = entries(data, &["words"]).filter(|(_, list)| list.get("type").is_some()).map(|(name, list)| (name, text(list, "type").to_owned()));
+    let of_objects = entries(data, &["objects"]).map(|(name, object)| (name, text(object, "type").to_owned()));
+    let ending = |group, ending: &'static str| {
+        entries(data, &[group]).map(move |(name, one)| (name, Some(text(one, "kit")).filter(|kit| !kit.is_empty()).map_or_else(String::new, |kit| format!("{kit}{ending}"))))
+    };
+    for (name, kind) in of_words.chain(of_objects).chain(ending("parts", "Part")).chain(ending("shapes", "Shape")) {
+        if !is_a_type(&kind) || types.contains(&kind) {
+            return Err(format!("{name}: \"{kind}\" is no name of a type, or that of another one"));
+        }
+        types.push(kind);
+    }
+    Ok(())
+}
+
 /// The first mistake: a name that leads nowhere, a word that is none of the description's, or a version that is not there yet.
 pub fn check(data: &Json) -> Result<(), String> {
     let version = data.get("version").and_then(Json::whole).filter(|&version| version >= 1).ok_or("version is not a whole number from 1")?;
@@ -55,6 +102,7 @@ pub fn check(data: &Json) -> Result<(), String> {
         Some(since) if (1..=version).contains(&since) => Ok(()),
         _ => Err(format!("{place}: since is not a version from 1 to {version}")),
     };
+    check_names(data)?;
     for (name, entry) in entries(data, &["limits"]) {
         let place = format!("limits.{name}");
         since(entry, &place)?;
@@ -111,12 +159,19 @@ fn check_field(data: &Json, field: &Json, in_a_view: bool) -> Result<(), String>
     let known = match holds {
         "exactly" => !of.is_empty(),
         "word" => there("words", of),
-        "object" | "named" | "in order" => there(group, of),
+        "object" | "lists by name" | "in order" => there(group, of),
         "list" => there(group, of) || !in_a_view && there("kinds", of),
         _ => of.is_empty(),
     };
     if !known {
         return Err(format!("of is \"{of}\", which is not there"));
+    }
+    if let Some(name) = ["needed", "figure", "from_the_core"].into_iter().find(|name| field.get(name).is_some() && !is(field, name)) {
+        return Err(format!("{name} is said with true, or not at all"));
+    }
+    let written = if in_a_view { constants::holds(data, field) } else { typescript::holds(data, field, holds) };
+    if written.is_none() {
+        return Err(format!("\"{holds}\" with \"{of}\" cannot be written in {}", if in_a_view { "Rust" } else { "TypeScript" }));
     }
     for name in ["least", "most"] {
         if field.get(name).is_some() && limit(data, field, name).and_then(Json::number).is_none() {

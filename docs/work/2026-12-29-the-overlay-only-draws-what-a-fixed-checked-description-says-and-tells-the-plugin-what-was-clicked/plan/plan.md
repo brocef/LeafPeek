@@ -74,9 +74,10 @@ No behaviour changes.
   - `rust/types/src/ui/check/shapes.rs` and `check/parts.rs`: the lists of fields come from `words.rs`
   - `rust/host/src/plugins/drawing.rs`: its limits come from there; the names stay
   - `rust/dev/src/main.rs`, `rust/dev/tests/repository/main.rs`: the new command and module
-  - `CONTRIBUTING.md`, `AGENTS.md`: after changing `elements.json`, run the command, and never edit what it writes
+  - `CONTRIBUTING.md`, `AGENTS.md`: after changing `elements.json`, run the command, and never edit what it writes. The line for `AGENTS.md` waits for the owner, who sees it in the text for the day when Python leaves
 - **The rules between fields** stay in `check/parts.rs` and `check/shapes.rs`. Each gets a sentence and a name in `elements.json`, by which 1b finds its case.
 - **Limits that are not used yet** (those of a view) stand in the description from the start. 1c is the first to use them.
+- **Left out on purpose:** the least and the most size of a label's letters. The core does not hold to them before 1c, so they come into the description with it.
 - **Proof:** all cases of `valid.json` and `refused.json` give the same answers as before. All answer books agree without a change. A changed letter in a written file makes the new test fail.
 - **Meets:** criteria 1 and 3.
 

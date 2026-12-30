@@ -2687,6 +2687,9 @@ What a plugin can draw is written in one place (decided 2026-12-29), `rust/types
 the version since which each exists. `cargo dev elements` writes from it what the check, the plugin kit's types, the web library and `docs/plugins.md` need.
 Rules between fields stay code, since a table that could say them would be a language of its own.
 
+The same file says what the overlay takes of a whole view, and `rust/types/src/ui/check/view.rs` checks a view by it. The overlay does not use that check yet.
+While the plugins' answer books are compared, every drawing in them goes through it as well, so a check that refuses what LeafPeek's plugins draw is found at once.
+
 **Reading a plugin's output** (decided 2026-12-16, after the combined review of UI parts and the overlay canvases). The host
 reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`
 waits in a box of one place, and a newer one replaces it unchecked, so a plugin's newest drawing never waits behind older

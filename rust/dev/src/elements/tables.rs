@@ -3,7 +3,7 @@
 use types::Json;
 
 use super::constants::thousands;
-use super::described::{entries, is, limit, text, words};
+use super::described::{entries, fields_of, is, limit, text, words};
 
 const NAMES: [&str; 5] = ["values", "parts", "objects", "shapes", "limits"];
 
@@ -60,7 +60,7 @@ fn what(data: &Json, field: &Json) -> String {
         "truth" => "`true` or `false`".to_owned(),
         "number" => numbered("a number"),
         "whole" => numbered("a whole number"),
-        "place" => "pixels".to_owned(),
+        "place" => numbered("pixels"),
         "word" => {
             if let Some(called) = data.get("words").and_then(|all| all.get(of)).map(|list| text(list, "called")).filter(|called| !called.is_empty()) {
                 return called.to_owned();
@@ -104,7 +104,7 @@ fn field(data: &Json, name: &str, field: &Json) -> String {
 
 /// All fields of an element but these.
 fn fields(data: &Json, element: &Json, but: &[&str]) -> String {
-    entries(element, &["fields"]).filter(|(name, _)| !but.contains(name)).map(|(name, one)| field(data, name, one)).collect::<Vec<_>>().join("; ")
+    fields_of(element).filter(|(name, _)| !but.contains(name)).map(|(name, one)| field(data, name, one)).collect::<Vec<_>>().join("; ")
 }
 
 fn kit(element: &Json) -> String {

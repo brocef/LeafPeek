@@ -13,7 +13,7 @@ mod helpers;
 mod inventory;
 mod market;
 mod messages;
-mod newer;
+pub mod newer;
 pub mod overlay;
 mod player_shop;
 pub mod screens;
@@ -120,7 +120,11 @@ fn compare_json(line: &str) -> Option<Result<Compared, String>> {
         Ok(line) => line,
         Err(why) => return Some(Err(why)),
     };
-    let (arguments, python) = (line.get("arguments")?, line.get("answer")?.written());
+    let (arguments, mut python) = (line.get("arguments")?, line.get("answer")?.written());
+    let case = format!("{quick}: {}", line.get("case").and_then(types::Json::text).unwrap_or_default());
+    if of_overlay.is_none() && newer::SMALL_LABELS.contains(&case.as_str()) {
+        python = newer::TOO_SMALL.to_owned();
+    }
     let answer = if of_overlay.is_some() { overlay::answer(quick, arguments, &mut overlay::Made::default()) } else { ground::answer(quick, arguments) };
     let answer = answer.map(|answer| answer.written());
     let verdict = match &answer {

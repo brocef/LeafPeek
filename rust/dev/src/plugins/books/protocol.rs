@@ -15,6 +15,8 @@ use super::super::settings::{texts, truth};
 use super::super::{locked, text};
 use super::{Warnings, as_book, content, declared, group, one};
 
+pub const BOOK: &str = "plugin-protocol";
+
 pub fn draw(message: &Json, given: &Json) -> Result<Json, String> {
     let as_text = message.object().filter(|fields| fields.len() == 1).and_then(|fields| fields.get("json_text")).and_then(Json::text);
     let read = as_text.map(Json::parse).transpose()?;

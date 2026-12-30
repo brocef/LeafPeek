@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use reader::tables::icons;
 use types::protocol::Fact;
 pub(crate) use types::ui::check::MOST_BUTTONS;
-use types::ui::check::{At, Checked, Count, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts};
-use types::ui::check::{MOST_DATA, MOST_DRAWN, MOST_IDS, MOST_LETTERS, MOST_PANEL, MOST_POINTS};
+use types::ui::check::{At, Checked, Count, FARTHEST, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 
 use crate::following::{Follows, Moved};
@@ -42,12 +41,13 @@ fn icon(item: &Json) -> Option<i64> {
     .map(i64::from)
 }
 
-/// A place moved by so many pixels. A whole number stays one.
+/// A place moved by so many pixels. A whole number stays one. None where no shape can stand, since the overlay would refuse the whole drawing for it.
 fn moved(at: &Json, by: i64) -> Option<Json> {
-    match at {
-        Json::Whole(at) => at.checked_add(by).map(Json::Whole),
-        other => other.number().map(|at| Json::Fraction(at + by as f64)),
-    }
+    let to = match at {
+        Json::Whole(at) => Json::Whole(at.checked_add(by)?),
+        other => Json::Fraction(other.number()? + by as f64),
+    };
+    to.number().is_some_and(|to| to.abs() <= FARTHEST as f64).then_some(to)
 }
 
 fn as_json(parts: Vec<Object>) -> Vec<Json> {
@@ -66,20 +66,6 @@ impl Drawing {
         }
         let mut count = Count::default();
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
-        for (found, most, what) in [
-            (count.shapes, MOST_DRAWN, "shapes"),
-            (count.entries, MOST_PANEL, "panel entries"),
-            (count.points, MOST_POINTS, "chart points"),
-            (count.letters, MOST_LETTERS, "letters"),
-            (count.ids, MOST_IDS, "ids"),
-            (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
-            (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together"),
-        ] {
-            if found > most {
-                let most = if most < 1000 { most.to_string() } else { format!("{},{:03}", most / 1000, most % 1000) };
-                return Err(format!("too much to draw: more than {most} {what}"));
-            }
-        }
         if !checked.data.is_plain() {
             return Err("its data cannot be sent as JSON".to_string());
         }
@@ -98,10 +84,14 @@ impl Drawing {
             shapes.push(check_grouped(entry, &place, count, Some(&names), |entry, count| check_shape(entry, &place, count))?);
         }
         let panel = check_panel(list("panel").unwrap_or(&Json::Null), count, "panel", Some(&names), &icon)?;
+        let on_the_game = *count;
         let explains = list("explains").map(|given| check_explains(given, panel.len(), count)).transpose()?.unwrap_or_default();
         // Counted with the panel: one drawing's limits hold all its lists
         let web_panel = list("web_panel").map(|given| check_panel(given, count, "web panel", None, &icon)).transpose()?;
         let overview = list("overview").map(|given| check_panel(given, count, "overview", None, &icon)).transpose()?;
+        check_limits(count)?;
+        // Once more as the overlay counts what it gets, which is this without the lists for web pages and with today's rows turned into parts
+        check_limits(&Count { entries: on_the_game.entries + on_the_game.turned, ..on_the_game })?;
         let mut items = items_in(&panel);
         items.extend([&web_panel, &overview].into_iter().flatten().flat_map(|parts| items_in(parts)));
         let fact = |(name, fact): (String, Fact)| {

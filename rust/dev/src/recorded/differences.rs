@@ -3,7 +3,7 @@
 
 use types::{Json, Object};
 
-/// The case, the way to the place in its answer (names and numbers with `|` between), what Rust answers there, and why.
+/// The case, the way to the place in its answer (names and numbers with `|` between; empty for the whole answer), what Rust answers there, and why.
 pub type Difference = (&'static str, &'static str, Rust, &'static str);
 
 pub enum Rust {
@@ -186,7 +186,7 @@ pub fn put_from(wanted: &[Difference], case: &str, given: &Json, answer: &mut Js
     let mut count = 0;
     for (_, place, rust, why) in wanted.iter().filter(|(name, ..)| *name == case) {
         let mut at = &mut *answer;
-        for part in place.split('|') {
+        for part in place.split('|').filter(|part| !part.is_empty()) {
             at = match at {
                 Json::List(values) => part.parse::<usize>().ok().and_then(|part| values.get_mut(part)),
                 Json::Object(fields) => fields.get_mut(part),

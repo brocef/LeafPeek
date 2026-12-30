@@ -8,6 +8,7 @@ use market::rows::Row;
 use reader::tables::items;
 use types::{Json, Object};
 
+use crate::through_overlay::Way;
 use crate::visits::differences;
 
 /// The groups that a player can hide.
@@ -319,9 +320,17 @@ fn compared(plain: &Json, priced: &Json, shop: &Rows, seen: &mut Seen) -> Result
 }
 
 /// Plays a step with the prices too. `gave`, `log` and `database`: what came without them.
-pub fn step(evening: &mut Evening, (at, message): (f64, &Json), (gave, log, database): (Option<&Json>, &Json, &Json), shop: &mut Rows, seen: &mut Seen) -> Result<(), String> {
+pub fn step(
+    (evening, way): (&mut Evening, &Way),
+    (at, message): (f64, &Json),
+    (gave, log, database): (Option<&Json>, &Json, &Json),
+    shop: &mut Rows,
+    seen: &mut Seen,
+) -> Result<(), String> {
     shop.follow(message);
-    match (gave, evening.answer(at, message)?.map(crate::plugins::without_follows).as_ref()) {
+    let priced = evening.answer(at, message)?;
+    priced.iter().try_for_each(|drawing| way.take("market_analyzer", drawing))?;
+    match (gave, priced.map(crate::plugins::without_follows).as_ref()) {
         (None, None) => {}
         (Some(plain), Some(priced)) => compared(plain, priced, shop, seen)?,
         _ => return Err("only one of both draws".to_owned()),

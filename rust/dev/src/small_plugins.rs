@@ -8,6 +8,8 @@ use types::{Json, Object};
 
 use python::sha256;
 
+use crate::through_overlay::{Way, some_went};
+
 /// Sends a message, and gives the answers.
 type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
 
@@ -140,6 +142,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         return Err("this is no book of format 1".to_owned());
     }
     let (mut run, mut send) = (String::new(), begun(&book, false)?);
+    let (way, plugin) = (Way::new()?, if book == "plugin debugger" { "debugger" } else { "party_quester" });
     let (mut state, mut answer) = (Json::Null, Json::Null);
     let (mut equal, mut step, mut different) = (0, 0, Vec::<String>::new());
     for (number, line) in (2..).zip(lines) {
@@ -156,14 +159,14 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if given.get("type").and_then(Json::text) == Some("state") {
             state = given.clone();
         }
-        let plugin = if book == "plugin quester" { "party_quester" } else { "debugger" };
         given = unpacked(&given);
         // Some runs show the Debugger readers of somebody else's extension. The core hands no such thing to a plugin that says what it reads, but the Debugger's own
         // code for it is compared all the same
         if !has_a_strange_name(&given) {
             given = web::plugins::as_it_gets(plugin, &given);
         }
-        let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, compared));
+        let sent = send(&given).and_then(|sent| sent.iter().try_for_each(|message| way.take(plugin, message)).map(|()| sent));
+        let rust = sent.map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
             rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))
         } else {
@@ -190,5 +193,5 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     }
     println!("{book}: {equal} steps equal, {} runs differ", different.len());
     different.iter().take(20).for_each(|run| println!("  DIFFERENT: {run}"));
-    Ok(equal > 0 && different.is_empty())
+    Ok(some_went() && equal > 0 && different.is_empty())
 }
