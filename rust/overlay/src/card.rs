@@ -167,7 +167,7 @@ impl Card {
                 y += gap_above(line, sizes);
             }
             let (drawn, took) = cards.draw(line, At { x, y, width: inner, budget: budget - used, plugin: &self.name });
-            shapes.extend(drawn);
+            shapes.extend(drawn.into_shapes());
             used += took;
             y += line.height;
         }

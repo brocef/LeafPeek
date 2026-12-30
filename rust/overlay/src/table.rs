@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 
 use look::{Named, Tone};
-use system::{Action, Button, Picture, Shape};
+use system::{FromPlugin, Picture};
 use types::ui::{Table, TableRow as GivenRow};
 
+use crate::Rect;
 use crate::cards::{At, CardLine, Cards, What};
+use crate::from_plugin::Drawn;
 use crate::ink::ink;
 use crate::pieces::{Piece, Room, buttons_in};
 use crate::sizes::MORE;
@@ -142,34 +144,36 @@ impl Cards<'_> {
         narrowed(&widths, &narrowed(&whole, &least, room), room)
     }
 
-    pub(crate) fn draw_row(&self, row: &TableRow, height: f64, at: At) -> (Vec<Shape>, usize) {
-        let (mut drawn, mut used, mut x): (Vec<Shape>, usize, f64) = (Vec::new(), 0, at.x);
+    pub(crate) fn draw_row(&self, row: &TableRow, height: f64, at: At) -> (Drawn, usize) {
+        let (mut drawn, mut used, mut x) = (Drawn::default(), 0, at.x);
         for cell in &row.cells {
-            if let Some(item) = cell.item.filter(|_| cell.place > 0.0) {
-                drawn.extend(self.icon_shape(item, x, at.y, height));
+            if let Some(item) = cell.item.filter(|_| cell.place > 0.0)
+                && let Some(icon) = self.icon_shape(item, x, at.y, height)
+            {
+                drawn.push(icon);
             }
             let budget = if row.titles { 0 } else { at.budget - used };
             let (more, took) = self.draw_pieces(&cell.pieces, &Room { cell: !row.titles, budget, ..at.room(x + cell.place, height, cell.width - cell.place) });
-            drawn.extend(more);
+            drawn.append(more);
             used += took;
             x += cell.width + self.sizes.column_gap;
         }
         let Some(id) = row.id.as_ref().filter(|_| at.budget > 0) else { return (drawn, used) };
         let text = row.cells.iter().flat_map(|cell| &cell.pieces).map(|piece| piece.text.as_str()).collect::<Vec<_>>().join(" ");
-        let action = Action::Click { plugin: at.plugin.to_string(), id: id.clone() };
-        let body = self.body;
-        (vec![Button { size: body.size, face: body.face, weight: body.weight, drawn, ..Button::new(at.x, at.y, at.width, height, text, action) }.into()], 1)
+        let mut row = Drawn::default();
+        row.push_button(Rect::new(at.x, at.y, at.width, height), &text, FromPlugin::Click { plugin: at.plugin.to_string(), id: id.clone() }, &self.body, drawn);
+        (row, 1)
     }
 
     /// An item's icon in the middle of its place, whose left edge is at x in a row at y; nothing while it is not there.
-    fn icon_shape(&self, item: i64, x: f64, y: f64, height: f64) -> Option<Shape> {
+    fn icon_shape(&self, item: i64, x: f64, y: f64, height: f64) -> Option<Picture> {
         let pixels = self.icon.and_then(|icon| icon(item))?;
         let (rows, columns) = (pixels.height() as f64, pixels.width() as f64);
         let side = self.sizes.icon;
         let larger = (side / rows.max(columns)).min(self.sizes.u); // than its own pixels; never beyond the size at which the game shows it
         let (w, h) = ((columns * larger).round_ties_even().max(1.0), (rows * larger).round_ties_even().max(1.0));
         // On whole pixels of the picture, so that it is not blurred by lying between them.
-        Some(Picture::new((x + (side - w) / 2.0 + 0.5).floor(), (y + (height - h) / 2.0 + 0.5).floor(), w, h, pixels).into())
+        Some(Picture::new((x + (side - w) / 2.0 + 0.5).floor(), (y + (height - h) / 2.0 + 0.5).floor(), w, h, pixels))
     }
 }
 

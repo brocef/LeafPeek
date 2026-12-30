@@ -2,10 +2,11 @@
 //! `leafpeek/host/overlay_layout.py`.
 
 use look::{Corners, Named};
-use system::{Action, Colour, RoundedBox, Shape};
+use system::{Colour, FromPlugin, RoundedBox};
 
-use crate::buttons::leaf_button;
+use crate::buttons::leaf;
 use crate::cards::Cards;
+use crate::from_plugin::Drawn;
 use crate::ink::ink;
 use crate::sizes::{Font, MORE, break_word, cut, width};
 use crate::{Rect, Sizes};
@@ -76,8 +77,8 @@ impl Cards<'_> {
     }
 
     /// Left to right. Gives the shapes and how many buttons were used.
-    pub(crate) fn draw_pieces(&self, pieces: &[Piece], room: &Room) -> (Vec<Shape>, usize) {
-        let (mut shapes, mut used, mut x): (Vec<Shape>, usize, f64) = (Vec::new(), 0, room.x);
+    pub(crate) fn draw_pieces(&self, pieces: &[Piece], room: &Room) -> (Drawn, usize) {
+        let (mut shapes, mut used, mut x) = (Drawn::default(), 0, room.x);
         let right = room.most.map(|most| room.x + most);
         for piece in pieces {
             let mut w = self.piece_width(piece);
@@ -92,12 +93,12 @@ impl Cards<'_> {
                     across = across.min(right - x);
                 }
                 let place = Rect::new(x, room.y + (room.height - down) / 2.0, across, down);
-                let action = Action::Click { plugin: room.plugin.to_string(), id: id.clone() };
-                shapes.push(leaf_button(&self.sizes, self.measure, place, &text, action, &piece.font, ink(Named::Vellum)).into());
+                let does = FromPlugin::Click { plugin: room.plugin.to_string(), id: id.clone() };
+                shapes.push_button(place, &text, does, &piece.font, leaf(&self.sizes, self.measure, place, &text, &piece.font, ink(Named::Vellum)));
                 used += 1;
                 w = across;
             } else if piece.fill.is_some() {
-                shapes.extend(chip_shapes(self, Rect::new(x, room.y, w, room.height), &piece.saying(text)));
+                shapes.append(chip_shapes(self, Rect::new(x, room.y, w, room.height), &piece.saying(text)));
             } else {
                 // A button past the most that are drawn: its text where it was.
                 let mut pad = if piece.click.is_some() { self.sizes.chip_pad / 2.0 } else { 0.0 };
@@ -105,7 +106,7 @@ impl Cards<'_> {
                     // A column can be narrower than a button's sides.
                     pad = pad.min((w - width(self.measure, &text, &piece.font)).max(0.0) / 2.0);
                 }
-                shapes.push(piece.font.text_in(x + pad, room.y, text, piece.colour, room.height).into());
+                shapes.push(piece.font.text_in(x + pad, room.y, text, piece.colour, room.height));
             }
             x += w + self.piece_gap();
         }
@@ -284,10 +285,13 @@ impl Lines<'_> {
 }
 
 /// A chip: its surface with a ring, and its text in the middle.
-fn chip_shapes(cards: &Cards, place: Rect, piece: &Piece) -> [Shape; 2] {
+fn chip_shapes(cards: &Cards, place: Rect, piece: &Piece) -> Drawn {
     let Rect { x, y, width: w, height: h } = place;
     let text_width = width(cards.measure, &piece.text, &piece.font);
-    [chip_surface(&cards.sizes, place, piece.fill).into(), piece.font.text_in(x + (w - text_width) / 2.0, y, piece.text.as_str(), piece.colour, h).into()]
+    let mut found = Drawn::default();
+    found.push(chip_surface(&cards.sizes, place, piece.fill));
+    found.push(piece.font.text_in(x + (w - text_width) / 2.0, y, piece.text.as_str(), piece.colour, h));
+    found
 }
 
 pub(crate) fn chip_surface(sizes: &Sizes, place: Rect, fill: Option<Colour>) -> RoundedBox {

@@ -412,7 +412,7 @@ fn the_overlay_s_log_keeps_no_names_shop_titles_or_chat() {
     let everything = |shown: &str| names_in(shown).len() == 11;
     writeln!(to, "{}", view("title")).unwrap();
     let shapes = overlay_shows("every name", everything);
-    let click = |shape: &Shape| if let Shape::Button(Button { action: action @ Action::Click { .. }, .. }) = shape { Some(action.clone()) } else { None };
+    let click = |shape: &Shape| if let Shape::Button(Button { action: action @ Action::FromPlugin(_), .. }) = shape { Some(action.clone()) } else { None };
     locked(&SHOWN).1 = shapes.iter().find_map(click);
     CHANGED.notify_all();
     while !run.lines.recv_timeout(PATIENCE).unwrap().contains(&in_json(BUYER)) {} // the click reaches the host

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use leafpeek_system as system;
 use picture::Pixels;
-use system::{Action, Button, CaptureReason, Colour, Event, Frame, GameWindow, Line, Outline, Picture, Rect, Shape, Size, System};
+use system::{Action, Button, CaptureReason, Colour, Event, Frame, FromPlugin, GameWindow, Line, Outline, Picture, Rect, Shape, Size, System};
 
 fn window(width: u32, height: u32) -> GameWindow {
     let screen = Rect { x: 10.0, y: 20.0, width: 8.0, height: 6.0 };
@@ -45,4 +45,14 @@ fn shapes_have_python_s_defaults_and_are_compared_by_what_they_hold() {
     assert!(!Shape::from(button.clone()).draws());
     assert_eq!(Event::Pressed(button.action), Event::Pressed(Action::Nothing));
     assert_eq!("#0a0B0c".parse().map(|colour: Colour| colour.to_string()), Ok("#0a0b0c".to_owned()));
+}
+
+/// Whatever a plugin draws, a press on it tells that plugin which element it was, and does nothing else. The match names every kind and has no line for the rest: a
+/// new kind stops the build here until somebody has asked what a page in the browser could do with it on the player's computer.
+#[test]
+fn what_a_plugin_draws_can_only_be_clicked() {
+    let what = |does: &FromPlugin| match does {
+        FromPlugin::Click { plugin, id } => format!("tells {plugin} of {id}"),
+    };
+    assert_eq!(what(&FromPlugin::Click { plugin: "tracker".to_owned(), id: "reset".to_owned() }), "tells tracker of reset");
 }

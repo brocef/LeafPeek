@@ -8,6 +8,7 @@ mod buttons;
 mod card;
 mod cards;
 mod dock;
+mod from_plugin;
 mod game;
 pub mod hide;
 mod ink;
