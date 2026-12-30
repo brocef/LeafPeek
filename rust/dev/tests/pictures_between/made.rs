@@ -181,6 +181,8 @@ pub struct Left {
     pub read: Vec<f64>,
     /// The time of each asking, and when there was an answer.
     pub answers: Vec<(f64, f64)>,
+    /// How often the host was woken once more before a look. Each can be a step besides: whether it is depends on how quick the computer is.
+    pub woken: usize,
     /// The whole steps that the director asked for, and how long the run lasted.
     pub asked: usize,
     pub lasted: f64,
@@ -363,6 +365,7 @@ impl Director {
         held.open = held.over;
         if look {
             drop(held);
+            self.change(|inner| inner.left.woken += 1);
             self.wakes_the_host(); // it comes to the closed gate, so nothing of the step is left
             held = self.until(self.held(), "the host does not come back", |inner| inner.host_waits.is_some());
         }

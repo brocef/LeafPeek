@@ -184,8 +184,8 @@ fn uncounted(left: &Left) -> Vec<String> {
     if broke != 1 {
         found.push(format!("{broke} lines in the log on the picture between that broke off"));
     }
-    // The host steps by the computer's own clock too: at most each 0.1 seconds, and once more when it begins and ends
-    let most = left.asked + (left.lasted / 0.1) as usize + 2;
+    // The host steps by the computer's own clock too: at most each 0.1 seconds, and once more when it begins and ends. And it can step when it is woken before a look
+    let most = left.asked + left.woken + (left.lasted / 0.1) as usize + 2;
     found.extend(left.stepped.iter().filter(|(name, times)| *name != DEBUGGER && **times > most).map(|(name, times)| format!("{name} was stepped {times} times, not {most}")));
     found
 }
