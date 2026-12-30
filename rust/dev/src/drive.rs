@@ -95,7 +95,13 @@ pub fn serve(python: &Path, plugins: &Path, folder: &Path) -> Result<(), String>
     };
     let own: Own = Arc::new(Mutex::new(manifests.iter().map(own).collect()));
     let (queue, due, begun) = (Queue::default(), Due::default(), Instant::now());
-    let programs = Programs { processes: Arc::new(crate::own::OwnProcesses), files: Arc::new(Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)) };
+    let programs = Programs {
+        processes: Arc::new(crate::own::OwnProcesses),
+        files: Arc::new(Disk),
+        environment: std::env::vars_os().collect(),
+        own: Arc::new(|_| Ok(None)),
+        barred: Arc::new(|_| None),
+    };
     let (subscribed, settings, logs) = (queue.clone(), own.clone(), folder.join("logs").join("plugins"));
     let given = Given {
         subscribe: Arc::new(move |kinds| {

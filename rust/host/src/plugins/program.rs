@@ -31,6 +31,9 @@ const ENDED_WAIT: f64 = 5.0;
 /// The words that start a plugin. The error says why it cannot be started.
 pub type OwnCommand = Arc<dyn Fn(&Manifest) -> Result<Option<Vec<OsString>>, String> + Send + Sync>;
 
+/// Why a plugin may not run here (`Starts::barred`).
+pub type Barred = Arc<dyn Fn(&Manifest) -> Option<String> + Send + Sync>;
+
 /// Starts each plugin as a program of its own.
 pub struct Programs {
     pub processes: Arc<dyn Processes>,
@@ -39,9 +42,14 @@ pub struct Programs {
     pub environment: Vec<(OsString, OsString)>,
     /// How a plugin that comes with LeafPeek is started, which is this same program with another command. None for any other, whose plugin.yaml says it.
     pub own: OwnCommand,
+    pub barred: Barred,
 }
 
 impl Starts for Programs {
+    fn barred(&self, manifest: &Manifest) -> Option<String> {
+        (self.barred)(manifest)
+    }
+
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let manifest = start.manifest;
         self.files.make_folders(start.data_folder).map_err(|error| said(&error, start.data_folder))?;
@@ -395,7 +403,8 @@ mod tests {
             if let Some(manifest) = &mut manifest {
                 manifest.command = command.iter().map(|&word| word.to_string()).collect();
             }
-            let programs = Programs { processes, files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)) };
+            let programs =
+                Programs { processes, files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)), barred: Arc::new(|_| None) };
             let data = folder.join("data").join("one");
             let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
                 programs.start(Start {

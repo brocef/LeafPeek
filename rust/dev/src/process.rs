@@ -142,7 +142,13 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
         icons: None,
         starts: starts.unwrap_or_else(|| {
             let environment = std::env::vars_os().collect();
-            Arc::new(Programs { processes: Arc::new(OwnProcesses), files: Arc::new(Disk), environment, own: Arc::new(|manifest| in_rust(&manifest.name)) })
+            Arc::new(Programs {
+                processes: Arc::new(OwnProcesses),
+                files: Arc::new(Disk),
+                environment,
+                own: Arc::new(|manifest| in_rust(&manifest.name)),
+                barred: Arc::new(|_| None),
+            })
         }),
         plugin_log: Box::new(move |name, sizes| Some(starts_log.plugin_log(&starts_folder, name, sizes))),
         saying: Arc::new(Sentences::new(reader::analysis::ALL)),

@@ -711,9 +711,9 @@ fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_sa
     assert_eq!(first.ended.join().unwrap(), 0);
 }
 
-/// As some disks of a network are.
+/// As some disks of a network are. Two LeafPeeks may then use one folder, and neither writes records there.
 #[test]
-fn a_disk_that_knows_no_locks_stops_nobody() {
+fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
     #[derive(Debug)]
     struct NoLocks;
     impl Files for NoLocks {
@@ -741,8 +741,53 @@ fn a_disk_that_knows_no_locks_stops_nobody() {
         }
     }
     let folder = Folder::new();
-    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
-    assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
+    let begin = || {
+        let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
+        let running = run.lines.recv_timeout(PATIENCE).unwrap();
+        assert!(running.starts_with("Running with Party Quester. Turned off: Debugger, Market Analyzer, Progression Tracker. "), "{running}");
+        let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+        (run, port)
+    };
+    let of = |port, name: &str| {
+        let view = view(port);
+        let plugin = view.get("plugins").and_then(Json::list).unwrap().iter().find(|one| one.get("name").and_then(Json::text) == Some(name)).unwrap().clone();
+        (plugin.get("on").and_then(Json::truth).unwrap(), plugin.get("problem").and_then(Json::text).unwrap().to_owned())
+    };
+    let turn = |port, name: &str, on: bool| {
+        let message = types::Object::new().with("type", "turn").with("plugin", name).with("on", on);
+        assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
+    };
+    let why = "is off: LeafPeek's folder could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too, and two would spoil each other's records. A new start tries again.";
+    let keepers = [("market_analyzer", "Market Analyzer"), ("progression_tracker", "Progression Tracker")];
+    let runs = [begin(), begin()]; // nobody can refuse the second one
+    for (run, port) in &runs {
+        for (name, title) in keepers {
+            assert_eq!(of(*port, name), (false, format!("{title} {why}")));
+            turn(*port, name, true); // the log has it already
+            turn(*port, name, false);
+            when("a plugin that nobody wants still has a problem", || of(*port, name).1.is_empty().then_some(()));
+            turn(*port, name, true);
+            when("it does not say again why it is off", || (of(*port, name) == (false, format!("{title} {why}"))).then_some(()));
+        }
+        assert_eq!(of(*port, "party_quester"), (true, String::new()));
+        let said =
+            "the folder ~ could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off. A new start tries again";
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains(said), "{errors}");
+        for (name, _) in keepers {
+            assert_eq!(errors.matches(&format!("the plugin {name} is off: ")).count(), 2, "at the start, and after it was turned off and on: {errors}");
+        }
+    }
+    for (run, _) in runs {
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0);
+    }
+    assert!(keepers.iter().all(|(name, _)| !folder.0.join("plugin-data").join(name).exists()));
+    // Their settings are as before, so they run again once the disk knows locks
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given::default());
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. "), "{running}");
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
+    assert!(keepers.iter().all(|(name, _)| folder.0.join("plugin-data").join(name).exists()));
 }

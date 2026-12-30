@@ -1,6 +1,7 @@
 ## Changed
 
 - Progression Tracker: if you only turn the pages of one player's shop for two minutes, your session now says that you seem to be away and leaves that time out, until it goes on by itself at your next sign, such as the mouse on another item or a window that you open or close. Until now this was so only with the Market Analyzer and the Debugger off.
+- Where LeafPeek's folder cannot be locked, as on some network drives, the Market Analyzer and the Progression Tracker now stay off and say why: LeafPeek cannot see there whether another LeafPeek uses the folder too, and two could spoil their records. A new start tries again, and on a disk where it works they run as before. Your settings for them stay.
 
 ## For plugin authors
 
