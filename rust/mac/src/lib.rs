@@ -4,8 +4,10 @@
 //! **Nothing here takes a picture of the screen, asks for the permission to do so, speaks with the internet or starts a program.** The players' one program,
 //! the overlay, holds this package. What it must not hold is in `mac-dev`, for developers.
 //!
-//! LeafPeek only looks: nothing is sent to the game, nothing of it is read but its window's place in macOS' list, and no key and no movement
-//! of the mouse is ever made (docs/design.md, section 2).
+//! LeafPeek only looks: nothing is sent to the game, and no key and no movement of the mouse is ever made (docs/design.md, section 2). What it reads is macOS'
+//! list of windows (list.rs): of each window that it asks for the number, the owner's name and process number, the title, the layer, how see-through it is,
+//! whether it is on the screen, and its place. macOS gives titles only to a program that may take pictures of the screen. The players' overlay is not given out
+//! before titles are in `mac-dev` alone.
 //!
 //! `unsafe` marks a call whose correctness Rust cannot check by itself, which holds for most calls of a system. It is allowed in this package, in `windows`,
 //! and in the two for developers beside them alone, and beside each use stands why it is right.
