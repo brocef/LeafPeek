@@ -191,14 +191,14 @@ test("a page that is newer than the overlay leaves out what the overlay does not
 });
 
 test("a plugin from a file that stands in for one of LeafPeek's has the sign on the overlay, and the other has none", { skip }, async (t) => {
-  const [plugin] = VIEW.plugins, standsIn = { ...plugin, name: "market_analyzer", title: "Market Analyzer", from: "file" };
+  const [plugin] = VIEW.plugins, standsIn = { ...plugin, name: "market_analyzer", title: "Market Analyzer", short_title: "Market", from: "file" };
   const site = await aSite(t, { ...VIEW, elements: 1, plugins: [{ ...plugin, name: "tracker", from: "leafpeek" }, standsIn] }), ours = await theOverlay(t, site.address);
   site.port = ours.port;
   const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
   opens(t, address);
   await site.next("joined");
   const drawn = await ours.until("drawn", (words) => words.includes(MARK));
-  assert.equal(drawn.split("file · Market Analyzer").length - 1, 2, drawn); // its card and its chip
+  assert.equal(drawn.split("file · Market").length - 1, 2, drawn); // its card and its chip
   assert.ok(drawn.includes("Tracker") && !drawn.includes("file · Tracker"), drawn);
   await ours.ends();
 });
