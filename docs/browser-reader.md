@@ -71,6 +71,38 @@ Any web server can do it, under an address that ends in `/<version>/`:
 
 `web/library/src/reader/work.ts` is the worker, and `rust.ts` beside it loads the program. The program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk. What the reader of 0.3 kept in a player's browser, this one opens.
 
+## How a picture reaches the program
+
+The browser hands over a shared picture as a frame (`VideoFrame`), often in the form of video, and LeafPeek needs its red, green and blue. `web/library/src/reader/pixels.ts` knows four ways to them:
+
+| Way | What it does | What it costs at 2560 x 1440 |
+|---|---|---|
+| `own` | copies the frame as the browser holds it (`copyTo`), and LeafPeek's program makes the colours | 0.1 ms and some 3 ms for the colours. Our made-up frames in the graphics chip took 1.6 ms to copy |
+| `copy` | the browser copies the frame into the program's own memory (`copyTo`) | 0.5 ms for a frame in ordinary memory, 7 ms for one in the graphics chip's |
+| `graphics` | draws it on a canvas in the graphics chip and reads that back | about 3.5 ms for either. For frames in ordinary memory the browser then holds some 800 MB more |
+| `plain` | draws it on a plain canvas and reads that back | 4.6 and 8.4 ms. For frames in ordinary memory the browser then holds some 550 MB more |
+
+Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up frames. No browser says where a frame lies. A real shared window in Chrome on a Mac, measured the same day at 1920 x 1050, behaved like one in the graphics chip: 7.1 ms by `plain`, 5.6 by `copy`, 3.5 by `graphics`, and 0.1 for the copy that `own` makes.
+
+**How LeafPeek makes the colours.** Video holds brightness for each pixel, and colour once for 2 x 2 pixels. Chromium gives a pixel its block's colour when the frame lies in ordinary memory, and smooths the colour between the blocks in the graphics chip. `rust/picture/src/video.rs` does both. The first gives the canvas's very colours. The second is off by 1 at most, in 0.03 % of the pixels (Apple M5 Max; 13,876 recorded pictures, none of which read differently).
+
+- **LeafPeek tries `own` first.** The first three pictures of a share are drawn on the plain canvas, and what the program makes of the copy is compared with that. So LeafPeek finds the browser's rule, or that neither fits. When the colour lies in blocks, the browser's own `copy` is quicker, so LeafPeek tries that too and keeps `own` in reserve.
+- **Then, or when neither fits, it chooses among the other three.** The next three pictures go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
+- **The choice begins anew** when the size, the format, the visible part or the colour space changes, and with each share.
+- **While `own` is the way, it is compared again every two minutes,** counted by the pictures' own time. The browser may move the pictures between the graphics chip and ordinary memory during a share. Its rule for the colours changes then, and nothing in the frame says so.
+  - One picture with colour in it is drawn on a plain canvas, which goes at once, and LeafPeek reads that. When its own colours do not fit any more, it says so in the console and chooses anew.
+  - A picture that tells nothing, such as a grey one, is followed by another try ten seconds later.
+  - Two minutes, because a comparison is dear for one look and cheap over that time. It makes the look some 15 ms longer at 2560 x 1440 (9 become 25 ms in play), and there are 200 ms between two looks at the quickest pace. The browser's graphics process holds some 200 MB more for about a second.
+  - Formats with red, green and blue are not compared again: they have no such rule. And of every picture in ordinary memory that is drawn the browser keeps something, 270 to 430 MB after 80 comparisons. With pictures in the graphics chip nothing stayed.
+- **A copy that fails** means the plain canvas from then on. Two minutes later the ways are tried again, once in a share.
+- **After a copy that gives no answer within 5 seconds nothing is copied any more,** in this share or another, until LeafPeek starts anew. The browser may still write into the room that it was given, so that room is neither used nor given back.
+- **A picture without colour does not count,** since it would not show a difference.
+- **The graphics chip is tried only for some formats.** With I420 and I422 it mixes the colours of neighbouring pixels.
+- **Whenever a copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
+- **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "own", with the colour smoothed. ...`, with the time of a copy and how far the colours were off. For the other ways it names each one's time.
+
+A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped, and nothing is drawn any more, also when the copy fails.
+
 ## How a plugin is shut in
 
 Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page starts one yet:** what follows is there and tested, and the reader does not use it so far.

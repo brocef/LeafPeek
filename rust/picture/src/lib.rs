@@ -14,6 +14,7 @@ mod numbers;
 mod pixels;
 mod resize;
 pub mod spacing;
+pub mod video;
 
 pub use blur::blurred;
 pub use counting::{Bits, Counted, Shape, Test, places_holding, places_within};

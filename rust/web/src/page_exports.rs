@@ -5,6 +5,8 @@
 //! 2. makes the call, which says how many bytes the answer has;
 //! 3. asks `page_went_well`, and takes the answer from where `page_answer` says. When the call failed, the answer is why, in words.
 //!
+//! A picture that the browser copies here by itself has a room of its own (`page_picture_room`), since other calls are made while it does.
+//!
 //! The room and the answer belong to this program all the time. Rust follows no address that JavaScript gave, and nothing has to be freed by it.
 //!
 //! **When the program breaks in the middle of a call,** WebAssembly ends the call at once and cleans nothing up: `catch_unwind` catches nothing here, and
@@ -18,6 +20,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
+use std::thread::LocalKey;
 
 use files::Memory;
 use host::in_browser::KEPT_FORMAT;
@@ -79,6 +82,7 @@ thread_local! {
     /// What is given and what is answered have to stay where they are between two calls. They are apart from the page, as the
     /// files are.
     static ROOM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static PICTURE_ROOM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static ANSWER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     /// Where the last answer begins: in `ANSWER`, or in a file.
     static ANSWER_AT: Cell<*const u8> = const { Cell::new(std::ptr::null()) };
@@ -102,26 +106,48 @@ fn answered(answer: Result<Vec<u8>, String>) -> usize {
     length
 }
 
+type Room = LocalKey<RefCell<Vec<u8>>>;
+
 /// Does something with what stands in the room. Meanwhile the room is empty and free, so that a call that breaks leaves it so.
-fn with_the_room<T>(work: impl FnOnce(&[u8]) -> T) -> T {
-    let given = ROOM.take();
+fn with<T>(room: &'static Room, work: impl FnOnce(&[u8]) -> T) -> T {
+    let given = room.take();
     let done = work(&given);
-    ROOM.set(given); // the next picture needs as much
+    room.set(given); // the next picture needs as much
     done
 }
 
-/// Room for so many bytes, and where it is. Any call can move the memory as a whole, so the worker looks at `memory.buffer` anew after each one.
-#[unsafe(no_mangle)]
-pub extern "C" fn page_room(bytes: usize) -> *mut u8 {
-    let mut room = ROOM.take(); // the browser can refuse the memory, and then this call ends right there
+fn with_the_room<T>(work: impl FnOnce(&[u8]) -> T) -> T {
+    with(&ROOM, work)
+}
+
+fn room_for(its: &'static Room, bytes: usize) -> *mut u8 {
+    let mut room = its.take(); // the browser can refuse the memory, and then this call ends right there
     if room.capacity() < bytes {
         room = Vec::new(); // the old room goes before the new one is asked for
         room.reserve_exact(bytes);
     }
     room.resize(bytes, 0);
     let at = room.as_mut_ptr();
-    ROOM.set(room);
+    its.set(room);
     at
+}
+
+/// Room for so many bytes, and where it is. Any call can move the memory as a whole, so the worker looks at `memory.buffer` anew after each one.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_room(bytes: usize) -> *mut u8 {
+    room_for(&ROOM, bytes)
+}
+
+/// Room for a picture that the browser copies. It stays where it is until this or `page_forget_room` is called again.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_picture_room(bytes: usize) -> *mut u8 {
+    room_for(&PICTURE_ROOM, bytes)
+}
+
+/// The picture's room goes. Nothing may be written there any more.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_forget_room() {
+    PICTURE_ROOM.take();
 }
 
 /// The program broke, perhaps because its memory is full: from now on what was held back is there for `page_files` and `page_file`.
@@ -152,6 +178,30 @@ pub extern "C" fn page_call() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_picture(width: usize, height: usize) -> usize {
     answered(with_the_room(|room| PAGE.with(|page| page.borrow().picture(room, width, height))).map(String::into_bytes))
+}
+
+/// A step with the picture that the browser copied into the picture's room.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_picture_copied(width: usize, height: usize) -> usize {
+    answered(with(&PICTURE_ROOM, |room| PAGE.with(|page| page.borrow().picture_copied(room, width, height))).map(String::into_bytes))
+}
+
+/// The same with the bytes as the browser holds them. How they lie stands in the other room (`described` in page.rs).
+#[unsafe(no_mangle)]
+pub extern "C" fn page_picture_as_it_is() -> usize {
+    answered(with(&PICTURE_ROOM, |bytes| with_the_room(|how| PAGE.with(|page| page.borrow().picture_as_it_is(how, bytes)))).map(String::into_bytes))
+}
+
+/// How far that would be off the picture that was read last (`Page::off_the_last`). Nothing is read.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_off_the_last() -> usize {
+    answered(with(&PICTURE_ROOM, |bytes| with_the_room(|how| PAGE.with(|page| page.borrow().off_the_last(how, bytes)))).map(String::into_bytes))
+}
+
+/// The pixels of the picture that was read last: red, green, blue and opacity.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_last_picture() -> usize {
+    answered(PAGE.with(|page| page.borrow().last_picture()))
 }
 
 /// The number of what LeafPeek keeps in a browser (`KEPT_FORMAT`).
