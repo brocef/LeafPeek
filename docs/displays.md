@@ -38,7 +38,7 @@ host.stop()                                      # plugins have 2 seconds to sav
   what is in them), made with the defaults when missing. `Host(..., settings_folder=...)` puts them elsewhere. Settings marked `local`
   (the data folder, how many screenshots are kept, and whether recordings and debug pictures are saved) exist only with `local=True`, which
   `leafpeek run` passes on the player's own computer.
-- The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and in a web page. With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
+- The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and in a web page. With a `PushInput`, your program sets the pace. Hand over 5 pictures a second at most, also to `leafpeek host-process`: there every picture counts, and the rules were not tried with more. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
   While the game shows "Select a world/channel", `LocalCapture` takes up to 8 a second whatever was chosen, unless that is more. The view's `settings` do not change; `reading` then says how many really come.
 - `host.engine` gives the values and events themselves (design section 12.2).
 - `Host(..., reads=["player_shop"])` names the panels whose values your program takes from `host.engine`, by the names in docs/plugins.md, "What your plugin reads". Then only these, the
