@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use types::ui::check::{LONGEST_GROUP, MOST_GROUPS};
 use yaml::{Data, Id, Item};
 
 use super::write::{digits, excerpt, shape, too_long};
@@ -12,9 +13,6 @@ const KEYS: [&str; 7] = ["type", "default", "description", "minimum", "maximum",
 /// Letters.
 const LONGEST_NAME: usize = 40;
 const LONGEST_DESCRIPTION: usize = 200;
-/// Groups of a plugin, which is what the overlay's settings window has room for, and letters of a group's description.
-const MOST_GROUPS: usize = 8;
-const LONGEST_GROUP: usize = 120;
 /// YAML reads these as true, false or nothing.
 const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /// Was one that every plugin had, until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's.

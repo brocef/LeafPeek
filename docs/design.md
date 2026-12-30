@@ -2665,6 +2665,9 @@ which may have been read from the game. Displays read leniently instead (`leafpe
 cases in `tests/ui_parts/` hold both sides to one reading. Long tables are paged by the plugin (a `page` message asks for
 another page), so the view holds only what is shown; an `input` message carries what a player typed; `hello` tells a
 plugin LeafPeek's version. The limits were measured so a drawing at all of them stays under the 1 MB message limit.
+What a plugin can draw is written in one place (decided 2026-12-29), `rust/types/src/ui/elements.json`: the elements, their fields, words and limits, with
+the version since which each exists. `cargo dev elements` writes from it what the check, the plugin kit's types, the web library and `docs/plugins.md` need.
+Rules between fields stay code, since a table that could say them would be a language of its own.
 
 **Reading a plugin's output** (decided 2026-12-16, after the combined review of UI parts and the overlay canvases). The host
 reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`

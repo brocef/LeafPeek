@@ -1,0 +1,135 @@
+//! Reading the description, and the mistakes in it that nothing would find later.
+
+use types::{Json, Object};
+
+/// The groups of elements that have fields, with the words before an element's name in a message.
+const GROUPS: [&[&str]; 6] = [&["at_the_top"], &["parts"], &["objects"], &["shapes"], &["old", "parts"], &["old", "shapes"]];
+/// What a field can say of itself.
+const OF_A_FIELD: [&str; 15] = ["holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
+const BEYOND: [&str; 4] = ["refused", "cut", "first", "passed over"];
+
+pub fn entries<'a>(whole: &'a Json, path: &[&str]) -> impl Iterator<Item = (&'a str, &'a Json)> + use<'a> {
+    let found = path.iter().try_fold(whole, |inner, name| inner.get(name));
+    found.and_then(Json::object).into_iter().flat_map(Object::iter)
+}
+
+pub fn text<'a>(entry: &'a Json, name: &str) -> &'a str {
+    entry.get(name).and_then(Json::text).unwrap_or_default()
+}
+
+pub fn is(entry: &Json, name: &str) -> bool {
+    entry.get(name) == Some(&Json::Bool(true))
+}
+
+/// A limit of a field: a number, or the name of one.
+pub fn limit<'a>(data: &'a Json, field: &'a Json, name: &str) -> Option<&'a Json> {
+    let said = field.get(name)?;
+    match said.text() {
+        None => Some(said),
+        Some("version") => data.get("version"),
+        Some(name) => data.get("limits")?.get(name)?.get("is"),
+    }
+}
+
+pub fn words<'a>(data: &'a Json, list: &'a str) -> impl Iterator<Item = &'a str> {
+    entries(data, &["words", list, "words"]).map(|(word, _)| word)
+}
+
+/// Every element that has fields, with where it stands.
+fn with_fields(data: &Json) -> Vec<(String, &Json)> {
+    let mut found = Vec::new();
+    for group in GROUPS.into_iter().chain([&["view"][..]]) {
+        if group == ["at_the_top"] {
+            found.extend(data.get("at_the_top").map(|entry| ("at_the_top".to_owned(), entry)));
+        } else {
+            found.extend(entries(data, group).map(|(name, entry)| (format!("{}.{name}", group.join(".")), entry)));
+        }
+    }
+    found
+}
+
+/// The first mistake: a name that leads nowhere, a word that is none of the description's, or a version that is not there yet.
+pub fn check(data: &Json) -> Result<(), String> {
+    let version = data.get("version").and_then(Json::whole).filter(|&version| version >= 1).ok_or("version is not a whole number from 1")?;
+    let since = |entry: &Json, place: &str| match entry.get("since").and_then(Json::whole) {
+        Some(since) if (1..=version).contains(&since) => Ok(()),
+        _ => Err(format!("{place}: since is not a version from 1 to {version}")),
+    };
+    for (name, entry) in entries(data, &["limits"]) {
+        let place = format!("limits.{name}");
+        since(entry, &place)?;
+        entry.get("is").and_then(Json::whole).ok_or_else(|| format!("{place}: is no whole number"))?;
+        says(entry, &place)?;
+    }
+    for (list, entry) in entries(data, &["words"]) {
+        for (word, came) in entries(entry, &["words"]) {
+            since(&Object::new().with("since", came.clone()).into(), &format!("words.{list}.{word}"))?;
+        }
+    }
+    for (place, element) in with_fields(data) {
+        if place != "at_the_top" {
+            since(element, &place)?;
+        }
+        says(element, &place)?;
+        for (name, field) in entries(element, &["fields"]) {
+            let place = format!("{place}.{name}");
+            since(field, &place)?;
+            says(field, &place)?;
+            check_field(data, field, place.starts_with("view.")).map_err(|why| format!("{place}: {why}"))?;
+        }
+        for one in element.get("either").and_then(Json::list).unwrap_or_default() {
+            one.text().and_then(|one| data.get("objects")?.get(one)).ok_or_else(|| format!("{place}: either names no object"))?;
+        }
+    }
+    for (name, rule) in entries(data, &["rules"]) {
+        since(rule, name)?;
+        says(rule, name)?;
+        let of = text(rule, "of");
+        if !["parts", "objects", "shapes"].iter().any(|group| data.get(group).and_then(|group| group.get(of)).is_some()) {
+            return Err(format!("the rule \"{name}\" is of no element"));
+        }
+    }
+    Ok(())
+}
+
+/// What is said must fit into a cell of a table.
+fn says(entry: &Json, place: &str) -> Result<(), String> {
+    let said = text(entry, "says");
+    if said.contains(['\n', '|']) || said.contains("*/") { Err(format!("{place}: says must be one line without | and */")) } else { Ok(()) }
+}
+
+fn check_field(data: &Json, field: &Json, in_a_view: bool) -> Result<(), String> {
+    if let Some((unknown, _)) = entries(field, &[]).find(|(name, _)| !OF_A_FIELD.contains(name)) {
+        return Err(format!("{unknown} is nothing that a field says"));
+    }
+    let (holds, of) = (text(field, "holds"), text(field, "of"));
+    if data.get("kinds").and_then(|kinds| kinds.get(holds)).is_none() {
+        return Err(format!("holds is \"{holds}\", which is not among the kinds"));
+    }
+    let there = |group: &str, name: &str| data.get(group).and_then(|group| group.get(name)).is_some();
+    let group = if in_a_view { "view" } else { "objects" };
+    let known = match holds {
+        "exactly" => !of.is_empty(),
+        "word" => there("words", of),
+        "object" | "named" | "in order" => there(group, of),
+        "list" => there(group, of) || !in_a_view && there("kinds", of),
+        _ => of.is_empty(),
+    };
+    if !known {
+        return Err(format!("of is \"{of}\", which is not there"));
+    }
+    for name in ["least", "most"] {
+        if field.get(name).is_some() && limit(data, field, name).and_then(Json::number).is_none() {
+            return Err(format!("{name} is neither a number nor the name of a limit"));
+        }
+    }
+    if let Some(word) = ["default", "missing"].iter().find_map(|name| field.get(name)).filter(|_| holds == "word")
+        && !words(data, of).any(|one| Some(one) == word.text())
+    {
+        return Err("what counts without it is not one of its words".to_owned());
+    }
+    if in_a_view != BEYOND.contains(&text(field, "beyond")) {
+        return Err("beyond is said in a view, and only there: refused, cut, first or passed over".to_owned());
+    }
+    Ok(())
+}
