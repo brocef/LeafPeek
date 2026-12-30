@@ -7,28 +7,29 @@
 //! - **After an answer:** what still comes is read and dropped for a moment. A connection that is closed with something unread in it breaks, and the system then
 //!   throws away the answer too, if the other side has not read it yet. Python's server closes at once.
 
-use std::io::{self, BufReader, ErrorKind, Read};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
+use std::io::{self, BufReader, Read};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use link::port::ANSWERS_WITHIN;
+#[cfg(not(windows))]
+pub use link::port::Shared;
+pub use link::port::{HERE, Ports, listen, served};
+use link::sending;
+
 use crate::http::{self, Answer, NoRequest, Request};
-use crate::sending;
 
 /// This computer's names at which a page may be opened, in any case.
 const OWN_NAMES: [&str; 2] = ["127.0.0.1", "localhost"];
-/// Where a server listens without `--network`: this computer only.
-pub const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
 /// Where it listens with `--network`: every address of this computer.
 pub const EVERYWHERE: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
 /// Printed when `network_address` finds none.
 pub const NOT_FOUND: &str = "this computer's network address (not found: see docs/displays.md)";
 const NOT_AN_ADDRESS: &str = "is not an address on a home network. Give the number address of each computer to let in, such as 192.168.1.30 \
                               (10.x.x.x, 172.16.x.x to 172.31.x.x, 192.168.x.x or 169.254.x.x).";
-/// How long `served` waits; only a port that a program took without listening on it needs this long on a Mac.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
 const IDLE: Duration = Duration::from_secs(10);
 /// How long, and how much, a connection is still read after its answer: enough for a picture that is refused unread, and too little to hold a thread for long.
 const LINGERS: Duration = Duration::from_secs(1);
@@ -98,54 +99,6 @@ pub fn own_host(host: Option<&str>, port: u16, also: Option<Ipv4Addr>) -> bool {
 /// Both are looked at together: an `Origin` that only fits its `Host` would let `evil.example:8770` with `http://evil.example:8770` through.
 pub fn own_post(host: Option<&str>, origin: Option<&str>, port: u16, also: Option<Ipv4Addr>) -> bool {
     own_host(host, port, also) && origin.and_then(|origin| origin.strip_prefix("http://")).map(str::to_lowercase) == host.map(str::to_lowercase)
-}
-
-/// Whether a program already serves `port` at `address`, found by trying to connect. Taken are: a connection accepted; one reset, as a Mac does when a
-/// program's queue is full; and one not answered in time, as when a program took the port and does not listen. Any other error says nothing.
-pub fn served(address: Ipv4Addr, port: u16) -> bool {
-    counts_as_served(TcpStream::connect_timeout(&SocketAddr::from((address, port)), ANSWERS_WITHIN).map(|_| ()))
-}
-
-fn counts_as_served(outcome: io::Result<()>) -> bool {
-    outcome.map_or_else(|error| matches!(error.kind(), ErrorKind::ConnectionReset | ErrorKind::TimedOut | ErrorKind::WouldBlock), |()| true)
-}
-
-/// How a port is taken. The standard library's way is right on a Mac and on Linux, where it lets a port be used again that is only closing. On Windows
-/// another program could then take the same port as well, so `leafpeek/platform` there has a way of its own (`bind_alone`), which stands in here.
-pub trait Ports: Send + Sync {
-    fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener>;
-
-    /// Whether two programs can hold the same port, one at 127.0.0.1 and one at all addresses, so that a served one has to be looked for first.
-    fn can_be_shared(&self) -> bool;
-
-    /// Whether a program serves the port at this address. Only a test answers it otherwise.
-    fn served(&self, address: Ipv4Addr, port: u16) -> bool {
-        served(address, port)
-    }
-}
-
-/// For a Mac and Linux. On Windows there is none, so that no server can take its port this way there by mistake.
-#[cfg(not(windows))]
-pub struct Shared;
-
-#[cfg(not(windows))]
-impl Ports for Shared {
-    fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
-        TcpListener::bind(address)
-    }
-
-    fn can_be_shared(&self) -> bool {
-        true
-    }
-}
-
-/// Takes `port` at `address`, unless another program serves it: at 127.0.0.1, or for a server on every address also at `own`, this computer's address
-/// on the home network. Two that start at the same moment can still both find it free.
-pub fn listen(ports: &dyn Ports, address: Ipv4Addr, port: u16, own: Option<Ipv4Addr>) -> io::Result<TcpListener> {
-    if port != 0 && ports.can_be_shared() && (ports.served(HERE, port) || own.is_some_and(|own| ports.served(own, port))) {
-        return Err(ErrorKind::AddrInUse.into());
-    }
-    ports.listen(SocketAddrV4::new(address, port))
 }
 
 /// From where a request came, and where it arrived.
@@ -294,13 +247,13 @@ impl Serving {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{self, Error, ErrorKind, Read, Write};
+    use std::io::{self, Read, Write};
     use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
     use std::sync::mpsc::{Sender, channel};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{EVERYWHERE, HERE, Place, Ports, QuietServer, Site, counts_as_served, home_address, listen, network_address};
+    use super::{EVERYWHERE, HERE, Place, Ports, QuietServer, Site, home_address, listen, network_address};
     use crate::http::{Answer, Request, TEXT};
 
     /// Notes at which address a port is asked for, and takes it at this computer's own: a Mac may ask its user about a program that listens on all.
@@ -349,14 +302,6 @@ mod tests {
     }
 
     #[test]
-    fn what_counts_as_served() {
-        assert!(counts_as_served(Ok(())));
-        for (kind, taken) in [(ErrorKind::ConnectionReset, true), (ErrorKind::TimedOut, true), (ErrorKind::ConnectionRefused, false), (ErrorKind::HostUnreachable, false)] {
-            assert_eq!(counts_as_served(Err(Error::from(kind))), taken, "{kind}");
-        }
-    }
-
-    #[test]
     #[allow(clippy::unwrap_used)]
     fn only_this_computer_and_those_listed_get_in() {
         let listed = Ipv4Addr::new(192, 168, 1, 30);
@@ -401,39 +346,6 @@ mod tests {
         assert_eq!(*alone.0.lock().unwrap(), [HERE]);
         for (served, taken) in [(None, false), (Some(HERE), true), (Some(own), true)] {
             assert_eq!(listen(&Served(Mutex::default(), served), EVERYWHERE, 8770, Some(own)).is_err(), taken, "{served:?}");
-        }
-    }
-
-    /// A system on which every port is served, whoever asks. It notes that it was asked.
-    struct AllServed {
-        shared: bool,
-        asked: Mutex<bool>,
-    }
-
-    impl Ports for AllServed {
-        fn listen(&self, _: SocketAddrV4) -> io::Result<TcpListener> {
-            TcpListener::bind((HERE, 0))
-        }
-
-        fn can_be_shared(&self) -> bool {
-            self.shared
-        }
-
-        #[allow(clippy::unwrap_used)]
-        fn served(&self, _: Ipv4Addr, _: u16) -> bool {
-            *self.asked.lock().unwrap() = true;
-            true
-        }
-    }
-
-    /// Where no two programs can hold one port, as on Windows, and where the system chooses a free one, which is port 0.
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn a_served_port_is_not_looked_for_where_that_says_nothing() {
-        for (shared, port, looked) in [(false, 8770, false), (true, 0, false), (true, 8770, true)] {
-            let ports = AllServed { shared, asked: Mutex::default() };
-            assert_eq!(listen(&ports, HERE, port, None).is_err(), looked);
-            assert_eq!(*ports.asked.lock().unwrap(), looked, "{shared}, {port}");
         }
     }
 

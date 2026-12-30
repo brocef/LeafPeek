@@ -1,6 +1,6 @@
 # The Python tests of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells
 
-Where each test function of this part is covered. "book" is followed by the functions of `server.jsonl` (`tools/answers_server.py`). `link.rs` and `pages.rs` are in `rust/server/tests/`, the other Rust files in `rust/server/src/`. "Host" means that the test asks the host, a plugin or the whole program: it belongs to the list of that part.
+Where each test function of this part is covered. "book" is followed by the functions of `server.jsonl` (`tools/answers_server.py`). `pages.rs` is in `rust/server/tests/` and `link.rs` in `rust/link/tests/`. `page_link/`, `port.rs` and `sending.rs` are in `rust/link/src/`, the other Rust files in `rust/server/src/`. "Host" means that the test asks the host, a plugin or the whole program: it belongs to the list of that part.
 
 In other files: `tests/test_item_icons.py` (which picture an item has, and the command that makes the list), `tests/test_item_icons_host.py` and `tests/test_item_icons_overlay.py` belong to the tables, the host and the overlay. What `diagnostics.py` decides is in the book under watcher and notice; its tests in `tests/test_run.py` and `tests/test_clips.py` go through the program and the recorder.
 
@@ -177,8 +177,8 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_program_on_this_computer_s_own_address_stops_a_start_on_all_addresses` | `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
 | `test_a_start_on_all_addresses_also_asks_the_network_address` | `quiet_server.rs`: `a_served_port_is_looked_for_at_every_address_that_the_server_would_have` |
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `pages.rs`: `it_answers_from_start_to_stop_and_gives_the_port_back` |
-| `test_what_counts_as_served` | `quiet_server.rs`: the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs`: `a_served_port_is_not_looked_for_where_that_says_nothing` |
+| `test_what_counts_as_served` | `port.rs`: the same name |
+| `test_no_connection_is_tried_where_it_says_nothing` | `port.rs`: `a_served_port_is_not_looked_for_where_that_says_nothing` |
 | `test_a_leafpeek_server_that_is_asked_ends_that_connection_at_once` | `pages.rs`: `a_connection_that_ends_without_a_question_is_over_at_once` |
 
 ## tests/test_logs.py
