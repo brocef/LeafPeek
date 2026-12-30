@@ -38,7 +38,7 @@ beforeEach(() => {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
       page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
-      page_picture_room: () => PICTURE, page_picture_copied: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
+      page_picture_room: () => PICTURE, page_picture_copied: call, page_picture_as_it_is: call, page_off_the_last: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
   } });
@@ -63,6 +63,8 @@ test("a picture that the browser copies has a room that no other call uses, and 
   expect([...new Uint8Array(buffer, PICTURE, 4)]).toEqual([1, 2, 3, 4]);
   answers = () => "read";
   expect(running.copied(1, 1)).toBe("read");
+  answers = (asked) => `heard ${asked}`;
+  expect([running.asItIs("how"), running.offTheLast("so")]).toEqual(["heard how", "heard so"]);
   answers = () => new Uint8Array([9, 8, 7, 255]);
   expect(running.lastPicture()).toEqual(new Uint8ClampedArray([9, 8, 7, 255]));
   running.forgetRoom();
@@ -88,7 +90,7 @@ test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["i
     if (place) given.worker.broke!(ANSWER, put(place));
     throw new Error("unreachable");
   };
-  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1), () => running.copied(1, 1), () => running.room(4), () => running.lastPicture()]) {
+  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1), () => running.copied(1, 1), () => running.asItIs(""), () => running.offTheLast(""), () => running.room(4), () => running.lastPicture()]) {
     expect(again).toThrow(Broke);
     expect(again).toThrow(reason);
   }

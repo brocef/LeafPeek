@@ -15,6 +15,8 @@ interface Offered {
   page_picture(width: number, height: number): number;
   page_picture_room(bytes: number): number;
   page_picture_copied(width: number, height: number): number;
+  page_picture_as_it_is(): number;
+  page_off_the_last(): number;
   page_forget_room(): void;
   page_last_picture(): number;
   page_format(): number;
@@ -71,6 +73,15 @@ export class Running {
 
   copied(width: number, height: number): string {
     return this.asked(null, () => this.offered.page_picture_copied(width, height));
+  }
+
+  /** Text goes into the other room, so the picture stays where it is. */
+  asItIs(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_picture_as_it_is());
+  }
+
+  offTheLast(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_off_the_last());
   }
 
   /** A program that broke keeps it: nothing may be asked of that one. */
@@ -201,6 +212,8 @@ function made(running: Running, checking: boolean): Called {
     picture: (pixels, width, height) => running.picture(pixels, width, height),
     room: (bytes) => running.room(bytes),
     copied: (width, height) => running.copied(width, height),
+    as_it_is: (how) => running.asItIs(how),
+    off_the_last: (how) => running.offTheLast(how),
     forget_room: () => running.forgetRoom(),
     last_picture: () => running.lastPicture(),
     again: () => running.call("again"),

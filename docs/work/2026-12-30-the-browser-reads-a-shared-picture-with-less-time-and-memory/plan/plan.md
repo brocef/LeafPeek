@@ -13,6 +13,13 @@ Each step leaves the tests passing.
 7. **Readings and time**, old and new next to each other, with programs outside the repository: criteria 4, 6 and 7. The trial of the pointer (`rust/reader/src/pointer.rs`), at the real pace, six rounds in turns; built or left out by its result.
 8. **Planted faults:** a value left out in `can_be_near`, blue and red changed in `Bgrx`, a frame not closed, a room used after the memory grew, the comparison of colours turned off.
 
+Added on 30 December 2026, after the measurement of a real share:
+
+9. **The conversion.** New file `rust/picture/src/video.rs`: both rules, NV12, I420 and four bytes a pixel, uneven places, padding. `page.rs` and `page_exports.rs`: `page_picture_as_it_is`, `page_off_the_last`. Proof: unit tests against the standard in fractions.
+10. **The way `own`.** `pixels.ts` copies as it is, compares both rules, and falls back to the other ways. `pixels.test.ts`: the choice, the limits of what may be off, an uneven place, a stored size larger than the shown one, a failure.
+11. **In a real browser.** `tests/browser/pixels.test.mjs` takes the real program, and every brightness with every colour.
+12. **Readings, time and memory again,** with frames that come out of the graphics chip. Planted faults in the conversion.
+
 ## Documentation Sync
 
 - `docs/design.md`: how the reader in a page gets its pixels, and where the picture for somebody else comes from.
@@ -22,4 +29,4 @@ Each step leaves the tests passing.
 
 ## Verification
 
-Not checked by any test: a real shared window, on a Mac and on Windows; the game running beside it; Edge; a slower computer. One line in the console says which way was chosen and how long each took, so that one real share answers the first.
+Not checked by any test: a real shared window, on a Mac and on Windows; frames in the graphics chip, since not every computer's test browser can make them (compared by hand); the game running beside it; Edge; a slower computer. One line in the console says which way was chosen and how long each took, so that one real share answers the first.

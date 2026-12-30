@@ -15,7 +15,22 @@ None. The player sees the same values, at the same moments. The browser needs le
 ## Out of scope
 
 - Saving the market database in parts, not reading an identical picture again, and cheaper searches for "change channel" and descriptions: the measurement names them, and each is its own work.
-- Reading a picture's video form (NV12) without the browser's conversion.
+- Reading brightness and colour without making red, green and blue of them first.
+
+## Added 2026-12-30
+
+From the team lead, after the owner measured a real shared window in Chrome 159 on a Mac (a browser window with a playing video, 1920 x 1050):
+
+| Way | a picture, usual and slow, ms | with another window in front, ms |
+|---|---|---|
+| the plain canvas | 7.1, 11.3 | 9.4 |
+| a canvas in the graphics chip | 3.5, 4.7 | 3.9 |
+| `copyTo` in the form BGRX | 5.6, 8.6 | 7.7 |
+| `copyTo` as it is | 0.1, 0.8 | 0.1 |
+
+The frames were NV12, BT.709 in the reduced range, 7.7 to 9.9 a second. Some were stored as 1922 x 1052 with 1920 x 1050 of it shown.
+
+So **LeafPeek copies the picture as it is, and makes its colours itself**, in Rust. This was out of scope before. The colours must be those of the canvas, to the bit if possible. Where they differ, it is shown by how much, and that no reading changes. Taking brightness and colour in the reader without making red, green and blue stays a later step.
 
 ## Constraints
 

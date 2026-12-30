@@ -70,22 +70,26 @@ Any web server can do it, under an address that ends in `/<version>/`:
 
 ## How a picture reaches the program
 
-The browser hands over a shared picture as a frame (`VideoFrame`), often in the form of video, and LeafPeek needs its red, green and blue. `web/library/src/reader/pixels.ts` knows three ways to them:
+The browser hands over a shared picture as a frame (`VideoFrame`), often in the form of video, and LeafPeek needs its red, green and blue. `web/library/src/reader/pixels.ts` knows four ways to them:
 
 | Way | What it does | What it costs at 2560 x 1440 |
 |---|---|---|
+| `own` | copies the frame as the browser holds it (`copyTo`), and LeafPeek's program makes the colours | OWNCOST |
 | `copy` | the browser copies the frame into the program's own memory (`copyTo`) | 0.5 ms for a frame in ordinary memory, 7 ms for one in the graphics chip's |
 | `graphics` | draws it on a canvas in the graphics chip and reads that back | about 3.5 ms for either. For frames in ordinary memory the browser then holds some 800 MB more |
 | `plain` | draws it on a plain canvas and reads that back | 4.6 and 8.4 ms. For frames in ordinary memory the browser then holds some 550 MB more |
 
-Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up frames. No browser says where a frame lies, and which kind a real shared window gives is not known yet.
+Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up frames. No browser says where a frame lies. A real shared window in Chrome on a Mac, measured the same day at 1920 x 1050, behaved like one in the graphics chip: 7.1 ms by `plain`, 5.6 by `copy`, 3.5 by `graphics`, and 0.1 for the copy that `own` makes.
 
-- **LeafPeek chooses by itself.** The first three pictures of a share go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
+**How LeafPeek makes the colours.** Video holds brightness for each pixel, and colour once for 2 x 2 pixels. Chromium gives a pixel its block's colour when the frame lies in ordinary memory, and smooths the colour between the blocks in the graphics chip. `rust/picture/src/video.rs` does both. The first gives the canvas's very colours. The second is off by 1 at most, in some 0.03 % of the pixels.
+
+- **LeafPeek tries `own` first.** The first three pictures of a share are drawn on the plain canvas, and what the program makes of the copy is compared with that. So LeafPeek finds the browser's rule, or that neither fits.
+- **Else it chooses among the other three.** The next three pictures go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
 - **The choice begins anew** when the size, the format, the visible part or the colour space changes, and with each share.
 - **A picture without colour does not count,** since it would not show a difference.
 - **The graphics chip is tried only for some formats.** With I420 and I422 it mixes the colours of neighbouring pixels.
-- **Whenever the copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
-- **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "copy". The ways with the right colours: ...`, with each way's time.
+- **Whenever a copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
+- **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "own", with the colour smoothed. ...`, with the time of a copy and how far the colours were off. For the other ways it names each one's time.
 
 A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped.
 

@@ -17,7 +17,9 @@ None. `capabilities.yaml` is empty.
 | a canvas in the graphics chip | 3.7 | 107 | 800 |
 | `copyTo` | 0.5 | 62 | 39 |
 
-With frames that lie in the graphics chip's memory it is otherwise. There all ways need the same memory (some 470 MB in the graphics process), and take 8.4, 3.5 and 7.3 ms. Which of the two a real shared window gives is not known.
+With made-up frames that lie in the graphics chip's memory it is otherwise. There all ways need the same memory (some 470 MB in the graphics process), and take 8.4, 3.5 and 7.3 ms.
+
+**A real shared window** was measured by the owner on the same day (request, "Added 2026-12-30"). It behaves like a frame in the graphics chip's memory: the plain canvas took 7.1 ms, `copyTo` with a conversion 5.6, and `copyTo` as it is 0.1. So the browser's conversion is what costs, not the copy.
 
 **The search for something near.** `Finder::gathered` (`rust/picture/src/find.rs:169`) tests one pixel of each place. A browser's pictures are never exact, so every search in them goes this way: 3 to 5 ms a picture.
 
@@ -25,26 +27,54 @@ With frames that lie in the graphics chip's memory it is otherwise. There all wa
 
 ## Goals
 
-1. A frame in ordinary memory reaches the program without a canvas.
+1. A frame reaches the program without a canvas, wherever it lies.
 2. LeafPeek chooses the way by itself, for each share.
 3. Every reading stays the same.
 4. The near search takes less time and gives the same places.
 
 ## Non-goals
 
-- Copying a frame in its own video form and converting it in Rust. It could spare some 2 ms more for frames in the graphics chip's memory (`copyTo` "as it is" took 1.5 ms there), but LeafPeek would then have a conversion of its own that must equal the browser's.
+- Reading brightness and colour in the reader without making red, green and blue of them first.
 - Anything that changes how often LeafPeek looks.
 - Moving a picture out of the worker, or into another one.
 
 ## Design
 
-### Three ways to the pixels
+### LeafPeek makes the colours: `own`
+
+`frame.copyTo` without a form gives the bytes as the browser holds them. The program makes blue, green and red of them (`rust/picture/src/video.rs`), straight into the picture that it reads. It knows NV12, I420, BGRA, BGRX, RGBA and RGBX; for the first two BT.709 and BT.601, each in both ranges.
+
+**Chromium has two rules for the colour,** which NV12 and I420 hold once for 2 x 2 pixels. Both were found by comparing with its canvases:
+
+| Where the frame lies | The colour of a pixel | LeafPeek's result |
+|---|---|---|
+| ordinary memory (the library libyuv) | its block's | the same for each of the 16.7 million brightnesses with colours |
+| the graphics chip | smoothed between the middles of the blocks | off by 1 at most, in some 0.03 % of the pixels, where the chip rounds the other way |
+
+Real shares follow the second rule. The stored captures from Chrome show it, on a Mac and on Windows: of the places with an edge in the colour, next to none have two equal colours in a block, and all fit the smoothing.
+
+**No browser says which rule it used,** so the first pictures tell:
+
+- **The first three pictures are drawn on the plain canvas and copied as well.** LeafPeek reads the canvas's pixels. Then the program makes the same picture by each rule and counts the pixels that differ.
+- **A rule stays if nothing differs.** The smoothing stays also when at most 1 pixel in 100 is off, by no more than 1: each graphics chip rounds a little otherwise.
+- **`own` is taken when one rule is left after three pictures.** A picture without an edge in the colour fits both. Then the next picture is compared too.
+- **If no rule is left,** or three pictures could not be compared, or the format, matrix or range is unknown, the three other ways are tried as below.
+
+**The visible part.** A frame can be stored larger than it is shown (1922 x 1052 and 1920 x 1050), and can begin at an uneven column or row.
+
+- LeafPeek copies the shown part from a whole block on, with one block more on each side where there is one: the smoothing at the edge needs it.
+- It takes the rows' places from what `copyTo` answers.
+- The program leaves out what is not shown.
+
+### The other ways to the pixels
+
+Tried when `own` cannot be used.
 
 1. **`copy`:** `frame.copyTo` in the form BGRX (blue, green, red and a byte without meaning), in sRGB, into a room of the program's own memory.
 2. **`graphics`:** a canvas in the graphics chip.
 3. **`plain`:** the canvas of today. It is what the others are measured by.
 
-### How LeafPeek chooses
+### How LeafPeek chooses among the other ways
 
 - **The first three pictures of a kind go every way.** Each way is timed, and its pixels are compared with those of the plain canvas, byte by byte. LeafPeek reads the plain canvas's.
 - **A kind** is the frame's format, sizes, visible part, turn and colour space. Another kind begins the choice again. A new share does too.
@@ -65,7 +95,7 @@ With frames that lie in the graphics chip's memory it is otherwise. There all wa
 | The program's memory grew while the copy was under way, so that the room is elsewhere | this picture by the plain canvas. The next is copied again |
 | `copyTo` gives no answer within 5 seconds | this picture by the plain canvas. Nothing is copied any more while this program runs, and its room is never used or given back, since the browser may still write there |
 
-`copyTo` writes rows without gaps, because LeafPeek asks for that (`layout`). So a frame whose rows have padding needs no care.
+The table holds for both ways that copy. With `copy`, rows have no gaps, because LeafPeek asks for that (`layout`).
 
 ### The worker waits for the copy
 
@@ -90,16 +120,18 @@ Built only if a trial at the real pace shows a gain in an NPC shop beyond the sp
 
 ## Acceptance criteria
 
-1. In Chromium, for NV12, I420, I420A, I422, I444, BGRA, BGRX, RGBA and RGBX, each with both usual matrices (BT.601, BT.709) and in both ranges where the format has one, the pixels that LeafPeek reads equal the plain canvas's. A test in a real browser compares them.
+1. In Chromium, for frames in ordinary memory in NV12, I420, I420A, I422, I444, BGRA, BGRX, RGBA and RGBX, each with both usual matrices (BT.601, BT.709) and in both ranges where the format has one, the pixels that LeafPeek reads equal the plain canvas's. For NV12 every brightness is compared with every colour. A test in a real browser does it.
+   For frames in the graphics chip they differ by 1 at most, in at most 1 pixel in 100. A comparison outside the repository shows it, and a unit test holds the smoothing against the standard.
 2. A test shows for each row of the table above that the picture is read all the same, and that the frame is closed.
 3. A frame is closed exactly once after: a look, an error in it, a failed fetch, the share's end during a copy, the reader's end during a copy.
-4. Old and new program give the same readings on the stored recordings, in their order, with the reader's memory on. A planted fault is told.
+4. Old and new program give the same readings on the stored recordings, in their order, with the reader's memory on: also with frames of the graphics chip, where the old one reads the canvas and the new one its own colours. A planted fault is told.
 5. The answer books pass unchanged.
 6. One after another, middle of three rounds at 2560 x 1440 in play: at least a third less time than before.
 7. At the real pace after five minutes, frames in ordinary memory: the page's process holds at least 400 MB less than before.
 
 ## Risks
 
-- **A real shared window was not measured.** The choice is made on the player's computer for that reason. What it chose stands in the console.
+- **LeafPeek has a conversion of its own,** which must follow the browser's. If a browser changes its rule, the comparison in each share's first pictures tells, and LeafPeek goes another way: slower, but right.
+- **Windows was not measured.** Its frames may come as BGRA, which `own` takes as well. What was chosen stands in the console.
 - **Colours that differ only later.** A way that was equal in three pictures could differ in a colour that none of them had. The formats' trial makes that unlikely; it is not proven for every graphics chip.
 - **Waiting inside a look** is new. Whatever ran safely because a look had no pause needs another look; criteria 2 and 3 cover what was found.

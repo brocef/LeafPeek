@@ -3552,8 +3552,10 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 
     No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
 - **The way to a picture's pixels is chosen on the player's computer** (decided 2026-12-30). A plain canvas is right by definition, but the browser keeps some 550 MB of the pictures drawn on it. A straight copy
-  (`VideoFrame.copyTo`) spares that, but which way is the quickest depends on where the frame lies, which no browser tells. So the first pictures go every way, and only a way with the very same colours may be taken
+  (`VideoFrame.copyTo`) spares that, but which way is the quickest depends on where the frame lies, which no browser tells. So the first pictures go more than one way, and are compared with the canvas's
   ([browser-reader.md](browser-reader.md#how-a-picture-reaches-the-program)).
+  - **LeafPeek makes the colours itself where it can** (the same day, after the measurement of a real share). A copy as the browser holds it takes 0.1 ms, the browser's own conversion 5 to 7. The browser follows one of two
+    rules for the colour that video holds once for 2 x 2 pixels, and does not say which: the comparison tells. With the graphics chip's rule, which real shares follow, a value may be off by 1. Every other way must give the very same colours.
   - **A look has a pause in it now,** while the browser copies. No other look begins then, and what the worker does meanwhile uses another room of the program's memory. After the pause the look goes on only for the same share and the same program.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 

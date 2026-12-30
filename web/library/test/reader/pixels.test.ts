@@ -2,15 +2,18 @@
 // How the reader gets a picture's pixels, with made-up frames, canvases and a made-up program: which way it chooses, and what it does where the copy cannot be had. tests/browser/pixels.test.mjs has the
 // colours of a real browser.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Broke } from "../../src/reader/broke.js";
 import { type Pen, Pixels, type Way, sameColours } from "../../src/reader/pixels.js";
 
 const WIDTH = 4, HEIGHT = 2, SIZE = 4 * WIDTH * HEIGHT;
-const SPACE = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false };
+/** A matrix that LeafPeek's program does not know, so that the other ways are tried at once. */
+const SPACE = { primaries: "bt709", transfer: "bt709", matrix: "bt2020-ncl", fullRange: false };
+const KNOWN = { ...SPACE, matrix: "bt709" };
 /** Red, green, blue and alpha, with a colour in each pixel. `n` makes one picture unlike the others. */
 const rgba = (n = 0) => Uint8ClampedArray.from({ length: SIZE }, (_, at) => [200, 20 + (at >> 2), n, 255][at & 3]);
 const swapped = (pixels: Uint8ClampedArray) => pixels.map((_, at) => ((at & 3) === 3 ? 77 : pixels[(at & ~3) + 2 - (at & 3)]));
 
-let clock: number, took: Record<Way, number>, log: ReturnType<typeof vi.spyOn>, warn: ReturnType<typeof vi.spyOn>;
+let clock: number, took: Record<Exclude<Way, "own">, number>, log: ReturnType<typeof vi.spyOn>, warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.useFakeTimers();
   clock = 0;
@@ -42,6 +45,8 @@ function reader(changes: Partial<Record<"graphics" | "plain", (pixels: Uint8Clam
     picture: vi.fn((pixels: Uint8ClampedArray, width: number, height: number) => `drawn ${width}x${height} ${[...pixels]}`),
     room: vi.fn((bytes: number) => new Uint8Array(memory, 0, bytes)),
     copied: vi.fn((width: number, height: number) => `copied ${width}x${height} ${[...swapped(new Uint8ClampedArray(memory))].map((value, at) => ((at & 3) === 3 ? 255 : value))}`),
+    as_it_is: vi.fn((how: string) => `held ${how}`),
+    off_the_last: vi.fn((_how: string) => "[0, 0]"),
     forget_room: vi.fn(),
   };
   const pen = vi.fn((way: Way, width: number, height: number): Pen => {
@@ -51,7 +56,7 @@ function reader(changes: Partial<Record<"graphics" | "plain", (pixels: Uint8Clam
     return {
       canvas,
       drawImage: (picture: { pixels: Uint8ClampedArray }) => {
-        clock += took[way];
+        clock += took[way as "plain"];
         drawn = (changes[way as "plain"] ?? ((same) => same))(picture.pixels);
       },
       getImageData: () => ({ data: drawn.slice() }),
@@ -68,7 +73,7 @@ function reader(changes: Partial<Record<"graphics" | "plain", (pixels: Uint8Clam
 }
 const right = (n: number) => `${WIDTH}x${HEIGHT} ${[...rgba(n)]}`;
 
-test.each<[Way, Record<Way, number>, string]>([
+test.each<[Way, typeof took, string]>([
   ["copy", { copy: 1, graphics: 4, plain: 5 }, "it is the quickest"],
   ["copy", { copy: 5, graphics: 4, plain: 8 }, "it takes a little longer than the graphics chip, and spares memory"],
   ["copy", { copy: 7, graphics: 9, plain: 5 }, "it takes a little longer than the plain canvas, and spares memory"],
@@ -214,6 +219,123 @@ test("the share's end during the first pictures draws nothing more", async () =>
   finish();
   await fetched;
   expect([kept(), reads.forget_room.mock.calls.length]).toEqual([[], 1]);
+});
+
+/** A frame that the program can take as it is. Its bytes are 9. */
+function held(made: Made = {}) {
+  const copyTo = vi.fn(async (into: Uint8Array, _how: unknown): Promise<unknown> => (into.fill(9), [{ offset: 0, stride: 6 }, { offset: 24, stride: 6 }]));
+  return { ...frame({ colorSpace: KNOWN, codedWidth: WIDTH, codedHeight: HEIGHT, copyTo, ...made }), allocationSize: vi.fn(() => 12) } as unknown as VideoFrame & { copyTo: typeof copyTo; allocationSize: ReturnType<typeof vi.fn> };
+}
+/** A reader for which blocks, or smoothing, are off by this. */
+function comparing(blocks: string, smooth: string) {
+  const made = reader();
+  made.reads.off_the_last.mockImplementation((how) => (JSON.parse(how).smooth ? smooth : blocks));
+  return made;
+}
+const HOW = { format: "NV12", layout: [[0, 6], [24, 6]], size: [WIDTH, HEIGHT], shown: [0, 0, WIDTH, HEIGHT], matrix: "bt709", full: false };
+
+test.each([[false, "[0, 0]", "[5, 90]", "in blocks"], [true, "[5, 90]", "[0, 0]", "smoothed"]])("the program makes the colours itself once three pictures were the canvas's, smoothed: %s", async (smooth, blocks, smoothed, word) => {
+  const { pixels, reads, kept, pen } = comparing(blocks, smoothed);
+  for (let n = 0; n < 3; n += 1) {
+    expect(pixels.way).toBeNull();
+    expect((await pixels.of(held({ n })))()).toBe(`drawn ${right(n)}`);
+    expect(reads.picture.mock.invocationCallOrder[n]).toBeLessThan(reads.off_the_last.mock.invocationCallOrder.at(-1)!); // it is compared with the picture just read
+  }
+  expect([pixels.way, kept(), pen.mock.calls.length]).toEqual(["own", [], 1]);
+  const next = held({ n: 3 });
+  expect(JSON.parse((await pixels.of(next))().slice(5))).toEqual({ ...HOW, smooth });
+  expect(next.copyTo.mock.calls[0][1]).toEqual({ rect: { x: 0, y: 0, width: WIDTH, height: HEIGHT } }); // no form is asked for
+  expect(pen.mock.calls.length).toBe(1); // and nothing is drawn any more
+  expect(log.mock.calls[0][0]).toContain(`(NV12, 4 × 2) by "own", with the colour ${word}`);
+});
+
+test.each<[string, string, Way | null]>([["[2, 1]", "a pixel in four is off by one", "copy"], ["[1, 2]", "one is off by two", "copy"]])("%s off with the colour smoothed is too much, since %s", async (smoothed, _, way) => {
+  const { pixels } = comparing("[5, 90]", smoothed);
+  (await pixels.of(held()))();
+  expect(pixels.way).toBeNull(); // from here on the other ways
+  for (let n = 0; n < 3; n += 1) (await pixels.of(frame({ n, colorSpace: KNOWN, codedWidth: WIDTH, codedHeight: HEIGHT })))();
+  expect(pixels.way).toBe(way);
+});
+
+test("with the colour smoothed one pixel in a hundred may be off by one, and with blocks none", async () => {
+  const big = { displayWidth: 40, displayHeight: 40, visibleRect: { x: 0, y: 0, width: 40, height: 40 } };
+  for (const [blocks, smooth, way] of [["[1, 1]", "[16, 1]", "own"], ["[1, 1]", "[17, 1]", null]] as const) {
+    const { pixels } = comparing(blocks, smooth);
+    for (let n = 0; n < 3; n += 1) (await pixels.of(held({ ...big, n })))();
+    expect(pixels.way).toBe(way);
+  }
+});
+
+test("a picture that fits both ways decides nothing yet", async () => {
+  const { pixels, reads } = comparing("[0, 0]", "[0, 0]");
+  for (let n = 0; n < 5; n += 1) (await pixels.of(held({ n })))();
+  expect(pixels.way).toBeNull();
+  reads.off_the_last.mockImplementation((how) => (JSON.parse(how).smooth ? "[0, 0]" : "[1, 9]"));
+  (await pixels.of(held()))();
+  expect(pixels.way).toBe("own");
+});
+
+test("a picture that the program cannot compare decides nothing, but after three of them the other ways are tried", async () => {
+  const { pixels, reads } = comparing("", "");
+  reads.off_the_last.mockImplementation(() => { throw new Error("there is no picture"); });
+  for (let n = 0; n < 2; n += 1) expect((await pixels.of(held({ n })))()).toBe(`drawn ${right(n)}`);
+  expect(pixels.way).toBeNull();
+  (await pixels.of(held({ n: 2 })))();
+  for (let n = 3; n < 6; n += 1) (await pixels.of(frame({ n, colorSpace: KNOWN, codedWidth: WIDTH, codedHeight: HEIGHT })))();
+  expect([pixels.way, reads.off_the_last.mock.calls.length]).toEqual(["copy", 3]);
+});
+
+test("a program that broke while it compared has broken", async () => {
+  const { pixels, reads } = comparing("", "");
+  reads.off_the_last.mockImplementation(() => { throw new Broke("", "unreachable"); });
+  expect(await pixels.of(held())).toThrow(Broke);
+});
+
+test.each([
+  ["at an even place", { x: 4, y: 2, width: 6, height: 4 }, { x: 2, y: 0, width: 10, height: 8 }, [2, 2, 6, 4]],
+  ["at an uneven place, with an uneven end", { x: 1, y: 3, width: 6, height: 4 }, { x: 0, y: 0, width: 10, height: 10 }, [1, 3, 6, 4]],
+  ["up to the stored picture's end", { x: 6, y: 6, width: 14, height: 6 }, { x: 4, y: 4, width: 16, height: 8 }, [2, 2, 14, 6]],
+])("a cut-off frame %s is copied with one block more on each side, from whole blocks on", async (_, seen, rect, shown) => {
+  const { pixels, reads } = comparing("[0, 0]", "[9, 9]"), size = { displayWidth: seen.width, displayHeight: seen.height, visibleRect: seen, codedWidth: 20, codedHeight: 12 };
+  const cut = held(size);
+  (await pixels.of(cut))();
+  expect(cut.copyTo.mock.calls[0][1]).toEqual({ rect });
+  expect(cut.allocationSize).toHaveBeenCalledWith({ rect });
+  expect(JSON.parse(reads.off_the_last.mock.calls[0][0])).toMatchObject({ size: [rect.width, rect.height], shown });
+});
+
+test("four bytes for a pixel are copied as they are, and only what is shown", async () => {
+  const { pixels, reads } = reader(), seen = { x: 3, y: 1, width: 5, height: 2 };
+  const made = (n: number) => held({ n, format: "BGRA", displayWidth: 5, displayHeight: 2, visibleRect: seen, codedWidth: 20, codedHeight: 12, colorSpace: { ...KNOWN, matrix: "rgb", fullRange: true } });
+  for (let n = 0; n < 3; n += 1) (await pixels.of(made(n)))();
+  expect(pixels.way).toBe("own");
+  const next = made(3);
+  (await pixels.of(next))();
+  expect(next.copyTo.mock.calls[0][1]).toEqual({ rect: seen });
+  expect(reads.off_the_last).toHaveBeenCalledTimes(3); // there is no colour to smooth
+  expect(JSON.parse(reads.as_it_is.mock.calls[0][0])).toMatchObject({ format: "BGRA", shown: [0, 0, 5, 2], full: true });
+});
+
+test("a copy as it is that fails, or comes late, is drawn", async () => {
+  const { pixels, reads, grow, kept } = comparing("[0, 0]", "[9, 9]");
+  for (let n = 0; n < 3; n += 1) (await pixels.of(held({ n })))();
+  const grows = held({ n: 4 });
+  grows.copyTo.mockImplementation(async () => (grow(), []));
+  expect((await pixels.of(grows))()).toBe(`drawn ${right(4)}`);
+  expect([pixels.way, kept()]).toEqual(["own", []]);
+  const bad = held({ n: 5 });
+  bad.copyTo.mockImplementation(async () => { throw new Error("a made-up reason"); });
+  expect((await pixels.of(bad))()).toBe(`drawn ${right(5)}`);
+  expect([pixels.way, reads.as_it_is.mock.calls.length]).toEqual(["plain", 0]);
+});
+
+test("where a copy as it is fails from the start, the other ways are tried", async () => {
+  const { pixels, read } = reader(), broken = () => { throw new Error("a made-up reason"); };
+  const picture = held();
+  picture.allocationSize.mockImplementation(broken);
+  expect(await read(picture)).toBe(right(0));
+  for (let n = 0; n < 3; n += 1) await read(frame({ n, colorSpace: KNOWN }));
+  expect(pixels.way).toBe("copy");
 });
 
 test("colours are compared in every pixel, and the byte without meaning is not", () => {

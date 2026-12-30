@@ -6,16 +6,16 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// cf2e5a90d5c6dc1885d5f165c653527527c9e0e63e00e675d44902a9f2000b2d web/library/src/reader/pixels.ts
+// a78ffcec8987d91273a85842875948f913cb0b425b626c8ab8cf7dc6b49e9504 web/library/src/reader/pixels.ts
 // 7fe7feb1db3baaaf28c4977b4808fc878299b7e29afe67fcadf5c4675d300f18 web/library/src/reader/reading.ts
-// bb76cfffadb1bf5fdef038257fc1d47cb475c85120ccd78f65bbb08a5f73e042 web/library/src/reader/rust.ts
+// cb86399ecf08eba408810931bdc4b32d54364b572a6a3a8a5921eb81e30619af web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
 // f74e87ac63ee32fe0daf991d3e2e58abe7b13452069a142b09ab678dc3b21106 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// 57f8d2ba64d87aa420ffbe0d37fab7269ae15e48a53d36d2975bc85625d6688e the rest of this file
+// 861ebc25db2f7547402a56bcf597f13941099b60e0b4fe199ffea283d73d3f30 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -75,6 +75,13 @@ var Running = class {
 	}
 	copied(width, height) {
 		return this.asked(null, () => this.offered.page_picture_copied(width, height));
+	}
+	/** Text goes into the other room, so the picture stays where it is. */
+	asItIs(how) {
+		return this.asked(new TextEncoder().encode(how), () => this.offered.page_picture_as_it_is());
+	}
+	offTheLast(how) {
+		return this.asked(new TextEncoder().encode(how), () => this.offered.page_off_the_last());
 	}
 	/** A program that broke keeps it: nothing may be asked of that one. */
 	forgetRoom() {
@@ -193,6 +200,8 @@ function made(running, checking) {
 		picture: (pixels, width, height) => running.picture(pixels, width, height),
 		room: (bytes) => running.room(bytes),
 		copied: (width, height) => running.copied(width, height),
+		as_it_is: (how) => running.asItIs(how),
+		off_the_last: (how) => running.offTheLast(how),
 		forget_room: () => running.forgetRoom(),
 		last_picture: () => running.lastPicture(),
 		again: () => running.call("again"),
@@ -994,6 +1003,21 @@ async function lookAt(store) {
 }
 // ../library/src/reader/pixels.ts
 var TRIALS = 3;
+var ROUNDED = .01;
+/** The formats that the program knows, and whether they hold one colour for each block of 2 x 2 pixels. */
+var KNOWN = {
+	NV12: true,
+	I420: true,
+	BGRA: false,
+	BGRX: false,
+	RGBA: false,
+	RGBX: false
+};
+var MATRICES = [
+	"bt709",
+	"smpte170m",
+	"bt470bg"
+];
 var LATE$1 = 5e3;
 var DEARER = 1.5;
 var COLOURED = .01;
@@ -1048,11 +1072,33 @@ function sameColours(plain, other, red) {
 	for (let at = 0; at < plain.length; at += 4) if (plain[at] !== other[at + red] || plain[at + 1] !== other[at + 1] || plain[at + 2] !== other[at + 2 - red]) return false;
 	return true;
 }
+/** The part to copy. With blocks of colour it begins and ends with whole ones, and has one more on each side where there is one, since their colour reaches over. */
+function pieceOf({ format, visibleRect, codedWidth, codedHeight }) {
+	const { x, y, width, height } = visibleRect;
+	if (!KNOWN[format]) return {
+		x,
+		y,
+		width,
+		height
+	};
+	const [left, top] = [x, y].map((at) => Math.max(0, at - at % 2 - 2));
+	const end = (at, most) => Math.min(most, at + at % 2 + 2);
+	return {
+		x: left,
+		y: top,
+		width: end(x + width, codedWidth) - left,
+		height: end(y + height, codedHeight) - top
+	};
+}
 var Pixels = class {
 	reads;
 	pen;
 	/** The way for this kind of picture; null while it is still tried. */
 	way = null;
+	/** Whether the program is to smooth the colour: what is still possible. */
+	smooths = [];
+	failed = 0;
+	off = [0, 0];
 	kind = "";
 	best = /* @__PURE__ */ new Map();
 	tried = 0;
@@ -1071,18 +1117,20 @@ var Pixels = class {
 		const kind = kindOf(frame), { displayWidth: width, displayHeight: height } = frame;
 		if (kind !== this.kind) this.begin(kind, frame);
 		if (this.way === null) return this.tries(frame);
-		if (this.way === "copy") {
-			let there = false;
-			try {
-				there = await this.copy(frame) !== null;
-			} catch (error) {
-				console.warn("LeafPeek could not copy a picture, and draws it.", error);
-				this.way = "plain";
-			}
-			if (there || this.over) return () => this.reads.copied(width, height);
+		if (this.way === "own" || this.way === "copy") try {
+			if (this.way === "own") {
+				const held = await this.hold(frame);
+				if (held || this.over) return () => this.reads.as_it_is(JSON.stringify({
+					...held,
+					smooth: this.smooths[0]
+				}));
+			} else if (await this.copy(frame) || this.over) return () => this.reads.copied(width, height);
+		} catch (error) {
+			console.warn("LeafPeek could not copy a picture, and draws it.", error);
+			this.way = "plain";
 		}
 		const pixels = this.draw(frame, this.way === "graphics" ? "graphics" : "plain");
-		if (this.way === "copy") this.drop("plain");
+		if (this.way === "own" || this.way === "copy") this.drop("plain");
 		return () => this.reads.picture(pixels, width, height);
 	}
 	/** The share has ended: nothing of its pictures stays here. */
@@ -1098,16 +1146,73 @@ var Pixels = class {
 	begin(kind, frame) {
 		for (const way of [...this.pens.keys()]) this.drop(way);
 		[this.kind, this.tried] = [kind, 0];
-		const { format } = frame, ways = ["plain"];
+		const { format, colorSpace: { matrix } } = frame, ways = ["plain"];
+		[this.smooths, this.off, this.failed] = [
+			[],
+			[0, 0],
+			0
+		];
 		if (format && isAsShown(frame)) {
+			if (format in KNOWN && typeof frame.copyTo === "function" && !this.lost) this.smooths = !KNOWN[format] ? [false] : MATRICES.includes(matrix ?? "") ? [false, true] : [];
 			if (typeof frame.copyTo === "function" && !this.lost) ways.push("copy");
 			if (SAME_IN_GRAPHICS.includes(format)) ways.push("graphics");
 		}
 		this.best = new Map(ways.map((way) => [way, 1e400]));
-		this.way = this.best.size > 1 ? null : "plain";
+		this.way = this.best.size > 1 || this.smooths.length > 0 ? null : "plain";
 	}
-	/** One picture by every way. The plain canvas's pixels are read. */
+	/** Reads one picture from the plain canvas, and has the program make it from the browser's own bytes as well. */
+	async triesOwn(frame) {
+		const { displayWidth: width, displayHeight: height } = frame, plain = this.draw(frame, "plain"), read = () => this.reads.picture(plain, width, height);
+		if (!hasColour(plain)) return read;
+		const began = performance.now();
+		let held = null;
+		try {
+			held = await this.hold(frame);
+			this.took("own", performance.now() - began);
+		} catch (error) {
+			console.warn("LeafPeek cannot copy this share's pictures as they are.", error);
+			this.smooths = [];
+		}
+		return held && !this.over ? () => {
+			const step = read();
+			this.compare(held, frame);
+			return step;
+		} : read;
+	}
+	/** Which way the program makes the same colours as the canvas, whose picture it has just read. */
+	compare(held, frame) {
+		const { displayWidth: width, displayHeight: height } = frame, left = [];
+		try {
+			for (const smooth of this.smooths) {
+				const [count, most] = JSON.parse(this.reads.off_the_last(JSON.stringify({
+					...held,
+					smooth
+				})));
+				if (count > 0 && !(smooth && most <= 1 && count <= ROUNDED * width * height)) continue;
+				left.push(smooth);
+				if (smooth) this.off = [Math.max(this.off[0], count), Math.max(this.off[1], most)];
+			}
+		} catch (error) {
+			if (error instanceof Broke) throw error;
+			this.failed += 1;
+			if (this.failed < TRIALS) return;
+			left.length = 0;
+		}
+		this.smooths = left;
+		this.tried += 1;
+		if (left.length === 0) {
+			this.best.delete("own");
+			[this.tried, this.way] = [0, this.best.size > 1 ? null : "plain"];
+		}
+		if (this.tried < TRIALS || left.length !== 1) return;
+		this.way = "own";
+		this.drop("plain");
+		const { format } = frame, [count, most] = left[0] ? this.off : [0, 0];
+		console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. The colours are ${count ? `${most} off at most, in ${(100 * count / (width * height)).toFixed(2)}% of the pixels` : "the canvas's own"}.`);
+	}
+	/** One picture by every other way. The plain canvas's pixels are read. */
 	async tries(frame) {
+		if (this.smooths.length > 0) return this.triesOwn(frame);
 		const { displayWidth: width, displayHeight: height } = frame, clock = () => performance.now();
 		let began = clock();
 		const plain = this.draw(frame, "plain"), took = clock() - began;
@@ -1139,7 +1244,7 @@ var Pixels = class {
 		const time = (way) => this.best.get(way) ?? 1e400, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
 		this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
 		for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
-		const times = [...this.best].map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
+		const times = [...this.best].filter(([way]) => way !== "own").map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
 		console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);
 	}
 	draw(frame, way) {
@@ -1159,29 +1264,56 @@ var Pixels = class {
 		if (canvas) canvas.width = canvas.height = 1;
 		this.pens.delete(way);
 	}
-	/** The pixels where they lie in the program's room, or null when the room went elsewhere meanwhile. */
+	/** Copies the picture as the browser holds it, and says how it lies there. Null when the room went elsewhere meanwhile. */
+	async hold(frame) {
+		const rect = pieceOf(frame), { visibleRect: seen, format, displayWidth, displayHeight, colorSpace: { matrix, fullRange } } = frame;
+		const found = await this.into(frame, frame.allocationSize({ rect }), { rect });
+		return found && {
+			format,
+			layout: found.layout.map(({ offset, stride }) => [offset, stride]),
+			size: [rect.width, rect.height],
+			shown: [
+				seen.x - rect.x,
+				seen.y - rect.y,
+				displayWidth,
+				displayHeight
+			],
+			matrix: matrix ?? "",
+			full: fullRange === true
+		};
+	}
+	/** Has the browser make the colours. The pixels where they lie in the program's room, or null when the room went elsewhere meanwhile. */
 	async copy(frame) {
-		const { displayWidth: width, displayHeight: height } = frame, into = this.reads.room(4 * width * height);
+		const { displayWidth: width, displayHeight: height } = frame;
+		const found = await this.into(frame, 4 * width * height, {
+			format: "BGRX",
+			colorSpace: "srgb",
+			layout: [{
+				offset: 0,
+				stride: 4 * width
+			}]
+		});
+		return found && found.bytes;
+	}
+	async into(frame, bytes, how) {
+		const into = this.reads.room(bytes);
 		let timer;
-		const late = new Promise((settle) => timer = setTimeout(() => settle(true), LATE$1));
+		const late = new Promise((settle) => timer = setTimeout(() => settle(null), LATE$1));
+		let layout;
 		this.copying = true;
 		try {
-			const how = {
-				format: "BGRX",
-				colorSpace: "srgb",
-				layout: [{
-					offset: 0,
-					stride: 4 * width
-				}]
-			};
-			this.lost = await Promise.race([frame.copyTo(into, how), late]) === true;
+			layout = await Promise.race([frame.copyTo(into, how), late]);
+			this.lost = layout === null;
 		} finally {
 			clearTimeout(timer);
 			this.copying = false;
 			if (this.over && !this.lost) this.reads.forget_room();
 		}
-		if (this.lost) throw new Error(`the browser did not finish within ${LATE$1 / 1e3} seconds`);
-		return into.length > 0 ? into : null;
+		if (!layout) throw new Error(`the browser did not finish within ${LATE$1 / 1e3} seconds`);
+		return into.length > 0 ? {
+			bytes: into,
+			layout
+		} : null;
 	}
 };
 // ../library/src/share/newest.ts
