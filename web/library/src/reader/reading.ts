@@ -19,10 +19,11 @@ export interface Step {
   per_second: number;
 }
 
-/** LeafPeek's program. Each call does all of its work before it returns. */
+/** LeafPeek's program. Each call but `picture` does all of its work before it returns. */
 export interface Core {
   sharedFrom(browser: string, surface?: Surface): void;
-  picture(picture: VideoFrame): Step;
+  /** Fetches the picture's pixels, which the browser may need a while for. Other calls can come meanwhile, but no other picture. What it gives reads them, all at once. */
+  picture(picture: VideoFrame): Promise<() => Step>;
   again(): Step;
   /** A step without a picture. When none came for some seconds, the view says so. */
   step(): Step;
@@ -89,6 +90,7 @@ export class Reading {
   private failed = false; // or has ended: nothing runs any more
   private hidden = false;
   private begins = false; // the page has said so
+  private busy = false; // with a picture, also while its pixels are fetched
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
   /** The picture that the page asked for, and when it is due. */
@@ -166,7 +168,7 @@ export class Reading {
     this.wanted = { ask, due: performance.now() + 1000 * seconds, timer: undefined };
     if (!this.share) this.unwanted("share over");
     else if (this.share.surface !== "window") this.unwanted("not a window");
-    else this.take(this.share);
+    else if (!this.busy) this.take(this.share);
   }
 
   noPicture(ask: number): void {
@@ -181,19 +183,24 @@ export class Reading {
     this.tell({ type: "picture", ask: wanted.ask, picture: null, why });
   }
 
-  /** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. */
-  private take(share: Share): void {
+  /** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. Says which. */
+  private take(share: Share): boolean {
     const wanted = this.wanted!, now = performance.now();
     clearTimeout(wanted.timer);
     // The rest is waited for too: the pictures that came during a long look arrive in it, the oldest first. The next turn of the pace is not.
     const wait = Math.max(wanted.due - now, share.pace.resting(now));
     if (wait > 0) {
-      wanted.timer = setTimeout(() => this.wanted === wanted && this.take(share), Math.ceil(wait));
-      return;
+      wanted.timer = setTimeout(() => this.wanted === wanted && !this.busy && this.take(share), Math.ceil(wait));
+      return false;
     }
+    void this.during(() => this.taken(share, wanted));
+    return true;
+  }
+
+  private async taken(share: Share, wanted: NonNullable<Reading["wanted"]>): Promise<void> {
     const newest = this.core && share.newest.take();
-    if (newest) this.look(share, newest); // it tells the view and the look first
-    if (this.wanted !== wanted) return; // the reader has failed over it
+    if (newest) await this.look(share, newest); // it tells the view and the look first
+    if (this.wanted !== wanted) return; // the reader has failed over it, the share has ended, or the page wants another one
     const began = performance.now();
     this.try(() => {
       const picture = this.core?.covered();
@@ -282,32 +289,48 @@ export class Reading {
     }
   }
 
-  /** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
+  /** One picture at a time. What came while its pixels were fetched is looked at after it. */
+  private async during(work: () => Promise<void>): Promise<void> {
+    this.busy = true;
+    try {
+      await work();
+    } finally {
+      this.busy = false;
+    }
+    this.wake();
+  }
+
+  /** Called after each picture, by each arriving one, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
   private wake(): void {
     clearTimeout(this.turn);
     const share = this.share;
-    if (!share || !this.core || this.failed) return;
-    if (this.wanted) this.take(share);
-    if (this.failed) return;
+    if (!share || !this.core || this.failed || this.busy) return;
+    if (this.wanted && this.take(share)) return;
     const wait = share.pace.wait(performance.now());
     if (wait > 0) {
       this.turn = setTimeout(() => this.wake(), Math.ceil(wait));
       return;
     }
     const picture = share.newest.take();
-    if (picture) this.look(share, picture);
+    if (picture) void this.during(() => this.look(share, picture));
   }
 
   /** One look at the shared window: at a new picture, or at the last one again. */
-  private look(share: Share, picture: VideoFrame | null): void {
-    const began = performance.now();
+  private async look(share: Share, picture: VideoFrame | null): Promise<void> {
+    const began = performance.now(), core = this.core!;
     if (picture) {
       share.pace.take(began);
       share.taken = [...share.taken.filter((at) => at > began - WINDOW), began];
       [share.width, share.height, share.problem] = [picture.displayWidth, picture.displayHeight, null];
     }
     try {
-      const step = picture ? this.core!.picture(picture) : this.core!.again();
+      let read = () => core.again();
+      if (picture) {
+        read = await core.picture(picture);
+        // While the pixels were fetched the share can have ended, or LeafPeek itself, or it was made anew
+        if (this.share !== share || this.core !== core) return;
+      }
+      const step = read();
       this.pass(step);
       // An error that LeafPeek caught ends nothing, however often it comes: one screen of the game may cause it, and LeafPeek itself works.
       share.problem = step.error ?? step.refused ?? (share.caught ? null : share.problem);
@@ -316,7 +339,8 @@ export class Reading {
     } catch (error) {
       share.problem = words(error);
       console.error(error);
-      if (this.isBroken(error)) return;
+      if (this.core !== core || this.failed) return; // it is over with that one anyway
+      if (this.isBroken(error) || this.share !== share) return;
     } finally {
       picture?.close();
     }
@@ -330,8 +354,9 @@ export class Reading {
   /** Nothing new came: ages, notices and what was sent go on all the same. */
   private rest(): void {
     if (!this.core || this.failed) return;
+    if (this.busy) return this.sleep(QUIET);
     if (this.share && this.share.taken.length > 0) {
-      this.look(this.share, null);
+      void this.look(this.share, null);
       return;
     }
     this.try(() => this.pass(this.core!.step()));
@@ -343,7 +368,7 @@ export class Reading {
     if (!this.failed) this.quiet = setTimeout(() => this.rest(), milliseconds);
   }
 
-  /** The share has ended. No reading is under way: each is finished before anything else here runs. */
+  /** The share has ended. No reading is under way: each is finished before anything else here runs. Pixels may still be fetched, and are dropped then (`look`). */
   private over(error: unknown): void {
     clearTimeout(this.turn);
     if (this.failed) return;

@@ -6,15 +6,16 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967 web/library/src/reader/reading.ts
-// ca5fadcf277dfb90f997f95a3397c4ee4ed22c71835ed7968cacdb03331cb02a web/library/src/reader/rust.ts
+// cf2e5a90d5c6dc1885d5f165c653527527c9e0e63e00e675d44902a9f2000b2d web/library/src/reader/pixels.ts
+// 7fe7feb1db3baaaf28c4977b4808fc878299b7e29afe67fcadf5c4675d300f18 web/library/src/reader/reading.ts
+// bb76cfffadb1bf5fdef038257fc1d47cb475c85120ccd78f65bbb08a5f73e042 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 6ab197dc37a2b61196863ed9396f7c17f4188358333cb2a0632d706585cc7a24 web/library/src/reader/work.ts
+// f74e87ac63ee32fe0daf991d3e2e58abe7b13452069a142b09ab678dc3b21106 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// 45944a43a3bf6a621f804406b8e7772004ea9f093542f7803c17990fc2ad391e the rest of this file
+// 57f8d2ba64d87aa420ffbe0d37fab7269ae15e48a53d36d2975bc85625d6688e the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -67,6 +68,23 @@ var Running = class {
 	picture(pixels, width, height) {
 		return this.asked(pixels, () => this.offered.page_picture(width, height));
 	}
+	/** Room for a picture that the browser copies. Other calls do not touch it, but one that lets the memory grow makes this view of it empty. */
+	room(bytes) {
+		if (this.broken) throw this.broken;
+		return this.at(this.unlessItBreaks(() => this.offered.page_picture_room(bytes)), bytes);
+	}
+	copied(width, height) {
+		return this.asked(null, () => this.offered.page_picture_copied(width, height));
+	}
+	/** A program that broke keeps it: nothing may be asked of that one. */
+	forgetRoom() {
+		if (!this.broken) this.unlessItBreaks(() => (this.offered.page_forget_room(), 0));
+	}
+	/** Red, green, blue and alpha of the picture that was read last. */
+	lastPicture() {
+		if (this.broken) throw this.broken;
+		return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
+	}
 	/** LeafPeek's files. They can also be had after the program broke. */
 	walk() {
 		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
@@ -104,7 +122,7 @@ var Running = class {
 	/** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
 	asked(given, call) {
 		if (this.broken) throw this.broken;
-		return decoded(this.answer(this.given(given, call)));
+		return decoded(this.answer(given ? this.given(given, call) : this.unlessItBreaks(call)));
 	}
 	/** Every call that can break goes through this, also those for the files. */
 	unlessItBreaks(call) {
@@ -173,6 +191,10 @@ function made(running, checking) {
 	return {
 		shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
 		picture: (pixels, width, height) => running.picture(pixels, width, height),
+		room: (bytes) => running.room(bytes),
+		copied: (width, height) => running.copied(width, height),
+		forget_room: () => running.forgetRoom(),
+		last_picture: () => running.lastPicture(),
 		again: () => running.call("again"),
 		step: () => running.call("step"),
 		handle: () => running.call("handle"),
@@ -970,6 +992,198 @@ async function lookAt(store) {
 		whole
 	};
 }
+// ../library/src/reader/pixels.ts
+var TRIALS = 3;
+var LATE$1 = 5e3;
+var DEARER = 1.5;
+var COLOURED = .01;
+var PALE = 32;
+/** The formats whose colours the graphics chip gave exactly, in a trial of each (tests/browser/pixels.test.mjs). With I420 and I422 it mixes the colours of neighbours, which shows only where they differ. */
+var SAME_IN_GRAPHICS = [
+	"NV12",
+	"BGRA",
+	"BGRX",
+	"RGBA",
+	"RGBX"
+];
+var penOf = (way, width, height) => new OffscreenCanvas(width, height).getContext("2d", {
+	willReadFrequently: way === "plain",
+	colorSpace: "srgb"
+});
+/** What the choice depends on. Another one is another kind of picture, whose choice begins anew. */
+var kindOf = (frame) => {
+	const { format, displayWidth, displayHeight, visibleRect: seen, colorSpace: { primaries, transfer, matrix, fullRange } } = frame, { rotation, flip } = frame;
+	return JSON.stringify([
+		format,
+		displayWidth,
+		displayHeight,
+		seen?.x,
+		seen?.y,
+		seen?.width,
+		seen?.height,
+		rotation,
+		flip,
+		primaries,
+		transfer,
+		matrix,
+		fullRange
+	]);
+};
+/** Whether the frame is shown pixel for pixel. The copy neither scales nor turns, as a canvas does, and in the graphics chip each scales in a way of its own. */
+function isAsShown(frame) {
+	const { visibleRect: seen, displayWidth, displayHeight } = frame, { rotation, flip } = frame;
+	return seen?.width === displayWidth && seen.height === displayHeight && !rotation && !flip;
+}
+function hasColour(pixels) {
+	let left = COLOURED * pixels.length / 4;
+	for (let at = 0; at < pixels.length && left > 0; at += 4) {
+		const red = pixels[at], green = pixels[at + 1], blue = pixels[at + 2];
+		if (Math.max(red, green, blue) - Math.min(red, green, blue) >= PALE) left -= 1;
+	}
+	return left <= 0;
+}
+/** Whether both hold the same colours. `red` is where a pixel of the second one has its red: 0, or 2 when it begins with blue. */
+function sameColours(plain, other, red) {
+	if (plain.length !== other.length) return false;
+	for (let at = 0; at < plain.length; at += 4) if (plain[at] !== other[at + red] || plain[at + 1] !== other[at + 1] || plain[at + 2] !== other[at + 2 - red]) return false;
+	return true;
+}
+var Pixels = class {
+	reads;
+	pen;
+	/** The way for this kind of picture; null while it is still tried. */
+	way = null;
+	kind = "";
+	best = /* @__PURE__ */ new Map();
+	tried = 0;
+	pens = /* @__PURE__ */ new Map();
+	copying = false;
+	lost = false;
+	over = false;
+	/** @param pen makes a canvas of this size and gives its pen */
+	constructor(reads, pen = penOf) {
+		this.reads = reads;
+		this.pen = pen;
+	}
+	/** Fetches the pixels. What it gives has the program read them, and must be called before anything else is fetched. The frame is not needed any more then; whoever gave it closes it. */
+	async of(frame) {
+		this.over = false;
+		const kind = kindOf(frame), { displayWidth: width, displayHeight: height } = frame;
+		if (kind !== this.kind) this.begin(kind, frame);
+		if (this.way === null) return this.tries(frame);
+		if (this.way === "copy") {
+			let there = false;
+			try {
+				there = await this.copy(frame) !== null;
+			} catch (error) {
+				console.warn("LeafPeek could not copy a picture, and draws it.", error);
+				this.way = "plain";
+			}
+			if (there || this.over) return () => this.reads.copied(width, height);
+		}
+		const pixels = this.draw(frame, this.way === "graphics" ? "graphics" : "plain");
+		if (this.way === "copy") this.drop("plain");
+		return () => this.reads.picture(pixels, width, height);
+	}
+	/** The share has ended: nothing of its pictures stays here. */
+	end() {
+		[this.kind, this.way, this.over] = [
+			"",
+			null,
+			true
+		];
+		for (const way of [...this.pens.keys()]) this.drop(way);
+		if (!this.copying && !this.lost) this.reads.forget_room();
+	}
+	begin(kind, frame) {
+		for (const way of [...this.pens.keys()]) this.drop(way);
+		[this.kind, this.tried] = [kind, 0];
+		const { format } = frame, ways = ["plain"];
+		if (format && isAsShown(frame)) {
+			if (typeof frame.copyTo === "function" && !this.lost) ways.push("copy");
+			if (SAME_IN_GRAPHICS.includes(format)) ways.push("graphics");
+		}
+		this.best = new Map(ways.map((way) => [way, 1e400]));
+		this.way = this.best.size > 1 ? null : "plain";
+	}
+	/** One picture by every way. The plain canvas's pixels are read. */
+	async tries(frame) {
+		const { displayWidth: width, displayHeight: height } = frame, clock = () => performance.now();
+		let began = clock();
+		const plain = this.draw(frame, "plain"), took = clock() - began;
+		if (hasColour(plain)) {
+			this.took("plain", took);
+			for (const way of ["copy", "graphics"]) {
+				if (!this.best.has(way)) continue;
+				began = clock();
+				try {
+					const other = way === "copy" ? await this.copy(frame) : this.draw(frame, way);
+					const ended = clock();
+					if (this.over) break;
+					if (!other) continue;
+					if (sameColours(plain, other, way === "copy" ? 2 : 0)) this.took(way, ended - began);
+					else this.best.delete(way);
+				} catch (error) {
+					console.warn(`LeafPeek cannot get this share's pictures by "${way}".`, error);
+					this.best.delete(way);
+				}
+			}
+			if (!this.over && ++this.tried === TRIALS) this.choose(frame);
+		}
+		return () => this.reads.picture(plain, width, height);
+	}
+	took(way, milliseconds) {
+		this.best.set(way, Math.min(this.best.get(way) ?? 1e400, milliseconds));
+	}
+	choose({ format, displayWidth, displayHeight }) {
+		const time = (way) => this.best.get(way) ?? 1e400, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
+		this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
+		for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
+		const times = [...this.best].map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
+		console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);
+	}
+	draw(frame, way) {
+		const { displayWidth: width, displayHeight: height } = frame;
+		let pen = this.pens.get(way);
+		if (!pen) {
+			const made = this.pen(way, width, height);
+			if (!made) throw new Error("The browser gave no canvas for the picture.");
+			this.pens.set(way, pen = made);
+		}
+		pen.drawImage(frame, 0, 0);
+		return pen.getImageData(0, 0, width, height).data;
+	}
+	/** A canvas goes at once, and not when the browser next tidies up. */
+	drop(way) {
+		const canvas = this.pens.get(way)?.canvas;
+		if (canvas) canvas.width = canvas.height = 1;
+		this.pens.delete(way);
+	}
+	/** The pixels where they lie in the program's room, or null when the room went elsewhere meanwhile. */
+	async copy(frame) {
+		const { displayWidth: width, displayHeight: height } = frame, into = this.reads.room(4 * width * height);
+		let timer;
+		const late = new Promise((settle) => timer = setTimeout(() => settle(true), LATE$1));
+		this.copying = true;
+		try {
+			const how = {
+				format: "BGRX",
+				colorSpace: "srgb",
+				layout: [{
+					offset: 0,
+					stride: 4 * width
+				}]
+			};
+			this.lost = await Promise.race([frame.copyTo(into, how), late]) === true;
+		} finally {
+			clearTimeout(timer);
+			this.copying = false;
+			if (this.over && !this.lost) this.reads.forget_room();
+		}
+		if (this.lost) throw new Error(`the browser did not finish within ${LATE$1 / 1e3} seconds`);
+		return into.length > 0 ? into : null;
+	}
+};
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -1092,6 +1306,7 @@ var Reading = class {
 	failed = false;
 	hidden = false;
 	begins = false;
+	busy = false;
 	turn;
 	quiet;
 	/** The picture that the page asked for, and when it is due. */
@@ -1198,7 +1413,7 @@ var Reading = class {
 		};
 		if (!this.share) this.unwanted("share over");
 		else if (this.share.surface !== "window") this.unwanted("not a window");
-		else this.take(this.share);
+		else if (!this.busy) this.take(this.share);
 	}
 	noPicture(ask) {
 		if (this.wanted?.ask === ask) this.unwanted("cancelled");
@@ -1215,17 +1430,21 @@ var Reading = class {
 			why
 		});
 	}
-	/** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. */
+	/** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. Says which. */
 	take(share) {
 		const wanted = this.wanted, now = performance.now();
 		clearTimeout(wanted.timer);
 		const wait = Math.max(wanted.due - now, share.pace.resting(now));
 		if (wait > 0) {
-			wanted.timer = setTimeout(() => this.wanted === wanted && this.take(share), Math.ceil(wait));
-			return;
+			wanted.timer = setTimeout(() => this.wanted === wanted && !this.busy && this.take(share), Math.ceil(wait));
+			return false;
 		}
+		this.during(() => this.taken(share, wanted));
+		return true;
+	}
+	async taken(share, wanted) {
 		const newest = this.core && share.newest.take();
-		if (newest) this.look(share, newest);
+		if (newest) await this.look(share, newest);
 		if (this.wanted !== wanted) return;
 		const began = performance.now();
 		this.try(() => {
@@ -1317,24 +1536,33 @@ var Reading = class {
 			}
 		}
 	}
-	/** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
+	/** One picture at a time. What came while its pixels were fetched is looked at after it. */
+	async during(work) {
+		this.busy = true;
+		try {
+			await work();
+		} finally {
+			this.busy = false;
+		}
+		this.wake();
+	}
+	/** Called after each picture, by each arriving one, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
 	wake() {
 		clearTimeout(this.turn);
 		const share = this.share;
-		if (!share || !this.core || this.failed) return;
-		if (this.wanted) this.take(share);
-		if (this.failed) return;
+		if (!share || !this.core || this.failed || this.busy) return;
+		if (this.wanted && this.take(share)) return;
 		const wait = share.pace.wait(performance.now());
 		if (wait > 0) {
 			this.turn = setTimeout(() => this.wake(), Math.ceil(wait));
 			return;
 		}
 		const picture = share.newest.take();
-		if (picture) this.look(share, picture);
+		if (picture) this.during(() => this.look(share, picture));
 	}
 	/** One look at the shared window: at a new picture, or at the last one again. */
-	look(share, picture) {
-		const began = performance.now();
+	async look(share, picture) {
+		const began = performance.now(), core = this.core;
 		if (picture) {
 			share.pace.take(began);
 			share.taken = [...share.taken.filter((at) => at > began - WINDOW), began];
@@ -1345,7 +1573,12 @@ var Reading = class {
 			];
 		}
 		try {
-			const step = picture ? this.core.picture(picture) : this.core.again();
+			let read = () => core.again();
+			if (picture) {
+				read = await core.picture(picture);
+				if (this.share !== share || this.core !== core) return;
+			}
+			const step = read();
 			this.pass(step);
 			share.problem = step.error ?? step.refused ?? (share.caught ? null : share.problem);
 			share.caught = step.error !== null;
@@ -1353,7 +1586,8 @@ var Reading = class {
 		} catch (error) {
 			share.problem = words(error);
 			console.error(error);
-			if (this.isBroken(error)) return;
+			if (this.core !== core || this.failed) return;
+			if (this.isBroken(error) || this.share !== share) return;
 		} finally {
 			picture?.close();
 		}
@@ -1375,6 +1609,7 @@ var Reading = class {
 	/** Nothing new came: ages, notices and what was sent go on all the same. */
 	rest() {
 		if (!this.core || this.failed) return;
+		if (this.busy) return this.sleep(QUIET);
 		if (this.share && this.share.taken.length > 0) {
 			this.look(this.share, null);
 			return;
@@ -1386,7 +1621,7 @@ var Reading = class {
 		clearTimeout(this.quiet);
 		if (!this.failed) this.quiet = setTimeout(() => this.rest(), milliseconds);
 	}
-	/** The share has ended. No reading is under way: each is finished before anything else here runs. */
+	/** The share has ended. No reading is under way: each is finished before anything else here runs. Pixels may still be fetched, and are dropped then (`look`). */
 	over(error) {
 		clearTimeout(this.turn);
 		if (this.failed) return;
@@ -1560,43 +1795,30 @@ var ended = false;
 var brokeAtItsEnd = false;
 function coreOf(reader) {
 	const steps = (text) => JSON.parse(text);
-	let canvas = new OffscreenCanvas(1, 1), pen = null;
-	let same = false;
-	/** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
-	function pixelsOf(picture) {
-		const { displayWidth: width, displayHeight: height } = picture;
-		if (!pen || canvas.width !== width || canvas.height !== height) {
-			canvas = new OffscreenCanvas(width, height);
-			pen = canvas.getContext("2d", {
-				willReadFrequently: true,
-				colorSpace: "srgb"
-			});
-		}
-		pen.drawImage(picture, 0, 0);
-		return pen.getImageData(0, 0, width, height);
-	}
+	const pixels = new Pixels(reader);
+	let size = null;
 	return {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
-		picture(picture) {
-			same = false;
-			const { data, width, height } = pixelsOf(picture), step = steps(reader.picture(data, width, height));
-			same = true;
-			return step;
+		async picture(picture) {
+			const { displayWidth, displayHeight } = picture, read = await pixels.of(picture);
+			return () => {
+				size = null;
+				const step = steps(read());
+				size = [displayWidth, displayHeight];
+				return step;
+			};
 		},
 		again: () => steps(reader.again()),
 		step: () => steps(reader.step()),
 		handle: () => steps(reader.handle()),
 		covered() {
-			const places = same && pen ? JSON.parse(reader.showable()) : null;
-			if (!places) return null;
-			const { width, height } = canvas;
-			return cover(pen.getImageData(0, 0, width, height).data, width, height, places);
+			const places = size && JSON.parse(reader.showable());
+			return places ? cover(reader.last_picture(), ...size, places) : null;
 		},
 		shareOver() {
 			reader.share_over();
-			same = false;
-			pen = null;
-			canvas = new OffscreenCanvas(1, 1);
+			size = null;
+			pixels.end();
 		},
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),

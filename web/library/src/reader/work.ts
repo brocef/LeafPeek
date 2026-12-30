@@ -6,14 +6,15 @@ import { type Folder, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
+import { Pixels, type Reads } from "./pixels.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
 /** `BrowserReader` of rust/host/src/in_browser.rs. */
-export interface Called {
+export interface Called extends Reads {
   shared_from(browser: string, surface?: string): void;
-  /** The pixels are red, green, blue and alpha, row by row. */
-  picture(pixels: Uint8ClampedArray, width: number, height: number): string;
+  /** The pixels of the picture that was read last: red, green, blue and alpha. An error when there is none. */
+  last_picture(): Uint8ClampedArray<ArrayBuffer>;
   again(): string;
   step(): string;
   handle(): string;
@@ -141,42 +142,31 @@ let brokeAtItsEnd = false; // and the page has not been told
 
 function coreOf(reader: Called): Core {
   const steps = (text: string): Step => JSON.parse(text);
-  let canvas = new OffscreenCanvas(1, 1), pen: OffscreenCanvasRenderingContext2D | null = null;
-  let same = false; // the canvas holds the very picture that LeafPeek has
-
-  /** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
-  function pixelsOf(picture: VideoFrame): ImageData {
-    const { displayWidth: width, displayHeight: height } = picture;
-    if (!pen || canvas.width !== width || canvas.height !== height) {
-      canvas = new OffscreenCanvas(width, height);
-      pen = canvas.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
-    }
-    pen!.drawImage(picture, 0, 0);
-    return pen!.getImageData(0, 0, width, height);
-  }
+  const pixels = new Pixels(reader);
+  let size: [number, number] | null = null; // of the picture that LeafPeek has
 
   return {
     sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
-    picture(picture) {
-      same = false;
-      const { data, width, height } = pixelsOf(picture), step = steps(reader.picture(data, width, height));
-      same = true;
-      return step;
+    async picture(picture) {
+      const { displayWidth, displayHeight } = picture, read = await pixels.of(picture);
+      return () => {
+        size = null;
+        const step = steps(read());
+        size = [displayWidth, displayHeight];
+        return step;
+      };
     },
     again: () => steps(reader.again()),
     step: () => steps(reader.step()),
     handle: () => steps(reader.handle()),
     covered() {
-      const places = same && pen ? JSON.parse(reader.showable()) : null;
-      if (!places) return null;
-      const { width, height } = canvas;
-      return cover(pen!.getImageData(0, 0, width, height).data, width, height, places);
+      const places = size && JSON.parse(reader.showable());
+      return places ? cover(reader.last_picture(), ...size!, places) : null;
     },
     shareOver() {
       reader.share_over();
-      same = false;
-      pen = null; // and with it the last picture
-      canvas = new OffscreenCanvas(1, 1);
+      size = null;
+      pixels.end();
     },
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),

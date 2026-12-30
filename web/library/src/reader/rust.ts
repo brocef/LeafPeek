@@ -13,6 +13,10 @@ interface Offered {
   page_went_well(): number;
   page_call(): number;
   page_picture(width: number, height: number): number;
+  page_picture_room(bytes: number): number;
+  page_picture_copied(width: number, height: number): number;
+  page_forget_room(): void;
+  page_last_picture(): number;
   page_format(): number;
   page_files(): number;
   page_file(): number;
@@ -59,6 +63,27 @@ export class Running {
     return this.asked(pixels, () => this.offered.page_picture(width, height));
   }
 
+  /** Room for a picture that the browser copies. Other calls do not touch it, but one that lets the memory grow makes this view of it empty. */
+  room(bytes: number): Uint8Array {
+    if (this.broken) throw this.broken;
+    return this.at(this.unlessItBreaks(() => this.offered.page_picture_room(bytes)), bytes);
+  }
+
+  copied(width: number, height: number): string {
+    return this.asked(null, () => this.offered.page_picture_copied(width, height));
+  }
+
+  /** A program that broke keeps it: nothing may be asked of that one. */
+  forgetRoom(): void {
+    if (!this.broken) this.unlessItBreaks(() => (this.offered.page_forget_room(), 0));
+  }
+
+  /** Red, green, blue and alpha of the picture that was read last. */
+  lastPicture(): Uint8ClampedArray<ArrayBuffer> {
+    if (this.broken) throw this.broken;
+    return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
+  }
+
   /** LeafPeek's files. They can also be had after the program broke. */
   walk(): Found[] {
     return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
@@ -101,9 +126,9 @@ export class Running {
   }
 
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
-  private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
+  private asked(given: Uint8Array | Uint8ClampedArray | null, call: () => number): string {
     if (this.broken) throw this.broken;
-    return decoded(this.answer(this.given(given, call)));
+    return decoded(this.answer(given ? this.given(given, call) : this.unlessItBreaks(call)));
   }
 
   /** Every call that can break goes through this, also those for the files. */
@@ -174,6 +199,10 @@ function made(running: Running, checking: boolean): Called {
   return {
     shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
     picture: (pixels, width, height) => running.picture(pixels, width, height),
+    room: (bytes) => running.room(bytes),
+    copied: (width, height) => running.copied(width, height),
+    forget_room: () => running.forgetRoom(),
+    last_picture: () => running.lastPicture(),
     again: () => running.call("again"),
     step: () => running.call("step"),
     handle: () => running.call("handle"),

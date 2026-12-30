@@ -8,7 +8,8 @@ type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Rec
 
 let given: Given, room: string, answers: (text: string) => string | Uint8Array, well: number, buffer: ArrayBuffer;
 const ROOM = 16, ANSWER = 5000, TOP = 900;
-let stack: { value: number }, freed: number;
+const PICTURE = 7000;
+let stack: { value: number }, freed: number, forgotten: number;
 const put = (what: string | Uint8Array, at = ANSWER) => {
   const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
   new Uint8Array(buffer, at, bytes.length).set(bytes);
@@ -18,7 +19,7 @@ const put = (what: string | Uint8Array, at = ANSWER) => {
 beforeEach(() => {
   buffer = new ArrayBuffer(10_000);
   stack = { value: TOP };
-  [well, freed] = [1, 0];
+  [well, freed, forgotten] = [1, 0, 0];
   answers = () => "";
   let length = 0;
   const call: Asked = () => {
@@ -36,7 +37,8 @@ beforeEach(() => {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call, page_free_spare: () => void (freed += 1),
+      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
+      page_picture_room: () => PICTURE, page_picture_copied: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
   } });
@@ -50,6 +52,21 @@ test("a call goes in and comes back as text, while the memory grows", () => {
   const running = made();
   expect(running.call("send", "{\"é\": 1}")).toBe('heard ["send","{\\"é\\": 1}"]');
   expect(running.picture(new Uint8ClampedArray([65, 66, 67, 68]), 1, 1)).toBe("heard ABCD");
+});
+
+test("a picture that the browser copies has a room that no other call uses, and the view of it is empty once the memory grew", () => {
+  const running = made(), into = running.room(4);
+  expect([into.byteOffset, into.length]).toEqual([PICTURE, 4]);
+  into.set([1, 2, 3, 4]);
+  running.call("step");
+  expect(into.length).toBe(0);
+  expect([...new Uint8Array(buffer, PICTURE, 4)]).toEqual([1, 2, 3, 4]);
+  answers = () => "read";
+  expect(running.copied(1, 1)).toBe("read");
+  answers = () => new Uint8Array([9, 8, 7, 255]);
+  expect(running.lastPicture()).toEqual(new Uint8ClampedArray([9, 8, 7, 255]));
+  running.forgetRoom();
+  expect(forgotten).toBe(1);
 });
 
 test("a call that is refused says why, and the next one is made", () => {
@@ -71,11 +88,12 @@ test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["i
     if (place) given.worker.broke!(ANSWER, put(place));
     throw new Error("unreachable");
   };
-  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1)]) {
+  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1), () => running.copied(1, 1), () => running.room(4), () => running.lastPicture()]) {
     expect(again).toThrow(Broke);
     expect(again).toThrow(reason);
   }
-  expect([asked, stack.value, freed]).toEqual([1, TOP, 1]); // and what was held back for its files is there for them
+  running.forgetRoom(); // nothing is asked of it for that either
+  expect([asked, stack.value, freed, forgotten]).toEqual([1, TOP, 1, 0]); // and what was held back for its files is there for them
   answers = () => '[{"path": "a", "size": 1, "changed": 2.0}]';
   expect(running.walk()).toEqual([{ path: "a", size: 1, changed: 2 }]);
 });
