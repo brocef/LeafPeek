@@ -130,11 +130,11 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_page_that_shares_nothing_may_be_silent_for_any_time_and_be_closed` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_same_counts_only_for_a_view_of_the_page_that_says_it` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_same_after_nothing_brings_no_old_view_back` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
-| `test_an_overlay_that_nobody_can_reach_any_more_says_so` | The connection's tests: `rust/server/tests/link.rs` (tests-server.md) |
-| `test_the_page_that_is_there_still_draws_when_no_other_can_come` | The connection's tests: `rust/server/tests/link.rs` (tests-server.md) |
+| `test_an_overlay_that_nobody_can_reach_any_more_says_so` | The connection's tests: `rust/link/tests/link.rs` (tests-server.md) |
+| `test_the_page_that_is_there_still_draws_when_no_other_can_come` | The connection's tests: `rust/link/tests/link.rs` (tests-server.md) |
 | `test_before_any_page_comes_the_notice_names_join` | `tests/overlay.rs`: `a_page_is_waited_for_with_a_code_and_the_player_ends_it` |
 | `test_a_code_s_notice_stays_until_it_is_used_or_too_old` | `tests/overlay.rs`: `a_page_is_waited_for_with_a_code_and_the_player_ends_it` |
-| `test_a_page_that_joined_earlier_draws_while_a_code_waits` | The connection's tests: `rust/server/tests/link.rs` (tests-server.md) |
+| `test_a_page_that_joined_earlier_draws_while_a_code_waits` | The connection's tests: `rust/link/tests/link.rs` (tests-server.md) |
 | `test_what_kept_a_page_from_joining_is_said_until_one_joins` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_without_a_view_nothing_is_left_of_what_the_last_one_said` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_a_page_that_went_silent_before_play_leaves_the_whole_dock` | `src/elsewhere.rs`: `without_a_view_the_dock_is_whole_and_nothing_old_is_said` |

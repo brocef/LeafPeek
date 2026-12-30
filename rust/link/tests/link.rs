@@ -11,10 +11,10 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use around::given::{CoreLog, Line};
 use files::{Disk, Files, Memory};
-use host::given::{CoreLog, Line};
-use leafpeek_server::page_link::{Code, Given, Keys, LIMITS, Limits, PageLink, Told, proof, read_back, written};
-use leafpeek_server::quiet_server::Ports;
+use leafpeek_link::page_link::{Code, Given, Keys, LIMITS, Limits, PageLink, Told, proof, read_back, written};
+use leafpeek_link::port::Ports;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::protocol::CloseFrame;
 use tungstenite::protocol::frame::Frame;

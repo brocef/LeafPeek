@@ -441,6 +441,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-link"
+version = "0.4.0"
+dependencies = [
+ "getrandom",
+ "leafpeek-around",
+ "leafpeek-files",
+ "leafpeek-types",
+ "tungstenite",
+]
+
+[[package]]
 name = "leafpeek-look"
 version = "0.4.0"
 dependencies = [
@@ -573,11 +584,11 @@ dependencies = [
  "getrandom",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-link",
  "leafpeek-system",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
  "png",
- "tungstenite",
 ]
 
 [[package]]

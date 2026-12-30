@@ -7,8 +7,8 @@ use std::net::{Shutdown, SocketAddrV4};
 use std::path::Path;
 use std::sync::mpsc::RecvTimeoutError;
 
+use around::given::{CoreLog, Line};
 use files::Memory;
-use host::given::{CoreLog, Line};
 
 use super::*;
 

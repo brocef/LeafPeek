@@ -447,8 +447,8 @@ Only what runs on Windows. The rest is in `tests-server.md`.
 | Python | Rust |
 |---|---|
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `server/tests/pages.rs`, `it_answers_from_start_to_stop_and_gives_the_port_back` |
-| `test_what_counts_as_served` | `server/src/quiet_server.rs`, the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs` in `server`: `a_served_port_is_not_looked_for_where_that_says_nothing`, with a made-up system |
+| `test_what_counts_as_served` | `link/src/port.rs`, the same name |
+| `test_no_connection_is_tried_where_it_says_nothing` | `port.rs` in `link`: `a_served_port_is_not_looked_for_where_that_says_nothing`, with a made-up system |
 
 ## tests/test_web_page.py
 
@@ -458,7 +458,7 @@ Only what concerns Windows. The rest is in `tests-server.md`.
 |---|---|
 | `test_a_second_server_on_the_same_port_is_refused` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `leafpeek/tests/share.rs`, `what_cannot_start_is_one_line`, through the program's own way of taking a port |
 | `test_a_port_another_program_listens_on_is_refused` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `leafpeek/tests/run.rs`, `a_port_in_use_stops_it_before_anything_is_written` |
-| `test_only_windows_keeps_a_port_to_itself` | which way is taken is settled when it is built: `quiet_server.rs` has none for Windows, and `leafpeek/src/ports.rs` has the one of `here.rs` |
+| `test_only_windows_keeps_a_port_to_itself` | which way is taken is settled when it is built: `link/src/port.rs` has none for Windows, and `leafpeek/src/ports.rs` has the one of `here.rs` |
 | `test_every_leafpeek_server_keeps_its_port_to_itself` | `run.rs` and `share.rs`, as above, for the page and the share; every server takes its port through the trait `Ports` |
 | `test_a_listed_path_with_a_colon_or_leading_out_through_a_link_is_never_served` | the server's book, `page` |
 
