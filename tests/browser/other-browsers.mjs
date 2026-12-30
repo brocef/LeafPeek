@@ -1,6 +1,7 @@
-// Starts the Firefox and the WebKit that Playwright keeps on this computer, without a window and with a new and empty profile. The person's own are never started, and nothing is fetched.
+// Starts a Chromium, and the Firefox and the WebKit that Playwright keeps on this computer, without a window and with a new and empty profile. The person's own Firefox and Safari are never started, and nothing is fetched.
 import { globSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import * as browsers from "../../tools/browser.mjs";
 import { playwrightFolder, tied } from "../../tools/browser.mjs";
 
 const found = (pattern) => globSync(pattern, { cwd: playwrightFolder() }).sort().map((path) => join(playwrightFolder(), path)).at(-1);
@@ -31,3 +32,18 @@ export const OTHERS = [
     },
   },
 ];
+
+const chromium = (name, whole) => ({
+  name, program: browsers.program(process.env, whole) ?? undefined,
+  start: (program, secure) => (profile, address, how) => browsers.start(program, profile, address, { ...how, more: secure ? [`--ignore-certificate-errors-spki-list=${secure.spki}`] : [] }),
+});
+export const [CHROMIUM, WHOLE_CHROMIUM] = [chromium("Chromium", false), chromium("Chromium", true)];
+
+/** Why a test in one of these is skipped, or false. On Windows a Chromium is always there: Edge.
+ * @param secure whether its page is at https */
+export function without({ name, program, https }, secure = false) {
+  if (program) return secure && https;
+  const why = name === "Chromium" ? "there is no whole Chromium, Chrome or Edge on this computer. LEAFPEEK_CHROMIUM can name one." : `Playwright keeps no ${name} on this computer`;
+  if (name === "Chromium" && process.platform === "win32") throw new Error(why);
+  return why;
+}

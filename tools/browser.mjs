@@ -41,11 +41,12 @@ function installed(env) {
   return ["chromium", "chromium-browser", "google-chrome", "microsoft-edge"].flatMap((name) => folders.map((folder) => join(folder, name)));
 }
 
-/** The Chromium to use, or null when there is none. Nothing is ever fetched. */
-export function program(env = process.env) {
+/** The Chromium to use, or null when there is none. Nothing is ever fetched.
+ * @param whole leaves out the small one that Playwright keeps besides, which never has a window: it knows no permissions of a site */
+export function program(env = process.env, whole = false) {
   const named = env.LEAFPEEK_CHROMIUM;
   if (named && !isFile(named)) throw new Failed(`LEAFPEEK_CHROMIUM names ${named}, which does not exist.`);
-  return named || ([...playwrightS(env), ...installed(env)].find(isFile) ?? null);
+  return named || ([...playwrightS(env), ...installed(env)].find((path) => isFile(path) && !(whole && /headless.shell/.test(path))) ?? null);
 }
 
 const running = new Set();

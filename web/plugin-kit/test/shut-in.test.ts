@@ -1,6 +1,6 @@
 // LeafPeek's own scripts in a plugin's frame, with a made-up browser: what each takes, and what it never does. A real one is asked in tests/browser/plugin-channel.test.mjs and plugin-ways-out.test.mjs.
 import { describe, expect, test, vi } from "vitest";
-import { FAILED, READY } from "../../library/src/reader/plugins/allowed.js";
+import { Allowed, FAILED, GUARD_COUNTS_OVER, READER_COUNTS_OVER, READY } from "../../library/src/reader/plugins/allowed.js";
 import type { MadeWorker } from "../src/shut-in/browser.js";
 import { frame } from "../src/shut-in/frame.js";
 import { guard, guardIn } from "../src/shut-in/guard.js";
@@ -44,6 +44,17 @@ describe("the frame", () => {
     expect(workers).toEqual([]);
     hears({ source: page, data: HANDED, ports: ["the reader's"] });
     expect(workers).toHaveLength(1);
+  });
+
+  test.each<[string, unknown, unknown[]]>([
+    ["nothing", undefined, []], ["null", null, ["a channel"]], ["a text", "ready", ["a channel"]], ["an object of somebody else's", { type: "hello" }, ["a channel"]], ["no channel", HANDED, []], ["two channels", HANDED, ["one", "two"]],
+    ["a guard that is no text", { ...HANDED, guard: 5 }, ["a channel"]], ["no word on a plugin", { guard: "the guard" }, ["a channel"]], ["a plugin without a kit", { guard: "the guard", plugin: { given: {} } }, ["a channel"]],
+  ])("passes over %s from the page, and still waits", (_, data, ports) => {
+    const { page, workers, hears } = made();
+    hears({ source: page, data, ports });
+    expect(workers).toEqual([]);
+    hears({ source: page, data: { guard: "the guard", plugin: null }, ports: ["the reader's"] });
+    expect(workers.map(({ worker }) => worker.postMessage.mock.calls)).toEqual([[[null, ["the reader's"]]]]);
   });
 
   test("does nothing with a site's own origin, where a plugin would have all that the site has", () => {
@@ -93,18 +104,18 @@ describe("the guard", () => {
     expect([said(failed.reader), failed.worker.terminate.mock.calls.length]).toEqual([[why], 1]);
   });
 
-  test("counts messages and letters over any second, and not from one second to the next", () => {
+  test("counts messages and letters over any 10 seconds, and not from one ten to the next", () => {
     const at = (times: [number, number][], letters = 1) => {
       const { reader, worker, clock } = made();
       says(worker, READY);
       for (const [now, many] of times) { clock.now = now; for (let n = 0; n < many; n += 1) says(worker, "x".repeat(letters)); }
       return (said(reader).at(-1) as { ended?: string }).ended;
     };
-    expect(at([[0, 199], [1000, 200], [2000, 200]])).toBeUndefined();
-    expect(at([[0, 200]])).toContain("200 messages");
-    expect(at([[900, 150], [1100, 51]])).toContain("200 messages"); // 201 within 0.2 seconds, though in two seconds of the clock
-    expect(at([[0, 3], [1000, 4]], 999_990)).toBeUndefined();
-    expect(at([[500, 2], [1400, 3]], 999_990)).toContain("4,000,000 letters");
+    expect(at([[0, 1999], [10_000, 2000], [20_000, 2000]])).toBeUndefined();
+    expect(at([[0, 2000]])).toContain("200 messages");
+    expect(at([[9000, 1500], [11_000, 501]])).toContain("200 messages"); // 2,001 within 2 seconds, though in two tens of the clock
+    expect(at([[0, 39], [10_000, 40]], 999_990)).toBeUndefined();
+    expect(at([[5000, 20], [14_000, 21]], 999_990)).toContain("4,000,000 letters");
   });
 
   test("ends a plugin whose worker breaks or sends what cannot be read, and lets none of its words go on into the console", () => {
@@ -124,6 +135,43 @@ describe("the guard", () => {
     says(reader, { ask: 3 });
     says(reader, "for a plugin");
     expect([said(reader), scope.Worker.mock.calls]).toEqual([[{ answer: 3 }], []]);
+  });
+});
+
+describe("an honest plugin", () => {
+  /** When a plugin sends what, in milliseconds: every line that the kit lets out, each as long as it may be, and `drawings` a second, with these letters a second. */
+  function sends(drawings: number, letters: number): { at: number; text: string }[] {
+    const clock = { now: 0 }, sent: { at: number; text: string }[] = [], line = "x".repeat(2000), drawing = "x".repeat(letters / drawings);
+    const log = new Log((text) => sent.push({ at: clock.now, text }), () => clock.now);
+    sent.push({ at: 0, text: READY });
+    log.begin();
+    for (; clock.now < 60_000; clock.now += 10) {
+      for (let n = 0; n < 100; n += 1) log.write(line); // all of a second's at its very beginning, which is the worst
+      if (Math.floor((clock.now * drawings) / 1000) > Math.floor(((clock.now - 10) * drawings) / 1000)) sent.push({ at: clock.now, text: drawing });
+    }
+    return sent;
+  }
+  /** What arrives somewhere that stands still for 5 seconds from then on. */
+  const late = (sent: { at: number; text: string }[], from: number) => sent.map(({ at, text }) => ({ at: at >= from && at < from + 5000 ? from + 5000 : at, text }));
+  const refusal = (arrives: { at: number; text: string }[], seconds: number) => {
+    const clock = { now: 0 }, allowed = new Allowed(seconds, () => clock.now);
+    for (const { at, text } of arrives) { clock.now = at; const why = allowed.refuses(text, 0); if (why !== null) return `${why}, at ${at}`; }
+    return null;
+  };
+
+  test("is ended neither by its guard nor by the reader, when each of them stands still for 5 seconds", () => {
+    const sent = sends(25, 2_400_000);
+    for (let from = 10_000; from < 11_000; from += 90) {
+      const guarded = late(sent, from);
+      expect(refusal(guarded, GUARD_COUNTS_OVER)).toBeNull();
+      for (const after of [-4000, 0, 1000, 2500, 4990, 5000, 9000]) expect(refusal(late(guarded, from + after), READER_COUNTS_OVER)).toBeNull();
+    }
+  });
+
+  test("is not ended by much: a third more drawings are too many for the guard after it stood still, and without that they are not", () => {
+    const sent = sends(35, 1_000_000);
+    expect(refusal(late(sent, 10_000), GUARD_COUNTS_OVER)).toContain("200 messages");
+    expect(refusal(sent, GUARD_COUNTS_OVER)).toBeNull();
   });
 });
 

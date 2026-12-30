@@ -1,6 +1,7 @@
 // Stands for the reader's worker in the tests of plugins that run shut in: LeafPeek itself does not run, and the page says what is to be started. It lies among the reader's files and has their policy.
 import { Channels } from "./lib/reader/plugins/channels.js";
 import { PluginFiles } from "./lib/reader/plugins/files.js";
+import { keepsPluginsApart } from "./lib/reader/plugins/keeps-apart.js";
 
 const files = new PluginFiles(new URL("./", location.href).href), channels = new Channels({ start: (id, handed, port) => postMessage({ type: "start_plugin", id, handed, port }, [port]), end: (id) => postMessage({ type: "end_plugin", id }) });
 const open = new Map();
@@ -8,12 +9,14 @@ const open = new Map();
 const HELLO = JSON.stringify({ type: "hello", protocol: 1, leafpeek: "0.0.0", settings: {} });
 const does = {
   /** `kit` and `guard` take the place of LeafPeek's own. Without `file` it is a guard alone. */
-  async start({ name, file, reads = [], events = [], tables = [], kit, guard, hello = HELLO }) {
-    const handed = file === undefined ? await files.forGuard() : await files.forPlugin({ name: "made_up", file, manifest: { events, reads } }, tables);
-    if (kit !== undefined) handed.plugin.kit = kit;
-    if (guard !== undefined) handed.guard = guard;
+  start({ name, file, reads = [], events = [], tables = [], kit, guard, hello = HELLO }) {
+    const handed = (file === undefined ? files.forGuard() : files.forPlugin({ name: "made_up", file, manifest: { events, reads } }, tables)).then((all) => {
+      if (kit !== undefined) all.plugin.kit = kit;
+      if (guard !== undefined) all.guard = guard;
+      return all;
+    });
     const tell = (what, how) => postMessage({ type: "told", name, what, how });
-    const channel = channels.start(handed, { ready: () => tell("ready"), said: (text) => tell("said", text), failed: (why, log) => tell("failed", { why, log }), ended: (why) => tell("ended", why), answered: (question) => tell("answered", question) });
+    const channel = channels.start(handed, { ready: () => tell("ready"), said: (text) => tell("said", text), failed: (why, log) => tell("failed", { why, log }), notLoaded: (why) => tell("broke", why), ended: (why) => tell("ended", why), answered: (question) => tell("answered", question) });
     open.set(name, channel);
     if (file !== undefined) channel.send(hello);
   },
@@ -21,6 +24,9 @@ const does = {
   ask: ({ name, question }) => open.get(name).ask(question),
   end: ({ name }) => open.get(name).end(),
   endAll: () => channels.endAll(),
+  apart: async ({ name }) => postMessage({ type: "told", name, what: "apart", how: await keepsPluginsApart(channels) }),
+  /** The reader does nothing else for so long. */
+  stand: ({ milliseconds }) => { const end = performance.now() + milliseconds; while (performance.now() < end); },
   /** The answer comes after all that was on its way before. */
   sync: ({ name }) => postMessage({ type: "told", name, what: "sync" }),
 };

@@ -2,7 +2,7 @@
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9 web/library/src/read/decimal.ts
 // 0ff2d841795f31245e1089b55856a2ea321aee6f630935ae3dd440cd8eba3238 web/library/src/read/formats.ts
-// 5eac08a7c672a59c5120cb3361bb1ec33ade38573341940525723f9366b4a078 web/library/src/reader/plugins/allowed.ts
+// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d2ae54775ef3a6a577f464c403bbd8b01d83bc1b58e0f4c2d20fa01effd2641e web/plugin-kit/scripts/shut-in.mjs
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts

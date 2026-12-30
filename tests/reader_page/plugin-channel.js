@@ -99,7 +99,7 @@ try {
     guarded[name] = await endOf(name);
   }
   await step("starts hostile ones without a guard");
-  for (const [name, script] of Object.entries({ ...HOSTILE, "2,001 texts": `postMessage(ready); for (let n = 0; n < 2000; n += 1) postMessage("x");` })) {
+  for (const [name, script] of Object.entries({ ...HOSTILE, "4,001 texts": `postMessage(ready); for (let n = 0; n < 4000; n += 1) postMessage("x");` })) {
     does("start", { name: `${name}, bare`, guard: THROUGH, ...around(script) });
     unguarded[name] = await endOf(`${name}, bare`);
   }

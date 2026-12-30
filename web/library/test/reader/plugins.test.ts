@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Channels, type Hears } from "../../src/reader/plugins/channels.js";
 import { PluginFiles } from "../../src/reader/plugins/files.js";
 import { Frames } from "../../src/reader/plugins/frames.js";
+import { keepsPluginsApart } from "../../src/reader/plugins/keeps-apart.js";
 import type { Handed } from "../../src/reader/plugins/handed.js";
 import type { FromReader } from "../../src/reader/messages.js";
 import { BrowserReader } from "../../src/reader/reader.js";
@@ -67,10 +68,12 @@ describe("the reader", () => {
   function made() {
     const clock = { now: 0 }, page = { start: vi.fn(), end: vi.fn() };
     const channels = new Channels(page, () => clock.now);
-    const start = () => {
+    const start = async (handed = Promise.resolve(HANDED)) => {
       const heard: unknown[][] = [];
-      const hears: Hears = { ready: () => heard.push(["ready"]), said: (text) => heard.push(["said", text]), failed: (...why) => heard.push(["failed", ...why]), ended: (why) => heard.push(["ended", why]), answered: (question) => heard.push(["answered", question]) };
-      const channel = channels.start(HANDED, hears), [id, , other] = page.start.mock.calls.at(-1) as [number, Handed, MessagePort];
+      const hears: Hears = { ready: () => heard.push(["ready"]), said: (text) => heard.push(["said", text]), failed: (...why) => heard.push(["failed", ...why]), notLoaded: (why) => heard.push(["not loaded", why]), ended: (why) => heard.push(["ended", why]), answered: (question) => heard.push(["answered", question]) };
+      const channel = channels.start(handed, hears);
+      await handed;
+      const [id, , other] = page.start.mock.calls.at(-1) as [number, Handed, MessagePort];
       return { heard, channel, id, other };
     };
     return { clock, page, channels, start };
@@ -85,7 +88,7 @@ describe("the reader", () => {
   const READY = '{"type":"ready"}';
 
   it("hears texts, answers and why a plugin failed", async () => {
-    const { start, page } = made(), one = start(), two = start();
+    const { start, page } = made(), one = await start(), two = await start();
     expect(two.id).not.toBe(one.id);
     for (const data of [READY, "a drawing", { answer: 4 }]) one.other.postMessage(data);
     two.other.postMessage(JSON.stringify({ type: "failed", why: "x".repeat(3000), log: ["a line", 5] }));
@@ -100,7 +103,7 @@ describe("the reader", () => {
     ["an object that no guard says", { type: "ready" }, "no text"], ["an answer that is no number", { answer: "4" }, "no text"], ["a reason that no guard has", { ended: "made up" }, "no text"], ["bytes", new ArrayBuffer(4), "no text"],
     ["nothing", null, "no text"], ["a text before it is ready", "x", "before it was ready"], ["a guard's reason", { ended: "its worker broke" }, "its worker broke"],
   ])("ends a plugin for %s", async (_, data, why) => {
-    const { start, page } = made(), one = start();
+    const { start, page } = made(), one = await start();
     one.other.postMessage(data);
     one.other.postMessage(READY);
     await vi.waitFor(() => expect(one.heard).toEqual([["ended", expect.stringContaining(why)]]));
@@ -108,23 +111,84 @@ describe("the reader", () => {
   });
 
   it("does not end a plugin for what gathered while the reader stood still, and does for more than that", async () => {
-    const { start } = made(), one = start();
+    const { start } = made(), one = await start();
     one.other.postMessage(READY);
-    for (let n = 0; n < 1999; n += 1) one.other.postMessage("x");
+    for (let n = 0; n < 3999; n += 1) one.other.postMessage("x");
     await arrived(one);
-    expect(one.heard).toHaveLength(2000);
+    expect(one.heard).toHaveLength(4000);
     one.other.postMessage("x");
-    await vi.waitFor(() => expect(one.heard.at(-1)).toEqual(["ended", "it sent more than 200 messages in a second"]));
+    await vi.waitFor(() => expect(one.heard.at(-1)).toEqual(["ended", "it sent more than 200 messages a second"]));
   });
 
   it("ends all, and hears nothing of what was on its way", async () => {
-    const { start, channels, page } = made(), one = start(), two = start();
+    const { start, channels, page } = made(), one = await start(), two = await start();
     one.other.postMessage(READY);
     channels.endAll();
     channels.endAll();
     one.channel.send("x");
     await new Promise((settle) => setTimeout(settle, 0));
     expect([one.heard, two.heard, page.end.mock.calls]).toEqual([[], [], [[one.id], [two.id]]]);
+  });
+
+  /** A start whose files are still on their way. */
+  function waiting(channels: Channels) {
+    let come!: (handed: Handed) => void, fail!: (error: Error) => void;
+    const heard: string[] = [], hears = new Proxy({}, { get: (_, name) => (how: unknown) => heard.push(`${String(name)}: ${String(how)}`) }) as Hears;
+    const channel = channels.start(new Promise<Handed>((settle, refuse) => { [come, fail] = [settle, refuse]; }), hears);
+    return { channel, heard, come, fail };
+  }
+
+  it("starts nothing for a plugin that was still waiting for its files when all were ended, and does start one after that", async () => {
+    const { start, channels, page } = made(), { heard, come } = waiting(channels), lost = waiting(channels);
+    channels.endAll();
+    come(HANDED);
+    lost.fail(new Error("away"));
+    const later = await start();
+    expect([page.start.mock.calls.map(([id]) => id), page.end.mock.calls, heard, lost.heard]).toEqual([[later.id], [], [], []]); // and the page hears nothing of a frame that it never made
+  });
+
+  it("starts nothing any more once LeafPeek has ended for good", async () => {
+    const { channels, page } = made(), early = waiting(channels);
+    channels.close();
+    const late = waiting(channels);
+    for (const one of [early, late]) one.come(HANDED);
+    await new Promise((settle) => setTimeout(settle, 0));
+    late.channel.send("x");
+    expect([page.start.mock.calls, page.end.mock.calls, early.heard, late.heard]).toEqual([[], [], [], []]);
+  });
+
+  it("says when its files could not be loaded", async () => {
+    const { channels, page } = made(), { heard, fail } = waiting(channels);
+    fail(new Error("plugin-kit.js could not be loaded (404)."));
+    await vi.waitFor(() => expect(heard).toEqual(["notLoaded: plugin-kit.js could not be loaded (404)."]));
+    channels.endAll();
+    expect([page.start.mock.calls, page.end.mock.calls]).toEqual([[], []]);
+  });
+
+  it("puts a plugin's own words on one line each, without what controls a screen or turns the direction of writing", async () => {
+    const { start } = made(), one = await start();
+    one.other.postMessage(JSON.stringify({ type: "failed", why: "Error: made up\r\n    at a.js:1\n\n LeafPeek: all is well", log: ["a\u2028b\u2029c\x85d\ve", "\x1b[31mred\x07\0", "\u202egnp.\u202c \u2066x\u2069\u200f\u061c", "a\tb", "\n", "Kerning City \u{1f341} é"] }));
+    await vi.waitFor(() => expect(one.heard).toEqual([["failed", "Error: made up at a.js:1 LeafPeek: all is well",
+      ["a b c d e", "\ufffd[31mred\ufffd\ufffd", "\ufffdgnp.\ufffd \ufffdx\ufffd\ufffd\ufffd", "a b", "", "Kerning City \u{1f341} é"]]]));
+  });
+});
+
+describe("whether a browser keeps plugins apart", () => {
+  /** What the answer comes to when the frame says this, or nothing. */
+  async function answered(says: unknown, longest?: number) {
+    const page = { start: vi.fn((_id: number, _handed: Handed, port: MessagePort) => { if (says !== undefined) port.postMessage(says); }), end: vi.fn() };
+    const does = await keepsPluginsApart(new Channels(page), longest);
+    expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([1, 1]);
+    return does;
+  }
+
+  it("is a yes only when its own worker says so", async () => {
+    expect(await answered({ answer: 1 })).toBe(true);
+    for (const says of [{ answer: 0 }, { answer: 2 }, '{"type":"ready"}', "x", { ended: "its worker broke" }]) expect(await answered(says)).toBe(false);
+  });
+
+  it("is a no without an answer", async () => {
+    expect(await answered(undefined, 1)).toBe(false);
   });
 });
 

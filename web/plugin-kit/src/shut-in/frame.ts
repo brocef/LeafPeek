@@ -1,7 +1,13 @@
-// The one script of a plugin's frame. What it does, it does once: it takes one message from the page that holds the frame, and makes the guard. It listens to nothing that comes from the guard or the plugin, since more
+// The one script of a plugin's frame. What it does, it does once: it takes the one message that it waits for from the page that holds the frame, and makes the guard. It listens to nothing that comes from the guard or the plugin, since more
 // is possible in a document than in a worker: WebRTC gets past the policy from here, and a document can lead itself to another address.
 import type { Handed } from "../../../library/src/reader/plugins/handed.js";
 import { type Browser, type Heard, type Port, workerFrom } from "./browser.js";
+
+/** Whether this is what the frame waits for: the texts of the scripts, and one channel. Something else in the page, such as an extension of the browser, may send its windows other messages. */
+function isHanded(data: unknown, ports: readonly unknown[]): data is Handed {
+  const { guard, plugin } = (data ?? {}) as Partial<Handed>;
+  return ports.length === 1 && typeof guard === "string" && (plugin === null || (typeof plugin?.kit === "string" && typeof plugin.given === "object"));
+}
 
 type FromAWindow = Heard & { source: unknown };
 
@@ -18,10 +24,9 @@ export function frame(window: Frame): void {
   if (window.origin !== "null") return;
   const { parent } = window;
   const hear = ({ source, data, ports }: FromAWindow): void => {
-    if (source !== parent) return;
+    if (source !== parent || !isHanded(data, ports)) return;
     window.removeEventListener("message", hear);
-    const { guard, plugin } = data as Handed;
-    workerFrom(window, guard, "LeafPeek's guard").postMessage(plugin, [ports[0] as Port]);
+    workerFrom(window, data.guard, "LeafPeek's guard").postMessage(data.plugin, [ports[0] as Port]);
   };
   window.addEventListener("message", hear);
   parent.postMessage("ready", "*"); // it holds nothing, so whoever holds the frame may know it

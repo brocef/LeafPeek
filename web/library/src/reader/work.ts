@@ -130,7 +130,7 @@ let finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
   const end = reading.finish();
-  plugins.endAll();
+  plugins.close();
   brokeAtItsEnd ||= end === "broke";
   if ((end === "did not run" && !ended) || !keeping) return null;
   ended = true;

@@ -1,11 +1,11 @@
 // The guard of a plugin. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
-// 5eac08a7c672a59c5120cb3361bb1ec33ade38573341940525723f9366b4a078 web/library/src/reader/plugins/allowed.ts
+// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // d2ae54775ef3a6a577f464c403bbd8b01d83bc1b58e0f4c2d20fa01effd2641e web/plugin-kit/scripts/shut-in.mjs
 // 1df490f872fcf0022a4b3a30a9ba233ffbe101acfe1426b2002755dcd2befb60 web/plugin-kit/src/shut-in/browser.ts
 // 79368729de3e37b609eafdb84ccf65c7208c7ce627a7e16cb12d924caa7d943f web/plugin-kit/src/shut-in/guard-script.ts
-// d0ace859bcb57f0c5df9af4f58abda4cfc1e0c7ea548daf241504458e7602a81 web/plugin-kit/src/shut-in/guard.ts
-// 5af99b4544e90dce3e14ceb46c4d515729c961d32be20da7a3537705a0dbe4d4 the rest of this file
+// eed454cd8ac5a70249a7f88e6887de638a4caea81e45117395d97910c85170e5 web/plugin-kit/src/shut-in/guard.ts
+// 69550b49aa1d4e42baef8bee73ac0214a85013b858947245ebbeb0c5ffe6b883 the rest of this file
 (function() {
 	/** The messages of one plugin from its start on. */
 	var Allowed = class {
@@ -15,7 +15,7 @@
 		#now;
 		#recent = [];
 		#letters = 0;
-		/** @param seconds over how many seconds the pace is counted. The guard takes one. The reader takes ten: while it stands still, what an honest plugin said in the meantime waits, and comes all at once
+		/** @param seconds over how many seconds the pace is counted
 		* @param now a clock in milliseconds that never goes back */
 		constructor(seconds, now) {
 			this.#within = seconds;
@@ -35,8 +35,8 @@
 			});
 			this.#letters += data.length;
 			while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
-			if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages in a second";
-			if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters in a second";
+			if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
+			if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
 			if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
 			if (this.ready === "failed") return "it sent something before it was ready";
 			if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
@@ -50,7 +50,7 @@
 	// src/shut-in/guard.ts
 	/** @param worker the plugin's, or null for a guard alone, which only answers questions */
 	function guard(reader, worker, now) {
-		const allowed = new Allowed(1, now);
+		const allowed = new Allowed(10, now);
 		const tell = (said) => reader.postMessage(said);
 		let over = false;
 		const stop = () => {

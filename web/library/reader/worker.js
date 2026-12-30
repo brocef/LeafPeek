@@ -7,17 +7,18 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 5eac08a7c672a59c5120cb3361bb1ec33ade38573341940525723f9366b4a078 web/library/src/reader/plugins/allowed.ts
-// e0303ad6e8eaaab9506869de7c9ade5884bde40e43650a943da8d2ce336b7e06 web/library/src/reader/plugins/channels.ts
+// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
+// 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
+// cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967 web/library/src/reader/reading.ts
 // ca5fadcf277dfb90f997f95a3397c4ee4ed22c71835ed7968cacdb03331cb02a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 1cd9cd27143530a38e29d69e2cec02279baa551793aad80147b0a3d56e864bcf web/library/src/reader/work.ts
+// 661a0f5b65d59a8378672739d040691ae39bd64c4fa3ca7d4eaaf4653d5f44ce web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 4fe03b54c98f001c46d3452b94ab97251ee46e19de75d649efaecfd4f1bbc669 the rest of this file
+// 9de1e885fab6c6d274d8e3d116abdb6873f3418a6245e30eea1360a152e64b41 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -978,8 +979,8 @@ var WHY = [
 	"it sent something that is no text",
 	"it handed something along with a message",
 	"it sent a text of more than 1,000,000 letters",
-	"it sent more than 200 messages in a second",
-	"it sent more than 4,000,000 letters in a second",
+	"it sent more than 200 messages a second",
+	"it sent more than 4,000,000 letters a second",
 	"it sent something before it was ready",
 	"it said twice that it is ready",
 	"its worker broke"
@@ -992,7 +993,7 @@ var Allowed = class {
 	#now;
 	#recent = [];
 	#letters = 0;
-	/** @param seconds over how many seconds the pace is counted. The guard takes one. The reader takes ten: while it stands still, what an honest plugin said in the meantime waits, and comes all at once
+	/** @param seconds over how many seconds the pace is counted
 	* @param now a clock in milliseconds that never goes back */
 	constructor(seconds, now) {
 		this.#within = seconds;
@@ -1012,8 +1013,8 @@ var Allowed = class {
 		});
 		this.#letters += data.length;
 		while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
-		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages in a second";
-		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters in a second";
+		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
+		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
 		if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
 		if (this.ready === "failed") return "it sent something before it was ready";
 		if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
@@ -1021,12 +1022,18 @@ var Allowed = class {
 		return null;
 	}
 };
+// ../library/src/reader/plugins/one-line.ts
+var ENDS = /[\n\v\f\r\x85\u2028\u2029]/u;
+/** What only controls something, and the marks that turn the direction of writing. */
+var CONTROLS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+/** The same text on one line. With a line's end a plugin could write a line that looks like LeafPeek's own, and with such a mark words that read otherwise than they are. A space stands for a line's end with what is empty around it,
+* and for a tab; U+FFFD stands for everything else that is taken out. */
+var oneLine = (text) => text.split(ENDS).map((line, at) => at === 0 ? line.trimEnd() : line.trim()).filter((line, at) => at === 0 || line !== "").join(" ").replaceAll("	", " ").replace(CONTROLS, "�");
 // ../library/src/reader/plugins/channels.ts
 var [LONGEST_WHY, MOST_LINES] = [2e3, 100];
-var COUNTS_OVER = 10;
 /** A plugin's reason for not starting, whatever it wrote there. */
 function failure(text) {
-	const cut = (one) => one.slice(0, LONGEST_WHY);
+	const cut = (one) => oneLine(one.slice(0, LONGEST_WHY));
 	try {
 		const { why, log } = JSON.parse(text);
 		if (typeof why === "string") return [cut(why), Array.isArray(log) ? log.slice(0, MOST_LINES).filter((line) => typeof line === "string").map(cut) : []];
@@ -1056,7 +1063,7 @@ var Channel = class {
 			hears,
 			ended
 		];
-		this.#allowed = new Allowed(COUNTS_OVER, now);
+		this.#allowed = new Allowed(20, now);
 		port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
 		port.onmessageerror = () => this.#stop("it sent something that is no text");
 	}
@@ -1106,23 +1113,40 @@ var Channels = class {
 	#now;
 	#open = /* @__PURE__ */ new Map();
 	#last = 0;
+	#closed = false;
 	constructor(page, now = () => performance.now()) {
 		[this.#page, this.#now] = [page, now];
 	}
-	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it. */
+	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
+	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
 	start(handed, hears) {
 		const id = this.#last += 1, { port1, port2 } = new MessageChannel();
+		let begun = false;
 		const channel = new Channel(port1, hears, this.#now, () => {
 			this.#open.delete(id);
-			this.#page.end(id);
+			if (begun) this.#page.end(id);
 		});
 		this.#open.set(id, channel);
-		this.#page.start(id, handed, port2);
+		handed.then((all) => {
+			if (!this.#open.has(id)) return;
+			begun = true;
+			this.#page.start(id, all, port2);
+		}, (error) => {
+			if (!this.#open.has(id)) return;
+			channel.end();
+			hears.notLoaded(error instanceof Error ? error.message : String(error));
+		});
+		if (this.#closed) channel.end();
 		return channel;
 	}
-	/** Ends every plugin. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
+	/** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
 	endAll() {
 		for (const channel of [...this.#open.values()]) channel.end();
+	}
+	/** LeafPeek ends for good: ends every plugin, and starts none from now on. */
+	close() {
+		this.#closed = true;
+		this.endAll();
 	}
 };
 // ../library/src/share/newest.ts
@@ -1714,7 +1738,7 @@ var finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
 	const end = reading.finish();
-	plugins.endAll();
+	plugins.close();
 	brokeAtItsEnd ||= end === "broke";
 	if (end === "did not run" && !ended || !keeping) return null;
 	ended = true;

@@ -2,13 +2,13 @@
 //
 // It trusts nothing that comes from the plugin's worker. What arrives there is the browser's own copy of what was sent: without the plugin's prototypes, and with values in the place of its getters. So looking at it runs
 // none of the plugin's code. Nothing is passed on but texts, and the guard's own words to the reader are objects, so a plugin cannot speak for it.
-import { Allowed, type Why } from "../../../library/src/reader/plugins/allowed.js";
+import { Allowed, GUARD_COUNTS_OVER, type Why } from "../../../library/src/reader/plugins/allowed.js";
 import type { Handed, OfGuard, Question } from "../../../library/src/reader/plugins/handed.js";
 import { type Browser, type Heard, type MadeWorker, type Port, workerFrom } from "./browser.js";
 
 /** @param worker the plugin's, or null for a guard alone, which only answers questions */
 export function guard(reader: Port, worker: MadeWorker | null, now: () => number): void {
-  const allowed = new Allowed(1, now);
+  const allowed = new Allowed(GUARD_COUNTS_OVER, now);
   const tell = (said: OfGuard): void => reader.postMessage(said);
   let over = false;
   const stop = (): void => {
