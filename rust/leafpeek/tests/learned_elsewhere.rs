@@ -25,11 +25,13 @@ impl Drop for Running {
     }
 }
 
-/// The lists of learned items lie damaged wherever somebody else's could be, so a host that reads one says so in its log. It would do so at the first inventory from a browser.
+/// The lists of learned items lie damaged wherever somebody else's could be, so a host that reads one says so in its log: at the start when it learns into that folder, which also moves the
+/// damaged list aside, and at the first inventory from a browser when it only reads there.
 #[test]
 fn a_player_s_host_never_reads_the_items_learned_on_the_computer_it_runs_on() {
     let folder = Folder::new();
-    for elsewhere in ["items", "data/items", "data/browser-app/items", "other-player/items"] {
+    let others = ["items", "data/items", "data/browser-app/items", "other-player/items"];
+    for elsewhere in others {
         std::fs::create_dir_all(folder.0.join(elsewhere)).unwrap();
         std::fs::write(folder.0.join(elsewhere).join("seen.json"), "damaged").unwrap();
     }
@@ -57,5 +59,10 @@ fn a_player_s_host_never_reads_the_items_learned_on_the_computer_it_runs_on() {
     drop(running.0.stdin.take());
     assert_eq!(running.0.wait().unwrap().code(), Some(0));
     let log = std::fs::read_to_string(folder.0.join("player/logs/core.log")).unwrap();
-    assert!(log.contains(" started\n") && !log.contains("items learned"), "{log}");
+    assert!(log.contains(" started\n") && !log.contains("items learned") && !log.contains("damaged") && !log.contains("cannot be learned"), "{log}");
+    for elsewhere in others {
+        let left: Vec<_> = std::fs::read_dir(folder.0.join(elsewhere)).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(left, ["seen.json"], "{elsewhere}");
+        assert_eq!(std::fs::read_to_string(folder.0.join(elsewhere).join("seen.json")).unwrap(), "damaged", "{elsewhere}");
+    }
 }
