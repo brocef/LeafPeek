@@ -130,6 +130,16 @@ impl Page {
     pub fn picture(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
         self.started()?.picture(bytes, width, height)
     }
+
+    /// The same with blue, green, red and a byte without meaning.
+    pub fn picture_copied(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
+        self.started()?.picture_copied(bytes, width, height)
+    }
+
+    /// The last picture's pixels, as `picture` takes them.
+    pub fn last_picture(&self) -> Result<Vec<u8>, String> {
+        self.started()?.last_picture().ok_or_else(|| "there is no picture".to_owned())
+    }
 }
 
 /// Every file, as a JSON list of `{"path", "size", "changed"}`.
@@ -201,6 +211,23 @@ mod tests {
         assert_eq!(asked(&mut page, r#"["fly"]"#), Err("LeafPeek knows no call \"fly\"".to_owned()));
         assert_eq!(asked(&mut page, r#"["hand", "nobody", "1"]"#), Ok("false".to_owned()));
         assert_eq!(asked(&mut page, r#"["showable"]"#), Ok("null".to_owned()));
+    }
+
+    #[test]
+    fn a_picture_is_the_same_in_either_order_of_its_bytes_until_the_share_ends() -> Result<(), String> {
+        let drawn: Vec<u8> = (0..64 * 48).flat_map(|n: usize| [n as u8, (n / 7) as u8, (n / 64) as u8, 255]).collect();
+        let copied: Vec<u8> = drawn.as_chunks::<4>().0.iter().flat_map(|&[red, green, blue, _]| [blue, green, red, 3]).collect();
+        let read = |copy: bool| {
+            let (mut page, _) = page();
+            asked(&mut page, r#"["start", "a test", false]"#)?;
+            let step = if copy { page.picture_copied(&copied, 64, 48) } else { page.picture(&drawn, 64, 48) }?;
+            assert_eq!(page.last_picture().as_ref(), Ok(&drawn), "{copy}");
+            asked(&mut page, r#"["share_over"]"#)?;
+            assert_eq!(page.last_picture(), Err("there is no picture".to_owned()));
+            Ok::<_, String>(step)
+        };
+        assert_eq!(read(true)?, read(false)?);
+        Ok(())
     }
 
     #[test]

@@ -22,4 +22,4 @@ Each step leaves the tests passing.
 
 ## Verification
 
-Not checked by any test: a real shared window, on a Mac and on Windows; the game running beside it; Edge; a slower computer. The console's line each minute says which way was chosen and how long a look took, so that one real share answers the first.
+Not checked by any test: a real shared window, on a Mac and on Windows; the game running beside it; Edge; a slower computer. One line in the console says which way was chosen and how long each took, so that one real share answers the first.

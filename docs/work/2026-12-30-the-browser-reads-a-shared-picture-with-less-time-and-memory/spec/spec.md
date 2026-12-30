@@ -50,8 +50,9 @@ With frames that lie in the graphics chip's memory it is otherwise. There all wa
 - **A kind** is the frame's format, sizes, visible part, turn and colour space. Another kind begins the choice again. A new share does too.
 - **A way with one other pixel is out** for this kind. So the colours cannot differ unnoticed because of another browser, a graphics chip or an unusual colour space. In a trial of all formats, `copyTo` always had the plain canvas's colours. The graphics canvas did not: for I420 and I422 nearly every pixel was another one.
 - **A picture of one colour proves nothing,** so it does not count as one of the three. Nor does a grey one: a picture counts only when it has colour in it.
-- **The graphics canvas is tried only for formats whose colours were equal in every trial:** NV12, and those with red, green and blue. A picture with little colour might not tell for the others.
-- **Of the ways that are left the quickest is taken,** by its best time of the three. `copy` is taken also when it needs up to one and a half times as long as the graphics canvas, since it needs less memory.
+- **The graphics canvas is tried only for formats whose colours were equal in every trial:** NV12, and those with red, green and blue. A picture with little colour might not tell for the others. Nor is it tried for a frame that is scaled or turned.
+- **One line in the console names the choice,** with the format, the size and each way's time.
+- **Of the ways that are left the quickest is taken,** by its best time of the three. `copy` is taken also when it needs up to one and a half times as long as the quickest, since it needs less memory.
 - **Three plain drawings cost some 60 MB** that the browser keeps, in place of 550.
 
 ### When the straight copy cannot be used
@@ -99,6 +100,6 @@ Built only if a trial at the real pace shows a gain in an NPC shop beyond the sp
 
 ## Risks
 
-- **A real shared window was not measured.** The choice is made on the player's computer for that reason. What it chose stands in the minute's line in the console.
+- **A real shared window was not measured.** The choice is made on the player's computer for that reason. What it chose stands in the console.
 - **Colours that differ only later.** A way that was equal in three pictures could differ in a colour that none of them had. The formats' trial makes that unlikely; it is not proven for every graphics chip.
 - **Waiting inside a look** is new. Whatever ran safely because a look had no pause needs another look; criteria 2 and 3 cover what was found.
