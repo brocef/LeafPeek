@@ -1,4 +1,4 @@
-//! For the owner alone, with the game open: `cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1`. It takes pictures of the game's window,
+//! For the owner alone, with the game open: `cargo test -p leafpeek-mac-dev --test live -- --ignored --test-threads=1`. It takes pictures of the game's window,
 //! which needs the permission to record the screen. Nothing is sent to the game. Follows `tests/platform_contract/test_contract.py`.
 #![cfg(target_os = "macos")]
 
@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use leafpeek_mac as mac;
+use leafpeek_mac_dev as mac;
 use system::{CaptureReason, GameWindow, Platform};
 
 type Done = Result<(), Box<dyn Error>>;

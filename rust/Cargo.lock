@@ -438,7 +438,6 @@ dependencies = [
 name = "leafpeek-mac"
 version = "0.4.0"
 dependencies = [
- "block2",
  "leafpeek-look",
  "leafpeek-picture",
  "leafpeek-system",
@@ -448,14 +447,22 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
- "objc2-screen-capture-kit",
 ]
 
 [[package]]
 name = "leafpeek-mac-dev"
 version = "0.4.0"
 dependencies = [
+ "block2",
  "leafpeek-mac",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "libc",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-screen-capture-kit",
 ]
 
 [[package]]

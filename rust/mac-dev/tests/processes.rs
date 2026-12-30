@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use leafpeek_mac::posix::{PosixProcesses, PosixStopRequests, may_not_read, system_details};
+use leafpeek_mac_dev::posix::{PosixProcesses, PosixStopRequests};
 use system::{Child, CommandLine, DETACHED, Input, Output, Processes, Program, StopRequests};
 
 type Done = Result<(), Box<dyn Error>>;
@@ -375,7 +375,7 @@ fn which_program_is_started() -> Result<(Vec<String>, Vec<String>), Box<dyn Erro
     Ok((cases.iter().zip(&found).map(|(case, found)| said(case, found)).collect(), cases.iter().map(|case| said(case, case.2)).collect()))
 }
 
-/// A copy of a program with several threads can be ended by macOS before the new program begins (the top of `posix.rs`). The system calls `counted` before each.
+/// A copy of a program with several threads can be ended by macOS before the new program begins (the top of `processes.rs`). The system calls `counted` before each.
 /// Tried as plugins are started, with a folder and an environment of their own: a program by its whole path, by a path from its folder, and by its name alone.
 #[test]
 fn starting_a_program_never_copies_this_one() -> Done {
@@ -416,32 +416,4 @@ fn starting_a_program_never_copies_this_one() -> Done {
     assert!(copied.status()?.success());
     assert_eq!(COPIED.load(Ordering::SeqCst), 1);
     Ok(())
-}
-
-#[test]
-fn a_file_that_is_gone_is_not_a_forbidden_one() -> Done {
-    use std::os::unix::fs::PermissionsExt;
-    let folder = std::env::temp_dir().join(format!("leafpeek-forbidden-{}", std::process::id()));
-    std::fs::create_dir_all(&folder)?;
-    let file = folder.join("file");
-    std::fs::write(&file, "x")?;
-    let allow = |path: &std::path::Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
-    let mut found = vec![may_not_read(&file), may_not_read(&folder.join("gone"))];
-    allow(&file, 0o000)?;
-    found.push(may_not_read(&file));
-    allow(&folder, 0o000)?;
-    found.push(may_not_read(&file));
-    allow(&folder, 0o700)?;
-    std::fs::remove_dir_all(&folder)?;
-    // SAFETY: it only answers with a number.
-    let everything_allowed = unsafe { libc::geteuid() } == 0;
-    assert_eq!(found, [false, false, !everything_allowed, !everything_allowed]);
-    Ok(())
-}
-
-#[test]
-fn the_system_is_named_for_a_person() {
-    let details = system_details();
-    assert!(details.ends_with(')') && details.contains(" ("), "{details}");
-    assert_eq!(details.starts_with("macOS "), cfg!(target_os = "macos"));
 }

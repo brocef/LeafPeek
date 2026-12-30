@@ -1,4 +1,4 @@
-//! Asks macOS for its list of windows, and for the screens. It names the few things that LeafPeek reads of a window; nothing else is looked at, and
+//! Asks macOS for its list of windows. It names the few things that LeafPeek reads of a window; nothing else is looked at, and
 //! nothing is sent to one. Follows the second half of `leafpeek/platform/mac/windows.py`.
 //!
 //! macOS puts what it hands out into an "autorelease pool" and frees it when that pool closes. A program that never closes one keeps all of it, so each
@@ -12,15 +12,13 @@ use objc2::runtime::AnyObject;
 use objc2_app_kit::NSScreen;
 use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFString};
 use objc2_core_graphics::{
-    CGDisplayBounds, CGDisplayCopyDisplayMode, CGDisplayMode, CGGetActiveDisplayList, CGWindowID, CGWindowListCopyWindowInfo, CGWindowListCreateDescriptionFromArray,
-    CGWindowListOption, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowIsOnscreen, kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerName,
-    kCGWindowOwnerPID,
+    CGWindowID, CGWindowListCopyWindowInfo, CGWindowListCreateDescriptionFromArray, CGWindowListOption, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowIsOnscreen,
+    kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use system::{GameWindow, Rect, WindowFinder};
 
 use crate::choose::{WindowInfo, choose, window_from_info};
-use crate::grab::Screen;
 
 /// What a dictionary of the window list holds: its keys are texts, its values objects of several kinds.
 type Entry = NSDictionary<NSString, AnyObject>;
@@ -73,13 +71,13 @@ fn entries(ask: impl FnOnce() -> Option<CFRetained<CFArray>>) -> Vec<WindowInfo>
 }
 
 /// Every window of every program, but for the desktop's own.
-pub(crate) fn all_windows() -> Vec<WindowInfo> {
+pub fn all_windows() -> Vec<WindowInfo> {
     entries(|| CGWindowListCopyWindowInfo(CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements, kCGNullWindowID))
 }
 
 /// What the list says of one window, on the screen or not; None when it is gone. It is described by its number, since asking the list for one window
 /// leaves out a minimised one.
-pub(crate) fn window_info(id: u64) -> Option<WindowInfo> {
+pub fn window_info(id: u64) -> Option<WindowInfo> {
     let id = CGWindowID::try_from(id).ok()?;
     let ask = || {
         let numbers = [id as usize as *const std::ffi::c_void];
@@ -96,21 +94,6 @@ pub(crate) fn window_info(id: u64) -> Option<WindowInfo> {
 pub(crate) fn windows_above(id: u64) -> Vec<WindowInfo> {
     let Ok(id) = CGWindowID::try_from(id) else { return Vec::new() };
     entries(|| CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenAboveWindow, id))
-}
-
-/// Every active screen.
-pub(crate) fn screens() -> Vec<Screen> {
-    let mut ids = [0; 16];
-    let mut count = 0;
-    // SAFETY: `ids` has room for the 16 numbers that the call may write at most, and both places live until it is over.
-    let _ = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
-    let screen = |&id: &u32| {
-        let place = CGDisplayBounds(id);
-        let mode = CGDisplayCopyDisplayMode(id);
-        let scale = mode.map_or(1.0, |mode| CGDisplayMode::pixel_width(Some(&mode)) as f64 / CGDisplayMode::width(Some(&mode)) as f64);
-        Screen { place: Rect { x: place.origin.x, y: place.origin.y, width: place.size.width, height: place.size.height }, scale: scale.round_ties_even() as usize }
-    };
-    ids.iter().take(count as usize).map(screen).collect()
 }
 
 pub struct MacWindowFinder;
@@ -156,10 +139,5 @@ mod tests {
     fn a_window_that_does_not_exist_is_gone() {
         assert!(window_info(u64::from(u32::MAX)).is_none() && window_info(u64::MAX).is_none());
         assert!(windows_above(u64::MAX).is_empty());
-    }
-
-    #[test]
-    fn each_screen_has_a_size_and_a_scale() {
-        assert!(screens().iter().all(|screen| screen.place.width > 0.0 && screen.place.height > 0.0 && (1..=3).contains(&screen.scale)));
     }
 }

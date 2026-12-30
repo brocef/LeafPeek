@@ -139,10 +139,10 @@ settings' declarations or a whole file: nothing held or damaged it. The rows of 
 | `test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn` | book, from the test: drawing |
 | `test_a_crash_ends_the_programs_the_plugin_started` | `program.rs`: `a_program_that_does_not_end_is_ended_with_what_it_started` |
 | `test_ending_politely_ends_the_programs_too` | `program.rs`: `a_program_that_does_not_end_is_ended_with_what_it_started` |
-| `test_the_group_is_ended_only_while_its_leader_is_unreaped` | `rust/mac/tests/processes.rs` |
-| `test_a_program_collected_behind_the_host_s_back_is_not_signalled` | `rust/mac/tests/processes.rs` |
+| `test_the_group_is_ended_only_while_its_leader_is_unreaped` | `rust/mac-dev/tests/processes.rs` |
+| `test_a_program_collected_behind_the_host_s_back_is_not_signalled` | `rust/mac-dev/tests/processes.rs` |
 | `test_nothing_follows_leafpeek_s_line_about_a_crash` | `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more` |
-| `test_a_program_outside_the_group_is_left_alone_and_silent` | `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more`; `rust/mac/tests/processes.rs` |
+| `test_a_program_outside_the_group_is_left_alone_and_silent` | `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more`; `rust/mac-dev/tests/processes.rs` |
 | `test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs` | `rust/host/src/plugins/program.rs`: `a_program_whose_threads_cannot_start_is_not_left_running`, and `a_program_that_does_not_end_is_ended_with_what_it_started` for the programs that it started |
 | `test_a_closed_plugin_log_is_not_opened_again` | the logs: `rust/telling/tests/logs.rs` |
 | `test_a_run_turned_off_is_silenced_once_its_output_had_its_time` | book: plugins; `program.rs`: `a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more` |
