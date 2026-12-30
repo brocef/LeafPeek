@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use leafpeek_windows::choose::{GAME_CLASS, Seen, window_from};
-use leafpeek_windows::grab::{Asks, Picture, Session, Trouble, WinFrameSource, drawing_area, size_problem, without_fourth};
+use leafpeek_windows_dev::choose::{GAME_CLASS, Seen, window_from};
+use leafpeek_windows_dev::grab::{Asks, Picture, Session, Trouble, WinFrameSource, drawing_area, size_problem, without_fourth};
 use picture::{Area, Pixels};
 use system::{CaptureReason, Frame, FrameSource, GameWindow, Peeked, Rect, Size};
 

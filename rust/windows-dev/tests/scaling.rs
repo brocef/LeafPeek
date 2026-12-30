@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use leafpeek_windows::scaling::{PhysicalPixels, prepare_process};
+use leafpeek_windows_dev::scaling::{PhysicalPixels, prepare_process};
 use windows::Win32::UI::HiDpi::{
     AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_CONTEXT_UNAWARE, GetThreadDpiAwarenessContext,
     SetThreadDpiAwarenessContext,
@@ -29,7 +29,7 @@ fn sizes_are_in_the_screen_s_pixels_for_a_measurement_and_then_for_the_whole_pro
     // A thread that asks for nothing has what the program has
     let program_has = || std::thread::spawn(|| this_thread_has(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)).join().unwrap();
     assert!(!program_has(), "this test would show nothing");
-    let _platform = leafpeek_windows::platform(Arc::new(|| 0.0));
+    let _platform = leafpeek_windows_dev::platform(Arc::new(|| 0.0));
     assert!(program_has());
     // Windows takes it once. That is no error, and changes nothing
     assert!(!prepare_process() && program_has());
