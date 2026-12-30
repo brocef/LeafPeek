@@ -8,7 +8,7 @@ export type { AnnouncedValue, CaptureReason, ChangedValues, EventKind, Events, K
 export type { Formats } from "./format.js";
 export type { PluginConsole } from "./globals.js";
 export type * from "./helpers/types.js";
-export type { Category, ItemRecord, ItemsTable } from "./items.js";
+export type { Category, ItemRecord, ItemsTable, Tab } from "./items.js";
 export type { LeafPeek, Plugin } from "./leafpeek.js";
 export type { MapRecord, MapsTable } from "./maps.js";
 export type { Area, Event, Reading, Settings, State, Told, Unread } from "./messages.js";

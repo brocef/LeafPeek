@@ -47,6 +47,8 @@ export function event<Kind extends keyof Events>(kind: Kind, data: Partial<Event
   return { type: "event", event: { kind, stint: 1, time, sequence: 1, data } } as ToPlugin;
 }
 
+const MESSAGES: readonly string[] = ["hello", "settings", "handed", "event", "click", "input", "page", "state", "now", "goodbye"] satisfies ToPlugin["type"][];
+
 const FIELDS_OF_A_STATE = ["time", "picture_time", "new_picture_time", "values", "areas", "scale", "text_size", "unread", "look"];
 
 /** A state in which these values have just been read: `state({ level: 12 })`. `more`: other fields of the state, such as its `time` or `areas`. */
@@ -80,6 +82,7 @@ export function play(plugin: Plugin | PluginFile, messages: Iterable<ToPlugin>, 
   let refused: string | undefined;
   let ended: Promise<unknown> = Promise.resolve();
   const drawings = Array.from(messages, (message) => {
+    if (!MESSAGES.includes(message?.type)) throw new TypeError(`a test's message: ${noSuch("type", String(message?.type), MESSAGES)}`);
     if (message.type === "state" || message.type === "now") at(message.time);
     if (message.type === "event") at(Math.max(message.event.time, elapsed));
     const used = message.type === "click" || message.type === "input" || message.type === "page" ? message : undefined;
@@ -95,5 +98,7 @@ export function play(plugin: Plugin | PluginFile, messages: Iterable<ToPlugin>, 
     refused = why;
     return drawing;
   });
+  // Without a message the plugin starts all the same, so that what it does wrong there is told
+  if (!stage.running) stage.tell({ type: "hello", settings: given.settings, development: given.development });
   return { drawings, last: drawings.filter((drawing) => drawing !== null).at(-1) ?? null, log: stage.log, ended: ended.then(() => undefined) };
 }

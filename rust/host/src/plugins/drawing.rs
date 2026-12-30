@@ -23,6 +23,8 @@ pub struct Drawing {
     pub web_panel: Option<Vec<Json>>,
     /// For programs and web pages.
     pub data: Json,
+    /// What a report of development mode keeps of the plugin. No display and no web page gets it.
+    pub report: Json,
     /// By the number of a part of the panel, what does not read and is told there: what `types::ui::check::check_explains` gives.
     pub explains: BTreeMap<usize, Vec<Told>>,
     /// The item numbers that its tables name, gathered once here, so that no view has to look through it.
@@ -77,6 +79,12 @@ impl Drawing {
         if checked.data.written_in_letters().len() > MOST_DATA {
             return Err("too much data".to_string());
         }
+        if !checked.report.is_plain() {
+            return Err("its report cannot be sent as JSON".to_string());
+        }
+        if checked.report.written_in_letters().len() > MOST_DATA {
+            return Err("too large a report".to_string());
+        }
         Ok((checked, count))
     }
 
@@ -114,6 +122,8 @@ impl Drawing {
             panel: as_json(panel),
             web_panel: web_panel.map(as_json),
             data: message.get("data").cloned().unwrap_or(Json::Null),
+            // The plugins in Rust have it in their data
+            report: list("report").or_else(|| message.get("data")?.get("report")).cloned().unwrap_or(Json::Null),
             explains: explains.into_iter().map(|(at, all)| (at, all.into_iter().map(told).collect())).collect(),
             items,
             overview: overview.map(as_json),

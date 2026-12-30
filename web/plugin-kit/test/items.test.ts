@@ -43,7 +43,7 @@ test("each name has the items, the price and the look-alikes that the Rust versi
       npc_price: items.npcPrice(name),
       picture_known: items.pictureKnown(name),
     }, name).toEqual({ ...answer, named: another ? null : item });
-    for (const tab of ["equip", "use", "setup", "etc", "cash", "deco", "another", "none"]) {
+    for (const tab of ["equip", "use", "setup", "etc", "cash", "deco", "none"] as const) {
       const place = look_alikes[tab];
       expect(items.lookAlikes(name, tab === "none" ? null : tab), `${name} in ${tab}`).toEqual(place === undefined ? [] : lists[place]);
     }
@@ -55,4 +55,13 @@ test("each name has the items, the price and the look-alikes that the Rust versi
 
 test("a name that LeafPeek could not read is an error that says so", () => {
   expect(() => items.npcPrice(null as unknown as string)).toThrow("a name has to be a text, and not null");
+});
+
+test("a wrong kind, or a word that is none, is an error that says the right ones", () => {
+  const ask = items as unknown as Record<string, (...given: unknown[]) => unknown>;
+  expect(() => ask.named("Red Potion", "use")).toThrow('the category that items.named takes has to be one of "Equip", "Use", "Setup", "Etc", "Cash"');
+  expect(() => ask.lookAlikes("Red Potion", "Use")).toThrow('has to be one of "equip", "use", "setup", "etc", "cash", "deco"');
+  expect(() => ask.byId("2000000")).toThrow("the ID that items.byId takes has to be a number, and not a text");
+  // What was given can be a player's name
+  expect(() => ask.straight(["MadeUpPlayer"])).toThrow(/^a name has to be a text, and not a list$/);
 });

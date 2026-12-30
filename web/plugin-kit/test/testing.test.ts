@@ -5,6 +5,7 @@ import { textForChecksum } from "../src/book.js";
 import type { Plugin } from "../src/index.js";
 import { readYaml } from "../src/yaml.js";
 import { event, play, playBook, state } from "../src/testing.js";
+import { manifest } from "./given.js";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
@@ -75,9 +76,9 @@ test("an answer's checksum is that of the books", () => {
 
 test("messages for a test are as LeafPeek sends them, and the plugin cannot change the test's", () => {
   expect(state({ level: 3 }, { time: 8, scale: 2 })).toEqual({ type: "state", time: 8, picture_time: 8, new_picture_time: 8, values: { level: { value: 3, read_at: 8, visible: true } }, areas: {}, scale: 2, text_size: 1, unread: [] });
-  const message = event("died", { where: "Hut" }, 4);
-  play((leafpeek) => leafpeek.on("died", (one) => { one.data.where = "changed"; }), [message]);
-  expect(message).toEqual({ type: "event", event: { kind: "died", stint: 1, time: 4, sequence: 1, data: { where: "Hut" } } });
+  const message = event("died", { exp_lost: 7 }, 4);
+  play((leafpeek) => leafpeek.on("died", (one) => { one.data.exp_lost = 8; }), [message]);
+  expect(message).toEqual({ type: "event", event: { kind: "died", stint: 1, time: 4, sequence: 1, data: { exp_lost: 7 } } });
   expect(play(counts, [message], { where: "program" })).toEqual({ drawings: [null], last: null, log: [], ended: expect.any(Promise) });
 });
 
@@ -108,19 +109,68 @@ const file = (name: string): URL => new URL(`plugins/${name}.js`, import.meta.ur
 test("a plugin's file is played with the manifest at its head", () => {
   const { last, log } = play(file("told"), [event("died"), state({ level: 3 })]);
   expect(last?.panel).toEqual([{ type: "notice", text: "1 of 5 at 3" }]);
-  expect(log).toEqual(['the plugin uses state.values.shop, which it never gets: the manifest does not name shop under "reads"']);
+  expect(log).toEqual([]);
   expect(play(file("told"), [state()], { settings: { goal: 7 } }).last?.panel).toEqual([{ type: "notice", text: "0 of 7 at undefined" }]);
-  expect(() => play(file("told"), [state()], { manifest: "reads: []" })).toThrow('asks for "died", which the manifest does not name');
+  expect(() => play(file("told"), [state()], { manifest: manifest("reads: []") })).toThrow('asks for "died", which the manifest does not name');
   expect(() => play({} as never, [])).toThrow("play takes a plugin's file");
   expect(() => play(new URL("../answers/checksum.json", file("told")), [])).toThrow("does not begin with a manifest");
 });
 
-test("a manifest that names no panels, or a strange one, is told", () => {
-  const start = (manifest: string) => () => play(() => {}, [], { manifest });
-  expect(start("name: a")).toThrow('the manifest needs "reads"');
-  expect(start("reads: [shops]")).toThrow('the manifest\'s reads name "shops", which is no panel. The panels are status_bar, ');
-  expect(start("reads: []\nevents: died")).toThrow("the manifest's events are not a list of names");
-  expect(start("reads: [")).toThrow("line 1 of the manifest: a [ is not closed");
+test("a manifest that LeafPeek would not take whole is an error", () => {
+  const start = (text: string) => () => play(() => {}, [], { manifest: text });
+  const reads = "reads: []";
+  for (const [text, why] of [
+    ["title: A\nversion: 1.0.0\nkit: 1\nreads: []", 'it needs a "name"'],
+    ["name: A b\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []", 'it needs a "name", of 1 to 40 of the letters a to z, digits, _ and -'],
+    ["name: a\nversion: 1.0.0\nkit: 1\nreads: []", 'it needs a "title"'],
+    ["name: a\ntitle: A\nkit: 1\nreads: []", 'it needs a "version" of three numbers, such as 1.0.0'],
+    ["name: a\ntitle: A\nversion: 1.0\nkit: 1\nreads: []", 'it needs a "version" of three numbers'],
+    ["name: a\ntitle: A\nversion: 1.0.0\nreads: []", 'it needs the number of the kit that the plugin is written for: "kit: 1"'],
+    ["name: a\ntitle: A\nversion: 1.0.0\nkit: 7\nreads: []", 'the plugin needs a newer LeafPeek: it says "kit: 7", and this one has 1'],
+    [manifest(), 'it needs "reads": a list of the panels that the plugin reads, if only as [], or all'],
+    [manifest("reads: [shops]"), 'its "reads": there is no panel "shops". Did you mean "shop"?'],
+    [manifest(reads, "events: died"), 'its "events" has to be a list of names, such as [exp_received]'],
+    [manifest(reads, "events: [exp_recieved]"), 'its "events": there is no event "exp_recieved". Did you mean "exp_received"?'],
+    [manifest(reads, "events: [session_started]"), "the event session_started is now called stint_started"],
+    [manifest(reads, "events: [value_changed:shop]"), "there is no value whose change is told of this name"],
+    [manifest(reads, "evnets: []"), 'there is no field "evnets". Did you mean "events"?'],
+    [manifest(reads, "command: [python, main.py]"), 'it has a "command"'],
+    [manifest(reads, "every_picture: true"), 'it asks for "every_picture", which LeafPeek does not take yet from a plugin with the kit'],
+    [manifest(reads, 'on: "x"'), 'its "on" has to be true or false'],
+    [manifest(reads, "short_title: Much too long a title"), 'its "short_title" has to be a text of at most 16 letters'],
+    [manifest(reads, "groups:", "  a: {shown: true}"), 'under "groups", a: it needs a "description"'],
+    [manifest(reads, "groups:", "  a: {description: x, hidden: true}"), 'under "groups", a: there is no field of this name'],
+    [manifest(reads, "groups:", ...Array.from({ length: 9 }, (_, at) => `  g${at}: {description: x}`)), 'it has more than 8 "groups"'],
+    ["reads: [", "line 1 of the manifest: a [ is not closed"],
+  ] as const) expect(start(text), text).toThrow(why);
+  for (const text of [manifest(reads, "on: false", "every_picture: false", "short_title: Kills", "events: [died, value_changed:map]", "groups:", "  a: {description: x, shown: false}"), manifest("reads: all", "tables: []")]) expect(start(text)).not.toThrow();
+});
+
+test("a setting that LeafPeek would leave out is an error, and so is a test's that it would never send", () => {
+  const declared = (setting: string, name = "goal") => manifest("reads: []", "settings:", `  ${name}: ${setting}`);
+  const start = (text: string, settings?: object, where?: "program") => () => play(({ settings: its }) => void ({ ...its }), [state()], { manifest: text, settings: settings as never, where });
+  for (const [text, why] of [
+    [declared("{type: wholenumber, default: 3, description: x}"), 'under "settings", goal: its "type" has to be one of text, integer, number, boolean, and not wholenumber'],
+    [declared("{type: integer, description: x}"), 'it needs a "default"'],
+    [declared("{type: integer, default: 1.5, description: x}"), 'its "default" has to be a whole number'],
+    [declared("{type: integer, default: 9, maximum: 5, description: x}"), 'its "default" has to be a whole number of at most 5'],
+    [declared("{type: integer, default: 9, minimum: 7, maximum: 5, description: x}"), 'its "minimum" is above its "maximum"'],
+    [declared("{type: text, default: a, minimum: 7, description: x}"), 'only an integer or a number has a "minimum"'],
+    [declared("{type: integer, default: 9}"), 'it needs a "description"'],
+    [declared("{type: integer, defualt: 9, description: x}"), 'there is no field "defualt". Did you mean "default"?'],
+    [declared("{type: integer, default: 9, description: x}", "Goal"), "a name has lowercase letters"],
+    [declared("{type: integer, default: 9, description: x}", "started"), "LeafPeek keeps this name for itself"],
+    [declared("5"), "its declaration has to be names and values"],
+  ] as const) expect(start(text), text).toThrow(why);
+  const goal = declared("{type: integer, default: 3, minimum: 1, maximum: 9, description: x}");
+  expect(start(goal, { goal: 9 })).not.toThrow();
+  expect(start(goal, { gaol: 9 })).toThrow('the test\'s settings: there is no setting "gaol". Did you mean "goal"?');
+  expect(start(goal, { goal: 10 })).toThrow("the test's settings: goal has to be a whole number from 1 to 9");
+  expect(start(goal, { goal: "3" })).toThrow("goal has to be a whole number from 1 to 9, and not a text");
+  expect(() => play(() => {}, [{ type: "settings", settings: { gaol: 2 } }], { manifest: goal })).toThrow('there is no setting "gaol"');
+  // One for the player's own computer is missing in a page, as LeafPeek leaves it out there
+  const local = declared("{type: integer, default: 3, local: true, description: x}");
+  expect([undefined, "program" as const].map((where) => { let has; play(({ settings }) => { has = "goal" in settings; }, [state()], { manifest: local, where }); return has; })).toEqual([false, true]);
 });
 
 test("the YAML of a manifest is read as LeafPeek reads it", () => {

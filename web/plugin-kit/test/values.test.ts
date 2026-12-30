@@ -55,9 +55,11 @@ test("each value has the fields of the core's", () => {
 
 test("an event, a reading, an area and a part that does not read have the fields of the core's", () => {
   const all = interfaces("messages.ts");
+  // Its own type is made for each kind
+  const event = fieldsOf(/interface OneEvent<[^>]*> \{\n([^]*?)^\}/m.exec(read("messages.ts"))?.[1] ?? "");
   for (const [name, its] of [["Event", "Event"], ["Reading", "Current"], ["Area", "Area"]]) {
     const sent = [...core.matchAll(new RegExp(`record!\\(${its} \\{([^}]*)\\}\\)`, "g"))].map(([, fields]) => fields.split(",").map((one) => one.trim()).filter(Boolean));
-    expect(sent.map((one) => one.sort()), name).toContainEqual(Object.keys(name === "Reading" ? fieldsOf(/interface Reading<T> \{\n([^]*?)^\}/m.exec(read("messages.ts"))?.[1] ?? "") : (all.get(name) ?? {})).sort());
+    expect(sent.map((one) => one.sort()), name).toContainEqual(Object.keys(name === "Reading" ? fieldsOf(/interface Reading<T> \{\n([^]*?)^\}/m.exec(read("messages.ts"))?.[1] ?? "") : name === "Event" ? event : (all.get(name) ?? {})).sort());
   }
 });
 

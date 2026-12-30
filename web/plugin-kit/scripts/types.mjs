@@ -36,8 +36,10 @@ try {
   // A plugin has no import, so what this file tells of is there as a type alone: a class, a function or a constant is reached through `LeafPeek`
   const VALUE = /^export declare (const|class|function) (\w+)/gm;
   const types = joined(kit);
-  const classes = [...types.matchAll(VALUE)].filter(([, what]) => what === "class").map(([, , name]) => name);
-  writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${types.replaceAll(VALUE, "declare $1 $2")}\n\nexport type { ${classes.sort().join(", ")} };\n`);
+  // Developers see what index.ts lists, and no other type that those rest on. The list at the end is what makes TypeScript keep the others to the file
+  const listed = [...text("index").matchAll(FROM)].flatMap(([, , names, other]) => names === "*" ? [...text(other.slice(2)).matchAll(/^export (?:declare )?\w+ (\w+)/gm)].map(([, name]) => name) : names.slice(1, -1).split(",").map((one) => one.trim())).sort();
+  const own_alone = types.replaceAll(VALUE, "declare $1 $2").replaceAll(/^export (?:declare )?(interface|type) (?=\w)/gm, "$1 ");
+  writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${own_alone}\n\nexport type { ${listed.join(", ")} };\n`);
   for (const entry of ["running", "testing"]) {
     const its = reached(entry, kit), taken = new Set();
     for (const name of its) {

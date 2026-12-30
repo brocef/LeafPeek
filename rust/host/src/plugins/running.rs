@@ -664,12 +664,12 @@ impl Plugins {
         said.map(|said| said.into_iter().flatten().cloned().collect())
     }
 
-    /// What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` in its drawing's `data`, by its name. No other plugin is
+    /// What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` of its drawing, by its name. No other plugin is
     /// asked, since a report is shown to agents.
     pub fn reports(&self) -> Vec<(String, Json)> {
         let report = |plugin: &Arc<Running>| {
-            let report = plugin.drawing().data.get("report").filter(|report| !report.is_null()).cloned()?;
-            Some((plugin.manifest.name.clone(), report))
+            let report = plugin.drawing().report.clone();
+            (!report.is_null()).then(|| (plugin.manifest.name.clone(), report))
         };
         self.all.iter().filter(|plugin| plugin.manifest.own && plugin.on()).filter_map(report).collect()
     }

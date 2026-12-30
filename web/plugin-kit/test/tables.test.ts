@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { LeafPeek, MapRecord } from "../src/index.js";
 import { type TableName, play, state, tableTexts } from "../src/testing.js";
-import { answers, given } from "./given.js";
+import { answers, given, manifest as whole } from "./given.js";
 
 test("each title has the maps that the Rust version gives", () => {
   const { titles } = answers("maps") as { titles: { street: string; name: string; maps: MapRecord[] }[] };
@@ -13,6 +13,8 @@ test("each title has the maps that the Rust version gives", () => {
     for (const map of those) expect(maps.byId(map.id)).toEqual(map);
   }
   expect(maps.byId(-1)).toBeNull();
+  expect(() => maps.byId("1" as never)).toThrow("the ID that maps.byId takes has to be a number, and not a text");
+  expect(() => maps.titled(null as never, "x")).toThrow("a name has to be a text, and not null");
 });
 
 test("a table that the manifest does not name says how to name it", () => {
@@ -31,12 +33,12 @@ test("a table that the manifest does not name says how to name it", () => {
 
 test("a test hands over the tables that the manifest names, and the plugin gets no other", () => {
   const all = tableTexts(["items", "maps"], (file) => readFileSync(new URL(`../../../leafpeek/tables/${file}`, import.meta.url), "utf8"));
-  const shown = (manifest: string, tables?: typeof all) => play((leafpeek) => leafpeek.draw(() => [{ type: "notice", text: `${leafpeek.items.several("Leaf")}` }]), [state()], { manifest, tables });
+  const shown = (manifest: string, tables?: typeof all) => play((leafpeek) => leafpeek.draw(() => [{ type: "notice", text: `${leafpeek.items.several("Leaf")}` }]), [state()], { manifest: whole(...manifest.split("\n")), tables });
   expect(shown("reads: []\ntables: [items]", all)).toMatchObject({ log: [], last: { panel: [{ type: "notice" }] } });
   expect(JSON.stringify(shown("reads: []\ntables: [maps]", all).last?.panel)).toContain("leafpeek.items needs the table");
   expect(() => shown("reads: []\ntables: [items]")).toThrow("lacks items.json");
-  expect(() => shown("reads: []\ntables: [item]", all)).toThrow("there is no table item");
-  expect(() => shown("reads: []\ntables: items", all)).toThrow("not a list of names, such as [items]");
+  expect(() => shown("reads: []\ntables: [item]", all)).toThrow('its "tables": there is no table "item". Did you mean "items"?');
+  expect(() => shown("reads: []\ntables: items", all)).toThrow('its "tables" has to be a list of names, such as [items]');
 });
 
 test("only the files of the named tables are read, each once", () => {
@@ -45,7 +47,8 @@ test("only the files of the named tables are read, each once", () => {
   expect(read.sort()).toEqual(["equipment.json", "items.json", "pictures.json", "shared-icons.json"]);
   expect(texts["items.json"]).toBe("items.json");
   expect(tableTexts([], () => "")).toEqual({});
-  expect(() => tableTexts(["item"], () => "")).toThrow("there is no table item, only items, equipment, maps");
+  expect(() => tableTexts(["item"], () => "")).toThrow('there is no table "item". Did you mean "items"?');
+  expect(() => tableTexts(["monsters"], () => "")).toThrow("There are items, equipment, maps");
 });
 
 test("a plugin has the look's colours and tones", () => {

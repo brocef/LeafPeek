@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { refusalOf } from "../src/check.js";
-import type { Draw } from "../src/messages.js";
+import type { Draw } from "../src/protocol.js";
 
 interface Case {
   name: string;

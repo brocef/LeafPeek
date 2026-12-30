@@ -39,6 +39,28 @@ test("each name has the pieces that the Rust version gives, also of one gender a
   expect(equipment.byId(-1)).toBeNull();
 });
 
+test("both kinds of apostrophe find a piece", () => {
+  const all = names.map(({ name }) => name).filter((name) => /['\u2019]/.test(name));
+  expect(all.length).toBeGreaterThan(0);
+  for (const name of all) for (const other of [name.replaceAll("\u2019", "'"), name.replaceAll("'", "\u2019")]) expect(ids(equipment.of(other)), other).toEqual(ids(equipment.of(name)));
+});
+
+test("a wrong kind, or a word that is none, is an error", () => {
+  const ask = equipment as unknown as Record<string, (...given: unknown[]) => unknown>;
+  const [{ name }] = names as [Named];
+  for (const [asked, why] of [
+    [() => ask.of(null), "a name has to be a text, and not null"],
+    [() => ask.of(name, "female"), 'the gender that equipment.of takes has to be one of "F", "M"'],
+    [() => ask.of(name, null, "105"), "the kind that equipment.of takes has to be a number, and not a text"],
+    [() => ask.byId("1302000"), "the ID that equipment.byId takes has to be a number, and not a text"],
+    [() => ask.scrollsFor("105"), "the kind that equipment.scrollsFor takes, such as 105 for overalls, has to be a number, and not a text"],
+    [() => ask.kindOfType(105), "the type that equipment.kindOfType takes has to be a text, and not a number"],
+    [() => ask.typeOfKind("Outfit"), "the kind that equipment.typeOfKind takes has to be a number, and not a text"],
+    [() => ask.sameBuild(equipment.of(name)[0], null), "equipment.sameBuild takes two pieces"],
+    [() => ask.shared(null), "a name has to be a text, and not null"],
+  ] as const) expect(asked).toThrow(why);
+});
+
 test("the same stats in another order are the same build", () => {
   const [one] = equipment.of(names.find(({ pieces }) => (pieces[0]?.stats.length ?? 0) > 1)?.name ?? "") as [EquipmentRecord];
   const turned = { ...one, stats: Object.fromEntries(Object.entries(one.stats).reverse()) };

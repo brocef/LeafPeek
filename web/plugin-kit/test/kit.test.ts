@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { dateOf } from "../src/computers-clock.js";
-import type { LeafPeek, Plugin } from "../src/index.js";
-import type { ToPlugin } from "../src/messages.js";
+import type { EventKind, LeafPeek, Plugin } from "../src/index.js";
 import { LIMITS, Running, manifestOf } from "../src/running.js";
+import type { ToPlugin } from "../src/protocol.js";
 import { event, play, state } from "../src/testing.js";
+import { manifest } from "./given.js";
 import everyPart from "./plugins/every-part.js";
 
 const click = (id: string): ToPlugin => ({ type: "click", id });
@@ -27,10 +28,11 @@ test("functions become ids, and what the player uses comes back to them", () => 
     leafpeek.clicked((id) => used.push(["clicked", id]));
   };
   const messages: ToPlugin[] = [state(), click("Reset"), click("again"), click("Open"), click("b"), { type: "input", id: "search", text: "opal" }, { type: "page", id: "list", offset: 5 }, click("row"), click("plain"), click("gone")];
-  // Nothing comes of an id that is not drawn, or is used in another way than its element is
+  // Nothing comes of an id that is not drawn, or is used in another way than its element is, and the test is told
   const { drawings, log } = play(plugin, [...messages, { type: "input", id: "Reset", text: "x" }, click("search")]);
   expect(used).toEqual(["reset", "again", "open", ["chosen", "b"], ["typed", "opal"], ["page", 5], "row", ["clicked", "plain"]]);
-  expect(log).toEqual([]);
+  const lost = (what: string): string => `the test's message "${what}" goes nowhere: nothing that is drawn takes it with this id`;
+  expect(log).toEqual([lost("click"), lost("input"), lost("click")]);
   expect(drawings[0]?.panel).toEqual([
     { type: "row", pieces: [{ button: "Reset", id: "Reset" }, { button: "Reset", id: "again" }] },
     { type: "stat", label: "x", value: { button: { text: "Open", id: "Open" } } },
@@ -47,10 +49,19 @@ test("a drawing comes after a state and after what the player does, and not afte
     leafpeek.on("exp_received", () => { kills += 1; });
     leafpeek.draw(({ values }) => [text(`${kills} ${values.level?.value} ${leafpeek.settings.word}`)]);
   };
-  const { drawings } = play(plugin, [event("exp_received"), click("x"), state({ level: 3 }), event("exp_received"), { type: "settings", settings: { word: "new" } }, { type: "handed", data: 1 },
-    { type: "something new" } as unknown as ToPlugin, { type: "goodbye" }, state()], { settings: { word: "old" } });
-  expect(drawings.map((one) => one && (one.panel[0] as ReturnType<typeof text>).pieces[0].text)).toEqual([null, null, "1 3 old", null, null, "2 3 new", null, null, null]);
+  const { drawings } = play(plugin, [event("exp_received"), { type: "handed", data: 0 }, state({ level: 3 }), event("exp_received"), { type: "settings", settings: { word: "new" } }, { type: "handed", data: 1 },
+    { type: "goodbye" }, state()], { settings: { word: "old" } });
+  expect(drawings.map((one) => one && (one.panel[0] as ReturnType<typeof text>).pieces[0].text)).toEqual([null, null, "1 3 old", null, null, "2 3 new", null, null]);
 });
+
+test("a message of a kind that a newer LeafPeek sends does nothing", () => {
+  const log: string[] = [];
+  const clock = { seconds: () => 0, date: () => "1970-01-01T00:00:00Z" };
+  const running = new Running(() => {}, { type: "hello" }, { where: "page", clock, log: (line) => log.push(line) });
+  expect([running.receive({ type: "something new" } as unknown as ToPlugin), log]).toEqual([null, []]);
+});
+
+const MAP = { id: 1, name: "Hut", street: "Road", region: "Other", town: false };
 
 test("the plugin is told what it asked for", () => {
   const told: unknown[] = [];
@@ -63,8 +74,8 @@ test("the plugin is told what it asked for", () => {
     leafpeek.end(() => { told.push(["end", leafpeek.clock.seconds()]); });
     leafpeek.log("one\ntwo");
   };
-  const { log } = play(plugin, [{ type: "hello", leafpeek: "0.5.0" }, event("value_changed", { old: {}, new: { map: null } }), event("value_changed", { old: {}, new: { hp: 1 } }),
-    { type: "handed", data: { a: 1 } }, { type: "settings", settings: { a: 2 } }, state({}, { time: 7 }), { type: "goodbye" }, { type: "goodbye" }], { where: "program", date: "1970-01-01T01:00:05+01:00" });
+  const { log } = play(plugin, [{ type: "hello", leafpeek: "0.5.0", settings: { a: 1 } }, event("value_changed", { old: { map: MAP }, new: { map: null } }), event("value_changed", { old: {}, new: { hp: 1 } }),
+    { type: "handed", data: { a: 1 } }, { type: "settings", settings: { a: 2 } }, state({}, { time: 7 }), { type: "goodbye" }, { type: "goodbye" }], { settings: { a: 1 }, where: "program", date: "1970-01-01T01:00:05+01:00" });
   expect(told).toEqual(["program", "0.5.0", 5, "1970-01-01T01:00:05+01:00", 20_000, ["any", { map: null }], "map", ["any", { hp: 1 }], ["handed", { a: 1 }], ["settings", { a: 2 }, true], ["end", 12]]);
   expect(log).toEqual(["one", "two"]);
 });
@@ -79,7 +90,7 @@ test("the lists for web pages, the data and the report stand in the drawing", ()
     leafpeek.report(() => ({ code: "a" }));
   }, [state()], { development: true });
   const row = { type: "row", pieces: [{ button: "Pause", id: "Pause" }] };
-  expect(last).toEqual({ type: "draw", shapes: [{ shape: "line", x1: 1, y1: 2, x2: 3, y2: 4 }], panel: [row], web_panel: [text("page")], overview: [row], data: { kills: 1, report: { code: "a" } } });
+  expect(last).toEqual({ type: "draw", shapes: [{ shape: "line", x1: 1, y1: 2, x2: 3, y2: 4 }], panel: [row], web_panel: [text("page")], overview: [row], data: { kills: 1 }, report: { code: "a" } });
   const none = play((leafpeek) => { leafpeek.webPanel(() => null); leafpeek.overview(() => undefined); }, [state()]);
   expect(none.last).toEqual({ type: "draw", shapes: [], panel: [], data: null });
 });
@@ -108,7 +119,7 @@ test("what cannot be drawn stands in the panel, with its place", () => {
     [[{ type: "input", button: "x", action: () => {} }], "TypeError: item 1 of draw has a function to call, and needs an id for it"],
     [[{ type: "table", columns: [], rows: [], action: () => {} }], `TypeError: item 1 of draw: a table has a "page" to call, and its rows an "action"`],
     [[{ type: "chips", choices: [], page: () => {} }], `TypeError: item 1 of draw: only a table has a "page" to call`],
-    [[{ type: "row", pieces: [{ button: "x", id: "a" }, { button: "a", action: () => {} }] }], `Error: item 1 of draw, piece 1 and item 1 of draw, piece 2 have the same id. Give each an "id" of its own; a button without one has its text as its id`],
+    [[{ type: "row", pieces: [{ button: "x", id: "a", action: () => {} }, { button: "a", action: () => {} }] }], `Error: item 1 of draw, piece 1 and item 1 of draw, piece 2 have the same id. Give each an "id" of its own; a button without one has its text as its id`],
     [[[{ type: "notice", text: "x" }]], "TypeError: item 1 of draw is a list. Write ... before it, so that its entries stand here themselves: [...rows.map(row)]"],
     [[{ type: "section", title: "x", parts: [[]] }], "TypeError: item 1 of draw, part 1 is a list. Write ... before it, so that its entries stand here themselves: [...rows.map(row)]"],
     [[{ text: "x" }], `TypeError: item 1 of draw has neither a "type", as a part has, nor a "shape"`],
@@ -183,7 +194,7 @@ test("a plugin that cannot start says why", () => {
 });
 
 test("the plugin with every part shows them all, and answers", () => {
-  const { drawings, log } = play(everyPart, [state(), { type: "input", id: "search", text: "Item 11" }, { type: "page", id: "listings", offset: 50 }, click("large"), click("Reset")]);
+  const { drawings, log } = play(everyPart, [state(), { type: "input", id: "search", text: "Item 11" }, { type: "page", id: "listings", offset: 50 }, click("large"), click("Reset")], { settings: { many_rows: false } });
   const [first, searched, paged, large, reset] = drawings.map((drawing) => drawing?.panel ?? []);
   expect(new Set(first.map((part) => part.type))).toEqual(new Set(["stat", "notice", "pairs", "progress", "table", "chart", "chips", "input", "section", "row"]));
   const listings = (panel: typeof first) => panel.find((part) => part.type === "table" && part.id === "listings");
@@ -252,9 +263,10 @@ test("the settings are one object, which has the newest and which nobody but the
       }
     });
   };
-  const { drawings, log } = play(plugin, [state(), { type: "settings", settings: { word: "new" } }, state()], { settings: { goal: 1 } });
-  expect(drawings.map((one) => one?.panel)).toEqual([[text('[{"goal":1},true,["goal"]]')], undefined, [text('[{"word":"new"},false,["word"]]')]]);
-  expect(log).toEqual(Array(4).fill("TypeError: the settings are the player's: a plugin can only read them"));
+  const { drawings, log } = play(plugin, [state(), { type: "settings", settings: { goal: 2 } }, state()], { settings: { goal: 1 } });
+  expect(drawings.map((one) => one?.panel)).toEqual([[text('[{"goal":1},true,["goal"]]')], undefined, [text('[{"goal":2},true,["goal"]]')]]);
+  // Freezing them changes no value, and LeafPeek can still hand over newer ones: the last drawing has the 2
+  expect(log).toEqual(["TypeError: the settings are the player's: a plugin can only read them", expect.stringMatching(/^TypeError: /), expect.stringMatching(/^TypeError: /), "changed"]);
 });
 
 test("two functions that both fail are each told once, and a second line that fails with the same words too", () => {
@@ -290,7 +302,7 @@ test("data are asked before the panel, and a report last and only in development
   };
   expect(play(plugin, [state()]).last?.data).toBeNull();
   expect(asked.splice(0)).toEqual(["data", "draw", "overview"]);
-  expect(play(plugin, [state()], { development: true }).last?.data).toEqual({ report: { a: 1 } });
+  expect(play(plugin, [state()], { development: true }).last).toMatchObject({ data: null, report: { a: 1 } });
   expect(asked).toEqual(["data", "draw", "overview", "report"]);
   // An error in the data is told in the log alone
   const { last, log } = play((leafpeek) => { leafpeek.draw(() => [text("a")]); leafpeek.data(() => { throw new Error("no"); }); }, [state()]);
@@ -334,19 +346,33 @@ test("a time that LeafPeek told becomes a date's seconds", () => {
 });
 
 test("an event or a panel that the manifest does not name is told", () => {
-  const start = (events: string[], kind: string) => () => new Running((leafpeek) => leafpeek.on(kind, () => {}), { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, manifest: { events, reads: [] }, log: () => {} });
+  const start = (events: string[], kind: EventKind) => () => new Running((leafpeek) => leafpeek.on(kind, () => {}), { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, manifest: { events, reads: [] }, log: () => {} });
   expect(start(["exp_received"], "died")).toThrow('leafpeek.on asks for "died", which the manifest does not name under "events". It names exp_received');
   expect(start([], "died")).toThrow("It names none");
   expect(start(["value_changed:map"], "value_changed:hp")).toThrow('asks for "value_changed:hp"');
   for (const [events, kind] of [[["died"], "died"], [["value_changed"], "value_changed:map"], [["value_changed:map"], "value_changed:map"], [["value_changed:map"], "value_changed"]] as const) expect(start([...events], kind)).not.toThrow();
 
-  const plugin: Plugin = (leafpeek) => leafpeek.draw(({ values }) => [text(`${values.level?.value} ${values.shop?.value} ${values.inventory?.value.tab}`)]);
-  const { log, last } = play(plugin, [state(), state({ level: 3, shop: { own: [] } as never, inventory: { tab: "use", slots: [], mesos: null } })], { manifest: "reads: [inventory]" });
-  expect(log).toEqual(['the plugin uses state.values.shop, which it never gets: the manifest does not name shop under "reads"']);
-  expect(last?.panel).toEqual([text("3 undefined use")]);
+  const shop: Plugin = (leafpeek) => leafpeek.draw(({ values }) => [text(`${values.level?.value} ${values.shop?.value}`)]);
+  const reads = (...panels: string[]) => ({ manifest: manifest(`reads: [${panels.join(", ")}]`) });
+  expect(play(shop, [state({ level: 3 })], reads("inventory")).log[0]).toBe('Error: the plugin never gets state.values.shop: the manifest does not name shop under "reads"');
+  expect(play(shop, [state({ level: 3 })], reads("shop")).last?.panel).toEqual([text("3 undefined")]);
+  expect(play(shop, [state()], { manifest: manifest("reads: all") }).log).toEqual([]);
+  // What a test hands over beyond the manifest does not come
+  const seen: unknown[] = [];
   const unread = ["shop", "inventory", "exp_text"].map((reader) => ({ reader, part: "x", code: "y", facts: {}, place: null }));
-  const seen: string[] = [];
-  play((leafpeek) => leafpeek.draw((given) => { seen.push(...given.unread.map(({ reader }) => reader)); return []; }), [state({}, { unread })], { manifest: "reads: [inventory]" });
-  expect(seen).toEqual(["inventory", "exp_text"]);
-  expect(play(plugin, [state()], { manifest: "reads: all" }).log).toEqual([]);
+  play((leafpeek) => leafpeek.draw((given) => { seen.push(...Object.keys(given.values), ...given.unread.map(({ reader }) => reader)); return []; }), [state({ level: 3, shop: { own: [] } as never }, { unread })], reads("inventory"));
+  expect(seen).toEqual(["level", "inventory", "exp_text"]);
+});
+
+test("a helper that looks at a panel which the manifest does not name is told by its name, once", () => {
+  const plugin: Plugin = ({ draw, helpers }) => {
+    const shop = new helpers.RememberedShop();
+    draw((given) => { shop.follow(given); return []; });
+  };
+  const shop = { rows: [], first_row_visible: true, last_row_visible: true, covered: [] } as never;
+  const messages = [1, 2].map((time) => state({ player_shop: shop }, { time }));
+  expect(play(plugin, messages, { manifest: manifest("reads: [player_shop]") }).log).toEqual([
+    'the helper RememberedShop looks at state.values.equipment_numbers, which the plugin never gets: the manifest does not name descriptions under "reads". Without it the helper knows less',
+  ]);
+  expect(play(plugin, messages, { manifest: manifest("reads: [player_shop, descriptions]") }).log).toEqual([]);
 });
