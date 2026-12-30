@@ -9,8 +9,8 @@ All in `rust/`, on the branch `next-plugin-books`. After each step the package's
 3. **Comparing.** `dev/src/played/mod.rs` and the command `played` in `dev/src/main.rs`. *Proof:* a unit test changes one answer, one file and one row in a small book, and each is named.
 4. **The 91 runs.** `dev/src/played/tracker/earlier.rs` reads them from `books/tracker.jsonl` and completes the messages. *Proof:* each drawing is compared with the one in `tracker.jsonl` while they are written.
 5. **The Tracker's evenings.** `dev/src/played/tracker/evenings.rs`, by hand and by chance. *Proof:* a test that each of the 12 kinds of events is in the book.
-6. **The market's evenings.** `dev/src/played/market/`: made-up shops, the drag, Character Info, shops without a name. *Proof:* a test that names what the book must hold (criterion 4).
-7. **The command `write-played`,** both books in `books/`, two lines in `dev/src/testing.rs`, and `dev/tests/played_books.rs`, which writes anew and compares. *Proof:* it fails after one line of a scenario is changed.
+6. **The market's evenings.** `dev/src/played/market/`: made-up shops, the drag, Character Info, shops without a name. The evenings by chance that notice a fault which no scene by hand does are kept by their number (`KEPT` in `chance.rs`, for both plugins). *Proof:* a test that names what the book must hold (criterion 4).
+7. **The command `write-played`,** both books in `books/`, two lines in `dev/src/testing.rs`, and tests in `dev/src/played/tests.rs`, which write anew and compare (`leafpeek-dev` is a program, so a test outside it cannot reach the module). *Proof:* it fails after one line of a scenario is changed.
 8. **Faults.** `leafpeek-dev faults` for `tracker`, and for the market's `to_sell.rs`, `looks.rs`, `analyzer/to_sell.rs`, `analyzer/window_name.rs`, `analyzer/known.rs`, `store/unnamed.rs`. Cases are added for what can be noticed. *Proof:* `books/faults-played.md` lists the rest with the reason.
 9. **Documentation Sync,** below. Then the whole of `cargo dev test`, clippy, formatting, the build for the browser, `check-rules` and `tcw validate`.
 

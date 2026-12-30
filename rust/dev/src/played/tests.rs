@@ -101,7 +101,8 @@ fn the_evenings_have_what_the_books_are_for() -> Result<(), String> {
     let no_name = |values: &&Object| values.get("player_shop").and_then(|shop| shop.get("value")?.get("seller")).is_some_and(Json::is_null);
     assert!(values.iter().any(no_name));
     let book = text(Of::Market)?;
-    for part in ["\"follows\"", "\"unnamed_rows\"", "\"unnamed\""] {
+    // Labels beside a row, and a verdict beside a description
+    for part in ["\"panel\": \"player_shop\"", "\"panel\": \"descriptions\"", "\"unnamed_rows\"", "\"unnamed\""] {
         assert!(book.contains(part), "no {part}");
     }
     Ok(())

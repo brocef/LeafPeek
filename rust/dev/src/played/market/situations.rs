@@ -104,7 +104,11 @@ fn drags() -> Run {
     other_tab.hand.iter_mut().for_each(|hand| hand.tab = Some("use".into()));
     let mut scrolled = away(&[(8, BAZLUD)]);
     scrolled.hand.iter_mut().for_each(|hand| hand.part = Some("40".to_owned()));
-    let drags: [&[Scene]; 14] = [
+    // Something lies over the whole slot, so its picture says nothing of the item in it
+    let mut under_all = away(&[(8, BAZLUD)]);
+    under_all.hand.iter_mut().flat_map(|hand| &mut hand.fits).for_each(|slot| slot.picture = "------".repeat(3));
+    let drags: [&[Scene]; 15] = [
+        &[on(BAZLUD, 8, false), under_all],
         &[on(BAZLUD, 8, false), slot(), away(&[(8, BAZLUD), twin])],
         &[on(BAZLUD, 8, false), away(&[(8, BAZLUD), twin])],
         &[on(BAZLUD, 8, false), away(&[(8, BAZLUD)])],
