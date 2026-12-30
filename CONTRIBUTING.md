@@ -66,9 +66,14 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 
 ### Node, for web work
 
-Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. The tests in Rust do not either, but for `rust/leafpeek/tests/with_node.rs`, which looks at nothing without it and says so. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
+
+**One test program in Rust needs Node too,** `rust/leafpeek/tests/with_node.rs`, which has `leafpeek run` start a plugin's file:
+
+- **Without Node 24 on `PATH`** its tests pass and look at nothing. `cargo dev test` says beside its totals how many did so, and names each.
+- **The build folder has to lie inside the repository,** as `rust/target` does. LeafPeek finds the kit's program from its own place, so these tests fail where `CARGO_TARGET_DIR` names a folder elsewhere.
 
 LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
 need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
@@ -124,7 +129,8 @@ cargo dev test overlay host       # the tests of these packages alone
 cargo dev test --books            # the answer books alone
 ```
 
-It ends with an error when anything failed, and names it. It does three things:
+It ends with an error when anything failed, and names it. A test that passed but could look at nothing on this computer, such as one that needs Node, is named too: it writes a line that begins with `LOOKED AT NOTHING: ` straight to
+the standard error. It does three things:
 
 1. **The tests**, several test programs side by side (`--at-once 2` for fewer).
 2. **The answer books** (below), beside them.
