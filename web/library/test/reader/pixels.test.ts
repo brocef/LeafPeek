@@ -501,8 +501,8 @@ test("with the colour smoothed one pixel in a hundred may be off by one and none
 
 test("a picture that fits both ways decides nothing yet", async () => {
   const { pixels, reads } = comparing("[0, 0]", "[0, 0]");
-  for (let n = 0; n < 5; n += 1) (await pixels.of(held({ n })))();
-  expect(pixels.way).toBeNull();
+  for (let n = 0; n < 8; n += 1) (await pixels.of(held({ n })))();
+  expect([pixels.way, reads.off_the_last.mock.calls.length]).toEqual([null, 16]); // both are still tried, and no other way
   reads.off_the_last.mockImplementation((how) => (JSON.parse(how).smooth ? "[0, 0]" : "[1, 9]"));
   (await pixels.of(held()))();
   expect(pixels.way).toBe("own");
