@@ -28,6 +28,16 @@ pub fn bytes(text: &str) -> Option<Vec<u8>> {
     Some(found)
 }
 
+/// The steps of a run that Rust answers otherwise, by the beginning of their kind, and why that is right.
+const SPOTS: [(&str, &str, &str); 2] = [
+    (
+        "test_market_page.py::test_a_wrong_field_in_the_store_refuses_no_drawing[update listings set price = 9007199254740993] (1)",
+        "page: parts",
+        "every item is an ore or a jewel at so high a price that it is for the shop's spot",
+    ),
+    ("hovered by chance 5017", "item", "some shops ask 1,000 times what an NPC shop pays for the item, which is for their spot"),
+];
+
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let folder = std::env::temp_dir().join(format!("leafpeek-market-store-{}", std::process::id()));
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
@@ -40,6 +50,7 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
     let mut told: BTreeMap<String, (usize, Vec<usize>)> = BTreeMap::new();
     let (mut run, mut name, mut good) = (None, String::new(), true);
     let (null, shops_left) = (Json::Null, ShopsLeft::in_the_store());
+    let mut spots = [0; SPOTS.len()];
     for (number, text) in (2..).zip(&book::lines(file, "market-store")?) {
         let at = |why: String| format!("line {number}, {name}: {why}");
         let line = Json::parse(text).map_err(at)?;
@@ -73,6 +84,14 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
         };
         crate::newer::but_for_nothing_yet(&mut found);
         shops_left.taken_out(&name, &mut found);
+        let of_spots = SPOTS.iter().zip(&mut spots).find(|((run, step, _), _)| *run == name && kind.starts_with(step));
+        if let Some(((_, _, why), seen)) = of_spots.filter(|_| !found.is_empty()) {
+            if *seen == 0 {
+                println!("otherwise on purpose, {name}: {why}");
+            }
+            *seen += 1;
+            found.clear();
+        }
         let (equal, different) = told.entry(kind.clone()).or_default();
         if found.is_empty() {
             *equal += 1;
@@ -97,6 +116,9 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
         }
     }
     if good && !first {
+        if let Some(((run, ..), _)) = SPOTS.iter().zip(spots).find(|(_, seen)| *seen == 0) {
+            return Err(format!("{run} was to differ from Python, and does not"));
+        }
         shops_left.told()?;
     }
     Ok(good && !told.is_empty())

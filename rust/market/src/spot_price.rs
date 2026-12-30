@@ -27,15 +27,18 @@ pub struct SpotPrices {
 }
 
 impl SpotPrices {
+    /// Of equipment that needs a hover: its price depends on the piece, so none is ever one for a spot.
+    pub const NONE: Self = Self { from: None };
+
     pub fn of(name: &str) -> Self {
         let cheap = |item: &items::Item| matches!(item.category, Category::Etc | Category::Use) && !item.ids.iter().any(|id| whole_stack(Some(i64::from(*id))));
         let paid = items::npc_price(name).filter(|paid| *paid > SAYS_NOTHING && items::all_named(name).all(cheap));
         Self { from: paid.map(|paid| (f64::from(paid) * TIMES).max(LEAST)) }
     }
 
-    /// Whether this price for one is for a spot.
+    /// Whether this price for one is for a spot. An endless one, which only a damaged record has, says nothing.
     pub fn has(self, each: f64) -> bool {
-        self.from.is_some_and(|from| each >= from)
+        self.from.is_some_and(|from| each >= from && each.is_finite())
     }
 }
 
@@ -54,6 +57,7 @@ mod tests {
         assert!(is_spot("Silver Ore", 100_000.0) && !is_spot("Silver Ore", 99_999.0));
         assert!(is_spot("Amethyst Ore", 200_000.0) && !is_spot("Amethyst Ore", 199_999.0));
         assert!(!is_spot("Red Potion", 99_999.0));
+        assert!(!is_spot("Silver Ore", f64::INFINITY) && !is_spot("Silver Ore", f64::NAN));
     }
 
     #[test]

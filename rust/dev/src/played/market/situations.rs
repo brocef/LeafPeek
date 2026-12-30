@@ -697,6 +697,92 @@ fn not_opened() -> Run {
     one.ends()
 }
 
+/// Prices for a shop's spot. The rule asks what an NPC shop pays, so every item here is one of the game's: 80 mesos for Silver Ore, 200 for Amethyst Ore, 160 for Opal
+/// Ore, and 1 for scrolls and the feather, which says nothing.
+fn spots() -> Vec<Run> {
+    const ORE: &str = "Silver Ore";
+    const SPOT: i64 = 500_000;
+    let details = |one: &mut Evening| {
+        one.searches(ORE);
+        one.nothing();
+    };
+
+    let mut one = Evening::new("spots: more of them than real prices, and then as many");
+    for (seller, price) in [("SellerA", 400), ("SellerB", SPOT), ("SellerC", 999_999)] {
+        one.visit(shop("Wares", Some(seller), &[(ORE, price, 0, 1), (ORE, price, 1, 1)]));
+    }
+    details(&mut one);
+    for (seller, price) in [("SellerD", 380), ("SellerE", 450), ("SellerF", 9_999_999)] {
+        one.visit(shop("Wares", Some(seller), &[(ORE, price, 0, 1), (ORE, price, 1, 1)]));
+    }
+    // The whole shop is one ore, as in the owner's first example, and then one among ordinary wares, as in the second
+    one.watch(3.0, &with(&shop("k", Some("SellerG"), &[(ORE, SPOT, 1, 1)])));
+    one.nothing();
+    one.watch(3.0, &with(&shop("Wares", Some("SellerH"), &[("Opal Ore", 9_999_999, 1, 1), (ORE, SPOT, 0, 1), (ORE, 280, 97, 1), (ORE, 600, 3, 1)])));
+    details(&mut one);
+    let mut runs = vec![one.ends()];
+
+    let mut one = Evening::new("spots: what a shop sold before counts, and what it asked does not come back");
+    for (seller, price) in [("SellerB", 380), ("SellerC", 450)] {
+        one.visit(shop("Wares", Some(seller), &[(ORE, price, 0, 1), (ORE, price, 1, 1)]));
+    }
+    // Sold between two visits, which is a noticed sale: first some at an ordinary price, and later the one for the spot
+    for rows in [
+        &[(ORE, 400, 9, 1), ("Garnet", 5, 1, 1)][..],
+        &[(ORE, 400, 4, 1), ("Garnet", 5, 1, 1)],
+        &[(ORE, SPOT, 1, 1), ("Garnet", 5, 1, 1)],
+        &[(ORE, SPOT, 0, 1), ("Garnet", 5, 1, 1)],
+    ] {
+        one.visit(shop("Wares", Some("SellerA"), rows));
+        details(&mut one);
+    }
+    runs.push(one.ends());
+
+    let mut one = Evening::new("spots: the player's own");
+    one.visit(own(true, &[(ORE, 420, 5, 1)]));
+    one.visit(own(true, &[(ORE, SPOT, 1, 1), ("Opal Ore", 9_999_999, 1, 1)]));
+    let stocked = own(false, &[("Garnet", 760, 1, 1)]);
+    for name in [ORE, "Opal Ore"] {
+        one.drag(thing(name), Some(&stocked), TO_SELL, Some(false));
+        one.nothing();
+        one.searches(name);
+    }
+    one.watch(3.0, &with(&own(false, &[(ORE, SPOT, 1, 1), (ORE, 430, 1, 1)])));
+    one.watch(3.0, &with(&shop("Wares", Some("SellerA"), &[(ORE, 450, 1, 1), (ORE, SPOT, 1, 1)])));
+    one.nothing();
+    runs.push(one.ends());
+
+    // From which price on, and for which items. A stack and a bundle are judged by the price for one
+    let mut one = Evening::new("spots: at the limits, and dear things that are none");
+    for rows in [
+        [(ORE, 99_999, 1, 1), (ORE, 100_000, 1, 1), (ORE, 100_000, 100, 1), (ORE, 1_000_000, 1, 10), (ORE, 999_999, 1, 10), (ORE, 100_000, 0, 1)],
+        [
+            ("Amethyst Ore", 199_999, 1, 1),
+            ("Amethyst Ore", 200_000, 1, 1),
+            ("Red Potion", 100_000, 1, 1),
+            ("Mushmom Spore", 315_000, 1, 1),
+            ("Flaming Feather", 9_999_999, 1, 1),
+            ("Gloves Attack Scroll: Intermediate", 9_999_999, 1, 1),
+        ],
+        [
+            ("Kumbi Throwing Stars", 9_999_999, 1, 1),
+            ("Work Gloves", 9_999_999, 1, 1),
+            ("Painting of Zombie Mushmom", 9_999_999, 1, 1),
+            ("Leaf", 9_999_999, 1, 1),
+            ("Armor Crafting Catalyst", 999_999, 1, 1),
+            ("Armor Crafting Catalyst", 1_000_000, 1, 1),
+        ],
+    ] {
+        one.watch(3.0, &with(&shop("Wares", None, &rows)));
+        one.nothing();
+    }
+    one.text_size = 1.4;
+    one.watch(3.0, &with(&own(false, &[(ORE, SPOT, 1, 1), (ORE, SPOT, 0, 1)])));
+    one.nothing();
+    runs.push(one.ends());
+    runs
+}
+
 pub fn runs() -> Vec<Run> {
     let mut runs = to_sell();
     runs.extend([drags(), scrolled()]);
@@ -705,5 +791,6 @@ pub fn runs() -> Vec<Run> {
     runs.extend(character_info());
     runs.extend(labels());
     runs.extend([own_shop(), whereabouts(), page(), not_opened()]);
+    runs.extend(spots());
     runs
 }

@@ -19,10 +19,19 @@ use crate::visits::differences;
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
 /// Evenings that Rust answers otherwise, and why that is right.
-const OTHERWISE: [(&str, &str); 1] = [(
-    "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
-    "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
-)];
+const OTHERWISE: [(&str, &str); 5] = [
+    (
+        "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
+        "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
+    ),
+    ("hovered by chance 10007", SPOT),
+    ("hovered by chance 10062", SPOT),
+    ("hovered by chance 21022", SPOT),
+    ("hovered by chance 25043", SPOT),
+];
+
+/// These four are in `market-played.jsonl.gz` too, with what Rust answers.
+const SPOT: &str = "an ore's or a jewel's price of 1,000 times what an NPC shop pays: it is for the shop's spot, so its row says \"spot?\" and it counts for no figure";
 
 /// An evening of which only the notes "seen listed" and "seen sold" on the web page may be otherwise, and only higher: a shop with 8 and 5 rows for sale of two
 /// items on its three pages. Python counted no more alike rows than one picture showed.
