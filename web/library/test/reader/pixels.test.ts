@@ -538,8 +538,8 @@ test.each([
 });
 
 test("four bytes for a pixel are copied as they are, and only what is shown", async () => {
-  const { pixels, reads } = reader(), seen = { x: 3, y: 1, width: 5, height: 2 };
-  const made = (n: number) => held({ n, format: "BGRA", displayWidth: 5, displayHeight: 2, visibleRect: seen, codedWidth: 20, codedHeight: 12, colorSpace: { ...KNOWN, matrix: "rgb", fullRange: true } });
+  const { pixels, reads, pen } = reader(), seen = { x: 3, y: 1, width: 5, height: 2 };
+  const made = (n: number) => held({ n, ...at(n), format: "BGRA", displayWidth: 5, displayHeight: 2, visibleRect: seen, codedWidth: 20, codedHeight: 12, colorSpace: { ...KNOWN, matrix: "rgb", fullRange: true } });
   for (let n = 0; n < 3; n += 1) (await pixels.of(made(n)))();
   expect(pixels.way).toBe("own");
   const next = made(3);
@@ -547,6 +547,9 @@ test("four bytes for a pixel are copied as they are, and only what is shown", as
   expect(next.copyTo.mock.calls[0][1]).toEqual({ rect: seen });
   expect(reads.off_the_last).toHaveBeenCalledTimes(3); // there is no colour to smooth
   expect(JSON.parse(reads.as_it_is.mock.calls[0][0])).toMatchObject({ format: "BGRA", shown: [0, 0, 5, 2], full: true });
+  // No rule for the colours can change with them, so nothing is compared again later
+  expect((await pixels.of({ ...made(4), ...at(1000) }))()).toMatch(/^held/);
+  expect([reads.off_the_last.mock.calls.length, pen.mock.calls.length]).toEqual([3, 1]);
 });
 
 test("a copy as it is that fails, or comes late, is drawn", async () => {

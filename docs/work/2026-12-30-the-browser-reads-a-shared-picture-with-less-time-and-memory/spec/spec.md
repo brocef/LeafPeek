@@ -67,7 +67,7 @@ Real shares follow the second rule. The stored captures from Chrome show it, on 
 - It takes the rows' places from what `copyTo` answers.
 - The program leaves out what is not shown.
 
-**The rule can change during a share,** when the browser moves the frames between the graphics chip and ordinary memory. Nothing in the frame says so. So while `own` is the way, a picture with colour in it is compared with the plain canvas again every two minutes of the pictures' own time. LeafPeek reads the canvas's pixels then, and the canvas goes at once. If the rule that was taken does not fit any more, the choice begins anew, with a line in the console. After a picture that told nothing the next try comes ten seconds later.
+**The rule can change during a share,** when the browser moves the frames between the graphics chip and ordinary memory. Nothing in the frame says so. So while `own` is the way, a picture with colour in it is compared with the plain canvas again every two minutes of the pictures' own time. LeafPeek reads the canvas's pixels then, and the canvas goes at once. If the rule that was taken does not fit any more, the choice begins anew, with a line in the console. After a picture that told nothing the next try comes ten seconds later. Only NV12 and I420 are compared again: formats with red, green and blue have no such rule, and each comparison of a frame in ordinary memory would leave some memory taken.
 
 ### The other ways to the pixels
 

@@ -93,6 +93,7 @@ Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up fr
   - One picture with colour in it is drawn on a plain canvas, which goes at once, and LeafPeek reads that. When its own colours do not fit any more, it says so in the console and chooses anew.
   - A picture that tells nothing, such as a grey one, is followed by another try ten seconds later.
   - Two minutes, because a comparison is dear for one look and cheap over that time. It makes the look some 15 ms longer at 2560 x 1440 (9 become 25 ms in play), and there are 200 ms between two looks at the quickest pace. The browser's graphics process holds some 200 MB more for about a second.
+  - Formats with red, green and blue are not compared again: they have no such rule. And of every picture in ordinary memory that is drawn the browser keeps something, 270 to 430 MB after 80 comparisons. With pictures in the graphics chip nothing stayed.
 - **A copy that fails** means the plain canvas from then on. Two minutes later the ways are tried again, once in a share.
 - **After a copy that gives no answer within 5 seconds nothing is copied any more,** in this share or another, until LeafPeek starts anew. The browser may still write into the room that it was given, so that room is neither used nor given back.
 - **A picture without colour does not count,** since it would not show a difference.

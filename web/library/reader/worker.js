@@ -7,7 +7,7 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 6ce9da45e12e9c0efb014ec66ca54667a4ac33bbbdb3a652dc2988151ceabffb web/library/src/reader/pixels.ts
+// 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
@@ -19,7 +19,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// df31555627cabe299354ab46cf89cc14961270ea182c5f6a2b10f3cfcac06811 the rest of this file
+// 669f73c662e638cd3a92dc87c3824be1071d9940965e4c10148189e06972c5a5 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -1305,7 +1305,7 @@ var Pixels = class {
 			return;
 		}
 		this.way = "own";
-		this.due = frame.timestamp + AGAIN;
+		if (KNOWN[format]) this.due = frame.timestamp + AGAIN;
 		this.drop("plain");
 		const [count, most] = left[0] ? this.off : [0, 0];
 		console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. The colours are ${count ? `${most} off at most, in ${(100 * count / (width * height)).toFixed(2)}% of the pixels` : "the canvas's own"}.`);

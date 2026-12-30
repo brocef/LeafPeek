@@ -273,7 +273,8 @@ export class Pixels {
       return;
     }
     this.way = "own";
-    this.due = frame.timestamp + AGAIN;
+    // Red, green and blue have no such rule that could change, and of each frame in ordinary memory that is drawn the browser keeps 15 MB
+    if (KNOWN[format!]) this.due = frame.timestamp + AGAIN;
     this.drop("plain");
     const [count, most] = left[0] ? this.off : [0, 0];
     console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format!] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. ` +
