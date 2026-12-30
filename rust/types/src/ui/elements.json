@@ -2,8 +2,10 @@
   "about": [
     "What a plugin can draw, and what the overlay takes of a view: every element with its fields, words and limits. This file is the one place that says it.",
     "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/plugin-kit/src/limits.ts and described.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
-    "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning.",
-    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
+    "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning, no limit rises, and no rule is loosened for what is there: a drawing that an older overlay would refuse has something newer in it.",
+    "`without` says what the absence of a newer field or word means to an older overlay, which never gets it. `harmless`: all that stays says the same as before. `the part goes`: the notice of `instead` stands in the place of its part, and a shape is left out whole. When in doubt, the part goes: without its `about` a price of about 744K would be one of 744K. A word's answer holds in every field that takes it: a line whose new tone is left out is drawn `good`. A field that came with its element says nothing. In a view's frame a new field can only be harmless, and a new word is refused until older.ts handles it.",
+    "`prints` has a short sum of what each version checks by. When no released overlay has the version yet, write there what the command says. Else the change has to become a new version.",
+    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `beside`: it stands only beside this field of the same element, and is left out with it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
     "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`, and the plugin kit has them by their `name`.",
     "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
     "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
@@ -11,6 +13,7 @@
     "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. A key that is not listed is dropped unread, while in a drawing it refuses the drawing. `missing` is what counts where the field is not there; without it the field is left out."
   ],
   "version": 1,
+  "prints": {"1": "e03b5dac56de9fcf"},
   "kinds": {
     "text": "text of at most `longest_text` letters",
     "button text": "text of at most `longest_button` letters",
@@ -179,7 +182,7 @@
       "unit": {"holds": "text", "since": 1, "says": "short, after the figure"},
       "note": {"holds": "text", "since": 1, "says": "in a second line under it"},
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
-      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "since": 1, "says": "only with the tones `good` and `bad`; 0 is drawn neutral"},
+      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "beside": "tone", "since": 1, "says": "only with the tones `good` and `bad`; 0 is drawn neutral"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
       "chip": {"holds": "truth", "default": false, "since": 1, "says": "fills it with the tone's colour"},
       "hint": {"holds": "text", "since": 1, "says": "shown on hover"},
@@ -269,13 +272,13 @@
       "y": {"holds": "place", "needed": true, "since": 1},
       "text": {"holds": "text", "needed": true, "since": 1},
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
-      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "since": 1, "says": "only with the tones `good` and `bad`"},
+      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "beside": "tone", "since": 1, "says": "only with the tones `good` and `bad`"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
       "style": {"holds": "word", "of": "label_styles", "default": "plain", "since": 1},
       "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay draws them at most 40 times the scale of the interface high"},
       "anchor": {"holds": "word", "of": "anchors", "default": "top-left", "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
-      "background": {"holds": "colour", "since": 1, "says": "a chip's only"},
+      "background": {"holds": "colour", "beside": "style", "since": 1, "says": "a chip's only"},
       "follows": {"holds": "object", "of": "follows", "since": 1, "says": "as an outline's"}
     }},
     "line": {"since": 1, "kit": "Line", "fields": {

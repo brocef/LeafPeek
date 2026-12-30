@@ -123,8 +123,11 @@ fn with_a_plugin(panel: Vec<Json>, shapes: Vec<Json>) -> Json {
 #[test]
 fn a_press_on_what_a_plugin_drew_tells_the_plugin_and_does_nothing_else() {
     let mut pressed = BTreeSet::new();
-    // Each part on a card of its own, so that none is behind "N more" or past the most buttons
-    for part in all_that_a_plugin_can_draw("panel") {
+    // Each part on a card of its own, so that none is behind "N more" or past the most buttons. The table with items in valid.json is longer than what a card shows of a table, and
+    // the button and the row that can be clicked are at its end: so they are here once more, in a short one
+    let short = r#"{"type": "table", "columns": ["Item", "Price"], "rows": [
+        {"cells": [{"button": {"text": "Blue Potion", "id": "blue"}, "item": "Blue Potion"}, {"price": 50}]}, {"cells": ["Not read", ""], "id": "more"}]}"#;
+    for part in all_that_a_plugin_can_draw("panel").into_iter().chain([Json::parse(short).unwrap()]) {
         let view = with_a_plugin(vec![part.clone()], Vec::new());
         let buttons = drawn(&mut screen(|_| (), || 0.0), &view).into_iter().filter_map(|shape| if let Shape::Button(button) = shape { Some(button) } else { None });
         for button in buttons {
@@ -147,8 +150,8 @@ fn a_press_on_what_a_plugin_drew_tells_the_plugin_and_does_nothing_else() {
             pressed.insert(id);
         }
     }
-    // Buttons in rows, a button in a value, and a row of a table. Chips, inputs and a table's paging are for web pages, and are no elements here
-    assert_eq!(pressed.into_iter().collect::<Vec<_>>(), ["Reset", "buy", "go", "opal"]);
+    // Buttons in rows, in a pair and in a table's cell, and rows of a table. Chips, inputs and a table's paging are for web pages, and are no elements here
+    assert_eq!(pressed.into_iter().collect::<Vec<_>>(), ["Reset", "blue", "buy", "go", "more", "opal"]);
 }
 
 #[test]

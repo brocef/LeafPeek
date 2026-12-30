@@ -1167,9 +1167,10 @@ The tab in which the player joined may be another one than the tab that reads th
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
 - **What an older overlay gets:** what it knows, by the number that it gave as the page joined.
-  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups.
-  - A newer field is left out, and so is a field with a newer word: what is usual counts then. A newer shape is left out.
-  - A part that says nothing without what is newer, such as a table with a new kind of figure in a cell, gets the notice too.
+  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together. A newer shape is left out.
+  - The same happens to a part or a shape with a newer field or word in it, since the rest could say something wrong without it.
+  - Only a field or word that the description calls harmless is left out alone. What is usual counts then.
+  - In `now`, the places in `told_by` are those of the parts that are sent.
   - An overlay of 0.4 gets **no plugin from a file**: it has no sign for one, and would show it as LeafPeek's own. The plugin's whole entry is left out, with what `now`, `silent` and `earlier` say of it.
     `current().leavesOutFiles` is then true. Give that to `App` as `overlayTooOldForFiles`, and the page of such a plugin tells the player to get the new overlay.
 - **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
