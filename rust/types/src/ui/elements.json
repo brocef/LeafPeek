@@ -1,7 +1,7 @@
 {
   "about": [
     "What a plugin can draw, and what the overlay takes of a view: every element with its fields, words and limits. This file is the one place that says it.",
-    "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
+    "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/plugin-kit/src/limits.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
     "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning.",
     "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
     "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`.",
@@ -262,7 +262,7 @@
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
       "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1, "says": "nothing between them"},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
-      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with (below, \"Shapes that go along\")"}
+      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with: a row of a player's shop, or the description under the mouse"}
     }},
     "label": {"since": 1, "kit": "Label", "fields": {
       "x": {"holds": "place", "needed": true, "since": 1},

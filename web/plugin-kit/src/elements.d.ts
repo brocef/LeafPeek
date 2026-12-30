@@ -386,7 +386,7 @@ export interface OutlineShape {
   thickness?: 1 | 2;
   /** in place of a tone */
   colour?: string;
-  /** what it moves with (below, "Shapes that go along") */
+  /** what it moves with: a row of a player's shop, or the description under the mouse */
   follows?: Follows;
 }
 

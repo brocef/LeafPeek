@@ -58,6 +58,11 @@ impl Drawing {
     /// The drawing in a plugin's `draw` message, or why it could not be drawn: the same for every plugin, whoever wrote it. The reason names the place by
     /// position and LeafPeek's own field names, never a value or an unknown key, which may be text read from the game, such as another player's name.
     pub fn of(message: &Json, groups: &[Group]) -> Result<Self, String> {
+        Self::counted(message, groups).map(|(drawing, _)| drawing)
+    }
+
+    /// The same, with how much the message holds of what the limits count.
+    pub fn counted(message: &Json, groups: &[Group]) -> Result<(Self, Count), String> {
         let Some(message) = message.object() else { return Err("the drawing is not an object".to_string()) };
         for name in ["shapes", "panel"] {
             if message.get(name).and_then(Json::list).is_none() {
@@ -72,7 +77,7 @@ impl Drawing {
         if checked.data.written_in_letters().len() > MOST_DATA {
             return Err("too much data".to_string());
         }
-        Ok(checked)
+        Ok((checked, count))
     }
 
     fn checked(message: &Object, groups: &[Group], count: &mut Count) -> Checked<Self> {

@@ -121,6 +121,9 @@ leafpeek-dev capture-times
     On a Mac, for the owner alone, with the game open: how many pictures a second macOS gives, one at a time and by one lasting capture. It keeps no picture.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
+leafpeek-dev check-drawing [group]...
+    Checks each line of the input as LeafPeek checks what a plugin draws, for a plugin with these groups. It writes a line for each: how much of the limits it takes, or
+    why it is refused.
 leafpeek-dev plugin <name>
     A plugin as a program of its own, as any host starts it: debugger, market_analyzer, party_quester or progression_tracker.
 leafpeek-dev host-process <folder> [the words of `leafpeek host-process`]
@@ -183,6 +186,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
+    }
+    if command == "check-drawing" {
+        return plugins::check_drawings(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
     }
     if command == "host-process" {
         return process::run(&words.collect::<Vec<_>>()).map_err(|why| {

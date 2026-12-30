@@ -562,7 +562,7 @@ in small letters.
 
 | Shape | Kit | Fields |
 |---|---|---|
-| `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`), nothing between them; [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with (below, "Shapes that go along") |
+| `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`), nothing between them; [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with: a row of a player's shop, or the description under the mouse |
 | `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels from 4 (`12`), how high its letters are; the overlay draws them at most 40 times the scale of the interface high; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
 | `line` | `Line` | `x1`: pixels; `y1`: pixels; `x2`: pixels; `y2`: pixels; [`tone`]: a tone (`good`), unlike the other shapes, since a line without a colour was green before there were tones; [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, as an outline's |
 

@@ -2,6 +2,7 @@
 
 mod constants;
 mod described;
+mod room;
 mod tables;
 mod typescript;
 
@@ -12,7 +13,7 @@ use types::Json;
 use crate::look_files::{read, words_of, write_or_check};
 
 pub const HELP: &str = "leafpeek-dev elements [--copy <repository>] [--check]
-    Writes the lists and limits of the check, the types of the plugin kit, the web library's list of versions and the tables of docs/plugins.md from
+    Writes the lists and limits of the check, the types and limits of the plugin kit, the web library's list of versions and the tables of docs/plugins.md from
     rust/types/src/ui/elements.json. With --check it writes nothing, and fails when one of them is not what it would write.";
 
 const SOURCE: &str = "rust/types/src/ui/elements.json";
@@ -31,6 +32,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     let made: Vec<(PathBuf, String)> = vec![
         ("rust/types/src/ui/check/words.rs".into(), constants::text_of(&data)),
         ("web/plugin-kit/src/elements.d.ts".into(), typescript::types(&data)),
+        ("web/plugin-kit/src/limits.ts".into(), room::limits(&data)),
         ("web/library/src/overlay/elements.ts".into(), typescript::versions(&data)),
         (DOCUMENT.into(), document),
     ];
