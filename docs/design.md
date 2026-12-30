@@ -2536,6 +2536,15 @@ other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keep
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
 
+**One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
+
+- **On a disk that knows no locks,** as some of a network do, nobody can tell whether another LeafPeek uses the folder. Since 2026-12-29 LeafPeek says that at its start, and the plugins that keep records in the folder, the Market Analyzer and the Progression Tracker, stay off and say why. All else runs.
+  - **Their settings stay as they are,** so they run again once the folder is on another disk. Turned on by hand they stay off too, and one that the player has turned off says nothing.
+  - **Which plugins these are** is a list (`KEEP_DATA` in `rust/leafpeek/src/own_plugins.rs`), and a test holds it against what the plugins' code uses. Other people's plugins still start, since nothing says yet what they do with their folder.
+  - **Only where the disk says that it has no locks.** Where the file cannot be held for another reason, such as a folder that may not be written, LeafPeek starts as before, and what cannot be written is told on its own.
+
+Work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`, step 5c.
+
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
 - **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).

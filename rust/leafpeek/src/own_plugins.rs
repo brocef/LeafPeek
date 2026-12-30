@@ -30,6 +30,17 @@ const OWN: [(&str, &str); 4] = [
 /// The plugin of development mode, which nobody else has.
 const DEVELOPMENT: (&str, &str) = ("development", include_str!("../../../leafpeek/devtools/development/plugin.yaml"));
 
+/// Those of them that keep records in their folder, which two LeafPeeks would spoil for each other.
+const KEEP_DATA: [&str; 2] = ["market_analyzer", "progression_tracker"];
+
+/// Why they stay off where nobody can tell whether another LeafPeek uses the folder.
+pub const NOT_ALONE: &str = "the disk with LeafPeek's folder cannot show whether another LeafPeek uses it too, and two would spoil each other's records. On another disk it runs.";
+
+/// Whether this is one of `KEEP_DATA`. What other people's plugins do with their folder is not known.
+pub fn keeps_data(manifest: &Manifest) -> bool {
+    manifest.own && KEEP_DATA.contains(&manifest.name.as_str())
+}
+
 /// The plugins that come with LeafPeek, then the others found, of which one with a name that is taken is left out; last the Development plugin, when
 /// the folder is given that holds its own.
 pub fn with(others: Vec<Manifest>, program: &Path, development: Option<&Path>, log: &Log) -> Result<Vec<Manifest>, Ended> {
@@ -114,5 +125,33 @@ fn speak(plugin: impl Plugin, around: &Around) -> i32 {
             around.errors.line(files::reason(&error));
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// A plugin learns its folder from the kit's `data_folder` alone. One that begins to use it and is not in the list would run beside another LeafPeek.
+    #[test]
+    fn the_plugins_that_use_their_folder_are_those_that_keep_data() {
+        fn uses(place: &Path) -> bool {
+            if place.is_dir() {
+                return std::fs::read_dir(place).expect("a folder").any(|one| uses(&one.expect("an entry").path()));
+            }
+            std::fs::read_to_string(place).expect("a source file").contains("kit.data_folder")
+        }
+        let sources = [
+            ("debugger", "../debugger/src"),
+            ("market_analyzer", "../market/src"),
+            ("party_quester", "../quester/src"),
+            ("progression_tracker", "../tracker/src"),
+            ("development", "src/development"),
+        ];
+        assert!(OWN.iter().chain([&DEVELOPMENT]).all(|(name, _)| sources.iter().any(|(its, _)| its == name)));
+        let using: Vec<&str> = sources.iter().filter(|(_, source)| uses(&Path::new(env!("CARGO_MANIFEST_DIR")).join(source))).map(|(name, _)| *name).collect();
+        assert_eq!(using, KEEP_DATA);
     }
 }

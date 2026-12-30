@@ -5,7 +5,6 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use engine::Engine;
 use engine::inputs::FrameInput;
-use files::Hold;
 use host::core::{Host, Icons, Options, Refused, Reporting, Wanted};
 use host::given::Log;
 use host::held::{Problem, TRIES};
@@ -13,10 +12,10 @@ use host::joining::{CoreLogs, Hiding, Places, Prints, Reader, Sentences, for_eng
 use host::plugins::{Manifest, Programs, find};
 use server::item_icons::{self, ItemIcons, Time};
 use system::desktop::Desktop;
-use telling::logs::{Level, Record};
+use telling::logs::{Level, Record, shown};
 use types::broke::caught;
 
-use crate::around::{Around, Ended};
+use crate::around::{Around, Ended, Held};
 use crate::collecting::Development;
 use crate::controls::Controls;
 use crate::ending::Ending;
@@ -93,7 +92,7 @@ pub fn python(around: &Around) -> PathBuf {
 }
 
 /// What `host` gives.
-pub type Made<I> = (Arc<Host>, Arc<Reader<I>>, Option<Hold>);
+pub type Made<I> = (Arc<Host>, Arc<Reader<I>>, Held);
 
 /// The host, and the engine that it reads with. The third holds the host's folder, and is kept until nothing is written there any more.
 pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<Made<I>, Ended> {
@@ -103,6 +102,13 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     let others = find(&*around.shelf.files, &wants.plugins, &python(around), &log);
     let (development, collector) = wants.development.map(|development| (development.plugins, development.collector)).unzip();
     let manifests = own_plugins::with(others, &around.program, development.as_deref(), &log)?;
+    let alone = !matches!(held, Held::Unknown);
+    if !alone {
+        let folder = shown(&wants.folder, Some(&around.home));
+        let text = format!("the disk of the folder {folder} knows no locks, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off");
+        logs.write(&Record::new(Level::Warning, "tools.run", text));
+    }
+    let barred = move |manifest: &Manifest| (!alone && own_plugins::keeps_data(manifest)).then(|| own_plugins::NOT_ALONE.to_owned());
     let icons = wants.icons;
     let (checking, asking, log_file_kb, log_files_kept, hide) = match wants.served {
         Some(served) => (served.checking, served.asking, served.log_file_kb, served.log_files_kept, Some(served.hide)),
@@ -110,7 +116,8 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     };
     let itself = Itself::new(around);
     let own = move |manifest: &Manifest| manifest.own.then(|| itself.as_plugin(&manifest.name)).transpose();
-    let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
+    let starts =
+        Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own), barred: Arc::new(barred) };
     let (plugin_logs, logs_folder) = (logs.clone(), wants.folder.join("logs"));
     let showing = wants.showing;
     let rate = wants.usual_rate.or_else(|| wants.input.usual_rate().map(|rate| rate as i64));

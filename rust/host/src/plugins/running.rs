@@ -189,7 +189,9 @@ impl Drop for Done {
 
 impl Running {
     fn new(manifest: Manifest, folder: PathBuf, given: Given, held: bool) -> Arc<Self> {
-        let on = !held && wanted(&manifest, &given);
+        let wants = !held && wanted(&manifest, &given);
+        let barred = if wants { given.starts.barred(&manifest) } else { None };
+        let on = wants && barred.is_none();
         let events = on.then(|| (given.subscribe)(&manifest.events));
         let log = (given.plugin_log)(&manifest.name);
         let state = State {
@@ -205,7 +207,11 @@ impl Running {
             started_at: 0.0,
             refused: false,
         };
-        Arc::new_cyclic(|this| Self { manifest, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() })
+        let new = Arc::new_cyclic(|this| Self { manifest, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() });
+        if let Some(why) = barred {
+            new.is_barred(&why);
+        }
+        new
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -221,9 +227,19 @@ impl Running {
         if !std::mem::replace(&mut locked(&self.state).held, false) || !wanted(&self.manifest, &self.given) {
             return;
         }
+        if let Some(why) = self.given.starts.barred(&self.manifest) {
+            self.is_barred(&why);
+            return;
+        }
         let events = (self.given.subscribe)(&self.manifest.events);
         let mut state = locked(&self.state);
         (state.on, state.events) = (true, Some(events));
+    }
+
+    /// The player wants it, and it may not run here: it stays off and says why. Its setting stays as it is, so that it runs again where it may.
+    fn is_barred(&self, why: &str) {
+        locked(&self.state).problem = format!("{} is off: {why}", self.manifest.title);
+        self.tell(Level::Warning, format!("is off: {why}"));
     }
 
     fn process(&self) -> Option<Arc<dyn Run>> {
@@ -305,6 +321,17 @@ impl Running {
     }
 
     pub fn turn(&self, on: bool) {
+        if let Some(why) = self.given.starts.barred(&self.manifest) {
+            if locked(&self.state).held {
+                return;
+            }
+            if on {
+                self.is_barred(&why);
+            } else {
+                locked(&self.state).problem.clear(); // nobody wants it any more
+            }
+            return;
+        }
         {
             let mut state = locked(&self.state);
             if on == state.on || state.held {
