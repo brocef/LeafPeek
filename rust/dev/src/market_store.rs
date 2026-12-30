@@ -8,6 +8,7 @@ use market::proof::store::{Run, answer, opening};
 use types::Json;
 
 use crate::book;
+use crate::shops_left::ShopsLeft;
 use crate::visits::differences;
 
 /// The bytes of a text in base64.
@@ -38,7 +39,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
 fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut told: BTreeMap<String, (usize, Vec<usize>)> = BTreeMap::new();
     let (mut run, mut name, mut good) = (None, String::new(), true);
-    let null = Json::Null;
+    let (null, shops_left) = (Json::Null, ShopsLeft::in_the_store());
     for (number, text) in (2..).zip(&book::lines(file, "market-store")?) {
         let at = |why: String| format!("line {number}, {name}: {why}");
         let line = Json::parse(text).map_err(at)?;
@@ -71,6 +72,7 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
             if what.is_empty() { word("ask") } else { format!("page: {what}") }
         };
         crate::newer::but_for_nothing_yet(&mut found);
+        shops_left.taken_out(&name, &mut found);
         let (equal, different) = told.entry(kind.clone()).or_default();
         if found.is_empty() {
             *equal += 1;
@@ -93,6 +95,9 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
         if !different.is_empty() {
             println!("  DIFFERENT: {} lines, {}", different.len(), book::first_ten(different.iter()));
         }
+    }
+    if good && !first {
+        shops_left.told()?;
     }
     Ok(good && !told.is_empty())
 }

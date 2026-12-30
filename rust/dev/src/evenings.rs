@@ -12,6 +12,7 @@ use types::{Json, Object};
 
 use crate::book;
 use crate::npc_prices::{self, Rows, Seen};
+use crate::shops_left::ShopsLeft;
 use crate::through_overlay::{Way, some_went};
 use crate::visits::differences;
 
@@ -105,7 +106,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     // By the part that differs first: how many evenings, and the first of them
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let (way, mut playing): (_, Option<Playing>) = (Rc::new(Way::new()?), None);
-    let held = book::lines(file, "market").is_err();
+    let (held, shops_left) = (book::lines(file, "market").is_err(), ShopsLeft::in_the_evenings());
     let lines = if held { book::lines(file, "market-held")? } else { book::lines(file, "market")? };
     let (mut seen, mut with_own) = (Seen::default(), if held { BTreeSet::new() } else { with_own_shop(&lines) });
     println!("played without what an NPC shop pays, which version 0.3 did not tell");
@@ -127,6 +128,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
         let mut found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
         crate::newer::but_for_nothing_yet(&mut found);
+        shops_left.taken_out(&one.name, &mut found);
         if one.name == ALL_PAGES {
             let all = found.len();
             found.retain(|(at, why)| !counts_all_pages(at, why));
@@ -161,6 +163,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if !first && (seen.priced == 0 || seen.hovered == 0 || seen.moved == 0) {
             return Err("something of what an NPC shop pays was never seen, so that nothing was compared".to_owned());
         }
+    }
+    if !held && parts.is_empty() {
+        shops_left.told()?;
     }
     for (part, (many, line)) in &parts {
         println!("  DIFFERENT: {part} first in {many}, from line {line}");

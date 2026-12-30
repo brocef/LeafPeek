@@ -46,6 +46,7 @@ mod replay_live;
 mod rules;
 mod screens;
 mod server;
+mod shops_left;
 mod showable;
 mod side_by_side;
 mod small_plugins;

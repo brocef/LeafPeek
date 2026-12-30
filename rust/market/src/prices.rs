@@ -1,8 +1,8 @@
 //! An item's two market values and the rest of what the Market Analyzer's page shows about it. Follows `prices.py`.
 //!
 //! The sold value is what buyers paid: the middle (median) of the shops' prices, from rows that were sold when seen and sales noticed between two visits. The
-//! listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. Each needs 3 shops, a shop counts with one price, prices
-//! far too low or too high are left out, and neither value is ever made from the other's prices. The owner decided on 22 and 23 December 2026: every percent, its
+//! listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. A shop counts with one price, prices far too low or too
+//! high are left out, each value needs 3 shops that are left then, and neither value is ever made from the other's prices. The owner decided on 22 and 23 December 2026: every percent, its
 //! colour and the deals compare with the sold value alone, and another player's shop shows nothing of what shops ask (`GroupPrices::beside`). What a scrolled
 //! piece costs to make (`verdict`) comes from rows for sale all the same.
 //!
@@ -40,6 +40,7 @@ pub const WEEK: f64 = 7.0 * DAY;
 /// How far the prices of equipment that needs a hover look back, on the game and on the page: only checked pieces count, and in 7 days no group is seen in 3
 /// shops. The player's own `lookback_days` counts where it is longer (`look_back`).
 pub const EQUIPMENT_DAYS: i64 = 30;
+/// Shops that are left, once prices far too low or too high were left out.
 const ENOUGH_SHOPS: usize = 3;
 /// A price below a tenth, or above ten times, the first median is left out.
 pub const JOKE: f64 = 10.0;
@@ -235,9 +236,23 @@ pub fn median(prices: impl IntoIterator<Item = f64>) -> Option<f64> {
 
 /// The median, with prices far too low or too high left out. A damaged record can have prices below 0, of which none is left: Python raises there.
 pub fn middle(prices: impl IntoIterator<Item = f64>) -> Answer<f64> {
-    let prices: Vec<f64> = prices.into_iter().collect();
+    Ok(middle_of(prices)?.0)
+}
+
+/// The same, and how many prices it is the middle of.
+fn middle_of(prices: impl IntoIterator<Item = f64>) -> Answer<(f64, usize)> {
+    let mut prices: Vec<f64> = prices.into_iter().collect();
     let first = median(prices.iter().copied()).ok_or(NO_MEDIAN)?;
-    median(prices.into_iter().filter(|price| (first / JOKE..=first * JOKE).contains(price))).ok_or(NO_MEDIAN)
+    prices.retain(|price| (first / JOKE..=first * JOKE).contains(price));
+    Ok((median(prices.iter().copied()).ok_or(NO_MEDIAN)?, prices.len()))
+}
+
+/// What shops give together, and how many of them count for it. None where too few are left: two of three can both be wrong.
+fn of_shops(shops: Vec<f64>) -> Answer<Option<(f64, usize)>> {
+    if shops.len() < ENOUGH_SHOPS {
+        return Ok(None);
+    }
+    Ok(Some(middle_of(shops)?).filter(|(_, left)| *left >= ENOUGH_SHOPS))
 }
 
 const NO_MEDIAN: Trouble = Trouble::Broken("no median for empty data");
@@ -435,22 +450,14 @@ fn latest(times: impl Iterator<Item = f64>) -> Option<f64> {
 }
 
 fn value_of_paid(sold: &[Paid], leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-    let shops = paid_in_shops(sold, leave_out);
-    if shops.len() < ENOUGH_SHOPS {
-        return Ok(None);
-    }
-    let how = format!("sold in {} shops", shops.len());
+    let Some((price, shops)) = of_shops(paid_in_shops(sold, leave_out))? else { return Ok(None) };
     let seen = latest(sold.iter().filter(|one| !leave_out.has(one.shop)).map(|one| one.time));
-    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Sold, seen }))
+    Ok(Some(MarketValue { price, how: format!("sold in {shops} shops"), what: What::Sold, seen }))
 }
 
 fn value_of_asked<T: OfShop>(listings: &[T], leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-    let shops = lowest_of_shops(listings, leave_out);
-    if shops.len() < ENOUGH_SHOPS {
-        return Ok(None);
-    }
-    let how = format!("listed by {} shops", shops.len());
-    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Listed, seen: None }))
+    let Some((price, shops)) = of_shops(lowest_of_shops(listings, leave_out))? else { return Ok(None) };
+    Ok(Some(MarketValue { price, how: format!("listed by {shops} shops"), what: What::Listed, seen: None }))
 }
 
 /// An item's two market values in a `world`, looking back `days`, from one reading of its records. `leave_out`: the shop that these values judge.
