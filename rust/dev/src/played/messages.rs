@@ -102,11 +102,12 @@ pub struct Writing {
     run: Run,
     beside: Beside,
     sequence: i64,
+    last: Option<Shown>,
 }
 
 impl Writing {
     pub fn new(of: Of, name: impl Into<String>) -> Self {
-        Self { of, run: Run { name: name.into(), web: false, steps: Vec::new() }, beside: Beside::default(), sequence: 0 }
+        Self { of, run: Run { name: name.into(), web: false, steps: Vec::new() }, beside: Beside::default(), sequence: 0, last: None }
     }
 
     /// In a web page.
@@ -121,6 +122,19 @@ impl Writing {
 
     pub fn message(&mut self, message: Json) {
         self.run.steps.push(Step { beside: std::mem::take(&mut self.beside), message });
+    }
+
+    pub fn picture(&mut self, shown: Shown) {
+        self.message(shown.message());
+        self.last = Some(shown);
+    }
+
+    /// The host draws again before another picture comes, so what the plugin thinks of a message shows at once.
+    pub fn same_picture(&mut self, time: f64) {
+        if let Some(mut shown) = self.last.take() {
+            shown.time = shown.time.max(time);
+            self.picture(shown);
+        }
     }
 
     pub fn hello(&mut self, settings: Object) {
@@ -150,9 +164,9 @@ impl Chance {
         ((self.0 >> 33) % most) as usize
     }
 
-    /// One of these; nothing is ever asked of an empty list.
+    /// One of these, or None of an empty list.
     pub fn of<T: Clone>(&mut self, all: &[T]) -> Option<T> {
-        all.get(self.below(all.len() as u64)).cloned()
+        all.get(self.below(all.len().max(1) as u64)).cloned()
     }
 
     /// True so many times in 100.

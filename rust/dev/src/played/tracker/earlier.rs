@@ -16,18 +16,23 @@ use crate::played::{Beside, Run, Step};
 const DATE: &str = "2026-12-27T19:58:07-05:00";
 const SIZE: [i64; 2] = [1366, 768];
 
-/// Each of that book's runs of the whole plugin: its name, what was asked and what was answered.
-pub fn cases() -> Result<Vec<(String, Json, Json)>, String> {
+/// Each of that book's lines about this function: its name, what was asked and what was answered.
+pub fn lines(function: &str) -> Result<Vec<(String, Json, Json)>, String> {
     let text = crate::gzip::text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../books/tracker.jsonl"))?;
     let mut found = Vec::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
         let line = Json::parse(line)?;
-        if line.get("function").and_then(Json::text) == Some("tracker") {
+        if line.get("function").and_then(Json::text) == Some(function) {
             let of = |name: &str| line.get(name).cloned().unwrap_or_default();
             found.push((of("case").text().unwrap_or_default().to_owned(), of("arguments"), of("answer")));
         }
     }
     Ok(found)
+}
+
+/// Its runs of the whole plugin.
+pub fn cases() -> Result<Vec<(String, Json, Json)>, String> {
+    lines("tracker")
 }
 
 pub fn runs() -> Result<Vec<Run>, String> {

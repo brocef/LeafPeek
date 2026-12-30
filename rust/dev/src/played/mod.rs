@@ -37,7 +37,9 @@ use playing::{Became, Beside, Of, Playing};
 
 const FORMAT: i64 = 1;
 pub const HELP: &str = "leafpeek-dev write-played [tracker | market]
-    Plays the made-up evenings of the Progression Tracker and the Market Analyzer, and writes their books in rust/books anew. Only for when they are to answer otherwise.";
+    Plays the made-up evenings of the Progression Tracker and the Market Analyzer, and writes their books in rust/books anew. Only for when they are to answer otherwise.
+leafpeek-dev write-played <tracker | market> --tries <first> <last> <file.jsonl.gz>
+    Writes a book of the runs that these numbers make by chance, to find one that notices a planted fault. Its number then goes into `KEPT` (dev/src/played/).";
 
 /// One message, with what is told beside it.
 #[derive(Debug, Clone)]
@@ -111,22 +113,43 @@ fn played(of: Of, run: &Run) -> Result<String, String> {
 
 /// The whole book as a text. `leafpeek`: the version that its first line names.
 fn book(of: Of, leafpeek: &str) -> Result<String, String> {
-    let runs = runs(of)?;
+    book_of(of, leafpeek, &runs(of)?)
+}
+
+fn book_of(of: Of, leafpeek: &str, runs: &[Run]) -> Result<String, String> {
     for (number, run) in runs.iter().enumerate() {
         if runs.iter().take(number).any(|before| before.name == run.name) {
             return Err(format!("two runs are called \"{}\"", run.name));
         }
     }
     let head = Object::new().with("book", of.book()).with("format", FORMAT).with("leafpeek", leafpeek);
-    let lines = side_by_side::answers(&runs, at_once(), |run| played(of, run)).into_iter().collect::<Result<String, _>>()?;
+    let lines = side_by_side::answers(runs, at_once(), |run| played(of, run)).into_iter().collect::<Result<String, _>>()?;
     Ok(Json::from(head).written() + "\n" + &lines)
+}
+
+/// "tracker" or "market".
+fn named(word: &str) -> Option<Of> {
+    Of::ALL.into_iter().find(|of| of.book().strip_prefix("plugin ") == Some(word))
 }
 
 /// `leafpeek-dev write-played`.
 pub fn write(words: &[String]) -> Result<bool, String> {
+    if let [of, tries, first, last, file] = words
+        && tries == "--tries"
+    {
+        let number = |word: &String| word.parse::<u64>().map_err(|_| HELP.to_owned());
+        let of = named(of).ok_or(HELP)?;
+        let run = |number| match of {
+            Of::Tracker => tracker::chance::of(number),
+            Of::Market => Some(market::by_chance(number)),
+        };
+        let runs: Vec<Run> = (number(first)?..=number(last)?).filter_map(run).collect();
+        std::fs::write(file, gzip::packed_text(&book_of(of, env!("CARGO_PKG_VERSION"), &runs)?)).map_err(|error| files::said(&error, Path::new(file)))?;
+        return Ok(true);
+    }
     let wanted: Vec<Of> = match words {
         [] => Of::ALL.to_vec(),
-        [one] => Of::ALL.into_iter().filter(|of| of.book().strip_prefix("plugin ") == Some(one)).collect(),
+        [one] => named(one).into_iter().collect(),
         _ => Vec::new(),
     };
     if wanted.is_empty() {

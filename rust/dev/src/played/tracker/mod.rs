@@ -1,5 +1,7 @@
 //! What the Progression Tracker plays.
 
+pub mod chance;
+mod counting;
 pub mod earlier;
 mod evenings;
 
@@ -14,6 +16,8 @@ fn settings(pause_when_away: bool, away_after_minutes: i64) -> Object {
 
 pub fn runs() -> Result<Vec<Run>, String> {
     let mut runs = earlier::runs()?;
+    runs.extend(counting::runs()?);
+    runs.extend(chance::KEPT.iter().filter_map(|&number| chance::of(number)));
     runs.extend(evenings::runs());
     Ok(runs)
 }
