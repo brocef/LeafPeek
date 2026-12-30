@@ -267,8 +267,8 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. What only developers' programs may hold (pictures of the game's window, starting programs, https, opening things) is in packages of its own, `rust/mac-dev/` and `rust/windows-dev/`,
-which hand on all of the plain ones. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What the overlay does not need (pictures of the game's window, starting programs, https, opening things) is on Windows in a package of its own, `rust/windows-dev/`; `rust/mac-dev/` is there for the same on a Mac.
+Each of the two hands on all of the plain one. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -4000,7 +4000,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.

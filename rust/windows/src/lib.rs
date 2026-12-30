@@ -1,7 +1,7 @@
 //! LeafPeek on Windows, as the overlay needs it: where the game's window is, the overlay's own windows, being asked to stop, and the few things of files and ports
 //! that Rust's own library lacks. It fulfils what the package `system` asks of an operating system. Follows `leafpeek/platform/win/`.
 //!
-//! Taking pictures, starting programs, https and opening things are in the package `windows-dev`, which no player's program holds.
+//! Taking pictures, starting programs, https and opening things are in the package `windows-dev`, which the overlay's own program must not hold.
 //!
 //! LeafPeek only looks: the window is found. Nothing is sent to the game, nothing else of it is read, no other program's process is
 //! opened or asked about, and no key and no movement of the mouse is ever made (docs/design.md, section 2).

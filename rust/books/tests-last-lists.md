@@ -178,7 +178,7 @@ On 2026-12-27 its 69 tests also ran with Rust's host in place of Python's (`pyth
 | `tests/test_untracked_pictures.py` | `repository/pictures.rs`; the helper that skips a test is Python's own |
 | `tests/test_reading_privacy.py` | `repository/private.rs` |
 | `tests/test_web_library.py` | `repository/web.rs` |
-| `tests/test_os_boundary.py` | In part. `repository/rules.rs`: only `mac`, `windows` and the two files that a web page calls may have `unsafe` code, which nearly every call of a system needs. That other packages ask nowhere which system it is, is no rule in Rust: a few do, with `cfg(windows)` |
+| `tests/test_os_boundary.py` | In part. `repository/rules.rs`: only `mac`, `windows`, `mac-dev`, `windows-dev` and the two files that a web page calls may have `unsafe` code, which nearly every call of a system needs. That other packages ask nowhere which system it is, is no rule in Rust: a few do, with `cfg(windows)` |
 | `tests/test_python_version.py`, `tests/test_tree_under_test.py` | Not needed: they are about which Python runs, and whose package it finds |
 
 ## What a Python program could do with LeafPeek
