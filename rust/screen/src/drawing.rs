@@ -154,7 +154,7 @@ impl Screen {
         let mut found: Vec<Shape> = shown.flat_map(|plugin| game_shapes(&plugin.drawing.shapes, &sizes, known, ask.measure)).collect();
         found.extend(self.laid_out(&sight, notices, counting.as_deref()));
         if self.window.open {
-            found.push(self.dialog()); // last, so that it is drawn above everything else
+            found.push(self.dialog(ask.measure)); // last, so that it is drawn above everything else
         }
         Ok(found)
     }
@@ -397,7 +397,7 @@ impl Screen {
         at
     }
 
-    fn dialog(&mut self) -> Shape {
+    fn dialog(&mut self, measure: Measure) -> Shape {
         let at = self.window_rect();
         let shut_down = match (self.around.opens.local(), self.sure(self.now())) {
             (true, true) => "Click again to shut down",
@@ -416,6 +416,6 @@ impl Screen {
             drag: self.drag(Dragged::SettingsWindow, (at.x, at.y)),
         };
         let plugins: Vec<ListedPlugin> = self.plugins.iter().map(|plugin| plugin.listed.clone()).collect();
-        self.window.dialog(at.x, at.y, self.scale, &plugins, &controls).into()
+        self.window.dialog(at.x, at.y, self.scale, &plugins, &controls, measure).into()
     }
 }

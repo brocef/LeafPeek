@@ -37,6 +37,9 @@ impl Opens for Nobody {
 /// 40 letters, as many as a title may have.
 const LONG: &str = "A plugin whose title is as long as it is";
 
+/// 40 letters each, as wide as they are high.
+const KOREAN: &str = "가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차";
+const CHINESE: &str = "天地玄黄宇宙洪荒天地玄黄宇宙洪荒天地玄黄宇宙洪荒天地玄黄宇宙洪荒天地玄黄宇宙洪荒";
 const WIDE: &str = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
 
 /// One plugin with a card, and the view round it.
@@ -77,7 +80,18 @@ struct Seen {
 
 /// A W is as wide as it is high.
 fn width(text: &str, size: f64) -> f64 {
-    text.chars().map(|letter| if letter == 'W' { 1.0 } else { 0.6 }).sum::<f64>() * size
+    text.chars()
+        .map(|letter| {
+            if letter == 'W' || letter >= '\u{1100}' && letter != '…' && letter != '▸' {
+                1.0
+            } else if letter.is_uppercase() {
+                0.75
+            } else {
+                0.6
+            }
+        })
+        .sum::<f64>()
+        * size
 }
 
 fn seen(given: &Given) -> Seen {
@@ -154,7 +168,7 @@ fn one_from_a_file_has_the_words_and_no_report_and_leafpeek_s_own_the_other_way_
 fn no_title_pushes_the_sign_out_or_lies_on_it() {
     assert_eq!(LONG.chars().count(), 40);
     // The last one is wider than a card may be
-    for title in ["M", "Market Analyzer", LONG, "file", "עוזר", WIDE] {
+    for title in ["M", "Market Analyzer", LONG, "A PLUGIN IN CAPITALS THAT GOES ON AND ON", "file", "עוזר", WIDE, KOREAN, CHINESE] {
         let seen = seen(&Given { title, ..MARKET });
         if title != "file" {
             assert_eq!(signs(&seen), STRANGER, "{title}"); // that one has the word twice on each
@@ -171,8 +185,7 @@ fn no_title_pushes_the_sign_out_or_lies_on_it() {
         }
         let row = seen.window.1.iter().find(|button| button.text.contains("file · ")).unwrap();
         assert!(row.text.starts_with("▸ file · "), "{row:?}");
-        // The settings window measures no letters and takes each for 0.62 of its height, so such wide ones could still lie on "on"
-        assert!(title == WIDE || width(&row.text, row.size) + width(&row.detail, row.size) < row.width, "{row:?}");
+        assert!(width(&row.text, row.size) + width(&row.detail, row.size) < row.width, "{row:?}");
     }
 }
 
@@ -197,5 +210,21 @@ fn what_is_told_of_a_problem_says_that_the_plugin_is_from_a_file() {
         let own = seen(&Given { problem, from: Some("leafpeek"), ..MARKET });
         assert!(own.told.contains(&problem.to_owned()), "{:?}", own.told);
         assert!(own.window.0.iter().any(|text| text.text == format!("Market Analyzer: {problem}")));
+    }
+}
+
+/// In the settings window's list, for a plugin that is on and for one that is off with a problem: the title and what stands at the right have the row to themselves, with room between.
+#[test]
+fn a_row_of_the_list_holds_its_title_and_its_state_whatever_the_letters() {
+    for title in ["M", LONG, "A PLUGIN IN CAPITALS THAT GOES ON AND ON", WIDE, KOREAN, CHINESE] {
+        for problem in ["", "it stopped", "A LONG PROBLEM IN CAPITALS THAT GOES ON AND ON", WIDE, KOREAN, CHINESE] {
+            let seen = seen(&Given { title, problem, ..MARKET });
+            let row = seen.window.1.iter().find(|button| button.text.starts_with("▸ file · ")).unwrap();
+            let [name, state] = [&row.text, &row.detail].map(|text| width(text, row.size));
+            // 4 pixels at each side, and 13 between
+            assert!(name + state + 8.0 + 13.0 <= row.width, "{row:?}");
+            assert!(if problem.is_empty() { row.detail == "on" } else { row.detail.starts_with("off: ") }, "{row:?}");
+            assert_eq!(row.text.ends_with('…'), title != "M" && width(&format!("▸ file · {title}"), row.size) + state + 21.0 > row.width, "{row:?}");
+        }
     }
 }

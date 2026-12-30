@@ -4,6 +4,10 @@
 - Every plugin now has its place in that bar, also one that has no card.
 - Where the bar has too little room, the plugins' names are cut, so that Settings and Hide stay in sight.
 
+## Fixed
+
+- In the settings window, a plugin's long title in wide letters no longer runs under the word at the right of its row.
+
 ## New
 
 - **A small power button beside each plugin's name** turns the plugin off, and on again. It is green while the plugin is on.

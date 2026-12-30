@@ -146,6 +146,11 @@ fn plugin(given: &Json) -> Result<ListedPlugin, String> {
     })
 }
 
+/// Python's settings window counted letters and measured none: each was 0.62 of its height wide.
+fn counted(text: &str, size: f64, _: look::Face, _: u16) -> f64 {
+    text.chars().count() as f64 * 0.62 * size
+}
+
 pub fn settings_window(given: &Json) -> Result<Json, String> {
     let mut window = SettingsWindow::default();
     let mut found = Vec::new();
@@ -170,7 +175,7 @@ pub fn settings_window(given: &Json) -> Result<Json, String> {
             notice: text(shown, "notice")?.to_string(),
             drag: Some(Drag { what: Dragged::SettingsWindow, x: left, y: top, scale }),
         };
-        let dialog = window.dialog(left, top, scale, &plugins, &controls);
+        let dialog = window.dialog(left, top, scale, &plugins, &controls, &counted);
         let buttons: Vec<Action> = dialog.contents.iter().filter_map(|one| if let Shape::Button(button) = one { Some(button.action.clone()) } else { None }).collect();
         let press = |window: &mut SettingsWindow, action: &Action| {
             if let Action::Window(action) = action {
