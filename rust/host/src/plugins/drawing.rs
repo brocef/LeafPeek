@@ -121,8 +121,8 @@ impl Drawing {
             panel: as_json(panel),
             web_panel: web_panel.map(as_json),
             data: message.get("data").cloned().unwrap_or(Json::Null),
-            // The plugins in Rust have it in their data
-            report: list("report").or_else(|| message.get("data")?.get("report")).cloned().unwrap_or(Json::Null),
+            // The plugins in Rust have it in their data. One that says itself what it is, if only null, means that
+            report: message.get("report").or_else(|| message.get("data")?.get("report")).cloned().unwrap_or(Json::Null),
             explains: explains.into_iter().map(|(at, all)| (at, all.into_iter().map(told).collect())).collect(),
             items,
             overview: overview.map(as_json),

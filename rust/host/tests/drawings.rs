@@ -141,7 +141,7 @@ fn a_report_stands_beside_the_data_and_no_display_gets_it() -> Result<(), String
     // The plugins in Rust have it in their data. Where both are there, the one beside counts
     assert_eq!(of(r#""data": {"report": 5}"#)?.report, Json::Whole(5));
     assert_eq!(of(r#""data": {"report": 5}, "report": 6"#)?.report, Json::Whole(6));
-    for none in [r#""data": null"#, r#""data": null, "report": null"#, r#""data": [1]"#] {
+    for none in [r#""data": null"#, r#""data": null, "report": null"#, r#""data": [1]"#, r#""data": {"report": 5}, "report": null"#] {
         assert!(of(none)?.report.is_null(), "{none}");
     }
     assert_eq!(of(&format!(r#""data": null, "report": "{}""#, "x".repeat(300_000))).err().as_deref(), Some("too large a report"));
