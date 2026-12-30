@@ -22,8 +22,10 @@ use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
 
-/// Bytes of one line of a plugin's log that are kept, as for every plugin.
-const LINE_BYTES: usize = 8000;
+/// Letters of a line for a plugin's log that are kept. The kit sends no more (`web/plugin-kit/src/shut-in/log.ts`).
+const LINE: usize = 2000;
+/// Bytes of the longest text with such a line, each letter written as six at most. A longer one is not the kit's, and reading 2,000 of them at once would hold up the reader.
+const LONGEST_SAID: usize = 6 * LINE + 100;
 
 const READY: &str = r#"{"type":"ready"}"#;
 const BYE: &str = r#"{"type":"bye"}"#;
@@ -303,7 +305,9 @@ impl Shut {
         }
         if text.starts_with(LOG.as_bytes()) {
             drop(state);
-            if let Some(line) = Json::parse_bytes(text).ok().as_ref().and_then(|said| said.get("line")).and_then(Json::text) {
+            if text.len() > LONGEST_SAID {
+                self.line("(a line that was too long)");
+            } else if let Some(line) = Json::parse_bytes(text).ok().as_ref().and_then(|said| said.get("line")).and_then(Json::text) {
                 self.line(line);
             }
             return false;
@@ -342,7 +346,7 @@ impl Shut {
 
     /// One line of its log, in its own words.
     fn line(&self, text: &str) {
-        let end = text.floor_char_boundary(LINE_BYTES);
+        let end = text.char_indices().nth(LINE).map_or(text.len(), |(at, _)| at);
         let log = locked(&self.log).clone();
         if let Some(log) = log {
             log.line(&format!("| {}", one_line(text.get(..end).unwrap_or(text))), true, end < text.len());

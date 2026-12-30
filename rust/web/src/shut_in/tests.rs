@@ -514,3 +514,14 @@ fn a_plugin_s_words_stand_on_one_line() {
         assert_eq!(one_line(text), line, "{text:?}");
     }
 }
+
+#[test]
+fn the_longest_line_of_the_kit_is_kept_and_a_longer_one_is_not_read() {
+    let played = running(&["one"]);
+    let says = |line: &str| played.says(1, &format!(r#"{{"type":"log","line":"{line}"}}"#));
+    says(&r"\u0061".repeat(2000));
+    says(&"b".repeat(LONGEST_SAID));
+    let log = played.log("plugins/one");
+    assert!(log.contains(&format!("| {}", "a".repeat(1900)))); // the log cuts it a little shorter
+    assert!(log.contains("| (a line that was too long)\n") && !log.contains("bb"), "{log}");
+}
