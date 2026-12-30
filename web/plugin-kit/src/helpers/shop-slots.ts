@@ -1,7 +1,8 @@
 // The rules are those of rust/helpers/src/shop_slots.rs, whose head says why; rust/books/helpers.jsonl holds both to the same answers.
 import type { State } from "../messages.js";
 import type { PlayerShop, PlayerShopRow } from "../values.js";
-import { lookedAt, rounded, shopInSight } from "./common.js";
+import { aWhole, kindOf } from "../words.js";
+import { aState, lookedAtFor, rounded, shopInSight } from "./common.js";
 import { SHOP_WINDOW } from "./shop-window.js";
 
 /** Which page of a shop's list is in sight, as the scroll bar shows it: its ends, or its `scroll_position` between them. */
@@ -39,6 +40,8 @@ function stands(position: number, pages: number): number | null {
 /** The true place of a row in a shop with so many pages, or null when the page is not known. For a spot that you kept, once the number of pages is known. */
 export function slotOf(spot: ShopSpot | null, pages: number | null): ShopSlot | null {
   if (spot === null) return null;
+  if (typeof spot !== "object" || !("page" in spot) || !("row" in spot)) throw new TypeError(`slotOf takes a spot first, as ShopSlots.spot(at) gives it, and not ${typeof spot === "object" ? "another object" : kindOf(spot)}`);
+  if (pages !== null) aWhole(pages, "the number of pages, which slotOf takes second,", 0);
   const known = pages !== null && pages > 1 ? pages : null;
   const slot = (page: number, certain: boolean): ShopSlot => ({ number: ROWS * page + spot.row + 1, certain });
   if (spot.page === "top") return slot(0, true);
@@ -119,13 +122,13 @@ export class ShopSlots {
 
   /** Takes in a state. Without a shop in sight all is forgotten. */
   follow(state: State): void {
-    const shop = shopInSight(state);
+    const shop = shopInSight("ShopSlots", aState(state, "ShopSlots.follow"));
     if (!shop) {
       if (this.#seen !== null) this.forget();
       this.#seen = null;
       return;
     }
-    const looked = lookedAt(state, "player_shop");
+    const looked = lookedAtFor("ShopSlots", state, "player_shop");
     if (looked === this.#seen) return;
     this.#seen = looked;
     this.take(shop);
@@ -133,6 +136,7 @@ export class ShopSlots {
 
   /** Takes in one `player_shop` alone. `follow` does it for you. */
   take(shop: PlayerShop): void {
+    if (!Array.isArray(shop?.rows)) throw new TypeError(`ShopSlots.take takes the value of a player_shop, with its rows, and not ${shop && typeof shop === "object" ? "another object" : kindOf(shop)}`);
     const [seller, title] = [shop.seller || null, shop.title || null];
     if (differ(this.#seller, seller) || differ(this.#title, title)) this.forget();
     const read = readRows(shop.rows);
@@ -205,6 +209,7 @@ export class ShopSlots {
 
   /** Where a row of the last picture stands, by its place in `rows` from 0; null while the page is not known. Keep it, and ask `slotOf` for its number later. */
   spot(row: number): ShopSpot | null {
+    aWhole(row, "the row, from 0, that ShopSlots takes", 0);
     return this.#page === null ? null : { page: this.#page, row };
   }
 

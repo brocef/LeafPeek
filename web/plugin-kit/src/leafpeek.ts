@@ -7,24 +7,29 @@ import type { Helpers } from "./helpers/index.js";
 import type { ItemsTable } from "./items.js";
 import type { LOOK } from "./look.js";
 import type { MapsTable } from "./maps.js";
+import type { EventKind } from "./events.js";
 import type { Event, Settings, State } from "./messages.js";
 
-/** What a plugin uses of LeafPeek. Give it your functions once, when the plugin starts; each of `draw`, `webPanel` and the like takes one. */
+/** What a plugin uses of LeafPeek. Give it your functions while the plugin's own function runs, and not later; each of `draw`, `webPanel` and the like takes one. */
 export interface LeafPeek {
-  /** Calls the function at each event of this kind, such as "exp_received" or "value_changed:map". The manifest has to name the kind under `events`. */
-  on(kind: string, does: (event: Event) => void): void;
+  /**
+   * Calls the function at each event of this kind, such as "exp_received". `Events` says what the `data` of each hold. The manifest has to name the kind under `events`.
+   *
+   * "value_changed:map" is for the change of one value: it is called only when that value is another one than before.
+   */
+  on<Kind extends EventKind>(kind: Kind, does: (event: Event<Kind>) => void): void;
   /** What the plugin shows: parts of its panel, and shapes on the game. Asked several times a second, and after each click. */
   draw(gives: (state: State) => ListOf<Drawn>): void;
-  /** What web pages show in place of the panel. null for the panel itself. */
+  /** What web pages show in place of the panel. null while they shall show the panel. */
   webPanel(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
   /** What the plugin's card on the Overview shows. null for the first parts of the panel. */
   overview(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
   /** Whatever JSON can hold, for pages and programs that want more than the panel. Asked at each drawing, before `draw`. */
   data(gives: () => unknown): void;
-  /** What a report of LeafPeek's development mode keeps of the plugin: fixed words, numbers and yes or no, never a name read from the game. Asked in that mode alone, after `draw`. */
+  /** What a report of LeafPeek's development mode keeps of the plugin: fixed words, numbers and yes or no, never a name read from the game. null for nothing. Asked in that mode alone, after `draw`. */
   report(gives: () => unknown): void;
 
-  /** The plugin's own settings. It stays the same object, and always holds them as they are now. */
+  /** The plugin's own settings. It stays the same object, and always holds them as they are now. A name that the manifest does not declare is an error. */
   readonly settings: Settings;
   /** Called after the player changed a setting. Who reads `settings` where it is used does not need it. */
   settingsChanged(does: (settings: Settings) => void): void;
@@ -32,7 +37,7 @@ export interface LeafPeek {
   handed(does: (data: unknown) => void): void;
   /** Called for a click on something that is drawn now, and has an `id` and no `action`. */
   clicked(does: (id: string) => void): void;
-  /** Called when the plugin ends. There are 2 seconds to save something; a promise that it gives is waited for. */
+  /** Called when the plugin ends. A promise that it gives is waited for, 2 seconds at most. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go. */
   end(does: () => void | Promise<void>): void;
 
   /** Whether the plugin runs in a web page or, for development, in a program on the computer. */
@@ -62,5 +67,5 @@ export interface LeafPeek {
   log(text: string): void;
 }
 
-/** What a plugin's file gives as its `default`. It is called once, when the plugin starts. */
+/** What a plugin's file gives as its `default`. It is called once, when the plugin starts, and cannot be `async`. */
 export type Plugin = (leafpeek: LeafPeek) => void;

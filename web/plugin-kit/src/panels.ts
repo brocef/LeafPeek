@@ -36,6 +36,9 @@ export const PANELS_OF_VALUES: Readonly<Record<keyof Values, readonly string[]>>
   channel: [],
 };
 
+/** The values of which a change is told, as `value_changed`. */
+export const ANNOUNCED: readonly string[] = ["level", "exp", "exp_percent", "exp_format", "hp", "hp_max", "mp", "mp_max", "character_name", "job", "map"];
+
 /** The same for each reader that says what does not read. */
 export const PANELS_OF_READERS: Readonly<Record<string, readonly string[]>> = {
   level_badge: [],

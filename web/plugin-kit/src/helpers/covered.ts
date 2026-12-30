@@ -1,4 +1,5 @@
 // Remembering the parts of a list that the mouse covers. The rules are those of rust/helpers/src/covered.rs, and rust/books/helpers.jsonl holds both to the same answers.
+import { aList, aNumber, kindOf, options } from "../words.js";
 import { equal } from "./common.js";
 
 /** One place of a list as it is read now. */
@@ -65,6 +66,12 @@ function sameKey(then: readonly unknown[], now: readonly unknown[], unknownDiffe
  * - with the list moved by any other number of places, the entries would not fit.
  */
 function unmoved<Entry>(memory: HeldList<Entry> | null, key: readonly unknown[], picture: readonly ListPlace<Entry>[], rule: CoveredRule<Entry> = {}): boolean {
+  if (memory !== null && !(Array.isArray(memory?.key) && Array.isArray(memory.places))) throw new TypeError(`the memory, which covered takes first, has to be null or the "memory" that covered.remember gave before, and not ${memory && typeof memory === "object" ? "another object" : kindOf(memory)}`);
+  aList(key, "the key, which covered takes second, such as [tab],");
+  for (const place of aList(picture, "the list as it reads now, which covered takes third,") as readonly unknown[]) {
+    if (typeof place !== "object" || place === null || !("entry" in place)) throw new TypeError(`each place of the list that covered takes has to be { entry, place }, and not ${place && typeof place === "object" ? "another object" : kindOf(place)}`);
+  }
+  options(rule, ["same", "complete", "shifts", "unknownDiffers"], "the rule, which covered takes last,", "{ unknownDiffers: true }");
   const { same = equal, shifts, unknownDiffers = false } = rule;
   if (!memory || !sameKey(memory.key, key, unknownDiffers) || memory.places.length !== picture.length) return false;
   const fits = (shift: number): boolean => {
@@ -86,6 +93,7 @@ function remember<Entry, Where>(memory: HeldList<Entry, Where> | null, key: read
   memory: HeldList<Entry, Where>;
   places: ShownPlace<Entry, Where>[];
 } {
+  aNumber(readAt, "the time, which covered.remember takes fourth, such as the read_at of the list's value,");
   const still = unmoved(memory, key, picture, rule) ? memory : null;
   const places = picture.map(({ entry, place }, at): ShownPlace<Entry, Where> => {
     const before = still?.places[at];

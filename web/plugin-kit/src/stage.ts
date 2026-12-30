@@ -2,10 +2,14 @@
 import { Running } from "./kit.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { notNamed } from "./manifest.js";
-import type { Draw, Settings, State, ToPlugin } from "./messages.js";
+import { type Known, lookAtSettings } from "./declared.js";
+import { withoutMark } from "./loading.js";
+import type { Settings, State } from "./messages.js";
 import { PANELS_OF_READERS, PANELS_OF_VALUES } from "./panels.js";
+import type { Draw, ToPlugin } from "./protocol.js";
 import { type TableTexts, textsFor } from "./tables.js";
-import { type Known, type PluginFile, testedOf } from "./tested.js";
+import { type PluginFile, type Tested, testedOf } from "./tested.js";
+import { noSuch } from "./words.js";
 
 export interface With {
   /** The plugin's settings, where they are others than the manifest's defaults. For a function without a manifest a test has to name all that the plugin reads. */
@@ -22,31 +26,49 @@ export interface With {
   development?: boolean;
 }
 
+const WITH = ["settings", "manifest", "tables", "where", "date", "development"];
+
 /** One plugin, with clocks that stand still between messages. @internal */
 export class Stage {
   readonly log: string[] = [];
   readonly manifest?: Known;
   date = "2026-01-01T12:00:00+00:00";
   seconds = 0;
-  readonly #plugin: Plugin;
+  readonly #plugin: Tested["plugin"];
   readonly #given: With;
-  #running: Running | undefined;
+  /** The settings that the manifest declares, as far as LeafPeek hands them over there. */
+  readonly #declared: Known["settings"];
+  /** Those that the plugin has now. */
+  #settings: Settings = {};
+  running: Running | undefined;
+  readonly #write = (line: string): void => { this.log.push(withoutMark(line)); };
 
   constructor(plugin: Plugin | PluginFile, given: With) {
+    const strange = Object.keys(given).find((name) => !WITH.includes(name));
+    if (strange !== undefined) throw new TypeError(`the third argument: ${noSuch("field", strange, WITH)}`);
     this.#given = given;
-    ({ plugin: this.#plugin, manifest: this.manifest } = testedOf(plugin, given.manifest));
+    ({ plugin: this.#plugin, manifest: this.manifest } = testedOf(plugin, given.manifest, this.#write));
+    // A page has none of the settings that are for the player's own computer
+    this.#declared = new Map([...(this.manifest?.settings ?? [])].filter(([, { local }]) => !local || given.where === "program"));
   }
 
   tell(message: ToPlugin): Draw | null | Promise<null> {
-    if (message.type === "hello" || !this.#running) {
+    if (message.type === "hello" || !this.running) {
       const { settings, where = "page", development, tables } = this.#given;
       const hello = message.type === "hello" ? message : { type: "hello" as const, settings, development };
       const clock = { seconds: () => this.seconds, date: () => this.date };
-      const all = { ...hello, settings: { ...this.manifest?.settings, ...hello.settings } };
-      this.#running = new Running(this.#plugin, all, { where, clock, manifest: this.manifest, tables: this.manifest ? textsFor(this.manifest.tables, tables) : tables, log: (line) => this.log.push(line) });
+      if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
+      this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
+      const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
+      this.running = new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, log: this.#write });
       if (message.type === "hello") return null;
     }
-    return this.#running.receive(this.manifest && (message.type === "state" || message.type === "now") ? portion(message, this.manifest) : message);
+    if (message.type === "settings") {
+      const strange = Object.keys(message.settings).find((name) => !Object.hasOwn(this.#settings, name));
+      if (strange !== undefined) throw new TypeError(`the test's settings: ${noSuch("setting", strange, Object.keys(this.#settings))}`);
+      if (this.manifest) lookAtSettings(message.settings, this.#declared);
+    }
+    return this.running.receive(this.manifest && (message.type === "state" || message.type === "now") ? portion(message, this.manifest) : message);
   }
 }
 

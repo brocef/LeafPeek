@@ -1,10 +1,12 @@
 // The rules are those of rust/helpers/src/remembered.rs, and rust/books/helpers.jsonl holds both to the same answers.
 import type { State } from "../messages.js";
 import type { EquipmentNumbers, PlayerShop, PlayerShopRow } from "../values.js";
-import { equal, lookedAt, shopInSight } from "./common.js";
+import { options } from "../words.js";
+import { aState, equal, lookedAtFor, shopInSight, valueFor } from "./common.js";
 import { type ReadRows, type ShopPage, ShopSlots, counted, differ, readRows, shownPage } from "./shop-slots.js";
 import { SHOP_WINDOW, hoveredPoints } from "./shop-window.js";
 
+const HELPER = "RememberedShop";
 /** Seconds without the shop, and two pictures, after which it is closed. */
 const GONE = 2;
 /** Seconds since a page was last read for which one row that agrees brings back all of it. */
@@ -211,7 +213,10 @@ export class RememberedShop {
    * `isItem`: whether an item has this name. With it a row is forgotten as soon as a description opens over its place that names another item: the row was sold, and the list moved up.
    * Without it such a row stays until its place is read again.
    */
-  constructor({ isItem = () => false }: { isItem?: (name: string) => boolean } = {}) {
+  constructor(given: { isItem?: (name: string) => boolean } = {}) {
+    options(given, ["isItem"], "new RememberedShop", "{ isItem: (name) => … }");
+    const { isItem = () => false } = given;
+    if (typeof isItem !== "function") throw new TypeError("the isItem of a RememberedShop has to be a function: { isItem: (name) => leafpeek.items.allNamed(name).length > 0 }");
     this.#isItem = isItem;
   }
 
@@ -254,9 +259,9 @@ export class RememberedShop {
 
   /** Takes in a state. */
   follow(state: State): void {
-    const { time: now } = state;
+    const { time: now } = aState(state, "RememberedShop.follow");
     const picture = state.picture_time ?? null;
-    const [shop, looked] = [shopInSight(state), lookedAt(state, "player_shop")];
+    const [shop, looked] = [shopInSight(HELPER, state), lookedAtFor(HELPER, state, "player_shop")];
     if (shop && looked !== null) {
       if (this.#last !== null && now - this.#last > GONE) {
         this.#stayed = false; // nobody told it what was in sight meanwhile
@@ -461,7 +466,7 @@ export class RememberedShop {
   #hovered(state: State, looked: number): Hovered {
     const before = this.#pointed;
     this.#pointed = null;
-    const [found, readAt] = [state.values.equipment_numbers, lookedAt(state, "equipment_numbers")];
+    const [found, readAt] = [valueFor(HELPER, state, "equipment_numbers"), lookedAtFor(HELPER, state, "equipment_numbers")];
     const { descriptions: from, player_shop: window } = state.areas;
     const one: Partial<EquipmentNumbers> | undefined = found?.value?.[0];
     if (!found?.visible || !one?.name || readAt === null || readAt < looked || !from || !window) return { item: null, places: new Set() };

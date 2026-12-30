@@ -1,24 +1,30 @@
 // What runs a plugin: the host's messages in, its drawings out. The rules are those of rust/plugin/src/runner.rs.
-import { type Uses, collected, joined, partsOf, plain } from "./actions.js";
-import type { ComputersClock } from "./clock.js";
+import { type Drawer, type Use, type Uses, collected, joined, partsOf, plain } from "./actions.js";
+import { Clocks } from "./clocks.js";
+import type { ComputersClock } from "./computers-clock.js";
 import { Errors, errorRow } from "./errors.js";
-import { FORMATS } from "./format.js";
+import { type EventKind, type Events, FIELDS, noKind } from "./events.js";
+import { equal } from "./helpers/common.js";
 import { HELPERS } from "./helpers/index.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { LIMITS } from "./limits.js";
 import { LOOK } from "./look.js";
 import { type Manifest, isTold, notNamed } from "./manifest.js";
-import type { Draw, Event, Hello, State, ToPlugin } from "./messages.js";
-import { PANELS_OF_VALUES } from "./panels.js";
+import type { Event, State } from "./messages.js";
+import { behind } from "./missing.js";
+import { ANNOUNCED, PANELS_OF_VALUES } from "./panels.js";
+import type { Draw, Hello, ToPlugin } from "./protocol.js";
 import { room } from "./room.js";
 import { HeldSettings } from "./settings.js";
 import { type TableTexts, tablesOf } from "./tables.js";
+import type { Values } from "./values.js";
+import { noSuch } from "./words.js";
 
 /** What the plugin runs in. */
 export interface Around {
   where: LeafPeek["where"];
   clock: ComputersClock;
-  /** What the plugin's manifest names. With it the kit tells of an event or a panel that the plugin uses and did not name. Without it LeafPeek is silent there, and nothing comes. */
+  /** What the plugin's manifest names. With it the kit refuses an event or a panel that the plugin uses and did not name. Without it nothing comes there, and nobody says why. */
   manifest?: Manifest;
   /** The tables that the manifest names (`tableTexts`). */
   tables?: TableTexts;
@@ -32,6 +38,18 @@ type Goodbye = Extract<ToPlugin, { type: "goodbye" }>;
 const ONCE = ["draw", "webPanel", "overview", "data", "report", "settingsChanged", "handed", "clicked", "end"] as const;
 type Given = { [Name in (typeof ONCE)[number]]?: Parameters<LeafPeek[Name]>[0] };
 
+/** For each kind of event what stands behind its `data`, where a misspelt field is an error. */
+const BEHIND_DATA = new Map(Object.entries(FIELDS).map(([kind, fields]) => [kind, behind((name) => {
+  if ((fields as readonly string[]).includes(name)) return undefined;
+  throw new TypeError(`the event ${kind}: ${noSuch("field in its data", name, fields)}`);
+})]));
+
+/** The same for the values in the data of `value_changed`. */
+const BEHIND_CHANGED = behind((name) => {
+  if (ANNOUNCED.includes(name)) return undefined;
+  throw new TypeError(`the event value_changed: ${noSuch("value whose change is told", name, ANNOUNCED)}`);
+});
+
 const isPromise = (given: unknown): given is Promise<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
 
 /** One run of a plugin. */
@@ -43,10 +61,11 @@ export class Running {
   readonly #settings: HeldSettings;
   /** Whether a report of development mode may be asked for. */
   readonly #development: boolean;
-  /** Values of panels that the manifest does not name, of which the log was told. */
-  readonly #unnamed = new Set<string>();
-  /** The computer's clock less LeafPeek's. */
-  #ahead: number | undefined;
+  readonly #clocks: Clocks;
+  /** What stands behind the values of each state. */
+  readonly #behindValues: object;
+  /** Whether the plugin's function has returned. */
+  #begun = false;
   #state: State | undefined;
   #uses: Uses = new Map();
   #over: Promise<null> | undefined;
@@ -56,9 +75,12 @@ export class Running {
     if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
     this.#around = around;
     this.#errors = new Errors(around.log, around.clock.seconds);
+    this.#clocks = new Clocks(around.clock);
+    this.#behindValues = this.#missingValues();
     this.#settings = new HeldSettings(hello.settings);
     this.#development = hello.development === true;
     const given: unknown = plugin(this.#leafpeek(hello.leafpeek ?? null));
+    this.#begun = true;
     if (isPromise(given)) {
       given.then(undefined, () => undefined); // it is told below
       throw new TypeError("the plugin's function is async: it has to give LeafPeek its functions at once");
@@ -67,44 +89,64 @@ export class Running {
 
   #leafpeek(version: string | null): LeafPeek {
     const { where, clock, manifest } = this.#around;
+    const clocks = this.#clocks;
     const tables = tablesOf(this.#around.tables);
     const once = Object.fromEntries(ONCE.map((name) => [name, (does: never) => {
+      this.#onlyAtTheStart(name);
       if (typeof does !== "function") throw new TypeError(`leafpeek.${name} takes a function`);
       if (this.#given[name]) throw new Error(`leafpeek.${name} was given a function already`);
       this.#given[name] = does;
     }])) as Pick<LeafPeek, (typeof ONCE)[number]>;
     return Object.freeze({
       ...once,
-      on: (kind: string, does: (event: Event) => void) => {
-        if (typeof kind !== "string" || kind === "" || typeof does !== "function") throw new TypeError(`leafpeek.on takes the kind of an event and a function: leafpeek.on("died", () => { … })`);
+      on: <Kind extends EventKind>(kind: Kind, does: (event: Event<Kind>) => void) => {
+        this.#onlyAtTheStart("on");
+        if (typeof kind !== "string" || kind.length === 0 || typeof does !== "function") throw new TypeError(`leafpeek.on takes the kind of an event and a function: leafpeek.on("died", () => { … })`);
+        const strange = noKind(kind);
+        if (strange !== undefined) throw new TypeError(`leafpeek.on: ${strange}`);
         if (manifest && !isTold(manifest.events, kind)) {
           throw new Error(`leafpeek.on asks for "${kind}", which the manifest does not name under "events". It names ${manifest.events.join(", ") || "none"}`);
         }
         const its = this.#events.get(kind) ?? [];
-        this.#events.set(kind, [...its, { from: `on("${kind}")${its.length > 0 ? `, function ${its.length + 1}` : ""}`, does }]);
+        this.#events.set(kind, [...its, { from: `on("${kind}")${its.length > 0 ? `, function ${its.length + 1}` : ""}`, does: does as (event: Event) => void }]);
       },
       settings: this.#settings.settings,
       where,
       clock: Object.freeze({
         seconds: () => clock.seconds(),
         date: () => clock.date(),
-        secondsOf: (time: number) => {
-          if (this.#ahead === undefined) throw new Error("clock.secondsOf is of a time that LeafPeek told, and nothing has come from it yet");
-          return time + this.#ahead;
-        },
+        secondsOf: (time: number) => clocks.secondsOf(time),
       }),
       version,
       // Each is read when the plugin first uses it, and one that the manifest does not name says so
       get items() { return tables.items; },
       get equipment() { return tables.equipment; },
       get maps() { return tables.maps; },
-      helpers: HELPERS,
-      format: FORMATS,
+      helpers: Object.freeze({
+        ...HELPERS,
+        covered: Object.freeze({
+          ...HELPERS.covered,
+          remember: ((memory, key, picture, readAt, rule) => {
+            clocks.refuseDate(readAt, "the time that covered.remember takes");
+            return HELPERS.covered.remember(memory, key, picture, readAt, rule);
+          }) satisfies typeof HELPERS.covered.remember,
+        }),
+      }),
+      format: clocks.formats(),
       look: LOOK,
       room,
       limits: LIMITS,
       log: (text: string) => String(text).split("\n").forEach((line) => this.#around.log(line)),
     });
+  }
+
+  #onlyAtTheStart(name: string): void {
+    if (this.#begun) throw new Error(`leafpeek.${name} is called after the plugin has started. Call it once, in the plugin's own function and not in one that is called later`);
+  }
+
+  /** Whether something that is drawn now takes this use of its id. */
+  takes(use: Use, id: string): boolean {
+    return this.#uses.get(id)?.use === use;
   }
 
   /**
@@ -120,10 +162,9 @@ export class Running {
     if (this.#over) return null;
     switch (message.type) {
       case "event": {
-        const { event } = message;
-        this.#ahead ??= this.#around.clock.seconds() - event.time;
-        const names = event.kind === "value_changed" ? Object.keys(event.data.new ?? {}).map((name) => `value_changed:${name}`) : [];
-        for (const kind of [event.kind, ...names]) for (const { from, does } of this.#events.get(kind) ?? []) this.#call(from, () => does(event));
+        this.#clocks.event(message.event.time);
+        const event = seen(message.event);
+        for (const kind of [event.kind, ...changes(event)]) for (const { from, does } of this.#events.get(kind) ?? []) this.#call(from, () => does(event));
         return null;
       }
       case "settings":
@@ -134,9 +175,8 @@ export class Running {
       case "input":
       case "page": {
         // What was used may not be drawn any more, or do something else by now
-        const known = this.#uses.get(message.id);
-        if (known?.use !== message.type) break;
-        const { does, ofChoice } = known;
+        const { use, does, ofChoice } = this.#uses.get(message.id) ?? {};
+        if (use !== message.type) break;
         if (does) this.#call(`"${message.type === "page" ? "page" : "action"}"`, () => does(message.type === "input" ? message.text : message.type === "page" ? message.offset : ofChoice ? message.id : undefined));
         else if (message.type === "click") this.#call("clicked", () => this.#given.clicked?.(message.id));
         break;
@@ -146,10 +186,8 @@ export class Running {
         break;
       case "state":
       case "now": {
-        const ahead = this.#around.clock.seconds() - message.time;
-        // The same moment has to stay the same from one drawing to the next, though a message takes now longer, now shorter. A second is no such thing: the computer slept, or its clock was set
-        if (this.#ahead === undefined || Math.abs(ahead - this.#ahead) >= 1) this.#ahead = ahead;
-        this.#state = this.#watched(message);
+        this.#clocks.state(message.time);
+        this.#state = { ...message, values: Object.assign(Object.create(this.#behindValues), message.values) as State["values"] };
         break;
       }
       default:
@@ -165,21 +203,25 @@ export class Running {
     return Promise.resolve(null);
   }
 
-  /** The state, which tells the log once when the plugin takes a value of a panel that its manifest does not name. LeafPeek never sends such a one. */
-  #watched(state: State): State {
-    const { manifest } = this.#around;
-    if (!manifest || manifest.reads === "all") return state;
-    const get = (values: State["values"], name: string | symbol): unknown => {
-      if (typeof name === "string" && Object.hasOwn(PANELS_OF_VALUES, name) && !this.#unnamed.has(name)) {
-        const missing = notNamed(PANELS_OF_VALUES[name as keyof State["values"]], manifest);
-        if (missing.length > 0) {
-          this.#unnamed.add(name);
-          this.#around.log(`the plugin uses state.values.${name}, which it never gets: the manifest does not name ${missing.join(" and ")} under "reads"`);
-        }
-      }
-      return Reflect.get(values, name);
-    };
-    return { ...state, values: new Proxy(state.values, { get }) };
+  /** What comes of reading a value that the state does not have: nothing for one that was not read yet, and an error for one that never comes. */
+  #missingValues(): object {
+    const { manifest, log } = this.#around;
+    /** The panels that the manifest lacks for this value. */
+    const lacking = (name: string): string[] => (manifest ? notNamed(PANELS_OF_VALUES[name as keyof Values], manifest) : []);
+    const told = new Set<string>();
+    return behind((name) => {
+      if (!Object.hasOwn(PANELS_OF_VALUES, name)) throw new TypeError(`state.values: ${noSuch("value", name, Object.keys(PANELS_OF_VALUES))}`);
+      const panels = lacking(name);
+      if (panels.length > 0) throw new Error(`the plugin never gets state.values.${name}: the manifest does not name ${panels.join(" and ")} under "reads"`);
+      return undefined;
+    }, {
+      forHelper: (name, helper) => {
+        const panels = lacking(name);
+        if (panels.length === 0 || told.has(name)) return;
+        told.add(name);
+        log(`the helper ${helper} looks at state.values.${name}, which the plugin never gets: the manifest does not name ${panels.join(" and ")} under "reads". Without it the helper knows less`);
+      },
+    });
   }
 
   /** Calls the plugin. An error of its goes into its log, also one that comes later, of a function that is async: what it gives then is over when that function is. */
@@ -199,9 +241,10 @@ export class Running {
     // Before `draw`, as in Rust: one that counts how often it is asked must count the same there
     if (data) this.#call("data", () => { message.data = plain(data() ?? null, "data"); });
     let failed: unknown[] = [];
+    const drawer: Drawer = { clicked: this.#given.clicked !== undefined, isDate: (time) => this.#clocks.isDate(time) };
     this.#uses = new Map();
     try {
-      const { shapes, parts, explains, uses } = collected(draw ? draw(state) : [], "draw");
+      const { shapes, parts, explains, uses } = collected(draw ? draw(state) : [], "draw", drawer);
       Object.assign(message, { shapes, panel: parts }, explains.length > 0 ? { explains } : {});
       this.#uses = uses;
     } catch (error) {
@@ -214,7 +257,7 @@ export class Running {
       try {
         const given = gives();
         if (given === null || given === undefined) return;
-        const { parts, uses } = partsOf(given, from);
+        const { parts, uses } = partsOf(given, from, drawer);
         this.#uses = joined(this.#uses, uses, name === "overview");
         message[name] = parts;
       } catch (error) {
@@ -226,13 +269,29 @@ export class Running {
     // After an error in `draw` the card would show old figures as if they were current
     if (overview && failed.length > 0) message.overview = failed as Draw["overview"];
     else if (overview) list("overview", "overview", () => overview(state));
-    if (report && this.#development) this.#call("report", () => { message.data = withReport(message.data, plain(report() ?? null, "report")); });
+    if (report && this.#development) {
+      this.#call("report", () => {
+        const given = plain(report() ?? null, "report");
+        if (given !== null) message.report = given;
+      });
+    }
     return message;
   }
 }
 
-function withReport(data: unknown, report: unknown): unknown {
-  if (report === null) return data;
-  if (data !== null && (typeof data !== "object" || Array.isArray(data))) throw new TypeError("a plugin with a report needs an object as its data");
-  return { ...data, report };
+/** The event as the plugin gets it. One of a kind that a newer LeafPeek has it gets as it is. */
+function seen(event: Event): Event {
+  const its = BEHIND_DATA.get(event.kind);
+  if (!its) return event;
+  const data = Object.assign(Object.create(its), event.data);
+  if (event.kind === "value_changed") for (const side of ["old", "new"]) if (data[side]) data[side] = Object.assign(Object.create(BEHIND_CHANGED), data[side]);
+  return { ...event, data } as Event;
+}
+
+/** The single values that this event tells of, as `on` takes them. `old` and `new` also hold those that were read with them and stayed the same. */
+function changes({ kind, data }: Event): string[] {
+  if (kind !== "value_changed") return [];
+  const { old, new: now } = data as Events["value_changed"];
+  const value = (of: object | null | undefined, name: string): unknown => (of as Record<string, unknown> | null | undefined)?.[name] ?? null;
+  return Object.keys({ ...old, ...now }).filter((name) => !equal(value(old, name), value(now, name))).map((name) => `value_changed:${name}`);
 }

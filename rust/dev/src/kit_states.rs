@@ -194,7 +194,7 @@ fn messages() -> Result<Vec<Json>, String> {
     let old = send::State { picture_time: None, new_picture_time: None, values: &empty, areas: &[], unread: &[], ..state };
     let settings = Object::new().with("a_text", "x").with("a_number", 1.5).with("a_choice", true);
     let hello = |settings: Object, leafpeek: Option<String>, development| Hello { leafpeek, data_folder: text("/made/up"), settings, development, ..Hello::default() };
-    let event = Event { kind: "level_up", stint: 1, time: 8.25, sequence: 3, data: vec![("level", Data::Whole(13))], frequent: false };
+    let event = Event { kind: "level_up", stint: 1, time: 8.25, sequence: 3, data: vec![("old", Data::Whole(12)), ("new", Data::Whole(13)), ("across_gap", true.into())], frequent: false };
     Ok(vec![
         send::hello(&hello(settings.clone(), Some(text("0.5.0")), true)),
         send::hello(&hello(Object::new(), None, false)),
@@ -226,6 +226,19 @@ fn by_panel(names: impl Iterator<Item = (&'static str, &'static str)>) -> Vec<Na
     found
 }
 
+/// The values of which a change is an event, as `engine::state` goes through them: all that are accepted together, and each other one whose definition does not say no.
+fn announced() -> Vec<&'static str> {
+    let together: Vec<&str> = ALL.iter().flat_map(|panel| panel.checks()).flat_map(|group| group.values()).copied().collect();
+    let quiet: Vec<&str> = ALL.iter().flat_map(|panel| panel.values()).filter(|one| !one.announced).map(|one| one.name).collect();
+    let mut found = Vec::new();
+    for name in ALL.iter().flat_map(|panel| panel.readers()).flat_map(|reader| reader.produces()).copied() {
+        if !found.contains(&name) && (together.contains(&name) || !quiet.contains(&name)) {
+            found.push(name);
+        }
+    }
+    found
+}
+
 fn panels() -> String {
     let list = |names: &[&str]| Json::from(names.iter().map(|&name| name.into()).collect::<Vec<Json>>()).written();
     let table = |what: Vec<Named>| what.into_iter().map(|(name, panels)| format!("  {name}: {},\n", list(&panels))).collect::<String>();
@@ -240,6 +253,7 @@ fn panels() -> String {
         "\n/** The panels to which each value belongs; none for what every plugin gets. */\nexport const PANELS_OF_VALUES: Readonly<Record<keyof Values, readonly string[]>> = {{\n{}}};\n",
         table(values)
     );
+    found += &format!("\n/** The values of which a change is told, as `value_changed`. */\nexport const ANNOUNCED: readonly string[] = {};\n", list(&announced()));
     found
         + &format!(
             "\n/** The same for each reader that says what does not read. */\nexport const PANELS_OF_READERS: Readonly<Record<string, readonly string[]>> = {{\n{}}};\n",
@@ -251,7 +265,7 @@ fn panels() -> String {
 pub fn run(words: &[String]) -> Result<bool, String> {
     let (top, check) = words_of(words, "kit-states", HELP)?;
     let messages: String = messages()?.iter().map(|message| format!("  {},\n", message.written())).collect();
-    let states = format!("{NOTICE}\nimport type {{ ToPlugin }} from \"../../src/messages.js\";\n\nexport const MESSAGES: ToPlugin[] = [\n{messages}];\n");
+    let states = format!("{NOTICE}\nimport type {{ ToPlugin }} from \"../../src/protocol.js\";\n\nexport const MESSAGES: ToPlugin[] = [\n{messages}];\n");
     let made: Vec<(PathBuf, String)> = vec![("web/plugin-kit/src/panels.ts".into(), panels()), ("web/plugin-kit/test/answers/states.ts".into(), states)];
     write_or_check(&top, made, check, "LeafPeek", "kit-states")
 }

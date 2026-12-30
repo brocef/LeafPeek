@@ -2,6 +2,7 @@
 import { type EquipmentTable, equipmentTable } from "./equipment.js";
 import { type ItemsTable, type Named, itemsTable, namedItems } from "./items.js";
 import { type MapsTable, mapsTable } from "./maps.js";
+import { noSuch } from "./words.js";
 
 const FILES = {
   items: ["items.json", "shared-icons.json", "pictures.json"],
@@ -12,13 +13,16 @@ const FILES = {
 /** What a manifest can name under `tables`. */
 export type TableName = keyof typeof FILES;
 
+/** @internal */
+export const TABLES: readonly string[] = Object.keys(FILES);
+
 /** The texts of the tables' files, by their names in `leafpeek/tables/`. `tableTexts` makes them. */
 export type TableTexts = Readonly<Record<string, string>>;
 
 /** The texts of the files for these tables, for what runs a plugin and for tests. `read` gives the text of one file, such as "items.json". */
 export function tableTexts(names: readonly string[], read: (file: string) => string): TableTexts {
   const wrong = names.find((name) => !Object.hasOwn(FILES, name));
-  if (wrong !== undefined) throw new Error(`there is no table ${wrong}, only ${Object.keys(FILES).join(", ")}`);
+  if (wrong !== undefined) throw new Error(noSuch("table", wrong, TABLES));
   const files = new Set(names.flatMap((name) => FILES[name as TableName]));
   return Object.fromEntries([...files].map((file) => [file, read(file)]));
 }

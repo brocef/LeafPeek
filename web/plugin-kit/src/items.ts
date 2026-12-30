@@ -1,6 +1,12 @@
 // The game's items, as the readers know them. The rules are those of rust/reader/src/tables/items.rs and icons.rs.
+import { aText, aWhole, oneOf } from "./words.js";
 
 export type Category = "Equip" | "Use" | "Setup" | "Etc" | "Cash";
+const CATEGORIES: readonly Category[] = ["Equip", "Use", "Setup", "Etc", "Cash"];
+
+/** A tab of the inventory, as `state.values.inventory` has it. */
+export type Tab = "equip" | "use" | "setup" | "etc" | "cash" | "deco";
+const TABS: readonly Tab[] = ["equip", "use", "setup", "etc", "cash", "deco"];
 
 /** Every item of the game with one name in one category. Several IDs can share a name: the male and female versions of a hat, or two potions. */
 export interface ItemRecord {
@@ -33,7 +39,7 @@ export interface ItemsTable {
   /** What an NPC shop pays for one item of this full name, in mesos. null where it is not known, and where items of the name differ in it. */
   npcPrice(name: string): number | null;
   /** The names that an item can have which LeafPeek knew by its picture as this one, in this tab of the inventory: its own among them, sorted. Empty when the picture tells which it is. `tab` is that of `state.values.inventory`; without it any item counts. */
-  lookAlikes(name: string, tab?: string | null): readonly string[];
+  lookAlikes(name: string, tab?: Tab | null): readonly string[];
   /** Whether LeafPeek knows this item's picture. One that it does not know stays without a name in the inventory. */
   pictureKnown(name: string): boolean;
   /** The name with straight apostrophes, as names are compared. */
@@ -59,8 +65,7 @@ export interface Named {
 
 export function straight(name: string): string {
   // Such as the name of a slot that LeafPeek could not read
-  if (typeof name !== "string") throw new TypeError(`a name has to be a text, and not ${String(name)}`);
-  return name.replaceAll("\u2019", "'");
+  return aText(name, "a name").replaceAll("\u2019", "'");
 }
 
 /** The value that all of them have, or null. */
@@ -127,8 +132,9 @@ export function itemsTable(items: Named, sharedIcons: string, pictures: string):
   const known = new Set([...pictured, ...pictured.flatMap(others).map(({ name }) => name)].map(straight));
 
   return Object.freeze<ItemsTable>({
-    byId: (id) => items.byId(id) ?? null,
+    byId: (id) => items.byId(aWhole(id, "the ID that items.byId takes")) ?? null,
     named: (name, category = null) => {
+      if (category !== null) oneOf(category, CATEGORIES, "the category that items.named takes");
       const found = items.allNamed(name).filter((item) => category === null || item.category === category);
       return found.length === 1 ? (found[0] ?? null) : null;
     },
@@ -136,6 +142,7 @@ export function itemsTable(items: Named, sharedIcons: string, pictures: string):
     several: (name) => idsOf(name).size > 1,
     npcPrice: (name) => same(items.allNamed(name).map((item) => item.npc_price)),
     lookAlikes: (name, tab = null) => {
+      if (tab !== null) oneOf(tab, TABS, "the tab that items.lookAlikes takes");
       const alike = others(name).filter((item) => goesIn(item, tab));
       if (alike.length === 0) return [];
       return [...new Set([...items.allNamed(name).filter((item) => goesIn(item, tab)), ...alike].map((item) => item.name))].sort();

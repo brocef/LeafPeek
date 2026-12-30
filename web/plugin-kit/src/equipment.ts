@@ -1,5 +1,6 @@
 // Every piece of equipment's standard stats, and what each equipment scroll does. The rules are those of rust/reader/src/tables/equipment.rs.
-import type { Named } from "./items.js";
+import { type Named, straight } from "./items.js";
+import { aText, aWhole, kindOf, oneOf } from "./words.js";
 
 /** Names of stats with their numbers, as the game's descriptions name them: "Weapon Def.", "Critical Rate". */
 export type Stats = Readonly<Record<string, number>>;
@@ -34,8 +35,8 @@ export type SharedName = "one item" | "different items" | "not known";
 
 export interface EquipmentTable {
   byId(id: number): EquipmentRecord | null;
-  /** Every piece of equipment with exactly this name. `gender` and `kind` leave out the others, and null leaves out none. */
-  of(name: string, gender?: string | null, kind?: number | null): readonly EquipmentRecord[];
+  /** Every piece of equipment with this full name, whose apostrophe can be a curly one or a straight one. `gender` and `kind` leave out the others, and null leaves out none. */
+  of(name: string, gender?: "F" | "M" | null, kind?: number | null): readonly EquipmentRecord[];
   /** Whether both have the same standard stats, slots and kind, so that one price holds for both. */
   sameBuild(one: EquipmentRecord, other: EquipmentRecord): boolean;
   /** The kind of a type as a description writes it: 105 for "Outfit". */
@@ -85,6 +86,11 @@ interface Lines {
 /** The same text for the same stats, in whatever order they stand. */
 const inOrder = (stats: Stats): string => JSON.stringify(Object.entries(stats).sort(([one], [other]) => (one < other ? -1 : 1)));
 
+function aPiece(given: EquipmentRecord): true {
+  if (typeof given?.stats !== "object" || given.stats === null) throw new TypeError(`equipment.sameBuild takes two pieces, as equipment.of and equipment.byId give them, and not ${given && typeof given === "object" ? "another object" : kindOf(given)}`);
+  return true;
+}
+
 /** @internal */
 export function equipmentTable(text: string, items: Named): EquipmentTable {
   const { equipment, scrolls } = JSON.parse(text) as Lines;
@@ -92,7 +98,7 @@ export function equipmentTable(text: string, items: Named): EquipmentTable {
   for (const { id, name, gender, slots, stats } of equipment) {
     const piece: EquipmentRecord = Object.freeze({ id, name, gender, kind: Math.floor(id / 10_000), slots, stats: Object.freeze(stats) });
     byId.set(id, piece);
-    byName.set(name, [...(byName.get(name) ?? []), piece]);
+    byName.set(straight(name), [...(byName.get(straight(name)) ?? []), piece]);
   }
   const byKind = new Map<number, ScrollRecord[]>(), effects = new Map<number, string>();
   for (const { id, name, kind, tier, success, destroy, adds } of scrolls) {
@@ -105,12 +111,19 @@ export function equipmentTable(text: string, items: Named): EquipmentTable {
   const statNames = [...new Set([...equipment.map(({ stats }) => stats), ...scrolls.map(({ adds }) => adds)].flatMap(Object.keys))].sort();
 
   return Object.freeze<EquipmentTable>({
-    byId: (id) => byId.get(id) ?? null,
-    of: (name, gender = null, kind = null) => (byName.get(name) ?? []).filter((piece) => (gender === null || piece.gender === gender) && (kind === null || piece.kind === kind)),
-    sameBuild: (one, other) => one.slots === other.slots && one.kind === other.kind && inOrder(one.stats) === inOrder(other.stats),
-    kindOfType: (type) => TYPE_KINDS.find(([name]) => name === type)?.[1] ?? null,
-    typeOfKind: (kind) => TYPE_KINDS.find(([, its]) => its === kind)?.[0] ?? null,
-    scrollsFor: (kind) => [...(byKind.get(kind) ?? [])],
+    byId: (id) => byId.get(aWhole(id, "the ID that equipment.byId takes")) ?? null,
+    of: (name, gender = null, kind = null) => {
+      if (gender !== null) oneOf(gender, ["F", "M"], "the gender that equipment.of takes");
+      if (kind !== null) aWhole(kind, "the kind that equipment.of takes");
+      return (byName.get(straight(name)) ?? []).filter((piece) => (gender === null || piece.gender === gender) && (kind === null || piece.kind === kind));
+    },
+    sameBuild: (one, other) => aPiece(one) && aPiece(other) && one.slots === other.slots && one.kind === other.kind && inOrder(one.stats) === inOrder(other.stats),
+    kindOfType: (type) => {
+      if (type !== null && type !== undefined) aText(type, "the type that equipment.kindOfType takes");
+      return TYPE_KINDS.find(([name]) => name === type)?.[1] ?? null;
+    },
+    typeOfKind: (kind) => TYPE_KINDS.find(([, its]) => its === aWhole(kind, "the kind that equipment.typeOfKind takes"))?.[0] ?? null,
+    scrollsFor: (kind) => [...(byKind.get(aWhole(kind, "the kind that equipment.scrollsFor takes, such as 105 for overalls,")) ?? [])],
     shared: (name) => {
       const found = items.allNamed(name);
       const ids = found.flatMap((item) => item.ids);

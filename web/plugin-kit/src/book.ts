@@ -1,6 +1,6 @@
 // Plays an answer book: the messages of many runs, each with what the plugin drew. rust/dev/src/small_plugins.rs reads the same form.
 import type { Plugin } from "./leafpeek.js";
-import type { ToPlugin } from "./messages.js";
+import type { ToPlugin } from "./protocol.js";
 import { Stage, type With } from "./stage.js";
 import type { PluginFile } from "./tested.js";
 import { isFields, written } from "./written.js";

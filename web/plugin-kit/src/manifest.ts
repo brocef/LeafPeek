@@ -1,5 +1,8 @@
 // The manifest: the comment with which a plugin's file begins (docs/plugins.md, "With the kit").
 
+/** The number of the kit's contract, as `kit` in a manifest names it. It grows only when something is taken away or changes its meaning, and not when something is added. */
+export const KIT = 1;
+
 /** What the kit has to know of a manifest, as LeafPeek's core read it. */
 export interface Manifest {
   /** The kinds of events that the plugin gets. */

@@ -1,21 +1,22 @@
-// The messages between LeafPeek and a plugin, as JSON (docs/plugins.md, "In another language"). The kit reads and writes them, so a plugin sees only an `Event` and a `State`.
+// What a plugin sees of the messages between LeafPeek and it. The messages themselves are in protocol.ts.
 // test/answers/states.ts, which the core writes, holds the types here to what is really sent.
-import type { AtTheTop, Part, Shape } from "./elements.js";
+import type { EventKind, Events, KindOfEvent } from "./events.js";
 import type { Values } from "./values.js";
 
 /** The plugin's own settings, by the names in its manifest, as the player set them. */
 export type Settings = Readonly<Record<string, string | number | boolean>>;
 
-/** Something that happened in the game. docs/design.md, section 7.5, lists the kinds and what each one's `data` holds. */
-export interface Event {
-  kind: string;
+/** Something that happened in the game. `kind` says what `data` holds: see `Events`. */
+export type Event<Kind extends EventKind = EventKind> = { [Its in KindOfEvent<Kind>]: OneEvent<Its> }[KindOfEvent<Kind>];
+
+interface OneEvent<Kind extends keyof Events> {
+  kind: Kind;
   /** Which stretch of one character in one game window it belongs to. */
   stint: number;
   /** In seconds, on the clock of a state's `time`. `leafpeek.clock.secondsOf(time)` gives the seconds since 1970. */
   time: number;
   sequence: number;
-  /** Each kind has other data. */
-  data: Record<string, any>;
+  data: Events[Kind];
 }
 
 /** A value that was read. */
@@ -67,39 +68,5 @@ export interface State {
   look?: boolean;
 }
 
-export interface Hello {
-  type: "hello";
-  protocol?: number;
-  leafpeek?: string | null;
-  data_folder?: string;
-  settings?: Settings;
-  /** LeafPeek runs in development mode, and takes a plugin's `report`. Missing outside of it. */
-  development?: boolean;
-}
-
-/** From LeafPeek to a plugin. */
-export type ToPlugin =
-  | Hello
-  | { type: "event"; event: Event }
-  | ({ type: "state" | "now" } & State)
-  | { type: "click"; id: string }
-  | { type: "input"; id: string; text: string }
-  | { type: "page"; id: string; offset: number }
-  | { type: "handed"; data: unknown }
-  | { type: "settings"; settings: Settings }
-  | { type: "goodbye" };
-
 /** A reader, a part, a code, and the facts where only one part with this code is meant. */
 export type Told = [reader: string, part: string, code: string, facts?: Record<string, number | string>];
-
-/** From a plugin to LeafPeek: everything that it shows now. */
-export interface Draw {
-  type: "draw";
-  shapes: (Shape & AtTheTop)[];
-  panel: (Part & AtTheTop)[];
-  /** `at`: the number of a part of `panel`, from 0. */
-  explains?: { at: number; of: Told[] }[];
-  web_panel?: Part[];
-  overview?: Part[];
-  data: unknown;
-}

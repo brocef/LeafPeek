@@ -1,7 +1,9 @@
 // The rules are those of rust/helpers/src/presence.rs, and rust/books/helpers.jsonl holds both to the same answers.
 import type { Event, State } from "../messages.js";
 import type { Description, Values } from "../values.js";
-import { equal } from "./common.js";
+import { ofLeafPeek } from "../clocks.js";
+import { aNumber, aText, kindOf, options } from "../words.js";
+import { aState, equal } from "./common.js";
 
 /** Seconds without a sign after which the player is away. */
 const AWAY_AFTER = 120;
@@ -61,7 +63,11 @@ export class Presence {
   #windows: Set<string> | null = null;
 
   /** `time`: the `time` of the first state. `awayAfter`: the seconds without a sign after which the player is away, 120 without it. */
-  constructor(time: number, { awayAfter = AWAY_AFTER }: { awayAfter?: number } = {}) {
+  constructor(time: number, given: { awayAfter?: number } = {}) {
+    ofLeafPeek(time, "the time, which new Presence takes first,");
+    options(given, ["awayAfter"], "new Presence", "{ awayAfter: 300 }, after the time");
+    const { awayAfter = AWAY_AFTER } = given;
+    if (aNumber(awayAfter, "the awayAfter of a Presence") <= 0) throw new RangeError("the awayAfter of a Presence has to be more than 0 seconds");
     this.#awayAfter = awayAfter;
     this.#quietSince = time;
     this.#lastPicture = time;
@@ -74,6 +80,8 @@ export class Presence {
 
   /** A sign that your plugin knows of itself, such as a click on one of its buttons. `time`: that of the last state. */
   sign(time: number, words: string): Silence | null {
+    ofLeafPeek(time, "the time, which Presence.sign takes first,");
+    aText(words, "the sign in words, which Presence.sign takes second,");
     if (time <= this.#quietSince) return null; // told late, after a newer one
     const ended = { start: this.#quietSince, end: time, sign: words, away: this.#foundAt !== null };
     this.#quietSince = time;
@@ -82,18 +90,20 @@ export class Presence {
   }
 
   /** Takes in an event. The manifest has to name the kinds: exp_progress, the gain messages, stint_started, game_window_found and capture_resumed. */
-  hear({ kind, time, data }: Event): Silence | null {
+  hear(event: Event): Silence | null {
+    if (typeof event?.kind !== "string" || typeof event.data !== "object") throw new TypeError(`Presence.hear takes the whole event that on gives, and not ${event && typeof event === "object" ? "a part of it" : kindOf(event)}`);
     const words = ((): string | null => {
-      switch (kind) {
-        case "exp_progress": return typeof data.amount === "number" && data.amount > 0 ? "EXP" : null;
+      switch (event.kind) {
+        case "exp_progress": return typeof event.data.amount === "number" && event.data.amount > 0 ? "EXP" : null;
         case "exp_received": case "mesos_gained": case "item_gained": case "item_not_in_table": return "a gain message";
         case "stint_started": return "a new character";
         case "game_window_found": return "the game is back";
-        case "capture_resumed": return data.reason === "minimized" ? "the game is back" : null;
+        case "capture_resumed": return event.data.reason === "minimized" ? "the game is back" : null;
         default: return null;
       }
     })();
     if (words === null) return null;
+    const { time } = event;
     // It was in the very picture that made the silence long enough, or in one before it, and is told only now: they were not away
     if (this.#foundAt !== null && this.#quietSince < time && time <= this.#foundAt) this.#foundAt = null;
     return this.sign(time, words);
@@ -101,7 +111,7 @@ export class Presence {
 
   /** Takes in a state. One without a picture says nothing. */
   see(state: State): Silence | null {
-    const time = state.picture_time ?? null;
+    const time = aState(state, "Presence.see").picture_time ?? null;
     if (time === null || time < this.#lastPicture) return null;
     // Nothing is known of a gap, so the silence begins again after it. One as long as the whole time, such as the computer's sleep, is judged by the first picture after it: with a
     // sign in it somebody played meanwhile, and without one they were away

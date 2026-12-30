@@ -1,4 +1,7 @@
-import type { ComputersClock } from "./clock.js";
+import type { Clock } from "./clock.js";
+
+/** The time on the player's computer. */
+export type ComputersClock = Pick<Clock, "seconds" | "date">;
 
 const two = (number: number): string => String(number).padStart(2, "0");
 

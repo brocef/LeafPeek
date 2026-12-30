@@ -3,9 +3,10 @@
 // What each field may hold comes from rust/types/src/ui/elements.json, by described.ts. The rules between fields are written here, as they are there: each has a case in tests/ui_parts/refused.json.
 import { DESCRIBED } from "./described.js";
 import { LIMITS } from "./limits.js";
-import type { Draw } from "./messages.js";
+import type { Draw } from "./protocol.js";
 import { entryOf } from "./place.js";
 import { roomOf } from "./room.js";
+import { kindOf } from "./words.js";
 import { bytes, isFields, written } from "./written.js";
 
 export interface Field {
@@ -50,12 +51,6 @@ function wrong(place: string, what: string): never {
 
 const has = (fields: Fields, name: string): boolean => Object.hasOwn(fields, name);
 const list = (names: Iterable<string>): string => [...names].join(", ");
-
-function kindOf(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "a list";
-  return { boolean: "true or false", object: "an object", string: "a text", number: "a number" }[typeof value as string] ?? "nothing";
-}
 
 function text(value: unknown, place: string, name: string, longest: number = LIMITS.one_text): string {
   if (typeof value !== "string") return wrong(place, `${name} is ${kindOf(value)}, not text${typeof value === "number" ? ". Write String(…) around it" : ""}`);
@@ -264,7 +259,7 @@ function limits({ shapes, panel, web_panel, overview, explains, data }: Draw): v
     const found = rooms.reduce((sum, room) => sum + room[name], 0);
     if (found > LIMITS[name]) wrong("", `too much to draw: ${found} ${what}, and at most ${LIMITS[name]} are allowed. leafpeek.room says how many a list has`);
   }
-  if (bytes(written(data, ", ", ": ", true)) > LIMITS.data) wrong("", `too much data: more than ${LIMITS.data} bytes`);
+  if (bytes(written(data ?? null, ", ", ": ", true)) > LIMITS.data) wrong("", `too much data: more than ${LIMITS.data} bytes`);
 }
 
 /** Why LeafPeek would refuse this drawing, or undefined. `groups`: those that the manifest declares; undefined where it is not known. */

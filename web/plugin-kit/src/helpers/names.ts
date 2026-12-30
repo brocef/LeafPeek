@@ -1,4 +1,5 @@
 // Names of players. The rules are those of `same_name` in rust/plugin/src/lib.rs and of `said_of` in rust/reader/src/name_box.rs.
+import { aList, aText, kindOf } from "../words.js";
 import { LETTERS } from "./letters.js";
 
 /** How many columns the line of the seller's name has in a shop's window. */
@@ -9,6 +10,7 @@ const LINE = 85;
  * letter. null when a name is missing.
  */
 export function sameName(one: string | null | undefined, other: string | null | undefined): boolean | null {
+  for (const name of [one, other]) if (name !== null && name !== undefined) aText(name, "each name that sameName takes");
   return one && other ? one.replaceAll("I", "l") === other.replaceAll("I", "l") : null;
 }
 
@@ -41,6 +43,10 @@ function drawn(name: string, letters: Measures): { letter: string; begin: number
  * is another seller, or that the shop has just changed. Letters that agree prove little: many names have an e in the same place.
  */
 export function compareLetters(name: string, seen: readonly (readonly [letter: string, column: number])[]): NameSaid {
+  aText(name, "the name, which compareLetters takes first,");
+  for (const one of aList(seen, "the letters, which compareLetters takes second, such as player_shop's seller_letters,")) {
+    if (!Array.isArray(one) || typeof one[0] !== "string" || typeof one[1] !== "number") throw new TypeError(`compareLetters: one of the letters is no pair of a letter and its column, but ${kindOf(one)}`);
+  }
   // Nobody says from which kind of computer the letters are, so the kind that fits better counts
   const found = LETTERS.flatMap((letters: Measures): NameSaid[] => {
     const its = drawn(name, letters);
