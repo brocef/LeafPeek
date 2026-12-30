@@ -133,7 +133,7 @@ impl Played {
     }
 
     fn press(&mut self, button: &Button) {
-        self.press_at(button.x + button.width / 2.0, button.y + button.height / 2.0);
+        self.press_at(button.x + button.width - 3.0, button.y + button.height / 2.0); // a chip's name has the power sign on its left part
     }
 
     fn act(&mut self, action: Action) {
@@ -223,9 +223,9 @@ fn letters(button: &Button) -> Colour {
     texts(button).last().unwrap().colour
 }
 
-/// The colour of a power sign's ring.
+/// The colour of a power sign's lines.
 fn sign(button: &Button) -> Colour {
-    button.drawn.iter().find_map(|shape| if let Shape::Dot(dot) = shape { dot.ring } else { None }).unwrap()
+    button.drawn.iter().find_map(|shape| if let Shape::Line(line) = shape { Some(line.colour) } else { None }).unwrap()
 }
 
 const ALL: [bool; 3] = [true; 3];
@@ -286,7 +286,7 @@ fn what_is_hidden_and_what_is_folded_are_kept_apart_and_outlast_a_restart() {
 fn a_card_folded_for_want_of_room_is_hidden_and_shown_as_any_other() {
     let long = |name, title| Plugin { name, title, rows: 14, marks: false, ..TRACKER };
     let mut played = played(&[long("a", "Aa"), long("b", "Bb"), long("c", "Cc")]);
-    played.picture = (400, 420);
+    played.picture = (420, 420);
     played.later(100);
     let folded = |played: &Played| ["a", "b", "c"].into_iter().filter(|name| played.dot(name).fill == Some(colour(Named::Lichen))).collect::<Vec<_>>();
     let before = folded(&played);
@@ -397,7 +397,7 @@ fn a_plugin_keeps_its_place_in_the_dock_whatever_it_draws() {
     }
 }
 
-/// From the left edge of the dot to the right edge of the name, a press does one thing: nothing on the dot, then what the sign does, then what the name does.
+/// Over the whole chip a press does one thing: on the sign what the sign does, and on the dot, the name and all else what the name does. None reaches the game.
 #[test]
 fn a_press_meant_for_one_never_does_the_other() {
     for text in [TEXT_SIZES.0, 1.0, TEXT_SIZES.1] {
@@ -408,12 +408,13 @@ fn a_press_meant_for_one_never_does_the_other() {
         let (dot, power, name) = (played.dot("tracker"), played.power("tracker"), played.name("tracker"));
         let least = Sizes::new(1.0, text).hit;
         assert!([&power, &name].iter().all(|button| button.width >= least && button.height >= least), "{text}: {power:?} {name:?}");
-        assert!(dot.x + dot.diameter / 2.0 <= power.x && (power.x + power.width - name.x).abs() < 1e-9, "{text}");
+        assert!(name.x < dot.x - dot.diameter / 2.0 && dot.x + dot.diameter / 2.0 <= power.x, "{text}");
+        assert!(power.y == name.y && power.height == name.height, "{text}");
         assert!(
             played
                 .buttons()
                 .iter()
-                .all(|button| button.x >= name.x + name.width || button.x + button.width <= power.x || [&power, &name].contains(button) || button.y > power.y + power.height)
+                .all(|button| button.x >= name.x + name.width || button.x + button.width <= name.x || [&power, &name].contains(button) || button.y > power.y + power.height)
         );
         // What each draws lies in its own area, where a canvas would else cut it
         for shape in &power.drawn {
@@ -427,21 +428,17 @@ fn a_press_meant_for_one_never_does_the_other() {
             };
             assert!(left >= power.x && right <= power.x + power.width && top >= power.y && bottom <= power.y + power.height, "{text}: {shape:?} in {power:?}");
         }
-        assert!(texts(&name).iter().all(|text| text.x > name.x && text.x + width(&text.text, text.size) <= name.x + name.width), "{text}");
+        assert!(texts(&name).iter().all(|text| text.x > power.x + power.width + 2.0 * least / 20.0 && text.x + width(&text.text, text.size) <= name.x + name.width), "{text}");
+        // In the order in which the screen gives them, since the first of two lies on top
+        let found: Vec<Shape> = played.buttons().into_iter().filter(|button| [&power, &name].contains(button)).cloned().map(Shape::from).collect();
         let middle = power.y + power.height / 2.0;
-        let mut x = dot.x - dot.diameter;
+        let mut x = name.x;
         while x < name.x + name.width {
             let mut played = started(&Arc::new(Memory::new(|| 0.0)), &[TRACKER]);
-            played.shapes = vec![power.clone().into(), name.clone().into()];
+            played.shapes = found.clone();
             played.press_at(x, middle);
-            let wanted = if x < power.x {
-                (ALL, 0)
-            } else if x < name.x {
-                (ALL, 1)
-            } else {
-                (NONE, 0)
-            };
-            assert_eq!((played.draws(), played.asked().len()), wanted, "{text}: at {x}, the sign from {}, the name from {}", power.x, name.x);
+            let wanted = if (power.x..power.x + power.width).contains(&x) { (ALL, 1) } else { (NONE, 0) };
+            assert_eq!((played.draws(), played.asked().len()), wanted, "{text}: at {x}, the sign from {}, the chip from {}", power.x, name.x);
             x += 0.5;
         }
     }

@@ -17,7 +17,7 @@ pub enum DockItem {
         drag: Option<Drag>,
         pace: Option<String>,
     },
-    /// A plugin's chip: its dot, its power sign and its name. The last two are a button each, and the dot is part of neither.
+    /// A plugin's chip: its dot, its power sign and its name. The power sign is a button that lies on the name's, which is the whole chip.
     Chip(DockChip),
     Divider,
     /// The countdown to a capture.
@@ -156,10 +156,14 @@ fn name_left(sizes: &Sizes) -> f64 {
     power_left(sizes) + power_width(sizes)
 }
 
-/// How wide the area is that takes a press for the name. A hair is left before the letters, so that none is cut at its edge.
+/// So many interface pixels of the name's area lie before its letters.
+const BEFORE_NAME: f64 = 3.0;
+
+/// How wide the area is that takes a press for the name. It begins a gap before the letters: a press a little left of them is still meant for the name, and must not
+/// turn the plugin off.
 fn name_width(chip: &DockChip, sizes: &Sizes, measure: Measure) -> f64 {
     let text = sign_width(chip.from_file, sizes, measure) + width(measure, &chip.drawn, &sizes.font(Step::Label));
-    f64::max(sizes.border + text + sizes.chip_pad / 2.0, sizes.hit)
+    f64::max(BEFORE_NAME * sizes.u + text + sizes.chip_pad / 2.0, sizes.hit)
 }
 
 /// The least that a name is cut to, in interface pixels at the usual text size.
@@ -286,42 +290,50 @@ pub fn dock_shapes(items: &[DockItem], sizes: &Sizes, measure: Measure, x: f64, 
     shapes
 }
 
-/// A chip. Its surface and its dot are drawn below its two buttons, each of which draws only its own part: a canvas cuts a button's shapes to its area.
+/// A chip. Its surface and its dot are drawn below its two buttons. The name's is the whole chip, with the dot, so that no press on a chip reaches the game. The power sign
+/// lies on it: of two buttons the first lies on top.
 fn chip_shapes(chip: &DockChip, sizes: &Sizes, measure: Measure, place: Rect) -> [Shape; 4] {
     let label = sizes.font(Step::Label);
     let sign = Rect::new(place.x + power_left(sizes), place.y, power_width(sizes), place.height);
-    let left = place.x + name_left(sizes);
-    let name = Rect::new(left, place.y, place.right() - left, place.height);
     let mut texts: Vec<Shape> = Vec::new();
-    let mut at = name.x + sizes.border;
+    let mut at = place.x + name_left(sizes) + BEFORE_NAME * sizes.u;
     if chip.from_file {
-        texts.push(sizes.font(Step::Caption).text_in(at, name.y, SIGN, ink(Named::Lichen), name.height).into());
+        texts.push(sizes.font(Step::Caption).text_in(at, place.y, SIGN, ink(Named::Lichen), place.height).into());
         at += sign_width(true, sizes, measure);
     }
     let letters = if chip.shown { Named::Vellum } else { Named::Lichen };
-    texts.push(label.text_in(at, name.y, chip.drawn.as_str(), ink(letters), name.height).into());
+    texts.push(label.text_in(at, place.y, chip.drawn.as_str(), ink(letters), place.height).into());
     // Never drawn: what a log or a test calls it
     let turns = format!("{} {}", if chip.power == Power::Off { "Turn on" } else { "Turn off" }, chip.name);
     [
         surface(sizes, place, Named::Understory).into(),
         dot_shape(sizes, chip.dot, place.x + sizes.chip_pad / 2.0, place.y).into(),
         drawn_button(sign, &turns, chip.turn.clone(), &label, power_shapes(sizes, chip.power, sign)).into(),
-        drawn_button(name, &named(&chip.name, chip.from_file), chip.press.clone(), &label, texts).into(),
+        drawn_button(place, &named(&chip.name, chip.from_file), chip.press.clone(), &label, texts).into(),
     ]
 }
 
-/// The usual sign for power, in the middle of its area: a ring that is open at the top, and a line that comes in there.
+/// So many short lines make the power sign's ring.
+const RING: u8 = 12;
+/// How far the ring is open on each side of its top, in degrees.
+const OPEN: f64 = 42.0;
+
+/// The usual sign for power, in the middle of its area: a ring that is open at the top, and a line that comes in there. The ring is made of lines, and not of a whole
+/// one with a cover over its top: on a dock that is drawn faint such a cover is half clear, and the ring looks closed.
 fn power_shapes(sizes: &Sizes, power: Power, area: Rect) -> Vec<Shape> {
     let (side, thick, colour) = (power_side(sizes), 1.5 * sizes.u * f64::max(1.0, sizes.t * 0.8), power.ink());
     let (x, y) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
-    let top = y + thick / 2.0 - side / 2.0;
-    let line = |from: f64, to: f64, thickness: f64, colour| Line { colour, thickness: Some(thickness), ..Line::new(x, from, x, to) };
-    vec![
-        Dot { ring: Some(colour), ring_width: thick, ..Dot::new(x, y + thick / 2.0, side) }.into(),
-        // The opening is no higher than the ring, since it would show on a dock that is drawn faint
-        line(top, top + 1.5 * thick, 3.0 * thick, ink(Named::Understory)).into(),
-        line(top - thick, y, thick, colour).into(),
-    ]
+    let line = |from: (f64, f64), to: (f64, f64)| Line { colour, thickness: Some(thick), ..Line::new(from.0, from.1, to.0, to.1) };
+    let far = (side - thick) / 2.0;
+    // Each line goes a little over its ends, or a hair of the ground shows between two
+    let each = (360.0 - 2.0 * OPEN).to_radians() / f64::from(RING);
+    let half = far * (each / 2.0).tan() + 0.08 * thick;
+    let ring = (0..RING).map(|number| {
+        let (sin, cos) = (OPEN.to_radians() + each * (f64::from(number) + 0.5)).sin_cos();
+        let middle = (x + far * sin, y + thick / 2.0 - far * cos);
+        line((middle.0 - half * cos, middle.1 - half * sin), (middle.0 + half * cos, middle.1 + half * sin))
+    });
+    ring.chain([line((x, y - thick / 2.0 - side / 2.0), (x, y))]).map(Shape::from).collect()
 }
 
 fn surface(sizes: &Sizes, place: Rect, fill: Named) -> RoundedBox {
