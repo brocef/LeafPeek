@@ -46,6 +46,8 @@ If you never show the inventory, everything is as before: `20 × Horny Mushroom 
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
+`spot?` stands there when a shop probably sells its place: one cheap thing, such as an ore, for 100,000 mesos or more and at least 1,000 times what an NPC shop pays. Such prices count for no market value; an item's page says how many were left out.
+Equipment, scrolls and throwing stars are never marked so, since a high price can be real there.
 After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. Throwing stars are only sold as a whole stack, so all their prices are for a stack, however many stars it holds. "Sold" is what the item sold for in those shops in the last days,
 and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
 On a line below stands the last price you listed that item for in your own shop, and how long ago.

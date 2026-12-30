@@ -46,7 +46,7 @@ The step that changes most answers, so it stands alone in a commit.
 - `page/cells.rs`: the chip and its hint.
 - `page/shop.rs`: the open shop and the Overview's card.
 - `page/items.rs`: who lists the item, what was recorded last, the last own price, and the line on left-out prices.
-- `rust/market/tests/pages.rs`: criteria 8 and 9.
+- `rust/market/tests/spot_price.rs` and `spot_values.rs`: criteria 8 and 9.
 
 ## 6. The situations for the version in TypeScript
 

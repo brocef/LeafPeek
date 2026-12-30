@@ -63,7 +63,7 @@ A price is a spot price when all of this holds:
 
 - **The item:** every item of that name is of the category Etc or Use, and none is sold as a whole stack (`stacks::whole_stack`).
 - **What an NPC pays:** it is known, the same for all items of the name (`items::npc_price`), and 2 mesos or more. **1 meso says nothing:** all 218 scrolls have it, and so do Flaming Feather and other things for quests. This keeps scrolls out.
-- **The price for one:** the row's price, divided by its bundle. It is 100,000 or more, and 1,000 times or more what an NPC pays. The first number protects things of which an NPC pays 2 to 99 mesos.
+- **The price for one:** the row's price, divided by its bundle. It is a finite number, 100,000 or more, and 1,000 times or more what an NPC pays. The first number protects things of which an NPC pays 2 to 99 mesos.
 
 **The number of pieces does not matter.** A sold row does not tell how many there were, so a rule for single pieces would change its mind when a row sells. In the records it makes no difference: with and without it the same 4 listings are taken. The dearest stack by this measure is White Potion, at 886 times and 31,000. The markets of section 5 are the same too, since they have prices only.
 
@@ -145,7 +145,7 @@ The last line is 0% because the rule knows every spot in these markets. For an i
 | 7 days in the list, lowest and highest now, averages | No | The figure of the others, or "–" |
 | "Seen listed", "Seen sold" | No | They tell how well the item sells |
 | Deals, and their count on the panel | No | "spot?" and no colour |
-| Last own price | No | The one before it. If there is none: "only for a spot" on the page, nothing on the overlay |
+| Last own price | No | The one before it. If there is none: "only for your spot" on the page, nothing on the overlay |
 | Beside the window "To sell" | No | The values and the last own price without spots |
 | The search and the list of items | The item stays | "–" where nothing else is known |
 | Who lists an item now, and what was recorded last | The row stays | "spot?" in its line |
@@ -160,20 +160,20 @@ An item's details say in one line how many prices were left out: "2 prices are l
 
 - **On the overlay** it stands where the percent stands, black on white, also in place of "-". It is as wide as a percent and gives way as a percent does. The rest of the line stays: `500,000, market sold 400`.
 - **A sold row** has it too, or `500,000, market sold 400` would puzzle.
-- **On the page** it is a chip without a colour. A sold row keeps its chip "SOLD", with "spot?" below. Pointing at it says: "One cheap piece for a very high price: this shop probably sells its spot."
+- **On the page** it is a chip without a colour. A sold row keeps its chip "SOLD", with "spot?" below. Pointing at it says: "One cheap thing for a very high price: this shop probably sells its spot."
 - **In the player's own shop** it stands too, and shows that the price will not count.
 - The switch "Deals" hides it on the overlay, with the percent.
 
 ### 9. The answer books, and the version in TypeScript
 
-- **Python's books** stay as they are. A case that is to differ is named with its reason in the list of its comparison in `rust/dev/src/`, and the new answer gets a test (CONTRIBUTING.md, "Answer books"). `market-store` has no such list yet and gets one. It compares single differences, so only the changed answers are let through, not whole runs.
+- **Python's books** stay as they are. A case that is to differ is named with its reason in the list of its comparison in `rust/dev/src/`, and the new answer gets a test (CONTRIBUTING.md, "Answer books"). `market-store` has no such list yet and gets one. Of two of its runs only the kinds of answers that change are let through. Four evenings of `market` are left out whole, since `market-played` has the same four with the new answers.
 - **`market-played`** is not Python's. It is written anew by `cargo dev write-played market`, after a look at each difference.
 - **How many differ** is known only once the code is there. A search found Topaz and Opal at such prices in 6 lines of `market`, 4 of `market-store` and 9 of `market-played`. The lines that only counting after the leaving out changes were not counted.
 - **The version in TypeScript** is compared with `market-played`. So the situations of this spec are played there: that carries the rule over. The kit has what the rule needs: `npcPrice` and `allNamed` (`web/plugin-kit/src/items.ts`). The situations use names that the item table has, or the rule would never say yes there.
 
 ### 10. The cost
 
-The rule looks up a name in the item table, a search by halves among some 5,000 names, and compares a few numbers. An item's name is looked up once for all its records. It asks the database nothing new. The values are kept for up to a minute already (`analyzer.rs`, `values`). A row on screen is judged once for each picture, 6 rows at most. This was not measured yet; criterion 12 does it.
+The rule looks up a name in the item table, a search by halves among some 5,000 names, and compares a few numbers. An item's name is looked up once for all its records. It asks the database nothing new. The values are kept for up to a minute already (`analyzer.rs`, `values`). A row on screen is judged once for each picture, 6 rows at most. Measured as criterion 12 says, before and after in turns: 0.71 to 0.74 ms for a call before, 0.71 to 0.72 ms after.
 
 ## Acceptance criteria
 

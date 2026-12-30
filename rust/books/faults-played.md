@@ -78,3 +78,12 @@ does not follow its description. The book notices all three. At first it did not
 
 A review planted 31 faults of its own by hand, such as a click on a row that does nothing, or an unsaved session that Clear drops. It found four gaps with them. The books as they are now notice all but one: the 2
 minutes for a setting that the host never leaves out (above).
+
+## The prices of shops that sell their spot (2026-12-30)
+
+`leafpeek-dev faults spot_price --package market` plants 17 faults in the rule. The played book notices 15. The two others:
+
+- **An NPC price above 2 in place of above 1:** noticed since an apple, for which an NPC pays 2 mesos, stands in the situation "at the limits". It was put there after this run.
+- **Endless prices:** no picture gives one. A test beside the rule has it.
+
+With the whole rule taken out, 8 of the 268 runs differ: the four situations "spots: …" and four evenings.
