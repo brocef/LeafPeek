@@ -87,7 +87,14 @@ LeafPeek takes away what a browser has besides, such as `fetch`. An `import` fai
 
 **What stays as it is.** The number under `kit` grows only when something is taken away from the kit or changes its meaning, and not when something is added. A LeafPeek with a lower number refuses the plugin, and says that it needs a newer LeafPeek.
 
-**A wrong input is an error.** A misspelt setting, a time of the wrong clock or a word that LeafPeek does not know gives no empty answer: the error names the place and, where it can, the right word.
+**What is newer than some players' LeafPeek.** Since the number stays the same when something is added, ask for it with `in` before you read it. `"party_bonus" in event.data && event.data.party_bonus` works with every LeafPeek, and so does `"helpers" in leafpeek`. To read it without asking is an error in a LeafPeek that does not have it yet. `leafpeek.version` says which one it is, such as `"0.5.0"`.
+
+**A wrong input is an error.** A time of the wrong clock or a word that LeafPeek does not know gives no empty answer: the error names the place and, where it can, the right word.
+
+**A misspelt name is an error too,** in everything that LeafPeek gives: `state.vales`, `state.areas.player_shpo`, `state.values.level.vale`, `event.tiem`, `settings.gaol`.
+
+- **What is not there now is no mistake.** A value that was not read yet, or the area of a closed window, is `undefined`: write `state.values.level?.value`.
+- **It is an ordinary object otherwise.** `structuredClone`, `{ ...state.values }`, `JSON.stringify` and `console.log` work on it. In a copy a misspelt name is `undefined` again.
 
 ### What it draws
 
@@ -234,7 +241,7 @@ export default ({ draw, settings }) => {
 
 - **A mistake is told with its place,** such as `item 2 of draw, row 14, cell 3, number is NaN`: the second entry of the list that `draw` gave. Entries that are left out count too.
 - **The same error is written once** for each function, and then counted.
-- **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
+- **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place, and call a field that LeafPeek does not know `field 2`. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
   keys of objects, and use a `Map`.
 - **`play` says more** (below): also why LeafPeek would refuse a drawing.
 
@@ -246,13 +253,13 @@ export default ({ draw, settings }) => {
 | `draw(gives)` | `gives(state)` is the panel and the shapes |
 | `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"). With `null` they show the panel; an empty list is a page with nothing on it |
 | `data(gives)` | whatever JSON can hold, for pages that want more. Asked before `draw` |
-| `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is missing in a web page: ask `"folder" in settings` before you read it |
+| `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is there only in local development, and to read it in a web page is an error: ask `"folder" in settings` first |
 | `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
 | `clicked(does)` | a click on what has an `id` and no function |
 | `end(does)` | the plugin ends, and has 2 seconds at most. `does` may be `async`. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go |
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
-| `clock.secondsOf(time)` | the seconds since 1970 of a state's or an event's `time`, or of a value's `read_at`. Those are on LeafPeek's own clock, which is no date: write `{ time: clock.secondsOf(event.time) }` in a drawing |
+| `clock.secondsOf(time)` | the seconds since 1970 of a state's or an event's `time`, or of a value's `read_at`. Those are on LeafPeek's own clock, which is no date: write `{ time: clock.secondsOf(event.time) }` in a drawing. LeafPeek has every time in seconds, and refuses the milliseconds of `Date.now()` |
 | `version` | LeafPeek's version |
 | `helpers` | answers to questions that many plugins have, such as how much EXP an hour brings (["The kit's helpers"](#the-kits-helpers)) |
 | `items`, `equipment`, `maps` | what LeafPeek knows of the game (["The game's tables"](#the-games-tables)) |
@@ -260,7 +267,7 @@ export default ({ draw, settings }) => {
 | `look` | the colours of LeafPeek's look (the same) |
 | `limits`, `room(list)` | the ["limits"](#ui-parts) of a drawing, and how much of them this list takes. Both have the names of the table there: `room(list).entries` is at most `limits.entries` |
 | `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
-| `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. It is asked only in that mode, after `draw`. So far LeafPeek takes it from its own plugins alone |
+| `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. It is asked only in that mode, after `draw`; `null` says that there is nothing. So far LeafPeek takes it from its own plugins alone |
 
 **Call these while the plugin starts,** in its own function: `on`, `draw`, and all that take a function of yours. Later, such as inside of `draw`, they are an error. The plugin's function itself cannot be `async` yet.
 
@@ -413,6 +420,7 @@ test("two kills are counted", () => {
 
 - **So far this works only in a copy of LeafPeek's repository,** after `npm install` and `npm run build:kit`: the kit is not published yet. Your file and its test can lie in any folder of it.
 - **`play` takes the plugin's file,** so that the manifest at its head counts too. It looks at the manifest as LeafPeek does, fills in the settings' defaults, and leaves out the panels that the manifest does not name. It also takes the function alone: then it knows no manifest, and no defaults.
+- **It can be in TypeScript,** `kill-counter.ts`, as far as that adds only types: Node takes them away, and refuses an `enum`. LeafPeek itself takes JavaScript alone.
 - **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust.
 - **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
 - **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
@@ -459,7 +467,7 @@ test("two caps are worth 600 mesos", () => {
 | Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
 
 - **Those with a capital letter are made with `new`,** once, where your plugin starts. They remember what you give them. The others are plain functions and numbers.
-- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock: a helper refuses its time. To show such a time as a date, take `leafpeek.clock.secondsOf(time)`.
+- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock. A helper that is given a time refuses one of that clock. One that is given a whole state, such as `RememberedShop`, `ShopSlots`, `lookedAt` and `Presence.see`, takes the times in it as they are: hand it the state that `draw` got, unchanged. To show such a time as a date, take `leafpeek.clock.secondsOf(time)`.
 - **`null` means that it is not known.** No helper guesses.
 
 ### A rate, and time that does not count
@@ -497,7 +505,8 @@ The manifest needs `events: [exp_progress, capture_paused, capture_resumed]` and
 - **`add(time, amount)`** takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain.
 - **`perHour(time)`** is `null` until 30 seconds count (`RateTracker.shortest`).
 - **To begin anew** make a new `RateTracker`, and keep the old `Stretches`, as `reset` does here. A new `Stretches` would not know of a pause that goes on just then.
-- **`add` refuses a time before the last one.** It takes the time first, and then the amount.
+- **`add` takes the time first, and then the amount.** An event has the time of its picture, so it may come late: an amount from before the last one still counts, and one from before the start does not. Only a time more than a day before the last one is refused.
+- **An amount that is `null`** cannot be told, as `exp_progress` has it sometimes. It changes nothing.
 - **Without `leftOut`** the tracker keeps the time that it leaves out itself. `skip(start, end)` then tells it of a stretch.
 
 **`Stretches`** is time that does not count. Each second is left out once, however many reasons there are.
@@ -1610,7 +1619,7 @@ or send `null`, for none; an empty list is a page with nothing on it. Its places
 `overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
 `null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
 
-`report` is optional, and taken in development mode from LeafPeek's own plugins alone. No page and no program gets it. It can be any JSON value, up to the size of `data`.
+`report` is optional, and taken in development mode from LeafPeek's own plugins alone. No page and no program gets it. It can be any JSON value, up to the size of `data`, and `null` says that there is none.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line
