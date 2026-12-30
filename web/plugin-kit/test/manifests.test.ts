@@ -1,0 +1,42 @@
+// The function for tests refuses the manifests that LeafPeek's core refuses, in the same words. rust/host/src/plugins/package.rs asks the core the same.
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { FIELDS, declared } from "../src/declared.js";
+import { FIELDS as KINDS } from "../src/events.js";
+import { KIT, manifestOf } from "../src/manifest.js";
+import { ANNOUNCED, PANELS } from "../src/panels.js";
+import { TABLES } from "../src/tables.js";
+import { play } from "../src/testing.js";
+
+interface Cases {
+  events: string[]; fields: string[]; tables: string[]; panels: string[]; announced: string[]; kit: number;
+  files: { file: string; manifest: string | null }[];
+  refused: { manifest: string; why: string }[];
+  taken: { manifest: string; gives: Record<string, string[]> }[];
+}
+const cases: Cases = JSON.parse(readFileSync(new URL("../../../tests/plugin-manifests.json", import.meta.url), "utf8"));
+
+test("the core and the kit know the same names", () => {
+  const { events, fields, tables, panels, announced, kit } = cases;
+  expect({ events, fields, tables, panels, announced, kit }).toEqual({ events: Object.keys(KINDS), fields: FIELDS, tables: TABLES, panels: PANELS, announced: ANNOUNCED, kit: KIT });
+});
+
+test("the manifest is found in the same files", () => {
+  for (const { file, manifest } of cases.files) expect(manifestOf(file), JSON.stringify(file)).toBe(manifest);
+});
+
+test("the same manifests are refused, in the same words", () => {
+  expect(cases.refused.length).toBeGreaterThan(90);
+  for (const { manifest, why } of cases.refused) {
+    let said = "";
+    try { play(() => {}, [], { manifest }); } catch (error) { said = (error as Error).message; }
+    expect(said, manifest).toBe(`the manifest: ${why}`);
+  }
+});
+
+test("the same manifests are taken, and say the same", () => {
+  for (const { manifest, gives } of cases.taken) {
+    const { events, reads, tables, groups, settings, localSettings: local } = declared(manifest);
+    expect({ events, reads: [...(reads === "all" ? PANELS : reads)].sort(), tables, groups, settings: [...settings.keys()], local }, manifest).toEqual(gives);
+  }
+});

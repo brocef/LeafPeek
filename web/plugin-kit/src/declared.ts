@@ -1,5 +1,5 @@
-// What a manifest says, checked for the function for tests. LeafPeek's core is the judge (rust/host/src/plugins/manifest.rs and settings/declare.rs), and these are its rules. Where the core
-// leaves out a setting or a group and writes a line into its log, this is an error: whoever tests the plugin is the one who can mend it.
+// What a manifest says, checked for the function for tests. LeafPeek's core is the judge (rust/host/src/plugins/package.rs), and these are its rules, in the same
+// words: tests/plugin-manifests.json holds both to that. A change here is made there too.
 import { noKind } from "./events.js";
 import { KIT, type Manifest } from "./manifest.js";
 import type { Settings } from "./messages.js";
@@ -27,10 +27,12 @@ export interface Known extends Manifest {
 
 type Fields = Record<string, unknown>;
 
-const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
+/** @internal */
+export const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
 const OF_A_SETTING = ["type", "default", "description", "minimum", "maximum", "local"];
 const TYPES = ["text", "integer", "number", "boolean"];
 /** YAML reads these as true, false or nothing. */
+const CORE = "core"; // whose settings lie beside the plugins'
 const YAML_WORDS = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /** Letters, and how many groups there can be: rust/types/src/ui/check/words.rs. */
 const [LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, LONGEST_GROUP, LONGEST_DESCRIPTION, MOST_GROUPS] = [40, 40, 16, 120, 200, 8];
@@ -114,6 +116,7 @@ export function declared(text: string): Known {
   knownFields(given, FIELDS, "");
   const { name, title, short_title, version, kit, events = [], reads, tables = [], every_picture } = given;
   if (typeof name !== "string" || !/^[a-z0-9_-]{1,40}$/.test(name)) throw wrong(`it needs a "name", of 1 to ${LONGEST_NAME} of the letters a to z, digits, _ and -`);
+  if (name === CORE) throw wrong(`its "name" cannot be ${CORE}, which names the settings of LeafPeek's core`);
   if (title === undefined || title === null || typeof title === "object" || String(title) === "" || lettersOf(String(title)) > LONGEST_TITLE) throw wrong(`it needs a "title", of 1 to ${LONGEST_TITLE} letters`);
   if (short_title !== undefined && short_title !== null && (typeof short_title !== "string" || lettersOf(short_title) > SHORT_TITLE)) throw wrong(`its "short_title" has to be a text of at most ${SHORT_TITLE} letters`);
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw wrong(`it needs a "version" of three numbers, such as 1.0.0`);

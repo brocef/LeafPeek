@@ -40,7 +40,8 @@ pub struct Programs {
     pub files: Arc<dyn Files>,
     /// The environment that they get, LeafPeek's own.
     pub environment: Vec<(OsString, OsString)>,
-    /// How a plugin that comes with LeafPeek is started, which is this same program with another command. None for any other, whose plugin.yaml says it.
+    /// How LeafPeek itself starts a plugin: one that comes with it, which is this same program with another command, and one that is a file in JavaScript. None for
+    /// any other, whose plugin.yaml says it.
     pub own: OwnCommand,
     pub barred: Barred,
 }

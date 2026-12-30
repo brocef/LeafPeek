@@ -35,11 +35,15 @@ class Lines {
 
 const fail = (number: number, what: string): Error => new Error(`line ${number} of the manifest: ${what}. The kit's function for tests reads only plain YAML; LeafPeek itself may read it`);
 
-function plainWord(word: string): Yaml {
+/** What YAML 1.1, by which LeafPeek reads, takes for a number in base 2, 8, 16 or 60, one with an exponent or with _, or a date. */
+const UNUSUAL = /^[-+]?(0b[01_]+|0x[\da-f_]+|0[\d_]+|\d[\d_]*(:[0-5]?\d)+(\.[\d_]*)?|\d+_[\d_]*(\.[\d_]*)?|(\d[\d_]*\.?[\d_]*|\.\d[\d_]*)e[-+]?\d+|\d+\.\d*_[\d_]*|\.(inf|nan))$|^[-+]\.\d|^\d{4}-\d\d?-\d\d?(t|\s+\d|$)/i;
+
+function plainWord(word: string, number: number): Yaml {
   if (/^(~|null)?$/i.test(word)) return null;
   if (/^(true|yes|on)$/i.test(word)) return true;
   if (/^(false|no|off)$/i.test(word)) return false;
-  return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(word) ? Number(word) : word;
+  if (UNUSUAL.test(word)) throw fail(number, "such a number or date is not known here. Write a text in quotes, and a number with plain digits");
+  return /^([-+]?\d+\.?\d*|\.\d+)$/.test(word) ? Number(word) : word;
 }
 
 /** What stands in brackets, in quotes, or as a word, from this place of the text on; and where it ends. */
@@ -85,7 +89,7 @@ function flow(text: string, from: number, number: number, inside: boolean): [Yam
   word.lastIndex = at;
   const found = word.exec(text)?.[0] ?? "";
   if (!inside && /:(\s|$)/.test(found)) throw fail(number, "a second name with a colon stands in its value, or in a line below that begins too far to the right");
-  return [plainWord(found.trim()), at + found.length];
+  return [plainWord(found.trim(), number), at + found.length];
 }
 
 function value(text: string, number: number): Yaml {
@@ -127,6 +131,6 @@ export function readYaml(text: string): { [name: string]: Yaml } {
   const lines = new Lines(text);
   const first = lines.next();
   const found = first ? block(lines, first.indent) : null;
-  if (typeof found !== "object" || found === null || Array.isArray(found)) throw new Error("the manifest is no list of names and values");
+  if (typeof found !== "object" || found === null || Array.isArray(found)) throw new Error("the manifest: it is no list of names and values");
   return found;
 }

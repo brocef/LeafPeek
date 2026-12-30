@@ -278,6 +278,7 @@ mod tests {
             reads: None,
             names: None,
             says_reads: true,
+            package: None,
         };
         let time = Mutex::new(0.0);
         let clock = move || {
