@@ -1,0 +1,10 @@
+tcw-version: 4.5.0
+title: All of the repository's documentation is reviewed and written anew
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
+blocked-by:
+- leafpeek.work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer
+- leafpeek.work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not
+- leafpeek.work/2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked
+- leafpeek.work/2026-12-29-take-out-browser-share-browser-app-and-host-process

@@ -1,0 +1,5 @@
+tcw-version: 4.5.0
+title: Players run LeafPeek in the browser, plugins stand apart from the core, and
+  the overlay only draws
+stage: request
+priority: medium
