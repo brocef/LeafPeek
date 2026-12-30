@@ -279,6 +279,7 @@ mod tests {
             groups: Vec::new(),
             group_problems: Vec::new(),
             reads: None,
+            names: None,
             says_reads: true,
         };
         let time = Mutex::new(0.0);

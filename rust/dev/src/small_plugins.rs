@@ -147,7 +147,8 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if given.get("type").and_then(Json::text) == Some("state") {
             state = given.clone();
         }
-        given = unpacked(&given);
+        let plugin = if book == "plugin quester" { "party_quester" } else { "debugger" };
+        given = web::plugins::as_it_gets(plugin, &unpacked(&given));
         let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
             rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))

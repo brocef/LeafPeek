@@ -52,7 +52,8 @@ impl Playing {
     fn step(&mut self, line: &Json, seen: &mut Seen) -> Result<Vec<(String, String)>, String> {
         let at = line.get("at").and_then(Json::number).ok_or("no time")?;
         self.evening.hold(line.get("held").and_then(Json::text))?;
-        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?.map(crate::plugins::without_follows);
+        let message = web::plugins::as_it_gets("market_analyzer", line.get("message").ok_or("no message")?);
+        let gave = self.evening.answer(at, &message)?.map(crate::plugins::without_follows);
         let mut found = Vec::new();
         match (line.get("draw").and_then(Json::object), &gave) {
             (None, None) => {}
@@ -72,11 +73,10 @@ impl Playing {
         }
         let database = self.evening.changes()?;
         differences(line.get("database").unwrap_or(&Json::Null), &database, "database", &mut found);
-        if let Some(priced) = &mut self.priced {
-            let message = (at, line.get("message").ok_or("no message")?);
-            if let Err(why) = npc_prices::step(priced, message, (gave.as_ref(), &log, &database), &mut self.shop, seen) {
-                found.push(("with NPC prices".to_owned(), why));
-            }
+        if let Some(priced) = &mut self.priced
+            && let Err(why) = npc_prices::step(priced, (at, &message), (gave.as_ref(), &log, &database), &mut self.shop, seen)
+        {
+            found.push(("with NPC prices".to_owned(), why));
         }
         Ok(found)
     }

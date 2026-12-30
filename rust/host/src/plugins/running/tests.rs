@@ -203,7 +203,9 @@ fn a_step_after_the_closing_starts_nothing() {
     plugins.close();
     plugins.step(0.0, Object::new());
     // As when the closing comes after `Plugins::step` looked whether it was closed
-    only(&plugins).step(1.0, &Arc::default());
+    let nothing = || Lines::new(|_| Json::Null);
+    let told = Told { look: OfLooks(nothing()), showings: Showings { number: None, look: nothing(), showing: nothing(), is_another: false } };
+    only(&plugins).step(1.0, &told);
     assert_eq!(makes.count(), 0);
 }
 
