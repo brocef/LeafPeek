@@ -10,13 +10,13 @@ fn of(kind: &str) -> Object {
 pub fn hello(hello: &Hello) -> Json {
     let mut found = of("hello").with("protocol", PROTOCOL).with("leafpeek", hello.leafpeek.clone()).with("data_folder", hello.data_folder.as_str());
     found.set("settings", hello.settings.clone());
-    if hello.development {
-        found.set("development", true);
-    }
     for (name, given) in [("tasks_folder", &hello.tasks_folder), ("pictures_from", &hello.pictures_from)] {
         if let Some(given) = given {
             found.set(name, given.as_str());
         }
+    }
+    if hello.development {
+        found.set("development", true);
     }
     found.into()
 }
