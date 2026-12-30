@@ -141,6 +141,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
                 environment,
                 own: Arc::new(|manifest| in_rust(&manifest.name)),
                 barred: Arc::new(|_| None),
+                ready: Arc::new(|_| true),
             })
         }),
         plugin_log: Box::new(move |name, sizes| Some(starts_log.plugin_log(&starts_folder, name, sizes))),

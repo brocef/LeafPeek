@@ -2,6 +2,7 @@
 // messages"): a key that is missing or of the wrong type gives its empty value, and nothing makes it throw.
 import { b, BIGGEST, dicts, isDict, n, s, whole, within, type Dict, type Json } from "./basics.js";
 import { read } from "./read.js";
+import { sourceOf, type Source } from "./source.js";
 import { TONES, type ReadPart, type Tone } from "./types.js";
 
 export const READING_STATES = ["reading", "waiting", "no_picture"] as const;
@@ -36,6 +37,8 @@ export interface Declaration {
 export interface ViewPlugin {
   name: string;
   title: string;
+  /** Whether it came with LeafPeek, or was loaded from a file. The host says it, and no plugin can. */
+  from: Source;
   on: boolean;
   /** The problem it has, or "" when none. */
   problem: string;
@@ -154,14 +157,14 @@ function dict(value: Json): Dict {
   return isDict(value) ? value : {};
 }
 
-function plugin(entry: Dict): ViewPlugin | null {
+function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
   const { panel, web_panel, overview } = read(entry);
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
-    name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
+    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }
@@ -300,7 +303,7 @@ export function readView(view: Json): ReadView {
     declarations[owner] = dicts(list).map(declaration).filter((d): d is Declaration => d !== null);
   }
   return {
-    plugins: dicts(found.plugins).map(plugin).filter((p): p is ViewPlugin => p !== null),
+    plugins: dicts(found.plugins).map((entry) => plugin(entry, found)).filter((p): p is ViewPlugin => p !== null),
     reading: reading(found.reading),
     declarations,
     settings: dict(found.settings),

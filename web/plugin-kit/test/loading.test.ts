@@ -50,6 +50,24 @@ test("a file has the language and what is promised, and nothing else of Node's",
   expect(play(plugin(`const process = 5, name = 6;\nexport default ({ draw }) => draw(() => [{ type: "notice", text: String(process + name) }]);`), [state()]).last?.panel).toEqual([{ type: "notice", text: "11" }]);
 });
 
+test("a timer is a number, as in a browser, and is ended by it", async () => {
+  const { log, ended } = play(plugin(`export default ({ end }) => end(() => new Promise((over) => {
+  const [once, again] = [setTimeout(() => console.log("never"), 1), setInterval(() => { console.log("again"); clearInterval(again); setTimeout(over, 1); }, 1)];
+  clearTimeout(once);
+  console.log(typeof once, typeof again);
+}));`), [state(), { type: "goodbye" }]);
+  await ended;
+  expect(log).toEqual(["number number", "again"]);
+});
+
+test("a file has at most 2 MB", () => {
+  const long = plugin("export default () => {};");
+  writeFileSync(fileURLToPath(long), " ".repeat(2_000_001));
+  expect(() => play(long, [])).toThrow("the plugin's file has more than 2 MB");
+  writeFileSync(fileURLToPath(long), " ".repeat(2_000_000));
+  expect(() => play(long, [])).toThrow("the plugin's file does not begin with a manifest: a comment whose first line is /* leafpeek-plugin");
+});
+
 test("a file can be in TypeScript", () => {
   const typed = `import type { Plugin } from "@leafpeek/plugin-kit";
 import { type LeafPeek, type State } from "@leafpeek/plugin-kit";

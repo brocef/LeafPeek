@@ -17,7 +17,7 @@ use overlay::settings_window::{ListedPlugin, SettingsWindow};
 use overlay::{DOCK_FALLBACK_X, DOCK_Y, Layout, Rect, Size};
 use picture::Pixels;
 use system::place::Target;
-use system::{Action, Drag, Dragged, Event, Wheel, WindowAction};
+use system::{Action, Drag, Dragged, Event, FromPlugin, Wheel, WindowAction};
 use types::ui::Read;
 use types::ui::check::CORE;
 use types::{Json, Object};
@@ -243,7 +243,7 @@ impl Screen {
     fn press(&mut self, action: &Action) {
         match action {
             Action::Nothing => {}
-            Action::Click { plugin, id } => self.send("click", Object::new().with("plugin", plugin.as_str()).with("id", id.as_str())),
+            Action::FromPlugin(FromPlugin::Click { plugin, id }) => self.send("click", Object::new().with("plugin", plugin.as_str()).with("id", id.as_str())),
             Action::Fold(name) => self.fold(name),
             Action::MoreOrFewer(name) => {
                 if self.more.remove(name) {

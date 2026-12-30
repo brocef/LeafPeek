@@ -37,6 +37,7 @@ use std::time::Duration;
 
 use around::given::{Clock, Level, Log, say};
 use files::reason;
+use types::ui::check::ELEMENTS;
 use types::{Json, Object};
 
 use crate::port::{self as quiet_server, HERE, Ports};
@@ -455,7 +456,7 @@ impl Link {
         }
         state.unproved.remove(&number);
         wire.stays();
-        page.put(Some(&saying("joined").with("leafpeek", env!("CARGO_PKG_VERSION")).into()));
+        page.put(Some(&saying("joined").with("leafpeek", env!("CARGO_PKG_VERSION")).with("elements", ELEMENTS).into()));
         let before = held(&self.current).replace(Arc::clone(&page));
         if let Some(before) = before.filter(|before| before.put(Some(&saying("replaced").into()))) {
             before.put(None);

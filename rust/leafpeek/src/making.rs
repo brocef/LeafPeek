@@ -22,6 +22,7 @@ use crate::ending::Ending;
 use crate::own_plugins::{self, Itself};
 use crate::program::VERSION;
 use crate::served::Served;
+use crate::with_node::WithNode;
 
 /// What the commands do not share.
 pub struct Wants<I> {
@@ -110,16 +111,27 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         );
         logs.write(&Record::new(Level::Warning, "tools.run", text));
     }
-    let barred = move |manifest: &Manifest| (!alone && own_plugins::keeps_data(manifest)).then(|| own_plugins::NOT_ALONE.to_owned());
+    let with_node = Arc::new(WithNode::new(around));
+    let (looks, asks) = (with_node.clone(), with_node.clone());
+    let barred = move |manifest: &Manifest| {
+        let alone = alone || !own_plugins::keeps_data(manifest);
+        if alone { looks.barred(manifest) } else { Some(own_plugins::NOT_ALONE.to_owned()) }
+    };
     let icons = wants.icons;
     let (checking, asking, log_file_kb, log_files_kept, hide) = match wants.served {
         Some(served) => (served.checking, served.asking, served.log_file_kb, served.log_files_kept, Some(served.hide)),
         None => (false, None, None, None, None),
     };
     let itself = Itself::new(around);
-    let own = move |manifest: &Manifest| manifest.own.then(|| itself.as_plugin(&manifest.name)).transpose();
-    let starts =
-        Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own), barred: Arc::new(barred) };
+    let own = move |manifest: &Manifest| if manifest.own { itself.as_plugin(&manifest.name).map(Some) } else { with_node.command(manifest) };
+    let starts = Programs {
+        processes: around.processes.clone(),
+        files: around.shelf.files.clone(),
+        environment: around.environment.clone(),
+        own: Arc::new(own),
+        barred: Arc::new(barred),
+        ready: Arc::new(move |manifest| asks.ready(manifest)),
+    };
     let (plugin_logs, logs_folder) = (logs.clone(), wants.folder.join("logs"));
     let showing = wants.showing;
     let rate = wants.usual_rate.or_else(|| wants.input.usual_rate().map(|rate| rate as i64));

@@ -2,13 +2,31 @@
 
 use types::{Json, Object};
 
-use super::{constants, typescript};
+use super::{constants, older, typescript};
 
 /// The groups of elements that have fields, with the words before an element's name in a message.
 const GROUPS: [&[&str]; 6] = [&["at_the_top"], &["parts"], &["objects"], &["shapes"], &["old", "parts"], &["old", "shapes"]];
 /// What a field can say of itself.
-const OF_A_FIELD: [&str; 16] =
-    ["from_the_core", "holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
+const OF_A_FIELD: [&str; 18] = [
+    "from_the_core",
+    "holds",
+    "of",
+    "keys",
+    "count",
+    "least",
+    "most",
+    "above",
+    "or_null",
+    "needed",
+    "default",
+    "missing",
+    "beyond",
+    "figure",
+    "beside",
+    "since",
+    "without",
+    "says",
+];
 const BEYOND: [&str; 4] = ["refused", "cut", "first", "passed over"];
 
 pub fn entries<'a>(whole: &'a Json, path: &[&str]) -> impl Iterator<Item = (&'a str, &'a Json)> + use<'a> {
@@ -111,7 +129,11 @@ pub fn check(data: &Json) -> Result<(), String> {
     }
     for (list, entry) in entries(data, &["words"]) {
         for (word, came) in entries(entry, &["words"]) {
-            since(&Object::new().with("since", came.clone()).into(), &format!("words.{list}.{word}"))?;
+            let place = format!("words.{list}.{word}");
+            if entries(came, &[]).any(|(name, _)| !["since", "without"].contains(&name)) {
+                return Err(format!("{place}: a word says only since and without"));
+            }
+            since(&if came.object().is_some() { came.clone() } else { Object::new().with("since", came.clone()).into() }, &place)?;
         }
     }
     for (place, element) in with_fields(data) {
@@ -137,7 +159,7 @@ pub fn check(data: &Json) -> Result<(), String> {
             return Err(format!("the rule \"{name}\" is of no element"));
         }
     }
-    Ok(())
+    older::check(data)
 }
 
 /// What is said must fit into a cell of a table.

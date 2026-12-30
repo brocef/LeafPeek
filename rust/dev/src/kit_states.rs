@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use host::core::ALWAYS_READ;
-use host::plugins::{OF_THE_ENGINE, PANELS};
+use host::plugins::{OF_THE_ENGINE, PANELS, announced};
 use reader::analysis::ALL;
 use types::protocol::Hello;
 use types::protocol::send::{self, Everything};
@@ -222,19 +222,6 @@ fn by_panel(names: impl Iterator<Item = (&'static str, &'static str)>) -> Vec<Na
         match found.iter_mut().find(|(own, _)| *own == name) {
             Some((_, panels)) => panels.extend(counts.filter(|panel| !panels.contains(panel))),
             None => found.push((name, counts.into_iter().collect())),
-        }
-    }
-    found
-}
-
-/// The values of which a change is an event, as `engine::state` goes through them: all that are accepted together, and each other one whose definition does not say no.
-fn announced() -> Vec<&'static str> {
-    let together: Vec<&str> = ALL.iter().flat_map(|panel| panel.checks()).flat_map(|group| group.values()).copied().collect();
-    let quiet: Vec<&str> = ALL.iter().flat_map(|panel| panel.values()).filter(|one| !one.announced).map(|one| one.name).collect();
-    let mut found = Vec::new();
-    for name in ALL.iter().flat_map(|panel| panel.readers()).flat_map(|reader| reader.produces()).copied() {
-        if !found.contains(&name) && (together.contains(&name) || !quiet.contains(&name)) {
-            found.push(name);
         }
     }
     found

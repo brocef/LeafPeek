@@ -8,6 +8,7 @@ use std::sync::Arc;
 use engine::now::Showing;
 use engine::reading_status::ReadingStatus;
 use engine::view::{Looked, Shown};
+use types::ui::check::ELEMENTS;
 use types::{Json, Object, Snapshot, ToJson, Value};
 
 use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, Seen, as_json, locked, say};
@@ -119,6 +120,7 @@ impl Host {
         let plugins: Vec<(&Arc<Running>, Arc<Drawing>)> = self.plugins.all.iter().map(|plugin| (plugin, plugin.drawing())).collect();
         let area = |name| looked.area(name);
         let mut view = Object::new();
+        view.set("elements", ELEMENTS); // which parts, shapes, fields and words may be in it
         view.set("picture", looked.picture.to_json());
         view.set("scale", scale);
         view.set("status_bar", area("exp_text").map(|area| area.y));
@@ -225,6 +227,7 @@ impl Host {
         });
         let mut found = Object::new().with("name", manifest.name.as_str()).with("title", manifest.title.as_str());
         found.set("short_title", manifest.short_title.clone());
+        found.set("from", if manifest.own { "leafpeek" } else { "file" });
         found.set("on", plugin.on());
         found.set("problem", self.for_player(&plugin.shown_problem()));
         if wants("started") || wants("settings") {

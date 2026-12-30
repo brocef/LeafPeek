@@ -1,6 +1,7 @@
 // What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
 import type { Surface } from "../share/share.js";
 import type { TakenPixels } from "./covering.js";
+import type { Handed } from "./plugins/handed.js";
 
 /** What is loading: first the worker itself, which then tells that LeafPeek's program is. */
 export type Loading = "worker" | "leafpeek";
@@ -96,4 +97,7 @@ export type FromReader =
   | { type: "line"; how: "log" | "warn" | "error"; text: string }
   /** The share's pictures are over, and none is being read any more. */
   | { type: "ended"; error: string | null }
+  /** Starts a plugin in a frame of its own, and hands it all this with its end of the channel. The page keeps nothing of either. */
+  | { type: "start_plugin"; id: number; handed: Handed; port: MessagePort }
+  | { type: "end_plugin"; id: number }
   | { type: "failed"; why: string };

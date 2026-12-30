@@ -22,7 +22,11 @@ it("finds each way to keep something in a browser", () => {
 });
 
 it("only the reader's store, the mark beside it, the overlay's key and how pictures are to be taken keep anything in the browser: the sign-in's cookies are the server's, and no script can read them", () => {
-  expect(files.filter((path) => KEEPS.test(code(path))), LOOK).toEqual(["app/(player)/mark-of-data.ts", "app/(player)/overlay-key.ts", "app/(player)/picture-wishes.ts", "node_modules/@leafpeek/web/dist/reader/store.js"]);
+  // keeps-apart.js only tries whether a plugin's frame could keep anything: an empty storage with a made-up name, which goes again at once. Nothing of the player is in it, so /privacy need not speak of it
+  const tries = "node_modules/@leafpeek/web/dist/reader/plugins/keeps-apart.js";
+  expect(files.filter((path) => path !== tries && KEEPS.test(code(path))), LOOK).toEqual(["app/(player)/mark-of-data.ts", "app/(player)/overlay-key.ts", "app/(player)/picture-wishes.ts", "node_modules/@leafpeek/web/dist/reader/store.js"]);
+  expect(code(tries)).toMatch(/caches\.delete\(name\)/);
+  expect(code(tries)).toMatch(/indexedDB\.deleteDatabase\(name\)/);
 });
 
 it("only the sign-in sets cookies", () => {

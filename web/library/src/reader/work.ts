@@ -7,6 +7,7 @@ import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
 import { Pixels, type Reads } from "./pixels.js";
+import { Channels } from "./plugins/channels.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
@@ -38,8 +39,11 @@ export interface Program {
 }
 
 const page = globalThis as unknown as { postMessage(message: FromReader, handedOver?: Transferable[]): void; onmessage: (event: MessageEvent<ToReader>) => void };
-/** The pixels of a picture for the page are handed over and not copied. */
-const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
+/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
+const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
+  : message.type === "start_plugin" ? [message.port] : []);
+/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) });
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
 let take: () => void;
@@ -88,6 +92,8 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
   anew = loaded.anew;
   return [coreOf(loaded.make(checking)), loaded.anew && {
     rescue() {
+      plugins.endAll();
+      pixels?.end(); // a copy that is still under way draws nothing afterwards
       loaded.anew!();
       keeping?.soon();
     },
@@ -126,6 +132,12 @@ let finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
   const end = reading.finish();
+  plugins.close();
+  try {
+    pixels?.end();
+  } catch (error) {
+    console.error(error); // the files can be saved all the same
+  }
   brokeAtItsEnd ||= end === "broke";
   if ((end === "did not run" && !ended) || !keeping) return null;
   ended = true;
@@ -140,15 +152,18 @@ async function lastSave(): Promise<string | null> {
 let ended = false;
 let brokeAtItsEnd = false; // and the page has not been told
 
+/** How the program that runs gets its pictures. */
+let pixels: Pixels | undefined;
+
 function coreOf(reader: Called): Core {
   const steps = (text: string): Step => JSON.parse(text);
-  const pixels = new Pixels(reader);
+  const its = pixels = new Pixels(reader);
   let size: [number, number] | null = null; // of the picture that LeafPeek has
 
   return {
     sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
     async picture(picture) {
-      const { displayWidth, displayHeight } = picture, read = await pixels.of(picture);
+      const { displayWidth, displayHeight } = picture, read = await its.of(picture);
       return () => {
         size = null;
         const step = steps(read());
@@ -166,7 +181,7 @@ function coreOf(reader: Called): Core {
     shareOver() {
       reader.share_over();
       size = null;
-      pixels.end();
+      its.end();
     },
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),

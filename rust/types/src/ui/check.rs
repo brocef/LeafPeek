@@ -6,6 +6,7 @@
 mod fields;
 mod parts;
 mod shapes;
+mod titles;
 mod view;
 #[rustfmt::skip] // written by a command
 mod words;
@@ -20,6 +21,7 @@ pub use fields::{At, is_colour, is_number};
 use fields::{Fields, field, is_text, list, object, text, truth, whole};
 pub use parts::{check_part, check_value};
 pub use shapes::check_shape;
+pub use titles::{is_title, same_title, steers};
 pub use view::{CORE, Drawn, Taken, check_view, is_plugin_name};
 pub use words::*;
 

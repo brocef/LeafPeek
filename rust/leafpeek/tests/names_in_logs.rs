@@ -253,7 +253,14 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     let words = |manifest: &Manifest| Ok(Some(vec![env!("CARGO_BIN_EXE_leafpeek").into(), "plugin".into(), manifest.name.clone().into(), env!("CARGO_PKG_VERSION").into()]));
     let environment = system::keep_out::for_a_program().map(|(name, folders)| (name.into(), folders));
     let starts = Both {
-        own: Programs { processes: Arc::new(OwnProcesses), files: files.clone(), environment: environment.into_iter().collect(), own: Arc::new(words), barred: Arc::new(|_| None) },
+        own: Programs {
+            processes: Arc::new(OwnProcesses),
+            files: files.clone(),
+            environment: environment.into_iter().collect(),
+            own: Arc::new(words),
+            barred: Arc::new(|_| None),
+            ready: Arc::new(|_| true),
+        },
         others: InProgram {
             makes: Box::new(|manifest, _| {
                 let (_, wrong) = spills().into_iter().find(|(name, _)| *name == manifest.name)?;
@@ -412,7 +419,7 @@ fn the_overlay_s_log_keeps_no_names_shop_titles_or_chat() {
     let everything = |shown: &str| names_in(shown).len() == 11;
     writeln!(to, "{}", view("title")).unwrap();
     let shapes = overlay_shows("every name", everything);
-    let click = |shape: &Shape| if let Shape::Button(Button { action: action @ Action::Click { .. }, .. }) = shape { Some(action.clone()) } else { None };
+    let click = |shape: &Shape| if let Shape::Button(Button { action: action @ Action::FromPlugin(_), .. }) = shape { Some(action.clone()) } else { None };
     locked(&SHOWN).1 = shapes.iter().find_map(click);
     CHANGED.notify_all();
     while !run.lines.recv_timeout(PATIENCE).unwrap().contains(&in_json(BUYER)) {} // the click reaches the host

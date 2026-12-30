@@ -1,4 +1,5 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
@@ -6,16 +7,19 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// f9dd3b5ff1b5a6e8e77cdc5edb7dcf1d848c829ea0bf93e3cc2d836c2f6e017a web/library/src/reader/pixels.ts
+// 6ce9da45e12e9c0efb014ec66ca54667a4ac33bbbdb3a652dc2988151ceabffb web/library/src/reader/pixels.ts
+// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
+// 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
+// cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 7fe7feb1db3baaaf28c4977b4808fc878299b7e29afe67fcadf5c4675d300f18 web/library/src/reader/reading.ts
 // cb86399ecf08eba408810931bdc4b32d54364b572a6a3a8a5921eb81e30619af web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// f74e87ac63ee32fe0daf991d3e2e58abe7b13452069a142b09ab678dc3b21106 web/library/src/reader/work.ts
+// 693a9766b0a5570c9a3e2d4c5227ff3cec8335612a49b0d3b1e5cbf8d69ed6b0 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// eadcdbf2cedbe36929cd23ff712f780d2d1671ce54a19f671d4e2045e3ca8636 the rest of this file
+// d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
+// df31555627cabe299354ab46cf89cc14961270ea182c5f6a2b10f3cfcac06811 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -375,9 +379,9 @@ var OPENING = {
 };
 var EVERY = 1e3;
 var TIMES = 10;
-var LONGEST = 3e4;
+var LONGEST$1 = 3e4;
 var STUCK = 3e4;
-var AGAIN$1 = 1e4;
+var AGAIN$2 = 1e4;
 var LEFT_OUT = "logs/";
 var words$1 = (error) => {
 	const { name, message } = error ?? {};
@@ -564,7 +568,7 @@ var Keeping = class {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
 				this.tried.clear();
 				const ended = this.clock();
-				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
+				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
 				this.say({
 					state: "on",
 					why: null,
@@ -580,7 +584,7 @@ var Keeping = class {
 	}
 	/** The state before stays in the store, whole. */
 	failed(error) {
-		this.due = this.clock() + AGAIN$1;
+		this.due = this.clock() + AGAIN$2;
 		this.say({
 			state: "failing",
 			why: words$1(error)
@@ -593,7 +597,7 @@ var Keeping = class {
 		this.saving = this.found().then((found) => {
 			if (!found) this.stop(TAKEN_AWAY);
 		}).catch((error) => {
-			this.searchDue = this.clock() + AGAIN$1;
+			this.searchDue = this.clock() + AGAIN$2;
 			this.failed(error);
 		}).then(() => void (this.saving = null));
 	}
@@ -793,7 +797,7 @@ function storeOf(database) {
 	};
 }
 // ../library/src/reader/pair.ts
-var AGAIN = 6e4;
+var AGAIN$1 = 6e4;
 var FOR_A_FILE = 3e4;
 var FOR_THE_PAGE = 3e3;
 var NOTHING = -2;
@@ -956,7 +960,7 @@ var Pair = class {
 				for (const one of done) one.behind = false;
 				for (const one of failed) {
 					one.behind = true;
-					this.due.set(one.copy, this.clock() + AGAIN);
+					this.due.set(one.copy, this.clock() + AGAIN$1);
 				}
 				if (failed.length > 0) this.say(why);
 			},
@@ -1018,6 +1022,10 @@ var MATRICES = [
 	"smpte170m",
 	"bt470bg"
 ];
+/** Until the colours are compared again, or a copy that failed is tried again: two minutes of the pictures' own time, in its microseconds. A comparison makes one look some 15 ms longer
+* (2560 x 1440, Apple M5 Max), which is one look in 120 or more and holds up no other; and wrong colours last about two minutes at most. */
+var AGAIN = 12e7;
+var SOON = 1e7;
 var LATE$1 = 5e3;
 var DEARER = 1.5;
 var COLOURED = .01;
@@ -1072,6 +1080,10 @@ function sameColours(plain, other, red) {
 	for (let at = 0; at < plain.length; at += 4) if (plain[at] !== other[at + red] || plain[at + 1] !== other[at + 1] || plain[at + 2] !== other[at + 2 - red]) return false;
 	return true;
 }
+/** What is given for a picture whose share ended while it was copied. Nobody reads it. */
+var nothing = () => {
+	throw new Error("the share has ended");
+};
 /** The part to copy. With blocks of colour it begins and ends with whole ones, and has one more on each side where there is one, since their colour reaches over. */
 function pieceOf({ format, visibleRect, codedWidth, codedHeight }) {
 	const { x, y, width, height } = visibleRect;
@@ -1103,6 +1115,8 @@ var Pixels = class {
 	kind = "";
 	best = /* @__PURE__ */ new Map();
 	tried = 0;
+	due = 1e400;
+	retried = false;
 	pens = /* @__PURE__ */ new Map();
 	copying = false;
 	lost = false;
@@ -1116,19 +1130,33 @@ var Pixels = class {
 	async of(frame) {
 		this.over = false;
 		const kind = kindOf(frame), { displayWidth: width, displayHeight: height } = frame;
-		if (kind !== this.kind) this.begin(kind, frame);
+		if (kind !== this.kind) {
+			this.retried = false;
+			this.begin(kind, frame);
+		} else if (this.way !== null && frame.timestamp >= this.due) {
+			if (this.way === "own") return this.checks(frame);
+			this.retried = true;
+			this.begin(kind, frame);
+		}
 		if (this.way === null) return this.tries(frame);
 		if (this.way === "own" || this.way === "copy") try {
 			if (this.way === "own") {
 				const held = await this.hold(frame);
-				if (held || this.over) return () => this.reads.as_it_is(JSON.stringify({
+				if (this.over) return nothing;
+				if (held) return () => this.reads.as_it_is(JSON.stringify({
 					...held,
 					smooth: this.smooths[0]
 				}));
-			} else if (await this.copy(frame) || this.over) return () => this.reads.copied(width, height);
+			} else {
+				const copied = await this.copy(frame);
+				if (this.over) return nothing;
+				if (copied) return () => this.reads.copied(width, height);
+			}
 		} catch (error) {
+			if (this.over) return nothing;
 			console.warn("LeafPeek could not copy a picture, and draws it.", error);
 			this.way = "plain";
+			this.noCopy(frame);
 		}
 		const pixels = this.draw(frame, this.way === "graphics" ? "graphics" : "plain");
 		if (this.way === "own" || this.way === "copy") this.drop("plain");
@@ -1146,7 +1174,11 @@ var Pixels = class {
 	}
 	begin(kind, frame) {
 		for (const way of [...this.pens.keys()]) this.drop(way);
-		[this.kind, this.tried] = [kind, 0];
+		[this.kind, this.tried, this.due] = [
+			kind,
+			0,
+			1e400
+		];
 		const { format, colorSpace: { matrix } } = frame, ways = ["plain"];
 		[this.smooths, this.off, this.failed, this.inBlocks] = [
 			[],
@@ -1162,6 +1194,62 @@ var Pixels = class {
 		this.best = new Map(ways.map((way) => [way, 1e400]));
 		this.way = this.best.size > 1 || this.smooths.length > 0 ? null : "plain";
 	}
+	/** A copy failed. The next one is tried after a while, once. After one that never answered there is none. */
+	noCopy({ timestamp }) {
+		if (this.lost) {
+			this.smooths = [];
+			this.best.delete("own");
+			this.best.delete("copy");
+		}
+		this.due = this.lost || this.retried ? 1e400 : timestamp + AGAIN;
+	}
+	/** Reads one picture from the plain canvas while the program makes the colours otherwise, and sees whether they are still the canvas's. If not, the choice begins anew. */
+	async checks(frame) {
+		const { displayWidth: width, displayHeight: height, timestamp } = frame;
+		this.due = timestamp + AGAIN;
+		const plain = this.draw(frame, "plain"), read = () => this.reads.picture(plain, width, height);
+		this.drop("plain");
+		if (!hasColour(plain)) {
+			this.due = timestamp + SOON;
+			return read;
+		}
+		let held;
+		try {
+			held = await this.hold(frame);
+		} catch (error) {
+			if (this.over) return nothing;
+			console.warn("LeafPeek could not copy a picture, and draws it.", error);
+			this.way = "plain";
+			this.noCopy(frame);
+			return read;
+		}
+		if (this.over) return nothing;
+		return () => {
+			const step = read();
+			let off = null;
+			try {
+				off = held && this.offBy(held, this.smooths[0]);
+			} catch (error) {
+				if (error instanceof Broke) throw error;
+			}
+			if (off === null) this.due = timestamp + SOON;
+			else if (!this.fits(off, this.smooths[0], frame)) {
+				console.log(`The browser makes the colours of this share's pictures in another way than before: LeafPeek's were ${off[1]} off at most, in ${(100 * off[0] / (width * height)).toFixed(2)}% of the pixels. LeafPeek chooses its way anew.`);
+				this.begin(this.kind, frame);
+			}
+			return step;
+		};
+	}
+	/** How many pixels the program's own colours are off the picture that was read last, and by how much at most. */
+	offBy(held, smooth) {
+		return JSON.parse(this.reads.off_the_last(JSON.stringify({
+			...held,
+			smooth
+		})));
+	}
+	fits([count, most], smooth, { displayWidth, displayHeight }) {
+		return count === 0 || smooth && most <= 1 && count <= ROUNDED * displayWidth * displayHeight;
+	}
 	/** Reads one picture from the plain canvas, and has the program make it from the browser's own bytes as well. */
 	async triesOwn(frame) {
 		const { displayWidth: width, displayHeight: height } = frame, plain = this.draw(frame, "plain"), read = () => this.reads.picture(plain, width, height);
@@ -1172,10 +1260,13 @@ var Pixels = class {
 			held = await this.hold(frame);
 			this.took("own", performance.now() - began);
 		} catch (error) {
+			if (this.over) return nothing;
 			console.warn("LeafPeek cannot copy this share's pictures as they are.", error);
 			this.smooths = [];
+			this.noCopy(frame);
 		}
-		return held && !this.over ? () => {
+		if (this.over) return nothing;
+		return held ? () => {
 			const step = read();
 			this.compare(held, frame);
 			return step;
@@ -1186,13 +1277,10 @@ var Pixels = class {
 		const { displayWidth: width, displayHeight: height } = frame, left = [];
 		try {
 			for (const smooth of this.smooths) {
-				const [count, most] = JSON.parse(this.reads.off_the_last(JSON.stringify({
-					...held,
-					smooth
-				})));
-				if (count > 0 && !(smooth && most <= 1 && count <= ROUNDED * width * height)) continue;
+				const off = this.offBy(held, smooth);
+				if (!this.fits(off, smooth, frame)) continue;
 				left.push(smooth);
-				if (smooth) this.off = [Math.max(this.off[0], count), Math.max(this.off[1], most)];
+				if (smooth) this.off = [Math.max(this.off[0], off[0]), Math.max(this.off[1], off[1])];
 			}
 		} catch (error) {
 			if (error instanceof Broke) throw error;
@@ -1217,6 +1305,7 @@ var Pixels = class {
 			return;
 		}
 		this.way = "own";
+		this.due = frame.timestamp + AGAIN;
 		this.drop("plain");
 		const [count, most] = left[0] ? this.off : [0, 0];
 		console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. The colours are ${count ? `${most} off at most, in ${(100 * count / (width * height)).toFixed(2)}% of the pixels` : "the canvas's own"}.`);
@@ -1235,26 +1324,32 @@ var Pixels = class {
 				try {
 					const other = way === "copy" ? await this.copy(frame) : this.draw(frame, way);
 					const ended = clock();
-					if (this.over) break;
+					if (this.over) return nothing;
 					if (!other) continue;
 					if (sameColours(plain, other, way === "copy" ? 2 : 0)) this.took(way, ended - began);
 					else this.best.delete(way);
 				} catch (error) {
+					if (this.over) return nothing;
 					console.warn(`LeafPeek cannot get this share's pictures by "${way}".`, error);
 					this.best.delete(way);
+					if (way === "copy") this.noCopy(frame);
 				}
 			}
-			if (!this.over && ++this.tried === TRIALS) this.choose(frame);
+			if (++this.tried === TRIALS) this.choose(frame);
 		}
 		return () => this.reads.picture(plain, width, height);
 	}
 	took(way, milliseconds) {
 		this.best.set(way, Math.min(this.best.get(way) ?? 1e400, milliseconds));
 	}
-	choose({ format, displayWidth, displayHeight }) {
+	choose({ format, displayWidth, displayHeight, timestamp }) {
 		const time = (way) => this.best.get(way) ?? 1e400, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
 		this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
-		if (this.inBlocks && this.way !== "copy") [this.way, this.smooths] = ["own", [false]];
+		if (this.inBlocks && this.way !== "copy" && !this.lost) [this.way, this.smooths, this.due] = [
+			"own",
+			[false],
+			timestamp + AGAIN
+		];
 		for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
 		const times = [...this.best].filter(([way]) => way !== "own").map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
 		console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);
@@ -1308,6 +1403,7 @@ var Pixels = class {
 		return found && found.bytes;
 	}
 	async into(frame, bytes, how) {
+		if (this.lost) throw new Error("an earlier copy never answered");
 		const into = this.reads.room(bytes);
 		let timer;
 		const late = new Promise((settle) => timer = setTimeout(() => settle(null), LATE$1));
@@ -1315,7 +1411,7 @@ var Pixels = class {
 		this.copying = true;
 		try {
 			layout = await Promise.race([frame.copyTo(into, how), late]);
-			this.lost = layout === null;
+			if (!layout) this.lost = true;
 		} finally {
 			clearTimeout(timer);
 			this.copying = false;
@@ -1326,6 +1422,181 @@ var Pixels = class {
 			bytes: into,
 			layout
 		} : null;
+	}
+};
+/** Why a plugin was ended for what it sent. */
+var WHY = [
+	"it sent something that is no text",
+	"it handed something along with a message",
+	"it sent a text of more than 1,000,000 letters",
+	"it sent more than 200 messages a second",
+	"it sent more than 4,000,000 letters a second",
+	"it sent something before it was ready",
+	"it said twice that it is ready",
+	"its worker broke"
+];
+/** The messages of one plugin from its start on. */
+var Allowed = class {
+	/** `no`: only its first message is taken. `failed`: that said why the plugin could not start, and nothing may follow. */
+	ready = "no";
+	#within;
+	#now;
+	#recent = [];
+	#letters = 0;
+	/** @param seconds over how many seconds the pace is counted
+	* @param now a clock in milliseconds that never goes back */
+	constructor(seconds, now) {
+		this.#within = seconds;
+		this.#now = now;
+	}
+	/** Why the plugin has to end because of this message, or null when it may pass.
+	* @param data what came, as the browser copied it: it holds no function and nothing that runs when it is looked at
+	* @param ports how many channels were handed along */
+	refuses(data, ports) {
+		if (ports > 0) return "it handed something along with a message";
+		if (typeof data !== "string") return "it sent something that is no text";
+		if (data.length > 1e6) return "it sent a text of more than 1,000,000 letters";
+		const at = this.#now();
+		this.#recent.push({
+			at,
+			letters: data.length
+		});
+		this.#letters += data.length;
+		while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
+		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
+		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
+		if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
+		if (this.ready === "failed") return "it sent something before it was ready";
+		if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
+		this.ready = data === "{\"type\":\"ready\"}" ? "yes" : "failed";
+		return null;
+	}
+};
+// ../library/src/reader/plugins/one-line.ts
+var ENDS = /[\n\v\f\r\x85\u2028\u2029]/u;
+/** What only controls something, and the marks that turn the direction of writing. */
+var CONTROLS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+/** The same text on one line. With a line's end a plugin could write a line that looks like LeafPeek's own, and with such a mark words that read otherwise than they are. A space stands for a line's end with what is empty around it,
+* and for a tab; U+FFFD stands for everything else that is taken out. */
+var oneLine = (text) => text.split(ENDS).map((line, at) => at === 0 ? line.trimEnd() : line.trim()).filter((line, at) => at === 0 || line !== "").join(" ").replaceAll("	", " ").replace(CONTROLS, "�");
+// ../library/src/reader/plugins/channels.ts
+var [LONGEST_WHY, MOST_LINES] = [2e3, 100];
+/** A plugin's reason for not starting, whatever it wrote there. */
+function failure(text) {
+	const cut = (one) => oneLine(one.slice(0, LONGEST_WHY));
+	try {
+		const { why, log } = JSON.parse(text);
+		if (typeof why === "string") return [cut(why), Array.isArray(log) ? log.slice(0, MOST_LINES).filter((line) => typeof line === "string").map(cut) : []];
+	} catch {}
+	return ["the plugin could not start, and did not say why", []];
+}
+/** What the guard itself said, or null when it is nothing that it says. */
+function ofGuard(data) {
+	if (typeof data !== "object" || data === null) return null;
+	if (Object.hasOwn(data, "answer")) {
+		const { answer } = data;
+		return Number.isSafeInteger(answer) ? { answer } : null;
+	}
+	if (!Object.hasOwn(data, "ended")) return null;
+	const ended = WHY.find((why) => why === data.ended);
+	return ended === void 0 ? null : { ended };
+}
+var Channel = class {
+	#port;
+	#allowed;
+	#hears;
+	#ended;
+	#over = false;
+	constructor(port, hears, now, ended) {
+		[this.#port, this.#hears, this.#ended] = [
+			port,
+			hears,
+			ended
+		];
+		this.#allowed = new Allowed(20, now);
+		port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
+		port.onmessageerror = () => this.#stop("it sent something that is no text");
+	}
+	/** Sends the plugin a message. It waits in the browser until the plugin takes it. */
+	send(text) {
+		if (!this.#over) this.#port.postMessage(text);
+	}
+	/** Asks the guard, and not the plugin, for an answer. */
+	ask(question) {
+		if (!this.#over) this.#port.postMessage({ ask: question });
+	}
+	/** Ends the plugin with its guard and its frame, at once. Nothing more is heard of it, also not what was on its way. */
+	end() {
+		if (this.#over) return;
+		this.#over = true;
+		this.#port.onmessage = this.#port.onmessageerror = null;
+		this.#port.close();
+		this.#ended();
+	}
+	#stop(why) {
+		if (this.#over) return;
+		this.end();
+		this.#hears.ended(why);
+	}
+	#hear(data, ports) {
+		if (this.#over) return;
+		if (typeof data !== "string" && ports === 0) {
+			const said = ofGuard(data);
+			if (said === null) this.#stop("it sent something that is no text");
+			else if ("ended" in said) this.#stop(said.ended);
+			else this.#hears.answered(said.answer);
+			return;
+		}
+		const why = this.#allowed.refuses(data, ports);
+		if (why !== null) return this.#stop(why);
+		const text = data;
+		if (text === "{\"type\":\"ready\"}") this.#hears.ready();
+		else if (this.#allowed.ready === "failed" && text.startsWith("{\"type\":\"failed\",")) {
+			this.end();
+			this.#hears.failed(...failure(text));
+		} else this.#hears.said(text);
+	}
+};
+/** All plugins of one reader. */
+var Channels = class {
+	#page;
+	#now;
+	#open = /* @__PURE__ */ new Map();
+	#last = 0;
+	#closed = false;
+	constructor(page, now = () => performance.now()) {
+		[this.#page, this.#now] = [page, now];
+	}
+	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
+	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
+	start(handed, hears) {
+		const id = this.#last += 1, { port1, port2 } = new MessageChannel();
+		let begun = false;
+		const channel = new Channel(port1, hears, this.#now, () => {
+			this.#open.delete(id);
+			if (begun) this.#page.end(id);
+		});
+		this.#open.set(id, channel);
+		handed.then((all) => {
+			if (!this.#open.has(id)) return;
+			begun = true;
+			this.#page.start(id, all, port2);
+		}, (error) => {
+			if (!this.#open.has(id)) return;
+			channel.end();
+			hears.notLoaded(error instanceof Error ? error.message : String(error));
+		});
+		if (this.#closed) channel.end();
+		return channel;
+	}
+	/** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
+	endAll() {
+		for (const channel of [...this.#open.values()]) channel.end();
+	}
+	/** LeafPeek ends for good: ends every plugin, and starts none from now on. */
+	close() {
+		this.#closed = true;
+		this.endAll();
 	}
 };
 // ../library/src/share/newest.ts
@@ -1825,8 +2096,21 @@ var Reading = class {
 };
 // ../library/src/reader/work.ts
 var page = globalThis;
-/** The pixels of a picture for the page are handed over and not copied. */
-var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
+/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
+var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port] : []);
+/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+var plugins = new Channels({
+	start: (id, handed, port) => tell({
+		type: "start_plugin",
+		id,
+		handed,
+		port
+	}),
+	end: (id) => tell({
+		type: "end_plugin",
+		id
+	})
+});
 var loading = (part) => tell({
 	type: "loading",
 	part
@@ -1887,6 +2171,8 @@ async function load(checking, keep, waits = false) {
 	anew = loaded.anew;
 	return [coreOf(loaded.make(checking)), loaded.anew && {
 		rescue() {
+			plugins.endAll();
+			pixels?.end();
 			loaded.anew();
 			keeping?.soon();
 		},
@@ -1924,6 +2210,12 @@ var finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
 	const end = reading.finish();
+	plugins.close();
+	try {
+		pixels?.end();
+	} catch (error) {
+		console.error(error);
+	}
 	brokeAtItsEnd ||= end === "broke";
 	if (end === "did not run" && !ended || !keeping) return null;
 	ended = true;
@@ -1937,14 +2229,16 @@ async function lastSave() {
 }
 var ended = false;
 var brokeAtItsEnd = false;
+/** How the program that runs gets its pictures. */
+var pixels;
 function coreOf(reader) {
 	const steps = (text) => JSON.parse(text);
-	const pixels = new Pixels(reader);
+	const its = pixels = new Pixels(reader);
 	let size = null;
 	return {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		async picture(picture) {
-			const { displayWidth, displayHeight } = picture, read = await pixels.of(picture);
+			const { displayWidth, displayHeight } = picture, read = await its.of(picture);
 			return () => {
 				size = null;
 				const step = steps(read());
@@ -1962,7 +2256,7 @@ function coreOf(reader) {
 		shareOver() {
 			reader.share_over();
 			size = null;
-			pixels.end();
+			its.end();
 		},
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),

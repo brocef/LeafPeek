@@ -197,6 +197,10 @@
 .lp-app .lp-nav:hover { background: var(--understory); color: var(--vellum); }
 .lp-app .lp-nav-current { background: var(--understory); color: var(--vellum); box-shadow: inset var(--s1) 0 0 var(--lantern); }
 .lp-nav-item { display: contents; }
+/* Before the title of a plugin that did not come with LeafPeek: small and quiet, whatever the size and weight of the title. */
+.lp-from-file { margin-right: var(--s1); color: var(--lichen); font: var(--type-caption-weight) var(--type-caption-size)/1 var(--face); letter-spacing: var(--type-caption-tracking); }
+.lp-nav > .lp-from-file { margin-right: 0; } /* the gap is there already */
+.lp-loaded { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-nav-head { color: var(--moss); font-size: var(--type-caption-size); padding: var(--s6) var(--s5) var(--s2); }
 .lp-nav-none { padding: var(--s1) var(--s5); color: var(--lichen); font-size: var(--type-small-size); }

@@ -5,6 +5,7 @@ import { useContext, type ReactNode } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { markOf, toneClasses } from "../parts/tone.js";
 import type { ViewControls, ViewPlugin } from "../read/view.js";
+import { Named, namedInWords } from "./Named.js";
 import { Link } from "./navigation.js";
 import type { Route } from "./routes.js";
 import type { Sentence } from "./sentence.js";
@@ -62,7 +63,7 @@ export function Sidebar({ plugins, route, sentence, controls, foot, version, pac
         return (
           <span key={plugin.name} className="lp-nav-item">
             {entry({ page: "plugin", name: plugin.name }, current,
-              <><span className="lp-nav-text">{plugin.title}</span><StateMark state={state} /></>, `${plugin.title}, ${state}`, state)}
+              <><span className="lp-nav-text"><Named plugin={plugin} /></span><StateMark state={state} /></>, `${namedInWords(plugin)}, ${state}`, state)}
           </span>
         );
       })}

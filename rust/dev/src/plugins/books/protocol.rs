@@ -100,6 +100,7 @@ fn tester(folder: &Path) -> Manifest {
         reads: None,
         names: None,
         says_reads: true,
+        package: None,
     }
 }
 

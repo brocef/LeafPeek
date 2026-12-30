@@ -7,6 +7,7 @@ use std::rc::Rc;
 use around::locked;
 use look::Tone;
 use overlay::settings_window::{self, Controls, ListedGroup, ListedPlugin};
+use overlay::sign::problem_of;
 use overlay::{
     Ask, Card, CardBox, CardView, Cards, DockDot, DockItem, KeepOut, Measure, Mistake, Notice, Placed, Rect, Sizes, ToPlace, beside_the_minimap, chip_label, dimmed, dock_shapes,
     dock_size, finite, game_shapes, keep_out, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered, view_areas,
@@ -98,7 +99,7 @@ impl Screen {
         }
         let known = picture.as_ref().map(|(size, _)| *size);
         self.size = picture.map(|(_, name)| name); // nothing can be moved before the first picture
-        self.plugins = needed(view, "plugins")?.list().unwrap_or_default().iter().map(|plugin| self.shown(plugin)).collect::<Result<_, _>>()?;
+        self.plugins = needed(view, "plugins")?.list().unwrap_or_default().iter().map(|plugin| self.shown(plugin, view.get("elements").is_some())).collect::<Result<_, _>>()?;
         let with_icons = self.around.pixels.is_some();
         self.icons.see(view.get("icons").and_then(Json::object).filter(|_| with_icons).cloned()); // an older host sends none
         if !self.window.open || self.minimized() {
@@ -126,8 +127,8 @@ impl Screen {
         Ok(found)
     }
 
-    /// A plugin's part of the view, with what the player chose for it here.
-    fn shown(&self, plugin: &Json) -> Result<Shown, Mistake> {
+    /// A plugin's part of the view, with what the player chose for it here. `numbered`: the view says its number, as every one since 0.4.0 does.
+    fn shown(&self, plugin: &Json, numbered: bool) -> Result<Shown, Mistake> {
         let name = text_of(plugin, "name")?;
         let own = self.own.groups.get(&name);
         let chosen = |group: &str| own.and_then(|own| own.get(group)).copied();
@@ -140,6 +141,8 @@ impl Screen {
             numbers: numbers_of(&drawn, &chosen),
             listed: ListedPlugin {
                 title: text_of(plugin, "title")?,
+                // A host of 0.4.0 says neither its number nor this, and has no other plugins than LeafPeek's. In every other case what is not said to be LeafPeek's is not
+                from_file: plugin.get("from").map_or(numbered, |from| from.text() != Some("leafpeek")),
                 on: truthy(needed(plugin, "on")?),
                 problem: text_of(plugin, "problem")?,
                 shown: self.own.is_shown(&name),
@@ -161,8 +164,9 @@ impl Screen {
     /// Each plugin's problem, the host's notices, the caller's, and the screen's own reports with their seconds left.
     fn all_notices(&self, view: &Json, given: &[(String, Tone)]) -> Vec<Notice> {
         let notice = |text: &str, tone| Notice { text: text.to_owned(), tone, left: None };
-        let problems = self.plugins.iter().map(|plugin| &plugin.listed.problem).filter(|problem| !problem.is_empty());
-        let mut found: Vec<Notice> = problems.map(|problem| notice(problem, Tone::Bad)).collect();
+        let problems = self.plugins.iter().map(|plugin| &plugin.listed).filter(|listed| !listed.problem.is_empty());
+        let told = |listed: &ListedPlugin| if listed.from_file { problem_of(&listed.title, &listed.problem) } else { listed.problem.clone() };
+        let mut found: Vec<Notice> = problems.map(|listed| notice(&told(listed), Tone::Bad)).collect();
         let text = |given: Option<&Json>| given.and_then(Json::text).filter(|text| !text.is_empty()).map(str::to_owned);
         if view.get("notices").is_some_and(|notices| notices.list().is_some()) {
             found.extend(entries(view.get("notices")).filter_map(|one| Some(notice(&text(one.get("text"))?, tone_of(one.get("tone").and_then(Json::text))))));
@@ -198,7 +202,8 @@ impl Screen {
             } else {
                 DockDot::On
             };
-            items.push(DockItem::Chip { text: chip_label(sizes, measure, short_title.as_deref(), &listed.title), action: Action::Chip(listed.name.clone()), dot });
+            let text = chip_label(sizes, measure, short_title.as_deref(), &listed.title);
+            items.push(DockItem::Chip { text, action: Action::Chip(listed.name.clone()), dot, from_file: listed.from_file });
         }
         if items.len() > 1 {
             items.push(DockItem::Divider);
@@ -255,8 +260,8 @@ impl Screen {
             let (on, ahead) = (kept.borrow().on(), |moment| (self.around.ahead)(moment));
             let maker = Cards::new(sizes.clone(), ask.measure, (self.around.time)(), Zone::Ahead(&ahead), on.then_some(&icon));
             let shown = self.plugins.iter().filter(|plugin| plugin.listed.shown && !plugin.drawing.panel.is_empty());
-            let cards: Vec<(Card, &[usize])> =
-                shown.map(|plugin| (Card::new(&plugin.listed.name, &plugin.listed.title, &plugin.drawing.panel, &maker), plugin.numbers.as_slice())).collect();
+            let card = |Shown { listed, drawing, .. }: &Shown| Card::new(&listed.name, &listed.title, listed.from_file, &drawing.panel, &maker);
+            let cards: Vec<(Card, &[usize])> = shown.map(|plugin| (card(plugin), plugin.numbers.as_slice())).collect();
             let boxes: Vec<CardBox> = cards.iter().map(|(card, _)| self.boxed(card, sizes)).collect();
             let placed = self.layout.place(&ToPlace {
                 picture: self.picture,

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { LARGEST, passed, viewMessage } from "../../src/overlay/less.js";
 import { VIEW } from "./stand-ins.js";
 
-const sent = (view: unknown) => {
-  const text = viewMessage(view);
+const sent = (view: unknown, known: number | null = 1) => {
+  const text = viewMessage(view, known);
   return text === null ? null : JSON.parse(text);
 };
 
@@ -26,11 +26,34 @@ describe("what goes to the overlay", () => {
     for (const none of [null, undefined, [], "view", 5]) expect(sent(none)).toBeNull();
   });
 
+  it("holds to an overlay with a number what that overlay knows, and to one without what the first description has", () => {
+    const later = { type: "later part" }, view = { ...VIEW, elements: 3, plugins: [{ name: "tracker", from: "leafpeek", panel: [later], shapes: [] }] };
+    const parts = (known: number | null) => { const { elements, plugins } = sent(view, known).view; return [elements, plugins[0].panel[0].type]; };
+    expect([parts(3), parts(4), parts(2), parts(null)]).toEqual([[3, "later part"], [3, "later part"], [2, "notice"], [1, "notice"]]);
+    // A view of version 1, or of a host that says no version, goes to every overlay as it is
+    for (const known of [null, 1, 2]) for (const old of [{ ...VIEW, elements: 1, plugins: [{ ...VIEW.plugins[0], from: "leafpeek" }] }, VIEW]) expect(sent(old, known).view).toEqual(old);
+  });
+
+  it("holds no plugin from a file for an overlay without a number, nor what the view says of it elsewhere", () => {
+    const own = { name: "tracker", title: "Tracker", from: "leafpeek", panel: [], shapes: [] }, stranger = { ...own, name: "market_analyzer", title: "Market Analyzer", from: "file" };
+    const told = (plugins: string[]) => [{ panel: "shop", unread: [{ short: "a price", told_by: plugins.map((plugin) => ({ plugin, at: [[0]] })) }, { short: "a name" }] }, "odd"];
+    const earlier = { core: { text_size: 1.2 }, tracker: { shown: false } };
+    const view = { ...VIEW, elements: 1, plugins: [stranger, own, "odd"], silent: ["market_analyzer", "tracker"], now: told(["market_analyzer", "tracker"]), earlier: { ...earlier, market_analyzer: { shown: true } } };
+    const before = structuredClone(view);
+    expect(sent(view, null).view).toEqual({ ...view, plugins: [own, "odd"], silent: ["tracker"], now: told(["tracker"]), earlier });
+    expect(viewMessage(view, null)).not.toMatch(/market.?analyzer/i);
+    expect(sent(view, 1).view).toEqual(view);
+    expect(view).toEqual(before);
+    // What is not said to be LeafPeek's counts as from a file, but in a view of 0.4.0, which says nothing of it and no number
+    const names = (from: unknown, elements?: number) => sent({ ...VIEW, elements, plugins: [{ ...own, from }] }, null).view.plugins.length;
+    expect([names(undefined, 1), names("elsewhere", 1), names("file"), names(undefined), names("leafpeek", 1)]).toEqual([0, 0, 0, 1, 1]);
+  });
+
   it("is never larger than the overlay takes, counted in bytes", () => {
-    const empty = viewMessage({ ...VIEW, later: "" })!.length;
-    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty) })).toHaveLength(LARGEST);
-    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty + 1) })).toBeNull();
-    expect(viewMessage({ ...VIEW, later: "é".repeat(LARGEST / 2) })).toBeNull();
+    const empty = viewMessage({ ...VIEW, later: "" }, 1)!.length;
+    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty) }, 1)).toHaveLength(LARGEST);
+    expect(viewMessage({ ...VIEW, later: "a".repeat(LARGEST - empty + 1) }, 1)).toBeNull();
+    expect(viewMessage({ ...VIEW, later: "é".repeat(LARGEST / 2) }, 1)).toBeNull();
   });
 });
 

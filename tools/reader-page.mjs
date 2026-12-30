@@ -8,9 +8,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createSecureServer } from "node:https";
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { make } from "./build-reader.mjs";
+import { FRAME, framePolicy } from "./plugin-files.mjs";
 import { Stop, TREE } from "./program-parts.mjs";
 
 export const PAGE = join(TREE, "build", "reader-page");
@@ -18,6 +20,7 @@ const PORT = 8780;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
   ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm" };
 const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const isFrame = (address) => address.startsWith("reader/") && address.endsWith(`/${FRAME}`);
 
 /** What a file is, for the browser, by its name. */
 export const typeOf = (name) => TYPES[extname(name)] ?? "application/octet-stream";
@@ -35,30 +38,35 @@ export function everything(page, version, reader) {
   return { ...filesIn(page), ...Object.fromEntries(beside), "reader.json": Buffer.from(JSON.stringify({ worker: `reader/${version}/worker.js` })) };
 }
 
-/** What a file may do, for the browser. The reader's own may load what lies beside it, and nothing else: a worker has the policy that its file came with. */
-export function policyOf(address, host) {
+/** What a file may do, for the browser. The reader's own may load what lies beside it, and nothing else: a worker has the policy that its file came with. The frame of a plugin has one of its own in the place of that.
+ * A page may show such a frame and no other address: with "frame-src 'self'" a frame could lead itself to any address of the site, with something in it. */
+export function policyOf(address, host, files = {}) {
+  if (isFrame(address)) return framePolicy(files[address]);
   if (address.startsWith("reader/")) {
     const only = `${host}/${address.slice(0, address.lastIndexOf("/"))}/`;
     return `default-src 'none'; script-src ${only} 'wasm-unsafe-eval'; connect-src ${only}`;
   }
-  return address.endsWith(".html") ? PAGE_POLICY : null;
+  return address.endsWith(".html") ? [PAGE_POLICY, ...Object.keys(files).filter(isFrame).map((frame) => `frame-src ${host}/${frame}`)].join("; ") : null;
 }
 
 const answered = (answer, status, headers, body) => answer.writeHead(status, { ...headers, "Content-Length": Buffer.byteLength(body) }).end(body);
 
 /** A server for these files, not yet listening. A file that is changed in `files` is given out changed.
- * @param post what a POST does, for the tests; without it there is no address that takes anything */
-export function serverOf(files, post) {
-  return createServer((asked, answer) => {
+ * @param post what a POST does, for the tests; without it there is no address that takes anything
+ * @param secure the certificate and its key, for a server that speaks https: also for the tests
+ * @param policies what gives the policy of each address: also for the tests */
+export function serverOf(files, post, { secure, policies = policyOf } = {}) {
+  const gives = (asked, answer) => {
     const host = `127.0.0.1:${asked.socket.localPort}`, address = asked.url.slice(1) || "index.html", plain = { "Content-Type": "text/plain" };
     if (asked.method === "POST" && post) return post(asked, answer);
     if (asked.method !== "GET") return answered(answer, 501, plain, "It only gives out files.");
     if (asked.headers.host !== host) return answered(answer, 403, plain, `Open http://${host} instead.`); // no other site can reach this one through a name of its own
     if (!Object.hasOwn(files, address)) return answered(answer, 404, plain, "There is no such file.");
-    const policy = policyOf(address, host), kept = address.startsWith("reader/") && !address.endsWith("/worker.js"); // the version is in the address, but a policy may change
+    const policy = policies(address, host, files), kept = address.startsWith("reader/") && !address.endsWith("/worker.js") && !isFrame(address); // the version is in the address, but a policy may change
     answered(answer, 200, { "Content-Type": typeOf(address), "X-Content-Type-Options": "nosniff", "Cache-Control": kept ? "max-age=31536000, immutable" : "no-store",
       ...(policy && { "Content-Security-Policy": policy }) }, files[address]);
-  });
+  };
+  return secure ? createSecureServer(secure, gives) : createServer(gives);
 }
 
 /** Has the server listen on this computer alone, and gives its port. */

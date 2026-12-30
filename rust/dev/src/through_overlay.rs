@@ -9,7 +9,7 @@ use std::sync::Arc;
 use host::given::{CoreLog, Line, Log};
 use host::plugins::Drawing;
 use host::settings::Group;
-use types::ui::check::{Drawn, check_view};
+use types::ui::check::{Drawn, ELEMENTS, check_view};
 use types::{Json, Object};
 use web::plugins::manifests;
 
@@ -63,6 +63,8 @@ impl Way {
 /// Why the overlay would not take the view that a host shows, or a drawing in it.
 pub fn take_view(view: &Json) -> Result<(), String> {
     let view = Json::parse_text_strictly(&view.written())?;
+    // Without it the check would take the view for one of 0.4.0, and ask for less
+    view.get("elements").filter(|number| **number == ELEMENTS.into()).ok_or("the view does not say its number")?;
     let taken = check_view(&view).map_err(|wrong| format!("the overlay does not take the view: {wrong}"))?;
     let (all, with_places) = VIEWS.get();
     VIEWS.set((all + 1, with_places + usize::from(view.get("areas").and_then(Json::object).is_some_and(|areas| !areas.is_empty()))));

@@ -34,6 +34,18 @@ fn changed(name: &str, file: &str, from: &str, to: &str) -> Folder {
     copy
 }
 
+/// The same, with the new print of version 1 that the command names: as before the first release with it.
+fn changed_before_its_release(name: &str, from: &str, to: &str) -> Folder {
+    let copy = changed(name, SOURCE, from, to);
+    let (well, said) = elements(&[], &copy);
+    let print = said.split_once("it would be ").and_then(|(_, rest)| rest.get(..16)).unwrap_or_else(|| panic!("{said}"));
+    assert!(!well && said.contains("version 1 is not what its print"), "{said}");
+    let text = read(&copy.0.join(SOURCE));
+    let (before, rest) = text.split_once("\"prints\": {\"1\": \"").unwrap();
+    copy.write(SOURCE, format!("{before}\"prints\": {{\"1\": \"{print}{}", &rest[16..]));
+    copy
+}
+
 #[test]
 fn every_file_written_from_the_description_is_current() {
     let (well, said) = elements(&["--check"], &copied("elements-now"));
@@ -58,7 +70,7 @@ fn a_changed_letter_in_a_written_file_is_found() {
 
 #[test]
 fn a_changed_limit_goes_where_it_is_named() {
-    let copy = changed("elements-limit", SOURCE, "\"most_columns\": {\"is\": 12", "\"most_columns\": {\"is\": 14");
+    let copy = changed_before_its_release("elements-limit", "\"most_columns\": {\"is\": 12", "\"most_columns\": {\"is\": 14");
     let (well, said) = elements(&["--check"], &copy);
     assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 5), "{said}"); // the list of versions holds no limits
     assert!(elements(&[], &copy).0);
@@ -69,7 +81,7 @@ fn a_changed_limit_goes_where_it_is_named() {
 
 #[test]
 fn a_new_word_goes_to_every_list_of_words() {
-    let copy = changed("elements-word", SOURCE, "\"info\": 1, \"neutral\": 1}", "\"info\": 1, \"neutral\": 1, \"purple\": 1}");
+    let copy = changed_before_its_release("elements-word", "\"info\": 1, \"neutral\": 1}", "\"info\": 1, \"neutral\": 1, \"purple\": 1}");
     let (well, said) = elements(&["--check"], &copy);
     assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 4), "{said}"); // the guide's own table of tones is kept by hand
     assert!(!read(&copy.0.join(WRITTEN[0])).contains("purple"), "--check has written");
@@ -109,4 +121,97 @@ fn a_description_with_a_mistake_writes_nothing() {
             assert_eq!(read(&copy.0.join(file)), read(&top().join(file)));
         }
     }
+}
+
+/// Texts of elements.json, each there once, after which something new is put.
+const TONES: &str = "\"type\": \"Tone\", \"words\": {";
+const STRENGTHS: &str = "\"says\": \"The tones that have a strength.\", \"words\": {";
+const ROW: &str = "\"row\": {\"since\": 1, \"kit\": \"Row\", \"fields\": {";
+const VALUE: &str = "a text alone is allowed too\", \"fields\": {";
+const PARTS: &str = "\"parts\": {\n    \"row\"";
+
+#[test]
+fn a_version_2_says_what_its_absence_means_to_an_older_overlay() {
+    let mark = |more: &str| format!("\"faint\": {{\"holds\": \"truth\", \"since\": 2{more}}},");
+    let (harmless, goes) = (", \"without\": \"harmless\"", ", \"without\": \"the part goes\"");
+    let word = |word: &str, more: &str| format!("\"{word}\": {{\"since\": 2{more}}}, ");
+    let frame = "older.ts has to handle it first";
+    let refused = [
+        (ROW, mark(""), "parts.row.faint: say what it means"),
+        (ROW, mark(", \"without\": \"nothing\""), "parts.row.faint: say what it means"),
+        (ROW, format!("\"faint\": {{\"holds\": \"truth\", \"since\": 1{harmless}}},"), "parts.row.faint: `without` is only for"),
+        (ROW, mark(&format!(", \"needed\": true{harmless}")), "parts.row.faint: what is needed"),
+        (VALUE, mark(&format!(", \"figure\": true{harmless}")), "objects.value.faint: what is needed"),
+        (ROW, mark(&format!("{harmless}, \"beside\": \"tones\"")), "parts.row.faint: beside names no field"),
+        (VALUE, mark(&format!("{harmless}, \"beside\": \"strength\"")), "objects.value.faint: beside names no field"),
+        ("\"says\": \"What each shape and each part at the top of a panel may have besides.\",\n    \"fields\": {", mark(""), "at_the_top.faint: say what it means"),
+        (TONES, "\"purple\": 2, ".to_owned(), "words.tones.purple: say what it means"),
+        (TONES, word("purple", ""), "words.tones.purple: say what it means"),
+        (TONES, word("purple", ", \"witout\": \"harmless\""), "words.tones.purple: a word says only since and without"),
+        (STRENGTHS, "\"warning\": 2, ".to_owned(), "words.with_strength.warning: a tone has a strength from its first version on"),
+        // The frame of a view: `share`, `reading` and a plugin's `from`
+        ("\"says\": \"What a browser shares.\", \"words\": {", word("tab", harmless), frame),
+        ("\"says\": \"Whether pictures are read.\", \"words\": {", word("paused", goes), frame),
+        ("\"says\": \"Where a plugin comes from.\", \"words\": {", "\"shop\": 2, ".to_owned(), frame),
+        (
+            "\"says\": \"what the browser shares\", \"fields\": {",
+            "\"hidden\": {\"holds\": \"truth\", \"beyond\": \"refused\", \"since\": 2, \"without\": \"the part goes\"},".to_owned(),
+            frame,
+        ),
+    ];
+    let taken = [
+        (ROW, mark(harmless)),
+        (ROW, mark(goes)),
+        (VALUE, mark(&format!(", \"figure\": true{goes}"))),
+        (TONES, word("purple", harmless)),
+        (PARTS, "\"gauge\": {\"since\": 2, \"kit\": \"Gauge\", \"fields\": {\"value\": {\"holds\": \"number\", \"needed\": true, \"since\": 2}}},".to_owned()),
+        (
+            "\"says\": \"what the browser shares\", \"fields\": {",
+            "\"hidden\": {\"holds\": \"truth\", \"beyond\": \"refused\", \"since\": 2, \"without\": \"harmless\"},".to_owned(),
+        ),
+        ("\"limits\": {", "\"most_ticks\": {\"is\": 9, \"since\": 2, \"says\": \"Ticks of a gauge.\"},".to_owned()),
+    ];
+    let said = |name: String, after: &str, new: &str| {
+        // In front of the part, or after the text
+        let to = if after == PARTS { after.replace("\"row\"", &format!("{new}\n    \"row\"")) } else { format!("{after}{new}") };
+        let copy = changed(&name, SOURCE, after, &to);
+        let text = read(&copy.0.join(SOURCE));
+        copy.write(SOURCE, text.replace("\"version\": 1,", "\"version\": 2,"));
+        let (well, said) = elements(&[], &copy);
+        assert!(!well && read(&copy.0.join(WRITTEN[2])) == read(&top().join(WRITTEN[2])), "{said}"); // version 2 has no print yet
+        said
+    };
+    for (number, (after, new, why)) in refused.iter().enumerate() {
+        let said = said(format!("elements-older-{number}"), after, new);
+        assert!(said.contains(why), "{new}: {said}");
+    }
+    // Of these only the print is missing, and that of version 1 still holds
+    for (number, (after, new)) in taken.iter().enumerate() {
+        let said = said(format!("elements-newer-{number}"), after, new);
+        assert!(said.contains("version 2 is not what its print"), "{new}: {said}");
+    }
+}
+
+#[test]
+fn nothing_that_a_released_version_has_changes_unseen() {
+    let changes = [
+        ("\"most_columns\": {\"is\": 12, \"since\": 1", "\"most_columns\": {\"is\": 14, \"since\": 1"), // a raised limit
+        ("\"most_columns\": {\"is\": 12, \"since\": 1", "\"most_columns\": {\"is\": 14, \"since\": 2"),
+        ("\"or_null\": \"when not known\", \"needed\": true", "\"or_null\": \"when not known\""),
+        ("\"scale\": {\"holds\": \"number\", \"least\": 0.25", "\"scale\": {\"holds\": \"number\", \"least\": 0.1"),
+        ("\"info\": 1, \"neutral\": 1}", "\"info\": 1, \"neutral\": 1, \"purple\": 1}"), // whose `since` was forgotten
+        ("\"either\": [\"text_piece\", \"button_piece\"]", "\"either\": [\"text_piece\"]"),
+        ("    \"a reversed clip\": {\"of\": \"clip\", \"since\": 1, \"says\": \"`low` is not above `high`.\"},\n", ""),
+    ];
+    for (number, (from, to)) in changes.into_iter().enumerate() {
+        let copy = changed(&format!("elements-print-{number}"), SOURCE, from, to);
+        if to.contains("\"since\": 2") {
+            copy.write(SOURCE, read(&copy.0.join(SOURCE)).replace("\"version\": 1,", "\"version\": 2,"));
+        }
+        let (well, said) = elements(&[], &copy);
+        assert!(!well && said.contains("version 1 is not what its print") && said.contains("A limit cannot rise"), "{to}: {said}");
+    }
+    // What is said for people may be said better
+    let (well, said) = elements(&[], &changed("elements-says", SOURCE, "\"says\": \"Columns of a table.\"", "\"says\": \"The columns of a table.\""));
+    assert!(well, "{said}");
 }
