@@ -10,6 +10,7 @@ mod cases;
 mod commands_book;
 mod development;
 mod drive;
+mod elements;
 mod engine;
 mod evenings;
 mod faults;
@@ -176,6 +177,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "look" {
         return look_files::run(&words.collect::<Vec<_>>());
     }
+    if command == "elements" {
+        return elements::run(&words.collect::<Vec<_>>());
+    }
     if command == "test" {
         return testing::run(&words.collect::<Vec<_>>());
     }
@@ -237,7 +241,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, faults::HELP)),
+        _ => Err(format!("{}\n{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, elements::HELP, faults::HELP)),
     }
 }
 

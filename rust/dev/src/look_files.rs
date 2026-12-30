@@ -14,7 +14,7 @@ const LOOK: &str = "leafpeek/look";
 const COPIES: &str = "web/library/look";
 const DOCUMENT: &str = "docs/look.md";
 
-fn read(path: &Path) -> Result<String, String> {
+pub fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
@@ -36,35 +36,49 @@ fn made(top: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     ])
 }
 
-/// True when everything was written, or with `--check` when nothing has to be.
-pub fn run(words: &[String]) -> Result<bool, String> {
+/// The repository's top folder that such a command is about, and whether it only checks. `command` is its name, before a refusal.
+pub fn words_of(words: &[String], command: &str, help: &str) -> Result<(PathBuf, bool), String> {
     let (mut copy, mut check, mut words) = (None, false, words.iter());
     while let Some(word) = words.next() {
         match word.as_str() {
             "--check" => check = true,
             "--copy" => copy = Some(PathBuf::from(words.next().ok_or("--copy needs a folder")?)),
-            other => return Err(format!("unknown word {other}\n\n{HELP}")),
+            other => return Err(format!("unknown word {other}\n\n{help}")),
         }
     }
     let top = match copy {
         Some(copy) => copy,
-        None => Repository::own().map_err(|refusal| format!("look: {refusal}"))?.top().to_owned(),
+        None => Repository::own().map_err(|refusal| format!("{command}: {refusal}"))?.top().to_owned(),
     };
+    Ok((top, check))
+}
+
+/// Writes these files below the repository's top folder, or only says which of them are not so. `source` is what they are made from. True when everything was
+/// written, or nothing has to be.
+pub fn write_or_check(top: &Path, made: Vec<(PathBuf, String)>, check: bool, source: &str, command: &str) -> Result<bool, String> {
     let mut current = true;
-    for (path, text) in made(&top)? {
+    for (path, text) in made {
         let path = top.join(path);
         if check {
             if read(&path).ok().map(|found| found.replace("\r\n", "\n")).as_ref() != Some(&text.replace("\r\n", "\n")) {
-                println!("not what look.json gives: {}", path.display());
+                println!("not what {source} gives: {}", path.display());
                 current = false;
             }
         } else {
-            std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+            let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+            folder.and_then(|()| std::fs::write(&path, text)).map_err(|error| format!("{}: {error}", path.display()))?;
             println!("wrote {}", path.display());
         }
     }
     if !current {
-        println!("run leafpeek-dev look");
+        println!("run leafpeek-dev {command}");
     }
     Ok(current)
+}
+
+/// True when everything was written, or with `--check` when nothing has to be.
+pub fn run(words: &[String]) -> Result<bool, String> {
+    let (top, check) = words_of(words, "look", HELP)?;
+    let made = made(&top)?;
+    write_or_check(&top, made, check, "look.json", "look")
 }

@@ -7,14 +7,13 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
+pub(crate) use types::ui::check::SHORT_TITLE;
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART};
 use crate::given::{Level, Log, say};
 use crate::settings::{self, Group, excerpt};
 
-/// Letters of a `short_title`, the dock's name for a plugin.
-pub(crate) const SHORT_TITLE: usize = 16;
 /// The panels without which these events are never told. A new item is told from four of them, since a description is only looked at for one while the
 /// inventory or an NPC's shop is read too.
 const TOLD_FROM: [(&str, &[&str]); 5] = [

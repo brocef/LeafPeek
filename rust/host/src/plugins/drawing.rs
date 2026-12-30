@@ -4,27 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use reader::tables::icons;
 use types::protocol::Fact;
+pub(crate) use types::ui::check::MOST_BUTTONS;
 use types::ui::check::{At, Checked, Count, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts};
+use types::ui::check::{MOST_DATA, MOST_DRAWN, MOST_IDS, MOST_LETTERS, MOST_PANEL, MOST_POINTS};
 use types::{Json, Object};
 
 use crate::following::{Follows, Moved};
 use crate::settings::Group;
-
-// What one drawing may hold (docs/plugins.md, "Limits").
-/// Shapes, and also shapes and today's rows' pieces together, as before parts (a row without pieces counts as one).
-const MOST_DRAWN: usize = 2_000;
-/// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges, but not today's rows.
-const MOST_PANEL: usize = 1_500;
-/// Chart points, band triples and spark numbers.
-const MOST_POINTS: usize = 4_000;
-/// In every text of the drawing, ids included.
-const MOST_LETTERS: usize = 20_000;
-/// What can be clicked, typed in or paged.
-const MOST_IDS: usize = 200;
-/// Button pieces of rows: each is a window of its own on today's overlay.
-pub(crate) const MOST_BUTTONS: usize = 30;
-/// Bytes of a plugin's data, as JSON.
-const MOST_DATA: usize = 200_000;
 
 /// What a plugin tells: a reader, a part and a code, for all parts with it; or these with the facts of one part.
 pub type Told = (String, String, String, Option<Vec<(String, Json)>>);

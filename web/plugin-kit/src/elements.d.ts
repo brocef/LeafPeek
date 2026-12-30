@@ -1,0 +1,393 @@
+// Written by `cargo dev elements` from rust/types/src/ui/elements.json. Never edit this by hand: change that file and run the command.
+
+// What a plugin can draw. The limits of a whole drawing, and the rules between fields, are in docs/plugins.md, "UI parts".
+
+/** The tones of LeafPeek's look. */
+export type Tone = "good" | "bad" | "warning" | "unknown" | "remembered" | "info" | "neutral";
+
+/** `auto` is the tone's own symbol. */
+export type Mark = "auto" | "down" | "up" | "none";
+
+/** How a moment is written. */
+export type TimeForm = "clock" | "age";
+
+/** How a chart's series is drawn. */
+export type SeriesStyle = "line" | "dots";
+
+/** Text alone, or on a filled ground. */
+export type LabelStyle = "plain" | "chip";
+
+/** Which corner of a label is at its place. */
+export type Anchor = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+/** What a chart's numbers are. */
+export type ChartKind = "price" | "number";
+
+/** A table's cell, a pair's right side or a stat's figure; a text alone is allowed too */
+export interface Value {
+  /** at most 500 letters */
+  text?: string;
+  /** with thousands separators */
+  number?: number;
+  /** of mesos, in a short form where space is tight (744K, 1.38M) and exact on hover; from 0 */
+  price?: number;
+  /** of mesos: "744K – 1.38M" */
+  price_range?: [number, number];
+  /** a moment as UTC seconds since 1970, in the years 1 to 9999; −62,135,596,800 to 253,402,300,799 */
+  time?: number;
+  /** whose click sends its `id` */
+  button?: ValueButton;
+  /** of a `number`; 0 to 3; without it 0 */
+  decimals?: number;
+  /** puts `~` before a `price` or `price_range`; without it false */
+  approx?: boolean;
+  /** date and time in the player's time zone, or "53 s ago"; without it "clock" */
+  time_form?: TimeForm;
+  /** evenly spaced: a small line chart; `text` with it describes it; 2 to 200 of them */
+  spark?: number[];
+  /** short, after the figure; at most 500 letters */
+  unit?: string;
+  /** in a second line under it; at most 500 letters */
+  note?: string;
+  /** without it "neutral" */
+  tone?: Tone;
+  /** only with the tones `good` and `bad`; 0 is drawn neutral; 0 to 3; without it 3 */
+  strength?: number;
+  /** without it "auto" */
+  mark?: Mark;
+  /** fills it with the tone's colour; without it false */
+  chip?: boolean;
+  /** shown on hover; at most 500 letters */
+  hint?: string;
+  /** in a table's cell with a `text` or `button`: the game's item it is about, by its ID or its exact name, to show the item's icon beside it */
+  item?: number | string;
+}
+
+/** In a value */
+export interface ValueButton {
+  /** at most 40 letters */
+  text: string;
+  /** at most 500 letters */
+  id: string;
+}
+
+/** Of a row */
+export type Piece = TextPiece | ButtonPiece;
+
+/** Of a row */
+export interface TextPiece {
+  /** at most 500 letters */
+  text: string;
+}
+
+/** Of a row */
+export interface ButtonPiece {
+  /** at most 40 letters */
+  button: string;
+  /** at most 500 letters */
+  id: string;
+}
+
+/** In `pairs` */
+export interface Pair {
+  /** at most 500 letters */
+  label: string;
+  value: string | Omit<Value, "item">;
+}
+
+/** Of a table */
+export interface TableRow {
+  /** one for each column */
+  cells: (string | Value)[];
+  /** a click on the row sends it; at most 500 letters */
+  id?: string;
+  /** shown under the row when it is clicked, on web pages */
+  detail?: Part[];
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+/** Of a table */
+export interface Sort {
+  /** 0 for the first column; from 0 */
+  column: number;
+  /** without it false */
+  descending?: boolean;
+}
+
+/** Of a chart */
+export interface Series {
+  /** at most 500 letters */
+  name: string;
+  points: Point[];
+  /** without it "line" */
+  style?: SeriesStyle;
+  /** without it "neutral" */
+  tone?: Tone;
+  /** without it "auto" */
+  mark?: Mark;
+}
+
+/** Of a series */
+export type Point = [time: number, value: number];
+
+/** Of a chart */
+export interface Band {
+  /** at most 500 letters */
+  name: string;
+  points: BandPoint[];
+}
+
+/** Of a band */
+export type BandPoint = [time: number, low: number, high: number];
+
+/** Of a chart */
+export interface Reference {
+  /** at most 500 letters */
+  name: string;
+  value: number;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+/** Of a chart */
+export interface TimeRange {
+  /** at most 40 letters */
+  text: string;
+  /** above 0; null for all of it */
+  seconds: number | null;
+}
+
+/** Of a chart */
+export interface Clip {
+  low?: number;
+  high?: number;
+}
+
+/** Of `chips` */
+export interface Choice {
+  /** at most 500 letters */
+  id: string;
+  /** at most 40 letters */
+  text: string;
+  count?: number;
+}
+
+/** Of a shape: what it moves with */
+export type Follows = FollowsRow | FollowsDescription;
+
+/** A row of a player's shop */
+export interface FollowsRow {
+  panel: "player_shop";
+  /** among the rows in sight, 0 for the first; from 0 */
+  row: number;
+  /** that of the value that the shape was made from */
+  read_at: number;
+}
+
+/** The description under the mouse */
+export interface FollowsDescription {
+  panel: "descriptions";
+  /** that of the value that the shape was made from */
+  read_at: number;
+}
+
+export interface RowPart {
+  type: "row";
+  pieces: Piece[];
+  /** monospaced; without it false */
+  mono?: boolean;
+  /** drawn on as many lines as it needs; without it false */
+  wrap?: boolean;
+  /** without it "auto" */
+  mark?: Mark;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface PairsPart {
+  type: "pairs";
+  /** whose values are right-aligned */
+  pairs: Pair[];
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface StatPart {
+  type: "stat";
+  /** at most 500 letters */
+  label: string;
+  /** its `unit` and `note` show under the figure */
+  value: string | Omit<Value, "item">;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface ProgressPart {
+  type: "progress";
+  /** at most 500 letters */
+  label: string;
+  /** 0 to 1; null when not known */
+  fraction: number | null;
+  /** at most 500 letters */
+  text?: string;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface NoticePart {
+  type: "notice";
+  /** at most 500 letters */
+  text: string;
+  /** without it "info" */
+  tone?: Tone;
+}
+
+export interface TablePart {
+  type: "table";
+  /** at most 500 letters */
+  title?: string;
+  /** their titles; 1 to 12 of them */
+  columns: string[];
+  rows: TableRow[];
+  sort?: Sort;
+  /** shown when there are no rows; at most 500 letters */
+  empty?: string;
+  /** of a paged table; at most 500 letters */
+  id?: string;
+  /** of a paged table: the rows in all; from 0 */
+  total?: number;
+  /** of a paged table: where the rows sent start; from 0 */
+  offset?: number;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface SectionPart {
+  type: "section";
+  /** at most 500 letters */
+  title: string;
+  parts: Part[];
+  /** without it false */
+  folded?: boolean;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface ChartPart {
+  type: "chart";
+  /** at most 500 letters */
+  title?: string;
+  /** without it "number" */
+  kind?: ChartKind;
+  /** at most 500 letters */
+  unit?: string;
+  series: Series[];
+  /** a shaded usual range */
+  band?: Band;
+  /** level lines */
+  references?: Reference[];
+  /** a choice of time spans */
+  ranges?: TimeRange[];
+  /** the one chosen at first, 0 for the first of `ranges`; from 0; without it 0 */
+  range?: number;
+  /** the moment from which the ranges count back */
+  end?: number;
+  /** shown when there is nothing to draw; at most 500 letters */
+  empty?: string;
+  /** limits the value axis */
+  clip?: Clip;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface ChipsPart {
+  type: "chips";
+  choices: Choice[];
+  /** that of a choice; at most 500 letters */
+  chosen?: string;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export interface InputPart {
+  type: "input";
+  /** at most 500 letters */
+  id: string;
+  /** at most 40 letters */
+  button: string;
+  /** at most 500 letters */
+  placeholder?: string;
+  /** at most 500 letters */
+  value?: string;
+  /** without it "neutral" */
+  tone?: Tone;
+}
+
+export type Part = RowPart | PairsPart | StatPart | ProgressPart | NoticePart | TablePart | SectionPart | ChartPart | ChipsPart | InputPart;
+
+export interface OutlineShape {
+  shape: "outline";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** without it "neutral" */
+  tone?: Tone;
+  /** 1 to 2; without it 1 */
+  thickness?: number;
+  /** in place of a tone */
+  colour?: string;
+  /** what it moves with; in this version only for LeafPeek's own plugins */
+  follows?: Follows;
+}
+
+export interface LabelShape {
+  shape: "label";
+  x: number;
+  y: number;
+  /** at most 500 letters */
+  text: string;
+  /** without it "neutral" */
+  tone?: Tone;
+  /** only with the tones `good` and `bad`; 0 to 3; without it 3 */
+  strength?: number;
+  /** without it "auto" */
+  mark?: Mark;
+  /** without it "plain" */
+  style?: LabelStyle;
+  /** how high its letters are; without it 12 */
+  size?: number;
+  /** without it "top-left" */
+  anchor?: Anchor;
+  /** in place of a tone */
+  colour?: string;
+  /** a chip's only */
+  background?: string;
+  /** as an outline's */
+  follows?: Follows;
+}
+
+export interface LineShape {
+  shape: "line";
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** without it "neutral" */
+  tone?: Tone;
+  /** 1 to 2; without it 1 */
+  thickness?: number;
+  /** in place of a tone */
+  colour?: string;
+  /** as an outline's */
+  follows?: Follows;
+}
+
+export type Shape = OutlineShape | LabelShape | LineShape;
+
+/** What each shape and each part at the top of a panel may have besides. */
+export interface AtTheTop {
+  /** It is drawn only while these groups are shown (`true`) or hidden (`false`). */
+  when?: Record<string, boolean>;
+}

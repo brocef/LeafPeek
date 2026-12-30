@@ -6,6 +6,7 @@
 mod fields;
 mod parts;
 mod shapes;
+#[rustfmt::skip] // written by a command
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,7 @@ use crate::{Json, Object};
 
 pub(super) use fields::within;
 pub use fields::{At, is_colour, is_number};
-use fields::{field, is_text, list, object, text, truth, whole};
+use fields::{Fields, field, is_text, list, object, text, truth, whole};
 pub use parts::{check_part, check_value};
 pub use shapes::check_shape;
 pub use words::*;
@@ -108,12 +109,15 @@ pub struct Told {
 /// By the number of a part of the panel, from 0, what does not read and is told there.
 pub type Explains = BTreeMap<usize, BTreeSet<Told>>;
 
+/// The fields of an entry of `explains`, which is for web pages and so not among the elements.
+const EXPLAINS: Fields = Fields { all: &["at", "of"], needed: &["at", "of"] };
+
 /// A drawing's `explains`. `parts`: how many the panel has.
 pub fn check_explains(given: &Json, parts: usize, count: &mut Count) -> Checked<Explains> {
     let mut found = Explains::new();
     for (number, entry) in (1..).zip(list(given, &At::NOWHERE, "the drawing's explains")?) {
         let place = At::top("explains", number);
-        let fields = object(entry, &place, &["at", "of"], &["at", "of"])?;
+        let fields = object(entry, &place, &EXPLAINS)?;
         let at = whole(field(fields, "at"), &place, "at", 0, BIGGEST)?;
         let of = list(field(fields, "of"), &place, "of")?;
         let at = usize::try_from(at).ok().filter(|&at| at < parts).ok_or_else(|| place.wrong("its at is no part of the panel"))?;
