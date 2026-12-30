@@ -24,6 +24,7 @@ pub mod placing;
 mod rect;
 pub mod settings;
 pub mod settings_window;
+pub mod sign;
 mod sizes;
 mod table;
 mod tone;

@@ -25,7 +25,7 @@ pub fn card(given: &Json) -> Result<Json, String> {
     let ahead = |_| Some(19_800);
     let icons = truth(given, "icons")?;
     let cards = Cards::new(sizes.clone(), &measure, WALL, Zone::Ahead(&ahead), if icons { Some(&icon) } else { None });
-    let card = Card::new("p", text(given, "title")?, &read("panel", given.get("parts").ok_or("no parts")?).panel, &cards);
+    let card = Card::new("p", text(given, "title")?, false, &read("panel", given.get("parts").ok_or("no parts")?).panel, &cards);
     let at = given.get("at").and_then(Json::whole).and_then(|at| usize::try_from(at).ok());
     let view = CardView { cap: count(given, "cap")?, folded: truth(given, "folded")?, more_open: truth(given, "more_open")?, scroll: at };
     let [x, y, width] = numbers(given.get("place")).ok_or("no place")?;
@@ -77,7 +77,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
             (Some("grip"), dot) => DockItem::Grip { drag: dot.map(|_| Drag { what: Dragged::Dock, x, y, scale: sizes.u }), pace: None },
             (Some("divider"), _) => DockItem::Divider,
             (Some("quiet"), _) => DockItem::Quiet { text: words, action },
-            (Some("chip"), Some(dot)) => DockItem::Chip { text: words, action, dot },
+            (Some("chip"), Some(dot)) => DockItem::Chip { text: words, action, dot, from_file: false },
             (_, dot) => DockItem::Button { text: words, action, dot },
         });
     }
@@ -138,6 +138,7 @@ fn plugin(given: &Json) -> Result<ListedPlugin, String> {
     Ok(ListedPlugin {
         name: owned(given, "name")?,
         title: owned(given, "title")?,
+        from_file: false, // the book is from before other people's plugins had a sign
         on: truth(given, "on")?,
         problem: owned(given, "problem")?,
         shown: truth(given, "shown")?,

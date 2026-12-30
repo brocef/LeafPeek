@@ -5,6 +5,7 @@ use system::{Action, Button, Colour, Dot, Drag, Line, RoundedBox, Shape};
 
 use crate::buttons::{button_width, drawn_button};
 use crate::ink::{bordered_glass, ink, ink_of};
+use crate::sign::{SIGN, named};
 use crate::sizes::{cut, width};
 use crate::{Measure, Rect, Sizes, mark_shapes};
 
@@ -21,6 +22,8 @@ pub enum DockItem {
         text: String,
         action: Action,
         dot: DockDot,
+        /// The plugin did not come with LeafPeek: the sign stands before its name.
+        from_file: bool,
     },
     Divider,
     /// The countdown to a capture.
@@ -94,9 +97,15 @@ fn item_width(item: &DockItem, sizes: &Sizes, measure: Measure) -> f64 {
         DockItem::Grip { pace: None, .. } => sizes.item,
         DockItem::Grip { pace: Some(_), .. } => sizes.item + pace_room(sizes, measure) + sizes.dot_gap,
         DockItem::Divider => sizes.border,
-        DockItem::Chip { text, .. } | DockItem::Button { text, dot: Some(_), .. } => dotted(text),
+        DockItem::Chip { text, from_file, .. } => dotted(text) + sign_width(*from_file, sizes, measure),
+        DockItem::Button { text, dot: Some(_), .. } => dotted(text),
         DockItem::Quiet { text, .. } | DockItem::Button { text, dot: None, .. } => button_width(sizes, measure, text, &label),
     }
+}
+
+/// The room for the sign before a chip's text.
+fn sign_width(from_file: bool, sizes: &Sizes, measure: Measure) -> f64 {
+    if from_file { width(measure, SIGN, &sizes.font(Step::Caption)) + sizes.dot_gap } else { 0.0 }
 }
 
 /// The dock's width and height.
@@ -124,17 +133,20 @@ pub fn dock_shapes(items: &[DockItem], sizes: &Sizes, measure: Measure, x: f64, 
                 let line = Line::new(at, top + sizes.item * 0.15, at, top + sizes.item * 0.85);
                 Line { colour: ink(Named::Bark), thickness: Some(sizes.border), ..line }.into()
             }
-            DockItem::Chip { text, action, dot } => labelled(sizes, place, text, action, Some(*dot), (Named::Understory, Named::Vellum)),
-            DockItem::Button { text, action, dot } => labelled(sizes, place, text, action, *dot, (Named::Understory, Named::Vellum)),
-            DockItem::Quiet { text, action } => labelled(sizes, place, text, action, None, (Named::Canopy, Named::Lichen)),
+            DockItem::Chip { text, action, dot, from_file } => {
+                let sign = sign_width(*from_file, sizes, measure);
+                Button { text: named(text, *from_file), ..labelled(sizes, place, text, action, Some(*dot), sign, (Named::Understory, Named::Vellum)) }.into()
+            }
+            DockItem::Button { text, action, dot } => labelled(sizes, place, text, action, *dot, 0.0, (Named::Understory, Named::Vellum)).into(),
+            DockItem::Quiet { text, action } => labelled(sizes, place, text, action, None, 0.0, (Named::Canopy, Named::Lichen)).into(),
         });
         at += place.width + sizes.dock_gap;
     }
     shapes
 }
 
-/// A chip or a button: its surface, its dot and its text. `colours` are the surface's and the text's.
-fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option<DockDot>, colours: (Named, Named)) -> Shape {
+/// A chip or a button: its surface, its dot, the sign where it has room (`sign`), and its text. `colours` are the surface's and the text's.
+fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option<DockDot>, sign: f64, colours: (Named, Named)) -> Button {
     let label = sizes.font(Step::Label);
     let (large, small) = sizes.corners(Corners::Button);
     let surface = RoundedBox::new(place.x, place.y, place.width, sizes.item);
@@ -145,8 +157,12 @@ fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option
         drawn.push(Dot { fill, ring, ring_width: sizes.border, ..Dot::new(left + sizes.dot / 2.0, place.y + sizes.item / 2.0, sizes.dot) }.into());
         left += sizes.dot + sizes.dot_gap;
     }
+    if sign > 0.0 {
+        drawn.push(sizes.font(Step::Caption).text_in(left, place.y, SIGN, ink(Named::Lichen), sizes.item).into());
+        left += sign;
+    }
     drawn.push(label.text_in(left, place.y, text, ink(colours.1), sizes.item).into());
-    drawn_button(place, text, action.clone(), &label, drawn).into()
+    drawn_button(place, text, action.clone(), &label, drawn)
 }
 
 #[cfg(test)]

@@ -227,6 +227,7 @@ impl Host {
         });
         let mut found = Object::new().with("name", manifest.name.as_str()).with("title", manifest.title.as_str());
         found.set("short_title", manifest.short_title.clone());
+        found.set("from", if manifest.own { "leafpeek" } else { "file" });
         found.set("on", plugin.on());
         found.set("problem", self.for_player(&plugin.shown_problem()));
         if wants("started") || wants("settings") {

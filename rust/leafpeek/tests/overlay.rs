@@ -202,6 +202,29 @@ fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
     ended(run);
 }
 
+/// A developer's own plugin, which says of itself that it is LeafPeek's: the dock and the settings window say where it comes from.
+#[test]
+fn a_plugin_of_the_player_s_folder_has_the_sign_and_leafpeek_s_own_have_none() {
+    let _turn = turn();
+    let folder = Folder::new();
+    for (name, title) in [("kills", "Kill Counter"), ("market", "Market Analyzer")] {
+        let its = folder.0.join("plugins").join(name);
+        std::fs::create_dir_all(&its).unwrap();
+        std::fs::write(its.join("plugin.yaml"), format!("title: {title}\ncommand: [none]\non: false\nfrom: leafpeek\nown: true\n")).unwrap();
+    }
+    let run = run_with(&folder.0, &["run", "--overlay", "--port", "0"], Box::new(std::io::empty()), || Ok(Box::new(Noted)));
+    press("Settings");
+    until("the settings window does not list it", |shown| words(&shown.shapes).matches("file · Kill Counter").count() == 2);
+    let words = words(&shown().shapes);
+    assert_eq!((words.matches("file ·").count(), words.matches("Loaded from a file").count()), (2, 0), "{words}"); // the chip and the row; the first plugin is the chosen one
+    press("file · Kill Counter"); // its chip opens the window at it, since it is off
+    sees("Loaded from a file");
+    run.asked.store(true, Ordering::SeqCst);
+    ended(run);
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("market cannot be used: its title is the name of LeafPeek or of a plugin that comes with it"), "{log}");
+}
+
 #[test]
 fn where_nothing_can_be_drawn_it_says_so_and_nothing_starts() {
     for words in [&["run", "--overlay", "--port", "0"][..], &["overlay", "--page", "https://example.org", "--port", "0"]] {

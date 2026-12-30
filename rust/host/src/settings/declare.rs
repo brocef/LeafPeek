@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use types::ui::check::{LONGEST_GROUP, MOST_GROUPS};
+use types::ui::check::{LONGEST_GROUP, MOST_GROUPS, steers};
 use yaml::{Data, Id, Item};
 
 use super::write::{digits, excerpt, shape, too_long};
@@ -34,6 +34,9 @@ pub fn groups(data: &Data, block: Option<Id>, owner: &str) -> (Vec<Group>, Vec<S
             return Err("a group has only a description and shown".to_string());
         }
         let description = described(data, entry, LONGEST_GROUP)?;
+        if steers(&description) {
+            return Err("its description has a hidden sign, such as one that turns the writing direction".to_string());
+        }
         let shown = truth(data, entry, "shown", true)?;
         if before == MOST_GROUPS {
             return Err(format!("a plugin has at most {MOST_GROUPS}"));

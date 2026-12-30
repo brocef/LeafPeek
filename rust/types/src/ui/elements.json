@@ -410,8 +410,8 @@
     }},
     "plugin": {"since": 1, "says": "a plugin, beside its `panel` and its `shapes`", "fields": {
       "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same, and none is called `core`"},
-      "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1},
-      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one counts as not there, and the title is shown"},
+      "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1, "says": "at least one letter of it is seen, and it has no line break and no sign that turns the writing direction or is not seen; else the view is refused"},
+      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one, or one that could be no title, counts as not there, and the title is shown"},
       "on": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1},
       "from": {"holds": "word", "of": "sources", "beyond": "refused", "since": 1, "says": "where `elements` is missing too, it is `leafpeek`; else it is needed"},
       "problem": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
@@ -419,7 +419,7 @@
     }},
     "group": {"since": 1, "says": "a group of a plugin's drawings", "fields": {
       "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1},
-      "description": {"holds": "text", "least": 0, "most": "longest_group", "missing": "", "beyond": "refused", "since": 1},
+      "description": {"holds": "text", "least": 0, "most": "longest_group", "missing": "", "beyond": "refused", "since": 1, "says": "with a sign that turns the writing direction or is not seen, the view is refused; a space of any kind is none"},
       "shown": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1}
     }},
     "earlier_core": {"since": 1, "says": "the settings of the overlay in `earlier`", "fields": {

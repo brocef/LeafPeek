@@ -12,7 +12,7 @@ mod threads;
 
 pub use drawing::{Drawing, Told};
 pub use intake::Intake;
-pub use manifest::{Manifest, find};
+pub use manifest::{Manifest, find, told_apart};
 pub use portion::{OF_THE_ENGINE, Portion};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
