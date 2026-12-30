@@ -183,6 +183,219 @@ test("a copy that never answers is drawn after five seconds, and its room is nev
   expect([reads.room.mock.calls.length, reads.forget_room.mock.calls.length]).toEqual([rooms, 0]);
 });
 
+/** Seconds as the time of a picture. */
+const at = (seconds: number) => ({ timestamp: 1e6 * seconds });
+const never = () => new Promise<never>(() => undefined);
+/** Lets a copy that never answers count as lost. */
+async function lateFor(fetched: Promise<unknown>) {
+  await vi.advanceTimersByTimeAsync(5000);
+  return fetched;
+}
+/** A frame that gives both copies: its bytes as they are, and with the browser's own colours. */
+function both(made: Made = {}) {
+  const whole = held(made), own = whole.copyTo.getMockImplementation()!, other = frame(made).copyTo as unknown as typeof own;
+  return Object.assign(whole, { copyTo: vi.fn((into: Uint8Array, how: { format?: string }) => (how.format ? other(into, how) : own(into, how))) }) as unknown as ReturnType<typeof held>;
+}
+/** Nothing was copied after the lost one, in any kind of picture or share, and its room was left alone. */
+async function nothingIsCopied({ pixels, reads, read }: ReturnType<typeof reader>, rooms: number) {
+  for (const made of [{}, { colorSpace: { ...KNOWN, fullRange: true } }, { format: "BGRA" }]) {
+    for (let n = 0; n < 8; n += 1) {
+      const next = both({ ...made, n, ...at(1000 * n) }); // long after each time at which a choice is looked at again
+      expect(await read(next)).toBe(right(n));
+      expect(next.copyTo).not.toHaveBeenCalled();
+    }
+    expect(["graphics", "plain"]).toContain(pixels.way);
+    pixels.end();
+  }
+  expect([reads.room.mock.calls.length, reads.forget_room.mock.calls.length, reads.copied.mock.calls.length, reads.as_it_is.mock.calls.length]).toEqual([rooms, 0, 0, 0]);
+  expect(warn).toHaveBeenCalledOnce(); // of the lost one. No other was begun
+}
+
+test("after the very first copy never answered, none is tried again", async () => {
+  const made = comparing("[0, 0]", "[5, 90]"), stuck = both(at(0));
+  stuck.copyTo.mockImplementation(never);
+  expect(await lateFor(made.read(stuck))).toBe(right(0));
+  expect(made.pixels.way).toBeNull();
+  for (let n = 1; n < 4; n += 1) await made.read(both({ n, ...at(n) }));
+  expect(made.pixels.way).toBe("graphics");
+  await nothingIsCopied(made, 1);
+});
+
+test.each([0, 2])("after the browser's own copy never answered, with the colour in blocks, LeafPeek's own is not taken either: after %i such pictures", async (before) => {
+  const made = comparing("[0, 0]", "[5, 90]");
+  for (let n = 0; n < 3 + before; n += 1) await made.read(both({ n, ...at(n) }));
+  const stuck = both({ n: 6, ...at(6) });
+  stuck.copyTo.mockImplementation(never);
+  expect(await lateFor(made.read(stuck))).toBe(right(6));
+  for (let n = 7; n < 9; n += 1) await made.read(both({ n, ...at(n) }));
+  expect(made.pixels.way).toBe("graphics");
+  await nothingIsCopied(made, 4 + before);
+});
+
+test.each(["own", "copy"] as const)("after a copy never answered later on, none is tried again: %s", async (way) => {
+  const made = way === "own" ? comparing("[5, 90]", "[0, 0]") : comparing("[0, 0]", "[5, 90]");
+  let n = 0;
+  while (made.pixels.way === null) await made.read(both({ n, ...at((n += 1)) }));
+  expect(made.pixels.way).toBe(way);
+  const stuck = both({ n: 6, ...at(10) }), rooms = made.reads.room.mock.calls.length;
+  let answers!: () => void;
+  stuck.copyTo.mockImplementation(() => new Promise((settle) => (answers = () => settle([]))));
+  expect(await lateFor(made.read(stuck))).toBe(right(6));
+  expect(made.pixels.way).toBe("plain");
+  answers(); // after all. That makes nothing good: who knows what it still writes
+  await vi.advanceTimersByTimeAsync(0);
+  made.reads.copied.mockClear();
+  made.reads.as_it_is.mockClear();
+  expect(await made.read(both({ n: 7, ...at(1000) }))).toBe(right(7));
+  expect(made.pixels.way).toBe("plain"); // and the choice is not looked at again
+  made.pixels.end();
+  await nothingIsCopied(made, rooms + 1);
+});
+
+test.each<[string, (made: ReturnType<typeof reader>) => Promise<unknown>]>([
+  ["the first one as it is", async () => undefined],
+  ["the browser's own among the first", async ({ read }) => { for (let n = 0; n < 3; n += 1) await read(both({ n, ...at(n) })); }],
+  ["one after the choice", async ({ read }) => { for (let n = 0; n < 6; n += 1) await read(both({ n, ...at(n) })); }],
+  ["one for a comparison", async ({ pixels, reads, read }) => {
+    reads.off_the_last.mockImplementation((how) => (JSON.parse(how).smooth ? "[0, 0]" : "[5, 90]"));
+    for (let n = 0; n < 3; n += 1) await read(both({ n, ...at(n) }));
+    expect(pixels.way).toBe("own");
+  }],
+])("a copy that fails or is late after the share's end draws nothing: %s", async (_, before) => {
+  for (const ends of ["fails", "never answers", "finds the memory grown"]) {
+    const made = comparing("[0, 0]", "[5, 90]"), last = both(at(500));
+    await before(made);
+    let fail!: () => void, done!: () => void;
+    last.copyTo.mockImplementation(() => new Promise((settle, refuse) => ([fail, done] = [() => refuse(new Error("a made-up reason")), () => settle([])])));
+    const fetched = made.pixels.of(last);
+    expect(last.copyTo).toHaveBeenCalledOnce();
+    made.pixels.end();
+    const pens = made.pen.mock.calls.length;
+    if (ends === "fails") fail();
+    else if (ends === "finds the memory grown") {
+      made.grow();
+      done();
+    }
+    await lateFor(fetched);
+    expect([made.kept(), made.pen.mock.calls.length, made.pixels.way, warn.mock.calls.length]).toEqual([[], pens, null, 0]);
+    expect(made.reads.forget_room).toHaveBeenCalledTimes(ends === "never answers" ? 0 : 1);
+  }
+});
+
+/** A share whose pictures the program colours itself since the third second, with the colour smoothed. */
+async function owned() {
+  const made = comparing("[5, 90]", "[0, 0]");
+  for (let n = 0; n < 3; n += 1) await made.read(both({ n, ...at(n + 1) }));
+  expect(made.pixels.way).toBe("own");
+  made.reads.off_the_last.mockClear();
+  made.pen.mockClear();
+  made.reads.as_it_is.mockClear();
+  return made;
+}
+
+test("the program's own colours are compared again every two minutes of the pictures' time, and the canvas goes at once", async () => {
+  const { pixels, reads, pen, kept } = await owned();
+  let seen = 0;
+  for (const [seconds, compared] of [[122, 0], [123, 1], [124, 1], [242, 1], [243, 2], [900, 3], [1019, 3], [1020, 4]]) {
+    const read = await pixels.of(both({ n: 7, ...at(seconds) }));
+    expect(kept()).toEqual([]); // also before the picture is read
+    const isCompared = compared > seen;
+    expect(read()).toMatch(isCompared ? /^drawn/ : /^held/);
+    if (isCompared) expect(reads.picture.mock.invocationCallOrder.at(-1)!).toBeLessThan(reads.off_the_last.mock.invocationCallOrder.at(-1)!);
+    seen = compared;
+    expect([seconds, reads.off_the_last.mock.calls.length, pen.mock.calls.length, pixels.way]).toEqual([seconds, compared, compared, "own"]);
+  }
+  expect(reads.off_the_last.mock.calls.every(([how]) => JSON.parse(how).smooth)).toBe(true); // the way that is taken, and not the other
+  expect(log).toHaveBeenCalledOnce();
+});
+
+test("colours that do not fit any more are told, and the choice begins anew", async () => {
+  const { pixels, reads, read } = await owned();
+  reads.off_the_last.mockImplementation((how) => (JSON.parse(how).smooth ? "[5, 90]" : "[0, 0]")); // the frames lie in ordinary memory now
+  expect(await read(both({ n: 4, ...at(200) }))).toBe(right(4)); // the canvas's colours are read
+  expect(pixels.way).toBeNull();
+  expect(log.mock.calls.at(-1)![0]).toContain("90 off at most, in 62.50% of the pixels");
+  for (let n = 5; n < 11; n += 1) expect(await read(both({ n, ...at(200 + n) }))).toBe(right(n));
+  expect(pixels.way).toBe("copy");
+});
+
+test("a grey picture, one that LeafPeek refused and one that could not be copied tell nothing, and another is compared ten seconds later", async () => {
+  const { pixels, reads, grow } = await owned();
+  (await pixels.of(both({ pixels: new Uint8ClampedArray(SIZE).fill(90), ...at(200) })))();
+  expect(reads.off_the_last).not.toHaveBeenCalled();
+  expect((await pixels.of(both(at(209))))()).toMatch(/^held/);
+  reads.off_the_last.mockImplementationOnce(() => { throw new Error("there is no picture"); });
+  (await pixels.of(both(at(210))))();
+  expect((await pixels.of(both(at(219))))()).toMatch(/^held/);
+  const grows = both(at(220));
+  grows.copyTo.mockImplementation(async () => (grow(), []));
+  expect((await pixels.of(grows))()).toMatch(/^drawn/);
+  expect((await pixels.of(both(at(229))))()).toMatch(/^held/);
+  expect(reads.off_the_last).toHaveBeenCalledOnce();
+  (await pixels.of(both(at(230))))();
+  expect([reads.off_the_last.mock.calls.length, pixels.way]).toEqual([2, "own"]);
+  reads.off_the_last.mockImplementationOnce(() => { throw new Broke("", "unreachable"); });
+  expect(await pixels.of(both(at(400)))).toThrow(Broke);
+});
+
+test.each(["own", "copy"] as const)("after a copy that failed the ways are tried again two minutes later, once: %s", async (way) => {
+  const made = way === "own" ? await owned() : comparing("[0, 0]", "[5, 90]"), { pixels, read } = made;
+  for (let n = 0; pixels.way === null; n += 1) await read(both({ n, ...at(4 + n) }));
+  expect(pixels.way).toBe(way);
+  const fails = async (seconds: number) => {
+    const bad = both({ n: 9, ...at(seconds) });
+    bad.copyTo.mockImplementation(async () => { throw new Error("a made-up reason"); });
+    expect(await read(bad)).toBe(right(9));
+    expect(bad.copyTo).toHaveBeenCalled();
+  };
+  await fails(20);
+  const waits = both(at(139));
+  await read(waits);
+  expect([pixels.way, waits.copyTo.mock.calls.length]).toEqual(["plain", 0]);
+  for (let n = 0; n < 6; n += 1) await read(both({ n, ...at(140 + n) }));
+  expect(pixels.way).toBe(way);
+  await fails(150);
+  for (const seconds of [271, 2000]) {
+    const late = both(at(seconds));
+    await read(late);
+    expect([pixels.way, late.copyTo.mock.calls.length]).toEqual(["plain", 0]);
+  }
+  pixels.end(); // another share has its own try
+  for (const from of [3000, 3130]) {
+    for (let n = 0; n < 6; n += 1) await read(both({ n, ...at(from + n) }));
+    expect(pixels.way).toBe(way);
+    await fails(from + 9);
+  }
+});
+
+test("a copy that fails for a comparison is drawn, and tried again two minutes later", async () => {
+  const { pixels, read } = await owned(), bad = both({ n: 5, ...at(200) });
+  bad.copyTo.mockImplementation(async () => { throw new Error("a made-up reason"); });
+  expect(await read(bad)).toBe(right(5));
+  expect(pixels.way).toBe("plain");
+  await read(both(at(319)));
+  expect(pixels.way).toBe("plain");
+  for (let n = 0; n < 3; n += 1) await read(both({ n, ...at(320 + n) }));
+  expect(pixels.way).toBe("own");
+});
+
+test("a grey picture proves nothing for the program's own colours either, not even with four bytes for a pixel", async () => {
+  const { pixels, read } = reader(), pale = new Uint8ClampedArray(SIZE).fill(90), copies: number[] = [];
+  for (let n = 0; n < 5; n += 1) {
+    const picture = held({ format: "BGRA", pixels: pale });
+    await read(picture);
+    copies.push(picture.copyTo.mock.calls.length);
+  }
+  expect([pixels.way, copies]).toEqual([null, [0, 0, 0, 0, 0]]);
+});
+
+test.each(["primaries", "transfer", "matrix", "fullRange"])("another %s alone is another kind of picture", async (what) => {
+  const { chosen, read, pixels } = reader();
+  await chosen();
+  await read(frame({ colorSpace: { ...SPACE, [what]: "another" } }));
+  expect(pixels.way).toBeNull();
+});
+
 test("another size, or another colour space, is another kind, and is tried anew", async () => {
   const { chosen, read, pixels } = reader();
   await chosen();
@@ -255,14 +468,12 @@ test.each<[string, typeof took, Way]>([
 ])("with the colour in blocks %s", async (_, times, way) => {
   const { pixels, reads, kept } = comparing("[0, 0]", "[5, 90]");
   took = times;
-  // Such a frame gives both copies
-  const both = (n: number) => { const made = held({ n }), own = made.copyTo.getMockImplementation()!, other = frame({ n }).copyTo as unknown as typeof own; return Object.assign(made, { copyTo: vi.fn((into: Uint8Array, how: { format?: string }) => (how.format ? other(into, how) : own(into, how))) }) as unknown as VideoFrame; };
   for (let n = 0; n < 6; n += 1) {
     expect(pixels.way).toBeNull();
-    expect((await pixels.of(both(n)))()).toBe(`drawn ${right(n)}`);
+    expect((await pixels.of(both({ n })))()).toBe(`drawn ${right(n)}`);
   }
   expect([pixels.way, kept(), reads.off_the_last.mock.calls.length]).toEqual([way, [], 4]); // the smoothing was out at once
-  const said = (await pixels.of(both(6)))();
+  const said = (await pixels.of(both({ n: 6 })))();
   if (way === "own") expect(JSON.parse(said.slice(5))).toEqual({ ...HOW, smooth: false });
   else expect(said).toMatch(/^copied/);
   // What fitted this kind of picture says nothing of another, which the program does not know

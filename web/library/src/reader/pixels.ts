@@ -3,6 +3,7 @@
 // The plain canvas is there in every browser, and what it gives is right by definition. But it is slow, and for some pictures the browser keeps what was drawn on it, some 550 MB. The best is to copy the
 // picture as the browser holds it, mostly as video, and to have the program make the colours (rust/picture/src/video.rs). A browser makes them in one of two ways and does not say which. So the first
 // pictures of a share are drawn and copied, and compared. Where neither way fits, other ways are tried: the browser makes the colours and copies them, or a canvas in the graphics chip.
+// The browser may move the pictures between the graphics chip and ordinary memory during a share, and its way with the colours changes with that. So they are compared again from time to time.
 import { Broke } from "./broke.js";
 
 /** What the program does with a picture. Both reading calls answer with a step as JSON text. */
@@ -28,6 +29,10 @@ const ROUNDED = 0.01; // of the pixels may be off by one where the colour is smo
 /** The formats that the program knows, and whether they hold one colour for each block of 2 x 2 pixels. */
 const KNOWN: Record<string, boolean> = { NV12: true, I420: true, BGRA: false, BGRX: false, RGBA: false, RGBX: false };
 const MATRICES = ["bt709", "smpte170m", "bt470bg"];
+/** Until the colours are compared again, or a copy that failed is tried again: two minutes of the pictures' own time, in its microseconds. A comparison makes one look some 15 ms longer
+ * (2560 x 1440, Apple M5 Max), which is one look in 120 or more and holds up no other; and wrong colours last about two minutes at most. */
+const AGAIN = 120_000_000;
+const SOON = 10_000_000; // the same after a picture that told nothing, such as a grey one
 const LATE = 5000; // milliseconds after which a copy counts as lost
 const DEARER = 1.5; // so many times as long as the quickest way may the copy take, for the memory that it spares
 const COLOURED = 0.01; // of the pixels must have a colour, or the picture tells nothing of how colours come out
@@ -65,6 +70,9 @@ export function sameColours(plain: Uint8ClampedArray, other: Uint8Array | Uint8C
   return true;
 }
 
+/** What is given for a picture whose share ended while it was copied. Nobody reads it. */
+const nothing = (): string => { throw new Error("the share has ended"); };
+
 /** A picture that lies in the program's room as the browser holds it. */
 type Held = Record<string, unknown>;
 
@@ -88,9 +96,11 @@ export class Pixels {
   private kind = "";
   private best = new Map<Way, number>(); // the shortest time of each way that is still possible
   private tried = 0;
+  private due = Infinity; // the time of the picture from which on the choice is looked at again
+  private retried = false; // after a copy that failed: that is done once
   private readonly pens = new Map<Way, Pen>();
   private copying = false;
-  private lost = false; // a copy never answered. The browser may still write into the room, so nobody uses it any more
+  private lost = false; // a copy never answered. The browser may still write into the room, so nothing is copied any more and nobody touches it. It stays so
   private over = false;
 
   /** @param pen makes a canvas of this size and gives its pen */
@@ -100,17 +110,31 @@ export class Pixels {
   async of(frame: VideoFrame): Promise<() => string> {
     this.over = false;
     const kind = kindOf(frame), { displayWidth: width, displayHeight: height } = frame;
-    if (kind !== this.kind) this.begin(kind, frame);
+    if (kind !== this.kind) {
+      this.retried = false;
+      this.begin(kind, frame);
+    } else if (this.way !== null && frame.timestamp >= this.due) {
+      if (this.way === "own") return this.checks(frame);
+      this.retried = true;
+      this.begin(kind, frame);
+    }
     if (this.way === null) return this.tries(frame);
     if (this.way === "own" || this.way === "copy") {
       try {
         if (this.way === "own") {
           const held = await this.hold(frame);
-          if (held || this.over) return () => this.reads.as_it_is(JSON.stringify({ ...held, smooth: this.smooths[0] }));
-        } else if ((await this.copy(frame)) || this.over) return () => this.reads.copied(width, height); // after the share's end nobody reads it, and nothing is drawn any more
+          if (this.over) return nothing;
+          if (held) return () => this.reads.as_it_is(JSON.stringify({ ...held, smooth: this.smooths[0] }));
+        } else {
+          const copied = await this.copy(frame);
+          if (this.over) return nothing;
+          if (copied) return () => this.reads.copied(width, height);
+        }
       } catch (error) {
+        if (this.over) return nothing;
         console.warn("LeafPeek could not copy a picture, and draws it.", error);
         this.way = "plain";
+        this.noCopy(frame);
       }
     }
     const pixels = this.draw(frame, this.way === "graphics" ? "graphics" : "plain");
@@ -127,7 +151,7 @@ export class Pixels {
 
   private begin(kind: string, frame: VideoFrame): void {
     for (const way of [...this.pens.keys()]) this.drop(way); // they have the old size
-    [this.kind, this.tried] = [kind, 0];
+    [this.kind, this.tried, this.due] = [kind, 0, Infinity];
     const { format, colorSpace: { matrix } } = frame, ways: Way[] = ["plain"];
     [this.smooths, this.off, this.failed, this.inBlocks] = [[], [0, 0], 0, false];
     if (format && isAsShown(frame)) {
@@ -137,6 +161,63 @@ export class Pixels {
     }
     this.best = new Map(ways.map((way) => [way, Infinity]));
     this.way = this.best.size > 1 || this.smooths.length > 0 ? null : "plain";
+  }
+
+  /** A copy failed. The next one is tried after a while, once. After one that never answered there is none. */
+  private noCopy({ timestamp }: VideoFrame): void {
+    if (this.lost) {
+      this.smooths = [];
+      this.best.delete("own");
+      this.best.delete("copy");
+    }
+    this.due = this.lost || this.retried ? Infinity : timestamp + AGAIN;
+  }
+
+  /** Reads one picture from the plain canvas while the program makes the colours otherwise, and sees whether they are still the canvas's. If not, the choice begins anew. */
+  private async checks(frame: VideoFrame): Promise<() => string> {
+    const { displayWidth: width, displayHeight: height, timestamp } = frame;
+    this.due = timestamp + AGAIN;
+    const plain = this.draw(frame, "plain"), read = () => this.reads.picture(plain, width, height);
+    this.drop("plain");
+    if (!hasColour(plain)) {
+      this.due = timestamp + SOON;
+      return read;
+    }
+    let held: Held | null;
+    try {
+      held = await this.hold(frame);
+    } catch (error) {
+      if (this.over) return nothing;
+      console.warn("LeafPeek could not copy a picture, and draws it.", error);
+      this.way = "plain";
+      this.noCopy(frame);
+      return read;
+    }
+    if (this.over) return nothing;
+    return () => {
+      const step = read();
+      let off: [number, number] | null = null;
+      try {
+        off = held && this.offBy(held, this.smooths[0]);
+      } catch (error) {
+        if (error instanceof Broke) throw error;
+      }
+      if (off === null) this.due = timestamp + SOON; // there was nothing to compare
+      else if (!this.fits(off, this.smooths[0], frame)) {
+        console.log(`The browser makes the colours of this share's pictures in another way than before: LeafPeek's were ${off[1]} off at most, in ${(100 * off[0] / (width * height)).toFixed(2)}% of the pixels. LeafPeek chooses its way anew.`);
+        this.begin(this.kind, frame);
+      }
+      return step;
+    };
+  }
+
+  /** How many pixels the program's own colours are off the picture that was read last, and by how much at most. */
+  private offBy(held: Held, smooth: boolean): [number, number] {
+    return JSON.parse(this.reads.off_the_last(JSON.stringify({ ...held, smooth }))) as [number, number];
+  }
+
+  private fits([count, most]: [number, number], smooth: boolean, { displayWidth, displayHeight }: VideoFrame): boolean {
+    return count === 0 || (smooth && most <= 1 && count <= ROUNDED * displayWidth * displayHeight);
   }
 
   /** Reads one picture from the plain canvas, and has the program make it from the browser's own bytes as well. */
@@ -149,10 +230,13 @@ export class Pixels {
       held = await this.hold(frame);
       this.took("own", performance.now() - began);
     } catch (error) {
+      if (this.over) return nothing;
       console.warn("LeafPeek cannot copy this share's pictures as they are.", error);
       this.smooths = [];
+      this.noCopy(frame);
     }
-    return held && !this.over ? () => {
+    if (this.over) return nothing;
+    return held ? () => {
       const step = read();
       this.compare(held, frame);
       return step;
@@ -164,10 +248,10 @@ export class Pixels {
     const { displayWidth: width, displayHeight: height } = frame, left: boolean[] = [];
     try {
       for (const smooth of this.smooths) {
-        const [count, most] = JSON.parse(this.reads.off_the_last(JSON.stringify({ ...held, smooth }))) as [number, number];
-        if (count > 0 && !(smooth && most <= 1 && count <= ROUNDED * width * height)) continue;
+        const off = this.offBy(held, smooth);
+        if (!this.fits(off, smooth, frame)) continue;
         left.push(smooth);
-        if (smooth) this.off = [Math.max(this.off[0], count), Math.max(this.off[1], most)];
+        if (smooth) this.off = [Math.max(this.off[0], off[0]), Math.max(this.off[1], off[1])];
       }
     } catch (error) {
       if (error instanceof Broke) throw error;
@@ -189,6 +273,7 @@ export class Pixels {
       return;
     }
     this.way = "own";
+    this.due = frame.timestamp + AGAIN;
     this.drop("plain");
     const [count, most] = left[0] ? this.off : [0, 0];
     console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format!] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. ` +
@@ -209,16 +294,18 @@ export class Pixels {
         try {
           const other = way === "copy" ? await this.copy(frame) : this.draw(frame, way);
           const ended = clock();
-          if (this.over) break;
+          if (this.over) return nothing;
           if (!other) continue; // tried again with the next picture
           if (sameColours(plain, other, way === "copy" ? 2 : 0)) this.took(way, ended - began);
           else this.best.delete(way);
         } catch (error) {
+          if (this.over) return nothing;
           console.warn(`LeafPeek cannot get this share's pictures by "${way}".`, error);
           this.best.delete(way);
+          if (way === "copy") this.noCopy(frame);
         }
       }
-      if (!this.over && ++this.tried === TRIALS) this.choose(frame);
+      if (++this.tried === TRIALS) this.choose(frame);
     }
     return () => this.reads.picture(plain, width, height);
   }
@@ -227,10 +314,10 @@ export class Pixels {
     this.best.set(way, Math.min(this.best.get(way) ?? Infinity, milliseconds));
   }
 
-  private choose({ format, displayWidth, displayHeight }: VideoFrame): void {
+  private choose({ format, displayWidth, displayHeight, timestamp }: VideoFrame): void {
     const time = (way: Way) => this.best.get(way) ?? Infinity, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
     this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
-    if (this.inBlocks && this.way !== "copy") [this.way, this.smooths] = ["own", [false]];
+    if (this.inBlocks && this.way !== "copy" && !this.lost) [this.way, this.smooths, this.due] = ["own", [false], timestamp + AGAIN];
     for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
     const times = [...this.best].filter(([way]) => way !== "own").map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
     console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);
@@ -272,6 +359,7 @@ export class Pixels {
   }
 
   private async into(frame: VideoFrame, bytes: number, how: VideoFrameCopyToOptions): Promise<{ bytes: Uint8Array; layout: PlaneLayout[] } | null> {
+    if (this.lost) throw new Error("an earlier copy never answered");
     const into = this.reads.room(bytes);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((settle) => (timer = setTimeout(() => settle(null), LATE)));
@@ -279,7 +367,7 @@ export class Pixels {
     this.copying = true;
     try {
       layout = await Promise.race([frame.copyTo(into, how), late]);
-      this.lost = layout === null;
+      if (!layout) this.lost = true;
     } finally {
       clearTimeout(timer);
       this.copying = false;
