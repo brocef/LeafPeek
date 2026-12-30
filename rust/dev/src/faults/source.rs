@@ -271,6 +271,21 @@ impl<'a> Source<'a> {
         at
     }
 
+    /// Behind an `if … {} else {}`, `match … {}` or other value with blocks of its own that begins here; here, if none does. What is matched may be such a value,
+    /// and its `{` does not begin the arms.
+    fn after_blocks(&self, at: usize) -> usize {
+        let word = self.said(at);
+        if !self.is(at, Kind::Name) || !matches!(word, "if" | "match" | "unsafe" | "loop") {
+            return at;
+        }
+        let after = |block: usize| self.partner(block).unwrap_or(block) + 1;
+        let end = after(self.until(self.after_blocks(at + 1), &["{", ";"]));
+        if word != "if" || self.said(end) != "else" {
+            return end;
+        }
+        if self.said(end + 1) == "if" { self.after_blocks(end + 1) } else { after(end + 1) }
+    }
+
     /// Both ends too.
     fn mark_everywhere(&mut self, first: usize, last: usize, why: Where) {
         self.places.iter_mut().take(last + 1).skip(first).for_each(|place| *place = why);
@@ -342,7 +357,7 @@ impl<'a> Source<'a> {
                 }
                 "for" if self.place(at) != Where::Outside && self.said(at + 1) != "<" => self.mark(at, self.until(at, &["in", "{"]), why),
                 "match" => {
-                    let body = self.until(at, &["{", ";"]);
+                    let body = self.until(self.after_blocks(at + 1), &["{", ";"]);
                     if self.said(body) == "{" {
                         self.arms(body + 1, self.partner(body).unwrap_or(body), why);
                     }

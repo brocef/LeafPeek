@@ -5,7 +5,7 @@
 
 pub mod arrays;
 mod descriptions;
-mod engine;
+pub mod engine;
 mod engine_learning;
 pub mod engine_runs;
 pub mod ground;
@@ -17,7 +17,7 @@ pub mod newer;
 pub mod overlay;
 mod player_shop;
 pub mod screens;
-mod tracker;
+pub mod tracker;
 
 use std::cell::Cell;
 
