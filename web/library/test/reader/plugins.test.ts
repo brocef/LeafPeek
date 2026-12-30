@@ -190,6 +190,32 @@ describe("whether a browser keeps plugins apart", () => {
   it("is a no without an answer", async () => {
     expect(await answered(undefined, 1)).toBe(false);
   });
+
+  it("takes nothing for a refusal but what the browser says when it refuses", async () => {
+    const page = { start: vi.fn(), end: vi.fn() };
+    void keepsPluginsApart(new Channels(page), 1);
+    await vi.waitFor(() => expect(page.start).toHaveBeenCalled());
+    const words = (page.start.mock.calls[0]![1] as Handed).guard;
+    const fails = (name: string) => () => { throw Object.assign(new Error("made up"), { name }); };
+    /** What the frame's worker says with these storages. */
+    async function says(caches: unknown, indexedDB: unknown, getDirectory: unknown): Promise<unknown> {
+      const said = vi.fn(), given = { caches, indexedDB };
+      const worker = new Function("self", "caches", "indexedDB", "navigator", `let onmessage; ${words}; return onmessage;`) as (...all: unknown[]) => (event: unknown) => Promise<void>;
+      await worker(given, caches, indexedDB, { storage: { getDirectory } })({ ports: [{ postMessage: said }] });
+      return said.mock.calls[0]![0];
+    }
+    const no = fails("SecurityError"), caches = { open: no }, database = { open: no };
+    expect(await says(caches, database, no)).toEqual({ answer: 1 });
+    expect(await says({ open: fails("NS_ERROR_FAILURE") }, database, no)).toEqual({ answer: 1 }); // Firefox
+    expect(await says(undefined, database, no)).toEqual({ answer: 1 });
+    expect(await says({ open: () => undefined, delete: async () => fails("made up")() }, database, no)).toEqual({ answer: 0 });
+    for (const other of ["QuotaExceededError", "UnknownError", "TypeError"]) {
+      expect(await says({ open: fails(other) }, database, no)).toEqual({ answer: 0 });
+      expect(await says(caches, { open: fails(other) }, no)).toEqual({ answer: 0 });
+      expect(await says(caches, database, fails(other))).toEqual({ answer: 0 });
+    }
+    expect(await says(caches, database, () => ({}))).toEqual({ answer: 0 });
+  });
 });
 
 describe("the files for a frame", () => {

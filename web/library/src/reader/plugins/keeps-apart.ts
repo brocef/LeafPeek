@@ -4,13 +4,17 @@ import type { Channels } from "./channels.js";
 /** Runs in the place of the guard, so in a worker of the very frame that a plugin gets. No storage may open there. In WebKit (Safari) the browser's `caches` do, and they are the same for all plugins: what one wrote there
  * another read, also after the browser was started anew. The name is made up each time, and goes again. */
 const TRIES = `onmessage = async ({ ports: [reader] }) => {
-  const name = "leafpeek-tries-" + Math.random(), opens = async (does) => { try { await does(); return true; } catch { return false; } };
+  const name = "leafpeek-tries-" + Math.random();
+  // Only the browser's own refusal counts, or a storage that it does not have. Any other fault says nothing, so it is taken as open. In Firefox even asking for the storage's name is refused,
+  // and its cache answers with NS_ERROR_FAILURE in such a frame
+  const shut = async (there, opens) => { try { if (!there()) return true; await opens(); return false; } catch (error) { return ["SecurityError", "NS_ERROR_FAILURE"].includes(error?.name); } };
+  const asked = (asks) => new Promise((settle, fail) => { asks.onsuccess = () => settle(asks.result); asks.onerror = () => fail(asks.error); });
   const all = await Promise.all([
-    opens(async () => { await caches.open(name); await caches.delete(name); }),
-    opens(() => new Promise((settle, fail) => { const asks = indexedDB.open(name); asks.onsuccess = () => { asks.result.close(); indexedDB.deleteDatabase(name); settle(); }; asks.onerror = fail; })),
-    opens(() => navigator.storage.getDirectory()),
+    shut(() => self.caches, async () => { await caches.open(name); await caches.delete(name).catch(() => {}); }),
+    shut(() => self.indexedDB, async () => { (await asked(indexedDB.open(name))).close(); await asked(indexedDB.deleteDatabase(name)).catch(() => {}); }),
+    shut(() => navigator.storage?.getDirectory, () => navigator.storage.getDirectory()),
   ]);
-  reader.postMessage({ answer: all.includes(true) ? 0 : 1 });
+  reader.postMessage({ answer: all.every(Boolean) ? 1 : 0 });
 };`;
 
 const LONGEST = 30_000; // milliseconds. In a hidden page on a busy computer a worker's answer took up to 4.5 s, and here a frame has to be made first
