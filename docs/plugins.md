@@ -35,6 +35,162 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 `leafpeek check-rules <your plugin's folder>` finds system functions, packages and commands that break them: packages made to read memory, send input or read network traffic (pymem, pyautogui, pynput, scapy and others), and commands that list processes or connections or capture traffic (tasklist, Get-Process, netstat, lsof, tcpdump and others). It reads only the `.py` and `.rs` files in that folder, not packages installed outside it. Packages and commands with ordinary names are found only where they can mean nothing else: keyboard, mouse, wmi and ahk where an import names them, and ps where it is run (`["ps", "-A"]`, `"ps aux"`). Command words are found in any capitals (`NETSTAT`, `get-process`, PowerShell's `gps`). A package or command not on its list, a name built while your plugin runs, `ps` as the first item of a tuple, or an import split over two lines slips past it. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
 
+## With the kit
+
+A plugin can be **one file in JavaScript.** It needs no build step and imports nothing: LeafPeek hands it everything it uses, the plugin kit.
+
+**The kit is being built.** So far only its function for tests runs such a file (below). LeafPeek itself cannot start one yet; until then write a plugin as ["Writing one"](#writing-one) says.
+
+This is a whole plugin, [`examples/plugins/kill-counter.js`](../examples/plugins/kill-counter.js):
+
+```js
+/* leafpeek-plugin
+name: kill_counter
+title: Kill Counter
+version: 1.2.0
+kit: 1
+events: [exp_received]
+reads: []
+*/
+
+// LeafPeek calls this function once, when the plugin starts.
+export default (leafpeek) => {
+  let kills = 0;
+
+  // The game told of EXP that the character received.
+  leafpeek.on("exp_received", () => {
+    kills += 1;
+  });
+
+  // What the plugin shows. LeafPeek asks for it several times a second.
+  leafpeek.draw(() => [{ type: "stat", label: "Kills", value: { number: kills } }]);
+};
+```
+
+- **The comment at the top is the manifest.** LeafPeek reads it before any of your code runs. It holds what `plugin.yaml` holds ("Writing one", below), without `command`, and besides:
+  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`;
+  - `version`: three numbers;
+  - `kit`: the number of the kit's contract, `1`;
+  - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads)).
+- **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
+- **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+
+### What it draws
+
+`draw` gives a list of parts of the panel and shapes on the game, in any order. ["UI parts"](#ui-parts) lists them with their fields. An entry that is `false`, `null`, `0` or empty is left out, so `shop && { … }` can stand in the list.
+
+**What the player can use has a function beside it:**
+
+```js
+/* leafpeek-plugin
+name: kill_list
+title: Kill List
+version: 1.0.0
+kit: 1
+events: [exp_received]
+reads: []
+settings:
+  goal: {type: integer, default: 100, minimum: 1, description: Kills after which the counter turns green.}
+*/
+export default (leafpeek) => {
+  let kills = [];
+  let first = 0; // of the rows of the table that are shown now
+  let note = "";
+
+  leafpeek.on("exp_received", (event) => {
+    kills.unshift(event.data.amount);
+  });
+
+  const reset = () => {
+    kills = [];
+    first = 0;
+  };
+
+  leafpeek.draw((state) => {
+    const level = state.values.level?.value;
+    const place = state.areas.exp_text;
+    return [
+      { type: "stat", label: "Kills", value: { number: kills.length }, tone: kills.length >= leafpeek.settings.goal ? "good" : "neutral" },
+      level && { type: "row", pieces: [{ text: `at level ${level}` }] },
+      { type: "row", pieces: [{ button: "Reset", action: reset }] },
+      {
+        type: "table",
+        columns: ["Kill", "EXP"],
+        rows: kills.slice(first, first + 5).map((amount, at) => ({ cells: [{ number: kills.length - first - at }, { number: amount }] })),
+        id: "kills",
+        total: kills.length,
+        offset: first,
+        page: (offset) => { first = Math.min(offset, kills.length); },
+      },
+      { type: "input", id: "note", button: "Save", placeholder: "A note", action: (text) => { note = text; } },
+      note && { type: "notice", text: note },
+      place && { shape: "outline", x: place.x, y: place.y, width: place.width, height: place.height, tone: "good" },
+    ];
+  });
+};
+```
+
+| On | The function | It gets |
+|---|---|---|
+| a button, in a row or in a value | `action` | nothing |
+| a table's row, with an `id` | `action` | nothing |
+| `chips` | `action` | the `id` of the choice |
+| `input`, with an `id` | `action` | the text that was typed |
+| a table with `id`, `total` and `offset` | `page` | the row, from 0, that the player wants to see first |
+
+- **The plugin is drawn again** right after one of these functions.
+- **A button's id is its text,** unless you give it an `id`. No two things in a drawing may have the same, so two buttons "Remove" need one each. An id can also stand without a function: `clicked` then gets it.
+- **A mistake shows in the panel** with its place, such as `item 2 of draw, rows 14, cells 3, number is NaN`. The plugin's log has more of it.
+- **`when` and `explains`** are fields of a part at the top of the list: ["Groups of drawings"](#groups-of-drawings), and ["Saying yourself what does not read"](#saying-yourself-what-does-not-read), where `explains` is a list of entries of `state.unread`, or of `[reader, part, code]`.
+
+### What the kit has
+
+| | |
+|---|---|
+| `on(kind, does)` | calls `does(event)` at each event of this kind. The manifest names the kind under `events` |
+| `draw(gives)` | `gives(state)` is the panel and the shapes |
+| `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"); `null` for none |
+| `data(gives)` | whatever JSON can hold, for pages that want more. Asked after the other lists |
+| `settings`, `settingsChanged(does)` | the plugin's own settings, always as they are now |
+| `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
+| `clicked(does)` | a click on what has an `id` and no function |
+| `end(does)` | the plugin ends, and has 2 seconds |
+| `where` | `"page"` in a web page, `"program"` on a developer's computer |
+| `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
+| `version` | LeafPeek's version |
+| `limits`, `room(list)` | the ["limits"](#ui-parts) of a drawing, and how much of them this list takes: `shapes`, `entries`, `points`, `letters`, `ids` and `buttons` |
+| `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
+| `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. So far LeafPeek takes it from its own plugins alone |
+
+**Types.** `npm run build:kit` writes them into one file, `web/plugin-kit/dist/plugin-kit.d.ts`. With it beside your plugin an editor knows every field, in plain JavaScript too:
+
+```js
+/** @type {import("./plugin-kit.js").Plugin} */
+export default (leafpeek) => {};
+```
+
+### Trying it without the game
+
+The kit's function for tests hands a plugin messages and says what it drew:
+
+```js
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { event, play, state } from "@leafpeek/plugin-kit/testing";
+import killCounter from "./kill-counter.js";
+
+test("two kills are counted", () => {
+  const { last, log } = play(killCounter, [event("exp_received", { amount: 40 }), event("exp_received", { amount: 55 }), state({ level: 12 })]);
+  assert.deepEqual(last.panel, [{ type: "stat", label: "Kills", value: { number: 2 } }]);
+  assert.deepEqual(log, []); // no function of the plugin failed
+});
+```
+
+- **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
+- **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
+- **`play(plugin, messages, { settings })`** gives the plugin its settings. Name all that it reads: the function does not know the manifest.
+- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
+
 ## Writing one
 
 **From version 0.4 on a plugin speaks LeafPeek's messages itself,** in any language: one JSON object a line, as ["In another language"](#in-another-language) says. [for-developers.md](for-developers.md#as-a-plugin) has a whole one of 15 lines.

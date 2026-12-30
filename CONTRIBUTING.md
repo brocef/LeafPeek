@@ -32,7 +32,7 @@ first), and on use of the network in a file that is not named there. It is an ea
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
 What a plugin can draw (its parts and shapes, their fields, words and limits) stands in one place, `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements`. It writes
-`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts`, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Run it before the code in Rust
+`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts` and `limits.ts` beside it, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Run it before the code in Rust
 uses a new name, since the command is built with that code. Never edit those files by hand;
 a test fails when one of them is not what the command writes.
 
@@ -82,6 +82,15 @@ root's `package.json` or `package-lock.json`, run `npm run build:app` and commit
 
 The worker in which a web page runs the reader is built and committed too, as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
 first, so that one command is enough; `npm run build:reader` builds it alone. A test of `leafpeek-dev` fails when it is older than its sources.
+
+**The plugin kit,** `web/plugin-kit/`, is what a plugin in JavaScript is written with ([docs/plugins.md](docs/plugins.md#with-the-kit), "With the kit"). `npm run build:kit` builds it, with its types in one file, into `web/plugin-kit/dist/`,
+which Git ignores. `npm test` does so first.
+
+- **It has no browser and no Node:** its sources and every plugin are checked without the types of both.
+- **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
+- **The types of the values** in `src/values.ts` are written by hand, and a test holds them to `rust/types/src/`. Whoever gives a value of the core a new field adds it there.
+- **LeafPeek's own check** of a drawing can be asked with `cargo dev check-drawing`, which reads one drawing a line. `tests/node/plugin-kit-drawings.test.mjs` does so.
+- **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
