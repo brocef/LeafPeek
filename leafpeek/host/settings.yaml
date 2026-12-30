@@ -13,10 +13,10 @@ pictures_per_second:
   type: integer
   default: 4  # `RATE` in rust/engine/src/inputs.rs; a host puts its own usual number here
   minimum: 1
-  maximum: 5
+  maximum: 20  # and -1 for no limit (rust/host/src/settings/declare.rs)
   description: >-
-    The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser
-    reads the game. More shows changes sooner; fewer misses messages.
+    The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor.
+    Without a choice: 10, or 2 in a browser, where 5 is the most.
 font_set:
   type: text
   default: auto

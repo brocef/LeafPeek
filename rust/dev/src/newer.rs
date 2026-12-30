@@ -6,6 +6,7 @@
 
 use std::sync::Once;
 
+use host::settings::{Setting, Value, core_declarations};
 use reader::analysis;
 use types::{Json, Object};
 
@@ -23,6 +24,19 @@ const COUNTED: (&str, &str) = (" values read, ", " not read");
 /// What the Market Analyzer's page says while nothing is recorded. Python's sentence ends after "the seller's name": it recorded no shop without one, which Rust
 /// does by the shop's title.
 const NOTHING_YET: &str = "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name";
+
+/// What `leafpeek/host/settings.yaml` said of the pictures a second while LeafPeek was in Python.
+const PACE_SAID: &str = "The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser reads the game. \
+                         More shows changes sooner; fewer misses messages.";
+
+/// The core's settings as Python declared them: at most 5 pictures a second, and no way to have no limit.
+pub fn python_s_core_settings() -> Vec<Setting> {
+    let mut found = core_declarations().0;
+    if let Some(pace) = found.iter_mut().find(|one| one.name == "pictures_per_second") {
+        (pace.maximum, pace.no_limit, pace.description) = (Some(Value::Whole(5.into())), None, PACE_SAID.to_owned());
+    }
+    found
+}
 
 /// Leaves out the differences that are this sentence's alone, and says once that it did.
 pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {

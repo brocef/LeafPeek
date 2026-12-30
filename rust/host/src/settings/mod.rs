@@ -7,7 +7,7 @@ mod write;
 
 use std::cmp::Ordering;
 
-pub use declare::{core_declarations, core_setting, declarations, declared_in_the_file, groups};
+pub use declare::{core_declarations, core_setting, declarations, groups};
 pub use file::{File, Wait, parse, read_values};
 pub use write::{excerpt, render};
 use yaml::{Data, Item, Whole};

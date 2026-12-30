@@ -44,30 +44,21 @@ pub fn groups(data: &Data, block: Option<Id>, owner: &str) -> (Vec<Group>, Vec<S
     })
 }
 
-/// The setting for how many pictures are read each second, and what it takes and says here. Python's LeafPeek 0.3 reads the same `settings.yaml` and would run
-/// without a pause at -1, so its own limits stay in that file until Python is gone. Then these move there.
+/// The setting for how many pictures are read each second. It alone takes a number outside its limits, which means that there is none. No declaration in a file can
+/// say that, so that a plugin's cannot either.
 const PACE: &str = "pictures_per_second";
-const FASTEST: i64 = 20;
 const NO_LIMIT: i64 = -1;
-const PACE_SAYS: &str = "The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor. \
-                         Without a choice: 10, or 2 in a browser, where 5 is the most.";
 
 /// The core's own, from its `settings.yaml`.
 pub fn core_declarations() -> (Vec<Setting>, Vec<String>) {
-    let (mut found, problems) = declared_in_the_file();
-    if let Some(pace) = found.iter_mut().find(|one| one.name == PACE) {
-        (pace.maximum, pace.no_limit) = (Some(Value::Whole(FASTEST.into())), Some(Value::Whole(NO_LIMIT.into())));
-        pace.description = PACE_SAYS.to_string();
-    }
-    (found, problems)
-}
-
-/// The same with the limits and the words of the file, as Python's LeafPeek has them: for comparing with Python alone.
-pub fn declared_in_the_file() -> (Vec<Setting>, Vec<String>) {
-    match yaml::load(include_str!("../../../../leafpeek/host/settings.yaml")) {
+    let (mut found, problems) = match yaml::load(include_str!("../../../../leafpeek/host/settings.yaml")) {
         Ok(data) => declarations(&data, Some(data.root), "core", true),
         Err(error) => (Vec::new(), vec![error.to_string()]), // a test sees that this never is
+    };
+    if let Some(pace) = found.iter_mut().find(|one| one.name == PACE) {
+        pace.no_limit = Some(Value::Whole(NO_LIMIT.into()));
     }
+    (found, problems)
 }
 
 /// One of the core's declared settings, so that its limits are written in one place only.
