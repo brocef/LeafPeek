@@ -34,8 +34,8 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     Ok(found)
 }
 
-/// A state as the core hands it to the plugin of this name: with what its `reads` names, and nothing else that somebody reads. So the answer books also show that
-/// each plugin names all that it uses.
+/// A state as the core hands it to the plugin of this name: with what its `reads` names, and nothing else that somebody reads. So a book fails
+/// where a plugin does not name something that its answers there rest on; what no answer rests on does not show, as the Tracker's `descriptions`.
 #[cfg(feature = "proof")]
 pub fn as_it_gets(name: &str, message: &Json) -> Json {
     use host::plugins::Portion;

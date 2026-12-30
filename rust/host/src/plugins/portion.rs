@@ -8,13 +8,14 @@ use reader::analysis::ALL;
 use types::Object;
 use types::protocol::send::{self, Rule};
 
-use super::{Manifest, PANELS};
+use super::Manifest;
 use crate::core::ALWAYS_READ;
 
 /// The values that no reader gives. The engine keeps them from the window "Change Channel" and the screens before the game, and every plugin gets them.
 pub const OF_THE_ENGINE: [&str; 2] = ["server", "channel"];
 
-/// None: everything. Two that give the same are equal, whatever the plugins named.
+/// None: everything, for a plugin that does not say what it reads, or not so that LeafPeek understands it. One that names every panel still gets no more than
+/// those. Two that give the same are equal, whatever the plugins named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Portion(Option<Given>);
 
@@ -32,9 +33,6 @@ impl Portion {
     /// A value or a reader that is in no list here is given to nobody, so a new one that somebody forgot is missed and not passed on by mistake.
     fn of_panels(named: &BTreeSet<String>) -> Self {
         let gets = |panel: &str| ALWAYS_READ.contains(&panel) || named.contains(panel);
-        if PANELS.into_iter().all(gets) {
-            return Self(None);
-        }
         let of = |given: bool| ALL.iter().filter(move |panel| gets(panel.name()) == given).flat_map(|panel| panel.readers());
         let mut values: BTreeSet<_> = of(true).flat_map(|reader| reader.produces()).copied().chain(OF_THE_ENGINE).collect();
         let mut readers: BTreeSet<_> = of(true).map(|reader| reader.name()).collect();

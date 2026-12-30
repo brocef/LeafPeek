@@ -302,7 +302,15 @@ fn what_is_not_known_is_kept_back_and_two_names_for_the_same_portion_are_equal()
     let nothing = portion("reads: []")?;
     assert!(!nothing.value("something_new") && !nothing.reader("something_new") && nothing.value("hp") && nothing.value("server"));
     assert_eq!(nothing, portion("reads: [minimap, status_bar]")?);
-    assert_eq!(portion("reads: all")?, portion("")?);
+    // Naming every panel is no leave to get what nobody placed: that is only for one that does not say, or not so that LeafPeek understands it
+    let one_by_one = format!("reads: [{}]", PANELS.join(", "));
+    for all in [portion("reads: all")?, portion(&one_by_one)?] {
+        assert!(!all.value("something_new") && !all.reader("something_new"));
+        assert!(values_of(ALL.iter()).into_iter().chain(OF_THE_ENGINE).all(|name| all.value(name)) && readers_of(ALL.iter()).into_iter().all(|name| all.reader(name)));
+    }
+    for unsaid in [portion("")?, portion("reads: [player_shops]")?] {
+        assert!(unsaid.value("something_new") && unsaid.reader("something_new"));
+    }
     assert_ne!(nothing, portion("reads: [shop]")?);
     // The same rule for a state that is JSON already
     let state = Everything::read("Seller");
