@@ -10,6 +10,7 @@ use files::Memory;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
+use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
 
@@ -130,6 +131,59 @@ impl Page {
     pub fn picture(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
         self.started()?.picture(bytes, width, height)
     }
+
+    /// The same with blue, green, red and a byte without meaning.
+    pub fn picture_copied(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
+        self.started()?.picture_copied(bytes, width, height)
+    }
+
+    /// The same with the bytes as the browser holds them. `described` says how they lie (`described`, below).
+    pub fn picture_as_it_is(&self, how: &[u8], bytes: &[u8]) -> Result<String, String> {
+        let video = described(how)?;
+        let (.., width, height) = video.shown;
+        self.started()?.picture_made(video.pixels(bytes).ok_or_else(|| "the bytes do not hold it".to_owned()), width, height)
+    }
+
+    /// How far the same bytes would be off the picture that was read last: a JSON list of the pixels that differ, and the most that one value does.
+    pub fn off_the_last(&self, how: &[u8], bytes: &[u8]) -> Result<String, String> {
+        let last = self.started()?.last().ok_or_else(|| "there is no picture".to_owned())?;
+        let made = described(how)?.pixels(bytes).ok_or("the bytes do not hold it")?;
+        let (count, most) = differences(&last, &made).ok_or("the picture has another size")?;
+        Ok(format!("[{count}, {most}]"))
+    }
+
+    /// The last picture's pixels, as `picture` takes them.
+    pub fn last_picture(&self) -> Result<Vec<u8>, String> {
+        self.started()?.last_picture().ok_or_else(|| "there is no picture".to_owned())
+    }
+}
+
+/// How a browser's bytes lie, as JSON: `format` in the browser's word; `layout`, `[offset, stride]` of each plane; `size`, width and height of the piece
+/// that was copied; `shown`, left, top, width and height of the picture in it; `matrix` in the browser's word; `full`, for the full range; and `smooth`,
+/// when the colour is smoothed between the blocks.
+fn described(how: &[u8]) -> Result<Video, String> {
+    let how = Json::parse_bytes(how)?;
+    let numbers = |list: &Json| -> Option<Vec<usize>> { list.list()?.iter().map(|one| usize::try_from(one.whole()?).ok()).collect() };
+    let of = |name: &str| how.get(name).and_then(numbers);
+    let is = |name: &str| how.get(name) == Some(&Json::Bool(true));
+    let wrong = |what: &str| format!("a picture needs {what} that LeafPeek knows");
+    let planes: Vec<Vec<usize>> = how.get("layout").and_then(Json::list).and_then(|all| all.iter().map(numbers).collect()).ok_or_else(|| wrong("a layout"))?;
+    let planes: Vec<Plane> = planes.iter().filter_map(|plane| if let [offset, stride] = **plane { Some(Plane { offset, stride }) } else { None }).collect();
+    let form = match (how.get("format").and_then(Json::text).unwrap_or_default(), planes.as_slice()) {
+        ("NV12", &[light, colour]) => Form::Nv12(light, colour),
+        ("I420", &[light, blue, red]) => Form::I420(light, blue, red),
+        ("BGRA" | "BGRX", &[plane]) => Form::BlueFirst(plane),
+        ("RGBA" | "RGBX", &[plane]) => Form::RedFirst(plane),
+        _ => return Err(wrong("a format")),
+    };
+    let matrix = match (how.get("matrix").and_then(Json::text).unwrap_or_default(), form) {
+        ("bt709", _) | (_, Form::BlueFirst(_) | Form::RedFirst(_)) => Matrix::Bt709,
+        ("smpte170m" | "bt470bg", _) => Matrix::Bt601,
+        _ => return Err(wrong("a matrix")),
+    };
+    let (Some(&[wide, high]), Some(&[left, top, width, height])) = (of("size").as_deref(), of("shown").as_deref()) else { return Err(wrong("a size")) };
+    let spread = if is("smooth") { Spread::Smooth } else { Spread::Blocks };
+    Ok(Video { form, matrix, full: is("full"), spread, size: (wide, high), shown: (left, top, width, height) })
 }
 
 /// Every file, as a JSON list of `{"path", "size", "changed"}`.
@@ -201,6 +255,96 @@ mod tests {
         assert_eq!(asked(&mut page, r#"["fly"]"#), Err("LeafPeek knows no call \"fly\"".to_owned()));
         assert_eq!(asked(&mut page, r#"["hand", "nobody", "1"]"#), Ok("false".to_owned()));
         assert_eq!(asked(&mut page, r#"["showable"]"#), Ok("null".to_owned()));
+    }
+
+    #[test]
+    fn a_picture_is_the_same_in_either_order_of_its_bytes_until_the_share_ends() -> Result<(), String> {
+        let drawn: Vec<u8> = (0..64 * 48).flat_map(|n: usize| [n as u8, (n / 7) as u8, (n / 64) as u8, 255]).collect();
+        let copied: Vec<u8> = drawn.as_chunks::<4>().0.iter().flat_map(|&[red, green, blue, _]| [blue, green, red, 3]).collect();
+        let read = |copy: bool| {
+            let (mut page, _) = page();
+            asked(&mut page, r#"["start", "a test", false]"#)?;
+            let step = if copy { page.picture_copied(&copied, 64, 48) } else { page.picture(&drawn, 64, 48) }?;
+            assert_eq!(page.last_picture().as_ref(), Ok(&drawn), "{copy}");
+            asked(&mut page, r#"["share_over"]"#)?;
+            assert_eq!(page.last_picture(), Err("there is no picture".to_owned()));
+            Ok::<_, String>(step)
+        };
+        assert_eq!(read(true)?, read(false)?);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_as_the_browser_holds_it_is_read_and_compared() -> Result<(), String> {
+        let (mut page, _) = page();
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        // 66 x 50 bytes of brightness, then the colours. The last row and column are not shown
+        let bytes: Vec<u8> = (0..66 * 75).map(|n: usize| 40 + (n * n % 150) as u8).collect();
+        let how = |more: &str| format!(r#"{{"format": "NV12", "layout": [[0, 66], [3300, 66]], "size": [66, 50], "shown": [1, 1, 64, 48], "matrix": "bt709"{more}}}"#).into_bytes();
+        let blocks = how("");
+        assert_eq!(page.off_the_last(&blocks, &bytes), Err("there is no picture".to_owned()));
+        let step = Json::parse(&page.picture_as_it_is(&blocks, &bytes)?)?;
+        assert_eq!((step.get("refused"), step.get("error")), (Some(&Json::Null), Some(&Json::Null)));
+        assert_eq!(page.last_picture()?.len(), 4 * 64 * 48);
+        assert_ne!(page.off_the_last(&how(r#", "smooth": true"#), &bytes)?, "[0, 0]");
+        assert_ne!(page.off_the_last(&how(r#", "full": true"#), &bytes)?, "[0, 0]");
+        for wrong in ["{", "{}", r#"{"format": "NV12", "layout": [[0, 66]], "size": [2, 2], "shown": [0, 0, 2, 2], "matrix": "bt709"}"#] {
+            assert!(page.off_the_last(wrong.as_bytes(), &bytes).is_err(), "{wrong}");
+        }
+        assert!(page.off_the_last(&blocks, bytes.get(..4900).unwrap_or_default()).is_err());
+        let other = String::from_utf8_lossy(&blocks).replace("bt709", "bt2020-ncl");
+        assert_eq!(page.off_the_last(other.as_bytes(), &bytes), Err("a picture needs a matrix that LeafPeek knows".to_owned()));
+        // One whose bytes are missing is refused as any other
+        assert!(page.picture_as_it_is(&blocks, &[])?.contains("LeafPeek did not take a picture of 64"));
+        Ok(())
+    }
+
+    /// The colours are worked out by the standard's own formula, outside this program: for BT.709, red is `255 / 219 * (Y - 16) + 1.5748 * 255 / 224 * (V - 128)`,
+    /// and so on. They are ones that the browser's library, which is a little off elsewhere, rounds the same way.
+    #[test]
+    fn the_colours_of_a_picture_as_the_browser_holds_it_are_those_of_the_standard() -> Result<(), String> {
+        /// Brightness, blue and red of the video, and then red, green and blue.
+        type Colour = ([u8; 3], [u8; 3]);
+        const CASES: [(&str, bool, [Colour; 4]); 5] = [
+            ("bt709", false, [([60, 128, 110], [19, 61, 51]), ([100, 128, 150], [137, 86, 98]), ([145, 128, 110], [118, 160, 150]), ([180, 128, 90], [123, 211, 191])]),
+            ("smpte170m", false, [([60, 110, 180], [134, 16, 15]), ([81, 136, 110], [47, 87, 92]), ([81, 150, 90], [15, 98, 120]), ([100, 122, 150], [133, 82, 86])]),
+            ("bt470bg", false, [([60, 110, 180], [134, 16, 15]), ([81, 136, 110], [47, 87, 92]), ([81, 150, 90], [15, 98, 120]), ([100, 122, 150], [133, 82, 86])]),
+            ("bt709", true, [([60, 122, 180], [142, 37, 49]), ([81, 136, 90], [21, 97, 96]), ([81, 122, 180], [163, 58, 70]), ([100, 122, 90], [40, 119, 89])]),
+            ("smpte170m", true, [([60, 110, 110], [35, 79, 28]), ([60, 128, 150], [91, 44, 60]), ([60, 136, 180], [133, 20, 74]), ([60, 110, 180], [133, 29, 28])]),
+        ];
+        /// 48 rows of one colour after the other, each in a stripe of 16 pixels.
+        fn striped(colours: [[u8; 3]; 4]) -> Vec<u8> {
+            let row: Vec<u8> = colours.iter().flat_map(|&[red, green, blue]| [red, green, blue, 255].repeat(16)).collect();
+            row.repeat(48)
+        }
+        let how = |matrix: &str, more: &str| {
+            format!(r#"{{"format": "NV12", "layout": [[0, 66], [3300, 66]], "size": [66, 50], "shown": [2, 0, 64, 48], "matrix": "{matrix}"{more}}}"#).into_bytes()
+        };
+        let (mut page, _) = page();
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        for (matrix, full, colours) in CASES {
+            // The first two columns are not shown
+            let light: Vec<u8> = [0; 2].into_iter().chain(colours.iter().flat_map(|([light, ..], _)| [*light; 16])).collect();
+            let colour: Vec<u8> = [0; 2].into_iter().chain(colours.iter().flat_map(|([_, blue, red], _)| [*blue, *red].repeat(8))).collect();
+            let bytes = [light.repeat(50), colour.repeat(25)].concat();
+            let (how, wanted) = (how(matrix, if full { r#", "full": true"# } else { "" }), striped(colours.map(|(_, made)| made)));
+            page.picture_as_it_is(&how, &bytes)?;
+            assert_eq!(page.last_picture()?, wanted, "{matrix} {full}");
+            page.picture(&wanted, 64, 48)?;
+            assert_eq!(page.off_the_last(&how, &bytes)?, "[0, 0]", "{matrix} {full}");
+            let mut other = wanted;
+            for (value, off) in other.iter_mut().skip(4 * 100).zip([3, 0, 7, 0, 0, 2]) {
+                *value += off;
+            }
+            page.picture(&other, 64, 48)?;
+            assert_eq!(page.off_the_last(&how, &bytes)?, "[2, 7]", "{matrix} {full}");
+        }
+        // Smoothed, a picture of one colour keeps it, and here the library's blue is 202
+        let one = [[100; 66 * 50].as_slice(), [180; 66 * 25].as_slice()].concat();
+        page.picture(&striped([[191, 59, 208]; 4]), 64, 48)?;
+        assert_eq!(page.off_the_last(&how("bt709", r#", "smooth": true"#), &one)?, "[0, 0]");
+        assert_eq!(page.off_the_last(&how("bt709", ""), &one)?, "[3072, 6]");
+        Ok(())
     }
 
     #[test]
