@@ -53,10 +53,19 @@ pub fn either<T>(number: u32, own: T, other: T) -> T {
 /// Another program, in which no fault can be switched on, tells once of each whose place is asked for. It tells a file: what a test prints is kept back.
 const TELLING: &str = "//! Which places are asked for (leafpeek-dev faults).
 static SAID: std::sync::Mutex<std::collections::BTreeSet<u32>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+// Most places are asked for again and again, by several threads, which would wait for each other at the lock
+static KNOWN: [std::sync::atomic::AtomicBool; 1 << 17] = [const { std::sync::atomic::AtomicBool::new(false) }; 1 << 17];
 
 pub fn switch_on(_: u32) {}
 
 pub fn on(number: u32) -> bool {
+    let known = KNOWN.get(number as usize);
+    if known.is_some_and(|known| known.load(std::sync::atomic::Ordering::Relaxed)) {
+        return false;
+    }
+    if let Some(known) = known {
+        known.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     if SAID.lock().is_ok_and(|mut said| said.insert(number)) {
         if let Some(file) = std::env::var_os(\"LEAFPEEK_TOLD\").and_then(|file| std::fs::OpenOptions::new().create(true).append(true).open(file).ok()) {
             _ = std::io::Write::write_all(&mut &file, format!(\"{number}\\n\").as_bytes());
