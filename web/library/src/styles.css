@@ -238,7 +238,8 @@
 .lp-own-card { min-height: calc(var(--type-label-size) * var(--type-body-line) + var(--s5) + var(--s8) * 9); }
 .lp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
 .lp-overview > :not(.lp-part-stat) { grid-column: 1 / -1; }
-.lp-overview .lp-stat { padding: var(--s4); }
+/* Less at the sides, so that a figure fits its tile in a window 700 wide with a scrollbar that is always there. */
+.lp-overview .lp-stat { padding: var(--s4) var(--s3); }
 .lp-overview table { table-layout: fixed; }
 .lp-overview th:first-child { width: 48%; }
 .lp-overview td { overflow-wrap: anywhere; }

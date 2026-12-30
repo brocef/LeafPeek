@@ -39,8 +39,9 @@ export function view(number, market, tracker, { short = "", others = true, warni
 
 /** Opens the test's own page, which measures the app. `next(shown)` shows a view once the page asks for the state with its number, or the one that is shown already; it gives what each frame measured, by its width.
  * @param own the folder of the test's page
- * @param how what the page is told at its start */
-export async function measuring(t, own, how, first) {
+ * @param how what the page is told at its start
+ * @param more further words for the browser's start */
+export async function measuring(t, own, how, first, more = []) {
   const measure = filesIn(join(TESTS, own)), told = new Told(), states = new Told(), asked = new Map();
   let shown = first, ended = false;
   const server = createServer(async (request, answer) => {
@@ -63,7 +64,7 @@ export async function measuring(t, own, how, first) {
     // Only so that the test's own page can hold the app
     answered(answer, 200, file, { "Content-Type": typeOf(name), "Cache-Control": "no-store", ...(!its && Object.hasOwn(APP, name) && { "Content-Security-Policy": POLICY.replace("frame-ancestors 'none'", "frame-ancestors 'self'") }) });
   });
-  const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/measure/measure.html`);
+  const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/measure/measure.html`, { more });
   void browser.ended.then((code) => told.put({ well: false, said: `the browser ended with ${code}` }));
   t.after(async () => {
     ended = true;
