@@ -986,6 +986,8 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 {"places": {}, "folded": [], "settings": {"text_size": 1.15, "capture_delay": 0, "shown": {"debugger": false}, "groups": {"market_analyzer": {"values": false}}}}
 ```
 
+- `shown` is changed in two places, by "Show on game" in the settings window and by a click on the plugin's name in the dock. `folded` is apart from it: a folded card that is hidden and shown
+  again is still folded.
 - A value it cannot use costs only itself, with a line in the log. A file that is not JSON is kept beside the new one as `overlay-damaged.json`, and one
   that cannot be opened is left as it is.
 - A file that cannot be written is tried again each second. The overlay says so once, and again only when it could be written in between.
