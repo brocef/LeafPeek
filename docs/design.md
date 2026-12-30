@@ -3350,12 +3350,7 @@ controls"). The page can capture, open the captures, logs and settings files, an
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
-only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below). For every `leafpeek` command except `leafpeek host-process`, NumPy's
-OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
-committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
-docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
-developer who needs more threads sets the variable before starting the command. `leafpeek host-process` runs on a server and
-is left alone.
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below).
 
 **How long the end takes** (LeafPeek in Rust, decided 2026-12-27). It has no limit of its own: LeafPeek ends when all that it has taken is on the disk, since the program's end would cut a recording off.
 
