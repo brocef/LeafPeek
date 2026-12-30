@@ -105,7 +105,7 @@ A copy takes a moment in which the worker goes on: a click is handled, but no ot
 
 ## How a plugin is shut in
 
-Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page starts one yet:** what follows is there and tested, and the reader does not use it so far.
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page has one yet:** the reader can run them, and only the tests give it any.
 
 ```
 the page ── hidden frame, sandbox="allow-scripts"
@@ -140,6 +140,17 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 
 **A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced. So a plugin cannot write what looks like a line of LeafPeek's own.
 
+**How LeafPeek speaks to it.** The page's worker carries JSON texts between LeafPeek's program and the plugin's channel (`rust/web/src/shut_in.rs`, `web/library/src/reader/work.ts`).
+
+- **LeafPeek never waits for a plugin.** It sends what the picture says and reads on. Only the view waits for the drawings, 50 ms at most.
+- **A drawing that comes later** is shown as well: the view is made once more, in which all that are late have their drawings, and not once for each. A plugin that still owes an answer from before is not waited for again.
+- **One state is on its way at a time.** Behind it only the newest waits, so a plugin that stood still does not have to catch up with old ones. Events and clicks all go to it, in their order.
+- **Whose a drawing is** goes by the channel on which it came, and by nothing that is written in it. Each start has a new channel. What still comes on an old one is dropped, also when LeafPeek itself was started again in between.
+- **A plugin that is turned off** has 2 seconds to end by itself. It is started again only when the old one is gone.
+- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again every 10 seconds, and the plugin stays on.
+
+**What it costs,** measured in Chromium on a Mac with a shop open (2026-12-30): the last drawing of one plugin was there 0.5 ms after the look and those of four after 0.6 ms, each the middle of 64 looks. LeafPeek's own work for a look, about 8 ms, was not measurably longer. A hostile plugin that sends as much as it can until it is ended holds the reader up for 80 ms at most.
+
 **What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it. WebGPU, by which a plugin could use the graphics processor, goes with them. A plugin that got around the kit would have it in Safari.
 
 **What this does not stop:**
@@ -166,6 +177,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
+- **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 
 ## When it breaks
 
