@@ -423,7 +423,7 @@ fn a_plugin_that_is_turned_off_says_its_last_words_and_only_then_the_next_run_st
     let told = played.turns("one", false);
     assert_eq!((sent(&told, 1), ends(&told), played.waits()), (vec!["goodbye".to_owned()], vec![], false));
     assert_eq!(starts(&played.turns("one", true)), []);
-    assert!(!played.draws(1, "too late").view);
+    assert_eq!(played.page.borrow().heard(1, drawing("too late").as_bytes()), Ok(String::new())); // nothing is made anew for it
     played.says(1, r#"{"type":"log","line":"saved"}"#);
     assert_eq!(ends(&played.says(1, BYE)), [1]);
     assert_eq!((starts(&played.step()), played.panel("one")), (vec![("one".to_owned(), 2)], String::new()));
@@ -439,6 +439,16 @@ fn a_plugin_that_is_turned_off_says_its_last_words_and_only_then_the_next_run_st
     assert_eq!(played.panel("one"), "of the new one");
     let log = played.log("plugins/one");
     assert!(log.contains("| saved") && !log.contains("forcibly"), "{log}");
+}
+
+#[test]
+fn the_view_does_not_wait_for_a_plugin_that_was_turned_off_over_a_state() {
+    let played = running(&["one", "two"]);
+    played.step();
+    assert!(played.waits());
+    assert!(!played.turns("one", false).view && played.waits());
+    assert!(!played.draws(2, "third").view); // the step of the click had a state for it too
+    assert!(played.draws(2, "fourth").view);
 }
 
 #[test]

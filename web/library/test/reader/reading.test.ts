@@ -989,6 +989,19 @@ describe("plugins that run shut in", () => {
     expect([asks.mock.calls.length, game.told]).toEqual([0, []]);
   });
 
+  it("another LeafPeek has 50 ms of its own for its first view, whatever was left to the old one", async () => {
+    quietConsole();
+    const game = await waiting(), next = { ...game.core, view: vi.fn(() => answer("of the new one")) };
+    game.reading.start(game.core, { rescue: vi.fn(), make: () => next, last: async () => null });
+    await game.run(30);
+    game.reading.heard(game.core, () => { throw new Broke("", "unreachable"); });
+    await game.run(40);
+    expect(next.view).not.toHaveBeenCalled();
+    await game.run(10);
+    expect([next.view.mock.calls.length, game.core.view.mock.calls.length]).toEqual([1, 0]);
+    expect(views(game).at(-1)).toBe("of the new one");
+  });
+
   it("a plugin that says something does not hide that every look throws", async () => {
     quietConsole();
     const game = made();
