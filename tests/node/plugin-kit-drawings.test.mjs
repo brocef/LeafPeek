@@ -64,6 +64,8 @@ test("the check refuses what is wrong, so that its yes means something", { skip,
 
 test("room counts every kind of drawing as LeafPeek does", { skip, timeout: 900_000 }, () => {
   const { cases } = JSON.parse(readFileSync(join(TREE, "tests", "ui_parts", "valid.json"), "utf8"));
+  const facts = [["descriptions", "stat", "value_unread", { box: 1, stat: "STR" }], ["player_shop", "seller", "unread"]];
+  cases.push({ name: "a part that explains one stat alone", message: { type: "draw", shapes: [], panel: [{ type: "notice", text: "x" }], explains: [{ at: 0, of: facts }], data: null } });
   const messages = cases.map(({ message }) => message);
   const groups = [...new Set(messages.flatMap(({ shapes, panel }) => [...shapes, ...panel].flatMap(({ when }) => Object.keys(when ?? {}))))];
   const answers = checked(messages, groups);
@@ -76,5 +78,5 @@ test("room counts every kind of drawing as LeafPeek does", { skip, timeout: 900_
     compared += 1;
     assert.deepEqual(roomOf(message), answers[at], cases[at].name);
   }
-  assert.ok(compared >= 19, `${compared} of ${messages.length} compared`);
+  assert.ok(compared >= 20, `${compared} of ${messages.length} compared`);
 });
