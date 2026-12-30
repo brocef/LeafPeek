@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "windows", "yaml"]
+members = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "yaml"]
 
 [workspace.package]
 version = "0.4.0"
@@ -24,6 +24,7 @@ quester = { path = "quester", package = "leafpeek-quester" }
 reader = { path = "reader", package = "leafpeek-reader" }
 helpers = { path = "helpers", package = "leafpeek-helpers" }
 tracker = { path = "tracker", package = "leafpeek-tracker" }
+screen = { path = "screen", package = "leafpeek-screen" }
 server = { path = "server", package = "leafpeek-server" }
 system = { path = "system", package = "leafpeek-system" }
 files = { path = "files", package = "leafpeek-files" }

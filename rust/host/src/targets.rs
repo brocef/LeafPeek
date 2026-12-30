@@ -11,8 +11,8 @@ use system::desktop::Target;
 use crate::core::Host;
 use crate::plugins::CORE;
 
-/// Every "Report issue", for the core and for every plugin.
-pub const ISSUES: &str = "https://github.com/brocef/LeafPeek/issues";
+pub use screen::{Answer, ISSUES};
+
 pub const LOGS_ELSEWHERE: &str = "The logs are on the computer that runs LeafPeek's core.";
 const SETTINGS_ELSEWHERE: &str = "The settings are on the computer that runs LeafPeek's core.";
 const CAPTURES_ELSEWHERE: &str = "The captures are on the computer that runs LeafPeek's core.";
@@ -22,13 +22,6 @@ const LOG_ON_PAGE: &str = "LeafPeek's log is on its page in your browser: Save t
 const NO_CAPTURES: &str = "LeafPeek's page in your browser keeps no captures.";
 /// Said only if asked: without an address the window has no button for it.
 const NO_PAGE: &str = "LeafPeek's web page is not on this computer.";
-
-/// What to open, or a sentence to show instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Answer {
-    Open(Target),
-    Say(&'static str),
-}
 
 /// Where the core runs that a settings window belongs to.
 pub enum Targets<'a> {

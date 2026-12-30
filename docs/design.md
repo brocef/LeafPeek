@@ -3978,6 +3978,7 @@ LeafPeek/
     telling/               # logs, what is being read now, and a report's readings
     around/                # what the host and the overlay are handed: the time, a pause, and the logs with their files
     host/                  # settings, plugins and their programs, and what the displays are shown
+    screen/                # what a view of the host looks like on the overlay, and what its buttons do
     server/                # the local page's server, the overlay's connection with a page, item icons
     overlay/               # where everything on the overlay stands, without a call to the system
     system/                # what LeafPeek asks of an operating system (section 5)
@@ -4000,7 +4001,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system. `around` and `screen` use neither `host` nor `engine`: the overlay is to be a program without them.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.

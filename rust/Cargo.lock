@@ -433,6 +433,7 @@ dependencies = [
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-screen",
  "leafpeek-system",
  "leafpeek-telling",
  "leafpeek-types",
@@ -536,6 +537,18 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "leafpeek-screen"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-around",
+ "leafpeek-look",
+ "leafpeek-overlay",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "leafpeek-types",
 ]
 
 [[package]]

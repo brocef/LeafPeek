@@ -12,6 +12,7 @@ mod drawing;
 pub mod home;
 pub mod keep_out;
 mod names;
+pub mod place;
 mod programs;
 pub mod web;
 mod windows;

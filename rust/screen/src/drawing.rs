@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use around::locked;
 use look::Tone;
 use overlay::settings_window::{self, Controls, ListedGroup, ListedPlugin};
 use overlay::{
@@ -11,13 +12,12 @@ use overlay::{
     dock_size, finite, game_shapes, keep_out, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered, view_areas,
 };
 use system::{Action, Drag, Dragged, Shape};
+use types::ui::check::{MOST_BUTTONS, SHORT_TITLE};
 use types::ui::format::Zone;
 use types::ui::{groups_of, numbers_of, read};
 use types::{Json, Object};
 
 use super::{NO_PICTURE, REPORT_KEPT, Report, Screen, Shown, TOOLBAR, WINDOW};
-use crate::core::locked;
-use crate::plugins::{MOST_BUTTONS, SHORT_TITLE};
 
 /// Seconds between two messages with the text size to a host that does not know it yet.
 const SAY_AGAIN: f64 = 1.0;

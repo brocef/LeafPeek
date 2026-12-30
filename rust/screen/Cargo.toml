@@ -1,0 +1,17 @@
+[package]
+name = "leafpeek-screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+around.workspace = true
+look.workspace = true
+overlay.workspace = true
+picture.workspace = true
+system.workspace = true
+types.workspace = true
