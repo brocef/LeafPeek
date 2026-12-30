@@ -57,5 +57,5 @@ fn a_player_s_host_never_reads_the_items_learned_on_the_computer_it_runs_on() {
     drop(running.0.stdin.take());
     assert_eq!(running.0.wait().unwrap().code(), Some(0));
     let log = std::fs::read_to_string(folder.0.join("player/logs/core.log")).unwrap();
-    assert!(log.contains("the game's picture is") && !log.contains("items learned"), "{log}");
+    assert!(log.contains(" started\n") && !log.contains("items learned"), "{log}");
 }
