@@ -38,7 +38,7 @@ The web library's tests, and those in a browser, read files that Python wrote or
 
 | File | What asks it |
 |---|---|
-| `tests/ui_parts/valid.json`, `refused.json`, `display.json`, `formats.json`; `tests/overlay_link/examples.json` | `dev/tests/repository/shared.rs`; the clocks of `formats.json`: `leafpeek/src/zone.rs` |
+| `tests/ui_parts/valid.json`, `refused.json`, `display.json`, `formats.json`; `tests/overlay_link/examples.json` | `dev/tests/repository/shared.rs`; the clocks of `formats.json`: `around/src/zone.rs` |
 | `tests/ui_parts/tones.json` | `overlay/src/tone.rs` |
 | `tests/web_cases/answers.json` | `leafpeek/tests/run.rs`, of the whole program |
 | `tests/data/market-page.json`, `overview-cards.json` | `shared.rs`: the host takes each drawing and changes nothing in it. **Weaker than before:** Python also made each of the 34 states anew and compared. To do that in Rust would take the made-up shops and sessions of three long test files. So after a change of the page or of a card, look whether these drawings still show what the plugin draws |

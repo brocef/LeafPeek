@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use reader::tables::icons;
 use types::protocol::Fact;
-pub(crate) use types::ui::check::MOST_BUTTONS;
 use types::ui::check::{At, Checked, Count, FARTHEST, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 

@@ -5,11 +5,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use leafpeek_host::given::{CoreLog, Line};
-use leafpeek_host::screen::{Around, Opens, Screen, Tells};
-use leafpeek_host::targets::Answer;
+use around::given::{CoreLog, Line};
+use leafpeek_screen::{Answer, Around, Opens, Screen, Tells};
 use overlay::{Ask, NO_FPS, settings::OverlaySettings};
-use system::desktop::Target;
+use system::place::Target;
 use system::{Action, Button, Event, Shape};
 use types::Json;
 

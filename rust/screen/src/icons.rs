@@ -6,8 +6,7 @@ use std::sync::Arc;
 use picture::Pixels;
 use types::{Json, Object};
 
-use super::IconPixels;
-use crate::core::MOST_WANTED;
+use crate::{IconPixels, MOST_WANTED};
 
 /// Seconds after which an icon still missing is asked for again: the host forgets what was asked when icons are turned off.
 const ASK_AGAIN: f64 = 60.0;

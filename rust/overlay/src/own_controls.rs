@@ -11,6 +11,7 @@
 //! pictures last told, and does what `step` gives it outside the lock.
 
 use python::json::repr_text;
+use types::ui::check::CORE;
 use types::{Json, Object};
 
 use crate::settings::MOST_DELAY;
@@ -28,7 +29,6 @@ const NOT_CAPTURED: &str = "The picture could not be captured; LeafPeek's log sa
 const CAPTURING: &str = "saving the picture";
 /// Every Report issue, for the core and for every plugin.
 pub const ISSUES: &str = "https://github.com/brocef/LeafPeek/issues";
-const CORE: &str = "core";
 /// Seconds for which the view holds what opening a place reported.
 const TOLD: f64 = 10.0;
 

@@ -75,7 +75,7 @@ On 2026-12-27 all drawings that the tests of these two files and of `test_groups
 | `test_the_limits_count_both_together`, `test_the_limits_count_the_three_together`, `test_the_items_of_both_are_gathered`, `test_its_items_are_gathered_too` | `host/tests/drawings.rs` |
 | `test_a_part_of_the_card_has_no_when` | f:check_panel "when …" |
 | `test_the_folders_in_its_texts_are_hidden_as_in_the_panel` (both) | `host/src/plugins/intake.rs`: `what_a_plugin_draws_shows_no_folder_of_this_computer` |
-| `test_the_overlay_draws_the_panel_alone`, `test_the_overlay_draws_the_same_with_and_without_it` | `host/src/screen/drawing.rs`: the overlay's side reads the panel, the shapes and the groups, and nothing else (by reading) |
+| `test_the_overlay_draws_the_panel_alone`, `test_the_overlay_draws_the_same_with_and_without_it` | `screen/src/drawing.rs`: the overlay's side reads the panel, the shapes and the groups, and nothing else (by reading) |
 
 ## tests/test_groups.py
 

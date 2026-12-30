@@ -287,6 +287,7 @@ name = "leafpeek"
 version = "0.4.0"
 dependencies = [
  "jiff",
+ "leafpeek-around",
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
@@ -309,6 +310,16 @@ dependencies = [
  "leafpeek-types",
  "leafpeek-windows-dev",
  "leafpeek-yaml",
+]
+
+[[package]]
+name = "leafpeek-around"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "leafpeek-files",
+ "leafpeek-telling",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -410,6 +421,7 @@ dependencies = [
 name = "leafpeek-host"
 version = "0.4.0"
 dependencies = [
+ "leafpeek-around",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
@@ -421,6 +433,7 @@ dependencies = [
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-screen",
  "leafpeek-system",
  "leafpeek-telling",
  "leafpeek-types",
@@ -538,6 +551,18 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "leafpeek-screen"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-around",
+ "leafpeek-look",
+ "leafpeek-overlay",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "leafpeek-types",
 ]
 
 [[package]]

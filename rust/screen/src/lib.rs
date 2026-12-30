@@ -9,23 +9,26 @@ mod pace;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use around::given::{Clock, Level, Log, say};
+use around::locked;
 use look::Tone;
 use overlay::settings::{MOST_DELAY, Note, OverlaySettings};
 use overlay::settings_window::{ListedPlugin, SettingsWindow};
 use overlay::{DOCK_FALLBACK_X, DOCK_Y, Layout, Rect, Size};
 use picture::Pixels;
-use system::desktop::Target;
+use system::place::Target;
 use system::{Action, Drag, Dragged, Event, Wheel, WindowAction};
 use types::ui::Read;
+use types::ui::check::CORE;
 use types::{Json, Object};
 
-use crate::core::locked;
-use crate::given::{Clock, Level, Log, say};
-use crate::plugins::CORE;
-use crate::targets::Answer;
 use icons::Kept;
 use pace::Pace;
 
+pub use overlay::own_controls::ISSUES;
+
+/// Items' icons that a display may ask for in one message.
+pub const MOST_WANTED: usize = 500;
 /// Seconds in which a second click shuts LeafPeek down.
 const SURE: f64 = 4.0;
 /// The dock's group in `overlay.json`: the toolbar's before the new layout, so its saved place still applies. Cards have their plugin's name, and the
@@ -43,13 +46,20 @@ pub type Tells = Arc<dyn Fn(String) + Send + Sync>;
 /// The pixels of an item's icon that the view's `icons` names, from memory and at once: `ItemIcons.pixels`.
 pub type IconPixels = Box<dyn Fn(i64) -> Option<Arc<Pixels<4>>>>;
 
-/// What the settings window's Configure, Open logs, View screenshots, Report issue and Open web UI open: `targets::Targets` with `leafpeek.desktop.open`.
+/// What to open, or a sentence to show instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Open(Target),
+    Say(&'static str),
+}
+
+/// What the settings window's Configure, Open logs, View screenshots, Report issue and Open web UI open: the host's `targets::Targets` with `leafpeek.desktop.open`.
 pub trait Opens {
     /// Whether the core runs in this program, so that Shut down ends LeafPeek and not only this overlay.
     fn local(&self) -> bool;
     /// Whether there is a web page to open.
     fn page(&self) -> bool;
-    /// `Targets::of`
+    /// `Targets::of` of the host
     fn of(&self, what: &str, owner: &str) -> Result<Answer, String>;
     fn open(&self, target: Target, told: Tells);
 }
