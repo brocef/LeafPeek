@@ -528,6 +528,22 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
+**Shapes that go along.** Any shape may also have `follows`, which says what it belongs to. LeafPeek then moves it with each picture, also between two states, so
+your plugin need not draw anew when a window is dragged or a list is scrolled. Two things can be followed:
+
+| What | `follows` |
+|---|---|
+| a row of a player's shop | `{"panel": "player_shop", "row": 2, "read_at": 812.4}` |
+| the description of the item under the mouse | `{"panel": "descriptions", "read_at": 812.4}` |
+
+- **`row`** is the row's number among those in sight, from 0. **`read_at`** is that of the value in the state from which you made the shape.
+- **Give the place where the shape belongs in that state.** LeafPeek moves it from there.
+- **In doubt the shape is hidden,** so that no price stands beside the wrong item: when its row is gone, when another item's description stands there, or when nothing
+  shows any more where the row went. It comes back when the row reads again. A shape made from a value that is more than 2 seconds old, and no longer the last, is hidden too.
+- **Your plugin is not told** where its shape went, or that it is hidden.
+- With LeafPeek 0.4.0 and earlier only LeafPeek's own plugins could use it: a drawing with `follows` was refused there. The kit for Python has no field for it; in another
+  language it is a field of the shape.
+
 **Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
 
 | Limit | Value | What counts |

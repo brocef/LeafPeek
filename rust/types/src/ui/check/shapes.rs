@@ -20,7 +20,7 @@ pub fn check_shape(entry: &Json, at: &At, count: &mut Count) -> Checked<Object> 
     let place = at.part(kind);
     count.shapes += 1;
     if let Some(follows) = fields.get("follows") {
-        check_follows(follows, &place, count)?;
+        check_follows(follows, &place)?;
         // The rest is checked as that of any other shape
         let mut rest = fields.clone();
         rest.remove("follows");
@@ -64,10 +64,7 @@ pub fn check_shape(entry: &Json, at: &At, count: &mut Count) -> Checked<Object> 
 
 /// What a shape belongs to: `{"panel": "player_shop", "row": 2, "read_at": 812.4}`, a row of a player's shop by its number from 0 among those in sight, or
 /// `{"panel": "descriptions", "read_at": 812.4}`, the description under the mouse. `read_at` is that of the value that the shape was made from.
-fn check_follows(follows: &Json, place: &At, count: &Count) -> Checked {
-    if !count.own {
-        return Err(place.wrong("follows, which only LeafPeek's own plugins can use in this version"));
-    }
+fn check_follows(follows: &Json, place: &At) -> Checked {
     let place = place.part("follows");
     let needed: &[&str] = match follows.get("panel").and_then(Json::text) {
         Some("player_shop") => &["panel", "row", "read_at"],
@@ -142,28 +139,26 @@ mod tests {
     use crate::ui::check::{At, Count};
 
     /// The shape as checked, or why it is refused.
-    fn checked(shape: &str, own: bool) -> Result<String, String> {
-        let mut count = Count { own, ..Count::default() };
+    fn checked(shape: &str) -> Result<String, String> {
+        let mut count = Count::default();
         let found = check_shape(&Json::parse(shape).map_err(|why| why.to_string())?, &At::NOWHERE, &mut count).map_err(|wrong| wrong.to_string())?;
         assert_eq!(count.shapes, 1);
         Ok(Json::from(found).written())
     }
 
     #[test]
-    fn a_shape_of_leafpeek_s_own_plugins_can_follow_a_row_or_a_description() {
+    fn a_shape_can_follow_a_row_or_a_description() {
         let shapes = [
             r#""shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good""#,
             r#""shape": "text", "x": 1, "y": 2, "text": "+5%""#, // it becomes a label
         ];
         for shape in shapes {
-            let plain = checked(&format!("{{{shape}}}"), false).unwrap_or_default();
+            let plain = checked(&format!("{{{shape}}}")).unwrap_or_default();
             let plain = plain.trim_end_matches('}');
             assert!(!plain.is_empty());
             for follows in [r#"{"panel": "player_shop", "row": 0, "read_at": 812.4}"#, r#"{"panel": "descriptions", "read_at": 812}"#] {
                 let with = format!(r#"{{{shape}, "follows": {follows}}}"#);
-                assert_eq!(checked(&with, true), Ok(format!(r#"{plain}, "follows": {follows}}}"#)));
-                let refused = checked(&with, false).err().unwrap_or_default();
-                assert!(refused.contains("which only LeafPeek's own plugins can use"), "{refused}");
+                assert_eq!(checked(&with), Ok(format!(r#"{plain}, "follows": {follows}}}"#)));
             }
         }
     }
@@ -180,7 +175,7 @@ mod tests {
             ("7", "a panel that no shape can follow"),
         ];
         for (follows, why) in wrong {
-            let refused = checked(&format!(r#"{{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "follows": {follows}}}"#), true).err().unwrap_or_default();
+            let refused = checked(&format!(r#"{{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "follows": {follows}}}"#)).err().unwrap_or_default();
             assert!(refused.contains(why), "{refused}");
         }
     }

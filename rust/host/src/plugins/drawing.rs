@@ -69,22 +69,16 @@ fn as_json(parts: Vec<Object>) -> Vec<Json> {
 }
 
 impl Drawing {
-    /// `checked_for` for a plugin of somebody else.
+    /// The drawing in a plugin's `draw` message, or why it could not be drawn: the same for every plugin, whoever wrote it. The reason names the place by
+    /// position and LeafPeek's own field names, never a value or an unknown key, which may be text read from the game, such as another player's name.
     pub fn of(message: &Json, groups: &[Group]) -> Result<Self, String> {
-        Self::checked_for(message, groups, false)
-    }
-
-    /// The drawing in a plugin's `draw` message, or why it could not be drawn. `own`: the plugin comes with LeafPeek, so its shapes may say what they follow.
-    /// The reason names the place by position and LeafPeek's own field names, never a
-    /// value or an unknown key, which may be text read from the game, such as another player's name.
-    pub fn checked_for(message: &Json, groups: &[Group], own: bool) -> Result<Self, String> {
         let Some(message) = message.object() else { return Err("the drawing is not an object".to_string()) };
         for name in ["shapes", "panel"] {
             if message.get(name).and_then(Json::list).is_none() {
                 return Err(format!("the drawing's {name} is not a list"));
             }
         }
-        let mut count = Count { own, ..Count::default() };
+        let mut count = Count::default();
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
         for (found, most, what) in [
             (count.shapes, MOST_DRAWN, "shapes"),
