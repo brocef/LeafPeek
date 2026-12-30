@@ -13,7 +13,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { make } from "../../tools/build-reader.mjs";
+import { lacksClang, make } from "../../tools/build-reader.mjs";
 import * as browsers from "../../tools/browser.mjs";
 import { Stop, TREE } from "../../tools/program-parts.mjs";
 import { filesIn, listening, serverOf } from "../../tools/reader-page.mjs";
@@ -36,12 +36,13 @@ export function noBrowser() {
 /** Why a test that needs the built library is skipped, or false. */
 export const noLibrary = () => (Object.keys(filesOf("lib/")).length ? false : "the library is not built: npm ci, then npm run build");
 
-/** Why a test that needs the reader is skipped, or false: cargo builds it. */
+/** Why a test that needs the reader is skipped, or false: cargo builds it, and clang the SQLite in it. */
 export function noReader() {
   try {
     reader();
   } catch (error) {
     if (error instanceof Stop && error.message.includes("which needs cargo")) return error.message;
+    if (error instanceof Stop && lacksClang(error.message)) return "there is no clang on this computer, which builds SQLite for the reader: the reader's tests in a browser did not run";
     throw error;
   }
   return false;

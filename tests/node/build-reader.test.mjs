@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { bare, put, versionOf } from "../../tools/build-reader.mjs";
+import { bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
@@ -143,7 +143,7 @@ const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) =>
 test("a build gives the four files, with every part and its licence", { skip: cargo ? false : "there is no cargo on this computer (docs/browser-reader.md)", timeout: 900_000 }, (t) => {
   const folder = folderFor(t), done = spawnSync(process.execPath, [join(TREE, "tools", "build-reader.mjs"), "--to", folder], { encoding: "utf8" });
   if (done.status !== 0 && /offline mode|offline was specified/.test(done.stderr)) return t.skip("cargo has not fetched every package on this computer: cargo fetch, in rust/");
-  if (done.stderr.includes('failed to find tool "clang"')) return t.skip("there is no clang on this computer, which builds SQLite for the reader");
+  if (lacksClang(done.stderr)) return t.skip("there is no clang on this computer, which builds SQLite for the reader");
   assert.equal(done.status, 0, done.stderr);
   const [version, ...others] = readdirSync(folder), files = Object.fromEntries(readdirSync(join(folder, version)).map((name) => [name, readFileSync(join(folder, version, name))]));
   assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", "worker.js"]]);

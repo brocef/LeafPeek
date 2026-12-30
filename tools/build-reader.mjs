@@ -74,6 +74,9 @@ export function make(tree = TREE) {
   return { version: versionOf(tree, files), files };
 }
 
+/** Whether this is what the build says on a computer without clang, which builds SQLite for the reader. The tests that need the reader are skipped then, and for no other fault of the build. */
+export const lacksClang = (said) => said.includes('failed to find tool "clang"');
+
 const isThere = (target, files) => {
   try {
     const names = readdirSync(target);
