@@ -81,9 +81,8 @@ minutes for a setting that the host never leaves out (above).
 
 ## The prices of shops that sell their spot (2026-12-30)
 
-`leafpeek-dev faults spot_price --package market` plants 17 faults in the rule. The played book notices 15. The two others:
-
-- **An NPC price above 2 in place of above 1:** noticed since an apple, for which an NPC pays 2 mesos, stands in the situation "at the limits". It was put there after this run.
-- **Endless prices:** no picture gives one. A test beside the rule has it.
+`leafpeek-dev faults spot_price --package market` plants 17 faults in the rule. The played book notices 16. The other lets endless prices through: no picture gives one, and a test beside the rule has it.
 
 With the whole rule taken out, 8 of the 268 runs differ: the four situations "spots: …" and four evenings.
+
+16 more were planted by hand where the rule is used, and asked of the tests of `leafpeek-market`. They notice 15. The other takes `!spot` out of the condition for "-" in `analyzer/shop.rs`: at no text size tried, from 1 to 6, does "-" find room where "spot?" has none.

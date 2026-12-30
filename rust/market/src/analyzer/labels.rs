@@ -417,10 +417,12 @@ mod tests {
 
     #[test]
     fn it_keeps_clear_of_a_percent_that_stands_alone() {
-        for percent in ["-12%", "-"] {
-            let sign = Beside { sign: if percent == "-" { "-" } else { "" }, ..row(Words::default(), (percent != "-").then_some(-12)) };
+        for (percent, sign) in [("-12%", ""), ("-", "-"), (SPOT, SPOT)] {
+            let sign = Beside { sign, ..row(Words::default(), sign.is_empty().then_some(-12)) };
             let (_, drawn) = both(&sign, "NPC 300", 1.0);
             assert_eq!(lines(&drawn), [vec![percent, "NPC 300"]]);
+            let [first, npc] = [&drawn[0], &drawn[1]].map(|text| text.x.value());
+            assert!(npc >= first + wide(percent, true) * drawn[0].size.value(), "{percent}");
             apart(&drawn);
         }
     }

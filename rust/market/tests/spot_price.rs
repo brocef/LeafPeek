@@ -80,11 +80,11 @@ fn a_shop_whose_seller_does_not_read_says_it_too() {
 
 /// The cells of a table's column, as they are written.
 fn column(table: &Json, title: &str) -> Vec<String> {
-    let place = list(table, "columns").iter().position(|name| name.text() == Some(title)).unwrap_or_else(|| panic!("{title}: {:?}", table.get("columns").map(Json::written)));
+    let place = list(table, "columns").iter().position(|name| name.text() == Some(title)).unwrap();
     list(table, "rows").iter().map(|row| list(row, "cells")[place].written_in_letters()).collect()
 }
 
-fn tables<'a>(parts: &'a [Json]) -> Vec<&'a Json> {
+fn tables(parts: &[Json]) -> Vec<&Json> {
     parts.iter().filter(|part| text(part, "type") == "table").collect()
 }
 
