@@ -3,6 +3,8 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
@@ -1226,6 +1228,77 @@ describe("what LeafPeek keeps in this browser", () => {
     await page.waitForURL(`${SIGN_IN}?problem=already_signed_out`); // it says that other devices may still be signed in
     expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
+});
+
+describe("a player who had version 0.3, whose reader was in Python", () => {
+  /** What that reader left behind after some minutes in a browser, as tests/browser/python.json.gz has it: the Debugger on, 14 days, two shop visits and a session that has ended. */
+  const { format, runs: [{ steps }] } = JSON.parse(gunzipSync(readFileSync(new URL("../../../tests/browser/python.json.gz", import.meta.url))).toString()) as
+    { format: number; runs: [{ steps: { files: Record<string, { bytes: string }> }[] }] };
+  const files03 = new Map(Object.entries(steps.at(-1)!.files).filter(([path]) => !path.startsWith("logs/")).map(([path, { bytes }]) => [path, Buffer.from(bytes, "base64")])); // logs were never kept
+
+  /** The files that are kept for the one player of this browser, out of its first copy, once these have taken the place of all in both copies, if any are given. The reader's worker must have ended. */
+  async function keptFiles(page: Page, instead?: Map<string, Buffer>): Promise<Map<string, Buffer>> {
+    const files = await page.evaluate(async ([format, instead]) => {
+      const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
+      const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+      const bucket = await storageBuckets.open("leafpeek-second"), name = (await indexedDB.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
+      for (const browsers of instead ? [indexedDB, bucket.indexedDB] : []) {
+        const database = await settled(browsers.open(name)), change = database.transaction("files", "readwrite"), store = change.objectStore("files");
+        const over = new Promise((done, fail) => { change.oncomplete = done; change.onabort = () => fail(change.error); });
+        const { count } = await settled(store.get("/list"));
+        store.clear();
+        for (const [path, bytes] of instead!) store.put(new Uint8Array(bytes), path);
+        store.put({ format, savedAt: Date.now(), count, files: new Map(instead!.map(([path, bytes]) => [path, bytes.length])) }, "/list");
+        await over;
+        database.close();
+      }
+      const database = await settled(indexedDB.open(name)), store = database.transaction("files").objectStore("files");
+      const [paths, contents] = await Promise.all([settled(store.getAllKeys()), settled(store.getAll())]);
+      database.close();
+      return paths.flatMap((path, at) => (path === "/list" ? [] : [[String(path), [...contents[at] as Uint8Array]] as const]));
+    }, [format, instead ? [...instead].map(([path, bytes]) => [path, [...bytes]] as const) : null] as const);
+    return new Map(files.map(([path, bytes]) => [path, Buffer.from(bytes)]));
+  }
+  /** The rows of each table of the Market Analyzer's records, once SQLite has found the file whole. */
+  function recordsIn(files: Map<string, Buffer>): Record<string, unknown[]> {
+    const file = join(folder, "records.sqlite3");
+    writeFileSync(file, files.get("plugin-data/market_analyzer/scans.sqlite3")!);
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      expect(database.prepare("pragma integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
+      const names = database.prepare("select name from sqlite_master where type = 'table' order by name").all().map(({ name }) => String(name));
+      return Object.fromEntries(names.map((name) => [name, database.prepare(`select * from "${name}" order by rowid`).all().map((row) => ({ ...row }))]));
+    } finally {
+      database.close();
+      rmSync(file);
+    }
+  }
+  async function signOut(page: Page): Promise<void> {
+    await goTo(page, "#/profile");
+    await press(page, "Sign out");
+    await page.waitForURL(SIGN_IN);
+  }
+
+  it("finds the settings, the shop visits and the session that it kept, and goes on with them", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await pluginsStarted(page);
+    await signOut(page); // the player's place in this browser is there now
+    expect([...(await keptFiles(page, files03)).keys()].sort()).toEqual([...files03.keys()].sort());
+
+    await signIn(page);
+    await toReading(page);
+    await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]); // the Debugger stays on
+    expect(await text(page, /^This browser has deleted what LeafPeek kept here/).count()).toBe(0);
+    await hasDays(page, "14");
+    await goTo(page, "#/plugin/market_analyzer");
+    await says(page, "3 shop visits, 6 listings"); // the two of before, and the shop in the picture
+    await signOut(page);
+    const after = await keptFiles(page), [before, now] = [recordsIn(files03), recordsIn(after)];
+    expect([before.visits!.length, now.visits!.length]).toEqual([2, 3]);
+    for (const [table, rows] of Object.entries(before)) expect(now[table]!.slice(0, rows.length), table).toEqual(rows);
+    for (const [path, bytes] of files03) if (!path.endsWith(".sqlite3")) expect(after.get(path)!.toString(), path).toBe(bytes.toString());
+  }, 120_000);
 });
 
 it("a reader that breaks starts again by itself: the player reads what happened, keeps what was saved, and a report names the place and no more", async () => {
