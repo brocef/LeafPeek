@@ -356,7 +356,7 @@ export interface LabelShape {
   mark?: Mark;
   /** without it "plain" */
   style?: LabelStyle;
-  /** how high its letters are; without it 12 */
+  /** how high its letters are; the overlay takes at most 40 times the scale of the interface; from 4; without it 12 */
   size?: number;
   /** without it "top-left" */
   anchor?: Anchor;

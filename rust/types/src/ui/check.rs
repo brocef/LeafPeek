@@ -6,6 +6,7 @@
 mod fields;
 mod parts;
 mod shapes;
+mod view;
 #[rustfmt::skip] // written by a command
 mod words;
 
@@ -19,6 +20,7 @@ pub use fields::{At, is_colour, is_number};
 use fields::{Fields, field, is_text, list, object, text, truth, whole};
 pub use parts::{check_part, check_value};
 pub use shapes::check_shape;
+pub use view::{Drawn, Taken, check_view};
 pub use words::*;
 
 /// What a plugin sent that cannot be used, or what a plugin's own code made wrongly. Follows `Wrong`, a kind of ValueError.
@@ -63,6 +65,25 @@ pub struct Count {
     /// Button pieces of rows: each is a window on today's overlay.
     pub row_buttons: usize,
     pub shapes: usize,
+}
+
+/// Whether a drawing that holds this keeps to the limits of a whole drawing.
+pub fn check_limits(count: &Count) -> Checked {
+    for (found, most, what) in [
+        (count.shapes, MOST_DRAWN, "shapes"),
+        (count.entries, MOST_PANEL, "panel entries"),
+        (count.points, MOST_POINTS, "chart points"),
+        (count.letters, MOST_LETTERS, "letters"),
+        (count.ids, MOST_IDS, "ids"),
+        (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
+        (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together"),
+    ] {
+        if found > most {
+            let most = if most < 1000 { most.to_string() } else { format!("{},{:03}", most / 1000, most % 1000) };
+            return Err(Wrong::new("Wrong", format!("too much to draw: more than {most} {what}")));
+        }
+    }
+    Ok(())
 }
 
 /// How the ID whose icon shows an item is found: from the ID or the name that a cell gives. None where no icon is certain.

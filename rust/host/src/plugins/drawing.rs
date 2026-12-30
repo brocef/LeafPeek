@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use reader::tables::icons;
 use types::protocol::Fact;
 pub(crate) use types::ui::check::MOST_BUTTONS;
-use types::ui::check::{At, Checked, Count, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts};
-use types::ui::check::{MOST_DATA, MOST_DRAWN, MOST_IDS, MOST_LETTERS, MOST_PANEL, MOST_POINTS};
+use types::ui::check::{At, Checked, Count, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 
 use crate::following::{Follows, Moved};
@@ -72,20 +71,7 @@ impl Drawing {
         }
         let mut count = Count { own, ..Count::default() };
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
-        for (found, most, what) in [
-            (count.shapes, MOST_DRAWN, "shapes"),
-            (count.entries, MOST_PANEL, "panel entries"),
-            (count.points, MOST_POINTS, "chart points"),
-            (count.letters, MOST_LETTERS, "letters"),
-            (count.ids, MOST_IDS, "ids"),
-            (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
-            (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together"),
-        ] {
-            if found > most {
-                let most = if most < 1000 { most.to_string() } else { format!("{},{:03}", most / 1000, most % 1000) };
-                return Err(format!("too much to draw: more than {most} {what}"));
-            }
-        }
+        check_limits(&count).map_err(|wrong| wrong.text)?;
         if !checked.data.is_plain() {
             return Err("its data cannot be sent as JSON".to_string());
         }

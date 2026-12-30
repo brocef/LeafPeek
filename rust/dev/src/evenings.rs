@@ -5,12 +5,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::rc::Rc;
 
 use market::proof::evening::Evening;
 use types::{Json, Object};
 
 use crate::book;
 use crate::npc_prices::{self, Rows, Seen};
+use crate::through_overlay::{Way, some_went};
 use crate::visits::differences;
 
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
@@ -45,6 +47,7 @@ struct Playing {
     shop: Rows,
     /// The parts of the last drawing, as Python has them.
     drawn: Object,
+    way: Rc<Way>,
 }
 
 impl Playing {
@@ -52,7 +55,9 @@ impl Playing {
     fn step(&mut self, line: &Json, seen: &mut Seen) -> Result<Vec<(String, String)>, String> {
         let at = line.get("at").and_then(Json::number).ok_or("no time")?;
         self.evening.hold(line.get("held").and_then(Json::text))?;
-        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?.map(crate::plugins::without_follows);
+        let gave = self.evening.answer(at, line.get("message").ok_or("no message")?)?;
+        gave.iter().try_for_each(|drawing| self.way.take("market_analyzer", drawing))?;
+        let gave = gave.map(crate::plugins::without_follows);
         let mut found = Vec::new();
         match (line.get("draw").and_then(Json::object), &gave) {
             (None, None) => {}
@@ -74,7 +79,7 @@ impl Playing {
         differences(line.get("database").unwrap_or(&Json::Null), &database, "database", &mut found);
         if let Some(priced) = &mut self.priced {
             let message = (at, line.get("message").ok_or("no message")?);
-            if let Err(why) = npc_prices::step(priced, message, (gave.as_ref(), &log, &database), &mut self.shop, seen) {
+            if let Err(why) = npc_prices::step((priced, &self.way), message, (gave.as_ref(), &log, &database), &mut self.shop, seen) {
                 found.push(("with NPC prices".to_owned(), why));
             }
         }
@@ -99,7 +104,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let (mut evenings, mut equal, mut steps, mut otherwise) = (0, 0, 0, 0);
     // By the part that differs first: how many evenings, and the first of them
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut playing: Option<Playing> = None;
+    let (way, mut playing): (_, Option<Playing>) = (Rc::new(Way::new()?), None);
     let held = book::lines(file, "market").is_err();
     let lines = if held { book::lines(file, "market-held")? } else { book::lines(file, "market")? };
     let (mut seen, mut with_own) = (Seen::default(), if held { BTreeSet::new() } else { with_own_shop(&lines) });
@@ -116,7 +121,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             let evening = Evening::new(&line).map_err(|why| format!("line {number}, {name}: {why}"))?;
             let priced = if with_own.remove(&number) { Some(Evening::with_npc_prices(&line)?) } else { None };
             seen.evenings += usize::from(priced.is_some());
-            playing = Some(Playing { name: name.to_owned(), evening, priced, shop: Rows::default(), drawn: Object::new() });
+            playing = Some(Playing { name: name.to_owned(), evening, priced, shop: Rows::default(), drawn: Object::new(), way: way.clone() });
             continue;
         }
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
@@ -160,5 +165,5 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     for (part, (many, line)) in &parts {
         println!("  DIFFERENT: {part} first in {many}, from line {line}");
     }
-    Ok(parts.is_empty() && evenings > 0)
+    Ok(some_went() && parts.is_empty() && evenings > 0)
 }

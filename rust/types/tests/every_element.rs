@@ -237,8 +237,9 @@ fn edges(description: &Description, field: &Json) -> (Vec<Json>, Vec<Json>) {
         }
         "place" => {
             let farthest = description.element("limits.farthest").get("is").and_then(Json::whole).unwrap();
-            good.extend([farthest.into(), (-farthest).into()]);
-            bad.extend([(farthest + 1).into(), (-farthest - 1).into(), true.into()]);
+            let least = whole("least").unwrap_or(-farthest);
+            good.extend([farthest.into(), least.into()]);
+            bad.extend([(farthest + 1).into(), (least - 1).into(), true.into()]);
         }
         "word" => {
             good.extend(description.words(text(field, "of")).map(Json::from));

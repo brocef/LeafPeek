@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
+use types::ui::check::LONGEST_TITLE;
 pub(crate) use types::ui::check::SHORT_TITLE;
 use yaml::{Data, Id, Item};
 
@@ -86,6 +87,10 @@ impl Manifest {
         }
         let entry = |name: &str| data.value(root, name);
         let Some(title) = entry("title").and_then(|title| word(data.get(title))) else { return wrong("its title must be text") };
+        // The overlay takes no view with such a title, and so none of the other plugins' drawings
+        if title.as_ref().is_ok_and(|title| !(1..=LONGEST_TITLE).contains(&title.chars().count())) {
+            return wrong(format!("its title must have 1 to {LONGEST_TITLE} letters"));
+        }
         let Some(command) = entry("command").and_then(|command| words(&data, command)) else { return wrong("its command must be a list of words") };
         let command = command.into_iter().map(|part| part.map(|part| if part == "python" { python.to_string_lossy().into_owned() } else { part }));
         let command = command.collect::<Result<Vec<_>, _>>()?;

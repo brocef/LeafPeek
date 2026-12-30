@@ -3,6 +3,7 @@
 //! The words, fields and limits of what a plugin can draw. The check and the displays' reader share them.
 
 use super::fields::Fields;
+use super::view::{Beyond, Holds, Line, Missing};
 
 /// The version of the description.
 pub const ELEMENTS: i64 = 1;
@@ -23,6 +24,10 @@ pub const STRONGEST: i64 = 3;
 pub const THINNEST: i64 = 1;
 /// The thicker one. There is none between them.
 pub const THICKEST: i64 = 2;
+/// The least `size` of a label.
+pub const SMALLEST_LABEL: i64 = 4;
+/// The largest `size` of a label that the overlay takes, times the `scale` of the view.
+pub const LARGEST_LABEL: i64 = 40;
 /// Columns of a table.
 pub const MOST_COLUMNS: usize = 12;
 /// Levels of parts: a section's parts are the second, their sections' parts the third.
@@ -146,3 +151,97 @@ pub(super) const SHAPES: [(&str, Fields); 5] = [
 ];
 /// Where a shape stands, and how large it is.
 pub(super) const PLACES: [&str; 8] = ["x", "y", "width", "height", "x1", "y1", "x2", "y2"];
+
+/// In a view: the frame of a view.
+pub(super) const VIEW: &[Line] = &[
+    Line { name: "elements", holds: Holds::Whole(1, 1), null: false, needed: false, missing: Missing::Whole(1), beyond: Beyond::Refused },
+    Line { name: "picture", holds: Holds::InOrder(VIEW_PICTURE), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "scale", holds: Holds::Number(0.25, 16.0), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "status_bar", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "minimap_right", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "minimap_bottom", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "areas", holds: Holds::Named(VIEW_AREA, 0, 100), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "share", holds: Holds::Object(VIEW_SHARE), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "before_play", holds: Holds::Truth, null: false, needed: false, missing: Missing::Truth(false), beyond: Beyond::Refused },
+    Line { name: "text_size", holds: Holds::Number(0.6, 2.5), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "reading", holds: Holds::Object(VIEW_READING), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "notices", holds: Holds::List(VIEW_NOTICE, 0, 50), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::First },
+    Line { name: "now", holds: Holds::List(VIEW_NOW, 0, 50), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::First },
+    Line { name: "earlier", holds: Holds::Earlier, null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::PassedOver },
+    Line { name: "plugins", holds: Holds::List(VIEW_PLUGIN, 0, 50), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: the size of the picture.
+pub(super) const VIEW_PICTURE: &[Line] = &[
+    Line { name: "width", holds: Holds::Whole(1, 16_384), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "height", holds: Holds::Whole(1, 16_384), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: the place of a panel.
+pub(super) const VIEW_AREA: &[Line] = &[
+    Line { name: "left", holds: Holds::Number(-32768.0, 32768.0), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "top", holds: Holds::Number(-32768.0, 32768.0), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "width", holds: Holds::Number(0.0, 32768.0), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "height", holds: Holds::Number(0.0, 32768.0), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: what the browser shares.
+pub(super) const VIEW_SHARE: &[Line] = &[
+    Line { name: "surface", holds: Holds::Word(&SURFACES), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: whether pictures are read.
+pub(super) const VIEW_READING: &[Line] = &[
+    Line { name: "state", holds: Holds::Word(&READING_STATES), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "reason", holds: Holds::Text(1, 40), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "per_second", holds: Holds::Number(0.0, 1000.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "missed", holds: Holds::Truth, null: false, needed: false, missing: Missing::Truth(false), beyond: Beyond::Refused },
+];
+
+/// In a view: one of `notices`.
+pub(super) const VIEW_NOTICE: &[Line] = &[
+    Line { name: "text", holds: Holds::Text(0, 500), null: false, needed: false, missing: Missing::Text(""), beyond: Beyond::Cut },
+    Line { name: "tone", holds: Holds::Word(&TONES), null: false, needed: false, missing: Missing::Text("warning"), beyond: Beyond::PassedOver },
+];
+
+/// In a view: one panel in sight.
+pub(super) const VIEW_NOW: &[Line] = &[
+    Line { name: "unread", holds: Holds::List(VIEW_UNREAD, 0, 50), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::First },
+];
+
+/// In a view: one thing that does not read.
+pub(super) const VIEW_UNREAD: &[Line] = &[
+    Line { name: "short", holds: Holds::Text(0, 500), null: false, needed: false, missing: Missing::Text(""), beyond: Beyond::Cut },
+    Line { name: "do", holds: Holds::Text(0, 500), null: false, needed: false, missing: Missing::Text(""), beyond: Beyond::Cut },
+    Line { name: "told_by", holds: Holds::List(VIEW_TELLER, 0, 50), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::First },
+];
+
+/// In a view: a plugin that tells it.
+pub(super) const VIEW_TELLER: &[Line] = &[
+    Line { name: "plugin", holds: Holds::Name(true), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::PassedOver },
+    Line { name: "at", holds: Holds::Places(1500), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::PassedOver },
+];
+
+/// In a view: a plugin, beside its `panel` and its `shapes`.
+pub(super) const VIEW_PLUGIN: &[Line] = &[
+    Line { name: "name", holds: Holds::Name(true), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "title", holds: Holds::Text(1, 40), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "short_title", holds: Holds::Text(1, 16), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Cut },
+    Line { name: "on", holds: Holds::Truth, null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "from", holds: Holds::Word(&SOURCES), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "problem", holds: Holds::Text(0, 500), null: false, needed: false, missing: Missing::Text(""), beyond: Beyond::Cut },
+    Line { name: "groups", holds: Holds::List(VIEW_GROUP, 0, 8), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: a group of a plugin's drawings.
+pub(super) const VIEW_GROUP: &[Line] = &[
+    Line { name: "name", holds: Holds::Name(true), null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "description", holds: Holds::Text(0, 120), null: false, needed: false, missing: Missing::Text(""), beyond: Beyond::Refused },
+    Line { name: "shown", holds: Holds::Truth, null: false, needed: true, missing: Missing::LeftOut, beyond: Beyond::Refused },
+];
+
+/// In a view: the settings of the overlay in `earlier`.
+pub(super) const VIEW_EARLIER_CORE: &[Line] = &[
+    Line { name: "text_size", holds: Holds::Number(0.6, 2.5), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::PassedOver },
+    Line { name: "capture_delay", holds: Holds::Whole(0, 30), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::PassedOver },
+];

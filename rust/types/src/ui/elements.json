@@ -7,7 +7,7 @@
     "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`.",
     "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
     "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
-    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them.",
+    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. `keeps`: the new form has this field from the core, though no plugin may give it one: a colour that is none of `colour_tones`.",
     "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. `missing` is what counts where the field is not there; without it the field is left out."
   ],
   "version": 1,
@@ -46,6 +46,8 @@
     "strongest": {"is": 3, "a": "number", "since": 1, "says": "The strongest `strength` of a tone."},
     "thinnest": {"is": 1, "a": "number", "since": 1, "says": "The thinner `thickness` of an outline or a line."},
     "thickest": {"is": 2, "a": "number", "since": 1, "says": "The thicker one. There is none between them."},
+    "smallest_label": {"a": "number", "is": 4, "since": 1, "says": "The least `size` of a label."},
+    "largest_label": {"a": "number", "is": 40, "since": 1, "says": "The largest `size` of a label that the overlay takes, times the `scale` of the view."},
     "most_columns": {"is": 12, "since": 1, "says": "Columns of a table."},
     "deepest": {"is": 3, "since": 1, "says": "Levels of parts: a section's parts are the second, their sections' parts the third."},
     "most_spark": {"is": 200, "since": 1, "says": "Numbers in a `spark`."},
@@ -269,7 +271,7 @@
       "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "since": 1, "says": "only with the tones `good` and `bad`"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
       "style": {"holds": "word", "of": "label_styles", "default": "plain", "since": 1},
-      "size": {"holds": "place", "default": 12, "since": 1, "says": "how high its letters are"},
+      "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay takes at most 40 times the scale of the interface"},
       "anchor": {"holds": "word", "of": "anchors", "default": "top-left", "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "background": {"holds": "colour", "since": 1, "says": "a chip's only"},
@@ -288,7 +290,7 @@
   },
   "old": {
     "parts": {
-      "row_without_type": {"since": 1, "becomes": "row", "fields": {
+      "row_without_type": {"since": 1, "becomes": "row", "keeps": "colour", "fields": {
         "parts": {"holds": "list", "of": "piece", "needed": true, "since": 1},
         "colour": {"holds": "colour", "needed": true, "since": 1}
       }}
@@ -307,7 +309,7 @@
         "y": {"holds": "place", "needed": true, "since": 1},
         "text": {"holds": "text", "needed": true, "since": 1},
         "colour": {"holds": "colour", "since": 1},
-        "size": {"holds": "place", "since": 1},
+        "size": {"holds": "place", "least": "smallest_label", "since": 1},
         "right": {"holds": "truth", "default": false, "since": 1},
         "background": {"holds": "colour", "or_null": true, "since": 1},
         "follows": {"holds": "object", "of": "follows", "since": 1}

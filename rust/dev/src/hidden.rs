@@ -13,12 +13,13 @@ use types::{Json, Object};
 
 use crate::plugins::without_follows;
 use crate::small_plugins::plain;
+use crate::through_overlay::{Way, some_went};
 
 /// What a plugin answers to a message that comes at a time.
 type Answer = Box<dyn FnMut(f64, &Json) -> Result<Option<Json>, String>>;
 
 /// The last drawing that the plugin sends in this scene.
-fn drawn(scene: &Json) -> Result<Json, String> {
+fn drawn(scene: &Json, way: &Way) -> Result<Json, String> {
     let steps = scene.get("steps").and_then(Json::list).ok_or("no steps")?;
     let mut answer: Answer = match scene.get("plugin").and_then(Json::text) {
         Some("market_analyzer") => {
@@ -35,7 +36,9 @@ fn drawn(scene: &Json) -> Result<Json, String> {
     for step in steps {
         last = answer(step.get("at").and_then(Json::number).ok_or("no time")?, step.get("message").ok_or("no message")?)?;
     }
-    last.ok_or_else(|| "the last message is answered by no drawing".to_owned())
+    let last = last.ok_or("the last message is answered by no drawing")?;
+    way.take(scene.get("plugin").and_then(Json::text).unwrap_or_default(), &last)?;
+    Ok(last)
 }
 
 /// A plugin's drawing, in which 5.0 is 5 as in Python, on its way over the host to a display that shows these groups, with the shapes in an order that depends on nothing but themselves.
@@ -59,10 +62,10 @@ fn left(entries: &[Json], numbers: &Json) -> Result<Json, String> {
 }
 
 /// The choices of a scene for which something else stays than the book says, and how many choices it has.
-fn different(scene: &Json) -> Result<(Vec<String>, usize), String> {
+fn different(scene: &Json, way: &Way) -> Result<(Vec<String>, usize), String> {
     let kept = scene.get("left").ok_or("nothing is left")?;
     let (entries, choices) = (kept.get("entries").and_then(Json::list).ok_or("no entries")?, kept.get("drawings").and_then(Json::object).ok_or("no drawings")?);
-    let drawing = drawn(scene)?;
+    let drawing = drawn(scene, way)?;
     // The first choice shows them all
     let group = |name: &str| Group { name: name.to_owned(), description: String::new(), shown: true };
     let groups: Vec<Group> = choices.names().next().unwrap_or_default().split(' ').map(group).collect();
@@ -88,11 +91,12 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some("hidden"), Some(1)) {
         return Err("this is no book \"hidden\" of format 1".to_owned());
     }
+    let way = Way::new()?;
     let (mut scenes, mut all, mut others) = (0, 0, 0);
     for line in lines {
         let scene = Json::parse(line)?;
         let name = scene.get("scene").and_then(Json::text).unwrap_or_default();
-        let (found, choices) = different(&scene).map_err(|why| format!("{name}: {why}"))?;
+        let (found, choices) = different(&scene, &way).map_err(|why| format!("{name}: {why}"))?;
         (scenes, all, others) = (scenes + 1, all + choices, others + found.len());
         if show {
             found.iter().for_each(|choice| println!("{name}, with {choice} shown: something else stays"));
@@ -102,5 +106,5 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         }
     }
     println!("{scenes} scenes, {all} choices of groups, {others} of them DIFFERENT");
-    Ok(all > 0 && others == 0)
+    Ok(some_went() && all > 0 && others == 0)
 }

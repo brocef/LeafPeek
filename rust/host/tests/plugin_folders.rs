@@ -56,3 +56,21 @@ fn a_folder_of_plugins_that_cannot_be_opened_is_told_and_the_others_are_found() 
     assert!(matches!(told.as_slice(), [(Level::Error, text)] if text.starts_with("the plugins in /first cannot be found: ")), "{told:?}");
     Ok(())
 }
+
+/// The overlay takes no view in which one title is empty or longer, so such a plugin would cost the others their drawings.
+#[test]
+fn a_title_has_1_to_40_letters() -> Tried {
+    let files = Memory::new(|| 0.0);
+    for (name, letters) in [("a", 0), ("b", 1), ("c", 40), ("d", 41)] {
+        let folder = Path::new("/plugins").join(name);
+        files.make_folders(&folder)?;
+        files.write(&folder.join("plugin.yaml"), format!("title: \"{}\"\ncommand: [x]\n", "é".repeat(letters)).as_bytes())?;
+    }
+    let told = Arc::new(Told::default());
+    let log: Log = told.clone();
+    let names: Vec<String> = find(&files, &[PathBuf::from("/plugins")], Path::new("python"), &log).into_iter().map(|one| one.name).collect();
+    assert_eq!(names, ["b", "c"]);
+    let told = std::mem::take(&mut *told.0.lock().unwrap_or_else(PoisonError::into_inner));
+    assert!(told.len() == 2 && told.iter().all(|line| line.text.contains("its title must have 1 to 40 letters")), "{:?}", told.iter().map(|line| &line.text).collect::<Vec<_>>());
+    Ok(())
+}

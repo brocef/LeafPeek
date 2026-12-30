@@ -69,7 +69,7 @@ that needs to know where things stand reads the state, and does not wait for `st
 events that wait for a slow plugin are in docs/design.md, section 7.6.
 The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
-`title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
+`title` is text of 1 to 40 letters, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.
 
@@ -560,7 +560,7 @@ in small letters.
 | Shape | Kit | Fields |
 |---|---|---|
 | `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with; in this version only for LeafPeek's own plugins |
-| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels (`12`), how high its letters are; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
+| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels from 4 (`12`), how high its letters are; the overlay takes at most 40 times the scale of the interface; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
 | `line` | `Line` | `x1`: pixels; `y1`: pixels; `x2`: pixels; `y2`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, as an outline's |
 
 <!-- End of the shapes. -->
@@ -601,6 +601,24 @@ letters with buttons may now pass the limit.
 
 A **letter** is one Unicode code point, as Python's `len` counts. In JavaScript count `[...text].length`, not `.length`, which
 counts a letter outside the basic range (such as most emoji) twice.
+
+### What the overlay takes
+
+The host checks each drawing before it passes it on. The overlay is getting a check of its own, by the same description and with the same code, since a page in
+the browser may send it anything. The function for it is there (`rust/types/src/ui/check/view.rs`), but the overlay does not call it yet.
+
+It keeps to what `view` in `rust/types/src/ui/elements.json` says of each field: the least, the most, and what happens beyond. A mistake in one plugin's panel
+or shapes costs only that plugin's drawing. A mistake beside the drawings, such as a scale of 100, refuses the whole view. A key that nobody listed is dropped.
+
+Three things are stricter than for a plugin:
+
+- **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row alone
+  keeps a colour that is no tone's, which the host leaves in it.
+- **The size of a label** is at most 40 times the scale of the interface.
+- **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That
+  one, and each after it that draws something, is left out.
+
+A view at every limit, 925,168 bytes, is checked in about 2.6 ms (a release build on the project's Mac, 2026-12-29).
 
 ## NumPy's threads
 

@@ -8,6 +8,9 @@ use std::sync::Once;
 
 use reader::analysis;
 use types::{Json, Object};
+use web::proof::newer::{SMALL_LABELS, TOO_SMALL};
+
+use crate::recorded::differences::{Difference, Rust};
 
 const NAMES: [&str; 3] = ["to_sell", "dragged_item", "character_info"];
 const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
@@ -23,6 +26,23 @@ const COUNTED: (&str, &str) = (" values read, ", " not read");
 /// What the Market Analyzer's page says while nothing is recorded. Python's sentence ends after "the seller's name": it recorded no shop without one, which Rust
 /// does by the shop's title.
 const NOTHING_YET: &str = "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name";
+
+const SMALLEST_LABEL: &str = "Nobody can read smaller letters, and none of LeafPeek's plugins draws them";
+const TODAY_S: &str = r#"{"refused": "shape 5, text: size is below 4"}"#;
+const NEW: &str = r#"{"refused": "shape 5, label: size is below 4"}"#;
+
+/// Where Rust refuses a label whose letters are less than 4 pixels high, which Python takes: in the book `ground`, and in `plugin-protocol`.
+pub fn in_ground() -> [Difference; 3] {
+    SMALL_LABELS.map(|case| (case, "", Rust::Is(TOO_SMALL), SMALLEST_LABEL))
+}
+pub const IN_PROTOCOL: &[Difference] = &[
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 3", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 4", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 5", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 3", "", Rust::Is(NEW), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 4", "", Rust::Is(NEW), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 5", "", Rust::Is(NEW), SMALLEST_LABEL),
+];
 
 /// Leaves out the differences that are this sentence's alone, and says once that it did.
 pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {

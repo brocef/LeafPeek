@@ -19,8 +19,10 @@ use yaml::{Data, Id, Item};
 use super::settings::{Shaky, texts, truth};
 use super::{locked, text};
 use crate::json_book::same_here;
+use crate::newer;
+use crate::recorded::differences::put_from;
 
-const BOOKS: [&str; 3] = ["settings", "plugin-protocol", "host-process"];
+const BOOKS: [&str; 3] = ["settings", protocol::BOOK, "host-process"];
 /// Stands in the books for what Python itself says, whose words differ between its versions.
 const PYTHONS_WORDS: &str = "{Python's words}";
 /// Begins what Rust says of the YAML that it does not read on purpose (rust/yaml/src/lib.rs).
@@ -84,12 +86,15 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let word = |case: &'_ Json, name: &str| case.get(name).and_then(Json::text).unwrap_or_default().to_owned();
     let drawings: HashMap<String, &Json> = cases.iter().filter(|case| word(case, "do") == "draw").filter_map(|case| Some((word(case, "case"), case.get("given")?))).collect();
     let mut counts: std::collections::BTreeMap<String, [usize; 3]> = Default::default();
-    let mut equal = true;
+    let otherwise = if named == Some(protocol::BOOK) { newer::IN_PROTOCOL } else { &[] };
+    let (mut equal, mut met) = (true, 0);
     for case in &cases {
         let (Some(given), Some(python), what) = (case.get("given"), case.get("answer"), word(case, "do")) else { return Err("a case without its parts".to_string()) };
-        let rust = crate::newer::taken_out(answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into()));
+        let mut python = python.clone();
+        met += put_from(otherwise, &format!("{what}: {}", word(case, "case")), given, &mut python)?;
+        let rust = newer::taken_out(answer(&what, given, &drawings).unwrap_or_else(|why| format!("could not be asked: {why}").into()));
         let [good, wanted, wrong] = counts.entry(what.clone()).or_default();
-        if same(python, &rust) || broke_down(python, &rust) {
+        if same(&python, &rust) || broke_down(&python, &rust) {
             *good += 1;
         } else if [NOT_READ, NOT_FITTING].iter().any(|why| rust.written().contains(why)) {
             *wanted += 1;
@@ -97,7 +102,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             *wrong += 1;
             equal = false;
             if show {
-                println!("{what}, {}: {}", word(case, "case"), first_difference(python, &rust, ""));
+                println!("{what}, {}: {}", word(case, "case"), first_difference(&python, &rust, ""));
             }
             if first {
                 break;
@@ -111,6 +116,12 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     for (what, [good, wanted, wrong]) in counts {
         let wanted = if wanted > 0 { format!(", {wanted} that Rust refuses on purpose (YAML, or a value that does not fit)") } else { String::new() };
         println!("{what}: {good} equal{wanted}{}", if wrong > 0 { format!(", {wrong} DIFFERENT") } else { String::new() });
+    }
+    if !otherwise.is_empty() {
+        println!("{met} answers are to differ from Python's and do");
+        if met != otherwise.len() && !first {
+            return Err(format!("{} answers are to differ from Python's, and the book has {met} of them", otherwise.len()));
+        }
     }
     if none {
         println!("no case is equal, so nothing was compared");

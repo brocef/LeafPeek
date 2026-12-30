@@ -1,7 +1,7 @@
 //! The check of the shapes on the game.
 
 use super::fields::{At, colour, colour_or_tone, field, is_number, kind_of, object, one_of, shape_number, text, toned, truth};
-use super::words::{ANCHORS, FOLLOWS_DESCRIPTION, FOLLOWS_ROW, LABEL_STYLES, LONGEST_TEXT, OLD_BOX, OLD_TEXT, PLACES, SHAPES, THICKEST, THINNEST};
+use super::words::{ANCHORS, FOLLOWS_DESCRIPTION, FOLLOWS_ROW, LABEL_STYLES, LONGEST_TEXT, OLD_BOX, OLD_TEXT, PLACES, SHAPES, SMALLEST_LABEL, THICKEST, THINNEST};
 use super::{Checked, Count};
 use crate::{Json, Object};
 
@@ -78,11 +78,17 @@ fn check_follows(follows: &Json, place: &At, count: &Count) -> Checked {
     Ok(())
 }
 
+/// How high a label's letters are.
+fn check_size(fields: &Object, place: &At) -> Checked {
+    match fields.get("size").map(|size| shape_number(size, place, "size")).transpose()? {
+        Some(size) if size < SMALLEST_LABEL as f64 => Err(place.wrong(format!("size is below {SMALLEST_LABEL}"))),
+        _ => Ok(()),
+    }
+}
+
 fn check_label(fields: &Object, place: &At, count: &mut Count) -> Checked {
     text(field(fields, "text"), place, "text", count, LONGEST_TEXT)?;
-    if let Some(size) = fields.get("size") {
-        shape_number(size, place, "size")?;
-    }
+    check_size(fields, place)?;
     if let Some(style) = fields.get("style") {
         one_of(style, &LABEL_STYLES, place, "a label style")?;
     }
@@ -100,9 +106,7 @@ fn check_label(fields: &Object, place: &At, count: &mut Count) -> Checked {
 
 /// Today's text as a `label` with no mark: plain on the usual backing, or a chip that keeps both its colours. Follows `_old_text`.
 fn old_text(fields: &Object, place: &At, count: &mut Count) -> Checked<Object> {
-    if let Some(size) = fields.get("size") {
-        shape_number(size, place, "size")?;
-    }
+    check_size(fields, place)?;
     text(field(fields, "text"), place, "text", count, LONGEST_TEXT)?;
     let right = fields.get("right").map_or(Ok(false), |right| truth(right, place, "right"))?;
     let usual = Json::from(OLD_TEXT);

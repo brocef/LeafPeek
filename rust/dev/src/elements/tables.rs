@@ -60,7 +60,7 @@ fn what(data: &Json, field: &Json) -> String {
         "truth" => "`true` or `false`".to_owned(),
         "number" => numbered("a number"),
         "whole" => numbered("a whole number"),
-        "place" => "pixels".to_owned(),
+        "place" => numbered("pixels"),
         "word" => {
             if let Some(called) = data.get("words").and_then(|all| all.get(of)).map(|list| text(list, "called")).filter(|called| !called.is_empty()) {
                 return called.to_owned();

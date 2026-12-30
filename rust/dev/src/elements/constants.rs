@@ -3,7 +3,7 @@
 use types::Json;
 
 use super::NOTICE;
-use super::described::{entries, is, text};
+use super::described::{entries, is, limit, text};
 
 /// A whole number as Rust writes it, with a line between the thousands of a long one.
 fn number(value: i64) -> String {
@@ -36,11 +36,56 @@ fn fields(element: &Json, kind: Option<&str>) -> String {
     format!("Fields {{ all: &[{}], needed: &[{}] }}", names(kind.into_iter().chain(of(false))), names(of(true)))
 }
 
+/// The name of the lines of an object of a view: `VIEW` for the view itself, `VIEW_PLUGIN` for a plugin.
+fn lines_name(object: &str) -> String {
+    if object == "view" { "VIEW".to_owned() } else { format!("VIEW_{}", object.to_uppercase()) }
+}
+
+/// A field of a view, as `check/view.rs` reads it.
+fn line(data: &Json, name: &str, field: &Json) -> String {
+    let of = text(field, "of");
+    let end = |name: &str| limit(data, field, name);
+    let whole = |name: &str| end(name).and_then(|limit| limit.whole()).map(number).unwrap_or_default();
+    let both = || format!("{}, {}", whole("least"), whole("most"));
+    let fraction = |name: &str| format!("{:?}", end(name).and_then(Json::number).unwrap_or_default());
+    let holds = match text(field, "holds") {
+        "number" => format!("Number({}, {})", fraction("least"), fraction("most")),
+        "whole" => format!("Whole({})", both()),
+        "truth" => "Truth".to_owned(),
+        "word" => format!("Word(&{})", of.to_uppercase()),
+        "text" => format!("Text({})", both()),
+        "name" => "Name(true)".to_owned(),
+        "object" => format!("Object({})", lines_name(of)),
+        "in order" => format!("InOrder({})", lines_name(of)),
+        "list" => format!("List({}, {})", lines_name(of), both()),
+        "named" => format!("Named({}, {})", lines_name(of), both()),
+        "places" => format!("Places({})", whole("most")),
+        _ => "Earlier".to_owned(),
+    };
+    let missing = match field.get("missing") {
+        None => "LeftOut".to_owned(),
+        Some(Json::Bool(truth)) => format!("Truth({truth})"),
+        Some(Json::Text(word)) => format!("Text({word:?})"),
+        Some(other) => format!("Whole({})", other.written()),
+    };
+    let beyond = match text(field, "beyond") {
+        "refused" => "Refused",
+        "cut" => "Cut",
+        "first" => "First",
+        _ => "PassedOver",
+    };
+    format!(
+        "    Line {{ name: {name:?}, holds: Holds::{holds}, null: {}, needed: {}, missing: Missing::{missing}, beyond: Beyond::{beyond} }},",
+        field.get("or_null").is_some(),
+        is(field, "needed")
+    )
+}
+
 pub fn text_of(data: &Json) -> String {
     let mut lines =
         vec![format!("//! {NOTICE}"), "//!".to_owned(), "//! The words, fields and limits of what a plugin can draw. The check and the displays' reader share them.".to_owned()];
     let mut say = |line: String| lines.push(line);
-    say("\nuse super::fields::Fields;\n".to_owned());
+    say("\nuse super::fields::Fields;\nuse super::view::{Beyond, Holds, Line, Missing};\n".to_owned());
     say("/// The version of the description.".to_owned());
     say(format!("pub const ELEMENTS: i64 = {};\n", number(data.get("version").and_then(Json::whole).unwrap_or_default())));
     for (name, limit) in entries(data, &["limits"]) {
@@ -88,5 +133,9 @@ pub fn text_of(data: &Json) -> String {
     }
     say("/// Where a shape stands, and how large it is.".to_owned());
     say(format!("pub(super) const PLACES: [&str; {}] = [{}];", places.len(), names(places.iter().copied())));
+    for (name, object) in entries(data, &["view"]) {
+        let all: Vec<String> = entries(object, &["fields"]).map(|(name, field)| line(data, name, field)).collect();
+        say(format!("\n/// In a view: {}.\npub(super) const {}: &[Line] = &[\n{}\n];", text(object, "says"), lines_name(name), all.join("\n")));
+    }
     lines.join("\n") + "\n"
 }

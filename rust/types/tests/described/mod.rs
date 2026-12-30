@@ -1,5 +1,7 @@
 //! The description of what can be drawn, as the tests read it: `elements.json`, and where in a drawing each of its elements stands.
 
+#![allow(dead_code)] // each test program uses its part of it
+
 use leafpeek_types::{Json, Object};
 
 /// One step into a JSON value.
@@ -89,7 +91,7 @@ impl Description {
         groups.iter().flat_map(|group| self.group(group).map(move |(name, _)| format!("{group}.{name}"))).collect()
     }
 
-    pub fn fields(&self, element: &str) -> impl Iterator<Item = (&str, &Json)> {
+    pub fn fields(&self, element: &str) -> impl Iterator<Item = (&str, &Json)> + use<'_> {
         self.element(element).get("fields").and_then(Json::object).into_iter().flat_map(Object::iter)
     }
 

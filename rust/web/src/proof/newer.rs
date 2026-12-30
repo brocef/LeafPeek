@@ -11,6 +11,10 @@ pub const NEWER: [(&str, Json); 4] =
 /// Beside them in every shop that Python tells of.
 const BESIDE: &str = "own_open";
 
+/// The cases of the book `ground` in which Python takes a label whose letters are less than 4 pixels high, and what Rust says of each.
+pub const SMALL_LABELS: [&str; 3] = ["check_shape: size 0", "check_shape: size -1", "check_shape: size 0.5"];
+pub const TOO_SMALL: &str = r#"{"wrong": "shape 1, label: size is below 4"}"#;
+
 /// A shop as Python has it, with the fields that it lacks.
 pub fn with_newer(shop: &Json) -> Json {
     let mut shop = shop.clone();
