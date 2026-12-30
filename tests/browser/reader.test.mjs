@@ -25,7 +25,9 @@ test("the small page reads a canvas and shows what it read", { skip: skip || (ex
   assert.deepEqual(seen.troubles, []);
   // Only what a plugin that is on needs is read
   const leftOut = "not read, since no plugin that is on needs it";
-  assert.ok(Object.keys(seen.needed).length === 8 && !Object.values(seen.needed).includes(leftOut), JSON.stringify(seen.needed));
+  const panels = JSON.parse(readFileSync(join(TESTS, "..", "web", "library", "src", "read", "panels.json"), "utf8")).map((panel) => panel.shown_as);
+  assert.deepEqual(Object.keys(seen.needed).sort(), panels.sort());
+  assert.ok(!Object.values(seen.needed).includes(leftOut), JSON.stringify(seen.needed));
   assert.deepEqual(Object.keys(seen.unneeded).filter((panel) => seen.unneeded[panel] === leftOut), ["Gain messages"]); // Party Quester, which is on, reads the inventory and shops
   assert.ok(seen.debuggerPage.includes("Blue Moon") && seen.debuggerPage.includes("Kerning City"));
   assert.match(seen.numbers, /^\d\.\d pictures a second · \d+ ms for the last · 2560 × 1440/);

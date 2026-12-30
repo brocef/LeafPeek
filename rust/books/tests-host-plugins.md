@@ -260,6 +260,7 @@ These run against Rust themselves: `tools/answers_host_process.py` hands each me
 
 - `test_a_player_s_times_are_in_the_time_zone_the_process_was_given` and `test_a_time_zone_python_cannot_use_stops_the_start` are about the program `leafpeek`: `rust/leafpeek/tests/zones.rs`.
 - **They say nothing of Rust:** tests that ask one of Python's own functions and hand a process no message, such as `test_a_stop_request_takes_no_lock` and the 3 of nesting. The nesting is asked for in `host-process.jsonl.gz`.
+- `test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on`: `rust/leafpeek/tests/learned_elsewhere.rs`, with the program that players have.
 - `test_a_request_to_stop_while_stopping_does_not_cut_it_short`: `rust/leafpeek/tests/closing.rs`, `a_closed_terminal_stops_leafpeek_in_order_whatever_the_system_sends_after_it`, with `leafpeek run`. Every command takes such requests in the one place (`rust/leafpeek/src/around.rs`), so for `host-process` it is by reading.
 
 ## tests/test_targets.py
