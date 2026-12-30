@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { manifestOf } from "@leafpeek/plugin-kit";
+import { manifestOf } from "@leafpeek/plugin-kit/running";
 import { event, play, state } from "@leafpeek/plugin-kit/testing";
 
 const TREE = join(import.meta.dirname, "..", "..");
@@ -22,8 +22,18 @@ const tests = blocks.filter((code) => code.includes('from "node:test"'));
 const said = (code) => Object.fromEntries([...manifestOf(code).matchAll(/^(\w+): *(.*)$/gm)].map(([, name, value]) => [name, value]));
 const fileOf = (code) => `${said(code).name.replaceAll("_", "-")}.js`;
 
-/** What each example shows after three kills at level 12, and what it is given for that. */
+const row = (name, price, y, more = {}) => ({ name, id: null, category: null, count: 1, per_bundle: 1, price, sold: false, place: [10, y, 100, 20], ...more });
+const SHOP = { title: null, seller: null, rows: [row("Red Potion", 90, 5), null, row("Opal", 9000, 25), row("Leaf", 500, 45, { per_bundle: 100, place: null }), row("Red Potion", 1, 65, { sold: true })] };
+
+/** What each example shows after three kills at level 12 beside an open shop, and the settings that it is given for that. */
 const SHOWN = {
+  "price-watch.js": {
+    settings: {},
+    check: ({ panel, shapes }) => {
+      assert.deepEqual(shapes, [{ shape: "outline", x: 320, y: 210, width: 200, height: 40, tone: "good" }]);
+      assert.deepEqual(panel.map(({ rows }) => rows.map(({ cells }) => cells.slice(0, 2))), [[["Red Potion", { price: 90 }], ["Leaf", { price: 5 }]]]);
+    },
+  },
   "kill-counter.js": { settings: {}, check: ({ panel }) => assert.deepEqual(panel, [{ type: "stat", label: "Kills", value: { number: 3 } }]) },
   "kill-list.js": {
     settings: { goal: 3 },
@@ -36,7 +46,8 @@ const SHOWN = {
   },
 };
 const EVENING = [30, 40, 50].map((amount) => event("exp_received", { amount }));
-const NOW = state({ level: 12 }, { areas: { exp_text: { x: 1, y: 2, width: 3, height: 4, reason: "", scale: 1 } } });
+const area = (x, y, scale) => ({ x, y, width: 3, height: 4, reason: "", scale });
+const NOW = state({ level: 12, player_shop: SHOP }, { areas: { exp_text: area(1, 2, 1), player_shop: area(300, 200, 2) } });
 
 function folderFor(t) {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-examples-"));
@@ -46,32 +57,30 @@ function folderFor(t) {
   return folder;
 }
 
-async function runs(file) {
+function runs(file) {
   const name = file.split(/[/\\]/).at(-1);
   assert.ok(SHOWN[name], `${name} is new: say in SHOWN what it has to show`);
   const manifest = said(read(file));
   for (const needed of ["name", "title", "version", "kit", "reads"]) assert.ok(needed in manifest, `${name} has no ${needed}`);
-  const { default: plugin } = await import(pathToFileURL(file));
-  const { last, log } = play(plugin, [...EVENING, NOW], { settings: SHOWN[name].settings });
+  const { last, log } = play(pathToFileURL(file), [...EVENING, NOW], { settings: SHOWN[name].settings });
   assert.deepEqual(log, []);
   SHOWN[name].check(last);
-  return plugin;
 }
 
-test("each plugin in examples/plugins/ draws", async () => {
+test("each plugin in examples/plugins/ draws", () => {
   const files = readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"));
   assert.ok(files.length > 0);
   for (const name of files) {
-    await runs(join(EXAMPLES, name));
+    runs(join(EXAMPLES, name));
     assert.ok(read(join(EXAMPLES, "README.md")).includes(`\`${name}\``), `the README does not name ${name}`);
   }
 });
 
-test("each plugin in the guide draws", async (t) => {
-  assert.equal(plugins.length, 2);
+test("each plugin in the guide draws", (t) => {
+  assert.equal(plugins.length, 3);
   const folder = folderFor(t);
-  for (const code of plugins) await runs(join(folder, fileOf(code)));
-  assert.equal(`${plugins[0].trimEnd()}\n`, read(join(EXAMPLES, "kill-counter.js")), "the guide shows the file as it is");
+  for (const code of plugins) runs(join(folder, fileOf(code)));
+  for (const name of readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"))) assert.equal(`${plugins.find((code) => fileOf(code) === name)?.trimEnd()}\n`, read(join(EXAMPLES, name)), "the guide shows the file as it is");
 });
 
 test("what the player can use in the guide's second plugin does what it says", async (t) => {
@@ -81,6 +90,14 @@ test("what the player can use in the guide's second plugin does what it says", a
   assert.deepEqual([paged[3].offset, paged[3].rows.length], [1, 2]);
   assert.deepEqual(noted.at(-1), { type: "notice", text: "slimes" });
   assert.deepEqual([reset[0].value, reset[0].tone], [{ number: 0 }, "neutral"]);
+});
+
+test("what the price watch found stays after the shop has closed, and its marks do not", () => {
+  const closed = structuredClone(NOW);
+  closed.values.player_shop.visible = false;
+  const { drawings, last, log } = play(pathToFileURL(join(EXAMPLES, "price-watch.js")), [NOW, closed, { type: "click", id: "delete Red Potion" }]);
+  assert.deepEqual([log, drawings[1].shapes, drawings[1].panel[0].rows.length], [[], [], 2]);
+  assert.deepEqual(last.panel[0].rows.map(({ cells }) => cells[0]), ["Leaf"]);
 });
 
 test("the guide's test runs, and its line for types is one", (t) => {
