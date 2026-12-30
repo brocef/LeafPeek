@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "allowJs": true,
+    "rootDir": "../..",
     "types": ["node"]
   },
   "include": ["src", "test", "vite.config.ts", "vite.node.config.ts"]
