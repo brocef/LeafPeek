@@ -12,8 +12,8 @@ The spec beside this says what and why. Here is in which order, in which files, 
 
 | Step | What | After | Can begin now? | Merged before Python is gone? |
 |---|---|---|---|---|
-| T1 | Trial: who is to blame for an end | – | **yes** | never merged |
-| T2 | Trial: the budget for files | – | **yes** | never merged |
+| T1 | Trial: who is to blame for an end | – | done | never merged |
+| T2 | Trial: the budget for files | – | done | never merged |
 | 1a | The kit's ground, the function for tests, the first example | O 1a | **yes**, once O 1a is in `main` | yes |
 | 1b | `leafpeek run` starts a plugin file with Node | 1a | after 1a | yes |
 | 1c | Tables, items, formats and the look | 1a | after 1a | yes |
@@ -61,6 +61,14 @@ So they may be built on top of that branch while it waits, and are merged after 
 3c and 5a both change `web/plugin-kit/src/guard.ts` and `rust/web/src/shut_in.rs`. Whoever comes second merges `main` first.
 
 ## First what was never tried
+
+**Both are done** (29 December 2026, on the Mac; the numbers are a comment on this item).
+
+- **T1:** cases 1 to 3 went as hoped, but an end after 59 seconds was counted wrongly. In case 5 two questions came too early, and more questions alone did not help when only the plugins' process was slowed down. So the spec has a new rule: a new guard decides, and silence turns off none of ours.
+- **T2:** the budget holds, and the reader was held up for at most 50 ms. Files no longer count among the 200 messages.
+- **Open from T1:** real sleep, Windows, and a page that really records.
+
+What follows is the plan as it was before them.
 
 Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is never merged. They use made-up plugins and nothing of the site. What they found is a comment on this item. Each runs in the whole Chromium, not in the small one without windows, since only the whole one gives the frames a process of their own.
 
@@ -167,7 +175,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
 
 ### 3a. The frame, the guard and the plugin's worker
 
-- **New in `web/plugin-kit/src/`:** `frame.ts` (the one script of the frame), `guard.ts` (what passes, how much, and the answers to the reader's questions), `worker.ts` (takes `Worker` away, loads the plugin by `import()`, gives it the kit).
+- **New in `web/plugin-kit/src/`:** `frame.ts` (the one script of the frame), `guard.ts` (what passes, how much, and the answers to the reader's questions; it can also be started without a plugin, as the check of 3c needs), `worker.ts` (takes `Worker` away, loads the plugin by `import()`, gives it the kit).
 - **New:** `web/plugin-kit/plugin-frame.html`, a form into which the build puts the script. The build makes the policy with the script's checksum beside it.
 - **New in `web/library/src/reader/plugins/`:** `frames.ts` (the page's side: makes and ends frames, takes "ready" once and only from that frame's window), `channels.ts` (the reader's side: one channel for each plugin, the questions, and the second check of what arrives).
 - **Changed:**
@@ -176,7 +184,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
   - `tools/reader-page.mjs`: gives `plugin-frame.html` its own policy, in place of the one for the other files
   - `web/library/reader-rust/worker.js`: built anew
 - **Tests:**
-  - `web/plugin-kit/test/guard.test.ts` and `frame.test.ts`: kinds, lengths, pace; a second message, and one from another window
+  - `web/plugin-kit/test/guard.test.ts` and `frame.test.ts`: kinds, lengths, pace; a guard without a plugin answers; a second message, and one from another window
   - `web/library/test/reader/plugins.test.ts`: "ready" from another window, or twice
   - `tests/browser/plugin-ways-out.test.mjs` with `tests/reader_page/plugin-ways-out.js`: all ways of criterion 1, over http and https. The certificate is made by the test for 127.0.0.1. One server listens for the packets of WebRTC and WebTransport
   - in the same file, the control: a page without the policy, from which packets do arrive. Without it, silence would prove nothing
@@ -199,20 +207,22 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
 
 Built on what T1 and T2 found.
 
-- **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, stopped and counted.
+- **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, after which pause, stopped and counted. Its times are those of the last answer.
 - **Changed:**
-  - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five
-  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, and counts questions and not seconds
+  - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five; keeps how often each was started again, for the plugin's page, and writes the reason of each end into the log
+  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer it has the new guard started and compares
+  - `web/library/src/reader/plugins/frames.ts`: starts and removes the guard without a plugin
   - `web/plugin-kit/src/guard.ts`: the pace, the size, and what is taken before the plugin is ready
   - `rust/web/src/shut_in.rs`: the same limits once more, without trust in the guard; the message `refused`
   - `docs/design.md` (section on plugins)
 - **"From a file"** is known here by the field that exists, `own`, until O 4a brings `from`.
 - **Tests:**
-  - `rust/host/tests/blame.rs`: the whole table of the spec's section 7, ends 0, 5, 30, 59 and 61 seconds apart, and a faulty plugin of ours that is turned off in spite of one from a file
-  - `tests/browser/plugin-goes-wrong.test.mjs`: criterion 3; criterion 4 with ours played by copies of the example; criterion 5 but for the files. It looks at what the page tells the test's server
+  - `rust/host/tests/blame.rs`: the whole table of the spec's section 7; ends 0, 5, 30, 59 and 61 seconds after a plugin from a file; the pauses, and that they go back after five minutes; ten silent ends that do not turn one of ours off; five ends by its guard that do, in spite of a plugin from a file
+  - `tests/browser/plugin-goes-wrong.test.mjs`: criterion 3; criterion 4 with ours played by copies of the example; criterion 5 but for the files; the repeatable part of criterion 25, on the Mac, since the test stops a process by a signal that Windows does not have. It looks at what the page tells the test's server
   - `rust/web/src/shut_in.rs` (its own tests): everything of criterion 5 without a guard
 - **The full test of memory** takes a whole Chromium and much memory. It is one test that runs in the full run and not in the quick one, and never twice at the same time.
-- **Meets:** criteria 3, 4 and 5, but for what 5a adds.
+- **Before this step is accepted:** the other two parts of criterion 25, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records needs a person who allows the browser to record a window.
+- **Meets:** criteria 3, 4, 5 and 25, but for what 5a adds.
 
 ## 4. Party Quester, and the gate
 
@@ -265,12 +275,12 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 - **New:** `web/plugin-kit/src/files.ts` (`read`, `write`, `append`, `remove`, `list`), `examples/plugins/shopping-list.js`, the second example, with a table, settings and a file.
 - **Changed:**
-  - `web/plugin-kit/src/guard.ts`: bytes only when announced, the budget over 10 seconds, one at a time
+  - `web/plugin-kit/src/guard.ts`: bytes only when announced, the budget over 10 seconds, one at a time; files and their announcements are not counted among the 200 messages
   - `web/plugin-kit/src/node.ts`: writes in the plugin's folder itself, a new file first that then takes the old one's place
   - `rust/web/src/shut_in.rs`: names, lengths and the budget once more; a file takes its place only when it is whole
   - `web/library/src/reader/rust.ts`: hands the bytes over beside the text
 - **At its end** a plugin has 2 seconds, and then the reader makes its last save (`web/library/src/reader/work.ts`).
-- **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5; a worker ended in the middle of handing over 100 MB; two tabs.
+- **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5, the honest plugin with 200 small files among them; a worker ended in the middle of handing over 100 MB; two tabs.
 - **Meets:** criterion 5 whole, criterion 18 but for the database, criterion 19.
 
 ### 5b. Room, and one store that is full
@@ -359,9 +369,9 @@ What tests cannot check. Each result is a comment on this item.
 | Q3 | the small page, after 7c | Load `examples/plugins/kill-counter.js`, and say whether the list before "Load" tells you in plain words what it may do. |
 | Q4 | the small page, after 7c | Load a stand-in for Party Quester and go back to LeafPeek's own, and say whether everything is as it was. |
 
-**By an agent:** Firefox and WebKit (4c); the gate on both computers (4b); the frames on Windows in Edge (3c).
+**By an agent:** Firefox and WebKit (4c); the gate on both computers (4b); the frames on Windows in Edge (3c); criterion 25 under load, on both computers (3c).
 
-**No recording is needed from the owner,** so there is no collection task.
+**No recording of the game is needed from the owner,** so there is no collection task. For criterion 25 somebody has to allow the browser to record a window, once on the Mac and once on Windows; any window will do.
 
 ## Every criterion of the spec
 
@@ -389,6 +399,7 @@ What tests cannot check. Each result is a comment on this item.
 | 21 | 3a |
 | 22 | 5c |
 | 24 | child item of the trial |
+| 25 | 3c |
 
 ## The child items
 
@@ -412,7 +423,7 @@ Each has a request with what the spec says. None is planned yet. They lie beside
 
 ## Risks that stay
 
-- **The rule on blame and the budget for files are untried** until T1 and T2. Step 3 rests on both.
+- **The new rule for ends is tried only in part.** The growing pause and the left-out late look are new, and a page that really records was never tried. With only the plugins' process slowed down, 1 to 4 false ends in 10 minutes stayed unexplained. 3c writes down the reason of each, and is not accepted before that trial.
 - **From 4d on our own plugins need a frame** in every browser that players use. Firefox and Safari have never been tried with LeafPeek. 4c finds out before a deployment.
 - **The gate can fail.** Then the kit is there for others, and ours stay in Rust until the owner has decided.
 - **The view can come up to 50 ms later** when a plugin is slow. The gate measures it.
