@@ -22,7 +22,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build && node scripts/types.mjs",
+    "build": "vite build && node scripts/types.mjs && vite build -c vite.node.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
