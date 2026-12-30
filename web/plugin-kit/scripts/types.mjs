@@ -1,0 +1,42 @@
+// Writes the kit's types into dist/, those of a plugin in one file, so that somebody can take that file alone. TypeScript itself writes one for each source.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const KIT = fileURLToPath(new URL("..", import.meta.url));
+const TSC = join(KIT, "..", "..", "node_modules", "typescript", "bin", "tsc");
+
+function tsc(...words) {
+  const done = spawnSync(process.execPath, [TSC, ...words], { cwd: KIT, encoding: "utf8" });
+  if (done.status !== 0) throw new Error(`the kit's types:\n${done.stdout}${done.stderr}`);
+}
+
+const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-types-"));
+try {
+  tsc("-p", "tsconfig.json", "--noEmit", "false", "--declaration", "--emitDeclarationOnly", "--outDir", folder);
+  const written = new Set(readdirSync(folder));
+  // elements.d.ts holds types alone, and TypeScript copies no such file
+  const text = (name) => readFileSync(written.has(`${name}.d.ts`) ? join(folder, `${name}.d.ts`) : join(KIT, "src", `${name}.d.ts`), "utf8");
+  const FROM = /^(import|export) (?:type )?(\{[^}]*\}|\*) from "\.\/([^"]+)\.js";\n/gm;
+  /** The source of this name and all that its types rest on, but for `known`. */
+  const reached = (name, known = new Set(), found = new Set()) => {
+    if (known.has(name) || found.has(name)) return found;
+    found.add(name);
+    for (const [, , , other] of text(name).matchAll(FROM)) reached(other, known, found);
+    return found;
+  };
+  const joined = (names) => [...names].map((name) => text(name).replaceAll(FROM, "").replaceAll("\nexport {};\n", "\n").trim()).filter((one) => one !== "").join("\n\n");
+
+  const kit = reached("index"), testing = reached("testing", kit);
+  const taken = new Set();
+  for (const name of testing) {
+    for (const [, , names, other] of text(name).matchAll(FROM)) if (kit.has(other)) for (const one of names.slice(1, -1).split(",")) taken.add(one.replace("type ", "").trim());
+  }
+  writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${joined(kit)}\n`);
+  writeFileSync(join(KIT, "dist", "testing.d.ts"), `import type { ${[...taken].sort().join(", ")} } from "./plugin-kit.js";\n\n${joined(testing)}\n`);
+  tsc("--ignoreConfig", "--noEmit", "--strict", "--types", "", "--lib", "es2022", "--module", "nodenext", "dist/plugin-kit.d.ts", "dist/testing.d.ts"); // two sources can have one name for two things
+} finally {
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
+}

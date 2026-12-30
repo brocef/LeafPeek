@@ -1,0 +1,31 @@
+{
+  "name": "@leafpeek/plugin-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What a LeafPeek plugin in JavaScript or TypeScript is written with (docs/plugins.md, \"With the kit\").",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/plugin-kit.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && node scripts/types.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
