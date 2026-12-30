@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Measure a shared window</title>
+<style>body{font:16px/1.5 system-ui;max-width:46rem;margin:2rem auto;padding:0 1rem}button{font:inherit;padding:.5rem 1rem}pre{background:#eee;color:#111;padding:1rem;white-space:pre-wrap;user-select:all}</style></head>
+<body><h1>Measure a shared window</h1>
+<p>This page measures how fast this browser hands over the pictures of a shared window. It shows numbers only: no picture is shown, kept or sent.</p>
+<ol><li>Press the button and choose the game's window.</li><li>Stay on this page for 30 seconds, with the game's window beside it or on another screen.</li><li>Then go to the game, so that it covers this page, and play for 60 seconds.</li><li>Come back and copy the text below.</li></ol>
+<button id="go">Share a window</button><p id="state"></p><pre id="out">Nothing measured yet.</pre>
+<script type="module">
+const work = `
+const now = () => performance.now(), ways = ["canvas as today", "graphics canvas", "copyTo BGRX", "copyTo as it is"], room = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let still = null, seen = "in sight", turn = 0, format = "", last = 0, seed = 1;
+onmessage = async ({ data }) => {
+  if (data.seen) { seen = data.seen; return; }
+  const reader = data.readable.getReader();
+  (async () => { for (;;) { const { value, done } = await reader.read(); if (done) { still?.close(); still = null; postMessage({ over: true }); return; } still?.close(); still = value; postMessage({ arrived: 1, seen }); } })();
+  const pens = {}; const pen = (name, w, h, often) => { const c = pens[name]; if (c && c.canvas.width === w && c.canvas.height === h) return c; return pens[name] = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: often, colorSpace: "srgb" }); };
+  for (;;) {
+    await wait(250); const frame = still; still = null; if (!frame) continue;
+    const w = frame.displayWidth, h = frame.displayHeight, way = ways[turn++ % ways.length], at = now(), where = seen;
+    try {
+      const bytes = way === "copyTo as it is" ? frame.allocationSize() : w * h * 4; if (!(room[way]?.length === bytes)) room[way] = new Uint8Array(bytes);
+      const from = now();
+      if (way === "canvas as today") { const p = pen(way, w, h, true); p.drawImage(frame, 0, 0); room[way].set(p.getImageData(0, 0, w, h).data); }
+      else if (way === "graphics canvas") { const p = pen(way, w, h, false); p.drawImage(frame, 0, 0); room[way].set(p.getImageData(0, 0, w, h).data); }
+      else await frame.copyTo(room[way], way === "copyTo BGRX" ? { format: "BGRX" } : {});
+      const took = now() - from, f2 = now(); let x = seed; for (let n = 0; n < 4e6; n++) x = (x * 1103515245 + 12345) & 0x7fffffff; seed = x || 1;
+      postMessage({ way, took, fixed: now() - f2, seen: where, format: String(frame.format), size: w + " x " + h, coded: frame.codedWidth + " x " + frame.codedHeight, colour: frame.colorSpace?.matrix + " " + (frame.colorSpace?.fullRange ? "full" : "limited") });
+    } catch (error) { postMessage({ way, failed: String(error).slice(0, 120), seen: where }); }
+    frame.close();
+  }
+};`;
+const found = {}, say = (text) => (document.getElementById("state").textContent = text), part = (list, p) => { const all = [...list].sort((a, b) => a - b); return all[Math.round((all.length - 1) * p)]; };
+let hidden = 0, blurred = 0;
+const seen = () => (document.hidden ? "page hidden" : document.hasFocus() ? "in sight" : "another window in front");
+function show(about) {
+  const lines = [about];
+  for (const [where, one] of Object.entries(found)) {
+    lines.push("", `${where}: ${one.arrived} pictures came in ${Math.round(one.seconds)} seconds (${(one.arrived / Math.max(1, one.seconds)).toFixed(1)} a second); ${[...one.what].join("; ")}`);
+    for (const [way, l] of Object.entries(one.ways)) lines.push(`  ${way}: middle ${part(l, .5).toFixed(2)} ms, 95th percentile ${part(l, .95).toFixed(2)} ms, ${l.length} pictures`);
+    if (one.fixed.length) lines.push(`  a fixed piece of work: middle ${part(one.fixed, .5).toFixed(2)} ms, 95th percentile ${part(one.fixed, .95).toFixed(2)} ms`);
+    for (const why of one.failed) lines.push(`  failed: ${why}`);
+  }
+  document.getElementById("out").textContent = lines.join("\n");
+}
+const of = (where) => (found[where] ??= { arrived: 0, seconds: 0, what: new Set(), ways: {}, fixed: [], failed: new Set() });
+document.getElementById("go").onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false }), track = stream.getVideoTracks()[0], settings = track.getSettings();
+    const about = `Shared: ${settings.displaySurface}, scale ${devicePixelRatio}, ${navigator.userAgentData?.platform ?? navigator.platform}, ${navigator.userAgentData?.brands?.map((b) => b.brand + " " + b.version).join(", ") ?? "browser unknown"}, ${navigator.hardwareConcurrency} processor cores`;
+    const worker = new Worker(URL.createObjectURL(new Blob([work], { type: "text/javascript" }))), { readable } = new MediaStreamTrackProcessor({ track });
+    let last = performance.now(), state = seen();
+    const turn = () => { const t = performance.now(); of(state).seconds += (t - last) / 1000; last = t; state = seen(); worker.postMessage({ seen: state }); };
+    for (const [on, name] of [[document, "visibilitychange"], [window, "focus"], [window, "blur"]]) on.addEventListener(name, turn);
+    setInterval(() => { turn(); if (!document.hidden) show(about); }, 1000);
+    worker.onmessage = ({ data }) => {
+      if (data.over) return say("The share has ended. The numbers stay below.");
+      const one = of(data.seen); if (data.arrived) { one.arrived++; return; }
+      if (data.failed) return void one.failed.add(`${data.way}: ${data.failed}`);
+      (one.ways[data.way] ??= []).push(data.took); one.fixed.push(data.fixed); one.what.add(`${data.format}, ${data.size} (stored ${data.coded}), ${data.colour}`);
+    };
+    worker.postMessage({ seen: state }); worker.postMessage({ readable }, [readable]); say("Measuring. Stay here for 30 seconds, then go to the game for 60 seconds.");
+  } catch (error) { say(`It did not start: ${error}`); }
+};
+</script></body></html>
