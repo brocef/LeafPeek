@@ -15,6 +15,7 @@ This item holds together the changes that the owner decided on 29 December 2026,
 - LeafPeek's own plugins are written with the same kit that other developers get, with its own parts for each plugin
 - The overlay only draws what a fixed, checked description says
 - Take out browser-share, browser-app and host-process
+- Last, after all of these: all of the repository's documentation is reviewed and written anew
 
 "Python leaves main" comes before all of them and belongs to the Rust version's item.
 
