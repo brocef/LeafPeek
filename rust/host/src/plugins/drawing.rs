@@ -71,7 +71,6 @@ impl Drawing {
         }
         let mut count = Count { own, ..Count::default() };
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
-        check_limits(&count).map_err(|wrong| wrong.text)?;
         if !checked.data.is_plain() {
             return Err("its data cannot be sent as JSON".to_string());
         }
@@ -90,10 +89,14 @@ impl Drawing {
             shapes.push(check_grouped(entry, &place, count, Some(&names), |entry, count| check_shape(entry, &place, count))?);
         }
         let panel = check_panel(list("panel").unwrap_or(&Json::Null), count, "panel", Some(&names), &icon)?;
+        let on_the_game = *count;
         let explains = list("explains").map(|given| check_explains(given, panel.len(), count)).transpose()?.unwrap_or_default();
         // Counted with the panel: one drawing's limits hold all its lists
         let web_panel = list("web_panel").map(|given| check_panel(given, count, "web panel", None, &icon)).transpose()?;
         let overview = list("overview").map(|given| check_panel(given, count, "overview", None, &icon)).transpose()?;
+        check_limits(count)?;
+        // Once more as the overlay counts what it gets, which is this without the lists for web pages and with today's rows turned into parts
+        check_limits(&Count { entries: on_the_game.entries + on_the_game.turned, ..on_the_game })?;
         let mut items = items_in(&panel);
         items.extend([&web_panel, &overview].into_iter().flatten().flat_map(|parts| items_in(parts)));
         let fact = |(name, fact): (String, Fact)| {

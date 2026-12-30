@@ -21,6 +21,7 @@ use super::{locked, text};
 use crate::json_book::same_here;
 use crate::newer;
 use crate::recorded::differences::put_from;
+use crate::through_overlay::some_views_went;
 
 const BOOKS: [&str; 3] = ["settings", protocol::BOOK, "host-process"];
 /// Stands in the books for what Python itself says, whose words differ between its versions.
@@ -126,7 +127,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     if none {
         println!("no case is equal, so nothing was compared");
     }
-    Ok(equal && !none)
+    // Only the sessions of `host-process` have whole views
+    let seen = named != Some("host-process") || some_views_went();
+    Ok(seen && equal && !none)
 }
 
 /// Python ended with an error of its own there. Rust says that the file cannot be read, or reads it; only the steps before are compared.

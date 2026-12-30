@@ -38,7 +38,7 @@ pub const MOST_SPARK: usize = 200;
 pub const FEWEST_SPARK: usize = 2;
 /// Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one.
 pub const MOST_DRAWN: usize = 2000;
-/// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows without a `type`.
+/// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes.
 pub const MOST_PANEL: usize = 1500;
 /// Each series point, each band's point and each spark number.
 pub const MOST_POINTS: usize = 4000;

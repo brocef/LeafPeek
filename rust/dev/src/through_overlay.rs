@@ -17,6 +17,8 @@ use crate::book;
 
 thread_local! {
     static SEEN: Cell<usize> = const { Cell::new(0) };
+    /// Whole views, and those with places of panels in them.
+    static VIEWS: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
 }
 
 /// The plugins' manifests are good, so that there is nothing to say of them.
@@ -56,6 +58,22 @@ impl Way {
             other => Err(format!("the overlay does not take it: {other:?}")),
         }
     }
+}
+
+/// Why the overlay would not take the view that a host shows, or a drawing in it.
+pub fn take_view(view: &Json) -> Result<(), String> {
+    let view = Json::parse_text_strictly(&view.written())?;
+    let taken = check_view(&view).map_err(|wrong| format!("the overlay does not take the view: {wrong}"))?;
+    let (all, with_places) = VIEWS.get();
+    VIEWS.set((all + 1, with_places + usize::from(view.get("areas").and_then(Json::object).is_some_and(|areas| !areas.is_empty()))));
+    if taken.drawings.iter().all(|drawn| *drawn == Drawn::Taken) { Ok(()) } else { Err(format!("the overlay does not take each drawing: {:?}", taken.drawings)) }
+}
+
+/// Says how many views went this way since the last time; false for none.
+pub fn some_views_went() -> bool {
+    let (all, with_places) = VIEWS.take();
+    println!("{all} views went through the overlay's check, {with_places} of them with the places of panels");
+    all > 0
 }
 
 /// Says how many drawings went this way since the last time; false for none, which would prove nothing.
@@ -100,6 +118,8 @@ mod tests {
     use types::Json;
     use types::ui::check::{Drawn, check_view};
 
+    use super::Way;
+
     /// What an ordinary page sends, recorded from version 0.4.0 (`tests/from_0_4_0/README.md`): nothing of it is refused, and all that is drawn stays as it was.
     #[test]
     fn every_view_that_0_4_0_sent_is_taken_whole() -> Result<(), String> {
@@ -125,6 +145,22 @@ mod tests {
             views += 1;
         }
         assert!(views == 110 && drawings > 200 && places > 500, "{views} views with {drawings} drawings and {places} places");
+        Ok(())
+    }
+
+    /// The overlay gets each as a row with a type, and counts the row and each piece. The core has to refuse at the same number.
+    #[test]
+    fn many_rows_without_a_type_that_the_core_takes_are_taken_by_the_overlay() -> Result<(), String> {
+        let way = Way::new()?;
+        for (rows, pieces, fits) in
+            [(750, 1, true), (751, 1, false), (2000, 1, false), (1500, 0, true), (1501, 0, false), (1, 1499, true), (1, 1500, false), (500, 2, true), (501, 2, false)]
+        {
+            let row = format!(r##"{{"parts": [{}], "colour": "#ffe060"}}"##, vec![r#"{"text": "x"}"#; pieces].join(", "));
+            let drawing = Json::parse(&format!(r#"{{"type": "draw", "shapes": [], "panel": [{}], "data": null}}"#, vec![row; rows].join(", ")))?;
+            // The words are the core's, which sees it first
+            let wanted = if fits { Ok(()) } else { Err("too much to draw: more than 1,500 panel entries".to_owned()) };
+            assert_eq!(way.take("debugger", &drawing), wanted, "{rows} rows of {pieces}");
+        }
         Ok(())
     }
 }

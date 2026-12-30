@@ -53,7 +53,7 @@
     "most_spark": {"is": 200, "since": 1, "says": "Numbers in a `spark`."},
     "fewest_spark": {"is": 2, "since": 1, "says": "The fewest numbers in a `spark`."},
     "most_drawn": {"is": 2000, "since": 1, "called": "shapes", "says": "Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one."},
-    "most_panel": {"is": 1500, "since": 1, "called": "panel entries", "says": "Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows without a `type`."},
+    "most_panel": {"is": 1500, "since": 1, "called": "panel entries", "says": "Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes."},
     "most_points": {"is": 4000, "since": 1, "called": "chart points", "says": "Each series point, each band's point and each spark number."},
     "most_letters": {"is": 20000, "since": 1, "called": "letters", "says": "Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice."},
     "most_ids": {"is": 200, "since": 1, "called": "ids", "says": "Everything that can be clicked, typed in or paged."},

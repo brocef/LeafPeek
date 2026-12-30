@@ -64,6 +64,17 @@ fn the_limits_count_all_three_together() -> Result<(), String> {
     Ok(())
 }
 
+/// Rows without a type go to the overlay as parts, and it counts each with its pieces. Those for web pages it never gets.
+#[test]
+fn old_rows_of_the_panel_count_as_the_parts_that_they_become() -> Result<(), String> {
+    of([&old_rows(1500), &old_rows(400), &old_rows(100)])?;
+    assert_eq!(of([&old_rows(1501), &[], &[]]).err().as_deref(), Some("too much to draw: more than 1,500 panel entries"));
+    of([&[old_rows(1000), notices(500, 0)].concat(), &old_rows(1000), &[]])?;
+    assert!(of([&[old_rows(1000), notices(501, 0)].concat(), &[], &[]]).is_err());
+    of([&[], &old_rows(2000), &[]])?;
+    Ok(())
+}
+
 #[test]
 fn the_items_of_all_three_are_gathered() -> Result<(), String> {
     let table = |item: &str| vec![format!(r#"{{"type": "table", "columns": ["Item"], "rows": [{{"cells": [{{"text": "x", "item": {item}}}]}}]}}"#)];

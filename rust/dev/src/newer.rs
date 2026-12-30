@@ -31,11 +31,18 @@ const SMALLEST_LABEL: &str = "Nobody can read smaller letters, and none of LeafP
 const TODAY_S: &str = r#"{"refused": "shape 5, text: size is below 4"}"#;
 const NEW: &str = r#"{"refused": "shape 5, label: size is below 4"}"#;
 
-/// Where Rust refuses a label whose letters are less than 4 pixels high, which Python takes: in the book `ground`, and in `plugin-protocol`.
+const OLD_ROWS: &str = "Rows without a type count among the panel's entries too, as the rows that they become, since the overlay counts them so";
+const TOO_MANY: &str = r#"{"refused": "too much to draw: more than 1,500 panel entries"}"#;
+
+/// Where Rust refuses what Python takes: a label whose letters are less than 4 pixels high, in the book `ground` and in `plugin-protocol`, and there too many rows without a type.
 pub fn in_ground() -> [Difference; 3] {
     SMALL_LABELS.map(|case| (case, "", Rust::Is(TOO_SMALL), SMALLEST_LABEL))
 }
 pub const IN_PROTOCOL: &[Difference] = &[
+    ("draw: limit, old rows of one piece, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, an old row of many pieces, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, old rows without pieces, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, shapes with old rows, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
     ("changed: today's shapes: box, text and line: shapes.4.size, other 3", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
     ("changed: today's shapes: box, text and line: shapes.4.size, other 4", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
     ("changed: today's shapes: box, text and line: shapes.4.size, other 5", "", Rust::Is(TODAY_S), SMALLEST_LABEL),

@@ -56,6 +56,8 @@ pub struct Count {
     pub entries: usize,
     /// Today's rows (no `type`) by their pieces, a row without pieces as one.
     pub today: usize,
+    /// What today's rows are once they have a type: each a part, and each of its pieces. The overlay gets them so, and counts them among its entries.
+    pub turned: usize,
     /// Chart points, band triples and spark numbers.
     pub points: usize,
     /// Every text, ids included.

@@ -516,6 +516,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             host.step(false)?
         }
         let view = Json::Object(host.host().view());
+        crate::through_overlay::take_view(&view)?;
         // As text, since the order of the fields counts too
         let written = view.written();
         let new = (told.as_ref() != Some(&written)).then_some(view);

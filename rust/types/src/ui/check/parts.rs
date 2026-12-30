@@ -131,7 +131,11 @@ fn old_row(entry: &Json, place: &At, count: &mut Count) -> Checked<Object> {
 /// One entry of a panel, checked, and converted when it is today's row.
 pub fn check_part(entry: &Json, place: &At, count: &mut Count) -> Checked<Object> {
     match entry {
-        Json::Object(fields) if !fields.has("type") => old_row(entry, place, count),
+        Json::Object(fields) if !fields.has("type") => {
+            let row = old_row(entry, place, count)?;
+            count.turned += 1 + field(&row, "pieces").list().map_or(0, <[Json]>::len);
+            Ok(row)
+        }
         _ => check_typed(entry, place, count, 1).cloned(),
     }
 }
