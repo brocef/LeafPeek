@@ -364,7 +364,7 @@ The flood then fills only the plugins' process, and what happens there is the ne
 
 A plugin whose guard has not spoken since its start is treated in the same way.
 
-**A look that comes late does not count.** When the reader itself stood still and asks more than half a second late, it leaves that look out. The count goes on afterwards and does not begin anew.
+**A look that comes late does not count.** When the reader itself stood still and asks more than half a second late, it leaves that look out. The count goes on afterwards and does not begin anew. **After 30 seconds without an answer the new guard is started in any case,** however late the looks are. That ends nothing by itself: the new guard has to answer three times while the old one does not.
 
 **Which time counts:** an ended plugin is taken to have ended at its last answer, and not when that was noticed. Noticing takes 2 to 3 seconds, and on a busy computer longer.
 
@@ -594,7 +594,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 
 - **The Market Analyzer is large:** about 17,100 lines without its proofs. A mistake there gives wrong prices without a sound. The books are what protects against it, and they have to be completed first (section 13). It comes last for this reason.
 - **A drawing that is a step late.** Labels in a shop could show for a moment what no longer holds. The core already hides a shape that follows a row that has gone. The Market Analyzer's books of shops are run with answers that come late.
-- **A very busy computer.** At a load of about 130 on 18 cores the plugins' process got almost no time, and ours did not come back within 10 seconds. If each look of the reader is late, none counts, and an end is noticed only once two looks come in time.
+- **A very busy computer.** At a load of about 130 on 18 cores the plugins' process got almost no time, and ours did not come back within 10 seconds. If each look of the reader is late, none counts, and an end is noticed only after 30 seconds.
 - **Two databases' worth of memory.** The plugin holds the database, and the reader holds its file for the browser's storage. That is so today too, but then in one program. With 100 MB it is 200 MB. The trial of section 12 measures it.
 - **All plugins share a process,** so a plugin from a file can interrupt ours, once for each time that the player starts it. The open shop's last 15 seconds are then lost, and nothing is noted for the few seconds until ours run again. Only a second domain for each plugin might separate them, and that was not tried.
 - **The guard is one more worker for each plugin.** Its memory is in the gate's limit.

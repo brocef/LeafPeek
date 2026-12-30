@@ -210,7 +210,7 @@ Built on what T1 and T2 found.
 - **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, after which pause, stopped and counted. Its times are those of the last answer.
 - **Changed:**
   - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five; keeps how often each was started again, for the plugin's page, and writes the reason of each end into the log
-  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer it has the new guard started and compares
+  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer, and after 30 seconds in any case, it has the new guard started and compares
   - `web/library/src/reader/plugins/frames.ts`: starts and removes the guard without a plugin
   - `web/plugin-kit/src/guard.ts`: the pace, the size, and what is taken before the plugin is ready
   - `rust/web/src/shut_in.rs`: the same limits once more, without trust in the guard; the message `refused`
