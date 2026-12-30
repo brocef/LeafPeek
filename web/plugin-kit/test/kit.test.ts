@@ -304,6 +304,10 @@ test("data are asked before the panel, and a report last and only in development
   expect(asked.splice(0)).toEqual(["data", "draw", "overview"]);
   expect(play(plugin, [state()], { development: true }).last).toMatchObject({ data: null, report: { a: 1 } });
   expect(asked).toEqual(["data", "draw", "overview", "report"]);
+  // One that has none says so, since LeafPeek takes a report from the data where the field is missing. So does one that failed
+  for (const report of [() => null, () => undefined, () => { throw new Error("no"); }]) {
+    expect(play((leafpeek) => { leafpeek.data(() => ({ report: "a field of the plugin's own" })); leafpeek.report(report); }, [state()], { development: true }).last).toMatchObject({ report: null });
+  }
   // An error in the data is told in the log alone
   const { last, log } = play((leafpeek) => { leafpeek.draw(() => [text("a")]); leafpeek.data(() => { throw new Error("no"); }); }, [state()]);
   expect([last, log[0]]).toEqual([{ type: "draw", shapes: [], panel: [text("a")], data: null }, "Error: no"]);

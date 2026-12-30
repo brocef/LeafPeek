@@ -3,7 +3,8 @@ import { type Drawer, type Use, type Uses, collected, joined, partsOf, plain } f
 import { Clocks } from "./clocks.js";
 import type { ComputersClock } from "./computers-clock.js";
 import { Errors, errorRow } from "./errors.js";
-import { type EventKind, type Events, FIELDS, noKind } from "./events.js";
+import { type EventKind, type Events, noKind } from "./events.js";
+import { eventFor, own, ownWithin, stateFor } from "./fields.js";
 import { equal } from "./helpers/common.js";
 import { HELPERS } from "./helpers/index.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
@@ -11,8 +12,8 @@ import { LIMITS } from "./limits.js";
 import { LOOK } from "./look.js";
 import { type Manifest, isTold, notNamed } from "./manifest.js";
 import type { Event, State } from "./messages.js";
-import { behind } from "./missing.js";
-import { ANNOUNCED, PANELS_OF_VALUES } from "./panels.js";
+import { FOR_A_HELPER, behind } from "./missing.js";
+import { PANELS_OF_VALUES } from "./panels.js";
 import type { Draw, Hello, ToPlugin } from "./protocol.js";
 import { room } from "./room.js";
 import { HeldSettings } from "./settings.js";
@@ -38,17 +39,8 @@ type Goodbye = Extract<ToPlugin, { type: "goodbye" }>;
 const ONCE = ["draw", "webPanel", "overview", "data", "report", "settingsChanged", "handed", "clicked", "end"] as const;
 type Given = { [Name in (typeof ONCE)[number]]?: Parameters<LeafPeek[Name]>[0] };
 
-/** For each kind of event what stands behind its `data`, where a misspelt field is an error. */
-const BEHIND_DATA = new Map(Object.entries(FIELDS).map(([kind, fields]) => [kind, behind((name) => {
-  if ((fields as readonly string[]).includes(name)) return undefined;
-  throw new TypeError(`the event ${kind}: ${noSuch("field in its data", name, fields)}`);
-})]));
-
-/** The same for the values in the data of `value_changed`. */
-const BEHIND_CHANGED = behind((name) => {
-  if (ANNOUNCED.includes(name)) return undefined;
-  throw new TypeError(`the event value_changed: ${noSuch("value whose change is told", name, ANNOUNCED)}`);
-});
+/** What is the same for every plugin. */
+const [LIMITS_GIVEN, LOOK_GIVEN] = [own("leafpeek.limits", { ...LIMITS }), ownWithin("leafpeek.look", LOOK)];
 
 const isPromise = (given: unknown): given is Promise<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
 
@@ -77,7 +69,7 @@ export class Running {
     this.#errors = new Errors(around.log, around.clock.seconds);
     this.#clocks = new Clocks(around.clock);
     this.#behindValues = this.#missingValues();
-    this.#settings = new HeldSettings(hello.settings);
+    this.#settings = new HeldSettings(hello.settings, around.manifest?.localSettings);
     this.#development = hello.development === true;
     const given: unknown = plugin(this.#leafpeek(hello.leafpeek ?? null));
     this.#begun = true;
@@ -97,7 +89,7 @@ export class Running {
       if (this.#given[name]) throw new Error(`leafpeek.${name} was given a function already`);
       this.#given[name] = does;
     }])) as Pick<LeafPeek, (typeof ONCE)[number]>;
-    return Object.freeze({
+    return own<LeafPeek>("leafpeek", {
       ...once,
       on: <Kind extends EventKind>(kind: Kind, does: (event: Event<Kind>) => void) => {
         this.#onlyAtTheStart("on");
@@ -112,7 +104,7 @@ export class Running {
       },
       settings: this.#settings.settings,
       where,
-      clock: Object.freeze({
+      clock: own("leafpeek.clock", {
         seconds: () => clock.seconds(),
         date: () => clock.date(),
         secondsOf: (time: number) => clocks.secondsOf(time),
@@ -122,20 +114,20 @@ export class Running {
       get items() { return tables.items; },
       get equipment() { return tables.equipment; },
       get maps() { return tables.maps; },
-      helpers: Object.freeze({
+      helpers: ownWithin("leafpeek.helpers", {
         ...HELPERS,
-        covered: Object.freeze({
+        covered: {
           ...HELPERS.covered,
           remember: ((memory, key, picture, readAt, rule) => {
             clocks.refuseDate(readAt, "the time that covered.remember takes");
             return HELPERS.covered.remember(memory, key, picture, readAt, rule);
           }) satisfies typeof HELPERS.covered.remember,
-        }),
+        },
       }),
       format: clocks.formats(),
-      look: LOOK,
+      look: LOOK_GIVEN,
       room,
-      limits: LIMITS,
+      limits: LIMITS_GIVEN,
       log: (text: string) => String(text).split("\n").forEach((line) => this.#around.log(line)),
     });
   }
@@ -163,7 +155,7 @@ export class Running {
     switch (message.type) {
       case "event": {
         this.#clocks.event(message.event.time);
-        const event = seen(message.event);
+        const event = eventFor(message.event);
         for (const kind of [event.kind, ...changes(event)]) for (const { from, does } of this.#events.get(kind) ?? []) this.#call(from, () => does(event));
         return null;
       }
@@ -187,7 +179,7 @@ export class Running {
       case "state":
       case "now": {
         this.#clocks.state(message.time);
-        this.#state = { ...message, values: Object.assign(Object.create(this.#behindValues), message.values) as State["values"] };
+        this.#state = stateFor(message, this.#behindValues);
         break;
       }
       default:
@@ -215,12 +207,12 @@ export class Running {
       if (panels.length > 0) throw new Error(`the plugin never gets state.values.${name}: the manifest does not name ${panels.join(" and ")} under "reads"`);
       return undefined;
     }, {
-      forHelper: (name, helper) => {
+      answers: { [FOR_A_HELPER]: (name: string, helper: string) => {
         const panels = lacking(name);
         if (panels.length === 0 || told.has(name)) return;
         told.add(name);
         log(`the helper ${helper} looks at state.values.${name}, which the plugin never gets: the manifest does not name ${panels.join(" and ")} under "reads". Without it the helper knows less`);
-      },
+      } },
     });
   }
 
@@ -241,7 +233,7 @@ export class Running {
     // Before `draw`, as in Rust: one that counts how often it is asked must count the same there
     if (data) this.#call("data", () => { message.data = plain(data() ?? null, "data"); });
     let failed: unknown[] = [];
-    const drawer: Drawer = { clicked: this.#given.clicked !== undefined, isDate: (time) => this.#clocks.isDate(time) };
+    const drawer: Drawer = { clicked: this.#given.clicked !== undefined, noDate: (time) => this.#clocks.noDate(time) };
     this.#uses = new Map();
     try {
       const { shapes, parts, explains, uses } = collected(draw ? draw(state) : [], "draw", drawer);
@@ -270,22 +262,12 @@ export class Running {
     if (overview && failed.length > 0) message.overview = failed as Draw["overview"];
     else if (overview) list("overview", "overview", () => overview(state));
     if (report && this.#development) {
-      this.#call("report", () => {
-        const given = plain(report() ?? null, "report");
-        if (given !== null) message.report = given;
-      });
+      // Also where there is none: without the field LeafPeek looks for one in the data
+      message.report = null;
+      this.#call("report", () => { message.report = plain(report() ?? null, "report"); });
     }
     return message;
   }
-}
-
-/** The event as the plugin gets it. One of a kind that a newer LeafPeek has it gets as it is. */
-function seen(event: Event): Event {
-  const its = BEHIND_DATA.get(event.kind);
-  if (!its) return event;
-  const data = Object.assign(Object.create(its), event.data);
-  if (event.kind === "value_changed") for (const side of ["old", "new"]) if (data[side]) data[side] = Object.assign(Object.create(BEHIND_CHANGED), data[side]);
-  return { ...event, data } as Event;
 }
 
 /** The single values that this event tells of, as `on` takes them. `old` and `new` also hold those that were read with them and stayed the same. */

@@ -75,6 +75,50 @@ test("a rate that has its own time left out forgets what it no longer needs, and
   expect(leftOut.all()).toEqual([[100, 200]]);
 });
 
+test("a rate takes what ordinary play brings: a late amount, one that cannot be told, and a clock that begins again", () => {
+  const { RateTracker } = HELPERS;
+  const rate = new RateTracker();
+  // Started with the time of a state, which can be later than that of the next event's picture
+  rate.add(100.3, 0);
+  for (const [time, amount] of [[100.1, 50], [101, 50], [100.5, 10], [120, null], [130, 40]] as const) rate.add(time, amount);
+  expect(rate.perHour(140.3)).toBeCloseTo((100 * 3600) / 40, 6); // without the one from before the start
+  const none = new RateTracker();
+  none.add(5, null);
+  expect(none.perHour(100)).toBeNull();
+  none.add(50, 1); // so this is the first
+  expect(none.perHour(70)).toBeNull();
+  // The reader began again after hours
+  rate.add(30_000, 5);
+  expect(() => { for (const time of [0.5, 3, 40]) rate.add(time, 5); }).not.toThrow();
+  // Swapped, which nothing but a mistake can be, it says once, and begins anew
+  const swapped = new RateTracker();
+  swapped.add(500_000, 800);
+  expect(() => swapped.add(40, 806)).toThrow("It takes the time first and then the amount");
+  for (const time of [1000, 1060]) swapped.add(time, 5);
+  expect(swapped.perHour(1060)).toBe(300);
+});
+
+test("late events and a clock that begins again are no error for the other helpers either", () => {
+  const { Presence, Stretches, RememberedShop, ShopSlots, lookedAt } = HELPERS;
+  const shop = { player_shop: { rows: [], first_row_visible: true, last_row_visible: true } as never };
+  const at = (time: number, picture: number | null = time): State => state(shop, { time, picture_time: picture, new_picture_time: picture }) as unknown as State;
+  const [presence, stretches, remembered, slots] = [new Presence(9000), new Stretches(), new RememberedShop(), new ShopSlots()];
+  for (const now of [at(9000), at(9001, null), at(8990), at(0.2), at(0), at(0.4), state({}, { time: 0.6 }) as unknown as State]) {
+    presence.see(now);
+    presence.hear({ kind: "exp_progress", stint: 1, time: now.time - 3, sequence: 1, data: { amount: null } } as never);
+    presence.hear({ kind: "exp_received", stint: 1, time: now.time - 3, sequence: 1, data: {} } as never);
+    presence.sign(now.time - 5, "a click");
+    remembered.follow(now);
+    slots.follow(now);
+    lookedAt(now, "player_shop");
+  }
+  stretches.begin("pause", 9000);
+  stretches.end("pause", 0.5); // begun before the clock began again
+  stretches.end("pause", 0.6);
+  stretches.add(9, 8);
+  expect([stretches.all(), stretches.seconds(9000, 0.5)]).toEqual([[], 0]);
+});
+
 test("a value was looked at when it was read, or when the newest new picture came if that was before", () => {
   // As State::looked_at in rust/types/src/protocol.rs. The answers of the shop's helpers rest on it too
   const at = (newest: number | null) => HELPERS.lookedAt(state({ level: 3 }, { time: 8, new_picture_time: newest }) as State, "level");

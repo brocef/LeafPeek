@@ -1,5 +1,6 @@
 // Names of players. The rules are those of `same_name` in rust/plugin/src/lib.rs and of `said_of` in rust/reader/src/name_box.rs.
 import { aList, aText, kindOf } from "../words.js";
+import { ANSWERS } from "../fields.js";
 import { LETTERS } from "./letters.js";
 
 /** How many columns the line of the seller's name has in a shop's window. */
@@ -68,5 +69,5 @@ export function compareLetters(name: string, seen: readonly (readonly [letter: s
   });
   const [first = { agree: [], against: [] }, second] = found;
   const better = second && (second.against.length - first.against.length || first.agree.length - second.agree.length) < 0;
-  return better ? second : first;
+  return ANSWERS.said.alone(better ? second : first);
 }

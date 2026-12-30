@@ -4,6 +4,9 @@ import { Stretches } from "./stretches.js";
 import { ofLeafPeek } from "../clocks.js";
 import { aNumber, options } from "../words.js";
 
+/** Seconds. An amount can be told after a later one, by its picture's time, but not by a day. */
+const TOO_FAR_BACK = 86_400;
+
 /**
  * How fast something grows, such as EXP per hour, over the last minutes that count. Time that is left out neither fills those minutes nor empties them: during a pause the rate
  * stands still, and after it the rate goes on from where it stood. To begin anew, make a new one.
@@ -18,6 +21,8 @@ export class RateTracker {
   readonly #leftOut: Stretches;
   readonly #shared: boolean;
   #start: number | null = null;
+  /** The latest time of an amount. */
+  #newest = -Infinity;
   #amounts: [time: number, amount: number][] = [];
 
   /**
@@ -34,12 +39,22 @@ export class RateTracker {
     this.#shared = leftOut !== undefined;
   }
 
-  /** Takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain. */
-  add(time: number, amount: number): void {
+  /**
+   * Takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain. One that is null, such as that of an `exp_progress` that cannot be told, changes nothing.
+   *
+   * An event has the time of its picture, so it can come after a later one, or after a state with a later time. One from before the first amount does not count.
+   */
+  add(time: number, amount: number | null): void {
     ofLeafPeek(time, "the time, which RateTracker.add takes first,");
+    if (amount === null) return;
     aNumber(amount, "the amount, which RateTracker.add takes second,");
-    const last = this.#amounts.at(-1)?.[0] ?? this.#start;
-    if (last !== null && time < last) throw new RangeError("RateTracker.add got a time before the last one. It takes the time first and then the amount: add(event.time, event.data.amount)");
+    const back = this.#newest - time;
+    this.#newest = Math.max(this.#newest, time);
+    if (back > TOO_FAR_BACK) {
+      // It begins anew, so that whatever comes next is taken
+      [this.#start, this.#newest, this.#amounts] = [null, -Infinity, []];
+      throw new RangeError("RateTracker.add got a time more than a day before the last one. It takes the time first and then the amount: add(event.time, event.data.amount)");
+    }
     if (this.#start === null) {
       this.#start = time;
       return;

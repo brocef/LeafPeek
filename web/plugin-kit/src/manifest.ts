@@ -9,6 +9,8 @@ export interface Manifest {
   events: readonly string[];
   /** The panels that it reads. */
   reads: readonly string[] | "all";
+  /** The settings with `local: true`, which a plugin has only in local development. With them the kit can say why one is missing in a page. */
+  localSettings?: readonly string[];
 }
 
 /** The text of the manifest, or null where the file does not begin with one. LeafPeek alone checks what it says, before any of the plugin's code runs. */

@@ -1,5 +1,6 @@
 // Remembering the parts of a list that the mouse covers. The rules are those of rust/helpers/src/covered.rs, and rust/books/helpers.jsonl holds both to the same answers.
 import { aList, aNumber, kindOf, options } from "../words.js";
+import { ANSWERS } from "../fields.js";
 import { equal } from "./common.js";
 
 /** One place of a list as it is read now. */
@@ -98,13 +99,13 @@ function remember<Entry, Where>(memory: HeldList<Entry, Where> | null, key: read
   const places = picture.map(({ entry, place }, at): ShownPlace<Entry, Where> => {
     const before = still?.places[at];
     if (before && before.entry !== null) {
-      if (entry === null) return { ...before, remembered: true };
+      if (entry === null) return ANSWERS.place.alone({ ...before, remembered: true });
       const filled = rule.complete?.(entry, before.entry) ?? null;
-      if (filled !== null) return { entry: filled, place, readAt: before.readAt, remembered: true };
+      if (filled !== null) return ANSWERS.place.alone({ entry: filled, place, readAt: before.readAt, remembered: true });
     }
-    return { entry, place, readAt, remembered: false };
+    return ANSWERS.place.alone({ entry, place, readAt, remembered: false });
   });
-  return { memory: { key: key.map((one) => one ?? null), places: places.map(({ remembered: _, ...held }) => held) }, places };
+  return ANSWERS.list.alone({ memory: { key: key.map((one) => one ?? null), places: places.map(({ remembered: _, ...held }) => held) }, places });
 }
 
 /** For a list of which the mouse or a description covers a part, such as the slots of the inventory. For a player's shop take `RememberedShop`. */

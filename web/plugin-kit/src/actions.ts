@@ -4,6 +4,7 @@
 import { DESCRIBED } from "./described.js";
 import type { Part, Shape } from "./elements.js";
 import type { Told, Unread } from "./messages.js";
+import { isBehind } from "./missing.js";
 import { entryOf } from "./place.js";
 import { kindOf } from "./words.js";
 
@@ -31,10 +32,10 @@ export interface Drawer {
   clicked: boolean;
   /** The list is only counted, for `room`. So nothing in it needs a function yet. */
   counts?: boolean;
-  /** Whether a time can be one in seconds since 1970. */
-  isDate(time: number): boolean;
+  /** Why a time cannot be one in seconds since 1970, or undefined. */
+  noDate(time: number): string | undefined;
 }
-const ANYBODY: Drawer = { clicked: true, counts: true, isDate: () => true };
+const ANYBODY: Drawer = { clicked: true, counts: true, noDate: () => undefined };
 
 export interface Collected {
   shapes: Shape[];
@@ -132,10 +133,10 @@ function withoutFunction(given: Fields, place: string, { uses, field, drawer }: 
 const UNHEARD = `a click on it would go nowhere. Give it an "action", or the plugin a function for all clicks, with leafpeek.clicked`;
 
 /** The times of an element have to be in seconds since 1970: LeafPeek writes them as dates. */
-function lookAtTimes(element: Fields, place: string, isDate: Drawer["isDate"]): void {
+function lookAtTimes(element: Fields, place: string, noDate: Drawer["noDate"]): void {
   const look = (time: unknown, where: string): void => {
-    if (typeof time !== "number" || !Number.isFinite(time) || isDate(time)) return;
-    throw new RangeError(`${where} is a time of LeafPeek's own clock, and a drawing needs seconds since 1970. Write clock.secondsOf(…) around it, as in { time: clock.secondsOf(event.time) }`);
+    const why = typeof time === "number" && Number.isFinite(time) ? noDate(time) : undefined;
+    if (why !== undefined) throw new RangeError(`${where} ${why}`);
   };
   look(element.time, `${place}, time`);
   if (element.type !== "chart") return;
@@ -159,10 +160,14 @@ function withoutGaps(given: unknown[], place: string, inside: Inside): unknown[]
   });
 }
 
+/** All that LeafPeek's elements call a field. */
+const FIELD_NAMES = new Set([...Object.values(DESCRIBED.parts), ...Object.values(DESCRIBED.objects), ...Object.values(DESCRIBED.shapes)].flatMap(({ fields = {} }) => Object.keys(fields)).concat("type", "shape", "when", "explains"));
+
 /**
  * What JSON can hold, or an error that says where something else is. With `inside` it is a part of a drawing.
  *
- * Without, it is a plugin's data. The names in those can be other players', so an error counts them and does not say them. It is the same with the groups in a drawing's `when`.
+ * Without, it is a plugin's data. A name in those can be another player's, so an error counts the fields and does not say their names. It is the same with the groups in a drawing's `when`, and with a field of a
+ * drawing that no element of LeafPeek's has.
  */
 export function plain(value: unknown, place: string, inside?: Inside): unknown {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
@@ -173,13 +178,13 @@ export function plain(value: unknown, place: string, inside?: Inside): unknown {
   if (Array.isArray(value)) return Array.from(value, (one, at) => plain(one, entryOf(place, at), inside));
   if (typeof (value as { then?: unknown }).then === "function") throw new TypeError(`${place} is a promise: a plugin has to give it at once`);
   const kind: unknown = Object.getPrototypeOf(value);
-  if (kind !== null && Object.getPrototypeOf(kind) !== null) throw new TypeError(`${place} is a ${value.constructor?.name}, and not a plain object`);
+  if (kind !== null && !isBehind(kind as object) && Object.getPrototypeOf(kind) !== null) throw new TypeError(`${place} is a ${(kind as object).constructor?.name}, and not a plain object`);
   const uses = inside?.field === "when" ? undefined : inside?.uses;
-  const [fields, within] = inside && uses ? withoutFunction(value as Fields, place, { ...inside, uses }) : [value as Fields];
-  if (inside) lookAtTimes(fields, place, inside.drawer.isDate);
+  const [fields, within] = inside && uses ? withoutFunction({ ...value } as Fields, place, { ...inside, uses }) : [value as Fields];
+  if (inside) lookAtTimes(fields, place, inside.drawer.noDate);
   const entries = Object.entries(fields).map(([name, one], at): [string, unknown] => {
     if (one === undefined) return [name, one];
-    const its = `${place}, ${!inside ? `field ${at + 1}` : inside.field === "when" ? `group ${at + 1}` : name}`;
+    const its = `${place}, ${!inside ? `field ${at + 1}` : inside.field === "when" ? `group ${at + 1}` : FIELD_NAMES.has(name) ? name : `field ${Object.keys(value).indexOf(name) + 1}`}`;
     const deeper = inside && { uses: within, field: name, drawer: inside.drawer };
     return [name, deeper?.uses && WITH_GAPS.includes(name) && Array.isArray(one) ? withoutGaps(one, its, deeper) : plain(one, its, deeper)];
   });
@@ -196,8 +201,8 @@ export function collected(given: unknown, from: string, drawer = ANYBODY): Colle
     const place = `item ${at + 1} of ${from}`;
     if (typeof item !== "object") throw new TypeError(`${place} is neither a part nor a shape`);
     if (Array.isArray(item)) throw isList(place);
-    if (item.type === undefined && item.shape === undefined) throw new TypeError(`${place} has neither a "type", as a part has, nor a "shape"`);
-    const { explains, ...rest } = item as { explains?: (Unread | Told)[] };
+    const { explains, ...rest } = item as Fields & { explains?: (Unread | Told)[] };
+    if (rest.type === undefined && rest.shape === undefined) throw new TypeError(`${place} has neither a "type", as a part has, nor a "shape"`);
     const element = plain(rest, place, { uses: found.uses, field: "", drawer });
     if ("shape" in rest) {
       if (explains) throw new TypeError(`${place}: a shape has no "explains"`);

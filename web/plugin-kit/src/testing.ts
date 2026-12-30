@@ -35,12 +35,12 @@ export interface Played {
 /** An error for a name that is none of these. */
 function lookAtNames(given: object, known: readonly string[], place: string, what: string): void {
   const strange = Object.keys(given).find((name) => !known.includes(name));
-  if (strange !== undefined) throw new TypeError(`${place}: ${noSuch(what, strange, known)}`);
+  if (strange !== undefined) throw new TypeError(`${place}: ${noSuch(what, strange, known, true)}`);
 }
 
 /** An event, as LeafPeek tells it: `event("exp_received", { amount: 40 })`. A test may leave out what its plugin does not look at. */
 export function event<Kind extends keyof Events>(kind: Kind, data: Partial<Events[Kind]> = {}, time = 0): ToPlugin {
-  const strange = noKind(kind, false);
+  const strange = noKind(kind, { parts: false, toDeveloper: true });
   if (strange !== undefined) throw new TypeError(`event: ${strange}`);
   lookAtNames(data, FIELDS[kind] as readonly string[], `event("${kind}")`, "field in its data");
   if (kind === "value_changed") for (const values of Object.values(data as Partial<Events["value_changed"]>)) if (typeof values === "object" && values !== null) lookAtNames(values, ANNOUNCED, `event("${kind}")`, "value whose change is told");
@@ -82,7 +82,7 @@ export function play(plugin: Plugin | PluginFile, messages: Iterable<ToPlugin>, 
   let refused: string | undefined;
   let ended: Promise<unknown> = Promise.resolve();
   const drawings = Array.from(messages, (message) => {
-    if (!MESSAGES.includes(message?.type)) throw new TypeError(`a test's message: ${noSuch("type", String(message?.type), MESSAGES)}`);
+    if (!MESSAGES.includes(message?.type)) throw new TypeError(`a test's message: ${noSuch("type", String(message?.type), MESSAGES, true)}`);
     if (message.type === "state" || message.type === "now") at(message.time);
     if (message.type === "event") at(Math.max(message.event.time, elapsed));
     const used = message.type === "click" || message.type === "input" || message.type === "page" ? message : undefined;

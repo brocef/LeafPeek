@@ -37,7 +37,7 @@ test("what a format would write wrongly is an error", () => {
   expect([strict.clock(now, "UTC"), strict.age(-2), strict.priceRange(5, 5)]).toEqual(["2026-12-29 20:00", "0 s ago", "5 – 5"]);
   const ask = strict as unknown as Record<string, (...given: unknown[]) => unknown>;
   for (const [asked, why] of [
-    [() => strict.clock(812), "format.clock takes seconds since 1970, and this is a time of LeafPeek's own clock. Write format.clock(clock.secondsOf(event.time))"],
+    [() => strict.clock(812), "what format.clock takes is a time of LeafPeek's own clock, and has to be in seconds since 1970. Write clock.secondsOf(…) around it"],
     [() => strict.age(now - 812), "format.age takes how many seconds ago it was, both times from one clock"],
     [() => strict.priceRange(5000, 100), "format.priceRange takes the lower price first"],
     [() => ask.number(undefined), "what format.number takes has to be a number, and not undefined"],

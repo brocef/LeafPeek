@@ -1,4 +1,5 @@
 // Every piece of equipment's standard stats, and what each equipment scroll does. The rules are those of rust/reader/src/tables/equipment.rs.
+import { RECORDS } from "./fields.js";
 import { type Named, straight } from "./items.js";
 import { aText, aWhole, kindOf, oneOf } from "./words.js";
 
@@ -94,9 +95,11 @@ function aPiece(given: EquipmentRecord): true {
 /** @internal */
 export function equipmentTable(text: string, items: Named): EquipmentTable {
   const { equipment, scrolls } = JSON.parse(text) as Lines;
+  const statNames = [...new Set([...equipment.map(({ stats }) => stats), ...scrolls.map(({ adds }) => adds)].flatMap(Object.keys))].sort();
+  const stats = RECORDS.statsOf(statNames);
   const byId = new Map<number, EquipmentRecord>(), byName = new Map<string, EquipmentRecord[]>();
-  for (const { id, name, gender, slots, stats } of equipment) {
-    const piece: EquipmentRecord = Object.freeze({ id, name, gender, kind: Math.floor(id / 10_000), slots, stats: Object.freeze(stats) });
+  for (const { id, name, gender, slots, stats: its } of equipment) {
+    const piece: EquipmentRecord = Object.freeze(RECORDS.piece.alone({ id, name, gender, kind: Math.floor(id / 10_000), slots, stats: Object.freeze(stats.alone(its)) }));
     byId.set(id, piece);
     byName.set(straight(name), [...(byName.get(straight(name)) ?? []), piece]);
   }
@@ -106,9 +109,8 @@ export function equipmentTable(text: string, items: Named): EquipmentTable {
     const ofKind = byKind.get(kind) ?? [];
     byKind.set(kind, ofKind);
     // Two of one name do the same
-    if (!ofKind.some((other) => other.name === name)) ofKind.push(Object.freeze({ name, kind, tier, success, destroy, adds: Object.freeze(adds) }));
+    if (!ofKind.some((other) => other.name === name)) ofKind.push(Object.freeze(RECORDS.scroll.alone({ name, kind, tier, success, destroy, adds: Object.freeze(stats.alone(adds)) })));
   }
-  const statNames = [...new Set([...equipment.map(({ stats }) => stats), ...scrolls.map(({ adds }) => adds)].flatMap(Object.keys))].sort();
 
   return Object.freeze<EquipmentTable>({
     byId: (id) => byId.get(aWhole(id, "the ID that equipment.byId takes")) ?? null,

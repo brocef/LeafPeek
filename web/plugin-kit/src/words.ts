@@ -28,11 +28,14 @@ export function nearest(name: string, known: readonly string[]): string | undefi
   return first && first[1] <= Math.min(3, Math.max(1, Math.floor(name.length / 3))) ? first[0] : undefined;
 }
 
-/** That there is nothing of this name. The name itself is said only where it is nearly a known one, since any other can be a player's. */
-export function noSuch(what: string, name: unknown, known: readonly string[]): string {
+/**
+ * That there is nothing of this name. The name itself can be another player's, and this goes into the log: so only the known name that is nearest is said. With `toDeveloper`, for what is wrong in a test or a manifest and
+ * reaches no player's log, it is said too.
+ */
+export function noSuch(what: string, name: unknown, known: readonly string[], toDeveloper = false): string {
   const near = typeof name === "string" ? nearest(name, known) : undefined;
-  if (near !== undefined) return `there is no ${what} "${String(name)}". Did you mean "${near}"?`;
-  return `there is no ${what} of this name. ${known.length > 0 ? `There are ${known.join(", ")}` : "There are none"}`;
+  if (near === undefined) return `there is no ${what} of this name. ${known.length > 0 ? `There are ${known.join(", ")}` : "There are none"}`;
+  return toDeveloper ? `there is no ${what} "${String(name)}". Did you mean "${near}"?` : `there is no such ${what}; did you mean "${near}"?`;
 }
 
 export function aText(value: unknown, place: string): string {

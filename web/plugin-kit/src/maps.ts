@@ -1,4 +1,5 @@
 // Every map of the game. The rules are those of rust/reader/src/tables/maps.rs.
+import { RECORDS } from "./fields.js";
 import { straight } from "./items.js";
 import { aWhole } from "./words.js";
 
@@ -23,7 +24,7 @@ export function mapsTable(text: string): MapsTable {
   const byId = new Map<number, MapRecord>(), byTitle = new Map<string, MapRecord[]>();
   const titleOf = (street: string, name: string): string => `${straight(street)}\n${straight(name)}`;
   for (const { id, name, street, region, town } of (JSON.parse(text) as { maps: MapRecord[] }).maps) {
-    const map: MapRecord = Object.freeze({ id, name, street, region, town });
+    const map: MapRecord = Object.freeze(RECORDS.map.alone({ id, name, street, region, town }));
     byId.set(id, map);
     byTitle.set(titleOf(street, name), [...(byTitle.get(titleOf(street, name)) ?? []), map]);
   }

@@ -92,12 +92,12 @@ export const FIELDS: { readonly [Kind in keyof Events]: readonly (keyof Events[K
 /** Two that had other names once. */
 const RENAMED: Readonly<Record<string, string>> = { session_started: "stint_started", session_ended: "stint_ended" };
 
-/** Why this is no kind of event, or undefined. `parts`: whether the change of one value is one here. @internal */
-export function noKind(kind: unknown, parts = true): string | undefined {
+/** Why this is no kind of event, or undefined. `parts`: whether the change of one value is one here. `toDeveloper`: as `noSuch` has it. @internal */
+export function noKind(kind: unknown, { parts = true, toDeveloper = false } = {}): string | undefined {
   if (typeof kind !== "string") return `the kind of an event is a text, and not ${kindOf(kind)}`;
   if (Object.hasOwn(FIELDS, kind)) return undefined;
   if (Object.hasOwn(RENAMED, kind)) return `the event ${kind} is now called ${RENAMED[kind]}`;
   const value = /^value_changed:(.*)$/s.exec(kind)?.[1];
-  if (value === undefined || !parts) return noSuch("event", kind, Object.keys(FIELDS));
-  return ANNOUNCED.includes(value) ? undefined : `${noSuch("value whose change is told", value, ANNOUNCED)}. Look at any other in state.values`;
+  if (value === undefined || !parts) return noSuch("event", kind, Object.keys(FIELDS), toDeveloper);
+  return ANNOUNCED.includes(value) ? undefined : `${noSuch("value whose change is told", value, ANNOUNCED, toDeveloper)}. Look at any other in state.values`;
 }

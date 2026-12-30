@@ -1,6 +1,7 @@
 // The rules are those of rust/helpers/src/shop_slots.rs, whose head says why; rust/books/helpers.jsonl holds both to the same answers.
 import type { State } from "../messages.js";
 import type { PlayerShop, PlayerShopRow } from "../values.js";
+import { ANSWERS } from "../fields.js";
 import { aWhole, kindOf } from "../words.js";
 import { aState, lookedAtFor, rounded, shopInSight } from "./common.js";
 import { SHOP_WINDOW } from "./shop-window.js";
@@ -43,7 +44,7 @@ export function slotOf(spot: ShopSpot | null, pages: number | null): ShopSlot | 
   if (typeof spot !== "object" || !("page" in spot) || !("row" in spot)) throw new TypeError(`slotOf takes a spot first, as ShopSlots.spot(at) gives it, and not ${typeof spot === "object" ? "another object" : kindOf(spot)}`);
   if (pages !== null) aWhole(pages, "the number of pages, which slotOf takes second,", 0);
   const known = pages !== null && pages > 1 ? pages : null;
-  const slot = (page: number, certain: boolean): ShopSlot => ({ number: ROWS * page + spot.row + 1, certain });
+  const slot = (page: number, certain: boolean): ShopSlot => ANSWERS.slot.alone({ number: ROWS * page + spot.row + 1, certain });
   if (spot.page === "top") return slot(0, true);
   if (spot.page === "bottom") return slot((known ?? 2) - 1, known !== null);
   const page = known === null ? null : stands(spot.page, known);
@@ -210,7 +211,7 @@ export class ShopSlots {
   /** Where a row of the last picture stands, by its place in `rows` from 0; null while the page is not known. Keep it, and ask `slotOf` for its number later. */
   spot(row: number): ShopSpot | null {
     aWhole(row, "the row, from 0, that ShopSlots takes", 0);
-    return this.#page === null ? null : { page: this.#page, row };
+    return this.#page === null ? null : ANSWERS.spot.alone({ page: this.#page, row });
   }
 
   /** The number to show for a row of the last picture: "7", "7?" when it is only likely, "?+1" when the page is not known. */

@@ -2,6 +2,7 @@
 import type { Event, State } from "../messages.js";
 import type { Description, Values } from "../values.js";
 import { ofLeafPeek } from "../clocks.js";
+import { ANSWERS } from "../fields.js";
 import { aNumber, aText, kindOf, options } from "../words.js";
 import { aState, equal } from "./common.js";
 
@@ -83,7 +84,7 @@ export class Presence {
     ofLeafPeek(time, "the time, which Presence.sign takes first,");
     aText(words, "the sign in words, which Presence.sign takes second,");
     if (time <= this.#quietSince) return null; // told late, after a newer one
-    const ended = { start: this.#quietSince, end: time, sign: words, away: this.#foundAt !== null };
+    const ended = ANSWERS.silence.alone({ start: this.#quietSince, end: time, sign: words, away: this.#foundAt !== null });
     this.#quietSince = time;
     this.#foundAt = null;
     return ended;

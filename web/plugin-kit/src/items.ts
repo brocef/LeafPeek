@@ -1,4 +1,5 @@
 // The game's items, as the readers know them. The rules are those of rust/reader/src/tables/items.rs and icons.rs.
+import { RECORDS } from "./fields.js";
 import { aText, aWhole, oneOf } from "./words.js";
 
 export type Category = "Equip" | "Use" | "Setup" | "Etc" | "Cash";
@@ -88,7 +89,7 @@ export function namedItems(text: string): Named {
     const [{ name, category, sub_category }] = lines as [Line];
     const ids = lines.map(({ id }) => id);
     // Frozen: two plugins of one test have the same ones
-    const item: ItemRecord = Object.freeze({
+    const item: ItemRecord = Object.freeze(RECORDS.item.alone({
       name,
       category,
       ids: Object.freeze(ids),
@@ -98,7 +99,7 @@ export function namedItems(text: string): Named {
       cash: lines.some((line) => line.cash === true),
       one_item: lines.every((line) => line.one_item === true),
       npc_price: same(lines.map((line) => line.npc_price)),
-    });
+    }));
     for (const id of ids) byId.set(id, item);
     byName.set(straight(name), [...(byName.get(straight(name)) ?? []), item]);
   }

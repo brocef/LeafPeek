@@ -1,6 +1,7 @@
 // The rules are those of rust/helpers/src/remembered.rs, and rust/books/helpers.jsonl holds both to the same answers.
 import type { State } from "../messages.js";
 import type { EquipmentNumbers, PlayerShop, PlayerShopRow } from "../values.js";
+import { ANSWERS } from "../fields.js";
 import { options } from "../words.js";
 import { aState, equal, lookedAtFor, shopInSight, valueFor } from "./common.js";
 import { type ReadRows, type ShopPage, ShopSlots, counted, differ, readRows, shownPage } from "./shop-slots.js";
@@ -339,12 +340,12 @@ export class RememberedShop {
     if (now.seller === null) this.#stayed = false; // the next picture can be of another shop with the same title
     this.#cover(read, state.time, learns ? page : null);
     this.#page = showing ? showing.sheet.name : (now.bar ?? this.#likely(read, rows.length));
-    this.#rows = rows.slice(0, showing?.sheet.length ?? rows.length).map((entry, place): RememberedRow => {
+    this.#rows = rows.slice(0, showing?.sheet.length ?? rows.length).map((entry, place) => ANSWERS.row.alone(((): RememberedRow => {
       if (entry) return { entry, readAt: looked, coveredSince: null, left: false, byBar: now.bar !== null, remembered: false };
       const kept = !showing ? undefined : !showing.waiting ? showing.sheet.rows.get(place) : showing.waiting.has(place) ? showing.sheet.waiting.get(place) : undefined;
       if (!kept) return { entry: null, readAt: null, coveredSince: null, left: false, byBar: false, remembered: false };
       return { entry: kept.entry, readAt: kept.readAt, coveredSince: kept.since, left: kept.left, byBar: kept.byBar, remembered: kept.since !== null };
-    });
+    })()));
   }
 
   /** Whether the picture is certainly of the shop remembered, or of the first one. Another one makes it forget. */

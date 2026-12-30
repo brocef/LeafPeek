@@ -22,7 +22,7 @@ export type TableTexts = Readonly<Record<string, string>>;
 /** The texts of the files for these tables, for what runs a plugin and for tests. `read` gives the text of one file, such as "items.json". */
 export function tableTexts(names: readonly string[], read: (file: string) => string): TableTexts {
   const wrong = names.find((name) => !Object.hasOwn(FILES, name));
-  if (wrong !== undefined) throw new Error(noSuch("table", wrong, TABLES));
+  if (wrong !== undefined) throw new Error(noSuch("table", wrong, TABLES, true));
   const files = new Set(names.flatMap((name) => FILES[name as TableName]));
   return Object.fromEntries([...files].map((file) => [file, read(file)]));
 }

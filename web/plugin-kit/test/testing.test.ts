@@ -171,6 +171,10 @@ test("a setting that LeafPeek would leave out is an error, and so is a test's th
   // One for the player's own computer is missing in a page, as LeafPeek leaves it out there
   const local = declared("{type: integer, default: 3, local: true, description: x}");
   expect([undefined, "program" as const].map((where) => { let has; play(({ settings }) => { has = "goal" in settings; }, [state()], { manifest: local, where }); return has; })).toEqual([false, true]);
+  // To read it there all the same says why it is missing
+  const reads = (text: string): string => play(({ settings, draw }) => draw(() => [{ type: "notice", text: String(settings.goal) }]), [state()], { manifest: text }).log[0];
+  expect(reads(local)).toBe('TypeError: the setting goal is there only in local development, since the manifest says "local: true" of it, and never in a web page. Ask `"goal" in settings` before you read it');
+  expect(reads(manifest("reads: []"))).toBe("TypeError: there is no setting of this name. There are none");
 });
 
 test("the YAML of a manifest is read as LeafPeek reads it", () => {

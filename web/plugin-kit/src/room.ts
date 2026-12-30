@@ -1,6 +1,7 @@
 // How much of the limits of a drawing something takes. LeafPeek counts the same (rust/types/src/ui/check.rs); limits.ts says what counts.
 import { collected, type Collected } from "./actions.js";
 import type { Drawn, ListOf, Room } from "./drawn.js";
+import { own } from "./fields.js";
 import { COUNTED } from "./limits.js";
 
 // A letter outside of the basic range has two places in a JavaScript text
@@ -53,5 +54,5 @@ export function roomOf({ shapes, parts, explains }: Pick<Collected, "shapes" | "
 }
 
 export function room(drawn: ListOf<Drawn>): Room {
-  return roomOf(collected(drawn, "room"));
+  return own("what room gives", roomOf(collected(drawn, "room")));
 }

@@ -51,7 +51,7 @@ function names(field: string, given: unknown, example: string, why: (name: strin
 
 function knownFields(given: Fields, known: readonly string[], where: string): void {
   const strange = Object.keys(given).find((name) => !known.includes(name));
-  if (strange !== undefined) throw wrong(`${where}${noSuch("field", strange, known)}`);
+  if (strange !== undefined) throw wrong(`${where}${noSuch("field", strange, known, true)}`);
 }
 
 function truth(given: Fields, field: string, usual: boolean, where: string): boolean {
@@ -125,12 +125,14 @@ export function declared(text: string): Known {
   const groups = declarations(given.groups, "groups", ["description", "shown"], LONGEST_GROUP);
   if (groups.length > MOST_GROUPS) throw wrong(`it has more than ${MOST_GROUPS} "groups"`);
   for (const [, its, where] of groups) truth(its, "shown", true, where);
+  const settings = new Map(declarations(given.settings, "settings", OF_A_SETTING, LONGEST_DESCRIPTION).map(([one, its, where]) => [one, setting(one, its, where)]));
   return {
-    events: names("events", events, "[exp_received]", (kind) => noKind(kind)),
-    reads: reads === "all" ? "all" : names("reads", reads, "[player_shop]", (panel) => (PANELS.includes(panel) ? undefined : noSuch("panel", panel, PANELS))),
-    tables: names("tables", tables, "[items]", (table) => (TABLES.includes(table) ? undefined : noSuch("table", table, TABLES))),
+    events: names("events", events, "[exp_received]", (kind) => noKind(kind, { toDeveloper: true })),
+    reads: reads === "all" ? "all" : names("reads", reads, "[player_shop]", (panel) => (PANELS.includes(panel) ? undefined : noSuch("panel", panel, PANELS, true))),
+    tables: names("tables", tables, "[items]", (table) => (TABLES.includes(table) ? undefined : noSuch("table", table, TABLES, true))),
     groups: groups.map(([group]) => group),
-    settings: new Map(declarations(given.settings, "settings", OF_A_SETTING, LONGEST_DESCRIPTION).map(([one, its, where]) => [one, setting(one, its, where)])),
+    settings,
+    localSettings: [...settings].filter(([, { local }]) => local).map(([one]) => one),
   };
 }
 
@@ -138,7 +140,7 @@ export function declared(text: string): Known {
 export function lookAtSettings(given: Settings, known: ReadonlyMap<string, Declared>): void {
   for (const [name, value] of Object.entries(given)) {
     const its = known.get(name);
-    if (!its) throw new TypeError(`the test's settings: ${noSuch("setting", name, [...known.keys()])}`);
+    if (!its) throw new TypeError(`the test's settings: ${noSuch("setting", name, [...known.keys()], true)}`);
     if (!fits(value, its)) throw new TypeError(`the test's settings: ${name} has to be ${takes(its)}${typeof value === "number" ? "" : `, and not ${kindOf(value)}`}`);
   }
 }
