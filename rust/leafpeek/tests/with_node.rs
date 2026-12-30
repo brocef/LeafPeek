@@ -214,14 +214,21 @@ fn made_up(folder: &Path, script: &str) {
     std::fs::set_permissions(folder.join("node"), std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-#[cfg(unix)]
+/// Puts a program in Node's place that is of no use. Windows starts no script by such a name, so there it is this test's own program, which knows no `--version` and says none.
+fn no_use(folder: &Path) {
+    #[cfg(unix)]
+    made_up(folder, "echo v22.14.0");
+    #[cfg(windows)]
+    std::fs::copy(std::env::current_exe().unwrap(), folder.join("node.exe")).unwrap();
+}
+
 #[test]
-fn a_newer_node_is_found_behind_one_that_is_too_old() {
+fn a_newer_node_is_found_behind_one_that_is_of_no_use() {
     let Some(node) = node() else { return };
     let folder = Folder::new();
     let bin = folder.0.join("old");
     std::fs::create_dir(&bin).unwrap();
-    made_up(&bin, "echo v22.14.0");
+    no_use(&bin);
     plugin(&folder, "counts.js", "counts", COUNTS);
     let (run, port) = started(&folder.0, Path::new(&std::env::join_paths([&bin, &node]).unwrap()));
     goes_on(port);
