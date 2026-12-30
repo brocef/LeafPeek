@@ -3,5 +3,6 @@ title: Players run LeafPeek only in the browser; the overlay is the one program 
   their computer
 stage: implement
 priority: medium
+parent: leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
 blocked-by:
 - leafpeek.work/2026-12-27-the-switch-python-leaves-main-and-the-documents-speak-of-the-rust-version

@@ -3,3 +3,4 @@ title: The overlay only draws what a fixed, checked description says, and tells 
   plugin what was clicked
 stage: implement
 priority: medium
+parent: leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
