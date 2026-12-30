@@ -32,7 +32,7 @@ test("the reader hears a plugin's texts and nothing else, and ends one that send
   assert.deepEqual([error.why.split("\n")[0], error.log], ["Error: made up", ["a line"]]);
   assert.match(error.why, /made_up\.js:1:/); // the trace names the plugin's file
 
-  assert.equal(said.lines, 100); // of 5,000, and the plugin goes on
+  assert.ok(said.lines >= 100 && said.lines <= 201, `${said.lines} lines`); // of 10,000 at its start and while it draws, or once more as many where a second passed between the two; and the plugin goes on
   assert.deepEqual(said.answers, [7, 7, "draw"]);
 
   const { "small texts without a pause": flood, "large texts": large, "a text of 500,000,000 letters": longest, "small texts without a pause, before it is ready": early, "an error": broke, ...guarded } = said.guarded;

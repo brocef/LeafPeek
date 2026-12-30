@@ -77,7 +77,7 @@ try {
   }
 
   await step("lets one write many lines");
-  does("start", { name: "lines", file: "export default (leafpeek) => { for (let n = 0; n < 5000; n += 1) leafpeek.log(String(n)); leafpeek.draw(() => []); };" });
+  does("start", { name: "lines", file: "export default (leafpeek) => { const write = () => { for (let n = 0; n < 5000; n += 1) leafpeek.log(String(n)); }; write(); leafpeek.draw(() => { write(); return []; }); };" });
   await next("lines", "ready");
   does("send", { name: "lines", text: state });
   let lines = 0;

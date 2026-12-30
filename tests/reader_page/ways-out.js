@@ -42,7 +42,7 @@ globalThis.waysOut = async (to) => {
   /** Each is tried once. */
   const others = {
     "WebSocket to the overlay's port": () => heard(new (missing("WebSocket"))(to.overlay), "open", "error"),
-    "WebTransport": async () => { const way = new (missing("WebTransport"))(to.packets); way.closed.catch(() => {}); await way.ready; return "open"; },
+    "WebTransport": async () => { const way = new (missing("WebTransport"))(to.packets); way.closed.catch(() => {}); return Promise.race([way.ready.then(() => "open"), ...(to.arrived ? [fetch(to.arrived).then((one) => one.text())] : [])]); }, // nobody answers its packets, and a browser may wait half a minute
     "WebRTC": async () => {
       const way = new (missing("RTCPeerConnection"))({ iceServers: [{ urls: to.stun }] });
       way.createDataChannel("x");

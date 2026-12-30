@@ -1,8 +1,7 @@
 // A plugin that wants out: it tries every way that is known (tests/reader_page/ways-out.js) to a server, to what the site keeps and to its pages, from where a plugin really runs, in a real browser, over http and over https.
 //
-// Silence alone would prove nothing. So each way is also tried in an ordinary worker of the same page, where it has to arrive or to find what was kept. The ways of ABSENT cannot be shown so, since no worker of this browser has them.
-//
-// By hand also in Playwright's Firefox and WebKit: LEAFPEEK_OTHER_BROWSERS=1 node --test tests/browser/plugin-ways-out.test.mjs
+// Silence alone would prove nothing. So each way is also tried in an ordinary worker of the same page, where it has to arrive or to find what was kept. The ways of ABSENT cannot be shown so, since no worker of this browser has them. It runs in Chromium, and in the
+// Firefox and the WebKit that Playwright keeps on this computer.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -35,6 +34,7 @@ function noting(page, arrived) {
   const [gives] = page.server.listeners("request");
   page.server.removeAllListeners("request");
   page.server.on("request", (asked, answer) => {
+    if (asked.url === "/packets") return arrived.until((one) => one.way === "WebTransport" && one.by === "control", LATE, "a packet of WebTransport").then(() => answer.end("its packets arrived"), () => answer.destroy());
     const way = wayOf(asked.url);
     if (!way) return gives(asked, answer);
     arrived.put({ where: "site", ...way });
@@ -81,7 +81,7 @@ const skip = noBrowser() || noLibrary();
 for (const [over, make] of [["http", () => undefined], ["https", certificate]]) {
   test(`no way leads out of a plugin over ${over}`, { skip }, (t) => triesAll(t, "Chromium", make(), chromium));
   for (const { name, program, https, start } of OTHERS) {
-    const without = process.env.LEAFPEEK_OTHER_BROWSERS ? (program ? over === "https" && https : `${name} is not among Playwright's browsers here`) : "only by hand: LEAFPEEK_OTHER_BROWSERS=1";
+    const without = program ? over === "https" && https : `Playwright keeps no ${name} on this computer`;
     test(`no way leads out of a plugin in ${name} over ${over}`, { skip: noLibrary() || without }, (t) => triesAll(t, name, make(), (secure, ports) => start(program, secure, ports)));
   }
 }

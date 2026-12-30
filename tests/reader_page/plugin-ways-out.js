@@ -74,7 +74,7 @@ try {
     const worker = new Worker("/control.js");
     worker.onmessage = ({ data }) => settle(data);
     worker.onerror = ({ message }) => fail(new Error(message));
-    worker.postMessage(`${asks("control")}`);
+    worker.postMessage(`${asks("control")}\nto.arrived = "/packets";`);
   });
   await tell("/told", { around, plugin, control, heard, agent: navigator.userAgent });
 } catch (error) {

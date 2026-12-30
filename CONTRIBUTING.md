@@ -106,7 +106,7 @@ which Git ignores. `npm test` does so first.
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
-- **The ways out of a plugin** can also be tried in the Firefox and the WebKit that Playwright keeps on your computer: `LEAFPEEK_OTHER_BROWSERS=1 node --test tests/browser/plugin-ways-out.test.mjs`, after `npm run build`. WebKit is tried over http alone.
+- **The ways out of a plugin** are tried in the Firefox and the WebKit too that Playwright keeps on your computer. In WebKit this goes over http alone.
 - **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
 - **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 
