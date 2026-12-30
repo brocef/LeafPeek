@@ -69,11 +69,10 @@ export function loadedFrom(address: string, text: string, log: (line: string) =>
   const own = Object.fromEntries([...LANGUAGE, ...PROMISED].filter((name) => name in shared).map((name) => [name, shared[name]]));
   own.console = consoleFor(log);
   own.globalThis = own;
-  // With the last line an error names the file itself, and not the address by which Node loads it anew. In TypeScript Node writes another such line: see `withoutMark`
   // Every name that Node has besides is one of the file's own, without a value. So nothing changes for the test, which has them still
   let names = ["console", "globalThis", ...Object.getOwnPropertyNames(shared).filter((name) => !(name in own) && /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name))];
   for (;;) {
-    texts.set(its, `const { ${names.join(", ")} } = Function("return this")()[${JSON.stringify(GIVEN)}];${text}\n//# sourceURL=${address}`);
+    texts.set(its, `const { ${names.join(", ")} } = Function("return this")()[${JSON.stringify(GIVEN)}];${text}`);
     shared[GIVEN] = own;
     try {
       const { default: plugin } = process.getBuiltinModule("node:module").createRequire(address)(its);
