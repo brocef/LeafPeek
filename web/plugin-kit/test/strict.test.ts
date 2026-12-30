@@ -17,6 +17,8 @@ test("a misspelt setting, value or field of an event is an error that names the 
   expect(ask(({ settings }) => settings.gaol)).toBe('TypeError: there is no setting "gaol". Did you mean "goal"?');
   expect(ask((_, { values }) => values.player_shpo)).toBe('TypeError: state.values: there is no value "player_shpo". Did you mean "player_shop"?');
   expect(ask((_, { values }) => values.monsters)).toMatch(/^TypeError: state.values: there is no value of this name\. There are level, exp, /);
+  // What every object of JavaScript has is no misspelt name
+  expect(ask(({ settings }, { values }) => [`${settings}`, String(values), values.hasOwnProperty("level"), settings.toString()])).toBeUndefined();
   // One that was not read yet is no mistake
   expect(ask(({ settings }, { values }) => [settings.goal, values.player_shop, values.level, "gaol" in settings, "levl" in values])).toBeUndefined();
   const heard = (does: (data: any) => unknown): string | undefined => said(() => [], [event("exp_received", { amount: 4 }), event("value_changed", { old: null, new: { level: 4 } })], how, (leafpeek) => {
