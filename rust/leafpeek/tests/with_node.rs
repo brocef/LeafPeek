@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::Ordering;
@@ -21,7 +22,9 @@ fn node() -> Option<PathBuf> {
     };
     let found = std::env::split_paths(&std::env::var_os("PATH")?).filter(|folder| folder.join(name).is_file()).find(|folder| is_new(folder).is_some());
     if found.is_none() {
-        eprintln!("There is no Node 24 on PATH, so this test looked at nothing");
+        // Written past the test program, which shows what is printed only of a test that fails. `cargo dev test` looks for these words
+        let line = format!("LOOKED AT NOTHING: {}, since no folder of PATH has Node 24\n", std::thread::current().name().unwrap_or("a test"));
+        std::io::stderr().write_all(line.as_bytes()).unwrap();
     }
     found
 }
@@ -189,8 +192,8 @@ fn a_file_that_cannot_be_used_is_told_and_the_others_run() {
 fn off(folder: &Folder, node: &Path) -> String {
     plugin(folder, "counts.js", "counts", COUNTS);
     let (run, port) = started(&folder.0, node);
-    let its = shown(port, "counts").unwrap();
-    assert_eq!(its.get("on").and_then(Json::truth), Some(false));
+    // It is on until Node has answered
+    let its = when("the plugin stays on", || shown(port, "counts").filter(|its| its.get("on").and_then(Json::truth) == Some(false)));
     ended(run);
     assert!(!folder.0.join("plugin-data/counts").exists(), "it was started");
     its.get("problem").and_then(Json::text).unwrap().to_owned()
@@ -202,18 +205,58 @@ fn without_node_a_plugin_is_off_and_its_page_says_why() {
     assert_eq!(off(&folder, &folder.0.join("empty")), "The counts is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again");
 }
 
+/// Puts a script in Node's place.
+#[cfg(unix)]
+fn made_up(folder: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::write(folder.join("node"), format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(folder.join("node"), std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_newer_node_is_found_behind_one_that_is_too_old() {
+    let Some(node) = node() else { return };
+    let folder = Folder::new();
+    let bin = folder.0.join("old");
+    std::fs::create_dir(&bin).unwrap();
+    made_up(&bin, "echo v22.14.0");
+    plugin(&folder, "counts.js", "counts", COUNTS);
+    let (run, port) = started(&folder.0, Path::new(&std::env::join_paths([&bin, &node]).unwrap()));
+    goes_on(port);
+    ended(run);
+}
+
+#[cfg(unix)]
+#[test]
+fn leafpeek_starts_without_waiting_for_node() {
+    let Some(node) = node() else { return };
+    let folder = Folder::new();
+    let (bin, answers) = (folder.0.join("slow"), folder.0.join("answers"));
+    std::fs::create_dir(&bin).unwrap();
+    assert!(Command::new("mkfifo").arg(&answers).status().unwrap().success());
+    made_up(&bin, &format!("[ \"$1\" = --version ] && read -r _ < '{}'\nexec '{}' \"$@\"", answers.display(), node.join("node").display()));
+    plugin(&folder, "counts.js", "counts", COUNTS);
+    let (run, port) = started(&folder.0, &bin);
+    assert_eq!(shown(port, "counts").unwrap().get("on").and_then(Json::truth), Some(true));
+    assert!(!folder.0.join("plugin-data/counts").exists(), "it was started before Node answered");
+    // Opened for both, so that this waits for no reader, and kept, so that nothing is lost before there is one
+    let mut answer = std::fs::OpenOptions::new().read(true).write(true).open(&answers).unwrap();
+    answer.write_all(b"now\n").unwrap();
+    goes_on(port);
+    ended(run);
+}
+
 /// Of each made-up Node: what it prints, its exit code, and what is said of it.
 #[cfg(unix)]
 #[test]
 fn a_node_that_is_too_old_or_says_nothing_is_named() {
-    use std::os::unix::fs::PermissionsExt;
-
     for (prints, exit, said) in [("v22.14.0", 0, "v22.14.0"), ("hello", 0, "one that does not say its version"), ("v24.0.0", 1, "one that does not say its version")] {
         let folder = Folder::new();
         let bin = folder.0.join("bin of mine");
         std::fs::create_dir(&bin).unwrap();
-        std::fs::write(bin.join("node"), format!("#!/bin/sh\necho {prints}\nexit {exit}\n")).unwrap();
-        std::fs::set_permissions(bin.join("node"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        made_up(&bin, &format!("echo {prints}\nexit {exit}"));
         let place = Path::new("~").join("bin of mine/node");
         assert_eq!(off(&folder, &bin), format!("The counts is off: it needs Node 24, and the one found, {}, is {said}. Start LeafPeek again with a newer one", place.display()));
     }

@@ -34,6 +34,9 @@ pub type OwnCommand = Arc<dyn Fn(&Manifest) -> Result<Option<Vec<OsString>>, Str
 /// Why a plugin may not run here (`Starts::barred`).
 pub type Barred = Arc<dyn Fn(&Manifest) -> Option<String> + Send + Sync>;
 
+/// Whether that is known by now (`Starts::ready`).
+pub type Ready = Arc<dyn Fn(&Manifest) -> bool + Send + Sync>;
+
 /// Starts each plugin as a program of its own.
 pub struct Programs {
     pub processes: Arc<dyn Processes>,
@@ -44,11 +47,16 @@ pub struct Programs {
     /// any other, whose plugin.yaml says it.
     pub own: OwnCommand,
     pub barred: Barred,
+    pub ready: Ready,
 }
 
 impl Starts for Programs {
     fn barred(&self, manifest: &Manifest) -> Option<String> {
         (self.barred)(manifest)
+    }
+
+    fn ready(&self, manifest: &Manifest) -> bool {
+        (self.ready)(manifest)
     }
 
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
@@ -404,8 +412,14 @@ mod tests {
             if let Some(manifest) = &mut manifest {
                 manifest.command = command.iter().map(|&word| word.to_string()).collect();
             }
-            let programs =
-                Programs { processes, files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| Ok(None)), barred: Arc::new(|_| None) };
+            let programs = Programs {
+                processes,
+                files: Arc::new(files::Disk),
+                environment: std::env::vars_os().collect(),
+                own: Arc::new(|_| Ok(None)),
+                barred: Arc::new(|_| None),
+                ready: Arc::new(|_| true),
+            };
             let data = folder.join("data").join("one");
             let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
                 programs.start(Start {

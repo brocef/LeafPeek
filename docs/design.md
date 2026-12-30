@@ -2514,7 +2514,8 @@ the stint had just begun (its first values are `first`), and its totals say from
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate environments and frames for plugins come later.
 **A plugin can also be one file in JavaScript** (since 2026-12-30, so far only in `leafpeek run` on a developer's computer; docs/plugins.md, "With the kit"). Its manifest stands in the comment at its head. The core checks it more
-strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can. The
+strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
+LeafPeek's start does not wait until Node has said its version: the plugin is on meanwhile, its events wait for it, and it starts, or is turned off with the reason, at the first step after that. The
 file is not shut in: it is the developer's own code.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
 embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin

@@ -68,7 +68,7 @@ export default (leafpeek) => {
 ```
 
 - **The comment at the top is the manifest.** LeafPeek reads it before any of your code runs. It holds what `plugin.yaml` holds ("Writing one", below), without `command`, and besides:
-  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`;
+  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`, and not `core` or a name that Windows keeps for itself, such as `con`, `nul` or `com1`;
   - `version`: three numbers;
   - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
@@ -406,7 +406,7 @@ A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by Leaf
 `leafpeek run` starts a plugin's file on your own computer. It needs:
 
 - **a copy of LeafPeek's repository,** and a LeafPeek that was built in it and lies there: `cargo run --release -p leafpeek -- run`, in `rust/`;
-- **Node 24 or newer,** in a folder that `PATH` names. Without it the plugin is off, and its page says so.
+- **Node 24 or newer,** in a folder that `PATH` names. One that is too old may stand before it. Without it the plugin is off, and its page says so.
 
 Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins. Its own name does not matter, as long as it ends in `.js`: the plugin is called what `name` in the manifest says. Then start LeafPeek.
 
@@ -419,6 +419,7 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
 - **An error in a timer** or in a promise is told in the log, and the plugin goes on.
 - **One that ends or hangs** is started again, and is turned off after five times in 10 minutes, as any plugin. Nothing else stops for it.
+- **It ends with LeafPeek,** also when LeafPeek itself is ended without a word while the plugin loops.
 - **A name can be there once.** Of two files with one name the second is left out, and so is one with the name of a plugin of LeafPeek's. The log says so.
 
 ### Trying it without the game

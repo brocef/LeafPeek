@@ -147,11 +147,7 @@ impl<'a> Looked<'a> {
 
     /// The names of an entry. YAML reads the name `on` as true, which a 1 is not.
     fn names(&self, of: Id) -> Vec<String> {
-        self.0
-            .pairs(of)
-            .iter()
-            .map(|&(name, _)| if is_true(self.0.get(name)) { "on".to_owned() } else { written(self.0.get(name)) })
-            .collect()
+        self.0.pairs(of).iter().map(|&(name, _)| if is_true(self.0.get(name)) { "on".to_owned() } else { written(self.0.get(name)) }).collect()
     }
 
     fn known_fields(&self, of: Id, known: &[&str], place: &str) -> Result<(), String> {

@@ -496,7 +496,13 @@ impl Running {
             Some(process) => process,
             None => {
                 let start_at = if process.is_some() { locked(&self.state).start_at } else { start_at };
-                if !self.on() || now < start_at {
+                if !self.on() || now < start_at || !self.given.starts.ready(&self.manifest) {
+                    return;
+                }
+                if let Some(why) = self.given.starts.barred(&self.manifest) {
+                    locked(&self.state).on = false; // known only now
+                    self.forget();
+                    self.is_barred(&why);
                     return;
                 }
                 match self.start(now) {

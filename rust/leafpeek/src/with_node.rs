@@ -4,7 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
 use host::plugins::Manifest;
@@ -30,15 +30,22 @@ struct Found {
     tables: PathBuf,
 }
 
-/// Looks for Node when the first plugin needs it, and once for as long as LeafPeek runs.
+/// Looks for Node when the first plugin needs it, and once for as long as LeafPeek runs. A thread of its own does so, since a Node can take long to say its version, and
+/// LeafPeek's start waits for nobody's.
 pub struct WithNode {
+    places: Arc<Places>,
+    asked: Once,
+    found: Arc<OnceLock<Result<Found, String>>>,
+}
+
+/// Where it is looked for, and with what.
+struct Places {
     program: PathBuf,
     home: PathBuf,
     folders: OsString,
     system: System,
     environment: Vec<(OsString, OsString)>,
     processes: Arc<dyn Processes>,
-    found: OnceLock<Result<Found, String>>,
 }
 
 /// The folders in which a system looks for programs, as the environment has them. Windows calls the variable `Path`, and any other spelling is the same there.
@@ -54,21 +61,58 @@ fn major(version: &str) -> Option<u32> {
 
 impl WithNode {
     pub fn new(around: &Around) -> Self {
-        Self {
+        let places = Places {
             program: around.program.clone(),
             home: around.home.clone(),
             folders: folders(&around.environment, around.system),
             system: around.system,
             environment: around.environment.clone(),
             processes: around.processes.clone(),
-            found: OnceLock::new(),
-        }
+        };
+        Self { places: Arc::new(places), asked: Once::new(), found: Arc::default() }
     }
 
-    fn found(&self) -> Result<&Found, String> {
-        self.found.get_or_init(|| self.look()).as_ref().map_err(Clone::clone)
+    /// None until it is known.
+    fn found(&self) -> Option<&Result<Found, String>> {
+        self.asked.call_once(|| {
+            let (places, found) = (self.places.clone(), self.found.clone());
+            let look = move || _ = found.set(places.look());
+            if std::thread::Builder::new().name("leafpeek node".to_owned()).spawn(look).is_err() {
+                _ = self.found.set(self.places.look());
+            }
+        });
+        self.found.get()
     }
 
+    /// Whether it is known how this plugin is started, or that it cannot be.
+    pub fn ready(&self, manifest: &Manifest) -> bool {
+        manifest.package.is_none() || self.found().is_some()
+    }
+
+    /// Why this plugin cannot run here; None too while that is not known.
+    pub fn barred(&self, manifest: &Manifest) -> Option<String> {
+        manifest.package.as_ref().and_then(|_| self.found()?.as_ref().err().cloned())
+    }
+
+    /// The words that start this plugin; None for one that is no such file.
+    pub fn command(&self, manifest: &Manifest) -> Result<Option<Vec<OsString>>, String> {
+        let Some(package) = &manifest.package else { return Ok(None) };
+        let Found { node, kit, tables } = self.found().ok_or("Node has not said its version yet")?.as_ref().map_err(Clone::clone)?;
+        let list = |names: &mut dyn Iterator<Item = &str>| Json::from(names.map(Json::from).collect::<Vec<_>>());
+        let settings = settings::declarations(&manifest.settings.0, manifest.settings.1, &manifest.name, false).0;
+        let given = Object::new()
+            .with("file", manifest.folder.to_string_lossy().into_owned())
+            .with("events", list(&mut manifest.events.iter().map(String::as_str)))
+            .with("reads", list(&mut manifest.names.iter().flatten().map(String::as_str)))
+            .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
+            .with("tables", list(&mut package.tables.iter().map(String::as_str)))
+            .with("tables_folder", tables.to_string_lossy().into_owned())
+            .with("manifest", package.checksum.clone());
+        Ok(Some(vec![node.into(), kit.into(), Json::from(given).written().into()]))
+    }
+}
+
+impl Places {
     fn look(&self) -> Result<Found, String> {
         let top = task_folders::of_the_copy_with(&self.program).and_then(|tasks| tasks.parent().map(Path::to_path_buf));
         let (kit, tables) = top.map(|top| (top.join("web/plugin-kit/built/node.mjs"), top.join("leafpeek/tables"))).unwrap_or_default();
@@ -76,14 +120,18 @@ impl WithNode {
             return Err("it is written with the plugin kit, and only a LeafPeek that was built in a copy of its repository, and lies there, can start such a plugin".to_owned());
         }
         let name = if self.system == System::Windows { "node.exe" } else { "node" };
-        let node = std::env::split_paths(&self.folders).filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)).find(|path| path.is_file());
-        let node = node.ok_or_else(|| format!("it needs Node {LEAST}, and no folder of PATH has a Node. Install it and start LeafPeek again"))?;
-        let version = self.version(&node);
-        if version.as_deref().and_then(major).is_none_or(|major| major < LEAST) {
-            let version = version.as_deref().map(str::trim).filter(|version| major(version).is_some()).unwrap_or("one that does not say its version");
-            return Err(format!("it needs Node {LEAST}, and the one found, {}, is {version}. Start LeafPeek again with a newer one", shown(&node, Some(&self.home))));
+        // One that is too old may stand before a newer one. The first is named, as it is the one that the word `node` starts
+        let mut first = None;
+        for node in std::env::split_paths(&self.folders).filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)).filter(|path| path.is_file()) {
+            let version = self.version(&node);
+            if version.as_deref().and_then(major).is_some_and(|major| major >= LEAST) {
+                return Ok(Found { node, kit, tables });
+            }
+            first.get_or_insert((node, version));
         }
-        Ok(Found { node, kit, tables })
+        let (node, version) = first.ok_or_else(|| format!("it needs Node {LEAST}, and no folder of PATH has a Node. Install it and start LeafPeek again"))?;
+        let version = version.as_deref().map(str::trim).filter(|version| major(version).is_some()).unwrap_or("one that does not say its version");
+        Err(format!("it needs Node {LEAST}, and the one found, {}, is {version}. Start LeafPeek again with a newer one", shown(&node, Some(&self.home))))
     }
 
     /// What it prints as its version; None when it cannot be started or takes too long.
@@ -97,28 +145,6 @@ impl WithNode {
         let mut said = String::new();
         output.filter(|_| ended == Some(0))?.take(100).read_to_string(&mut said).ok()?;
         Some(said)
-    }
-
-    /// Why this plugin cannot run here.
-    pub fn barred(&self, manifest: &Manifest) -> Option<String> {
-        manifest.package.as_ref().and_then(|_| self.found().err())
-    }
-
-    /// The words that start this plugin; None for one that is no such file.
-    pub fn command(&self, manifest: &Manifest) -> Result<Option<Vec<OsString>>, String> {
-        let Some(package) = &manifest.package else { return Ok(None) };
-        let Found { node, kit, tables } = self.found()?;
-        let list = |names: &mut dyn Iterator<Item = &str>| Json::from(names.map(Json::from).collect::<Vec<_>>());
-        let settings = settings::declarations(&manifest.settings.0, manifest.settings.1, &manifest.name, false).0;
-        let given = Object::new()
-            .with("file", manifest.folder.to_string_lossy().into_owned())
-            .with("events", list(&mut manifest.events.iter().map(String::as_str)))
-            .with("reads", list(&mut manifest.names.iter().flatten().map(String::as_str)))
-            .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
-            .with("tables", list(&mut package.tables.iter().map(String::as_str)))
-            .with("tables_folder", tables.to_string_lossy().into_owned())
-            .with("manifest", package.checksum.clone());
-        Ok(Some(vec![node.into(), kit.into(), Json::from(given).written().into()]))
     }
 }
 
