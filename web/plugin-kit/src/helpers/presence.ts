@@ -47,6 +47,8 @@ export interface Silence {
  * message, HP or MP that falls, another map, a window that opens or closes. In doubt the player is there.
  *
  * Give it every state and every event, in the order in which they come. `see`, `hear` and `sign` each give the silence that a sign has just ended, or null.
+ *
+ * Times are those of a state or an event (`time`), never `clock.seconds()`, which is another clock.
  */
 export class Presence {
   readonly #awayAfter: number;
@@ -58,7 +60,7 @@ export class Presence {
   readonly #values = new Map<string, unknown>();
   #windows: Set<string> | null = null;
 
-  /** `time`: now, as a state's `time`. `awayAfter`: the seconds without a sign after which the player is away, 120 without it. */
+  /** `time`: the `time` of the first state. `awayAfter`: the seconds without a sign after which the player is away, 120 without it. */
   constructor(time: number, { awayAfter = AWAY_AFTER }: { awayAfter?: number } = {}) {
     this.#awayAfter = awayAfter;
     this.#quietSince = time;
@@ -70,7 +72,7 @@ export class Presence {
     return this.#foundAt === null ? null : this.#quietSince;
   }
 
-  /** A sign that your plugin knows of itself, such as a click on one of its buttons. */
+  /** A sign that your plugin knows of itself, such as a click on one of its buttons. `time`: that of the last state. */
   sign(time: number, words: string): Silence | null {
     if (time <= this.#quietSince) return null; // told late, after a newer one
     const ended = { start: this.#quietSince, end: time, sign: words, away: this.#foundAt !== null };

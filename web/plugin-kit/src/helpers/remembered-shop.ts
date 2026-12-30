@@ -15,9 +15,9 @@ const { rows: ROWS, firstRow: FIRST_ROW, pitch: PITCH } = SHOP_WINDOW;
 export interface RememberedRow {
   /** The row as it was read; null where nothing is known of it. */
   entry: PlayerShopRow | null;
-  /** When it was last read. */
+  /** When it was last read, on the clock of a state's `time`. */
   readAt: number | null;
-  /** Since when it is covered; null while it is read. */
+  /** Since when it is covered, on the same clock; null while it is read. */
   coveredSince: number | null;
   /** Whether its page was left, or can have been, since it was read. */
   left: boolean;

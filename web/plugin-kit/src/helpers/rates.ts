@@ -4,7 +4,9 @@ import { Stretches } from "./stretches.js";
 
 /**
  * How fast something grows, such as EXP per hour, over the last minutes that count. Time that is left out neither fills those minutes nor empties them: during a pause the rate
- * stands still, and after it the rate goes on from where it stood. Times are in seconds, as an event's `time`.
+ * stands still, and after it the rate goes on from where it stood.
+ *
+ * Times are those of a state or an event (`time`), never `clock.seconds()`, which is another clock.
  */
 export class RateTracker {
   /** So many seconds have to count before there is a rate. Over less it says little. */

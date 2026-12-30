@@ -6,7 +6,9 @@ export type Stretch = [start: number, end: number];
 
 /**
  * Time that does not count, such as a pause or the time while the game was minimised. Each second is left out once, whatever it is left out for: stretches that touch or overlap
- * become one. Times are in seconds, as an event's `time`.
+ * become one.
+ *
+ * Times are those of a state or an event (`time`), never `clock.seconds()`, which is another clock.
  */
 export class Stretches {
   /** In order of time, and none touches another. */

@@ -210,7 +210,7 @@ test("two kills are counted", () => {
 | Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
 
 - **Those with a capital letter are made with `new`,** once, where your plugin starts. They remember what you give them. The others are plain functions and numbers.
-- **All times are in seconds,** as `state.time` and an event's `time`.
+- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock: never hand its time to a helper.
 - **`null` means that it is not known.** No helper guesses.
 
 ### A rate, and time that does not count
@@ -277,7 +277,7 @@ export default (leafpeek) => {
 };
 ```
 
-- **It begins with the `time` of a state.** `leafpeek.clock` is another clock.
+- **It begins with the `time` of a state.**
 - **Give it every state and every event** that can hold a sign, in the order in which they come.
 - **`awaySince`** is the time of the last sign once the player is away, after 120 seconds without one. `new Presence(time, { awayAfter: 300 })` waits longer.
 - **`see` and `hear` give the silence that a sign has just ended,** or `null`: its `start`, `end`, `sign` (such as `"another map"`), and `away`, whether it was long enough.

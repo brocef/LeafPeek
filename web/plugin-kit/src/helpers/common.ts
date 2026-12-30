@@ -30,7 +30,7 @@ export function equal(one: unknown, other: unknown): boolean {
 
 /**
  * When this value was last read in a new look at the game, or null when it never was. While the game stands still a browser sends its last picture again: `read_at` then goes on, and
- * this stands still. So a look is new when this has changed.
+ * this stands still. So a look is new when this has changed. It is on the clock of a state's `time`.
  */
 export function lookedAt(state: State, name: keyof Values): number | null {
   const at = state.values[name]?.read_at ?? null;

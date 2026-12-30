@@ -79,7 +79,8 @@ function unmoved<Entry>(memory: HeldList<Entry> | null, key: readonly unknown[],
  * Takes in the list as it reads now, and gives the memory to keep for the next picture and the places to show. While the list has surely not moved, a place that does not read takes
  * what was remembered there. Else each place is as it reads, and nothing old comes back later.
  *
- * `key`: what says which part of the list is in sight, such as the tab and the scroll bar's position, with null for what does not read.
+ * `key`: what says which part of the list is in sight, such as the tab and the scroll bar's position, with null for what does not read. `readAt`: the `read_at` of the list's value,
+ * never `clock.seconds()`, which is another clock.
  */
 function remember<Entry, Where>(memory: HeldList<Entry, Where> | null, key: readonly unknown[], picture: readonly ListPlace<Entry, Where>[], readAt: number, rule: CoveredRule<Entry> = {}): {
   memory: HeldList<Entry, Where>;
