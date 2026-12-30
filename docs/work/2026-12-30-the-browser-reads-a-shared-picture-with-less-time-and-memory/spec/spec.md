@@ -67,6 +67,8 @@ Real shares follow the second rule. The stored captures from Chrome show it, on 
 - It takes the rows' places from what `copyTo` answers.
 - The program leaves out what is not shown.
 
+**The rule can change during a share,** when the browser moves the frames between the graphics chip and ordinary memory. Nothing in the frame says so. So while `own` is the way, a picture with colour in it is compared with the plain canvas again every two minutes of the pictures' own time. LeafPeek reads the canvas's pixels then, and the canvas goes at once. If the rule that was taken does not fit any more, the choice begins anew, with a line in the console. After a picture that told nothing the next try comes ten seconds later.
+
 ### The other ways to the pixels
 
 Tried when `own` cannot be used.
@@ -92,9 +94,10 @@ Tried when `own` cannot be used.
 |---|---|
 | The browser has no `copyTo`, or the frame names no format | the plain canvas |
 | The visible part has another size than the picture is shown in, or the frame is turned | the plain canvas, which scales and turns |
-| `copyTo` fails | this picture by the plain canvas, and all others of its kind too |
+| `copyTo` fails | this picture by the plain canvas, and the others of its kind too. After two minutes of the pictures' own time the choice begins anew, once in a share |
 | The program's memory grew while the copy was under way, so that the room is elsewhere | this picture by the plain canvas. The next is copied again |
-| `copyTo` gives no answer within 5 seconds | this picture by the plain canvas. Nothing is copied any more while this program runs, and its room is never used or given back, since the browser may still write there |
+| `copyTo` gives no answer within 5 seconds | this picture by the plain canvas. Nothing is copied any more while this program runs, in any kind of picture and any share, by neither of the two ways that copy. Its room is never used or given back, since the browser may still write there. An answer that comes after all changes nothing |
+| The share ends during a copy that then fails or is late | nothing. No canvas is made any more |
 
 The table holds for both ways that copy. With `copy`, rows have no gaps, because LeafPeek asks for that (`layout`).
 
@@ -134,5 +137,6 @@ Built only if a trial at the real pace shows a gain in an NPC shop beyond the sp
 
 - **LeafPeek has a conversion of its own,** which must follow the browser's. If a browser changes its rule, the comparison in each share's first pictures tells, and LeafPeek goes another way: slower, but right.
 - **Windows was not measured.** Its frames may come as BGRA, which `own` takes as well. What was chosen stands in the console.
+- **A picture that fits both rules** hides a change of the rule until the next comparison, two minutes later. Its own colours are right all the same, and pictures of the game have coloured edges nearly always.
 - **Colours that differ only later.** A way that was equal in three pictures could differ in a colour that none of them had. The formats' trial makes that unlikely; it is not proven for every graphics chip.
 - **Waiting inside a look** is new. Whatever ran safely because a look had no pause needs another look; criteria 2 and 3 cover what was found.

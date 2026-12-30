@@ -89,12 +89,18 @@ Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up fr
 - **LeafPeek tries `own` first.** The first three pictures of a share are drawn on the plain canvas, and what the program makes of the copy is compared with that. So LeafPeek finds the browser's rule, or that neither fits. When the colour lies in blocks, the browser's own `copy` is quicker, so LeafPeek tries that too and keeps `own` in reserve.
 - **Then, or when neither fits, it chooses among the other three.** The next three pictures go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
 - **The choice begins anew** when the size, the format, the visible part or the colour space changes, and with each share.
+- **While `own` is the way, it is compared again every two minutes,** counted by the pictures' own time. The browser may move the pictures between the graphics chip and ordinary memory during a share. Its rule for the colours changes then, and nothing in the frame says so.
+  - One picture with colour in it is drawn on a plain canvas, which goes at once, and LeafPeek reads that. When its own colours do not fit any more, it says so in the console and chooses anew.
+  - A picture that tells nothing, such as a grey one, is followed by another try ten seconds later.
+  - Two minutes, because a comparison is dear for one look and cheap over that time. It makes the look some 15 ms longer at 2560 x 1440 (9 become 25 ms in play), and there are 200 ms between two looks at the quickest pace. The browser's graphics process holds some 200 MB more for about a second.
+- **A copy that fails** means the plain canvas from then on. Two minutes later the ways are tried again, once in a share.
+- **After a copy that gives no answer within 5 seconds nothing is copied any more,** in this share or another, until LeafPeek starts anew. The browser may still write into the room that it was given, so that room is neither used nor given back.
 - **A picture without colour does not count,** since it would not show a difference.
 - **The graphics chip is tried only for some formats.** With I420 and I422 it mixes the colours of neighbouring pixels.
 - **Whenever a copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
 - **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "own", with the colour smoothed. ...`, with the time of a copy and how far the colours were off. For the other ways it names each one's time.
 
-A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped.
+A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped, and nothing is drawn any more, also when the copy fails.
 
 ## How a plugin is shut in
 
