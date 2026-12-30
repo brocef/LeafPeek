@@ -141,7 +141,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code (`rust/server/src/page_link.rs` and `rust/server/src/page_link/`) and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -3714,7 +3714,7 @@ computer, all plugins share the host's overlay.
 - **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame. If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/server/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
@@ -3979,7 +3979,8 @@ LeafPeek/
     around/                # what the host and the overlay are handed: the time, a pause, and the logs with their files
     host/                  # settings, plugins and their programs, and what the displays are shown
     screen/                # what a view of the host looks like on the overlay, and what its buttons do
-    server/                # the local page's server, the overlay's connection with a page, item icons
+    link/                  # the overlay's connection with a page in the browser, and taking a port
+    server/                # the local page's server, and item icons
     overlay/               # where everything on the overlay stands, without a call to the system
     system/                # what LeafPeek asks of an operating system (section 5)
     mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
@@ -4002,7 +4003,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system. `around` and `screen` use neither `host` nor `engine`: the overlay is to be a program without them.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system. `around`, `screen` and `link` use neither `host` nor `engine`: the overlay is to be a program without them.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.

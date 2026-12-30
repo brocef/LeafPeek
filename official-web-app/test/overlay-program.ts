@@ -1,5 +1,5 @@
 // A made-up overlay, for the tests of the page's side: what LeafPeek's program does as it is told in docs/displays.md of the repository, "The overlay for a page in your browser". The program's own side is
-// rust/server/src/page_link.rs, and tests/overlay_link/examples.json holds the examples that hold for both.
+// rust/link/src/page_link.rs, and tests/overlay_link/examples.json holds the examples that hold for both.
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
