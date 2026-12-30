@@ -24,6 +24,8 @@ pub struct Start<'a> {
     pub tasks_folder: Option<&'a Path>,
     pub on_collect: OnCollect,
     pub pictures_from: Option<String>,
+    /// Whether LeafPeek runs in development mode.
+    pub development: bool,
     pub hide: Option<Hide>,
     /// The core's log.
     pub core_log: Log,
@@ -37,7 +39,7 @@ impl Start<'_> {
         let tasks_folder = self.tasks_folder.as_ref().map(|folder| folder.to_string_lossy().into_owned());
         let pictures_from = self.pictures_from.clone().filter(|from| tasks_folder.is_some() && (from == "mac" || from == "windows"));
         let data_folder = self.data_folder.to_string_lossy().into_owned();
-        send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from })
+        send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from, development: self.development })
     }
 }
 

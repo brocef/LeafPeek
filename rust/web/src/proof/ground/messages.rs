@@ -95,6 +95,7 @@ fn made(given: &Json) -> Option<Json> {
             settings: settings(),
             tasks_folder: owned("tasks_folder"),
             pictures_from: owned("pictures_from"),
+            development: false,
         }),
         "click" => send::click(text("id")?),
         "input" => send::input(text("id")?, text("text")?),

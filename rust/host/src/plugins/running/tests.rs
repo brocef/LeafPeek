@@ -34,6 +34,7 @@ struct Made {
     at_end: Arc<Hook>,
     /// How it was told of pictures.
     told: Mutex<Vec<&'static str>>,
+    hello: Json,
 }
 
 impl Run for Made {
@@ -100,8 +101,9 @@ impl Starts for Makes {
     }
 
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
+        let hello = start.hello();
         let intake = Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock);
-        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default() });
+        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default(), hello });
         locked(&self.runs).push(run.clone());
         let meanwhile = locked(&self.at_start).take();
         if let Some(meanwhile) = meanwhile {
@@ -306,6 +308,21 @@ fn a_crash_of_the_development_plugin_ends_its_task_recording_and_that_of_another
         makes.newest().crashed.store(true, Ordering::SeqCst);
         plugins.step(1.0, Object::new());
         assert_eq!(ends.0.load(Ordering::SeqCst), usize::from(collects));
+    }
+}
+
+/// Each plugin is told of development mode, not only the one that may collect: any of LeafPeek's own can have something for a report.
+#[test]
+fn a_plugin_is_told_whether_it_is_development_mode() {
+    use types::FromJson;
+    use types::protocol::{Hello, ToPlugin};
+    for development in [true, false] {
+        let collector = development.then(|| (Arc::new(Ends(AtomicUsize::new(0))) as Arc<dyn Collector>, false));
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { collector, ..Besides::default() });
+        plugins.step(0.0, Object::new());
+        let hello = &makes.newest().hello;
+        assert_eq!(hello.get("development").and_then(Json::truth), development.then_some(true));
+        assert!(matches!(ToPlugin::from_json(hello), Some(ToPlugin::Hello(Hello { development: told, .. })) if told == development));
     }
 }
 
