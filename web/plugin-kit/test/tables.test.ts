@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { type LeafPeek, type MapRecord, type TableName, tableTexts } from "../src/index.js";
-import { play, state } from "../src/testing.js";
+import type { LeafPeek, MapRecord } from "../src/index.js";
+import { type TableName, play, state, tableTexts } from "../src/testing.js";
 import { answers, given } from "./given.js";
 
 test("each title has the maps that the Rust version gives", () => {
@@ -27,6 +27,16 @@ test("a table that the manifest does not name says how to name it", () => {
   // In a drawing it stands in the panel, as every error does
   const { last } = play((leafpeek) => leafpeek.draw(() => [leafpeek.items.several("Leaf") && { type: "notice", text: "x" }]), [state()]);
   expect(JSON.stringify(last?.panel)).toContain("tables: [items]");
+});
+
+test("a test hands over the tables that the manifest names, and the plugin gets no other", () => {
+  const all = tableTexts(["items", "maps"], (file) => readFileSync(new URL(`../../../leafpeek/tables/${file}`, import.meta.url), "utf8"));
+  const shown = (manifest: string, tables?: typeof all) => play((leafpeek) => leafpeek.draw(() => [{ type: "notice", text: `${leafpeek.items.several("Leaf")}` }]), [state()], { manifest, tables });
+  expect(shown("reads: []\ntables: [items]", all)).toMatchObject({ log: [], last: { panel: [{ type: "notice" }] } });
+  expect(JSON.stringify(shown("reads: []\ntables: [maps]", all).last?.panel)).toContain("leafpeek.items needs the table");
+  expect(() => shown("reads: []\ntables: [items]")).toThrow("lacks items.json");
+  expect(() => shown("reads: []\ntables: [item]", all)).toThrow("there is no table item");
+  expect(() => shown("reads: []\ntables: items", all)).toThrow("not a list of names, such as [items]");
 });
 
 test("only the files of the named tables are read, each once", () => {

@@ -563,6 +563,7 @@ impl Running {
                 }
             }),
             pictures_from: collector.and_then(|collector| collector.pictures_from()),
+            development: self.given.collector.is_some(), // what saves reports is there in development mode alone
             hide: self.given.hide.clone(),
             core_log: self.given.log.clone(),
             clock: self.given.clock.clone(),

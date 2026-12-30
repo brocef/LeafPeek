@@ -151,7 +151,9 @@ fn table(name: &str, data: &Json) -> String {
             entries(data, &["limits"])
                 .filter(|(_, one)| one.get("called").is_some())
                 .map(|(_, one)| {
-                    format!("| {} | {} {} | {} |", text(one, "called"), one.get("is").map(number).unwrap_or_default(), text(one, "unit"), text(one, "says")).replace("  |", " |")
+                    let (called, name) = (text(one, "called"), text(one, "name"));
+                    let called = if called == name { format!("`{name}`") } else { format!("{called}, `{name}`") };
+                    format!("| {called} | {} {} | {} |", one.get("is").map(number).unwrap_or_default(), text(one, "unit"), text(one, "says")).replace("  |", " |")
                 })
                 .collect(),
         ),

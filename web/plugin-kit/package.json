@@ -9,6 +9,10 @@
       "types": "./dist/plugin-kit.d.ts",
       "default": "./dist/index.js"
     },
+    "./running": {
+      "types": "./dist/running.d.ts",
+      "default": "./dist/running.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"

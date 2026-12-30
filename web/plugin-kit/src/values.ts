@@ -1,4 +1,4 @@
-// What LeafPeek reads: the values of a state, as rust/types/src/ has them. docs/plugins.md, "What your plugin reads", says which panel each one belongs to, and "Writing one" what
+// What LeafPeek reads: the values of a state, as rust/types/src/ has them and test/answers/states.ts shows them. docs/plugins.md, "What your plugin reads", says which panel each one belongs to, and "Writing one" what
 // to look out for. A value or an entry that is null was not read, or is not certain.
 
 /** x, y, width and height, in pixels of the game's interface. */
@@ -108,7 +108,7 @@ export interface Equipment {
   type: string;
   attack_speed: string | null;
   /** `level`, `str`, `dex`, `int`, `luk` and `fame`. */
-  requirements: Record<string, number>;
+  requirements: [need: string, amount: number][];
   jobs: string[];
   stats: Stat[];
   /** How many scrolls can still be used on it. */
@@ -179,6 +179,8 @@ export interface Values {
   level: number;
   exp: number;
   exp_percent: number;
+  /** How the game writes the EXP, such as "number_and_percent". */
+  exp_format: string;
   hp: number;
   hp_max: number;
   mp: number;

@@ -120,6 +120,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
   - `src/manifest.ts`: finds the comment at the head of a file. What it says is checked by the core alone
   - `src/testing.ts`: takes a plugin and messages, and gives back what it draws. It reads the form of the answer books
   - `test/kit.test.ts`, `test/testing.test.ts`, `test/plugin-has-no-browser.test.ts`
+  - After its review also: `src/running.ts`, the entry for what runs plugins (1b, 3a); `src/check.ts`, by which the function for tests says what LeafPeek would refuse; `src/yaml.ts` and `src/tested.ts`, by which it reads a plugin's file; and `cargo dev kit-states`, which writes what holds the kit's types to the core's messages
 - **There already from O 1a:** `src/elements.d.ts`.
 - **New, `examples/plugins/`:** `kill-counter.js`, the example of the spec.
 - **New:** `tests/node/example-plugins.test.mjs`, which runs each example with the function for tests.
@@ -414,6 +415,8 @@ Each has a request with what the spec says. None is planned yet. They lie beside
 | 10 | `2026-12-29-the-debugger-is-written-with-the-plugin-kit` | 4b, 4d, O 2 |
 | 11 | `2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit`, with a spec of its own | the trial, the database, its new books, O 2 |
 | 12 | `2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins` | the three plugins |
+
+**The Debugger's book holds old forms** (step 10): `text`, `box`, and rows without a type. The kit knows only the new ones. So its answers are compared after the core's own conversion: both the book's drawing and the kit's go through what the host does with a drawing before it passes it on (rust/types/src/ui/), and what comes out has to be equal. The book itself stays as it is.
 
 **What is entered as a blocker** is only what has to be finished as a whole. An item that waits for a single step of this one or of the overlay's names that step in its request.
 

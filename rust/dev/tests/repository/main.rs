@@ -13,6 +13,7 @@ mod debugger;
 mod elements;
 mod kit_answers;
 mod kit_helpers;
+mod kit_states;
 mod look;
 mod pictures;
 mod private;

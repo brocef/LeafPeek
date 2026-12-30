@@ -1,4 +1,5 @@
 // The messages between LeafPeek and a plugin, as JSON (docs/plugins.md, "In another language"). The kit reads and writes them, so a plugin sees only an `Event` and a `State`.
+// test/answers/states.ts, which the core writes, holds the types here to what is really sent.
 import type { AtTheTop, Part, Shape } from "./elements.js";
 import type { Values } from "./values.js";
 
@@ -10,7 +11,7 @@ export interface Event {
   kind: string;
   /** Which stretch of one character in one game window it belongs to. */
   stint: number;
-  /** In seconds, on the clock of a state's `time`. */
+  /** In seconds, on the clock of a state's `time`. `leafpeek.clock.secondsOf(time)` gives the seconds since 1970. */
   time: number;
   sequence: number;
   /** Each kind has other data. */
@@ -48,7 +49,7 @@ export interface Unread {
 
 /** What LeafPeek knows now. */
 export interface State {
-  /** In seconds, on a clock of LeafPeek's own. */
+  /** In seconds, on a clock of LeafPeek's own: no date. `leafpeek.clock.secondsOf(time)` gives the seconds since 1970. */
   time: number;
   /** Only those of the panels that the manifest names under `reads`, and of the status bar, the map, the world and the channel. One that was never read is missing. */
   values: { [Name in keyof Values]?: Reading<Values[Name]> };
@@ -72,6 +73,8 @@ export interface Hello {
   leafpeek?: string | null;
   data_folder?: string;
   settings?: Settings;
+  /** LeafPeek runs in development mode, and takes a plugin's `report`. Missing outside of it. */
+  development?: boolean;
 }
 
 /** From LeafPeek to a plugin. */

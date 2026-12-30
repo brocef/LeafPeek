@@ -5,5 +5,6 @@ Each file is a whole plugin in plain JavaScript, with no build step. [docs/plugi
 | File | What it shows |
 |---|---|
 | `kill-counter.js` | the smallest plugin that does something: it counts an event and shows a number |
+| `price-watch.js` | outlines on the game, a value that is asked whether it is `visible`, and a button beside each row of a table |
 
 `tests/node/example-plugins.test.mjs` runs each of them.

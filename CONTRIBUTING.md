@@ -32,7 +32,7 @@ first), and on use of the network in a file that is not named there. It is an ea
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
 What a plugin can draw (its parts and shapes, their fields, words and limits) stands in one place, `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements`. It writes
-`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts` and `limits.ts` beside it, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Run it before the code in Rust
+`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts` with `limits.ts` and `described.ts` beside it, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Run it before the code in Rust
 uses a new name, since the command is built with that code. Never edit those files by hand;
 a test fails when one of them is not what the command writes.
 
@@ -88,7 +88,10 @@ which Git ignores. `npm test` does so first.
 
 - **It has no browser and no Node:** its sources and every plugin are checked without the types of both.
 - **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
-- **The types of the values** in `src/values.ts` are written by hand, and a test holds them to `rust/types/src/`. Whoever gives a value of the core a new field adds it there.
+- **The types of the values and messages** in `src/values.ts` and `src/messages.ts` are written by hand. After a change of what a plugin is sent, run `cargo dev kit-states` and add the change there.
+  The command writes `src/panels.ts`, which says to which panel each value belongs, and `test/answers/states.ts`: messages with every value, by which `npm test` checks the types. A new value has to be added to `rust/dev/src/kit_states.rs`; the command names one that is missing.
+- **It has three entries.** `@leafpeek/plugin-kit` holds the types for who writes a plugin, `/testing` the function for tests, and `/running` what runs plugins. Nothing in the last is for plugins.
+- **Its function for tests has a check of its own,** `src/check.ts`, so that a test needs no cargo. The fields come from `described.ts`; a new rule between fields is added to `rust/types/src/ui/check.rs` and there. `tests/ui_parts/` holds the two together.
 - **LeafPeek's own check** of a drawing can be asked with `cargo dev check-drawing`, which reads one drawing a line. `tests/node/plugin-kit-drawings.test.mjs` does so.
 - **The helpers** (`src/helpers/`) are written twice, here and in `rust/helpers`, and both are held to `rust/books/helpers.jsonl`. `tests/node/plugin-kit-helpers.test.mjs` asks both some thousand made-up questions besides, through
   `cargo dev kit-helpers --answer`; `LEAFPEEK_HELPERS_ROUND=2` gives other ones. `cargo dev kit-helpers` writes `src/helpers/letters.ts` from the letters by which names are read. Run it after a change of those letters; a test of
@@ -166,7 +169,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements`, `kit-answers` and `kit-helpers` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements`, `kit-answers`, `kit-helpers` and `kit-states` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests

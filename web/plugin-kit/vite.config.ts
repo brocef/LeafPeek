@@ -9,7 +9,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     minify: false,
-    lib: { entry: { index: source("index"), testing: source("testing") }, formats: ["es"] },
+    lib: { entry: { index: source("index"), running: source("running"), testing: source("testing") }, formats: ["es"] },
   },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });

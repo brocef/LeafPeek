@@ -32,14 +32,20 @@ try {
   };
   const joined = (names) => [...names].map((name) => text(name).replaceAll(FROM, "").replaceAll("\nexport {};\n", "\n").trim()).filter((one) => one !== "").join("\n\n");
 
-  const kit = reached("index"), testing = reached("testing", kit);
-  const taken = new Set();
-  for (const name of testing) {
-    for (const [, , names, other] of text(name).matchAll(FROM)) if (kit.has(beside(name, other))) for (const one of names.slice(1, -1).split(",")) taken.add(one.replace("type ", "").trim());
+  const kit = reached("index");
+  // A plugin has no import, so what this file tells of is there as a type alone: a class, a function or a constant is reached through `LeafPeek`
+  const VALUE = /^export declare (const|class|function) (\w+)/gm;
+  const types = joined(kit);
+  const classes = [...types.matchAll(VALUE)].filter(([, what]) => what === "class").map(([, , name]) => name);
+  writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${types.replaceAll(VALUE, "declare $1 $2")}\n\nexport type { ${classes.sort().join(", ")} };\n`);
+  for (const entry of ["running", "testing"]) {
+    const its = reached(entry, kit), taken = new Set();
+    for (const name of its) {
+      for (const [, , names, other] of text(name).matchAll(FROM)) if (kit.has(beside(name, other))) for (const one of names.slice(1, -1).split(",")) taken.add(one.replace("type ", "").trim());
+    }
+    writeFileSync(join(KIT, "dist", `${entry}.d.ts`), `import type { ${[...taken].sort().join(", ")} } from "./plugin-kit.js";\n\n${joined(its)}\n`);
   }
-  writeFileSync(join(KIT, "dist", "plugin-kit.d.ts"), `${joined(kit)}\n`);
-  writeFileSync(join(KIT, "dist", "testing.d.ts"), `import type { ${[...taken].sort().join(", ")} } from "./plugin-kit.js";\n\n${joined(testing)}\n`);
-  tsc("--ignoreConfig", "--noEmit", "--strict", "--types", "", "--lib", "es2022", "--module", "nodenext", "dist/plugin-kit.d.ts", "dist/testing.d.ts"); // two sources can have one name for two things
+  tsc("--ignoreConfig", "--noEmit", "--strict", "--types", "", "--lib", "es2022", "--module", "nodenext", "dist/plugin-kit.d.ts", "dist/running.d.ts", "dist/testing.d.ts"); // two sources can have one name for two things
 } finally {
   rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
 }

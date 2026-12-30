@@ -15,6 +15,9 @@ pub fn hello(hello: &Hello) -> Json {
             found.set(name, given.as_str());
         }
     }
+    if hello.development {
+        found.set("development", true);
+    }
     found.into()
 }
 

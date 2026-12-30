@@ -258,6 +258,8 @@ pub struct Hello {
     pub data_folder: String,
     /// Its declared settings, as the player set them.
     pub settings: Object,
+    /// LeafPeek runs in development mode, in which a report can be saved. Only then is a plugin asked for its `report`.
+    pub development: bool,
     /// Only for the Development plugin.
     pub tasks_folder: Option<String>,
     /// "mac" or "windows": the computer that the game's pictures come from, when it is known. Only for the Development plugin.
@@ -302,6 +304,7 @@ impl FromJson for ToPlugin {
                 leafpeek: text("leafpeek"),
                 data_folder: text("data_folder")?,
                 settings: settings.unwrap_or_default(),
+                development: json.get("development").and_then(Json::truth).unwrap_or_default(),
                 tasks_folder: text("tasks_folder"),
                 pictures_from: text("pictures_from"),
             }),

@@ -416,6 +416,7 @@ mod tests {
                     tasks_folder: None,
                     on_collect: Arc::new(|_| ()),
                     pictures_from: Some("mac".to_string()),
+                    development: false,
                     hide: None,
                     core_log,
                     clock,

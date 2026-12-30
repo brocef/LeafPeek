@@ -1,7 +1,7 @@
 // What a plugin is given with these tables of the game, taken from where they lie (never a copy).
 import { readFileSync } from "node:fs";
-import { type LeafPeek, type TableName, tableTexts } from "../src/index.js";
-import { play, state } from "../src/testing.js";
+import type { LeafPeek } from "../src/index.js";
+import { type TableName, play, state, tableTexts } from "../src/testing.js";
 
 export function given(...names: TableName[]): LeafPeek {
   let found: LeafPeek | undefined;

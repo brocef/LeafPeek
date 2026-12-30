@@ -4,6 +4,7 @@ use types::Json;
 
 use super::NOTICE;
 use super::described::{entries, fields_of, is, limit, text};
+use super::room;
 use super::tables::range;
 
 /// The name of the type of an object, a part or a shape.
@@ -125,7 +126,8 @@ pub fn types(data: &Json) -> String {
         found += &format!("\nexport type {ending} = {};\n", all.join(" | "));
     }
     let top = data.get("at_the_top").unwrap_or(&Json::Null);
-    found + &format!("\n/** {} Join it to one: `Shape & AtTheTop`, `Part & AtTheTop`. */\nexport interface AtTheTop {{\n{}}}\n", text(top, "says"), fields(data, top))
+    found += &format!("\n/** {} Join it to one: `Shape & AtTheTop`, `Part & AtTheTop`. */\nexport interface AtTheTop {{\n{}}}\n", text(top, "says"), fields(data, top));
+    found + &room::limits_type(data)
 }
 
 /// One element of `versions`.

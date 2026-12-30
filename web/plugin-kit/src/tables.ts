@@ -23,6 +23,15 @@ export function tableTexts(names: readonly string[], read: (file: string) => str
   return Object.fromEntries([...files].map((file) => [file, read(file)]));
 }
 
+/** Of these texts those that a manifest with these tables gets, as LeafPeek hands them over. The same object where that is all of them. @internal */
+export function textsFor(names: readonly string[], texts: TableTexts = {}): TableTexts {
+  const its = tableTexts(names, (file) => {
+    if (texts[file] === undefined) throw new Error(`the manifest names tables: [${names.join(", ")}], and a test hands them over itself: play(plugin, messages, { tables: tableTexts([…], …) }) lacks ${file}`);
+    return texts[file];
+  });
+  return Object.keys(its).length === Object.keys(texts).length ? texts : its;
+}
+
 /** The tables of these texts. Each is read when it is first used. @internal */
 export class Tables {
   readonly #texts: TableTexts;

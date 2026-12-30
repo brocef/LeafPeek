@@ -66,6 +66,7 @@ impl Starts for InProgram {
             settings,
             tasks_folder: None,
             pictures_from: None, // nothing can be collected here
+            development: start.development,
         };
         let run = Direct {
             name: start.manifest.name.clone(),

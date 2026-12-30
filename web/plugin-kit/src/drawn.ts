@@ -2,10 +2,13 @@
 import type { AtTheTop, ButtonPiece, ChipsPart, InputPart, Part, Shape, TablePart, TableRow, ValueButton } from "./elements.js";
 import type { Told, Unread } from "./messages.js";
 
-type Fields<T> = { [Name in keyof T]: WithActions<T[Name]> };
+/** In these lists an entry can be left out, as at the top. */
+type WithGaps = "pieces" | "parts" | "detail";
+
+type Fields<T> = { [Name in keyof T]: Name extends WithGaps ? (NonNullable<T[Name]> extends readonly (infer One)[] ? ListOf<WithActions<One>> : never) : WithActions<T[Name]> };
 
 /** Its id is its text, unless you give it another. No two things in one drawing may have the same id. */
-type Button<T> = (Omit<T, "id"> & { id?: string; action: () => void }) | (T & { action?: undefined });
+type Button<T> = (Omit<T, "id"> & { id?: string; action: () => void }) | (T & { action?: never });
 
 /** An element of LeafPeek's, in which each thing that can be used may have a function that is then called. */
 export type WithActions<T> = T extends string | number | boolean | null | undefined ? T
@@ -44,21 +47,21 @@ export type DrawnShape = WithActions<Shape>;
 /** What `draw` gives: parts of the plugin's panel and shapes on the game, in any order. */
 export type Drawn = (DrawnPart & AtTheTop & Explains) | (DrawnShape & AtTheTop);
 
-/** An entry that is no object but false, null, 0 or empty is left out, so that `shop && { … }` can stand in a list. */
+/** An entry that is no object but false, null, 0 or empty is left out, so that `shop && { … }` can stand in a list. It is so at the top, in `pieces`, in `parts` and in a table row's `detail`. */
 export type ListOf<T> = readonly (T | null | undefined | false | 0 | "")[];
 
 /** Each has its limit in `leafpeek.limits`. Those of everything that a plugin draws count together. */
 export interface Room {
-  /** At most `most_drawn`. */
+  /** At most `limits.shapes`. */
   shapes: number;
-  /** Parts and what stands in them: rows, cells, pieces and so on. At most `most_panel`. */
+  /** Parts and what stands in them: rows, cells, pieces and so on. At most `limits.entries`. */
   entries: number;
-  /** Points of charts. At most `most_points`. */
+  /** Points of charts. At most `limits.points`. */
   points: number;
-  /** Of all texts and ids. At most `most_letters`. */
+  /** Of all texts and ids. At most `limits.letters`. */
   letters: number;
-  /** What can be clicked, typed in or paged. At most `most_ids`. */
+  /** What can be clicked, typed in or paged. At most `limits.ids`. */
   ids: number;
-  /** In rows. At most `most_buttons`. */
+  /** In rows. At most `limits.buttons`. */
   buttons: number;
 }

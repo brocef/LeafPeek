@@ -444,3 +444,53 @@ export interface AtTheTop {
   /** It is drawn only while these groups are shown (`true`) or hidden (`false`). It names at least one group, and only groups that the plugin declares. */
   when?: Record<string, boolean>;
 }
+
+/** The limits of what a plugin can draw. Those of a whole drawing count its lists together. */
+export interface Limits {
+  /** The largest whole number that JavaScript and a 64-bit fraction both hold exactly. */
+  biggest: number;
+  /** Pixels from 0, for shapes' places and sizes only. */
+  farthest: number;
+  /** A value's `time`: the first moment of the year 1, in seconds since 1970 (UTC). */
+  earliest_time: number;
+  /** The same: the last second of the year 9999. */
+  latest_time: number;
+  /** Decimals of a number. */
+  most_decimals: number;
+  /** The strongest `strength` of a tone. */
+  strongest: number;
+  /** The thinner `thickness` of an outline or a line. */
+  thinnest: number;
+  /** The thicker one. There is none between them. */
+  thickest: number;
+  /** The least `size` of a label. */
+  smallest_label: number;
+  /** Columns of a table. */
+  most_columns: number;
+  /** Levels of parts: a section's parts are the second, their sections' parts the third. */
+  deepest: number;
+  /** Numbers in a `spark`. */
+  most_spark: number;
+  /** The fewest numbers in a `spark`. */
+  fewest_spark: number;
+  /** Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. */
+  shapes: number;
+  /** Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. */
+  entries: number;
+  /** Each series point, each band's point and each spark number. */
+  points: number;
+  /** Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice. */
+  letters: number;
+  /** Everything that can be clicked, typed in or paged. */
+  ids: number;
+  /** The buttons in `row` parts: each is a window of its own on the overlay. */
+  buttons: number;
+  /** Every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it. */
+  one_text: number;
+  /** A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range. */
+  button_text: number;
+  /** Its letters count among the letters of the drawing too. */
+  one_id: number;
+  /** The drawing's `data`, written as JSON. The overlay never gets it. */
+  data: number;
+}
