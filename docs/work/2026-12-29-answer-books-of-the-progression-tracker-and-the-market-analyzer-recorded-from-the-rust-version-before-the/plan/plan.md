@@ -12,7 +12,8 @@ All in `rust/`, on the branch `next-plugin-books`. After each step the package's
 6. **The market's evenings.** `dev/src/played/market/`: made-up shops, the drag, Character Info, shops without a name. The evenings by chance that notice a fault which no scene by hand does are kept by their number (`KEPT` in `chance.rs`, for both plugins). *Proof:* a test that names what the book must hold (criterion 4).
 7. **The command `write-played`,** both books in `books/`, two lines in `dev/src/testing.rs`, and tests in `dev/src/played/tests.rs`, which write anew and compare (`leafpeek-dev` is a program, so a test outside it cannot reach the module). *Proof:* it fails after one line of a scenario is changed.
 8. **Faults.** `leafpeek-dev faults` for `tracker`, and for the market's `to_sell.rs`, `looks.rs`, `analyzer/to_sell.rs`, `analyzer/window_name.rs`, `analyzer/known.rs`, `store/unnamed.rs`. Cases are added for what can be noticed. *Proof:* `books/faults-played.md` lists the rest with the reason.
-9. **Documentation Sync,** below. Then the whole of `cargo dev test`, clippy, formatting, the build for the browser, `check-rules` and `tcw validate`.
+9. **What the first review asked for.** `dev/src/played/seen.rs`: the engine's own rules make each state and event out of what a picture shows. `dev/src/played/market/earlier.rs`: the older evenings of the market as messages of today. `Click` in `dev/src/played/mod.rs`: a click has to hit something. `dev/src/faults/source.rs`: a `match` on a value with blocks of its own. *Proof:* a test gives each state to a core once more; a test of the fault tool; the review's own faults planted again.
+10. **Documentation Sync,** below. Then the whole of `cargo dev test`, clippy, formatting, the build for the browser, `check-rules` and `tcw validate`.
 
 ## Documentation Sync
 

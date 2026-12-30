@@ -37,12 +37,13 @@ One JSON object a line, packed with gzip. It is the form of `quester.jsonl` and 
 | Field | When | What |
 |---|---|---|
 | `book`, `format`, `leafpeek` | first line | "plugin tracker" or "plugin market", 1, and the version that gave the answers |
+| `runs`, `messages` | first line | how many follow. Where they do not match, a part is missing, and it is no book |
 | `run` | every line | the run's name |
 | `web` | a run's first line | whether the plugin runs in a web page |
 | `date` | a run's first line, and where it changes | the date and time with its zone, as the Tracker asks for it |
 | `clock` | where it is not the message's own `time` | seconds since 1970, as the Market Analyzer asks for it |
-| `laid` | before the message | files that somebody else put into the plugin's folder: a text, null for one taken away, or `{"folder": true}` |
-| `given` | every line | the message, exactly as the host sends it |
+| `laid` | before the message | files that somebody else put into the plugin's folder: a text, null for one taken away, `{"folder": true}`, `{"bytes": hexadecimal digits}`, or `{"database": {"schema": [statements], "rows": {table: [rows]}}}` |
+| `given` | every line | the message, as the host sends it to this plugin: a state has only the values that its `reads` names |
 | `answer` | every line | the drawing that came back, or null when none did |
 | `files` | where one changed | each text file whole, null for one that is gone |
 | `database` | where it changed | for each table the rows that are `gone` and `new`, each with its number first |
@@ -53,14 +54,29 @@ One JSON object a line, packed with gzip. It is the form of `quester.jsonl` and 
 - **Neither plugin ever sends more than one message back.** Writing fails if one does, so that nothing is lost in silence.
 - **`laid` is new** beside what the kit's spec says. There `files` is both what lay there at the start and what changed. At a `hello` both happen, so they need two names.
 
+**What counts as the same:**
+
+- The values, so 1.0 is 1. The order of an object's fields is free.
+- Of a `.json` file the value, of a `.jsonl` file the value of each line, of the database its rows, and of any other file the bytes.
+- Where a file cannot be written or opened, the notice has the system's own words in it ("Is a directory"). A plugin in another language need not have the same.
+
 ### The messages are the host's
 
 They are made by the host's own functions (`rust/types/src/protocol/send.rs`) from the core's own types, so no field can be missing or have another name. The 91 old runs are completed in the same way: what an old message left out gets the value that the host sends for "nothing".
+
+**The engine's own rules make each state and event** (`rust/dev/src/played/seen.rs`): an evening says only what a picture shows. So the world never counts as visible, the channel only while the window "Change Channel"
+shows it, and a change of either comes with its event. A test gives every state to a core once more and compares.
+
+**The 91 runs are the exception.** They are those of Python's tests, and some of their messages come from no host. They stay, since their answers are known from before.
+
+**A click has to hit something.** `write-played` refuses a click, a search or a turned page whose place the last drawing does not have, unless the evening says that it is meant.
 
 ### What is played
 
 - **Tracker:** hand-written evenings for each kind of event and each way out of a session, and long ones made by chance with a fixed seed: hours of play with fights, deaths, drops, the inventory shown and scrolled, shops, breaks and restarts.
 - **Market Analyzer:** the situations of `rust/market/tests`, as messages alone. Prices come from shops that the same run saw before, not from rows written into a database.
+- **The older evenings of the market:** 222 of the 223 in `market.jsonl.gz`, as messages of today, 70 of them with the database that they began with. One is left out: its price of 2 to the power of 70 is no number that a reader gives or that Rust holds.
+- **What cannot be saved or opened:** a folder in the place of the session's files, or of the database.
 
 ### Writing and comparing
 
@@ -81,7 +97,7 @@ They are made by the host's own functions (`rust/types/src/protocol/send.rs`) fr
 5. Writing twice gives the same bytes, and those of the files in the repository.
 6. `cargo dev test` compares both, and fails when one answer in a book is changed.
 7. For every planted fault in `rust/tracker/src`, and in the market's files for the newer parts, `faults-played.md` says noticed, or why not.
-8. Both files together have less than 2 MB.
+8. Both files together have less than 4 MB. The limit was 2 MB. Another program cannot play the older evenings of the market in their own form, and only they hold the map, the paging of the newest listings and many prices at once. They are worth 2 MB more.
 9. No name in them is a real player's.
 
 ## Risks
