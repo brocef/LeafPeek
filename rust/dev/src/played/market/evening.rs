@@ -1,9 +1,10 @@
 //! A made-up player at the market: what stands on the screen, picture by picture, and the messages that the host makes of it.
 
+use helpers::shop_window::hovered_points;
 use reader::name_box::said_of;
 use reader::tables::items;
 use types::protocol::send;
-use types::{CharacterInfo, Description, DraggedItem, EquipmentNumbers, Fitting, Gender, PlayerShop, PlayerShopRow, Stat, ToSell, UnreadPart, Value};
+use types::{CharacterInfo, Description, DraggedItem, Equipment, EquipmentNumbers, Fitting, Gender, PlayerShop, PlayerShopRow, Stat, ToSell, UnreadPart, Value};
 
 use crate::played::Run;
 use crate::played::messages::{Shown, Writing};
@@ -252,7 +253,11 @@ impl Evening {
             return;
         };
         let (item, place, at_edge, at) = match mouse {
-            Mouse::Row(item, row) => (item, (170, 40 * row as i64 + 160, 224, 250), false, (150, 40 * row as i64 + 170)),
+            Mouse::Row(item, row) => {
+                // The box opens where it says that the mouse is on the row's lower half
+                let (at, from) = ((150, 156 + 40 * row as i64 + 28), hovered_points((0, 0, 0, 0))[0]);
+                (item, (at.0 - from.0, at.1 - from.1, 224, 250), false, at)
+            }
             Mouse::Slot(item, slot, at_edge) => (item, (600, 180, 224, 200), at_edge, (860 + 36 * (slot % 5), 170 + 36 * (slot / 5))),
         };
         if let Mouse::Slot(_, slot, _) = mouse {
@@ -270,12 +275,20 @@ impl Evening {
         let known = items::named(item.name, None);
         let id = known.and_then(|known| known.id().or_else(|| known.of_gender(item.gender?)));
         let gender = item.gender.map(Into::into);
-        if !scene.name_unread {
-            let one = Description { name: item.name.to_owned(), improved: item.improved, gender, id: id.map(i64::from), equipment: None, place: Some(place), at_edge };
-            shown.set("descriptions", Value::Descriptions(vec![one]));
-        }
         let read = item.numbers.filter(|_| !scene.numbers_unread);
         let stat = |&(name, total, added): &(&str, i64, i64)| Stat { name: name.to_owned(), total, added };
+        let equipment = read.map(|(kind, stats, enhancements)| Equipment {
+            kind: kind.to_owned(),
+            attack_speed: None,
+            requirements: Vec::new(),
+            jobs: Vec::new(),
+            stats: stats.iter().map(stat).collect(),
+            enhancements,
+        });
+        if !scene.name_unread {
+            let one = Description { name: item.name.to_owned(), improved: item.improved, gender, id: id.map(i64::from), equipment, place: Some(place), at_edge };
+            shown.set("descriptions", Value::Descriptions(vec![one]));
+        }
         let numbers = EquipmentNumbers {
             stats: read.map(|(_, stats, _)| stats.iter().map(stat).collect()),
             enhancements: read.map(|(.., left)| left),
