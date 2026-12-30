@@ -3383,8 +3383,9 @@ folder's. The host starts the command in that folder.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.
 - **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
 
-Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
-user adds. A web application that embeds engines (12.2) does not need the host at all.
+**Whom a plugin has to be trusted by** (changed 2026-12-29). For players, plugins run in the browser, shut in: none reaches their computer, the network or another plugin's data, and one that did not come with
+LeafPeek is marked "file". What such a plugin shows can still be wrong. How plugins of others are looked at before players get them belongs to the item that lets them onto the official site, which is not built. In local
+development the host runs what the developer adds, with the developer's own rights on their computer. A web application that embeds engines (12.2) does not need the host at all.
 
 **The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
 run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
@@ -4240,8 +4241,8 @@ list; what else it named, except chat, is read by now (section 6.5).
    as a source of gross EXP.
 6. **Whisky.** Which fonts does it substitute? Needs a Whisky user's frames.
 7. **Trusting plugins and extensions.** Separate processes stop one program from breaking another, but each still
-   runs with the user's full access to their computer, like any program they install. LeafPeek leaves
-   distribution and review to others (section 16.2). Should the documentation at least explain how to run an
+   runs with the user's full access to their computer, like any program they install. Since 2026-12-29 this holds for
+   local development alone: players' plugins run shut in, in the browser (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
 8. **NiaDB's permission.** Settled (2026-12-26): not asked for, since LeafPeek uses none of its data (section 11).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
