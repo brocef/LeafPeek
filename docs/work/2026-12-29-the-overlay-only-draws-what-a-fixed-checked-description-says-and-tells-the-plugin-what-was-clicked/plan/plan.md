@@ -20,10 +20,15 @@ The spec's four steps are 1 to 4 here. Their parts have letters.
 | 1c | The overlay's check as a function that nobody calls yet | 1a | **yes** | – |
 | 2 | `follows` for every plugin | – | **yes** | – |
 | 3a | What a plugin's element can do has one kind | B 5 | no | – |
-| 3b | The overlay checks each view | R, 1b, 1c, 3a, B 9 | no | **connection code** |
-| 3c | Both ends say their number, and a newer page sends less | 3b | no | **connection code** |
+| 3b | The overlay checks each view | R, 1b, 1c, 3a, 4a, B 9 | no | **connection code** |
+| 3c | Both ends say their number, and a newer page sends less | 3a | no | **connection code** |
 | 4a | The core says where a plugin comes from | 3c | no | – |
-| 4b | The overlay shows it | 4a | no | – |
+| 4b | The overlay shows it | 3b | no | – |
+
+**The order of release** (decided 2026-12-30, after the reviews of 3a and 3c):
+
+- **No release between 3c and 4a.** From 3c on a view says `elements`, and the overlay's check refuses a view that says it and not where a plugin comes from (`from`), which 4a adds. A page released between the two would be refused by every later overlay.
+- **3b not before 4a,** for the same reason: 3b puts that check into the overlay, which would then draw nothing of LeafPeek's own page.
 
 ### Why these can begin now
 
@@ -40,7 +45,7 @@ The spec's four steps are 1 to 4 here. Their parts have letters.
 | R, 1a and 2 | Mac; Mac; Windows | nothing |
 | 1b and 1c | Mac; Windows | nothing: 1b writes cases, 1c a new file |
 | 3a, beside B 9 | Windows; Mac | nothing |
-| 3b, 3c, 4a, 4b | one after the other | they build on each other |
+| 3c, 4a, 3b, 4b | one after the other | they build on each other |
 
 In 4b the Mac and the Windows PC look at the drawing at the same time, each on its own canvas.
 
@@ -158,8 +163,10 @@ The largest risk of this item is that the strict check refuses something that wa
   - `web/library/src/overlay/link.ts`: keeps the number from `joined`; none means 0.4.0
   - `web/library/src/overlay/less.ts`: `viewMessage` gets the number and calls the new file
 - **New:** `web/library/src/overlay/older.ts`, which reads `elements.ts` and leaves out what is newer. It names no element.
+- **Leaving out never changes the meaning of what stays:** `elements.json` says of each newer field and word whether its absence is harmless (`without`). Else its part becomes the notice, or its shape goes. `cargo dev elements` refuses a description that does not say it, a raised limit, and a new word in the frame of a view.
 - **Tests:**
-  - `web/library/test/overlay/older.test.ts`: a made-up version 2 with a new part, field and word. The test hands it in as data, and `older.ts` is not changed for it
+  - `tests/node/older-overlay.test.mjs`: a made-up version 2, whose list `cargo dev elements` writes. Each drawing of version 1 with one new thing in it goes through `older.ts` and then through the overlay's check, and none is refused
+  - `web/library/test/overlay/older.test.ts`: a host that is newer than the page
   - `web/library/test/overlay/less.test.ts` and `link.test.ts`: with a number, and without
   - `tests/browser/overlay.test.mjs`: a page with the made-up number 2 and the real overlay
 - **With the released 0.4.0:** an agent builds the made-up canvas of `rust/leafpeek/tests/overlay.rs` at tag `v0.4.0` and joins it to the new page with the values of R. Its drawing is that of `drawings.jsonl.gz`. This is run by hand once, on both systems, and once more in 4a. The result is a comment on this item.

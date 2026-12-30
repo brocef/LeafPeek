@@ -3448,7 +3448,12 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
 - **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
 - **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
-  list `elements.ts`, and names no element itself. A part that would say something wrong without what is left out becomes the notice, too, since half a price is worse than none.
+  list `elements.ts`, and names no element itself.
+  - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
+    that it names for version 2 into `prints`.
+  - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
+  - **A loosened rule between two fields is not found by the command,** which knows rules only by their names. `tests/node/older-overlay.test.mjs` shows with a made-up version 2 how to try one: what goes through `older.ts` is given to the overlay's own check.
 - **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
 - **It never brings up the browser's question by itself.** That takes the player's press.
 - **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.

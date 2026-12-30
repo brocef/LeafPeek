@@ -1164,9 +1164,10 @@ The tab in which the player joined may be another one than the tab that reads th
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
 - **What an older overlay gets:** what it knows, by the number that it gave as the page joined.
-  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups.
-  - A newer field is left out, and so is a field with a newer word: what is usual counts then. A newer shape is left out.
-  - A part that says nothing without what is newer, such as a table with a new kind of figure in a cell, gets the notice too.
+  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together. A newer shape is left out.
+  - The same happens to a part or a shape with a newer field or word in it, since the rest could say something wrong without it.
+  - Only a field or word that the description calls harmless is left out alone. What is usual counts then.
+  - In `now`, the places in `told_by` are those of the parts that are sent.
 - **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
 - **One joined link for each page.** A link for which the player pressed ends the page's other links that were connected before, once it has joined. Until then they work on, so a wrong code costs the player nothing. A look never takes
   the overlay from another link of the page. Call `end()` on a link that you will not use any more.
