@@ -54,6 +54,8 @@ web/next-check/next-env.d.ts
 *.sqlite3
 *.db
 *.log
+# The one that version 0.4.0 wrote of made-up shops (tests/from_0_4_0/README.md)
+!tests/from_0_4_0/folder/plugin-data/market_analyzer/scans.sqlite3
 
 # What Rust builds
 rust/target/
