@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { tableTexts } from "@leafpeek/plugin-kit";
 import { event, play, state } from "@leafpeek/plugin-kit/testing";
 
 const TREE = join(import.meta.dirname, "..", "..");
@@ -50,9 +51,16 @@ test("whether the player is there", async () => {
 
 test("the rows of a player's shop", async () => {
   const [first, second] = [row("Leaf", 0), row("Red Potion", 1)];
-  const drawings = await shown("The rows of a player's shop", [at(1, { player_shop: shop([first, second]) }), at(2, { player_shop: shop([null, second]) }), at(3), at(6)]);
-  assert.deepEqual(drawings.map(texts), [["page 1 of 1", "1: Leaf", "2: Red Potion"], ["page 1 of 1", "1: Leaf", "2: Red Potion"], [], []]);
+  const areas = Object.fromEntries(["player_shop", "descriptions"].map((name) => [name, { x: 0, y: 0, width: 900, height: 900, reason: "", scale: 1 }]));
+  const over = (name) => ({ equipment_numbers: [{ name, stats: null, enhancements: null, type: null, improved: null, gender: null, place: [100, 170, 200, 300], at_edge: false, mouse: [90, 165] }] });
+  const covered = (time, values = {}) => at(time, { player_shop: shop([null, second]), ...values }, { areas });
+  const tables = tableTexts(["items"], (file) => readFileSync(join(TREE, "leafpeek", "tables", file), "utf8"));
+  // The leaf is sold while the mouse is on its place: a description of another item comes, twice before it counts
+  const drawings = await shown("The rows of a player's shop", [at(1, { player_shop: shop([first, second]) }, { areas }), covered(2), ...[3, 4, 5].map((time) => covered(time, over("Red Potion"))), at(6), at(9)], { tables });
+  const known = ["page 1 of 1", "1: Leaf", "2: Red Potion"];
+  assert.deepEqual(drawings.slice(0, 2).map(texts), [known, known]);
   assert.deepEqual(drawings[1].panel.map(({ tone }) => tone), [undefined, "remembered", "neutral"]);
+  assert.deepEqual(drawings.slice(4).map(texts), [["page 1 of 1", "1: covered", "2: Red Potion"], [], []]);
 });
 
 test("any other list under the mouse", async () => {

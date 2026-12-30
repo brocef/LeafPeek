@@ -5,30 +5,51 @@ import type { State } from "../src/index.js";
 import { equal, rounded, sum } from "../src/helpers/common.js";
 import { HELPERS } from "../src/helpers/index.js";
 import { state } from "../src/testing.js";
-import { ELSEWHERE, answer, unpacked } from "./helpers-answers.js";
+import { given } from "./given.js";
+import { ELSEWHERE, answer, answerOfTable, unpacked } from "./helpers-answers.js";
 import { isItem } from "./item-names.js";
 
 const lines = readFileSync(new URL("../../../rust/books/helpers.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line));
 const asked = new Map<string, any[]>();
 for (const line of lines) asked.set(line.function, [...(asked.get(line.function) ?? []), line]);
 
+const HELPERS_ASKED = { helper_said: 18, helper_slots: 63, helper_remembered: 123, helper_rate: 29, helper_stretches: 10, helper_presence: 29, helper_covered: 51 };
+const TABLES_ASKED = {
+  table_maps: 1, table_map: 6, table_titled: 17, table_equipment: 1, table_equipment_by_id: 6, table_equipment_of: 57, table_scrolls_for: 54, table_kind_of_type: 27, table_stat_names: 1, table_shared: 1,
+  table_same_builds: 1,
+};
+
 test("the book has what is asked here, and nothing that nobody answers", () => {
-  // A name that is new here needs an answer in helpers-answers.ts, or a word in ELSEWHERE why none is the kit's
+  // A name that is new here needs an answer in helpers-answers.ts, or a word in ELSEWHERE why the kit has none
   const own = [...asked].filter(([name]) => !ELSEWHERE.test(name)).map(([name, cases]) => [name, cases.length]);
-  expect(Object.fromEntries(own)).toEqual({ helper_constants: 1, helper_said: 18, helper_slots: 63, helper_remembered: 123, helper_rate: 29, helper_stretches: 10, helper_presence: 29, helper_covered: 51 });
+  expect(Object.fromEntries(own)).toEqual({ helper_constants: 1, ...HELPERS_ASKED, ...TABLES_ASKED });
 });
 
-test.each(["helper_said", "helper_slots", "helper_remembered", "helper_rate", "helper_stretches", "helper_presence", "helper_covered"])("%s answers as the book has it", (name) => {
+/** Compares to the last bit, as Rust's answers are. `told`: what of an answer counts. */
+function compared(name: string, answerTo: (given: any) => unknown, told = (answer: any): unknown => answer): void {
   const different: string[] = [];
   for (const line of asked.get(name) ?? []) {
     try {
-      // To the last bit, as Rust's are
-      expect(answer(HELPERS, name, unpacked(line.arguments), isItem)).toStrictEqual(unpacked(line.answer));
+      expect(told(answerTo(unpacked(line.arguments)))).toStrictEqual(told(unpacked(line.answer)));
     } catch (error) {
       different.push(`${line.case}: ${(error as Error).message}`);
     }
   }
   expect(different.slice(0, 3), `${different.length} cases differ`).toEqual([]);
+}
+
+test.each(Object.keys(HELPERS_ASKED))("%s answers as the book has it", (name) => compared(name, (asks) => answer(HELPERS, name, asks, isItem)));
+
+const linesOf = (table: string) => JSON.parse(readFileSync(new URL(`../../../leafpeek/tables/${table}.json`, import.meta.url), "utf8"))[table] as { id: number; name: string }[];
+const every = { maps: linesOf("maps").map(({ id }) => id), equipment: linesOf("equipment").map(({ id }) => id), items: linesOf("items").map(({ name }) => name) };
+
+/** By their IDs: the whole of the equipment stands in the book in an order of Rust's own. */
+const byId = (all: number[][]): number[][] => [...all].sort(([one, other], [another, others]) => one - another || other - others);
+
+const TOLD: Record<string, (answer: any) => unknown> = { table_equipment: byId, table_same_builds: byId, table_map: ([map]) => map };
+
+test.each(Object.keys(TABLES_ASKED))("%s answers as the book has it", (name) => {
+  compared(name, (asks) => answerOfTable(given("items", "equipment", "maps"), name, asks, every), TOLD[name]);
 });
 
 test("the numbers that a plugin can ask for are the core's", () => {

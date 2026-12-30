@@ -2,11 +2,17 @@
 import { type Uses, collected, joined, partsOf, plain } from "./actions.js";
 import type { Clock } from "./clock.js";
 import type { Drawn, DrawnPart, ListOf, Room } from "./drawn.js";
+import type { EquipmentTable } from "./equipment.js";
 import { Errors, errorRow } from "./errors.js";
 import { HELPERS, type Helpers } from "./helpers/index.js";
+import { FORMATS, type Formats } from "./format.js";
+import type { ItemsTable } from "./items.js";
 import { LIMITS } from "./limits.js";
+import { LOOK } from "./look.js";
+import type { MapsTable } from "./maps.js";
 import type { Draw, Event, Settings, State, ToPlugin } from "./messages.js";
 import { room } from "./room.js";
+import { type TableTexts, tablesOf } from "./tables.js";
 
 /** What a plugin uses of LeafPeek. Give it your functions once, when the plugin starts; each of `draw`, `webPanel` and the like takes one. */
 export interface LeafPeek {
@@ -39,6 +45,17 @@ export interface LeafPeek {
   readonly clock: Clock;
   /** LeafPeek's version, such as "0.5.0". */
   readonly version: string | null;
+  /** The game's items: which have a name, what an NPC pays, which look alike. The manifest has to say `tables: [items]`. */
+  readonly items: ItemsTable;
+  /** The game's equipment and its scrolls. The manifest has to say `tables: [equipment]`. */
+  readonly equipment: EquipmentTable;
+  /** The game's maps. The manifest has to say `tables: [maps]`. */
+  readonly maps: MapsTable;
+  /** Writes numbers, prices and times as LeafPeek does, for a text that holds one. */
+  readonly format: Formats;
+  /** The colours of LeafPeek's look, for a shape with a colour of its own. A part takes a `tone`, and needs none of these. */
+  readonly look: typeof LOOK;
+
   /** How much of the limits these parts and shapes take. */
   room(drawn: ListOf<Drawn>): Room;
   /** The limits of what a plugin can draw. */
@@ -56,6 +73,8 @@ export type Plugin = (leafpeek: LeafPeek) => void;
 export interface Around {
   where: LeafPeek["where"];
   clock: Clock;
+  /** The tables that the manifest names (`tableTexts`). */
+  tables?: TableTexts;
   /** Takes one line for the plugin's log. */
   log(line: string): void;
 }
@@ -94,6 +113,7 @@ export class Running {
 
   #leafpeek(version: string | null): LeafPeek {
     const running = this;
+    const tables = tablesOf(this.#around.tables);
     const once = Object.fromEntries(ONCE.map((name) => [name, (does: never) => {
       if (typeof does !== "function") throw new TypeError(`leafpeek.${name} takes a function`);
       if (this.#given[name]) throw new Error(`leafpeek.${name} was given a function already`);
@@ -109,6 +129,12 @@ export class Running {
       where: this.#around.where,
       clock: this.#around.clock,
       version,
+      // Each is read when the plugin first uses it, and one that the manifest does not name says so
+      get items() { return tables.items; },
+      get equipment() { return tables.equipment; },
+      get maps() { return tables.maps; },
+      format: FORMATS,
+      look: LOOK,
       room,
       limits: LIMITS,
       helpers: HELPERS,

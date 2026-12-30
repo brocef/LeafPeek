@@ -4,7 +4,7 @@ use std::process::Command;
 
 use crate::{Folder, read, top};
 
-const FILES: [&str; 7] = [
+const FILES: [&str; 8] = [
     "leafpeek/look/look.json",
     "leafpeek/look/look.css",
     "leafpeek/look/mark.svg",
@@ -12,6 +12,7 @@ const FILES: [&str; 7] = [
     "web/library/look/look.json",
     "web/library/look/look.css",
     "web/library/look/mark.svg",
+    "web/plugin-kit/src/look.ts",
 ];
 
 fn look(words: &[&str], copy: &Folder) -> (bool, String) {
@@ -36,7 +37,7 @@ fn a_changed_colour_is_found_and_the_command_writes_it_everywhere() {
     let copy = copied("look-changed");
     copy.write("leafpeek/look/look.json", read(&copy.0.join("leafpeek/look/look.json")).replacen("\"#17211E\"", "\"#102030\"", 1));
     let (well, said) = look(&["--check"], &copy);
-    assert_eq!((well, said.matches("not what look.json gives").count()), (false, 6), "{said}");
+    assert_eq!((well, said.matches("not what look.json gives").count()), (false, 7), "{said}");
     assert!(!read(&copy.0.join("leafpeek/look/look.css")).contains("#102030"), "--check has written");
     assert!(look(&[], &copy).0 && look(&["--check"], &copy).0);
     for file in FILES {

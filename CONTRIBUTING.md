@@ -93,6 +93,9 @@ which Git ignores. `npm test` does so first.
 - **The helpers** (`src/helpers/`) are written twice, here and in `rust/helpers`, and both are held to `rust/books/helpers.jsonl`. `tests/node/plugin-kit-helpers.test.mjs` asks both some thousand made-up questions besides, through
   `cargo dev kit-helpers --answer`; `LEAFPEEK_HELPERS_ROUND=2` gives other ones. `cargo dev kit-helpers` writes `src/helpers/letters.ts` from the letters by which names are read. Run it after a change of those letters; a test of
   `leafpeek-dev` fails until then.
+- **Items, equipment and maps** have the rules of `rust/reader/src/tables/` once more in TypeScript, and no table of their own. `cargo dev kit-answers` writes what the Rust version says of more than a thousand names
+  into `web/plugin-kit/test/answers/`, and the kit's tests compare. Run it after a change of the tables or of those rules; a test of `leafpeek-dev` fails until then.
+- **Formats and colours:** `src/format.ts` takes the web library's own functions, and `cargo dev look` writes `src/look.ts`.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
@@ -163,7 +166,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements` and `kit-helpers` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements`, `kit-answers` and `kit-helpers` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests

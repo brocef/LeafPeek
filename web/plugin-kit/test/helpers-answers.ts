@@ -1,12 +1,15 @@
 // Asks the kit's helpers what a book of single functions asks, in the form in which rust/web/src/proof/helpers.rs asks those in Rust. Node runs this file as it is for
 // tests/node/plugin-kit-helpers.test.mjs, so it holds nothing of TypeScript but types, and is given the helpers.
-import type { Helpers, PlayerShop, PlayerShopRow, ShopPage, State } from "../src/index.js";
+import type { EquipmentRecord, Helpers, LeafPeek, MapRecord, PlayerShop, PlayerShopRow, ShopPage, State } from "../src/index.js";
 
 type Fields = Record<string, any>;
 type Step = [what: string, ...given: any[]];
 
-/** What the core or another part of the kit answers, and no helper of the kit: LeafPeek's own events, and the tables. */
-export const ELSEWHERE = /^(helper_events|table_\w+)$/;
+/**
+ * What the kit has no answer to. `helper_events`: the core makes its events from what it reads, such as `died` or `item_gained`, and a plugin is told of them, so that nobody works them
+ * out a second time. `table_equipment_named`: only the reader looks for a name whose capitals it cannot tell.
+ */
+export const ELSEWHERE = /^(helper_events|table_equipment_named)$/;
 
 const bits = new DataView(new ArrayBuffer(8));
 
@@ -174,5 +177,32 @@ export function answer(helpers: Helpers, name: string, given: Fields, isItem: (n
     case "same_name": return helpers.sameName(given.name, given.folded);
     case "compare_letters": return helpers.compareLetters(given.name, given.seen);
     default: throw new Error(`no helper of the kit answers ${name}`);
+  }
+}
+
+const pieceOf = (one: EquipmentRecord | null) => one && [one.id, one.name, one.gender, one.slots, Object.entries(one.stats), one.kind];
+const mapOf = (map: MapRecord | null) => map && [map.id, map.name, map.street, map.region, map.town];
+
+/** What the tables of the kit answer, in the book's form. `every`: the IDs of all maps and all equipment and the names of all items, for the questions that ask for a whole table. */
+export function answerOfTable({ equipment, items, maps }: Pick<LeafPeek, "equipment" | "items" | "maps">, name: string, given: Fields, every: { maps: number[]; equipment: number[]; items: string[] }): unknown {
+  switch (name) {
+    case "table_maps": return every.maps.map((id) => mapOf(maps.byId(id)));
+    case "table_map": return [mapOf(maps.byId(given.id))]; // the book also has its address on a web site, which is no part of the kit
+    case "table_titled": return maps.titled(given.street, given.name).map(({ id }) => id);
+    case "table_equipment": return every.equipment.map((id) => pieceOf(equipment.byId(id)));
+    case "table_equipment_by_id": return pieceOf(equipment.byId(given.id));
+    case "table_equipment_of": return equipment.of(given.name, given.gender, given.kind).map(({ id }) => id);
+    case "table_scrolls_for": return equipment.scrollsFor(given.kind).map(({ name: scroll, kind, tier, success, destroy, adds }) => [scroll, kind, tier, success, destroy, Object.entries(adds)]);
+    case "table_kind_of_type": return equipment.kindOfType(given.type);
+    case "table_stat_names": return equipment.statNames;
+    case "table_shared": {
+      const names = [...new Set(every.items)].sort();
+      return [names.length, names.map((one) => [one, equipment.shared(one)]).filter(([, shared]) => shared !== null)];
+    }
+    case "table_same_builds": {
+      const pieces = every.equipment.map((id) => equipment.byId(id)).filter((one) => one !== null);
+      return pieces.flatMap((one) => pieces.filter((other) => one.id < other.id && equipment.sameBuild(one, other)).map((other) => [one.id, other.id]));
+    }
+    default: throw new Error(`no table of the kit answers ${name}`);
   }
 }
