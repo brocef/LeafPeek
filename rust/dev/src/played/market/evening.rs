@@ -1,6 +1,8 @@
 //! A made-up player at the market: what stands on the screen, picture by picture, and the messages that the host makes of it.
 
+use reader::name_box::said_of;
 use reader::tables::items;
+use types::protocol::send;
 use types::{CharacterInfo, Description, DraggedItem, EquipmentNumbers, Fitting, Gender, PlayerShop, PlayerShopRow, Stat, ToSell, UnreadPart, Value};
 
 use crate::played::Run;
@@ -29,15 +31,19 @@ pub struct Shop {
     pub rows: Vec<Offer>,
     /// The page of its list, and how many there are.
     pub page: (usize, usize),
+    /// Which page it is does not read.
+    pub page_unread: bool,
     /// Another player's: its buttons BUY ITEM and SELLER INFO.
     pub buttons: bool,
     pub own_open: Option<bool>,
     pub moved: i64,
+    /// The rows that do not read.
+    pub unread: Vec<usize>,
 }
 
 pub fn shop(title: &'static str, seller: Option<&'static str>, rows: &[Offer]) -> Shop {
     let (title, letters) = (Some(title), Vec::new());
-    Shop { title, seller, covered: true, letters, rows: rows.to_vec(), page: (0, 1), buttons: true, own_open: None, moved: 0 }
+    Shop { title, seller, covered: true, letters, rows: rows.to_vec(), page: (0, 1), page_unread: false, buttons: true, own_open: None, moved: 0, unread: Vec::new() }
 }
 
 pub fn own(open: bool, rows: &[Offer]) -> Shop {
@@ -112,6 +118,16 @@ pub struct Scene {
     pub coin_hidden: bool,
     /// The description's numbers did not read.
     pub numbers_unread: bool,
+    /// The description's name did not read, though its numbers did.
+    pub name_unread: bool,
+    /// Nobody knows whether the mouse is where the description puts it.
+    pub mouse_unknown: bool,
+    /// The window "Character Info" is found, and does not read.
+    pub info_unread: bool,
+    /// The shop was read so many seconds ago, and not since.
+    pub shop_read_before: f64,
+    /// The inventory's tab and part, where they are not the item's own tab as a whole. None: they do not read.
+    pub view: Option<(Option<&'static str>, Option<&'static str>)>,
 }
 
 pub struct Evening {
@@ -121,6 +137,16 @@ pub struct Evening {
     pub text_size: f64,
     pub server: Option<&'static str>,
     pub me: Option<&'static str>,
+    pub channel: Option<i64>,
+}
+
+/// The letters of this name with the columns of its line in a shop where the game draws them.
+pub fn letters_of(name: &str) -> Vec<(String, i64)> {
+    let at = |(place, letter): (usize, char)| {
+        let seen = |column| (letter.to_string(), column);
+        (0..85).map(seen).find(|seen| said_of(name, std::slice::from_ref(seen), 85).agree == [place])
+    };
+    name.chars().enumerate().filter_map(at).collect()
 }
 
 /// Slots of the inventory of which one can be the item at the hand, and those of which nobody can say it.
@@ -140,7 +166,7 @@ impl Evening {
     pub fn new(name: impl Into<String>) -> Self {
         let mut writing = Writing::new(Of::Market, name);
         writing.beside().clock = Some(START);
-        let mut evening = Self { writing, now: START, scale: 1, text_size: 1.0, server: Some("Windia"), me: Some(ME) };
+        let mut evening = Self { writing, now: START, scale: 1, text_size: 1.0, server: Some("Windia"), me: Some(ME), channel: Some(1) };
         evening.hello();
         evening
     }
@@ -159,6 +185,9 @@ impl Evening {
         if let Some(server) = self.server {
             shown.set("server", Value::Text(server.to_owned()));
         }
+        if let Some(channel) = self.channel {
+            shown.set("channel", Value::Whole(channel));
+        }
         if let Some(one) = scene.shop.as_ref().filter(|_| !scene.coin_hidden) {
             let all = one.rows.len();
             let read = Shop { rows: one.rows.clone(), ..one.clone() };
@@ -168,11 +197,11 @@ impl Evening {
                 Value::PlayerShop(PlayerShop {
                     title: read.title.map(str::to_owned),
                     seller: read.seller.map(str::to_owned),
-                    rows: read.rows.into_iter().enumerate().map(|(number, offer)| Some(row(offer, number))).collect(),
-                    first_row_visible: Some(one.page.0 == 0),
-                    last_row_visible: Some(one.page.0 + 1 == one.page.1),
-                    scroll_position: Some(62 * one.page.0 as i64),
-                    covered: vec![None; all],
+                    rows: read.rows.into_iter().enumerate().map(|(number, offer)| Some(row(offer, number)).filter(|_| !one.unread.contains(&number))).collect(),
+                    first_row_visible: Some(one.page.0 == 0).filter(|_| !one.page_unread),
+                    last_row_visible: Some(one.page.0 + 1 == one.page.1).filter(|_| !one.page_unread),
+                    scroll_position: Some(62 * one.page.0 as i64).filter(|_| !one.page_unread),
+                    covered: (0..all).map(|number| one.unread.contains(&number).then_some(true)).collect(),
                     price_end_covered: vec![false; all],
                     text_in_view: vec![true; all],
                     own_open: one.own_open,
@@ -182,6 +211,9 @@ impl Evening {
                     seller_info: buttons,
                 }),
             );
+            if let Some((_, shop)) = shown.values.0.last_mut() {
+                shop.read_at -= scene.shop_read_before;
+            }
             shown.area("player_shop", (SHOP.0 + one.moved, SHOP.1, 512, 400), "");
         }
         if scene.coin_hidden {
@@ -192,11 +224,22 @@ impl Evening {
             shown.set("character_info", Value::CharacterInfo(CharacterInfo { seller: seller.map(str::to_owned), answer: answer.into() }));
             shown.area("character_info", (640, 90, 270, 230), "");
         }
+        if scene.info_unread {
+            shown.area("character_info", (640, 90, 270, 230), "unreadable");
+        }
         if let Some(((x, y), bundle)) = scene.to_sell {
             shown.set("to_sell", Value::ToSell(ToSell { bundle, room: (PICTURE.0 - x - 232, PICTURE.1 - y - 142) }));
             shown.area("to_sell", (x, y, 232, 142), "");
         }
-        self.writing.message(shown.message());
+        self.writing.picture(shown);
+    }
+
+    /// Time passes, and no picture comes.
+    pub fn no_picture(&mut self, after: f64) {
+        self.now += after;
+        let mut shown = Shown::at(self.now);
+        (shown.picture_time, shown.new_picture_time) = (None, None);
+        self.writing.picture(shown);
     }
 
     fn under_the_mouse(&self, shown: &mut Shown, scene: &Scene) {
@@ -210,11 +253,12 @@ impl Evening {
             Mouse::Slot(item, slot, at_edge) => (item, (600, 180, 224, 200), at_edge, (860 + 36 * (slot % 5), 170 + 36 * (slot / 5))),
         };
         if let Mouse::Slot(_, slot, _) = mouse {
+            let (tab, part) = scene.view.unwrap_or((Some(item.tab()), Some("whole")));
             inventory = Some(DraggedItem {
                 hand: Some("open".into()),
                 mouse: Some(slot),
-                tab: Some(item.tab().into()),
-                part: Some("whole".into()),
+                tab: tab.map(Into::into),
+                part: part.map(str::to_owned),
                 description: true,
                 described: Some(item.described()),
                 ..DraggedItem::default()
@@ -223,22 +267,22 @@ impl Evening {
         let known = items::named(item.name, None);
         let id = known.and_then(|known| known.id().or_else(|| known.of_gender(item.gender?)));
         let gender = item.gender.map(Into::into);
-        shown.set(
-            "descriptions",
-            Value::Descriptions(vec![Description { name: item.name.to_owned(), improved: item.improved, gender, id: id.map(i64::from), equipment: None, place: Some(place), at_edge }]),
-        );
+        if !scene.name_unread {
+            let one = Description { name: item.name.to_owned(), improved: item.improved, gender, id: id.map(i64::from), equipment: None, place: Some(place), at_edge };
+            shown.set("descriptions", Value::Descriptions(vec![one]));
+        }
         let read = item.numbers.filter(|_| !scene.numbers_unread);
         let stat = |&(name, total, added): &(&str, i64, i64)| Stat { name: name.to_owned(), total, added };
         let numbers = EquipmentNumbers {
             stats: read.map(|(_, stats, _)| stats.iter().map(stat).collect()),
             enhancements: read.map(|(.., left)| left),
             kind: item.numbers.map(|(kind, ..)| kind.to_owned()),
-            name: Some(item.name.to_owned()),
-            improved: Some(item.improved),
+            name: Some(item.name.to_owned()).filter(|_| !scene.name_unread),
+            improved: Some(item.improved).filter(|_| !scene.name_unread),
             gender: item.gender.map(Into::into),
             place,
             at_edge,
-            mouse: Some(at),
+            mouse: Some(at).filter(|_| !scene.mouse_unknown),
         };
         shown.set("equipment_numbers", Value::EquipmentNumbers(vec![numbers]));
         shown.area("descriptions", (SHOP.0, SHOP.1, 1100, 700), "");
@@ -248,6 +292,13 @@ impl Evening {
     /// The same scene in pictures a quarter of a second apart, for so many seconds.
     pub fn watch(&mut self, seconds: f64, scene: &Scene) {
         (0..(seconds * 4.0).round() as i32).for_each(|_| self.see(0.25, scene));
+    }
+
+    /// The player looks an item up on the plugin's own page, and unfolds its row.
+    pub fn looks_up(&mut self, name: &str) {
+        self.writing.message(send::input("search", name));
+        self.writing.click(&format!("item 1 {name}"));
+        self.writing.same_picture(self.now + 0.25);
     }
 
     /// So long that the shop before is surely gone.
@@ -275,7 +326,7 @@ impl Evening {
     }
 
     pub fn ends(mut self) -> Run {
-        self.writing.message(types::protocol::send::goodbye());
+        self.writing.message(send::goodbye());
         self.writing.done()
     }
 }

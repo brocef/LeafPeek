@@ -1,12 +1,25 @@
 //! The situations that came after LeafPeek 0.3.0, as `rust/market/tests/` has them, each from its beginning: what earlier shops asked is seen in the same run.
 
-use super::evening::{AVENGER, BAZLUD, CLEAN_BAZLUD, Evening, ME, Mouse, Offer, Scene, Shop, TO_SELL, Thing, hand, own, shop, thing};
+use super::evening::{AVENGER, BAZLUD, CLEAN_BAZLUD, Evening, ME, Mouse, Offer, Scene, Shop, TO_SELL, Thing, hand, letters_of, own, shop, thing};
 use crate::played::Run;
 
 const DOLL: Thing = thing("Lupin Doll");
 const STARS: Thing = thing("Kumbi Throwing Stars");
 const SELLERS: [&str; 3] = ["SellerA", "SellerB", "SellerC"];
-const GONE: Scene = Scene { shop: None, mouse: None, hand: None, to_sell: None, info: None, coin_hidden: false, numbers_unread: false };
+const GONE: Scene = Scene {
+    shop: None,
+    mouse: None,
+    hand: None,
+    to_sell: None,
+    info: None,
+    coin_hidden: false,
+    numbers_unread: false,
+    name_unread: false,
+    mouse_unknown: false,
+    info_unread: false,
+    shop_read_before: 0.0,
+    view: None,
+};
 
 fn with(shop: &Shop) -> Scene {
     Scene { shop: Some(shop.clone()), ..GONE }
@@ -24,9 +37,11 @@ fn known(evening: &mut Evening, item: Thing, sold: i64, listed: i64, mine: i64) 
 fn to_sell() -> Vec<Run> {
     let stocked = own(false, &[("Garnet", 760, 1, 1)]);
     let mut runs = Vec::new();
-    for (name, item, ticked, [sold, listed, mine]) in
-        [("a thing", DOLL, false, [130, 150, 124]), ("throwing stars", STARS, true, [130_000, 150_000, 140_000]), ("a piece of equipment", BAZLUD, true, [380_000, 420_000, 400_000])]
-    {
+    for (name, item, ticked, [sold, listed, mine]) in [
+        ("a thing", DOLL, false, [130, 150, 124]),
+        ("throwing stars", STARS, true, [130_000, 150_000, 140_000]),
+        ("a piece of equipment", BAZLUD, true, [380_000, 420_000, 400_000]),
+    ] {
         let mut one = Evening::new(format!("to sell: {name}"));
         known(&mut one, item, sold, listed, mine);
         one.drag(item, Some(&stocked), TO_SELL, Some(ticked));
@@ -112,12 +127,110 @@ fn drags() -> Run {
         one.watch(0.5, &stocked);
     }
     // Pictures that are too far apart say nothing of each other
-    for apart in [0.6, 0.625] {
+    for apart in [0.6, 0.61, 0.625] {
         for scene in [on(BAZLUD, 8, false), slot(), away(&[(8, BAZLUD)]), Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() }] {
             one.see(apart, &scene);
             one.see(0.0, &scene); // the same picture is told again
         }
         one.see(0.25, &Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
+        one.nothing();
+    }
+    one.ends()
+}
+
+/// `dragged_item`: a description that was drawn before the inventory was scrolled, or its tab changed, counts for nothing until another one is seen.
+fn scrolled() -> Run {
+    const STRONGER: Thing = Thing { numbers: Some(("Dagger", &[("Weapon Attack", 73, 11)], 0)), ..BAZLUD };
+    const IMPROVED: Thing = Thing { improved: 5, ..BAZLUD };
+    const RENAMED: Thing = Thing { name: "Reef Claw", ..BAZLUD };
+    const MORE_LEFT: Thing = Thing { numbers: Some(("Dagger", &[("Weapon Attack", 71, 9)], 2)), ..BAZLUD };
+    let mut one = Evening::new("dragged: after the inventory was scrolled");
+    let stocked = with(&own(false, &[("Garnet", 760, 1, 1)]));
+    let on = |item, part, at_edge| Scene { mouse: Some(Mouse::Slot(item, 8, at_edge)), view: Some((Some("equip"), part)), ..stocked.clone() };
+    let of = |part: &str, mouse, fits: &[(i64, Thing)], unknown: &[i64]| {
+        let mut hand = hand(BAZLUD, mouse, fits, unknown);
+        hand.part = Some(part.to_owned());
+        Scene { hand: Some(hand), ..stocked.clone() }
+    };
+    let lets_go = |part| {
+        let mut scene = of(part, None, &[], &[]);
+        scene.hand.iter_mut().for_each(|hand| hand.hand = Some("open".into()));
+        scene
+    };
+    let (first, second) = (Some("1"), Some("2"));
+    let still = || on(BAZLUD, second, true);
+    let unread = Scene { name_unread: true, ..still() };
+    let elsewhere = Scene { mouse_unknown: true, ..on(BAZLUD, first, true) };
+    let befores: Vec<Vec<Scene>> = vec![
+        vec![still(), still()],
+        vec![on(BAZLUD, first, true), still(), still()],
+        vec![on(BAZLUD, first, false), on(BAZLUD, second, false)],
+        vec![on(BAZLUD, first, true), unread.clone(), still()],
+        vec![elsewhere, still()],
+        vec![on(BAZLUD, first, true), still(), lets_go("2"), still(), still()],
+        vec![on(CLEAN_BAZLUD, first, true), on(CLEAN_BAZLUD, second, true), still(), still()],
+        vec![on(STRONGER, first, true), on(STRONGER, second, true), still(), still()],
+        vec![on(MORE_LEFT, first, true), on(MORE_LEFT, second, true), still(), still()],
+        vec![on(DOLL, first, true), on(DOLL, second, true), still(), still()],
+        vec![on(STRONGER, second, true), still()],
+        vec![on(MORE_LEFT, second, true), still()],
+        vec![lets_go("1"), still(), still()],
+        vec![on(BAZLUD, first, true), on(BAZLUD, None, true), on(BAZLUD, first, true), on(BAZLUD, first, true), still()],
+        vec![still(), Scene { view: Some((None, second)), ..still() }, still()],
+        vec![Scene { mouse_unknown: true, ..still() }],
+        vec![still(), of("2", Some(8), &[], &[8]), still()],
+        vec![unread],
+        vec![still(), on(BAZLUD, None, true), still()],
+        // Another number behind the name, or another name, with the same stats
+        vec![on(IMPROVED, first, true), on(IMPROVED, second, true), still(), still()],
+        vec![on(RENAMED, first, true), on(RENAMED, second, true), still(), still()],
+        vec![on(IMPROVED, second, true), still()],
+        vec![on(RENAMED, second, true), still()],
+    ];
+    for (twin, before) in befores.iter().flat_map(|before| [(true, before), (false, before)]) {
+        let fits = [(8, BAZLUD), (9, BAZLUD)];
+        one.see(0.25, &lets_go(if before.first().is_some_and(|scene| scene.view == Some((Some("equip"), first))) { "1" } else { "2" }));
+        before.iter().for_each(|scene| one.see(0.25, scene));
+        one.see(0.25, &of("2", Some(8), &[], &[7, 8, 9]));
+        one.see(0.25, &of("2", None, if twin { &fits } else { &fits[..1] }, &[]));
+        // The inventory's own words do not count while the window is open
+        let mut inventory = lets_go("1").hand;
+        inventory.iter_mut().for_each(|inventory| inventory.tab = Some("use".into()));
+        for _ in 0..2 {
+            one.see(0.25, &Scene { hand: inventory.clone(), to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
+        }
+        // What the inventory showed under the window is no scrolling
+        one.see(0.25, &lets_go("2"));
+        one.see(0.25, &on(BAZLUD, second, false));
+        one.see(0.25, &of("2", Some(8), &[], &[7, 8, 9]));
+        one.see(0.25, &of("2", None, &fits, &[]));
+        one.see(0.25, &Scene { hand: inventory.clone(), to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
+        one.see(0.25, &on(BAZLUD, second, false));
+        one.see(0.25, &of("2", Some(8), &[], &[7, 8, 9]));
+        one.see(0.25, &of("2", None, &fits, &[]));
+        one.watch(0.5, &Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
+        one.nothing(); // so that each begins anew
+    }
+    // The hand comes back to the slot, or was never on it, or the description is only found
+    let away = |fits: &[(i64, Thing)]| of("2", None, fits, &[]);
+    let mut found_alone = lets_go("2");
+    found_alone.hand.iter_mut().for_each(|hand| hand.description = true);
+    let mut described = of("2", None, &[(8, BAZLUD)], &[]);
+    described.hand.iter_mut().for_each(|hand| hand.description = true);
+    let twins = [(8, BAZLUD), (9, BAZLUD)];
+    let sure = || on(BAZLUD, second, false);
+    let slot = || of("2", Some(8), &[], &[7, 8, 9]);
+    for drag in [
+        vec![sure(), away(&twins), slot(), away(&twins)],
+        vec![sure(), of("2", Some(4), &[], &[7, 8, 9]), away(&twins)],
+        vec![sure(), found_alone, slot(), away(&twins[..1])],
+        vec![sure(), described, away(&twins[..1])],
+        vec![sure(), slot(), sure(), away(&twins[..1])],
+        vec![still(), of("2", Some(8), &[], &[8]), still(), slot(), away(&twins)],
+    ] {
+        one.see(0.25, &lets_go("2"));
+        drag.iter().for_each(|scene| one.see(0.25, scene));
+        one.watch(0.5, &Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
         one.nothing();
     }
     one.ends()
@@ -171,6 +284,115 @@ fn unnamed() -> Vec<Run> {
     one.writing.message(types::protocol::send::goodbye());
     one.hello();
     one.watch(3.0, &with(&shop("Fourth", Some("SellerB"), OPAL)));
+    one.nothing();
+    runs.push(one.ends());
+    runs
+}
+
+/// Shops whose seller does not read, near the limits of 2 and 10 seconds, on two servers, and with the own shop between them.
+fn looks_at_the_limits() -> Vec<Run> {
+    let mut one = Evening::new("unnamed: a name that reads after about 2 seconds");
+    for (title, unnamed) in [("One", 1.7), ("Two", 1.72), ("Three", 1.75), ("Four", 1.8), ("Five", 1.85)] {
+        let covered = with(&shop(title, None, OPAL));
+        one.see(0.25, &covered);
+        one.see(unnamed / 2.0, &covered);
+        one.see(unnamed / 2.0, &covered);
+        one.watch(1.0, &with(&shop(title, Some("SellerA"), OPAL)));
+        one.nothing();
+    }
+    // Written after 2 seconds, and every 10 from then on
+    for (title, passed) in [("Six", 1.95), ("Seven", 1.98), ("Eight", 2.0), ("Nine", 2.05)] {
+        let covered = with(&shop(title, None, OPAL));
+        one.see(0.25, &covered);
+        one.see(passed, &covered);
+        for after in [9.97, 0.05, 9.93, 0.05, 0.05] {
+            one.see(after, &covered);
+        }
+        one.writing.same_picture(one.now + 0.5);
+        one.nothing();
+    }
+    let mut runs = vec![one.ends()];
+
+    let mut one = Evening::new("unnamed: another server, and the own shop");
+    let covered = with(&shop("Wares", None, OPAL));
+    one.server = None; // nobody knows it yet
+    one.watch(2.5, &covered);
+    one.server = Some("Windia");
+    one.watch(3.0, &covered);
+    one.server = Some("Bera");
+    one.watch(3.0, &covered);
+    one.server = None;
+    one.watch(1.0, &covered);
+    one.nothing();
+    one.watch(3.0, &covered);
+    one.server = Some("Windia");
+    one.watch(3.0, &covered);
+    one.channel = Some(0);
+    one.watch(12.0, &covered);
+    one.nothing();
+    for own_open in [None, Some(true)] {
+        let mut mine = Shop { own_open, ..own(true, &[("Pearl", 100, 1, 1)]) };
+        one.watch(2.0, &with(&mine));
+        (mine.seller, mine.own_open) = (None, None);
+        one.watch(3.0, &with(&mine));
+        one.no_picture(1.0);
+        one.watch(3.0, &with(&mine));
+        one.nothing();
+    }
+    // An item that only such shops had is looked up in the player's own
+    one.watch(1.0, &Scene { mouse: Some(Mouse::Slot(thing("Opal"), 3, false)), ..with(&own(false, &[("Opal", 90, 1, 1)])) });
+    one.nothing();
+    ["Opal", "Garnet"].into_iter().for_each(|name| one.looks_up(name));
+    one.writing.click("all items");
+    one.watch(3.0, &covered); // the numbers of what is unfolded change
+    one.nothing();
+    runs.push(one.ends());
+
+    // Whether the rows in sight are kept: it is said while the button was seen with each of them
+    let mut one = Evening::new("unnamed: rows and pages that the button was not seen with");
+    let page = |rows: &[Offer], buttons, page, unread: &[usize]| with(&Shop { buttons, page, unread: unread.to_vec(), ..shop("Wares", None, rows) });
+    let unread_page = |rows: &[Offer], unread: &[usize]| {
+        with(&Shop { page_unread: true, unread: unread.to_vec(), buttons: unread.is_empty() && rows.len() == 2 && rows[1].0 != "Topaz", ..shop("Wares", None, rows) })
+    };
+    let (a, b, c) = (("Opal", 100, 3, 1), ("Garnet", 5, 1, 1), ("Topaz", 7, 1, 1));
+    for scene in [
+        page(&[a, b], true, (0, 2), &[]),
+        page(&[a, b], false, (0, 2), &[1]),
+        page(&[a, c], false, (0, 2), &[0]),
+        page(&[a, b], false, (0, 2), &[]),
+        page(&[a, c], false, (0, 2), &[0, 1]),
+        page(&[a, b], true, (0, 2), &[]),
+        page(&[a, c], false, (1, 2), &[1]),
+        page(&[a, c], false, (1, 2), &[0]),
+        page(&[a, b], false, (0, 2), &[0]),
+        page(&[c, b], false, (0, 2), &[1]),
+        page(&[a, b], false, (0, 2), &[]),
+        page(&[a, b, c], false, (0, 2), &[2]),
+        page(&[a, b, c], false, (0, 2), &[0, 1]),
+        page(&[a, b], false, (0, 2), &[0, 1]),
+        page(&[a, b], true, (1, 2), &[0, 1]),
+        page(&[a, b], false, (1, 2), &[1]),
+        // The second row was never seen with the button, and is still there while something covers it: on this page, and not on the next
+        page(&[a, c], false, (0, 2), &[]),
+        page(&[a, c], false, (0, 2), &[1]),
+        page(&[a, c], false, (1, 2), &[1]),
+        page(&[a, c], false, (0, 2), &[]),
+        unread_page(&[a, c], &[1]),
+        // The first row is another one now, so the second one may be too
+        page(&[b, c], false, (0, 2), &[]),
+        page(&[a, c], false, (0, 2), &[1]),
+        page(&[c, b], false, (0, 2), &[]),
+        page(&[c, b], false, (0, 2), &[0]),
+        page(&[c], false, (0, 2), &[]),
+        page(&[c, a], false, (0, 2), &[1]),
+        page(&[c, b], false, (0, 2), &[0]),
+    ] {
+        one.watch(1.0, &scene);
+    }
+    one.nothing();
+    for scene in [unread_page(&[a, b], &[]), unread_page(&[a, c], &[]), page(&[a, c], false, (0, 2), &[1]), page(&[a, c], false, (0, 2), &[0, 1])] {
+        one.watch(2.5, &scene);
+    }
     one.nothing();
     runs.push(one.ends());
     runs
@@ -233,6 +455,61 @@ fn character_info() -> Vec<Run> {
     one.watch(1.0, &covered);
     one.nothing();
     runs.push(one.ends());
+
+    // One letter speaks against it, then the one in its place fits: the name is back. The second time it is forgotten
+    let right = |name| with(&Shop { letters: letters_of(name), ..shop("Wares", None, OPAL) });
+    let wrong = || {
+        let mut letters = letters_of("SellerA");
+        letters.iter_mut().skip(3).take(1).for_each(|(letter, _)| *letter = "k".to_owned());
+        with(&Shop { letters, ..shop("Wares", None, OPAL) })
+    };
+    for (name, from_the_shop) in [("from the window", false), ("from the shop's own line", true)] {
+        let mut one = Evening::new(format!("character info: a doubt about a name {name}, once and twice"));
+        let gets_it = |one: &mut Evening| {
+            one.watch(0.5, &covered);
+            one.watch(1.0, &if from_the_shop { with(&shop("Wares", Some("SellerA"), OPAL)) } else { proves("SellerA") });
+            one.watch(0.5, &covered);
+        };
+        for times in [1, 2] {
+            gets_it(&mut one);
+            for _ in 0..times {
+                one.see(0.25, &wrong());
+                one.watch(0.5, &covered);
+                one.see(0.25, &right("SellerA"));
+                one.watch(0.5, &covered);
+            }
+            // Another name while this one is in doubt
+            one.see(0.25, &wrong());
+            one.watch(0.5, &covered);
+            one.watch(0.5, &proves("SellerB"));
+            one.watch(0.5, &covered);
+            one.watch(0.5, &proves("SellerA"));
+            one.watch(0.5, &covered);
+            one.nothing();
+            one.watch(2.5, &covered);
+            one.nothing();
+        }
+        runs.push(one.ends());
+    }
+    // The window is there while the shop's own line reads, and stays when that is covered
+    let mut one = Evening::new("character info: open while the shop shows the name, and the same picture told again");
+    one.watch(0.5, &covered);
+    let mut named = with(&shop("Wares", Some("SellerA"), OPAL));
+    named.info = Some(("same", Some("SellerA")));
+    one.watch(3.0, &named);
+    one.watch(3.0, &proves("SellerA"));
+    one.nothing();
+    one.watch(0.5, &covered);
+    one.watch(0.5, &named); // for two pictures only
+    one.watch(1.0, &proves("SellerA"));
+    one.nothing();
+    one.watch(0.5, &covered);
+    one.see(0.25, &proves("SellerB"));
+    let now = one.now;
+    one.writing.same_picture(now + 0.1); // the same picture is no second proof
+    one.see(0.25, &covered);
+    one.nothing();
+    runs.push(one.ends());
     runs
 }
 
@@ -243,7 +520,9 @@ fn labels() -> Vec<Run> {
     for seller in [Some("SellerD"), None] {
         let mut one = Evening::new(format!("labels: beside the rows of {}", if seller.is_some() { "a seller" } else { "a shop without a name" }));
         for (seller, more) in SELLERS.into_iter().zip([0, 10, 20]) {
-            let first = shop("Cheap wares", Some(seller), &[("Red Potion", 60 + more, 0, 1), ("Red Potion", 80 + more, 9, 1), ("Blue Avenger", 1_900_000 + 1000 * more, 1, 1)]);
+            // Different items are called Leaf, so its prices say nothing of another one
+            let potions = [("Red Potion", 60 + more, 0, 1), ("Red Potion", 80 + more, 9, 1)];
+            let first = shop("Cheap wares", Some(seller), &[potions[0], potions[1], ("Blue Avenger", 1_900_000 + 1000 * more, 1, 1), ("Leaf", 40, 0, 1), ("Leaf", 90, 3, 1)]);
             one.watch(1.0, &with(&first));
             one.watch(1.0, &Scene { mouse: Some(Mouse::Row(AVENGER, 2)), ..with(&first) });
             one.nothing();
@@ -295,8 +574,9 @@ fn own_shop() -> Run {
 
 pub fn runs() -> Vec<Run> {
     let mut runs = to_sell();
-    runs.push(drags());
+    runs.extend([drags(), scrolled()]);
     runs.extend(unnamed());
+    runs.extend(looks_at_the_limits());
     runs.extend(character_info());
     runs.extend(labels());
     runs.push(own_shop());

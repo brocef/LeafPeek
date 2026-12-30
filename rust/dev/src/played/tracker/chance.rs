@@ -10,7 +10,7 @@ use crate::played::messages::{Chance, Shown, Writing};
 use crate::played::playing::Of;
 
 /// The numbers of the runs that are in the book.
-pub const KEPT: [u64; 12] = [253_004, 301_005, 1_000_260, 1_000_622, 1_000_734, 1_000_790, 1_000_941, 1_001_065, 1_001_420, 1_001_958, 2_326_003, 3_326_000];
+pub const KEPT: [u64; 12] = [253_004, 307_005, 1_000_260, 1_000_622, 1_000_734, 1_000_790, 1_000_941, 1_001_065, 1_001_420, 1_001_958, 2_326_003, 3_326_000];
 
 const MILLION: u64 = 1_000_000;
 const COLUMNS: usize = 5;
@@ -245,7 +245,7 @@ fn bag(number: u64) -> Run {
     let mut writing = Writing::new(Of::Tracker, format!("bag by chance {number}"));
     writing.beside().date = Some("2026-12-27T19:58:07-05:00".to_owned());
     writing.hello(settings(false, 2));
-    writing.message(Shown::at(ZERO).message());
+    writing.picture(Shown::at(ZERO));
     writing.click("Start session");
     let mut bag = Bag { chance, tab, places: vec![None; SIGHT + rows * COLUMNS], hidden: Vec::new(), messages: Vec::new(), row: 0, now: ZERO, writing };
     for _ in 0..1 + bag.chance.below(8) {

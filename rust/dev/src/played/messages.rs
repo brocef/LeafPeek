@@ -124,7 +124,17 @@ impl Writing {
         self.run.steps.push(Step { beside: std::mem::take(&mut self.beside), message });
     }
 
-    pub fn picture(&mut self, shown: Shown) {
+    /// What was read before and is not in this picture stays in the state, as the engine keeps it, but not as visible.
+    pub fn picture(&mut self, mut shown: Shown) {
+        let mut values = self.last.take().map(|last| last.values.0).unwrap_or_default();
+        values.iter_mut().for_each(|(_, value)| value.visible = false);
+        for (name, value) in std::mem::take(&mut shown.values.0) {
+            match values.iter_mut().find(|(one, _)| *one == name) {
+                Some((_, before)) => *before = value,
+                None => values.push((name, value)),
+            }
+        }
+        shown.values.0 = values;
         self.message(shown.message());
         self.last = Some(shown);
     }
@@ -133,7 +143,8 @@ impl Writing {
     pub fn same_picture(&mut self, time: f64) {
         if let Some(mut shown) = self.last.take() {
             shown.time = shown.time.max(time);
-            self.picture(shown);
+            self.message(shown.message());
+            self.last = Some(shown);
         }
     }
 

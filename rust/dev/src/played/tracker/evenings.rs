@@ -96,7 +96,7 @@ impl Evening {
         if let Some(shop) = self.shop {
             shown.area(shop, (300, 150, 508, 480), "");
         }
-        self.writing.message(shown.message());
+        self.writing.picture(shown);
     }
 
     /// Time passes without a picture: the host still draws.
@@ -107,7 +107,7 @@ impl Evening {
         for (name, value) in [("level", self.level), ("exp", self.exp)] {
             shown.keep(name, Value::Whole(value), self.now - after - 1.0);
         }
-        self.writing.message(shown.message());
+        self.writing.picture(shown);
     }
 
     fn event(&mut self, kind: &'static str, data: Vec<(&'static str, Data)>) {

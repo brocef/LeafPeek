@@ -139,7 +139,7 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
     kept.into_iter().for_each(|kept| writing.beside().laid.set("current.json", kept));
     writing.hello(settings(false, 2));
     let mut now = ZERO + arguments.get("start")?.number()?;
-    writing.message(Shown::at(now).message());
+    writing.picture(Shown::at(now));
     writing.click(begins);
     if besides == Besides::OtherTabs {
         for other in ["equip", "use", "etc"].into_iter().filter(|other| *other != tab) {
@@ -202,7 +202,7 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
         now += 1.0;
     }
     if ended {
-        writing.message(Shown::at(now + 61.0).message()); // by now the session is in the file
+        writing.picture(Shown::at(now + 61.0)); // by now the session is in the file
     }
     writing.message(send::goodbye());
     Some(writing.done())
