@@ -68,6 +68,27 @@ Any web server can do it, under an address that ends in `/<version>/`:
 
 `web/library/src/reader/work.ts` is the worker, and `rust.ts` beside it loads the program. The program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk. What the reader of 0.3 kept in a player's browser, this one opens.
 
+## How a picture reaches the program
+
+The browser hands over a shared picture as a frame (`VideoFrame`), often in the form of video, and LeafPeek needs its red, green and blue. `web/library/src/reader/pixels.ts` knows three ways to them:
+
+| Way | What it does | What it costs at 2560 x 1440 |
+|---|---|---|
+| `copy` | the browser copies the frame into the program's own memory (`copyTo`) | 0.5 ms for a frame in ordinary memory, 7 ms for one in the graphics chip's |
+| `graphics` | draws it on a canvas in the graphics chip and reads that back | about 3.5 ms for either. For frames in ordinary memory the browser then holds some 800 MB more |
+| `plain` | draws it on a plain canvas and reads that back | 4.6 and 8.4 ms. For frames in ordinary memory the browser then holds some 550 MB more |
+
+Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up frames. No browser says where a frame lies, and which kind a real shared window gives is not known yet.
+
+- **LeafPeek chooses by itself.** The first three pictures of a share go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
+- **The choice begins anew** when the size, the format, the visible part or the colour space changes, and with each share.
+- **A picture without colour does not count,** since it would not show a difference.
+- **The graphics chip is tried only for some formats.** With I420 and I422 it mixes the colours of neighbouring pixels.
+- **Whenever the copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
+- **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "copy". The ways with the right colours: ...`, with each way's time.
+
+A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped.
+
 ## When it breaks
 
 On a computer a fault of the program (a panic, as Rust calls it) in a reader or a plugin ends only what it happened in. In a browser it cannot be caught: it ends the whole call at once, and what stands in the program's memory may be half done. So the worker does this:

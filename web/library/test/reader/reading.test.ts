@@ -547,6 +547,18 @@ describe("while the browser still copies a picture", () => {
     expect(game.of("look").at(-1)!.problem).toBeNull();
   });
 
+  it("a picture that came meanwhile is read in its turn, also when no other one follows", async () => {
+    const game = await fetching();
+    await game.run(200);
+    game.set.every = 0; // the window stands still from now on
+    const last = game.given.at(-1)!;
+    expect(last).not.toBe(game.first);
+    await game.go();
+    await game.run(1000);
+    expect(game.looks.map(({ picture }) => picture).slice(0, 2)).toEqual([game.first, last]);
+    expect(closedOnce(game.given).every((times) => times === 1)).toBe(true);
+  });
+
   it("a picture that the page asks for comes after it, and is a newer one", async () => {
     const game = await fetching();
     game.reading.picture(7, 0);

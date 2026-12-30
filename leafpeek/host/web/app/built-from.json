@@ -157,7 +157,7 @@
   "web/library/test/reader/pair.test.ts": "8ebaf641a699314be6ecdd10a306230d78080c9deaf8a600da8af282e5019382",
   "web/library/test/reader/pixels.test.ts": "28573644785dd680cb40a43db616d93cbe242afcb97a46a48defac2ffb219b10",
   "web/library/test/reader/reader.test.ts": "d31980793d46db29bc29a7f98974a7078a5fb76ebba89ffc046ab4d708d94550",
-  "web/library/test/reader/reading.test.ts": "1c9409d7c2cc7ecb59c3e1540189d0114ac1739156d15e6e9b42cc8163381082",
+  "web/library/test/reader/reading.test.ts": "4c9811ff106e9ecd89ad4a112689aa47b0d7e007469480779724e09b8d0e3b1d",
   "web/library/test/reader/rust.test.ts": "7aa77bc338b150c6329e4a2738c2902891a9d3db1f1aaf872c3cc383e260a679",
   "web/library/test/scroll-bars.test.ts": "f7d5fdb59f9b2f402d535ccd5f0977d95c7a92887096a947b9487b5189cea768",
   "web/library/test/server-render.test.tsx": "4c6a367b7ad607560a4661f241bb753131046b143f543ea91583a1d8cbdb82a6",
