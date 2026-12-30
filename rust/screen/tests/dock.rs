@@ -355,7 +355,7 @@ fn the_power_sign_turns_a_plugin_off_and_on_and_shows_that_it_waits() {
 #[test]
 fn a_plugin_that_does_not_start_or_does_not_answer_can_be_turned_on_again() {
     let stopped = Plugin { on: false, problem: "it stopped", rows: 0, marks: false, ..TRACKER };
-    let mut played = played(&[stopped.clone()]);
+    let mut played = played(std::slice::from_ref(&stopped));
     let waits = |played: &Played| sign(&played.power("tracker")) == colour(Named::Lantern);
     played.press(&played.power("tracker"));
     played.later(1);
