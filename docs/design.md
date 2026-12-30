@@ -2538,10 +2538,11 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker, t
 
 **One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
 
-- **On a disk that knows no locks,** as some of a network do, nobody can tell whether another LeafPeek uses the folder. Since 2026-12-29 LeafPeek says that at its start, and the plugins that keep records in the folder, the Market Analyzer and the Progression Tracker, stay off and say why. All else runs.
+- **Where the folder cannot be locked,** as on some disks of a network, nobody can tell whether another LeafPeek uses the folder. Since 2026-12-29 LeafPeek says that at its start, and the plugins that keep records in the folder, the Market Analyzer and the Progression Tracker, stay off and say why. All else runs.
   - **Their settings stay as they are,** so they run again once the folder is on another disk. Turned on by hand they stay off too, and one that the player has turned off says nothing.
   - **Which plugins these are** is a list (`KEEP_DATA` in `rust/leafpeek/src/own_plugins.rs`), and a test holds it against what the plugins' code uses. Other people's plugins still start, since nothing says yet what they do with their folder.
-  - **Only where the disk says that it has no locks.** Where the file cannot be held for another reason, such as a folder that may not be written, LeafPeek starts as before, and what cannot be written is told on its own.
+  - **A system that has no locks left for the moment gives the same error** as such a disk. So the words blame no disk, and say that a new start tries again.
+  - **Only where the system says that there are no locks.** Where the file cannot be held for another reason, such as a folder that may not be written, LeafPeek starts as before, and what cannot be written is told on its own.
 
 Work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`, step 5c.
 

@@ -105,7 +105,9 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     let alone = !matches!(held, Held::Unknown);
     if !alone {
         let folder = shown(&wants.folder, Some(&around.home));
-        let text = format!("the disk of the folder {folder} knows no locks, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off");
+        let text = format!(
+            "the folder {folder} could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off. A new start tries again"
+        );
         logs.write(&Record::new(Level::Warning, "tools.run", text));
     }
     let barred = move |manifest: &Manifest| (!alone && own_plugins::keeps_data(manifest)).then(|| own_plugins::NOT_ALONE.to_owned());

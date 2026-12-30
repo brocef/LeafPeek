@@ -236,9 +236,13 @@ impl Running {
         (state.on, state.events) = (true, Some(events));
     }
 
-    /// The player wants it, and it may not run here: it stays off and says why. Its setting stays as it is, so that it runs again where it may.
+    /// The player wants it, and it may not run here: it stays off and says why, in the log once for as long as the page shows it. Its setting stays as it is, so
+    /// that it runs again where it may.
     fn is_barred(&self, why: &str) {
-        locked(&self.state).problem = format!("{} is off: {why}", self.manifest.title);
+        let problem = format!("{} is off: {why}", self.manifest.title);
+        if std::mem::replace(&mut locked(&self.state).problem, problem.clone()) == problem {
+            return;
+        }
         self.tell(Level::Warning, format!("is off: {why}"));
     }
 

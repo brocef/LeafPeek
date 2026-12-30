@@ -757,20 +757,26 @@ fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
         let message = types::Object::new().with("type", "turn").with("plugin", name).with("on", on);
         assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
     };
-    let why = "is off: the disk with LeafPeek's folder cannot show whether another LeafPeek uses it too, and two would spoil each other's records. On another disk it runs.";
+    let why = "is off: LeafPeek's folder could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too, and two would spoil each other's records. A new start tries again.";
     let keepers = [("market_analyzer", "Market Analyzer"), ("progression_tracker", "Progression Tracker")];
     let runs = [begin(), begin()]; // nobody can refuse the second one
     for (run, port) in &runs {
         for (name, title) in keepers {
             assert_eq!(of(*port, name), (false, format!("{title} {why}")));
+            turn(*port, name, true); // the log has it already
             turn(*port, name, false);
             when("a plugin that nobody wants still has a problem", || of(*port, name).1.is_empty().then_some(()));
             turn(*port, name, true);
             when("it does not say again why it is off", || (of(*port, name) == (false, format!("{title} {why}"))).then_some(()));
         }
         assert_eq!(of(*port, "party_quester"), (true, String::new()));
-        let said = "the disk of the folder ~ knows no locks, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off";
-        assert!(run.errors.lock().unwrap().contains(said), "{}", run.errors.lock().unwrap());
+        let said =
+            "the folder ~ could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off. A new start tries again";
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains(said), "{errors}");
+        for (name, _) in keepers {
+            assert_eq!(errors.matches(&format!("the plugin {name} is off: ")).count(), 2, "at the start, and after it was turned off and on: {errors}");
+        }
     }
     for (run, _) in runs {
         run.asked.store(true, Ordering::SeqCst);

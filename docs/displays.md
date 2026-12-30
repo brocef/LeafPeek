@@ -669,7 +669,7 @@ The refused one writes no message. It says `LeafPeek already runs with the folde
 - **When a player comes back,** wait until the old process has ended (its exit, not the end of its output), and only then start the new one with the same folder.
 - **When you do not know the old process,** as after a restart of your server, start the new one, and when it ends in this way, start it again after a second. If it is still refused after 15 seconds, the old one does not end by itself. Tell the player so, and end that process.
 - **Nothing is left over to clean up.** The system gives the folder free when the process ends, also when it was killed. The file `running.lock` stays in the folder and holds nobody up. Never delete it while a process may run: the next one would make a new file, and hold that.
-- **On some disks of a network nothing can be held.** There a second process is not refused, so your program alone has to see to it. After 0.4.0 the Market Analyzer and the Progression Tracker stay off there, since both keep records in the folder; the view gives the reason as each one's `problem`, and standard error has a line about the disk.
+- **On some disks of a network nothing can be held.** There a second process is not refused, so your program alone has to see to it. After 0.4.0 the Market Analyzer and the Progression Tracker stay off there, since both keep records in the folder; the view gives the reason as each one's `problem`, and standard error has a line about the folder. The same happens while the system has no locks left; a new start tries again.
   Keep the players' folders on a disk that knows locks.
 
 ### Answers

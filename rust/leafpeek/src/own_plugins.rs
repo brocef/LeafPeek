@@ -34,7 +34,8 @@ const DEVELOPMENT: (&str, &str) = ("development", include_str!("../../../leafpee
 const KEEP_DATA: [&str; 2] = ["market_analyzer", "progression_tracker"];
 
 /// Why they stay off where nobody can tell whether another LeafPeek uses the folder.
-pub const NOT_ALONE: &str = "the disk with LeafPeek's folder cannot show whether another LeafPeek uses it too, and two would spoil each other's records. On another disk it runs.";
+pub const NOT_ALONE: &str =
+    "LeafPeek's folder could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too, and two would spoil each other's records. A new start tries again.";
 
 /// Whether this is one of `KEEP_DATA`. What other people's plugins do with their folder is not known.
 pub fn keeps_data(manifest: &Manifest) -> bool {
@@ -134,14 +135,14 @@ mod tests {
 
     use super::*;
 
-    /// A plugin learns its folder from the kit's `data_folder` alone. One that begins to use it and is not in the list would run beside another LeafPeek.
+    /// A plugin learns its folder from the kit's `data_folder` alone, whatever it calls the kit. One that begins to use it and is not in the list would run beside another LeafPeek.
     #[test]
     fn the_plugins_that_use_their_folder_are_those_that_keep_data() {
         fn uses(place: &Path) -> bool {
             if place.is_dir() {
                 return std::fs::read_dir(place).expect("a folder").any(|one| uses(&one.expect("an entry").path()));
             }
-            std::fs::read_to_string(place).expect("a source file").contains("kit.data_folder")
+            std::fs::read_to_string(place).expect("a source file").contains("data_folder")
         }
         let sources = [
             ("debugger", "../debugger/src"),

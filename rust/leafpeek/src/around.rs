@@ -101,7 +101,7 @@ pub type Done = Result<i32, Ended>;
 pub enum Held {
     /// None does, as long as this lives.
     Alone(#[allow(dead_code, reason = "it only has to live")] Hold),
-    /// Nobody can tell: the disk knows no locks, as some of a network do.
+    /// Nobody can tell: the disk knows no locks, as some of a network do, or the system has none left for the moment. The two have one error.
     Unknown,
     /// The folder could not be asked. The host says why, where nothing can be written.
     Not,
