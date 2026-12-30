@@ -205,11 +205,13 @@ folded: one
 url: http://a.example/#b
 `)).toEqual({
     name: "it's", title: 'a: "b" é', version: "1.0.0", events: ["died", "value_changed:map"], reads: ["shop", "to_sell", "inventory"], empty: null,
-    more: { deep: { type: "number", default: -1.5, words: ["a", "b"], description: "x, y: z" }, yes_or_no: true }, long: "one two", lines: "a # b\n\nc", folded: "one two", url: "http://a.example/#b",
+    more: { deep: { type: "number", default: -1.5, words: ["a", "b"], description: "x, y: z" }, yes_or_no: true }, long: "one two\n", lines: "a # b\n\nc\n", folded: "one two", url: "http://a.example/#b",
   });
   // What it does not know it says, with the line, and does not guess
   for (const [text, why] of [["a: 1\nb: &x 2", "line 2 of the manifest: a value that begins with &"], ["a: 1\na: 2", "line 2 of the manifest: its name stands there twice"], ["a\n", "line 1 of the manifest: it has no name"], ["- a: 1", "line 1"], ["a: 'x", "a quote is not closed"],
-    ["a: 1\n   b: 2\n c: 3", "of the manifest"], ['a: "x" y', "something stands after the value"], ["", "no list of names"]] as const) expect(() => readYaml(text), text).toThrow(why);
+    ["a: 1\n   b: 2\n c: 3", "of the manifest"], ['a: "x" y', "something stands after the value"], ["", "no list of names"],
+    // LeafPeek reads YAML 1.1, where each of these is another number than it looks like, or a date
+    ...["010", "1:30", "1_000", "0x1F", "1e5", "1.5e+3", ".inf", "2026-12-29", "-.5"].map((word) => [`a: ${word}`, "such a number or date is not known here"] as const)] as const) expect(() => readYaml(text), text).toThrow(why);
 });
 
 test("the manifests of LeafPeek's own plugins can be read", () => {

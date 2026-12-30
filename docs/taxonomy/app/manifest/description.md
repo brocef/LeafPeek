@@ -1,1 +1,1 @@
-A plugin's description: name, version, start command, helpers needed, whether it wants frames, which panels of the game it needs, and its settings.
+What a plugin says of itself before any of its code runs: its title, the events and the panels of the game that it takes, its settings and its groups of drawings. It stands in the file `plugin.yaml` of the plugin's folder, with the command that starts it, or at the head of a [plugin file](tcw://leafpeek.taxonomy/plugin-package), with its name, its version and the number of the kit.

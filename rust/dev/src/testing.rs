@@ -97,6 +97,14 @@ impl Ran {
     }
 }
 
+/// With these words a test says that it could look at nothing on this computer: which test, and what is missing. It passes all the same.
+const NOTHING: &str = "LOOKED AT NOTHING: ";
+
+/// What tests said so.
+fn looked_at_nothing(ran: &[Ran]) -> BTreeSet<&str> {
+    ran.iter().flat_map(|ran| ran.said.lines()).filter_map(|line| line.strip_prefix(NOTHING)).collect()
+}
+
 struct Asked {
     packages: Vec<String>,
     at_once: usize,
@@ -294,13 +302,18 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     let times = count(&alone, "passed");
     ran.extend(alone);
     let failed: BTreeSet<&str> = ran.iter().filter(|ran| !ran.well).map(|ran| ran.name.as_str()).collect();
+    let nothings = looked_at_nothing(&ran);
+    let told = if nothings.is_empty() { String::new() } else { format!(", {} of those that passed looked at nothing (below)", nothings.len()) };
     println!(
-        "{} tests passed ({times} of them of times, alone), {} failed, {} left out, in {:.0} s",
+        "{} tests passed ({times} of them of times, alone), {} failed, {} left out{told}, in {:.0} s",
         count(&ran, "passed"),
         count(&ran, "failed"),
         count(&ran, "ignored"),
         begun.elapsed().as_secs_f64()
     );
+    for line in &nothings {
+        println!("{NOTHING}{line}");
+    }
     for name in &failed {
         println!("FAILED: {name}");
     }
@@ -333,6 +346,12 @@ mod tests {
         let said = "running 3 tests\n...\ntest result: ok. 12 passed; 1 failed; 3 ignored; 0 measured; 4 filtered out; finished in 0.10s\n12 passed\ntest result: FAILED. 5 passed; 0 failed; 0 ignored";
         assert_eq!([ran(said).tests("passed"), ran(said).tests("failed"), ran(said).tests("ignored")], [17, 1, 3]);
         assert_eq!(ran("").tests("passed"), 0);
+    }
+
+    #[test]
+    fn a_test_that_looked_at_nothing_is_told() {
+        let ran = ["LOOKED AT NOTHING: b, since x\ntest result: ok. 2 passed", "test result: ok. 1 passed\nLOOKED AT NOTHING: a, since y\n", "it looked at nothing"].map(ran);
+        assert_eq!(looked_at_nothing(&ran).into_iter().collect::<Vec<_>>(), ["a, since y", "b, since x"]);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files::{About, Files};
-use host::given::Log;
+use host::given::{Level, Log, say};
 use host::plugins::Manifest;
 use plugin::{Plugin, Runner};
 
@@ -55,6 +55,9 @@ pub fn with(others: Vec<Manifest>, program: &Path, development: Option<&Path>, l
     for other in others.into_iter().chain(development) {
         if !all.iter().any(|one| one.name == other.name) {
             all.push(other);
+        } else if other.package.is_some() {
+            let text = format!("the plugin in {} is not started: LeafPeek has one of its own with the name {}. Give yours another", other.folder.display(), other.name);
+            say(log, Level::Error, "tools.run", text);
         }
     }
     Ok(all)

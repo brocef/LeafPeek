@@ -59,7 +59,7 @@ Your program starts `leafpeek host-process FOLDER`, hands it pictures of the gam
 
 ## As a plugin
 
-A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. A folder in `~/LeafPeekData/plugins/` with two files is one. `plugin.yaml`:
+A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. It can be one file in JavaScript, written with LeafPeek's kit, which so far runs only with a LeafPeek built from its repository ([plugins.md](plugins.md#with-the-kit), "With the kit"). Or it is a folder in `~/LeafPeekData/plugins/` with two files. `plugin.yaml`:
 
 ```yaml
 title: Map Log
@@ -233,7 +233,7 @@ Not there today: whole pictures for a plugin, and plugins that connect from anot
 
 - **Record once:** `leafpeek record NAME`, with the game open. Then `leafpeek events NAME` prints every event in it, and `leafpeek read NAME` the status bar's values, as often as you like, without the game. The recording's pictures are PNG files, which your program can hand to a host.
 - **No recording comes with LeafPeek,** since whole pictures show other players' names and chat. Keep yours out of public places for the same reason ([recordings.md](recordings.md)).
-- **There is no kit yet** for testing a plugin against a made-up engine.
+- **A plugin in JavaScript** can be tested with messages that you make up ([plugins.md](plugins.md#trying-it-without-the-game), "Trying it without the game"). For other languages there is nothing of the kind.
 
 ## What the licence asks
 

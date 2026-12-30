@@ -1,11 +1,11 @@
-// Loads a plugin's file for a test as LeafPeek does: anew for each start, without another file, and without what no plugin has.
+// Loads a plugin's file in Node, for a test and for `leafpeek run`, as a web page does: anew for each start, without another file, and without what no plugin has.
 import type { Plugin } from "./leafpeek.js";
 import { PROMISED, consoleFor } from "./console.js";
 
 /** Node, in which tests run. The kit is built without Node's types, so that no plugin rests on them. */
 declare const process: { getBuiltinModule<Name extends keyof Modules>(name: Name): Modules[Name] };
 interface Modules {
-  "node:fs": { readFileSync(file: string, encoding: "utf8"): string };
+  "node:fs": { readFileSync(file: string, encoding: "utf8"): string; statSync(file: string): { size: number } };
   "node:module": {
     createRequire(from: string): (file: string) => { default?: Plugin };
     registerHooks(hooks: {
@@ -24,6 +24,8 @@ const LANGUAGE = new Set([
   "Float32Array", "Float64Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry", "ArrayBuffer", "SharedArrayBuffer", "Atomics", "DataView", "JSON", "Iterator", "Promise",
   "Proxy", "Reflect", "Intl", "DisposableStack", "AsyncDisposableStack",
 ]);
+
+const TIMERS = ["setTimeout", "setInterval"];
 
 /** By this the first line of a plugin's file finds what it is given. */
 const GIVEN = "leafpeek, given to a plugin's file";
@@ -57,7 +59,9 @@ function watchImports(): void {
   });
 }
 
-export const textOf = (address: string): string => process.getBuiltinModule("node:fs").readFileSync(process.getBuiltinModule("node:url").fileURLToPath(address), "utf8");
+const pathOf = (address: string): string => process.getBuiltinModule("node:url").fileURLToPath(address);
+export const textOf = (address: string): string => process.getBuiltinModule("node:fs").readFileSync(pathOf(address), "utf8");
+export const bytesOf = (address: string): number => process.getBuiltinModule("node:fs").statSync(pathOf(address)).size;
 
 /** The plugin's function from a new copy of its file, whose variables no other start has. `text`: what the file holds. */
 export function loadedFrom(address: string, text: string, log: (line: string) => void): Plugin {
@@ -68,9 +72,14 @@ export function loadedFrom(address: string, text: string, log: (line: string) =>
   const shared = globalThis as Record<string, unknown>;
   const own = Object.fromEntries([...LANGUAGE, ...PROMISED].filter((name) => name in shared).map((name) => [name, shared[name]]));
   own.console = consoleFor(log);
+  // As a browser has them: a timer is a number, which Node takes too
+  for (const name of TIMERS) {
+    const starts = own[name] as (...given: unknown[]) => unknown;
+    own[name] = (...given: unknown[]): number => Number(starts(...given));
+  }
   own.globalThis = own;
   // Every name that Node has besides is one of the file's own, without a value. So nothing changes for the test, which has them still
-  let names = ["console", "globalThis", ...Object.getOwnPropertyNames(shared).filter((name) => !(name in own) && /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name))];
+  let names = ["console", "globalThis", ...TIMERS, ...Object.getOwnPropertyNames(shared).filter((name) => !(name in own) && /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name))];
   for (;;) {
     texts.set(its, `const { ${names.join(", ")} } = Function("return this")()[${JSON.stringify(GIVEN)}];${text}`);
     shared[GIVEN] = own;
@@ -81,7 +90,7 @@ export function loadedFrom(address: string, text: string, log: (line: string) =>
     } catch (error) {
       // The file may use such a name for something of its own
       const [, taken] = /^Identifier '(.+)' has already been declared$/.exec(error instanceof SyntaxError ? error.message : "") ?? [];
-      if (taken === undefined || !names.includes(taken)) throw (error as { code?: unknown }).code === "ERR_REQUIRE_ASYNC_MODULE" ? new TypeError("the plugin's file waits with await outside of a function: play cannot run it") : error;
+      if (taken === undefined || !names.includes(taken)) throw (error as { code?: unknown }).code === "ERR_REQUIRE_ASYNC_MODULE" ? new TypeError("the plugin's file waits with await outside of a function, which the kit cannot run in Node") : error;
       names = names.filter((name) => name !== taken);
     } finally {
       delete shared[GIVEN];
