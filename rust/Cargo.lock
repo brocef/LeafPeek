@@ -670,8 +670,12 @@ dependencies = [
 name = "leafpeek-windows-dev"
 version = "0.4.0"
 dependencies = [
+ "leafpeek-around",
+ "leafpeek-overlay",
  "leafpeek-picture",
+ "leafpeek-screen",
  "leafpeek-system",
+ "leafpeek-types",
  "leafpeek-windows",
  "windows",
 ]
