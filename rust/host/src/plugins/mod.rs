@@ -4,15 +4,19 @@ mod drawing;
 mod flag;
 mod intake;
 mod manifest;
+mod package;
 mod portion;
 mod program;
 mod run;
 mod running;
 mod threads;
 
+use reader::analysis::ALL;
+
 pub use drawing::{Drawing, Told};
 pub use intake::Intake;
 pub use manifest::{Manifest, find, told_apart};
+pub use package::{KIT, Package};
 pub use portion::{OF_THE_ENGINE, Portion};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
@@ -29,6 +33,19 @@ pub const PANELS: [&str; 11] =
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The part of LeafPeek that these lines of the core's log come from.
 const PART: &str = "host.plugins";
+
+/// The values of which a change is an event, as `engine::state` goes through them: all that are accepted together, and each other one whose definition does not say no.
+pub fn announced() -> Vec<&'static str> {
+    let together: Vec<&str> = ALL.iter().flat_map(|panel| panel.checks()).flat_map(|group| group.values()).copied().collect();
+    let quiet: Vec<&str> = ALL.iter().flat_map(|panel| panel.values()).filter(|one| !one.announced).map(|one| one.name).collect();
+    let mut found = Vec::new();
+    for name in ALL.iter().flat_map(|panel| panel.readers()).flat_map(|reader| reader.produces()).copied() {
+        if !found.contains(&name) && (together.contains(&name) || !quiet.contains(&name)) {
+            found.push(name);
+        }
+    }
+    found
+}
 
 fn locked<T>(what: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     what.lock().unwrap_or_else(std::sync::PoisonError::into_inner)

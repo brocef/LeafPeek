@@ -79,6 +79,7 @@ Run `tcw validate` before committing.
   there first. Only its `shared/sign-in.ts` imports the sign-in library, and merged migration files are never edited.
 - Never edit `leafpeek/host/web/app/` or `web/library/reader/worker.js` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
   `npm run build:app` and commit what it writes; `rust/dev/tests/repository/built.rs` fails until then.
+- After changing `web/plugin-kit/src/` or `web/library/src/read/formats.ts`, run `npm run build:kit` and commit `web/plugin-kit/built/node.mjs`.
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
 - Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.
   Tests make their own small recordings from generated pictures.

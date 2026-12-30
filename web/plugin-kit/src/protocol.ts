@@ -24,6 +24,18 @@ export type ToPlugin =
   | { type: "settings"; settings: Settings }
   | { type: "goodbye" };
 
+/** From a plugin in a web page. A program says the others by its end, and by what it writes beside its messages. */
+export type FromPlugin =
+  | Draw
+  /** It has started, with the first message that it got. Nothing comes before this. */
+  | { type: "ready" }
+  /** It could not start, and why. `log`: the lines that it had written by then. */
+  | { type: "failed"; why: string; log: string[] }
+  /** One line for its log. */
+  | { type: "log"; line: string }
+  /** What it does at its end is done. */
+  | { type: "bye" };
+
 /** From a plugin to LeafPeek: everything that it shows now. */
 export interface Draw {
   type: "draw";

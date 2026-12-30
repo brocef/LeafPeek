@@ -1,4 +1,4 @@
-//! The local web app that the program holds, and the reader's worker, are built from their sources as they are now. Asked without Node, so that who never
+//! The local web app that the program holds, the reader's worker, and what runs a plugin's file in Node are built from their sources as they are now. Asked without Node, so that who never
 //! installs it cannot break them unseen. Follows `tests/test_built_app.py` and `tests/test_built_worker.py`; `web/local-app/scripts/inputs.mjs` lists the same files.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,14 +153,14 @@ fn a_build_older_than_its_sources_is_found() {
 
 const ITSELF: &str = "the rest of this file";
 
-/// The sources that a worker names at its beginning and that are others now. Its lines there are `// <checksum> <path>`.
+/// The sources that a built file names at its beginning and that are others now. Its lines there are `// <checksum> <path>`.
 fn changed(built: &str, source: impl Fn(&str) -> String) -> Vec<String> {
     let named = |line: &str| {
         let (checksum, name) = line.strip_prefix("// ")?.split_once(' ')?;
         (checksum.len() == 64 && checksum.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| (checksum.to_owned(), name.to_owned()))
     };
     let told: Vec<(String, String)> = built.lines().filter_map(named).collect();
-    assert!(told.iter().any(|(_, name)| name == ITSELF), "the worker does not say what it is built from");
+    assert!(told.iter().any(|(_, name)| name == ITSELF), "the file does not say what it is built from");
     let rest = built.split_once(&format!(" {ITSELF}\n")).map_or("", |(_, rest)| rest);
     let differs = |(checksum, name): &(String, String)| *checksum != sha256::of(if name == ITSELF { rest.to_owned() } else { source(name) }.as_bytes());
     told.into_iter().filter(differs).map(|(_, name)| name).collect()
@@ -168,6 +168,17 @@ fn changed(built: &str, source: impl Fn(&str) -> String) -> Vec<String> {
 
 fn source(name: &str) -> String {
     std::fs::read_to_string(top().join(name)).unwrap_or_default().replace("\r\n", "\n")
+}
+
+#[test]
+fn what_runs_a_plugin_in_node_is_built_from_its_sources() {
+    let built = source("web/plugin-kit/built/node.mjs");
+    assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:kit");
+    for name in ["web/plugin-kit/vite.node.config.ts", "web/plugin-kit/src/node.ts", "web/plugin-kit/src/kit.ts", "web/library/src/read/formats.ts"] {
+        assert!(built.contains(&format!(" {name}\n")), "{name}");
+        assert_eq!(changed(&built, |path| source(path) + if path == name { "//" } else { "" }), [name]);
+    }
+    assert_eq!(changed(&format!("{built}\n"), source), [ITSELF]);
 }
 
 #[test]
@@ -183,4 +194,19 @@ fn the_reader_s_worker_is_built_from_its_sources_and_loads_only_what_lies_beside
         assert!(!built.contains(word), "the worker names {word}");
     }
     assert!(!built.lines().any(|line| line.trim_start().starts_with("export ") || line.trim_start().starts_with("import ")));
+}
+
+/// The scripts by which a plugin runs shut in a web page.
+#[test]
+fn a_plugin_s_frame_its_guard_and_the_kit_are_built_from_their_sources_and_load_nothing() {
+    for (name, of) in [("frame", "frame.ts"), ("guard", "guard.ts"), ("kit", "worker.ts")] {
+        let built = source(&format!("web/plugin-kit/built/plugin-{name}.js"));
+        assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:app, which builds plugin-{name}.js too");
+        for its in [&format!("web/plugin-kit/src/shut-in/{of}"), "web/plugin-kit/scripts/shut-in.mjs", "tools/made-of.mjs"] {
+            assert_eq!(changed(&built, |path| source(path) + if path == its { "//" } else { "" }), [its.to_owned()]);
+        }
+        for word in ["http://", "https://", "fetch(", "WebSocket", "XMLHttpRequest", "importScripts", "RTCPeerConnection", "eval(", "new Function("] {
+            assert!(!built.contains(word), "plugin-{name}.js names {word}");
+        }
+    }
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import type { Send } from "../parts/context.js";
 import { isDict } from "../read/basics.js";
 import type { ViewPlugin } from "../read/view.js";
+import { namedInWords } from "./Named.js";
 
 export function OwnPage({ plugin, send }: { plugin: ViewPlugin; send: Send | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -36,7 +37,7 @@ export function OwnPage({ plugin, send }: { plugin: ViewPlugin; send: Send | nul
     <section className="lp-card lp-w12" aria-label="Plugin's own page">
       <h2 className="lp-card-title">Plugin's own page</h2>
       <iframe ref={frame} className="lp-own-page" sandbox="allow-scripts" src={`/plugins/${encodeURIComponent(plugin.name)}`}
-        title={`${plugin.title}: its own page`} />
+        title={`${namedInWords(plugin)}: its own page`} />
     </section>
   );
 }

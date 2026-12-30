@@ -23,28 +23,41 @@ const versionOf = (given: unknown): number => (typeof given === "number" ? given
 /** The object with each entry of its list `name` changed. Anything else stays as it is. */
 const each = (given: unknown, name: string, change: (entry: unknown) => unknown): unknown => (isObject(given) && Array.isArray(given[name]) ? { ...given, [name]: given[name].map(change) } : given);
 
+/** The notices in one panel, those inside its sections and tables too. Many newer parts whose groups differ in turn would each have one, and an overlay refuses a whole drawing with too many letters. */
+const MOST_NOTICES = 20;
+
 class Older {
+  private notices = 0; // in the panel so far
+
   constructor(private readonly known: number, private readonly described: Elements) {}
 
   /** The parts of a panel, or of a list inside another part, and for each given one its new place, or none where the notice stands for it. Newer parts beside each other have one notice together: with
-   * one for each, the notices alone could be more than an overlay takes. */
-  parts(parts: unknown[]): { parts: unknown[]; places: (number | undefined)[] } {
+   * one for each, the notices alone could be more than an overlay takes. After `MOST_NOTICES` a newer part is left out without one. */
+  private parts(parts: unknown[]): { parts: unknown[]; places: (number | undefined)[] } {
     const found: unknown[] = [], places: (number | undefined)[] = [];
     let before: string | null = null; // the groups of the notice that `found` ends with
     for (const part of parts) {
-      const kept = this.tagged(part, "type", this.described.parts);
+      const noticed = this.notices, kept = this.tagged(part, "type", this.described.parts);
       if (kept !== GOES) {
         places.push(found.push(kept) - 1);
         before = null;
         continue;
       }
+      this.notices = noticed; // those inside it went with it
       // Its groups stay with the notice, so that it is hidden where the part would be
       const top = Object.fromEntries(Object.entries(part as Some).filter(([name]) => (own(this.described.top, name)?.since ?? Infinity) <= this.known)), groups = JSON.stringify(top);
-      if (groups !== before) found.push({ ...this.described.instead, ...top });
       places.push(undefined);
+      if (groups === before || this.notices === MOST_NOTICES) continue;
+      found.push({ ...this.described.instead, ...top });
+      this.notices += 1;
       before = groups;
     }
     return { parts: found, places };
+  }
+
+  panel(parts: unknown[]): ReturnType<Older["parts"]> {
+    this.notices = 0;
+    return this.parts(parts);
   }
 
   shapes(shapes: unknown[]): unknown[] {
@@ -100,7 +113,7 @@ export function older(view: Some, known: number, described: Elements = ELEMENTS)
     if (!isObject(plugin)) return plugin;
     const found = { ...plugin };
     if (Array.isArray(plugin.panel)) {
-      const panel = less.parts(plugin.panel);
+      const panel = less.panel(plugin.panel);
       found.panel = panel.parts;
       places.set(plugin.name, panel.places);
     }

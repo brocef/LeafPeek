@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { pluginFiles } from "../../tools/plugin-files.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
@@ -140,16 +141,18 @@ test("the archiver packs as before, and refuses what is no WebAssembly", (t) => 
 
 const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
 
-test("a build gives the four files, with every part and its licence", { skip: cargo ? false : "there is no cargo on this computer (docs/browser-reader.md)", timeout: 900_000 }, (t) => {
+test("a build gives every file, with every part and its licence", { skip: cargo ? false : "there is no cargo on this computer (docs/browser-reader.md)", timeout: 900_000 }, (t) => {
   const folder = folderFor(t), done = spawnSync(process.execPath, [join(TREE, "tools", "build-reader.mjs"), "--to", folder], { encoding: "utf8" });
   if (done.status !== 0 && /offline mode|offline was specified/.test(done.stderr)) return t.skip("cargo has not fetched every package on this computer: cargo fetch, in rust/");
   if (lacksClang(done.stderr)) return t.skip("there is no clang on this computer, which builds SQLite for the reader");
   assert.equal(done.status, 0, done.stderr);
   const [version, ...others] = readdirSync(folder), files = Object.fromEntries(readdirSync(join(folder, version)).map((name) => [name, readFileSync(join(folder, version, name))]));
-  assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", "worker.js"]]);
+  assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", ...Object.keys(pluginFiles()), "worker.js"].sort()]);
   assert.equal(version, versionOf(TREE, files));
   const parts = JSON.parse(files["packages.json"]), texts = files["licences.txt"].toString("utf8");
   assert.deepEqual(parts.filter((one) => one.in.includes("worker.js")).map(({ name }) => name), ["LeafPeek"]);
+  const tables = Object.keys(pluginFiles()).filter((name) => name.startsWith("table-"));
+  assert.deepEqual(parts.filter((one) => tables.some((name) => one.in.includes(name))).map(({ name }) => name), ["LeafPeek", "Item, map and equipment data of OSMS Data Explorer", "Names and pictures from the game"]);
   for (const name of ["Item, map and equipment data of OSMS Data Explorer", "PyYAML", "Rust's standard library", "sqlite-wasm-rs", "SQLite", "musl", "printf by Marco Paland"]) assert.ok(parts.some((one) => one.name === name), name);
   for (const { name, version: its } of parts) assert.ok(texts.includes(`\n${`${name} ${its}`.trim()}\n`), name);
 });

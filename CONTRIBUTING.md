@@ -66,9 +66,14 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 
 ### Node, for web work
 
-Only changing the web code (`web/`) needs Node; playing, and the tests in Rust, never do. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
+
+**One test program in Rust needs Node too,** `rust/leafpeek/tests/with_node.rs`, which has `leafpeek run` start a plugin's file:
+
+- **Without Node 24 on `PATH`** its tests pass and look at nothing. `cargo dev test` says beside its totals how many did so, and names each.
+- **The build folder has to lie inside the repository,** as `rust/target` does. LeafPeek finds the kit's program from its own place, so these tests fail where `CARGO_TARGET_DIR` names a folder elsewhere.
 
 LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
 need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
@@ -87,6 +92,9 @@ first, so that one command is enough; `npm run build:reader` builds it alone. A 
 which Git ignores. `npm test` does so first.
 
 - **It has no browser and no Node:** its sources and every plugin are checked without the types of both.
+- **`web/plugin-kit/built/node.mjs`** is the kit with `src/node.ts`, by which `leafpeek run` starts a plugin's file. It is committed, and `npm run build:kit` writes it. After a change of the kit's sources, or of
+  `web/library/src/read/formats.ts`, commit it too: a test of `leafpeek-dev` fails until then.
+- **What a manifest may say** is checked twice, in `src/declared.ts` and in `rust/host/src/plugins/package.rs`, in the same words. `tests/plugin-manifests.json` holds both to that: a new rule gets a case there.
 - **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
 - **The types of the values and messages** in `src/values.ts` and `src/messages.ts` are written by hand. After a change of what a plugin is sent, run `cargo dev kit-states` and add the change there.
   The command writes `src/panels.ts`, which says to which panel each value belongs, and `test/answers/states.ts`: messages with every value, by which `npm test` checks the types. A new value has to be added to `rust/dev/src/kit_states.rs`; the command names one that is missing.
@@ -99,11 +107,14 @@ which Git ignores. `npm test` does so first.
 - **Items, equipment and maps** have the rules of `rust/reader/src/tables/` once more in TypeScript, and no table of their own. `cargo dev kit-answers` writes what the Rust version says of more than a thousand names
   into `web/plugin-kit/test/answers/`, and the kit's tests compare. Run it after a change of the tables or of those rules; a test of `leafpeek-dev` fails until then.
 - **Formats and colours:** `src/format.ts` takes the web library's own functions, and `cargo dev look` writes `src/look.ts`.
+- **What shuts a plugin in** in a web page is in `src/shut-in/`: the script of the frame, the guard, and the kit in the plugin's worker ([docs/browser-reader.md](docs/browser-reader.md#how-a-plugin-is-shut-in)). `npm run build:shut-in` builds the three into `built/`,
+  which is committed; `npm run build:app` does it too, and a test of `leafpeek-dev` fails when they are older than their sources.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
+- **The ways out of a plugin** are tried in the Firefox and the WebKit too that Playwright keeps on your computer. In WebKit this goes over http alone.
 - **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
 - **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 
@@ -121,7 +132,8 @@ cargo dev test overlay host       # the tests of these packages alone
 cargo dev test --books            # the answer books alone
 ```
 
-It ends with an error when anything failed, and names it. It does three things:
+It ends with an error when anything failed, and names it. A test that passed but could look at nothing on this computer, such as one that needs Node, is named too: it writes a line that begins with `LOOKED AT NOTHING: ` straight to
+the standard error. It does three things:
 
 1. **The tests**, several test programs side by side (`--at-once 2` for fewer).
 2. **The answer books** (below), beside them.

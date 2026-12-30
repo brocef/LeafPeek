@@ -2513,6 +2513,10 @@ the stint had just begun (its first values are `first`), and its totals say from
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate environments and frames for plugins come later.
+**A plugin can also be one file in JavaScript** (since 2026-12-30, so far only in `leafpeek run` on a developer's computer; docs/plugins.md, "With the kit"). Its manifest stands in the comment at its head. The core checks it more
+strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
+LeafPeek's start does not wait until Node has said its version: the plugin is on meanwhile, its events wait for it, and it starts, or is turned off with the reason, at the first step after that. The
+file is not shut in: it is the developer's own code.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
 embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin
 whose `plugin.on` names one gets the same warning in its own log (decided 2026-12-10; the warnings are removed at the
@@ -3426,7 +3430,7 @@ eleven panels and the view's `areas` keys that stand for each, checked by a test
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the tests in Rust need no Node. The narrowest window the pages are meant for is 700 px wide
+(`npm run check:next`). Playing needs no Node, and neither do the tests in Rust, but for those that start a plugin's file. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
 
 **The share kit** (`@leafpeek/web/share`, in `web/library/src/share/`; decided 2026-12-23) lets a page in the browser get the pictures of a window that the player chooses.
@@ -3450,6 +3454,7 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
   list `elements.ts`, and names no element itself.
   - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **At most 20 notices stand in one panel** (decided 2026-12-30). Many newer parts whose groups differ in turn would each have one, and the overlay would refuse the drawing for its length. Past 20 a newer part is left out without a notice.
   - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
     that it names for version 2 into `prints`.
   - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
@@ -3508,7 +3513,10 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
 - **A program that could not be loaded is a failure,** and the page says so. It never says "loading" for ever.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
-- **`worker.js` is built and committed** (`npm run build:reader`), so that a change of it is seen in Git. It begins with a checksum of each source, of its build's configuration and of itself, which a test of `leafpeek-dev` compares. `npm run build:app` builds it first.
+- **`worker.js` is built and committed** (`npm run build:reader`), so that a change of it is seen in Git. It begins with a checksum of each source, of its build's configuration and of itself, which a test of `leafpeek-dev` compares. `npm run build:app` builds it first. The scripts that shut a plugin in are built and checked in the same way ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **Plugins of strangers are not loaded in Safari at first** (decided 2026-12-30, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): in its engine all plugins share the browser's `caches`, for good. LeafPeek's own run there. The browser is asked what it can do, and not for its name (`keepsPluginsApart`).
+- **A plugin has no WebAssembly** (decided the same day): an endless loop in it could not be ended in Safari's engine. The kit's database would need it, so that item has to decide this for Safari again.
+- **How much a plugin may send** is counted over 10 seconds by its guard and over 20 by the reader, so that an honest one is not ended because one of them stood still ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).
 - **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
   - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
@@ -3745,6 +3753,7 @@ What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other a
 - **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
 - **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and in the dock; "file ·" before its title in the settings window's list and in the line about its problem;
   and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **The web pages show the same sign** wherever they say the title of such a plugin (`web/library/src/pages/Named.tsx`), and "Loaded from a file" on its page. A screen reader hears "from a file". A test draws every page and looks for a title without it.
 - **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
   that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
   `leafpeek run` the own plugin still wins, so none does yet.

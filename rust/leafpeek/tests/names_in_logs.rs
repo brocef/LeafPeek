@@ -253,7 +253,14 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     let words = |manifest: &Manifest| Ok(Some(vec![env!("CARGO_BIN_EXE_leafpeek").into(), "plugin".into(), manifest.name.clone().into(), env!("CARGO_PKG_VERSION").into()]));
     let environment = system::keep_out::for_a_program().map(|(name, folders)| (name.into(), folders));
     let starts = Both {
-        own: Programs { processes: Arc::new(OwnProcesses), files: files.clone(), environment: environment.into_iter().collect(), own: Arc::new(words), barred: Arc::new(|_| None) },
+        own: Programs {
+            processes: Arc::new(OwnProcesses),
+            files: files.clone(),
+            environment: environment.into_iter().collect(),
+            own: Arc::new(words),
+            barred: Arc::new(|_| None),
+            ready: Arc::new(|_| true),
+        },
         others: InProgram {
             makes: Box::new(|manifest, _| {
                 let (_, wrong) = spills().into_iter().find(|(name, _)| *name == manifest.name)?;

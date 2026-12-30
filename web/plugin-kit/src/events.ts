@@ -99,5 +99,5 @@ export function noKind(kind: unknown, { parts = true, toDeveloper = false } = {}
   if (Object.hasOwn(RENAMED, kind)) return `the event ${kind} is now called ${RENAMED[kind]}`;
   const value = /^value_changed:(.*)$/s.exec(kind)?.[1];
   if (value === undefined || !parts) return noSuch("event", kind, Object.keys(FIELDS), toDeveloper);
-  return ANNOUNCED.includes(value) ? undefined : `${noSuch("value whose change is told", value, ANNOUNCED, toDeveloper)}. Look at any other in state.values`;
+  return ANNOUNCED.includes(value) ? undefined : `${noSuch("value whose change is told", value, ANNOUNCED, toDeveloper).replace(/(?<!\?)$/, ".")} Look at any other in state.values`;
 }

@@ -12,11 +12,11 @@ const TYPES: [(&str, Type); 4] = [("boolean", Type::Boolean), ("integer", Type::
 const KEYS: [&str; 7] = ["type", "default", "description", "minimum", "maximum", "restart", "local"];
 /// Letters.
 const LONGEST_NAME: usize = 40;
-const LONGEST_DESCRIPTION: usize = 200;
+pub(crate) const LONGEST_DESCRIPTION: usize = 200;
 /// YAML reads these as true, false or nothing.
-const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
+pub(crate) const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /// Was one that every plugin had, until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's.
-const KEPT_BACK: &str = "shown";
+pub(crate) const KEPT_BACK: &str = "shown";
 
 /// The settings an owner declares, in the order declared, and why any were left out. `block` is None where there is none.
 pub fn declarations(data: &Data, block: Option<Id>, owner: &str, core: bool) -> (Vec<Setting>, Vec<String>) {

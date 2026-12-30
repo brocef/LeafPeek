@@ -59,7 +59,7 @@ Your program starts `leafpeek host-process FOLDER`, hands it pictures of the gam
 
 ## As a plugin
 
-A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. A folder in `~/LeafPeekData/plugins/` with two files is one. `plugin.yaml`:
+A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. It can be one file in JavaScript, written with LeafPeek's kit, which so far runs only with a LeafPeek built from its repository ([plugins.md](plugins.md#with-the-kit), "With the kit"). Or it is a folder in `~/LeafPeekData/plugins/` with two files. `plugin.yaml`:
 
 ```yaml
 title: Map Log
@@ -125,6 +125,7 @@ document.getElementById("share").onclick = async () => {
 
 - **It needs** the reader's files on your site: `node tools/build-reader.mjs` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md#making-the-files)). It needs Rust. A player's first visit downloads 2 to 3 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
   Vite puts the imports together.
+- **If your site sends a policy** (`Content-Security-Policy`), see which one the reader's files need, and which one the frames for plugins will need ([browser-reader.md](browser-reader.md#giving-them-out)).
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
 - **It can give your page a picture** of the window that it reads, for somebody who looks for a fault. Other players' names are covered where LeafPeek knows their place. A page that sends one must tell the player ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
@@ -234,7 +235,7 @@ Not there today: whole pictures for a plugin, and plugins that connect from anot
 
 - **Record once:** `leafpeek record NAME`, with the game open. Then `leafpeek events NAME` prints every event in it, and `leafpeek read NAME` the status bar's values, as often as you like, without the game. The recording's pictures are PNG files, which your program can hand to a host.
 - **No recording comes with LeafPeek,** since whole pictures show other players' names and chat. Keep yours out of public places for the same reason ([recordings.md](recordings.md)).
-- **There is no kit yet** for testing a plugin against a made-up engine.
+- **A plugin in JavaScript** can be tested with messages that you make up ([plugins.md](plugins.md#trying-it-without-the-game), "Trying it without the game"). For other languages there is nothing of the kind.
 
 ## What the licence asks
 

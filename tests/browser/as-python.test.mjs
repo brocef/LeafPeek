@@ -1,11 +1,11 @@
 // LeafPeek's reader for a page does what the one in Python did: the same pictures and the same clicks, by the same made-up clock, in a real browser (tests/reader_page/both-worker.js). Every view, answer, line of the console and
 // file is compared, after each step, with what Python answered in Chromium, which version 0.3 wrote into python.json.gz.
 import assert from "node:assert/strict";
-import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { playwrightFolder, tied } from "../../tools/browser.mjs";
+import { OTHERS } from "./other-browsers.mjs";
 import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, TESTS } from "./page.mjs";
 import { rowsOf } from "./records.mjs";
 
@@ -114,19 +114,9 @@ function theSame({ name, steps: python }, rust) {
   assert.equal(wrong.length, 0, `${name}: ${wrong.length} differences:\n${wrong.slice(0, 20).join("\n")}`);
 }
 
-/** Playwright's Firefox. The person's own is never started. */
-const FIREFOX = globSync(["firefox-*/firefox/firefox", "firefox-*/firefox/firefox.exe", "firefox-*/firefox/*.app/Contents/MacOS/firefox"], { cwd: playwrightFolder() }).sort().at(-1);
+const [FIREFOX] = OTHERS;
 
-/** As `start` in tools/browser.mjs: without a window, with a new and empty profile. It reaches this computer alone. */
-function startFirefox(profile, address, { log }) {
-  mkdirSync(profile, { recursive: true });
-  const settings = { "network.proxy.type": 1, "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 9, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": 9, "network.proxy.no_proxies_on": "127.0.0.1",
-    "app.update.enabled": false, "browser.shell.checkDefaultBrowser": false, "datareporting.policy.dataSubmissionEnabled": false, "toolkit.telemetry.enabled": false };
-  writeFileSync(join(profile, "user.js"), Object.entries(settings).map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`).join(""));
-  return tied(join(playwrightFolder(), FIREFOX), ["-headless", "-no-remote", "-profile", profile, address], log);
-}
-
-for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX ? false : "Playwright keeps no Firefox on this computer", { start: startFirefox }]]) {
+for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX.program ? false : "Playwright keeps no Firefox on this computer", { start: FIREFOX.start(FIREFOX.program) }]]) {
   test(`it says and keeps what Python did, in ${browser}`, { skip: skip || without }, async (t) => {
     const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: askedOfRust(BOOK.steps.first) }], how), python = BOOK.runs.find(({ name }) => name === "first");
     assert.equal(rust.start.format, BOOK.format);

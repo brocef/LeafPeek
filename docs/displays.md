@@ -508,6 +508,7 @@ async function share() {                                         // called in th
     over the characters stand as they are, so never send that one whole.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes, which begins with the time of day, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
+- **For plugins that run shut in,** which no reader starts yet, the reader has your page make hidden frames. If your page has a policy, it needs `frame-src` for one file, and that file has a policy of its own ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
 
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
 
@@ -1169,7 +1170,7 @@ The tab in which the player joined may be another one than the tab that reads th
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
 - **What an older overlay gets:** what it knows, by the number that it gave as the page joined.
-  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together. A newer shape is left out.
+  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together, and a panel has at most 20: past them a newer part is left out without one. A newer shape is left out.
   - The same happens to a part or a shape with a newer field or word in it, since the rest could say something wrong without it.
   - Only a field or word that the description calls harmless is left out alone. What is usual counts then.
   - In `now`, the places in `told_by` are those of the parts that are sent.

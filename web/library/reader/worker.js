@@ -1,4 +1,5 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
@@ -6,15 +7,18 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
+// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
+// 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
+// cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967 web/library/src/reader/reading.ts
 // ca5fadcf277dfb90f997f95a3397c4ee4ed22c71835ed7968cacdb03331cb02a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 6ab197dc37a2b61196863ed9396f7c17f4188358333cb2a0632d706585cc7a24 web/library/src/reader/work.ts
+// 661a0f5b65d59a8378672739d040691ae39bd64c4fa3ca7d4eaaf4653d5f44ce web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// 45944a43a3bf6a621f804406b8e7772004ea9f093542f7803c17990fc2ad391e the rest of this file
+// d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
+// 9de1e885fab6c6d274d8e3d116abdb6873f3418a6245e30eea1360a152e64b41 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -344,7 +348,7 @@ var OPENING = {
 };
 var EVERY = 1e3;
 var TIMES = 10;
-var LONGEST = 3e4;
+var LONGEST$1 = 3e4;
 var STUCK = 3e4;
 var AGAIN$1 = 1e4;
 var LEFT_OUT = "logs/";
@@ -533,7 +537,7 @@ var Keeping = class {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
 				this.tried.clear();
 				const ended = this.clock();
-				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
+				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
 				this.say({
 					state: "on",
 					why: null,
@@ -970,6 +974,181 @@ async function lookAt(store) {
 		whole
 	};
 }
+/** Why a plugin was ended for what it sent. */
+var WHY = [
+	"it sent something that is no text",
+	"it handed something along with a message",
+	"it sent a text of more than 1,000,000 letters",
+	"it sent more than 200 messages a second",
+	"it sent more than 4,000,000 letters a second",
+	"it sent something before it was ready",
+	"it said twice that it is ready",
+	"its worker broke"
+];
+/** The messages of one plugin from its start on. */
+var Allowed = class {
+	/** `no`: only its first message is taken. `failed`: that said why the plugin could not start, and nothing may follow. */
+	ready = "no";
+	#within;
+	#now;
+	#recent = [];
+	#letters = 0;
+	/** @param seconds over how many seconds the pace is counted
+	* @param now a clock in milliseconds that never goes back */
+	constructor(seconds, now) {
+		this.#within = seconds;
+		this.#now = now;
+	}
+	/** Why the plugin has to end because of this message, or null when it may pass.
+	* @param data what came, as the browser copied it: it holds no function and nothing that runs when it is looked at
+	* @param ports how many channels were handed along */
+	refuses(data, ports) {
+		if (ports > 0) return "it handed something along with a message";
+		if (typeof data !== "string") return "it sent something that is no text";
+		if (data.length > 1e6) return "it sent a text of more than 1,000,000 letters";
+		const at = this.#now();
+		this.#recent.push({
+			at,
+			letters: data.length
+		});
+		this.#letters += data.length;
+		while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
+		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
+		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
+		if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
+		if (this.ready === "failed") return "it sent something before it was ready";
+		if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
+		this.ready = data === "{\"type\":\"ready\"}" ? "yes" : "failed";
+		return null;
+	}
+};
+// ../library/src/reader/plugins/one-line.ts
+var ENDS = /[\n\v\f\r\x85\u2028\u2029]/u;
+/** What only controls something, and the marks that turn the direction of writing. */
+var CONTROLS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+/** The same text on one line. With a line's end a plugin could write a line that looks like LeafPeek's own, and with such a mark words that read otherwise than they are. A space stands for a line's end with what is empty around it,
+* and for a tab; U+FFFD stands for everything else that is taken out. */
+var oneLine = (text) => text.split(ENDS).map((line, at) => at === 0 ? line.trimEnd() : line.trim()).filter((line, at) => at === 0 || line !== "").join(" ").replaceAll("	", " ").replace(CONTROLS, "�");
+// ../library/src/reader/plugins/channels.ts
+var [LONGEST_WHY, MOST_LINES] = [2e3, 100];
+/** A plugin's reason for not starting, whatever it wrote there. */
+function failure(text) {
+	const cut = (one) => oneLine(one.slice(0, LONGEST_WHY));
+	try {
+		const { why, log } = JSON.parse(text);
+		if (typeof why === "string") return [cut(why), Array.isArray(log) ? log.slice(0, MOST_LINES).filter((line) => typeof line === "string").map(cut) : []];
+	} catch {}
+	return ["the plugin could not start, and did not say why", []];
+}
+/** What the guard itself said, or null when it is nothing that it says. */
+function ofGuard(data) {
+	if (typeof data !== "object" || data === null) return null;
+	if (Object.hasOwn(data, "answer")) {
+		const { answer } = data;
+		return Number.isSafeInteger(answer) ? { answer } : null;
+	}
+	if (!Object.hasOwn(data, "ended")) return null;
+	const ended = WHY.find((why) => why === data.ended);
+	return ended === void 0 ? null : { ended };
+}
+var Channel = class {
+	#port;
+	#allowed;
+	#hears;
+	#ended;
+	#over = false;
+	constructor(port, hears, now, ended) {
+		[this.#port, this.#hears, this.#ended] = [
+			port,
+			hears,
+			ended
+		];
+		this.#allowed = new Allowed(20, now);
+		port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
+		port.onmessageerror = () => this.#stop("it sent something that is no text");
+	}
+	/** Sends the plugin a message. It waits in the browser until the plugin takes it. */
+	send(text) {
+		if (!this.#over) this.#port.postMessage(text);
+	}
+	/** Asks the guard, and not the plugin, for an answer. */
+	ask(question) {
+		if (!this.#over) this.#port.postMessage({ ask: question });
+	}
+	/** Ends the plugin with its guard and its frame, at once. Nothing more is heard of it, also not what was on its way. */
+	end() {
+		if (this.#over) return;
+		this.#over = true;
+		this.#port.onmessage = this.#port.onmessageerror = null;
+		this.#port.close();
+		this.#ended();
+	}
+	#stop(why) {
+		if (this.#over) return;
+		this.end();
+		this.#hears.ended(why);
+	}
+	#hear(data, ports) {
+		if (this.#over) return;
+		if (typeof data !== "string" && ports === 0) {
+			const said = ofGuard(data);
+			if (said === null) this.#stop("it sent something that is no text");
+			else if ("ended" in said) this.#stop(said.ended);
+			else this.#hears.answered(said.answer);
+			return;
+		}
+		const why = this.#allowed.refuses(data, ports);
+		if (why !== null) return this.#stop(why);
+		const text = data;
+		if (text === "{\"type\":\"ready\"}") this.#hears.ready();
+		else if (this.#allowed.ready === "failed" && text.startsWith("{\"type\":\"failed\",")) {
+			this.end();
+			this.#hears.failed(...failure(text));
+		} else this.#hears.said(text);
+	}
+};
+/** All plugins of one reader. */
+var Channels = class {
+	#page;
+	#now;
+	#open = /* @__PURE__ */ new Map();
+	#last = 0;
+	#closed = false;
+	constructor(page, now = () => performance.now()) {
+		[this.#page, this.#now] = [page, now];
+	}
+	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
+	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
+	start(handed, hears) {
+		const id = this.#last += 1, { port1, port2 } = new MessageChannel();
+		let begun = false;
+		const channel = new Channel(port1, hears, this.#now, () => {
+			this.#open.delete(id);
+			if (begun) this.#page.end(id);
+		});
+		this.#open.set(id, channel);
+		handed.then((all) => {
+			if (!this.#open.has(id)) return;
+			begun = true;
+			this.#page.start(id, all, port2);
+		}, (error) => {
+			if (!this.#open.has(id)) return;
+			channel.end();
+			hears.notLoaded(error instanceof Error ? error.message : String(error));
+		});
+		if (this.#closed) channel.end();
+		return channel;
+	}
+	/** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
+	endAll() {
+		for (const channel of [...this.#open.values()]) channel.end();
+	}
+	/** LeafPeek ends for good: ends every plugin, and starts none from now on. */
+	close() {
+		this.#closed = true;
+		this.endAll();
+	}
+};
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -1446,8 +1625,21 @@ var Reading = class {
 };
 // ../library/src/reader/work.ts
 var page = globalThis;
-/** The pixels of a picture for the page are handed over and not copied. */
-var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
+/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
+var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port] : []);
+/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+var plugins = new Channels({
+	start: (id, handed, port) => tell({
+		type: "start_plugin",
+		id,
+		handed,
+		port
+	}),
+	end: (id) => tell({
+		type: "end_plugin",
+		id
+	})
+});
 var loading = (part) => tell({
 	type: "loading",
 	part
@@ -1508,6 +1700,7 @@ async function load(checking, keep, waits = false) {
 	anew = loaded.anew;
 	return [coreOf(loaded.make(checking)), loaded.anew && {
 		rescue() {
+			plugins.endAll();
 			loaded.anew();
 			keeping?.soon();
 		},
@@ -1545,6 +1738,7 @@ var finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
 	const end = reading.finish();
+	plugins.close();
 	brokeAtItsEnd ||= end === "broke";
 	if (end === "did not run" && !ended || !keeping) return null;
 	ended = true;
