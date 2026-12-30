@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, expect, test } from "vitest";
 import { consoleFor } from "../src/running.js";
 import { play, state } from "../src/testing.js";
@@ -12,9 +12,9 @@ const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-"));
 afterAll(() => rmSync(folder, { recursive: true }));
 let files = 0;
 /** A plugin's file with this code after its manifest. */
-function plugin(code: string): URL {
+function plugin(code: string, ending = "js"): URL {
   files += 1;
-  const file = join(folder, `one-${files}.js`);
+  const file = join(folder, `one-${files}.${ending}`);
   writeFileSync(file, `/* leafpeek-plugin\n${manifest("reads: []")}\n*/\n${code}`);
   return pathToFileURL(file);
 }
@@ -48,6 +48,33 @@ test("a file has the language and what is promised, and nothing else of Node's",
   // The test itself keeps them, and a plugin may call something of its own by such a name
   expect(typeof process.version).toBe("string");
   expect(play(plugin(`const process = 5, name = 6;\nexport default ({ draw }) => draw(() => [{ type: "notice", text: String(process + name) }]);`), [state()]).last?.panel).toEqual([{ type: "notice", text: "11" }]);
+});
+
+test("a file can be in TypeScript", () => {
+  const typed = `import type { Plugin } from "@leafpeek/plugin-kit";
+import { type LeafPeek, type State } from "@leafpeek/plugin-kit";
+interface Said { text: string }
+const plugin: Plugin = ({ draw }: LeafPeek): void => { draw(({ time }: State) => [{ type: "notice", ...({ text: typeof process + String(time) } satisfies Said) }]); };
+export default plugin;`;
+  for (const ending of ["ts", "mts"]) expect(play(plugin(typed, ending), [state({}, { time: 7 })])).toMatchObject({ log: [], last: { panel: [{ type: "notice", text: "undefined7" }] } });
+  // More than types is refused, as Node does it, and so is an import of anything else
+  expect(() => play(plugin(`enum A { B }\nexport default () => {};`, "ts"), [])).toThrow("enum");
+  expect(() => play(plugin(`import { Plugin } from "@leafpeek/plugin-kit";\nexport default () => {};`, "ts"), [])).toThrow(SyntaxError);
+  expect(() => play(plugin(`import { play } from "@leafpeek/plugin-kit/testing";\nexport default () => {};`, "ts"), [])).toThrow("a plugin's file imports nothing");
+  expect(() => play(plugin(`import "@leafpeek/plugin-kit";\nexport default () => {};`), [])).toThrow("a plugin's file imports nothing");
+});
+
+test("an error at the start names the plugin's own file, which is there", () => {
+  for (const ending of ["js", "ts"]) {
+    for (const code of [`export default () => { throw new Error("at the start"); };`, `throw new Error("at the top");`]) {
+      const file = plugin(code, ending);
+      let stack = "";
+      try { play(file, [state()]); } catch (error) { stack = (error as Error).stack ?? ""; }
+      // Its own place, after the seven lines of its manifest
+      expect([file.href, fileURLToPath(file)].some((own) => stack.includes(`${own}:8:`)), stack).toBe(true);
+      expect(stack).not.toContain("leafpeek-plays");
+    }
+  }
 });
 
 test("the console of a file writes into its log, and errors name the file and its line", () => {

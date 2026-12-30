@@ -3,7 +3,7 @@ import { Running } from "./kit.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { notNamed } from "./manifest.js";
 import { type Known, lookAtSettings } from "./declared.js";
-import { withoutMark } from "./loading.js";
+import { namedRightly, withoutMark } from "./loading.js";
 import type { Settings, State } from "./messages.js";
 import { PANELS_OF_READERS, PANELS_OF_VALUES } from "./panels.js";
 import type { Draw, ToPlugin } from "./protocol.js";
@@ -45,9 +45,9 @@ export class Stage {
 
   constructor(plugin: Plugin | PluginFile, given: With) {
     const strange = Object.keys(given).find((name) => !WITH.includes(name));
-    if (strange !== undefined) throw new TypeError(`the third argument: ${noSuch("field", strange, WITH)}`);
+    if (strange !== undefined) throw new TypeError(`the third argument: ${noSuch("field", strange, WITH, true)}`);
     this.#given = given;
-    ({ plugin: this.#plugin, manifest: this.manifest } = testedOf(plugin, given.manifest, this.#write));
+    ({ plugin: this.#plugin, manifest: this.manifest } = namedRightly(() => testedOf(plugin, given.manifest, this.#write)));
     // A page has none of the settings that are for the player's own computer
     this.#declared = new Map([...(this.manifest?.settings ?? [])].filter(([, { local }]) => !local || given.where === "program"));
   }
@@ -60,12 +60,12 @@ export class Stage {
       if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
       this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
       const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
-      this.running = new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, log: this.#write });
+      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, log: this.#write }));
       if (message.type === "hello") return null;
     }
     if (message.type === "settings") {
       const strange = Object.keys(message.settings).find((name) => !Object.hasOwn(this.#settings, name));
-      if (strange !== undefined) throw new TypeError(`the test's settings: ${noSuch("setting", strange, Object.keys(this.#settings))}`);
+      if (strange !== undefined) throw new TypeError(`the test's settings: ${noSuch("setting", strange, Object.keys(this.#settings), true)}`);
       if (this.manifest) lookAtSettings(message.settings, this.#declared);
     }
     return this.running.receive(this.manifest && (message.type === "state" || message.type === "now") ? portion(message, this.manifest) : message);

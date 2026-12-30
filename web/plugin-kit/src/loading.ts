@@ -28,23 +28,31 @@ const LANGUAGE = new Set([
 /** By this the first line of a plugin's file finds what it is given. */
 const GIVEN = "leafpeek, given to a plugin's file";
 
+/** What a plugin in TypeScript takes its types from. Where it writes `import { type LeafPeek }`, an import of nothing is left of it. */
+const [TYPES, NOTHING] = ["@leafpeek/plugin-kit", "leafpeek:nothing"];
+
 const MARK = "leafpeek-plays-";
 /** The texts of the files that are being loaded, by their made-up addresses. */
 const texts = new Map<string, string>();
 let loaded = 0;
+
+/** How Node reads a file. Of one in TypeScript it takes the types away, and refuses what is more than types, such as an `enum`. */
+const formatOf = (address: string): string => (/\.m?ts$/.test(address) ? "module-typescript" : "module");
 
 /** Has Node ask here for each file that a plugin's file imports. */
 function watchImports(): void {
   if (loaded > 0) return;
   process.getBuiltinModule("node:module").registerHooks({
     resolve: (asked, from, next) => {
-      if (texts.has(asked)) return { url: asked, format: "module", shortCircuit: true };
-      if (from.parentURL?.includes(`/${MARK}`)) throw new TypeError("a plugin's file imports nothing: LeafPeek hands it everything that it uses, and it is one file");
+      if (texts.has(asked)) return { url: asked, format: formatOf(asked), shortCircuit: true };
+      const isPlugin = from.parentURL?.includes(`/${MARK}`) === true;
+      if (isPlugin && asked === TYPES && formatOf(from.parentURL ?? "") !== "module") return { url: NOTHING, format: "module", shortCircuit: true };
+      if (isPlugin) throw new TypeError("a plugin's file imports nothing: LeafPeek hands it everything that it uses, and it is one file");
       return next(asked, from);
     },
     load: (address, from, next) => {
-      const text = texts.get(address);
-      return text === undefined ? next(address, from) : { format: "module", source: text, shortCircuit: true };
+      const text = address === NOTHING ? "" : texts.get(address);
+      return text === undefined ? next(address, from) : { format: formatOf(address), source: text, shortCircuit: true };
     },
   });
 }
@@ -61,10 +69,11 @@ export function loadedFrom(address: string, text: string, log: (line: string) =>
   const own = Object.fromEntries([...LANGUAGE, ...PROMISED].filter((name) => name in shared).map((name) => [name, shared[name]]));
   own.console = consoleFor(log);
   own.globalThis = own;
+  // With the last line an error names the file itself, and not the address by which Node loads it anew. In TypeScript Node writes another such line: see `withoutMark`
   // Every name that Node has besides is one of the file's own, without a value. So nothing changes for the test, which has them still
   let names = ["console", "globalThis", ...Object.getOwnPropertyNames(shared).filter((name) => !(name in own) && /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name))];
   for (;;) {
-    texts.set(its, `const { ${names.join(", ")} } = Function("return this")()[${JSON.stringify(GIVEN)}];${text}`);
+    texts.set(its, `const { ${names.join(", ")} } = Function("return this")()[${JSON.stringify(GIVEN)}];${text}\n//# sourceURL=${address}`);
     shared[GIVEN] = own;
     try {
       const { default: plugin } = process.getBuiltinModule("node:module").createRequire(address)(its);
@@ -84,3 +93,13 @@ export function loadedFrom(address: string, text: string, log: (line: string) =>
 
 /** A line of the log with the plugin's file named as it is called. */
 export const withoutMark = (line: string): string => line.replace(new RegExp(`${MARK}\\d+/`, "g"), "");
+
+/** Does this, and names the plugin's file as it is called in an error that comes of it. */
+export function namedRightly<T>(does: () => T): T {
+  try {
+    return does();
+  } catch (error) {
+    if (error instanceof Error && error.stack) error.stack = withoutMark(error.stack);
+    throw error;
+  }
+}
