@@ -160,6 +160,7 @@ export default (leafpeek) => {
 - **The manifest is what `plugin.yaml` holds today,** without `command`, and with `name`, `version` and `kit`. The core's own reader of `plugin.yaml` reads it (`host/src/plugins/manifest.rs`). So it is known before any of the plugin's code runs.
 - **`name`** has 1 to 40 letters, of `a` to `z`, digits, `_` and `-`, as the overlay asks too.
 - **`kit` is the number of the contract,** 1 at first. The kit itself is not in the file: LeafPeek brings it. A mistake that is mended in the kit is so mended for every plugin.
+- **The number grows only when something is taken away or changes its meaning,** and not when something is added. A LeafPeek refuses a plugin with a higher number than its own, and says that it needs a newer LeafPeek.
 - **`version`** is three numbers. It is shown, and compared when the file is loaded again.
 - **`reads` is needed.** A plugin without it is refused here. Today it would get everything.
 - **At most 2 MB.** Our own largest plugin is far below that (assumed).
@@ -224,7 +225,11 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 | The names of an item that look like this one in this tab (`icons::could_be`, `quester/src/stacks.rs:181`) | Party Quester | `leafpeek.items.lookAlikes(name, tab)`, empty when the picture tells |
 | A name in the form in which it is looked up (`tables::straight`, `market/src/page/cells.rs:5`) | Market | `leafpeek.items.straight(name)`; the kit's own searches use it too |
 | The largest number, and the earliest and latest time that a drawing may hold (`page/cells.rs:6`) | Market | `leafpeek.limits`, from the overlay's description |
-| What a report of development mode keeps | Market | `report`, asked of every plugin, in development mode alone |
+| What a report of development mode keeps | Market | `report`, asked of every plugin, in development mode alone. It stands beside `data` in the message `draw`, so that no page gets it |
+
+**A wrong input is an error in plain words, with its place,** and never a wrong answer or nothing: a misspelt name, a time of the wrong clock, a function that is given after the start, something to click that nobody hears. The kit is strict from its first version, since it could not become so later without breaking plugins.
+
+**Besides the kit a plugin has** the language itself, `setTimeout` and `setInterval` with their ends, `structuredClone`, and `console`, which writes into the plugin's log. The types know just these. Nothing else is promised, and the rest is taken away.
 
 **Plain functions, not messages.** Tables, helpers and formats lie in the kit, so a plugin calls them and has the answer at once. The kit loads a table only when the manifest names it: `tables: [items, equipment, maps]`. The three have 0.87 MB together as they lie in the repository.
 

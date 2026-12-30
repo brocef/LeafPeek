@@ -251,7 +251,14 @@ function explained(all: NonNullable<Draw["explains"]>, parts: number): void {
   }
 }
 
-function limits({ shapes, panel, web_panel, overview, explains, data }: Draw): void {
+/** What a plugin gives as it likes, held to what LeafPeek takes of it. */
+function given(value: unknown, called: string, tooMuch: string): void {
+  // JSON.stringify writes half a letter as \udXXX, and another half beside it would be a whole one
+  if (/(?:^|[^\\])(?:\\\\)*\\ud[89a-f]/.test(JSON.stringify(value))) wrong("", `its ${called} has half a letter in it, as when an emoji is cut in two`);
+  if (bytes(written(value, ", ", ": ", true)) > LIMITS.data) wrong("", `${tooMuch}: more than ${LIMITS.data} bytes`);
+}
+
+function limits({ shapes, panel, web_panel, overview, explains, data, report }: Draw): void {
   const pages = [web_panel, overview].map((parts) => ({ shapes: [], parts: parts ?? [], explains: [] }));
   const rooms = [{ shapes, parts: panel, explains: explains ?? [] }, ...pages].map(roomOf);
   const called = { shapes: "shapes", entries: "panel entries", points: "chart points", letters: "letters", ids: "ids", buttons: "buttons in rows" };
@@ -259,7 +266,8 @@ function limits({ shapes, panel, web_panel, overview, explains, data }: Draw): v
     const found = rooms.reduce((sum, room) => sum + room[name], 0);
     if (found > LIMITS[name]) wrong("", `too much to draw: ${found} ${what}, and at most ${LIMITS[name]} are allowed. leafpeek.room says how many a list has`);
   }
-  if (bytes(written(data ?? null, ", ", ": ", true)) > LIMITS.data) wrong("", `too much data: more than ${LIMITS.data} bytes`);
+  given(data ?? null, "data", "too much data");
+  given(report ?? null, "report", "too large a report");
 }
 
 /** Why LeafPeek would refuse this drawing, or undefined. `groups`: those that the manifest declares; undefined where it is not known. */

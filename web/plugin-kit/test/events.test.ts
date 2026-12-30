@@ -36,6 +36,13 @@ test("the fields are those that the core writes", () => {
   for (const kind of ["value_changed", "whereabouts_changed", "exp_progress", "item_gained", "problem_ended"] as const) for (const field of FIELDS[kind]) expect(all, `${kind}, ${field}`).toContain(`"${field}"`);
 });
 
+test("the guide lists each kind with every field", () => {
+  const table = /\| Kind \| `data` \|[^]*?\n\n/.exec(read("docs/plugins.md"))?.[0] ?? "";
+  const rows = [...table.matchAll(/^\| `(\w+)` \| (.*) \|$/gm)];
+  expect(rows.map(([, kind]) => kind).sort()).toEqual(Object.keys(FIELDS).sort());
+  for (const [, kind = "", said = ""] of rows) for (const field of FIELDS[kind as keyof typeof FIELDS]) expect(said, kind).toContain(`\`${field}\``);
+});
+
 test("the values whose change is told are the core's", () => {
   const listed = /type AnnouncedValue = ([^;]*);/.exec(read("web/plugin-kit/src/events.ts"))?.[1] ?? "";
   expect([...listed.matchAll(/"(\w+)"/g)].map(([, name]) => name).sort()).toEqual([...ANNOUNCED].sort());

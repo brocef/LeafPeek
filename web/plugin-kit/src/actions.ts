@@ -29,10 +29,12 @@ export type Uses = Map<string, Used>;
 export interface Drawer {
   /** Whether it takes a click on what has an id and no function. */
   clicked: boolean;
+  /** The list is only counted, for `room`. So nothing in it needs a function yet. */
+  counts?: boolean;
   /** Whether a time can be one in seconds since 1970. */
   isDate(time: number): boolean;
 }
-const ANYBODY: Drawer = { clicked: true, isDate: () => true };
+const ANYBODY: Drawer = { clicked: true, counts: true, isDate: () => true };
 
 export interface Collected {
   shapes: Shape[];
@@ -108,8 +110,8 @@ function withoutFunction(given: Fields, place: string, { uses, field, drawer }: 
   }
   const does = functionIn(given, use === "page" ? "page" : "action", place);
   // Typed text and the page of a table come to these functions alone
-  if (use === "input" && !does) throw new TypeError(`${place}: an input needs an "action", which gets what was typed: \`action: (text) => search(text)\``);
-  if (use === "page" && !does && rest.id !== undefined) throw new TypeError(`${place}: a table with an id needs a "page", which gets the row from which the player wants to see it: \`page: (offset) => show(offset)\``);
+  if (use === "input" && !does && !drawer.counts) throw new TypeError(`${place}: an input needs an "action", which gets what was typed: \`action: (text) => search(text)\``);
+  if (use === "page" && !does && !drawer.counts && rest.id !== undefined) throw new TypeError(`${place}: a table with an id needs a "page", which gets the row from which the player wants to see it: \`page: (offset) => show(offset)\``);
   if (rest.type === "chips") {
     const choices: unknown[] = Array.isArray(rest.choices) ? rest.choices : [];
     if (!does && choices.length > 0 && !drawer.clicked) throw new TypeError(`${place}: ${UNHEARD}`);

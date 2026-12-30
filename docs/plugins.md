@@ -70,11 +70,24 @@ export default (leafpeek) => {
 - **The comment at the top is the manifest.** LeafPeek reads it before any of your code runs. It holds what `plugin.yaml` holds ("Writing one", below), without `command`, and besides:
   - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`;
   - `version`: three numbers;
-  - `kit`: the number of the kit's contract, `1`;
+  - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+
+**Besides `leafpeek` a plugin has these, and nothing else is promised:**
+
+- the JavaScript language itself, such as `Map`, `Math`, `Date` and `Intl`;
+- `setTimeout`, `setInterval`, `clearTimeout` and `clearInterval`. What such a function changes is seen at the next drawing;
+- `structuredClone`, for a copy of a state that you want to keep;
+- `console`, which writes into the plugin's log, as `leafpeek.log` does.
+
+LeafPeek takes away what a browser has besides, such as `fetch`. An `import` fails.
+
+**What stays as it is.** The number under `kit` grows only when something is taken away from the kit or changes its meaning, and not when something is added. A LeafPeek with a lower number refuses the plugin, and says that it needs a newer LeafPeek.
+
+**A wrong input is an error.** A misspelt setting, a time of the wrong clock or a word that LeafPeek does not know gives no empty answer: the error names the place and, where it can, the right word.
 
 ### What it draws
 
@@ -141,7 +154,8 @@ export default (leafpeek) => {
 
 - **The plugin is drawn again** right after one of these functions.
 - **Give the function itself:** `action: () => remove(row)`. With `action: remove(row)` it would be called while the plugin draws, and the kit says so.
-- **An id can stand without a function.** `clicked` then gets it. A click on something that is no longer drawn is dropped.
+- **An id can stand without a function** if the plugin has `clicked`, which then gets it. Without either it is an error, since the click would go nowhere. An `input` and a table with an `id` always need their own function.
+- **A click on something that is no longer drawn** is dropped.
 - **Do not change `state`.** Its lists stay the same until the next state comes, so `rows.reverse()` turns them round at each drawing. Write `[...rows].reverse()`.
 - **`when` and `explains`** are fields of a part at the top of the list: ["Groups of drawings"](#groups-of-drawings), and ["Saying yourself what does not read"](#saying-yourself-what-does-not-read), where `explains` is a list of entries of `state.unread`, or of `[reader, part, code]`.
 
@@ -220,20 +234,22 @@ export default ({ draw, settings }) => {
 
 - **A mistake is told with its place,** such as `item 2 of draw, row 14, cell 3, number is NaN`: the second entry of the list that `draw` gave. Entries that are left out count too.
 - **The same error is written once** for each function, and then counted.
+- **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
+  keys of objects, and use a `Map`.
 - **`play` says more** (below): also why LeafPeek would refuse a drawing.
 
 ### What the kit has
 
 | | |
 |---|---|
-| `on(kind, does)` | calls `does(event)` at each event of this kind. The manifest has to name the kind under `events` |
+| `on(kind, does)` | calls `does(event)` at each event of this kind (["The events"](#the-events)). The manifest has to name the kind under `events` |
 | `draw(gives)` | `gives(state)` is the panel and the shapes |
-| `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"); `null` for none |
+| `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"). With `null` they show the panel; an empty list is a page with nothing on it |
 | `data(gives)` | whatever JSON can hold, for pages that want more. Asked before `draw` |
-| `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read |
+| `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is missing in a web page: ask `"folder" in settings` before you read it |
 | `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
 | `clicked(does)` | a click on what has an `id` and no function |
-| `end(does)` | the plugin ends, and has 2 seconds. `does` may be `async` |
+| `end(does)` | the plugin ends, and has 2 seconds at most. `does` may be `async`. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go |
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
 | `clock.secondsOf(time)` | the seconds since 1970 of a state's or an event's `time`, or of a value's `read_at`. Those are on LeafPeek's own clock, which is no date: write `{ time: clock.secondsOf(event.time) }` in a drawing |
@@ -246,12 +262,50 @@ export default ({ draw, settings }) => {
 | `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
 | `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. It is asked only in that mode, after `draw`. So far LeafPeek takes it from its own plugins alone |
 
+**Call these while the plugin starts,** in its own function: `on`, `draw`, and all that take a function of yours. Later, such as inside of `draw`, they are an error. The plugin's function itself cannot be `async` yet.
+
 **Types.** `npm run build:kit` writes them into one file, `web/plugin-kit/dist/plugin-kit.d.ts`. With it beside your plugin an editor knows every field, in plain JavaScript too:
 
 ```js
 /** @type {import("./plugin-kit.js").Plugin} */
 export default (leafpeek) => {};
 ```
+
+### The events
+
+What `event.data` holds, for each `event.kind`. When each comes is said in [design.md](design.md), sections 7.5 and 8. Every event has besides `time`, `stint` and `sequence`.
+
+| Kind | `data` |
+|---|---|
+| `stint_started` | a character came into sight. `size`: the picture's width and height |
+| `stint_ended` | `reason`: `character_changed`, `character_unknown`, `another_window` or `window_gone`; `character_name` or `null` |
+| `game_window_found` | `size` |
+| `game_window_lost` | nothing |
+| `capture_paused` | no pictures come. `reason`: `window_gone`, `minimized`, `off_screen`, `permission_missing`, `timed_out`, `failed` or `stream_lost` |
+| `capture_resumed` | they come again. `reason`; `length`: how many seconds there were none |
+| `identity_check_started` | nothing. LeafPeek is not sure whether it is still the same character |
+| `identity_check_ended` | `outcome`: `same_character`. If it is another one, `stint_ended` comes in place of this |
+| `problem` | `text`: what keeps LeafPeek from reading; `panel`, if it is about one |
+| `problem_ended` | `text`, `panel` |
+| `events_dropped` | the plugin was too slow. `kinds`: how many of each kind are gone |
+| `value_changed` | `old` and `new`: the values that are read together, by name; `first`: there were none before, and `old` is `null`; `across_gap` |
+| `whereabouts_changed` | `server`, `channel`, each `null` if it is not known; `since`: from when on it was surely so |
+| `level_up` | `old`, `new`, each `null` if it did not read; `across_gap` |
+| `exp_progress` | `amount`: below 0 for a loss, and `null` if it cannot be told, for the `reason` (`table_missing`, `level_unknown`); `estimated`; `across_gap`; `gained`, `lost` and `net` of the whole stint |
+| `died` | `exp_lost` or `null`; `across_gap` |
+| `death_updated` | `exp_lost`: the loss became known, or grew |
+| `revived` | nothing |
+| `exp_received` | the game's message. `amount`; `party_bonus` |
+| `mesos_gained` | `amount` |
+| `item_gained` | `item`: its name; `count`; `category`; `id`, which is `null` when several items have the name; `ids`: all of them |
+| `item_not_in_table` | `item`, `count`, `category`: LeafPeek does not know the name |
+| `new_item` | `item`, `category` or `null`, `seen_in`: an item that the tables do not have was seen for the first time |
+
+- **`across_gap`** is `true` when no pictures came meanwhile, so that it can have happened at any time in between.
+- **One value alone:** `on("value_changed:level", …)` is called only when the level is another one than before. `on("value_changed", …)` comes for every change, with `old` and `new` of all values that are read together, also of those that stayed the same.
+- **For a new level take `level_up`.** `value_changed:level` also comes when the level is read for the first time, and with another character.
+- **Changes are told of** `level`, `exp`, `exp_percent`, `exp_format`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `job` and `map`. At any other value look in `draw`, in `state.values`.
+- **In TypeScript** `event.data` has the type that belongs to the kind.
 
 ### The game's tables
 
@@ -295,7 +349,7 @@ export default (leafpeek) => {
 | `byId(id)` | the item with the game's ID, or `null` |
 | `several(name)` | whether several items have this name |
 | `npcPrice(name)` | what an NPC's shop pays for one. `null` where that is not known, or where items of the name differ in it |
-| `lookAlikes(name, tab)` | the names that an item can have which LeafPeek knew by its picture, in this tab of the inventory (`state.values.inventory`). Empty when the picture tells which it is |
+| `lookAlikes(name, tab)` | the names that an item can have which LeafPeek knew by its picture, in this tab of the inventory: `equip`, `use`, `setup`, `etc`, `cash` or `deco`, as `state.values.inventory` has it. Empty when the picture tells which it is |
 | `pictureKnown(name)` | whether LeafPeek knows the item's picture |
 | `straight(name)` | the name with straight apostrophes, to compare names yourself. The functions here take both kinds |
 
@@ -305,7 +359,7 @@ An item has `name`, `category`, `ids`, `id` (`null` when several have the name),
 
 | | |
 |---|---|
-| `of(name, gender, kind)` | every piece with exactly this name. `gender` (`"F"`, `"M"`) and `kind` can be left out |
+| `of(name, gender, kind)` | every piece with this full name. `gender` (`"F"`, `"M"`) and `kind` can be left out |
 | `byId(id)` | the piece with the game's ID, or `null` |
 | `sameBuild(one, other)` | whether two pieces have the same standard stats, slots and kind |
 | `kindOfType("Outfit")`, `typeOfKind(105)` | from the type in a description to the kind, and back; `null` for none |
@@ -319,6 +373,7 @@ A piece has `id`, `name`, `gender`, `kind` (the first three digits of its ID), `
 
 - **Nobody can change a table.** What the functions give is LeafPeek's own.
 - **A name that did not read is `null`,** and these functions refuse it: `slot.name && leafpeek.items.npcPrice(slot.name)`.
+- **A word that is none of those here,** or a number as a text, is an error too: `named(name, "use")`, `byId("2000000")`. A name that no item has is no mistake, and gives `null` or an empty list.
 - **A table that the manifest does not name** gives an error that says how to name it.
 - Where the tables come from, and what is not in them: [docs/game-data.md](game-data.md).
 
@@ -357,7 +412,10 @@ test("two kills are counted", () => {
 ```
 
 - **So far this works only in a copy of LeafPeek's repository,** after `npm install` and `npm run build:kit`: the kit is not published yet. Your file and its test can lie in any folder of it.
-- **`play` takes the plugin's file,** so that the manifest at its head counts too. It fills in the settings' defaults, leaves out the panels that the manifest does not name, and tells of them when the plugin uses one. It also takes the function alone: then it knows no manifest, and no defaults.
+- **`play` takes the plugin's file,** so that the manifest at its head counts too. It looks at the manifest as LeafPeek does, fills in the settings' defaults, and leaves out the panels that the manifest does not name. It also takes the function alone: then it knows no manifest, and no defaults.
+- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust.
+- **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
+- **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
 - **The log says what went wrong,** and why LeafPeek would refuse a drawing: `LeafPeek would refuse this drawing. panel 2, stat: it has no value.` LeafPeek itself has the last word; `play` goes by the same description of the parts.
 - **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
 - **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
@@ -401,7 +459,7 @@ test("two caps are worth 600 mesos", () => {
 | Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
 
 - **Those with a capital letter are made with `new`,** once, where your plugin starts. They remember what you give them. The others are plain functions and numbers.
-- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock: never hand its time to a helper. To show such a time as a date, take `leafpeek.clock.secondsOf(time)`.
+- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock: a helper refuses its time. To show such a time as a date, take `leafpeek.clock.secondsOf(time)`.
 - **`null` means that it is not known.** No helper guesses.
 
 ### A rate, and time that does not count
@@ -412,7 +470,9 @@ This shows the EXP per hour. While no pictures come the rate stands still, and a
 export default (leafpeek) => {
   const { RateTracker, Stretches } = leafpeek.helpers;
   const leftOut = new Stretches();
-  const exp = new RateTracker({ minutes: 10, leftOut });
+  let exp;
+  const reset = () => { exp = new RateTracker({ minutes: 10, leftOut }); };
+  reset();
 
   leafpeek.on("exp_progress", ({ time, data }) => {
     if (data.amount > 0) exp.add(time, data.amount);
@@ -422,7 +482,10 @@ export default (leafpeek) => {
 
   leafpeek.draw(({ time }) => {
     const rate = exp.perHour(time);
-    return [{ type: "stat", label: "EXP per hour", value: rate === null ? "not yet" : { number: Math.round(rate) } }];
+    return [
+      { type: "stat", label: "EXP per hour", value: rate === null ? "not yet" : { number: Math.round(rate) } },
+      { type: "row", pieces: [{ button: "Reset", action: reset }] },
+    ];
   });
 };
 ```
@@ -433,6 +496,8 @@ The manifest needs `events: [exp_progress, capture_paused, capture_resumed]` and
 
 - **`add(time, amount)`** takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain.
 - **`perHour(time)`** is `null` until 30 seconds count (`RateTracker.shortest`).
+- **To begin anew** make a new `RateTracker`, and keep the old `Stretches`, as `reset` does here. A new `Stretches` would not know of a pause that goes on just then.
+- **`add` refuses a time before the last one.** It takes the time first, and then the amount.
 - **Without `leftOut`** the tracker keeps the time that it leaves out itself. `skip(start, end)` then tells it of a stretch.
 
 **`Stretches`** is time that does not count. Each second is left out once, however many reasons there are.
@@ -1400,7 +1465,7 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`report` in it is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
+`report` beside `data` in the message `draw` is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
 
 **What a page hands a plugin.** A web page that runs LeafPeek's reader (docs/displays.md) can hand a plugin something to show that it has from elsewhere, such as what other players hold:
 
@@ -1544,6 +1609,8 @@ or send `null`, for none; an empty list is a page with nothing on it. Its places
 
 `overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
 `null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
+
+`report` is optional, and taken in development mode from LeafPeek's own plugins alone. No page and no program gets it. It can be any JSON value, up to the size of `data`.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

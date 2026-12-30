@@ -3280,7 +3280,7 @@ Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "R
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
 old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
-and other players' words withheld (14.5); since 2026-12-26 also why the Market Analyzer made no check (`report` in its `data`): only from LeafPeek's own plugins, and only fixed codes, numbers and yes or no, so that no player's name can come in by it; it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
+and other players' words withheld (14.5); since 2026-12-26 also why the Market Analyzer made no check (`report` in its drawing, beside `data`): only from LeafPeek's own plugins, and only fixed codes, numbers and yes or no, so that no player's name can come in by it; it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
 `report`. For this the engine keeps its newest picture with what was read from it (`Engine(keep_last_picture=True)`, held
 privately for the collector and never given to plugins), and only when the host has a collector, that is in development
 mode. In the same mode the engine keeps samples of the bold name letters (`Engine(keep_samples=FOLDER)`,

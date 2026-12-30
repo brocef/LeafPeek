@@ -27,7 +27,7 @@ function shown(title, messages, given) {
   assert.deepEqual(others, [], `${title} has more than one example`);
   run.add(title);
   const file = join(folder, `${run.size}.js`);
-  writeFileSync(file, `/* leafpeek-plugin\n${manifest}\n*/\n${code}`);
+  writeFileSync(file, `/* leafpeek-plugin\nname: example\ntitle: Example\nversion: 1.0.0\nkit: 1\n${manifest}\n*/\n${code}`);
   const { drawings, log } = play(pathToFileURL(file), messages, given);
   assert.deepEqual(log, [], title);
   return drawings.filter(Boolean);
@@ -43,6 +43,10 @@ test("a rate, and time that does not count", () => {
   const gained = (time) => event("exp_progress", { amount: 100 }, time);
   const drawings = shown("A rate, and time that does not count", [gained(0), gained(20), at(20), gained(60), at(60), event("capture_paused", {}, 60), at(500), event("capture_resumed", {}, 1000), at(1000), at(1060)]);
   assert.deepEqual(drawings.map((drawing) => texts(drawing)[0]), ["not yet", { number: 12_000 }, { number: 12_000 }, { number: 12_000 }, { number: 6000 }]);
+  // Begun anew in a pause: the pause goes on, and what comes after it counts from there
+  const paused = event("capture_paused", {}, 20);
+  const anew = shown("A rate, and time that does not count", [gained(0), paused, at(100), { type: "click", id: "Reset" }, event("capture_resumed", {}, 1000), gained(1000), gained(1060), at(1060)]);
+  assert.deepEqual(texts(anew.at(-1))[0], { number: 6000 });
 });
 
 test("whether the player is there", () => {
