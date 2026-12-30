@@ -10,6 +10,7 @@ use files::Memory;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
+use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
 
@@ -136,10 +137,53 @@ impl Page {
         self.started()?.picture_copied(bytes, width, height)
     }
 
+    /// The same with the bytes as the browser holds them. `described` says how they lie (`described`, below).
+    pub fn picture_as_it_is(&self, how: &[u8], bytes: &[u8]) -> Result<String, String> {
+        let video = described(how)?;
+        let (.., width, height) = video.shown;
+        self.started()?.picture_made(video.pixels(bytes).ok_or_else(|| "the bytes do not hold it".to_owned()), width, height)
+    }
+
+    /// How far the same bytes would be off the picture that was read last: a JSON list of the pixels that differ, and the most that one value does.
+    pub fn off_the_last(&self, how: &[u8], bytes: &[u8]) -> Result<String, String> {
+        let last = self.started()?.last().ok_or_else(|| "there is no picture".to_owned())?;
+        let made = described(how)?.pixels(bytes).ok_or("the bytes do not hold it")?;
+        let (count, most) = differences(&last, &made).ok_or("the picture has another size")?;
+        Ok(format!("[{count}, {most}]"))
+    }
+
     /// The last picture's pixels, as `picture` takes them.
     pub fn last_picture(&self) -> Result<Vec<u8>, String> {
         self.started()?.last_picture().ok_or_else(|| "there is no picture".to_owned())
     }
+}
+
+/// How a browser's bytes lie, as JSON: `format` in the browser's word; `layout`, `[offset, stride]` of each plane; `size`, width and height of the piece
+/// that was copied; `shown`, left, top, width and height of the picture in it; `matrix` in the browser's word; `full`, for the full range; and `smooth`,
+/// when the colour is smoothed between the blocks.
+fn described(how: &[u8]) -> Result<Video, String> {
+    let how = Json::parse_bytes(how)?;
+    let numbers = |list: &Json| -> Option<Vec<usize>> { list.list()?.iter().map(|one| usize::try_from(one.whole()?).ok()).collect() };
+    let of = |name: &str| how.get(name).and_then(numbers);
+    let is = |name: &str| how.get(name) == Some(&Json::Bool(true));
+    let wrong = |what: &str| format!("a picture needs {what} that LeafPeek knows");
+    let planes: Vec<Vec<usize>> = how.get("layout").and_then(Json::list).and_then(|all| all.iter().map(numbers).collect()).ok_or_else(|| wrong("a layout"))?;
+    let planes: Vec<Plane> = planes.iter().filter_map(|plane| if let [offset, stride] = **plane { Some(Plane { offset, stride }) } else { None }).collect();
+    let form = match (how.get("format").and_then(Json::text).unwrap_or_default(), planes.as_slice()) {
+        ("NV12", &[light, colour]) => Form::Nv12(light, colour),
+        ("I420", &[light, blue, red]) => Form::I420(light, blue, red),
+        ("BGRA" | "BGRX", &[plane]) => Form::BlueFirst(plane),
+        ("RGBA" | "RGBX", &[plane]) => Form::RedFirst(plane),
+        _ => return Err(wrong("a format")),
+    };
+    let matrix = match (how.get("matrix").and_then(Json::text).unwrap_or_default(), form) {
+        ("bt709", _) | (_, Form::BlueFirst(_) | Form::RedFirst(_)) => Matrix::Bt709,
+        ("smpte170m" | "bt470bg", _) => Matrix::Bt601,
+        _ => return Err(wrong("a matrix")),
+    };
+    let (Some(&[wide, high]), Some(&[left, top, width, height])) = (of("size").as_deref(), of("shown").as_deref()) else { return Err(wrong("a size")) };
+    let spread = if is("smooth") { Spread::Smooth } else { Spread::Blocks };
+    Ok(Video { form, matrix, full: is("full"), spread, size: (wide, high), shown: (left, top, width, height) })
 }
 
 /// Every file, as a JSON list of `{"path", "size", "changed"}`.
@@ -227,6 +271,32 @@ mod tests {
             Ok::<_, String>(step)
         };
         assert_eq!(read(true)?, read(false)?);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_as_the_browser_holds_it_is_read_and_compared() -> Result<(), String> {
+        let (mut page, _) = page();
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        // 66 x 50 bytes of brightness, then the colours. The last row and column are not shown
+        let bytes: Vec<u8> = (0..66 * 75).map(|n: usize| 40 + (n * n % 150) as u8).collect();
+        let how = |more: &str| format!(r#"{{"format": "NV12", "layout": [[0, 66], [3300, 66]], "size": [66, 50], "shown": [1, 1, 64, 48], "matrix": "bt709"{more}}}"#).into_bytes();
+        let blocks = how("");
+        assert_eq!(page.off_the_last(&blocks, &bytes), Err("there is no picture".to_owned()));
+        let step = Json::parse(&page.picture_as_it_is(&blocks, &bytes)?)?;
+        assert_eq!((step.get("refused"), step.get("error")), (Some(&Json::Null), Some(&Json::Null)));
+        assert_eq!(page.last_picture()?.len(), 4 * 64 * 48);
+        assert_eq!(page.off_the_last(&blocks, &bytes)?, "[0, 0]");
+        assert_ne!(page.off_the_last(&how(r#", "smooth": true"#), &bytes)?, "[0, 0]");
+        assert_ne!(page.off_the_last(&how(r#", "full": true"#), &bytes)?, "[0, 0]");
+        for wrong in ["{", "{}", r#"{"format": "NV12", "layout": [[0, 66]], "size": [2, 2], "shown": [0, 0, 2, 2], "matrix": "bt709"}"#] {
+            assert!(page.off_the_last(wrong.as_bytes(), &bytes).is_err(), "{wrong}");
+        }
+        assert!(page.off_the_last(&blocks, bytes.get(..4900).unwrap_or_default()).is_err());
+        let other = String::from_utf8_lossy(&blocks).replace("bt709", "bt2020-ncl");
+        assert_eq!(page.off_the_last(other.as_bytes(), &bytes), Err("a picture needs a matrix that LeafPeek knows".to_owned()));
+        // One whose bytes are missing is refused as any other
+        assert!(page.picture_as_it_is(&blocks, &[])?.contains("LeafPeek did not take a picture of 64"));
         Ok(())
     }
 

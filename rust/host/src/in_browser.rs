@@ -204,13 +204,16 @@ impl BrowserReader {
     }
 
     fn new_picture(&self, bytes: &[u8], width: usize, height: usize, colour: impl Fn([u8; 4]) -> [u8; 3]) -> Result<String, String> {
-        locked(&self.state).last = None;
         let values = bytes.as_chunks::<4>().0.iter().map(|pixel| colour(*pixel)).collect();
         let pixels = if bytes.len().is_multiple_of(4) { Pixels::new(height, width, values) } else { None };
-        let taken = match pixels {
-            None => Err(format!("cannot reshape array of size {} into shape ({height},{width},4)", bytes.len())), // numpy's words
-            Some(pixels) => self.reader.input.submit(Given::Pixels(Arc::new(pixels)), false, None),
-        };
+        let why = || format!("cannot reshape array of size {} into shape ({height},{width},4)", bytes.len()); // numpy's words
+        self.picture_made(pixels.ok_or_else(why), width, height)
+    }
+
+    /// The same with the pixels themselves, or why there are none.
+    pub fn picture_made(&self, pixels: Result<Pixels, String>, width: usize, height: usize) -> Result<String, String> {
+        locked(&self.state).last = None;
+        let taken = pixels.and_then(|pixels| self.reader.input.submit(Given::Pixels(Arc::new(pixels)), false, None));
         match taken {
             Ok(pixels) => locked(&self.state).last = Some(pixels),
             Err(why) => {
@@ -281,9 +284,13 @@ impl BrowserReader {
         Json::from(Object::new().with("shown", places(&found.shown)).with("hidden", places(&found.hidden)).with("cover", cover)).written()
     }
 
+    pub fn last(&self) -> Option<Arc<Pixels>> {
+        locked(&self.state).last.clone()
+    }
+
     /// The share's last picture: red, green, blue and full opacity, row by row, at the places of `showable`. None when there is none.
     pub fn last_picture(&self) -> Option<Vec<u8>> {
-        let last = locked(&self.state).last.clone()?;
+        let last = self.last()?;
         Some(last.view().rows().flatten().flat_map(|&[blue, green, red]| [red, green, blue, u8::MAX]).collect())
     }
 

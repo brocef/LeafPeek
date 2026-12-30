@@ -186,6 +186,18 @@ pub extern "C" fn page_picture_copied(width: usize, height: usize) -> usize {
     answered(with(&PICTURE_ROOM, |room| PAGE.with(|page| page.borrow().picture_copied(room, width, height))).map(String::into_bytes))
 }
 
+/// The same with the bytes as the browser holds them. How they lie stands in the other room (`described` in page.rs).
+#[unsafe(no_mangle)]
+pub extern "C" fn page_picture_as_it_is() -> usize {
+    answered(with(&PICTURE_ROOM, |bytes| with_the_room(|how| PAGE.with(|page| page.borrow().picture_as_it_is(how, bytes)))).map(String::into_bytes))
+}
+
+/// How far that would be off the picture that was read last (`Page::off_the_last`). Nothing is read.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_off_the_last() -> usize {
+    answered(with(&PICTURE_ROOM, |bytes| with_the_room(|how| PAGE.with(|page| page.borrow().off_the_last(how, bytes)))).map(String::into_bytes))
+}
+
 /// The pixels of the picture that was read last: red, green, blue and opacity.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_last_picture() -> usize {
