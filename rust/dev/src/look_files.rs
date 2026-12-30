@@ -2,17 +2,18 @@
 
 use std::path::{Path, PathBuf};
 
-use look::source::{css_text, mark_text, parse, tables_text, with_tables};
+use look::source::{css_text, kit_text, mark_text, parse, tables_text, with_tables};
 
 use crate::making::repository::Repository;
 
 pub const HELP: &str = "leafpeek-dev look [--copy <repository>] [--check]
-    Writes look.css, mark.svg, the tables of docs/look.md and the web library's copies from leafpeek/look/look.json. With --check it writes nothing, and
-    fails when one of them is not what it would write.";
+    Writes look.css, mark.svg, the tables of docs/look.md, the web library's copies and the plugin kit's look.ts from leafpeek/look/look.json. With --check it
+    writes nothing, and fails when one of them is not what it would write.";
 
 const LOOK: &str = "leafpeek/look";
 const COPIES: &str = "web/library/look";
 const DOCUMENT: &str = "docs/look.md";
+const KIT: &str = "web/plugin-kit/src/look.ts";
 
 pub fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
@@ -22,7 +23,7 @@ pub fn read(path: &Path) -> Result<String, String> {
 fn made(top: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let source = read(&top.join(LOOK).join("look.json"))?;
     let data = parse(&source)?;
-    let (css, mark) = (css_text(&data)?, mark_text(&data)?);
+    let (css, mark, kit) = (css_text(&data)?, mark_text(&data)?, kit_text(&data)?);
     // A checkout on Windows may have other ends of lines; what is written has Git's own.
     let document = with_tables(&read(&top.join(DOCUMENT))?.replace("\r\n", "\n"), &tables_text(&data)?)?;
     let (look, copies) = (Path::new(LOOK), Path::new(COPIES));
@@ -33,6 +34,7 @@ fn made(top: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         (copies.join("look.css"), css),
         (copies.join("mark.svg"), mark),
         (copies.join("look.json"), source),
+        (KIT.into(), kit),
     ])
 }
 

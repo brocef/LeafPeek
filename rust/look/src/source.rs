@@ -432,6 +432,43 @@ pub fn mark_text(data: &Json) -> Checked<String> {
     ))
 }
 
+/// The colours and tones for plugins in JavaScript, `web/plugin-kit/src/look.ts`.
+pub fn kit_text(data: &Json) -> Checked<String> {
+    check(data)?;
+    let theme = field(field(data, "themes"), THEME);
+    // Between quotes only where JavaScript needs them
+    let key = |name: &str| if name.bytes().all(|letter| letter.is_ascii_lowercase()) { name.to_string() } else { quoted(name, false) };
+    let says = |entry: &Json, key: &str| format!("/** {} */", word(entry, key).replace("*/", "* /"));
+    let chip = |fill: &Json, text: &Json, place: &str| -> Checked<String> {
+        Ok(format!("{{ fill: {}, text: {} }}", quoted(&resolve(theme, fill, place)?, false), quoted(&resolve(theme, text, place)?, false)))
+    };
+    let mark = |tone: &Json, key: &str| field(tone, key).text().map_or("null".to_string(), |mark| quoted(mark, false));
+    let mut found = format!(
+        "// Written by `{COMMAND}` from leafpeek/look/look.json. Never edit this by hand: change that file and run the command.\n\n/** The colours of LeafPeek's look. */\nexport const LOOK = {{\n  colours: {{\n"
+    );
+    for (name, entry) in entries(theme, "colours") {
+        found += &format!("    {}\n    {}: {},\n", says(entry, "use"), key(name), quoted(word(entry, "hex"), false));
+    }
+    found += "  },\n  /** What LeafPeek draws for each `tone`: its colour on a dark surface, its marks, and its chip, a label with a colour behind the text. `strengths` are the chips for `strength` 1 to 3. */\n  tones: {\n";
+    for (name, tone) in entries(theme, "tones") {
+        let levels: Vec<String> = match theme.get("strengths").and_then(|all| all.get(name)) {
+            None => Vec::new(),
+            Some(_) => strengths(theme, "", name).into_iter().map(|(level, fill, text, _)| Ok(format!("{level}: {}", chip(fill, text, name)?))).collect::<Checked<_>>()?,
+        };
+        found += &format!(
+            "    {}\n    {}: {{\n      colour: {},\n      mark: {},\n      price_mark: {},\n      chip: {},\n      strengths: {},\n    }},\n",
+            says(tone, "means"),
+            key(name),
+            quoted(&resolve(theme, field(tone, "colour"), name)?, false),
+            mark(tone, "mark"),
+            mark(tone, "price_mark"),
+            chip(chip_fill(tone), field(tone, "chip_text"), name)?,
+            if levels.is_empty() { "null".to_string() } else { format!("{{ {} }}", levels.join(", ")) },
+        );
+    }
+    Ok(found + "  },\n} as const;\n")
+}
+
 fn code(theme: &Json, value: &Json) -> Checked<String> {
     let name = value.text().unwrap_or_default();
     let hex = resolve(theme, value, name)?;
