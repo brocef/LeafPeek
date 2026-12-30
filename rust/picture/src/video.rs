@@ -5,7 +5,7 @@
 //! - **In ordinary memory** by the library libyuv: each pixel gets its block's colour, in whole numbers. `Spread::Blocks` gives the same for every
 //!   brightness and colour there is.
 //! - **In the graphics chip,** as the pictures of real shares do: the colour is smoothed between the middles of the blocks. `Spread::Smooth` differs by 1
-//!   where the chip rounds the other way, in about 0.03 % of the pixels.
+//!   where the chip rounds the other way, in 0.03 % of the pixels.
 
 use crate::Pixels;
 
@@ -61,13 +61,14 @@ struct Factors {
     /// Brightness is `value * gain + offset`, and with `BLOCKS` the first product is cut to its upper half before.
     gain: i32,
     offset: i32,
-    blue: i16,
-    green: (i16, i16),
-    red: i16,
+    blue: i32,
+    green: (i32, i32),
+    red: i32,
 }
 
 const BLOCKS: u32 = 6;
-const SMOOTH: u32 = 17;
+/// As fine as sums of 32 bits allow: with 17, three times as many pixels are rounded another way than by the graphics chip.
+const SMOOTH: u32 = 21;
 const MIDDLE: i16 = 128;
 
 /// Those of libyuv (`kYuvI601Constants` and the others in row_common.cc).
@@ -91,7 +92,7 @@ fn of_the_standard(matrix: Matrix, full: bool) -> Factors {
         Matrix::Bt709 => (0.2126, 0.0722),
     };
     let (red, blue, of_green) = (2.0 * (1.0 - of_red), 2.0 * (1.0 - of_blue), 1.0 - of_red - of_blue);
-    let whole = |factor: f64| (factor * colour * one / 16.0).round() as i16;
+    let whole = |factor: f64| (factor * colour * one / 16.0).round() as i32;
     Factors {
         gain: (light * one).round() as i32,
         offset: (one / 2.0 - least * light * one).round() as i32,
@@ -106,7 +107,7 @@ fn of_the_standard(matrix: Matrix, full: bool) -> Factors {
 fn coloured<const SHIFT: u32>(into: &mut [[u8; 3]], light: &[u8], blue: &[i16], red: &[i16], by: &Factors) {
     const PIECE: usize = 64;
     let cut = |value: i32| (value >> SHIFT).clamp(0, 255);
-    let times = |colour: i16, factor: i16| i32::from(colour) * i32::from(factor);
+    let times = |colour: i16, factor: i32| i32::from(colour) * factor;
     let mut four = [0; PIECE];
     for (((into, light), blue), red) in into.chunks_mut(PIECE).zip(light.chunks(PIECE)).zip(blue.chunks(PIECE)).zip(red.chunks(PIECE)) {
         for (((four, light), u), v) in four.iter_mut().zip(light).zip(blue).zip(red) {
@@ -313,6 +314,27 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    /// Coarser factors would round many pixels another way than the graphics chip does, which counts in fractions.
+    #[test]
+    fn the_whole_numbers_of_a_smoothed_colour_are_as_good_as_fractions() {
+        let one = f64::from(1u32 << SMOOTH);
+        for (matrix, full, red, blue) in
+            [(Matrix::Bt601, false, 1.402, 1.772), (Matrix::Bt709, false, 1.5748, 1.8556), (Matrix::Bt601, true, 1.402, 1.772), (Matrix::Bt709, true, 1.5748, 1.8556)]
+        {
+            let (by, light, colour, least) =
+                (of_the_standard(matrix, full), if full { 1.0 } else { 255.0 / 219.0 }, if full { 1.0 } else { 255.0 / 224.0 }, if full { 0.0 } else { 16.0 });
+            // The greatest colour is 128 steps from the middle, each of sixteen parts
+            let off = [
+                (f64::from(255 * by.gain + by.offset) / one - 0.5 - (255.0 - least) * light).abs(),
+                (f64::from(by.red) * 2048.0 / one - red * 128.0 * colour).abs(),
+                (f64::from(by.blue) * 2048.0 / one - blue * 128.0 * colour).abs(),
+            ];
+            assert!(off.iter().all(|off| *off < 0.001), "{matrix:?} {full}: {off:?}");
+            let most = 255 * i64::from(by.gain) + i64::from(by.offset) + 2048 * i64::from(by.blue.max(by.red));
+            assert!(i32::try_from(most).is_ok(), "{matrix:?} {full}: {most}");
+        }
     }
 
     /// Taken from a plain canvas of Chromium 159. tests/browser/pixels.test.mjs compares every brightness and colour there is.

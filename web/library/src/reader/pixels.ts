@@ -82,6 +82,7 @@ export class Pixels {
   way: Way | null = null;
   /** Whether the program is to smooth the colour: what is still possible. */
   private smooths: boolean[] = [];
+  private inBlocks = false; // the program can make the colours, but the browser's own copy may be quicker
   private failed = 0; // pictures that could not be compared
   private off: [number, number] = [0, 0]; // the most that the program's colours were off
   private kind = "";
@@ -128,7 +129,7 @@ export class Pixels {
     for (const way of [...this.pens.keys()]) this.drop(way); // they have the old size
     [this.kind, this.tried] = [kind, 0];
     const { format, colorSpace: { matrix } } = frame, ways: Way[] = ["plain"];
-    [this.smooths, this.off, this.failed] = [[], [0, 0], 0];
+    [this.smooths, this.off, this.failed, this.inBlocks] = [[], [0, 0], 0, false];
     if (format && isAsShown(frame)) {
       if (format in KNOWN && typeof frame.copyTo === "function" && !this.lost) this.smooths = !KNOWN[format] ? [false] : MATRICES.includes(matrix ?? "") ? [false, true] : [];
       if (typeof frame.copyTo === "function" && !this.lost) ways.push("copy");
@@ -182,9 +183,14 @@ export class Pixels {
       [this.tried, this.way] = [0, this.best.size > 1 ? null : "plain"];
     }
     if (this.tried < TRIALS || left.length !== 1) return; // a picture without a coloured edge fits both ways
+    const { format } = frame;
+    if (KNOWN[format!] && !left[0] && this.best.has("copy")) { // such a picture lies in ordinary memory, where the browser is mostly quicker. So the other ways are tried too
+      [this.inBlocks, this.smooths, this.tried] = [true, [], 0];
+      return;
+    }
     this.way = "own";
     this.drop("plain");
-    const { format } = frame, [count, most] = left[0] ? this.off : [0, 0];
+    const [count, most] = left[0] ? this.off : [0, 0];
     console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format!] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. ` +
       `The colours are ${count ? `${most} off at most, in ${(100 * count / (width * height)).toFixed(2)}% of the pixels` : "the canvas's own"}.`);
   }
@@ -224,6 +230,7 @@ export class Pixels {
   private choose({ format, displayWidth, displayHeight }: VideoFrame): void {
     const time = (way: Way) => this.best.get(way) ?? Infinity, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
     this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
+    if (this.inBlocks && this.way !== "copy") [this.way, this.smooths] = ["own", [false]];
     for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
     const times = [...this.best].filter(([way]) => way !== "own").map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
     console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);

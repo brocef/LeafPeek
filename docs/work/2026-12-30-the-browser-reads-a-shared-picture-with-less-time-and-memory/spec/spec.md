@@ -49,7 +49,7 @@ With made-up frames that lie in the graphics chip's memory it is otherwise. Ther
 | Where the frame lies | The colour of a pixel | LeafPeek's result |
 |---|---|---|
 | ordinary memory (the library libyuv) | its block's | the same for each of the 16.7 million brightnesses with colours |
-| the graphics chip | smoothed between the middles of the blocks | off by 1 at most, in some 0.03 % of the pixels, where the chip rounds the other way |
+| the graphics chip | smoothed between the middles of the blocks | off by 1 at most, in 0.03 % of the pixels, where the chip rounds the other way |
 
 Real shares follow the second rule. The stored captures from Chrome show it, on a Mac and on Windows: of the places with an edge in the colour, next to none have two equal colours in a block, and all fit the smoothing.
 
@@ -58,6 +58,7 @@ Real shares follow the second rule. The stored captures from Chrome show it, on 
 - **The first three pictures are drawn on the plain canvas and copied as well.** LeafPeek reads the canvas's pixels. Then the program makes the same picture by each rule and counts the pixels that differ.
 - **A rule stays if nothing differs.** The smoothing stays also when at most 1 pixel in 100 is off, by no more than 1: each graphics chip rounds a little otherwise.
 - **`own` is taken when one rule is left after three pictures.** A picture without an edge in the colour fits both. Then the next picture is compared too.
+- **With the block rule the browser's own copy goes first.** Such a frame lies in ordinary memory, where the browser converts in 0.5 ms and LeafPeek in 3. So the other ways are tried too, and `own` is taken when `copy` drops out or is slow.
 - **If no rule is left,** or three pictures could not be compared, or the format, matrix or range is unknown, the three other ways are tried as below.
 
 **The visible part.** A frame can be stored larger than it is shown (1922 x 1052 and 1920 x 1050), and can begin at an uneven column or row.

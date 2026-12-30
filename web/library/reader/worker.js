@@ -6,7 +6,7 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// a78ffcec8987d91273a85842875948f913cb0b425b626c8ab8cf7dc6b49e9504 web/library/src/reader/pixels.ts
+// f9dd3b5ff1b5a6e8e77cdc5edb7dcf1d848c829ea0bf93e3cc2d836c2f6e017a web/library/src/reader/pixels.ts
 // 7fe7feb1db3baaaf28c4977b4808fc878299b7e29afe67fcadf5c4675d300f18 web/library/src/reader/reading.ts
 // cb86399ecf08eba408810931bdc4b32d54364b572a6a3a8a5921eb81e30619af web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
@@ -15,7 +15,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// 861ebc25db2f7547402a56bcf597f13941099b60e0b4fe199ffea283d73d3f30 the rest of this file
+// eadcdbf2cedbe36929cd23ff712f780d2d1671ce54a19f671d4e2045e3ca8636 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -1097,6 +1097,7 @@ var Pixels = class {
 	way = null;
 	/** Whether the program is to smooth the colour: what is still possible. */
 	smooths = [];
+	inBlocks = false;
 	failed = 0;
 	off = [0, 0];
 	kind = "";
@@ -1147,10 +1148,11 @@ var Pixels = class {
 		for (const way of [...this.pens.keys()]) this.drop(way);
 		[this.kind, this.tried] = [kind, 0];
 		const { format, colorSpace: { matrix } } = frame, ways = ["plain"];
-		[this.smooths, this.off, this.failed] = [
+		[this.smooths, this.off, this.failed, this.inBlocks] = [
 			[],
 			[0, 0],
-			0
+			0,
+			false
 		];
 		if (format && isAsShown(frame)) {
 			if (format in KNOWN && typeof frame.copyTo === "function" && !this.lost) this.smooths = !KNOWN[format] ? [false] : MATRICES.includes(matrix ?? "") ? [false, true] : [];
@@ -1205,9 +1207,18 @@ var Pixels = class {
 			[this.tried, this.way] = [0, this.best.size > 1 ? null : "plain"];
 		}
 		if (this.tried < TRIALS || left.length !== 1) return;
+		const { format } = frame;
+		if (KNOWN[format] && !left[0] && this.best.has("copy")) {
+			[this.inBlocks, this.smooths, this.tried] = [
+				true,
+				[],
+				0
+			];
+			return;
+		}
 		this.way = "own";
 		this.drop("plain");
-		const { format } = frame, [count, most] = left[0] ? this.off : [0, 0];
+		const [count, most] = left[0] ? this.off : [0, 0];
 		console.log(`LeafPeek gets this share's pictures (${format}, ${width} × ${height}) by "own"${KNOWN[format] ? `, with the colour ${left[0] ? "smoothed" : "in blocks"}` : ""}. A copy took ${(this.best.get("own") ?? 0).toFixed(1)} ms. The colours are ${count ? `${most} off at most, in ${(100 * count / (width * height)).toFixed(2)}% of the pixels` : "the canvas's own"}.`);
 	}
 	/** One picture by every other way. The plain canvas's pixels are read. */
@@ -1243,6 +1254,7 @@ var Pixels = class {
 	choose({ format, displayWidth, displayHeight }) {
 		const time = (way) => this.best.get(way) ?? 1e400, copy = time("copy"), graphics = time("graphics"), plain = time("plain");
 		this.way = copy <= DEARER * Math.min(graphics, plain) ? "copy" : graphics < plain ? "graphics" : "plain";
+		if (this.inBlocks && this.way !== "copy") [this.way, this.smooths] = ["own", [false]];
 		for (const way of [...this.pens.keys()]) if (way !== this.way) this.drop(way);
 		const times = [...this.best].filter(([way]) => way !== "own").map(([way, best]) => `${way} ${best.toFixed(1)} ms`).join(", ");
 		console.log(`LeafPeek gets this share's pictures (${format}, ${displayWidth} × ${displayHeight}) by "${this.way}". The ways with the right colours: ${times}.`);

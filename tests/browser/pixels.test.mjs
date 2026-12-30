@@ -13,13 +13,13 @@ worker.postMessage("go");`;
 test("LeafPeek gets a plain canvas's colours from every format, range and matrix, and from cut-off, padded and scaled frames", { skip: noBrowser() || noLibrary() || noReader() }, async (t) => {
   const { formats, shapes, every } = await played(t, { "index.html": pageWith("/page.js", '<script src="/tells.js"></script>'), "page.js": PAGE, ...scripts("pixels-worker.js"), "leafpeek.wasm": reader().files["leafpeek.wasm"], ...filesOf("lib/") }, folderFor(t));
   assert.equal(Object.keys(formats).length, 5 * 2 * 2 + 4 * 2);
-  for (const [name, [chosen, copied]] of Object.entries(formats)) {
-    assert.deepEqual([name, chosen.off, copied.off], [name, 0, 0]);
-    // The program makes the colours of the formats that it knows. Among the other ways the time decides, which is told below and is no fault
-    assert.equal(chosen.way === "own", /^(NV12|I420|BGR[AX]|RGB[AX]) /.test(name) && !name.includes("p3"), `${name}: ${chosen.way}`);
+  for (const [name, [chosen, own]] of Object.entries(formats)) {
+    assert.deepEqual([name, chosen.off, own.off], [name, 0, 0]);
+    // The program can make the colours of the formats that it knows. Whether the browser's copy is taken all the same is a matter of time, which is told below and is no fault
+    assert.equal(chosen.fits, /^(NV12|I420|BGR[AX]|RGB[AX]) /.test(name) && !name.includes("p3"), name);
   }
   assert.deepEqual(Object.entries(shapes).map(([name, { off, size }]) => [name, off, ...size]), [["cut off", 0, 200, 100], ["cut off by an odd number", 0, 201, 101], ["in rows with padding", 0, 322, 182], ["shown larger", 0, 644, 364]]);
   assert.equal(shapes["shown larger"].way, "plain"); // the copy does not scale
-  assert.deepEqual(every, Object.fromEntries(["bt709 limited", "bt709 full", "bt601 limited", "bt601 full"].map((name) => [name, { ways: ["own", "own"], off: 0 }])));
+  assert.deepEqual(every, Object.fromEntries(["bt709 limited", "bt709 full", "bt601 limited", "bt601 full"].map((name) => [name, { fits: [true, true], off: 0 }])));
   t.diagnostic(`chosen: ${JSON.stringify(Object.fromEntries(Object.entries(formats).map(([name, [{ way }]]) => [name, way])))}`);
 });

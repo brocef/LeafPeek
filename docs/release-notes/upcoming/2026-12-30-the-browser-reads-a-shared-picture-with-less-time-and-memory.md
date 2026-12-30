@@ -1,3 +1,3 @@
 ## Changed
 
-- Reading in the browser takes less of your computer. On the Mac that we measured with recorded pictures it was about half of the processor time in ordinary play, and a fifth to a third less in shops. The browser can also need some 400 MB less memory; that depends on how your browser hands over the pictures. What LeafPeek reads stays the same.
+- Reading in the browser takes less of your computer. On the Mac that we measured with recorded pictures it was a third to a half less processor time in ordinary play, and about a fifth less in shops. The browser also needs 200 to 400 MB less memory, depending on how it hands over the pictures. What LeafPeek reads stays the same.

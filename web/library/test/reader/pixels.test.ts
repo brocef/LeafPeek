@@ -234,8 +234,8 @@ function comparing(blocks: string, smooth: string) {
 }
 const HOW = { format: "NV12", layout: [[0, 6], [24, 6]], size: [WIDTH, HEIGHT], shown: [0, 0, WIDTH, HEIGHT], matrix: "bt709", full: false };
 
-test.each([[false, "[0, 0]", "[5, 90]", "in blocks"], [true, "[5, 90]", "[0, 0]", "smoothed"]])("the program makes the colours itself once three pictures were the canvas's, smoothed: %s", async (smooth, blocks, smoothed, word) => {
-  const { pixels, reads, kept, pen } = comparing(blocks, smoothed);
+test("the program makes the colours itself once three pictures were the canvas's", async () => {
+  const smooth = true, { pixels, reads, kept, pen } = comparing("[5, 90]", "[0, 0]");
   for (let n = 0; n < 3; n += 1) {
     expect(pixels.way).toBeNull();
     expect((await pixels.of(held({ n })))()).toBe(`drawn ${right(n)}`);
@@ -246,7 +246,29 @@ test.each([[false, "[0, 0]", "[5, 90]", "in blocks"], [true, "[5, 90]", "[0, 0]"
   expect(JSON.parse((await pixels.of(next))().slice(5))).toEqual({ ...HOW, smooth });
   expect(next.copyTo.mock.calls[0][1]).toEqual({ rect: { x: 0, y: 0, width: WIDTH, height: HEIGHT } }); // no form is asked for
   expect(pen.mock.calls.length).toBe(1); // and nothing is drawn any more
-  expect(log.mock.calls[0][0]).toContain(`(NV12, 4 × 2) by "own", with the colour ${word}`);
+  expect(log.mock.calls[0][0]).toContain(`(NV12, 4 × 2) by "own", with the colour smoothed`);
+});
+
+test.each<[string, typeof took, Way]>([
+  ["the browser's own copy is taken where it is quick", { copy: 1, graphics: 3, plain: 5 }, "copy"],
+  ["the program makes them where a canvas in the graphics chip would be the quickest", { copy: 9, graphics: 3, plain: 5 }, "own"],
+])("with the colour in blocks %s", async (_, times, way) => {
+  const { pixels, reads, kept } = comparing("[0, 0]", "[5, 90]");
+  took = times;
+  // Such a frame gives both copies
+  const both = (n: number) => { const made = held({ n }), own = made.copyTo.getMockImplementation()!, other = frame({ n }).copyTo as unknown as typeof own; return Object.assign(made, { copyTo: vi.fn((into: Uint8Array, how: { format?: string }) => (how.format ? other(into, how) : own(into, how))) }) as unknown as VideoFrame; };
+  for (let n = 0; n < 6; n += 1) {
+    expect(pixels.way).toBeNull();
+    expect((await pixels.of(both(n)))()).toBe(`drawn ${right(n)}`);
+  }
+  expect([pixels.way, kept(), reads.off_the_last.mock.calls.length]).toEqual([way, [], 4]); // the smoothing was out at once
+  const said = (await pixels.of(both(6)))();
+  if (way === "own") expect(JSON.parse(said.slice(5))).toEqual({ ...HOW, smooth: false });
+  else expect(said).toMatch(/^copied/);
+  // What fitted this kind of picture says nothing of another, which the program does not know
+  took = { copy: 9, graphics: 3, plain: 5 };
+  for (let n = 0; n < 3; n += 1) (await pixels.of(frame({ n })))();
+  expect(pixels.way).toBe("graphics");
 });
 
 test.each<[string, string, Way | null]>([["[2, 1]", "a pixel in four is off by one", "copy"], ["[1, 2]", "one is off by two", "copy"]])("%s off with the colour smoothed is too much, since %s", async (smoothed, _, way) => {
@@ -257,9 +279,9 @@ test.each<[string, string, Way | null]>([["[2, 1]", "a pixel in four is off by o
   expect(pixels.way).toBe(way);
 });
 
-test("with the colour smoothed one pixel in a hundred may be off by one, and with blocks none", async () => {
+test("with the colour smoothed one pixel in a hundred may be off by one and none by two, and with blocks none", async () => {
   const big = { displayWidth: 40, displayHeight: 40, visibleRect: { x: 0, y: 0, width: 40, height: 40 } };
-  for (const [blocks, smooth, way] of [["[1, 1]", "[16, 1]", "own"], ["[1, 1]", "[17, 1]", null]] as const) {
+  for (const [blocks, smooth, way] of [["[1, 1]", "[16, 1]", "own"], ["[1, 1]", "[17, 1]", null], ["[1, 1]", "[1, 2]", null]] as const) {
     const { pixels } = comparing(blocks, smooth);
     for (let n = 0; n < 3; n += 1) (await pixels.of(held({ ...big, n })))();
     expect(pixels.way).toBe(way);
@@ -317,7 +339,7 @@ test("four bytes for a pixel are copied as they are, and only what is shown", as
 });
 
 test("a copy as it is that fails, or comes late, is drawn", async () => {
-  const { pixels, reads, grow, kept } = comparing("[0, 0]", "[9, 9]");
+  const { pixels, reads, grow, kept } = comparing("[9, 9]", "[0, 0]");
   for (let n = 0; n < 3; n += 1) (await pixels.of(held({ n })))();
   const grows = held({ n: 4 });
   grows.copyTo.mockImplementation(async () => (grow(), []));
