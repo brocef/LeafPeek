@@ -265,9 +265,10 @@ fn a_press_on_a_plugins_name_hides_it_and_one_on_its_power_sign_turns_it_off() {
 
     let mut buttons = bar(&mut scene, &mut screen, &view);
     assert!(card(&buttons));
-    for (wanted, has_card, messages) in [(&name, false, 0), (&name, true, 0), (&power, true, 1)] {
+    // On the letters, on the dot, which does the same, and on the power sign, which lies on the name's button
+    for (wanted, part, has_card, messages) in [(&name, 0.8, false, 0), (&name, 0.1, true, 0), (&power, 0.5, true, 1)] {
         let button = buttons.iter().find(|button| button.action == *wanted).unwrap();
-        let (x, y) = ((button.x + button.width / 2.0) as i32, (button.y + button.height / 2.0) as i32);
+        let (x, y) = ((button.x + button.width * part) as i32, (button.y + button.height / 2.0) as i32);
         assert_eq!(unsafe { WindowFromPoint(POINT { x: 300 + x, y: 200 + y }) }, scene.controls, "{wanted:?}");
         let mut events = scene.told(WM_LBUTTONDOWN, 1, x, y);
         events.extend(scene.told(WM_LBUTTONUP, 0, x, y));
