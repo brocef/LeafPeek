@@ -133,6 +133,11 @@ impl Intake {
         });
     }
 
+    /// Whether another line may be read before the next renewal, for one that nobody reads as it comes.
+    pub fn has_room(&self) -> bool {
+        self.shared().room()
+    }
+
     /// One line from the plugin (cut at `LONGEST` bytes). A `draw` goes in the box, replacing one not checked yet; a `collect` is handled at once; a line that is
     /// too long or not readable is refused at once and leaves the box alone; a message of a type the host does not know is ignored (a later plugin may
     /// send more).

@@ -23,7 +23,9 @@ const MOST_CLICKS: usize = 10;
 const CRASHES: usize = 5;
 const PERIOD: f64 = 600.0;
 /// Seconds a plugin has to end.
-const PATIENCE: f64 = 2.0;
+pub const PATIENCE: f64 = 2.0;
+/// Seconds until a plugin is tried again that never began though nothing is wrong with it.
+const TRY_AGAIN: f64 = 10.0;
 /// Seconds after which a plugin that was started again is well.
 const STEADY: f64 = 10.0;
 /// Seconds for which LeafPeek's line about a run's end waits for the end of that run's output.
@@ -486,7 +488,9 @@ impl Running {
             (state.process.clone(), state.start_at)
         };
         if let Some(process) = &process {
-            if process.stuck() {
+            if let Some(why) = process.never_began() {
+                self.put_off(now, &why);
+            } else if process.stuck() {
                 self.crashed(now, "hangs", Some("read nothing for 10 seconds, so it was ended"));
             } else if !process.running() {
                 self.crashed(now, "stopped", None);
@@ -601,6 +605,19 @@ impl Running {
         } else if !std::mem::replace(&mut locked(&self.state).refused, true) {
             self.tell(Level::Warning, "asked to collect pictures, which only the Development plugin may do".to_string());
         }
+    }
+
+    /// It never began, and not by a fault of its own. It stays on, however often that comes.
+    fn put_off(&self, now: f64, why: &str) {
+        self.forget();
+        {
+            let mut state = locked(&self.state);
+            state.start_at = now + TRY_AGAIN;
+            state.problem = format!("{} could not be loaded: {why}", self.manifest.title);
+        }
+        let told = format!("could not be loaded: {why}; trying it again in {TRY_AGAIN} seconds");
+        self.say(vec![told.clone()], None);
+        self.tell(Level::Warning, told);
     }
 
     /// `why` is what the player is shown after its title; `told`, what its log says; None for how the program ended, which is known only once it was collected.

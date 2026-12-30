@@ -18,5 +18,7 @@ pub mod plugins;
 #[cfg(feature = "proof")]
 pub mod proof;
 mod reading;
+#[cfg(feature = "page")]
+pub mod shut_in;
 
 pub use reading::{Form, How, Reader, panels_named};

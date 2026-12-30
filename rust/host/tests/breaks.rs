@@ -54,6 +54,7 @@ impl Page {
             files: files.clone(),
             manifests: find(files.as_ref(), &[PathBuf::from("/plugins")], Path::new("python"), &nobody),
             makes: Box::new(|_, around| Some(Box::new(Runner::new(Says, around)))),
+            outside: None,
             console: Arc::new(|_, _| ()),
             showable,
             clock: Arc::new(|| 1000.0),
