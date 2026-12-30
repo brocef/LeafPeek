@@ -17,7 +17,7 @@ What follows is what a sequence does not cover.
 | `test_progression_asking.py`: `test_what_a_full_disk_took_of_a_line_is_cut_off_again` | Recorded without the full disk; that is the part of `append_line` in `rust/files/` |
 | `test_progression_overview.py`: `test_after_an_error_in_the_panel_the_card_shows_no_figure` | Not needed: the test makes the panel divide by zero, and the tracker's panel in Rust never returns an error. That an error is shown is the kit's part |
 | `test_progression_asking.py`: `test_it_does_not_ask_where_no_inventory_can_be_read` | Recorded as if outside a web page; the made-up evenings in the book are inside one in five cases |
-| `test_progression_tracker.py`: `test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing` | Only its pictures are recorded, since it runs the plugin through a whole host; the rest is the host's part |
+| `test_progression_tracker.py`: `test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing` | Only its pictures are recorded, since it runs the plugin through a whole host; that is written again in `rust/dev/tests/what_they_read.rs` |
 | `test_progression_tracker.py`: `test_the_area_names_are_the_readers_names`, `test_its_settings`, `test_every_event_it_asks_for_reaches_the_session` | Not the plugin's own: they compare plugin.yaml and the names of the readers' areas with it, and need the host and the readers beside it |
 | `test_progression_asking.py`: `test_the_overlay_shows_every_word_of_the_lines` | The rows are recorded; how the overlay breaks them is its part |
 | `test_progression_looks.py`: `test_two_own_pieces_dropped_and_picked_up_again_are_no_gain` | Left out: it reads the owner's recordings |

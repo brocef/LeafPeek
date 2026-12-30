@@ -2561,7 +2561,15 @@ a plugin that is on needs them.
 - **A change holds from the next picture on.** The host tells the engine after it has handled what the player clicked. The panels are still looked for (6.3), and values from before are forgotten (7.3).
 - **The page says it:** "not read, since no plugin that is on needs it", in place of saying that the panel is not in the picture. The log has a line for each change.
 - **With the plugins as they are at first nothing changes,** since the Progression Tracker and the Market Analyzer together need all five.
-- **One thing is lost:** with the Market Analyzer off, turning the pages of one player's shop is no sign that the player is there.
+- **A plugin gets only what it names itself** (decided 2026-12-29, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): until then every plugin was sent whatever was read
+  for any of them, so one that asked for nothing learned the sellers' names while the Market Analyzer was on. Now the core leaves out of each state, and of what a plugin is shown between two looks, the values and unread parts of
+  the panels that `reads` does not name (`rust/host/src/plugins/portion.rs`). LeafPeek's own plugins are treated alike.
+  - **An event brings its panels to be read, and not to the plugin.** No event tells the value of a panel itself, but for those that every plugin gets; a test holds that.
+    Some do tell something of the player's own: `item_gained`, `item_not_in_table` and `new_item` name an item, and `mesos_gained` says how many. A plugin gets those that its `events` name, whatever its `reads` says.
+  - **The places of the panels stay for every plugin.** They say that a window is open and nothing of what stands in it. The Progression Tracker goes by the place of a player's shop, since what is bought there must not count as gained.
+  - **A value or a reader that is in no list is given to nobody** but a plugin that does not say what it reads, and not to one that names every panel, so one that is new and forgotten is missed at once and never passed on by mistake.
+  - **The line of a state is made once for each different portion,** when the first plugin with it needs it. With LeafPeek's four plugins these are the Debugger's own message and three states.
+- **One thing is lost:** turning the pages of one player's shop is no sign for the Progression Tracker that the player is there. Until 2026-12-29 it was one while the Market Analyzer was on, by chance. The mouse on another item of the shop still is one, since the Tracker names the descriptions, and a session that waited goes on by itself at it.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 

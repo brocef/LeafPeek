@@ -96,6 +96,7 @@ fn tester(folder: &Path) -> Manifest {
         groups: Vec::new(),
         group_problems: Vec::new(),
         reads: None,
+        names: None,
         says_reads: true,
     }
 }

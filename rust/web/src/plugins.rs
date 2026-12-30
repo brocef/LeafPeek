@@ -34,6 +34,29 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     Ok(found)
 }
 
+/// A state as the core hands it to the plugin of this name: with what its `reads` names, and nothing else that somebody reads. So a book fails
+/// where a plugin does not name something that its answers there rest on; what no answer rests on does not show, as the Tracker's `descriptions`.
+#[cfg(feature = "proof")]
+pub fn as_it_gets(name: &str, message: &Json) -> Json {
+    use host::plugins::Portion;
+    static PORTIONS: std::sync::LazyLock<Vec<(String, Portion)>> = std::sync::LazyLock::new(|| {
+        struct Nobody;
+        impl host::given::CoreLog for Nobody {
+            fn take(&self, _: host::given::Line) {}
+        }
+        let log: Log = Arc::new(Nobody);
+        manifests(&log).unwrap_or_default().iter().map(|one| (one.name.clone(), Portion::of(one))).collect()
+    });
+    let mut message = message.clone();
+    let portion = PORTIONS.iter().find(|(its, _)| its == name).map(|(_, portion)| portion);
+    match (portion, &mut message) {
+        (Some(portion), Json::Object(fields)) => portion.cut(fields),
+        (None, _) => return Json::Null, // no book may be compared with a plugin that is not there
+        _ => {}
+    }
+    message
+}
+
 /// A plugin that stays on its thread: unlike `Speaks`, it need not be `Send`.
 trait Answers {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
