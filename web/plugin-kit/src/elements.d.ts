@@ -338,7 +338,7 @@ export interface OutlineShape {
   thickness?: number;
   /** in place of a tone */
   colour?: string;
-  /** what it moves with; in this version only for LeafPeek's own plugins */
+  /** what it moves with (below, "Shapes that go along") */
   follows?: Follows;
 }
 

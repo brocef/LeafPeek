@@ -259,7 +259,7 @@
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
       "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
-      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with; in this version only for LeafPeek's own plugins"}
+      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with (below, \"Shapes that go along\")"}
     }},
     "label": {"since": 1, "kit": "Label", "fields": {
       "x": {"holds": "place", "needed": true, "since": 1},
