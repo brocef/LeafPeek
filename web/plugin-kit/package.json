@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "build": "vite build && node scripts/types.mjs && vite build -c vite.node.config.ts",
+    "build:shut-in": "node scripts/shut-in.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },

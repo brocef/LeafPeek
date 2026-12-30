@@ -107,11 +107,14 @@ which Git ignores. `npm test` does so first.
 - **Items, equipment and maps** have the rules of `rust/reader/src/tables/` once more in TypeScript, and no table of their own. `cargo dev kit-answers` writes what the Rust version says of more than a thousand names
   into `web/plugin-kit/test/answers/`, and the kit's tests compare. Run it after a change of the tables or of those rules; a test of `leafpeek-dev` fails until then.
 - **Formats and colours:** `src/format.ts` takes the web library's own functions, and `cargo dev look` writes `src/look.ts`.
+- **What shuts a plugin in** in a web page is in `src/shut-in/`: the script of the frame, the guard, and the kit in the plugin's worker ([docs/browser-reader.md](docs/browser-reader.md#how-a-plugin-is-shut-in)). `npm run build:shut-in` builds the three into `built/`,
+  which is committed; `npm run build:app` does it too, and a test of `leafpeek-dev` fails when they are older than their sources.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
+- **The ways out of a plugin** are tried in the Firefox and the WebKit too that Playwright keeps on your computer. In WebKit this goes over http alone.
 - **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
 - **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 

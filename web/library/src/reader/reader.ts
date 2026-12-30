@@ -6,6 +6,7 @@ import { RESTARTED, RESTARTS } from "./broke.js";
 import { type Answer, OPENING } from "./keeping.js";
 import type { TakenPixels } from "./covering.js";
 import type { FromReader, Keeping, Loading, Look, NoPicture, Slow, ToReader } from "./messages.js";
+import { Frames } from "./plugins/frames.js";
 
 export interface ReaderState {
   /** `failed`: it cannot go on, and `why` says so. `ended`: by `end()`. Make a new reader after either. */
@@ -97,6 +98,8 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
+  private frames: Frames | null = null; // from the first plugin on that runs shut in
+  private readonly address: string;
   private state: ReaderState = { stage: "loading", loading: "worker", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
@@ -126,6 +129,7 @@ export class BrowserReader {
         this.views.clear();
       },
     };
+    this.address = address;
     this.checking = checking;
     this.marked = marked;
     this.waits = waits ?? false;
@@ -352,6 +356,13 @@ export class BrowserReader {
         settle(message.why);
         break;
       }
+      case "start_plugin":
+        this.frames ??= new Frames(new URL("plugin-frame.html", new URL(this.address, location.href)).href);
+        this.frames.start(message.id, message.handed, message.port);
+        break;
+      case "end_plugin":
+        this.frames?.end(message.id);
+        break;
       case "failed":
         this.stop("failed", message.why);
     }
@@ -360,6 +371,7 @@ export class BrowserReader {
   private stop(stage: "failed" | "ended", why: string | null): void {
     if (!this.runs()) return;
     this.worker.terminate();
+    this.frames?.endAll(); // a plugin never outlives its reader, whose clock is the only one that it knows
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.tellHidden);
     this.set({ stage, why });
     for (const settle of this.asked.values()) settle({ taken: false, reason: NOT_RUNNING });

@@ -1,6 +1,7 @@
 // Loads a plugin's file in Node, for a test and for `leafpeek run`, as a web page does: anew for each start, without another file, and without what no plugin has.
 import type { Plugin } from "./leafpeek.js";
 import { PROMISED, consoleFor } from "./console.js";
+import { LANGUAGE } from "./language.js";
 
 /** Node, in which tests run. The kit is built without Node's types, so that no plugin rests on them. */
 declare const process: { getBuiltinModule<Name extends keyof Modules>(name: Name): Modules[Name] };
@@ -15,15 +16,6 @@ interface Modules {
   };
   "node:url": { fileURLToPath(address: string): string };
 }
-
-/** The language's own names, which every plugin has. */
-const LANGUAGE = new Set([
-  "globalThis", "Infinity", "NaN", "undefined", "eval", "isFinite", "isNaN", "parseFloat", "parseInt", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "unescape",
-  "Object", "Function", "Boolean", "Symbol", "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError", "SuppressedError", "Number", "BigInt", "Math",
-  "Date", "Temporal", "String", "RegExp", "Array", "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "BigInt64Array", "BigUint64Array", "Float16Array",
-  "Float32Array", "Float64Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry", "ArrayBuffer", "SharedArrayBuffer", "Atomics", "DataView", "JSON", "Iterator", "Promise",
-  "Proxy", "Reflect", "Intl", "DisposableStack", "AsyncDisposableStack",
-]);
 
 const TIMERS = ["setTimeout", "setInterval"];
 

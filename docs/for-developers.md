@@ -125,6 +125,7 @@ document.getElementById("share").onclick = async () => {
 
 - **It needs** the reader's files on your site: `node tools/build-reader.mjs` makes them, in a folder whose name is the `VERSION` ([browser-reader.md](browser-reader.md#making-the-files)). It needs Rust. A player's first visit downloads 2 to 3 MB. Your page must be at `https` or on `127.0.0.1`, and a tool such as
   Vite puts the imports together.
+- **If your site sends a policy** (`Content-Security-Policy`), see which one the reader's files need, and which one the frames for plugins will need ([browser-reader.md](browser-reader.md#giving-them-out)).
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
 - **It can give your page a picture** of the window that it reads, for somebody who looks for a fault. Other players' names are covered where LeafPeek knows their place. A page that sends one must tell the player ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).

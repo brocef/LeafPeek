@@ -1,6 +1,8 @@
 // What runs a plugin's file in Node (web/plugin-kit/src/node.ts). Built by `npm run build:kit`: never change it by hand.
+// 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9 web/library/src/read/decimal.ts
 // 0ff2d841795f31245e1089b55856a2ea321aee6f630935ae3dd440cd8eba3238 web/library/src/read/formats.ts
+// eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
@@ -25,8 +27,9 @@
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
 // 0995cb730d88b00c8d05ad93ed715f201dcb1602b791085d11365c36da93939f web/plugin-kit/src/kit.ts
+// 629e2ce906cb5ed284da11d8a7bdd66322ec92a2c957d8cdac3a61e3d5d31ad3 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
-// fae5ab67671b29d5807b2bdea9286497dc1813b25ef50ed11ff49aead9857a61 web/plugin-kit/src/loading.ts
+// 7e0dfcd9bbb6b409b9486274be6764f022026047838671f52ca5b7ef0bf87d4b web/plugin-kit/src/loading.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
 // 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
@@ -36,10 +39,10 @@
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
-// b0900b0123779b44a581920e73f5d1a3005e77a58f98168d8e0d78ec2156cdca web/plugin-kit/src/tables.ts
+// 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 8bbee82e725cd50d2cea00364436cc67d7253eb243b95f0566fcaede8dfb36c6 web/plugin-kit/vite.node.config.ts
-// fe07367ab0a240441d9a237d042198a6dfd052330fc9fef77d2083114cb05bde the rest of this file
+// 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
+// 493e64c19dff8f12c1a75383038cafaf242fc8b3ae94142f708ad8391cc3c45a the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -3930,6 +3933,18 @@ var HeldSettings = class {
 		for (const [name, value] of Object.entries(given)) if (this.#held.has(name)) this.#held.set(name, value);
 	}
 };
+// ../library/src/reader/plugins/tables.ts
+var TABLE_FILES = {
+	items: [
+		"items.json",
+		"shared-icons.json",
+		"pictures.json"
+	],
+	equipment: ["equipment.json", "items.json"],
+	maps: ["maps.json"]
+};
+/** Each file once. */
+var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))];
 // src/items.ts
 var CATEGORIES = [
 	"Equip",
@@ -4153,23 +4168,14 @@ function mapsTable(text) {
 	});
 }
 // src/tables.ts
-var FILES = {
-	items: [
-		"items.json",
-		"shared-icons.json",
-		"pictures.json"
-	],
-	equipment: ["equipment.json", "items.json"],
-	maps: ["maps.json"]
-};
+var FILES = TABLE_FILES;
 /** @internal */
 var TABLES = Object.keys(FILES);
 /** The texts of the files for these tables, for what runs a plugin and for tests. `read` gives the text of one file, such as "items.json". */
 function tableTexts(names, read) {
 	const wrong = names.find((name) => !Object.hasOwn(FILES, name));
 	if (wrong !== void 0) throw new Error(noSuch("table", wrong, TABLES, true));
-	const files = new Set(names.flatMap((name) => FILES[name]));
-	return Object.fromEntries([...files].map((file) => [file, read(file)]));
+	return Object.fromEntries(filesOf(names).map((file) => [file, read(file)]));
 }
 /** The tables of these texts. Each is read when it is first used. @internal */
 var Tables = class {
@@ -4482,7 +4488,7 @@ function consoleFor(log) {
 		debug: write
 	});
 }
-// src/loading.ts
+// src/language.ts
 /** The language's own names, which every plugin has. */
 var LANGUAGE = /* @__PURE__ */ new Set([
 	"globalThis",
@@ -4552,6 +4558,7 @@ var LANGUAGE = /* @__PURE__ */ new Set([
 	"DisposableStack",
 	"AsyncDisposableStack"
 ]);
+// src/loading.ts
 var TIMERS = ["setTimeout", "setInterval"];
 /** By this the first line of a plugin's file finds what it is given. */
 var GIVEN = "leafpeek, given to a plugin's file";
