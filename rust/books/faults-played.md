@@ -78,3 +78,11 @@ does not follow its description. The book notices all three. At first it did not
 
 A review planted 31 faults of its own by hand, such as a click on a row that does nothing, or an unsaved session that Clear drops. It found four gaps with them. The books as they are now notice all but one: the 2
 minutes for a setting that the host never leaves out (above).
+
+## The prices of shops that sell their spot (2026-12-30)
+
+`leafpeek-dev faults spot_price --package market` plants 17 faults in the rule. The played book notices 16. The other lets endless prices through: no picture gives one, and a test beside the rule has it.
+
+With the whole rule taken out, 8 of the 268 runs differ: the four situations "spots: …" and four evenings.
+
+16 more were planted by hand where the rule is used, and asked of the tests of `leafpeek-market`. They notice 15. The other takes `!spot` out of the condition for "-" in `analyzer/shop.rs`: at no text size tried, from 1 to 6, does "-" find room where "spot?" has none.

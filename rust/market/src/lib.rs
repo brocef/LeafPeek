@@ -28,6 +28,7 @@ pub mod slot_sales;
 pub mod small;
 pub mod sold;
 pub mod spot;
+pub mod spot_price;
 pub mod stacks;
 pub mod stocking;
 pub mod store;

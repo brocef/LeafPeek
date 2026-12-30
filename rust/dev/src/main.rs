@@ -31,6 +31,7 @@ mod newer;
 mod npc_prices;
 #[cfg(test)]
 mod on_and_off;
+mod otherwise;
 mod overlay;
 mod own;
 mod pictures;

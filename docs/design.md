@@ -2890,9 +2890,15 @@ Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-it
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
 
 - **What a shop is:** a seller, or, where the seller's name did not read, a title ("Its prices are kept without a name", below).
-- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
+- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. The 3 shops are those left after the leaving out (since 2026-12-30). For the sold value a shop gives the middle of the
   different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
+- **Spot prices count for nothing** (asked by the owner, 2026-12-30; `spot_price.rs`). Some players sell the place where their shop stands: they put up one cheap thing for a very high price, and whoever buys it closes the shop and gets the place.
+  A price is taken for one when the price for one is 100,000 mesos or more and 1,000 times or more what an NPC shop pays, for items of the categories Etc and Use alone.
+  - **Why an NPC's price:** it is known of an item that only one shop has. In the owner's records of 30 December 2026 the known spots stood at 5,000 times or more, and the dearest other thing at 886 times. A round price or a single piece tells nothing: real sellers have both.
+  - **Never:** equipment, whose price depends on its stats; throwing stars; and things of which an NPC pays 1 meso, as for every scroll. A spot sold with such a thing still counts as a price.
+  - **What it moves:** no value, average, count, chart or deal, and not the last own price. The row stays in the lists and says "spot?", since it is a guess. A shop whose newest visit has the item only for its spot has no listed price, and what it really sold before still counts.
+  - Nothing stored changes: the rule is asked when prices are worked out, so it also holds for old records.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
 - **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
