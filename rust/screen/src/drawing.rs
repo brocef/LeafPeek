@@ -220,12 +220,12 @@ impl Screen {
         DockItem::Grip { drag: self.drag(Dragged::Dock, (self.dock_at.x, self.dock_at.y)), pace: self.pace.shown() }
     }
 
-    /// The dock's items, with the plugins' names cut until they fit into one of `rooms`.
+    /// The dock's items as they fit into one of `rooms`.
     fn dock_items(&self, sizes: &Sizes, measure: Measure, counting: Option<&str>, rooms: &[f64]) -> Vec<DockItem> {
         let mut items = vec![self.grip()];
         for Shown { listed, short_title, drawing, .. } in &self.plugins {
             let card = !drawing.panel.is_empty();
-            items.extend((self.chip_of)(&InDock {
+            items.extend(self.chip_of.unwrap_or(chip)(&InDock {
                 plugin: listed,
                 name: chip_label(sizes, measure, short_title.as_deref(), &listed.title),
                 card,
@@ -239,8 +239,16 @@ impl Screen {
         items.extend(counting.map(|text| DockItem::Quiet { text: text.to_owned(), action: Action::Capture }));
         let button = |text: &str, action| DockItem::Button { text: text.to_owned(), action, dot: None };
         items.extend([button("Settings", Action::ToggleSettings), button("Hide", Action::ToggleDrawings)]);
-        fit_dock(&mut items, sizes, measure, rooms);
-        items
+        self.fitted(items, sizes, measure, rooms)
+    }
+
+    fn fitted(&self, items: Vec<DockItem>, sizes: &Sizes, measure: Measure, rooms: &[f64]) -> Vec<DockItem> {
+        if self.chip_of.is_some() { items } else { fit_dock(items, sizes, measure, rooms) }
+    }
+
+    /// The width that the dock may have at most, in pixels of the picture.
+    fn across(&self, sizes: &Sizes) -> f64 {
+        self.picture.0 - sizes.margin
     }
 
     /// What is to be kept clear, and the minimap's right edge.
@@ -257,7 +265,8 @@ impl Screen {
     fn dock_only(&mut self, sight: &Sight, waiting: Option<DockDot>) -> Vec<Shape> {
         let (keep, minimap_right) = self.areas(sight);
         let show = DockItem::Button { text: "Show".to_owned(), action: Action::ToggleDrawings, dot: waiting };
-        let size = dock_size(&[self.grip(), show.clone()], sight.sizes, sight.ask.measure);
+        let items = |screen: &Self| screen.fitted(vec![screen.grip(), show.clone()], sight.sizes, sight.ask.measure, &[screen.across(sight.sizes)]);
+        let size = dock_size(&items(self), sight.sizes, sight.ask.measure);
         let dock_dragged = self.place(TOOLBAR);
         let placed = self.layout.place(&ToPlace {
             picture: self.picture,
@@ -273,7 +282,7 @@ impl Screen {
         });
         self.dock_at = placed.dock.rect;
         let Rect { x, y, .. } = placed.dock.rect;
-        dimmed_at(dock_shapes(&[self.grip(), show], sight.sizes, sight.ask.measure, x, y), &placed.dock, sight.ask)
+        dimmed_at(dock_shapes(&items(self), sight.sizes, sight.ask.measure, x, y), &placed.dock, sight.ask)
     }
 
     /// The cards, the notices, the quiet line and the dock.
@@ -281,7 +290,7 @@ impl Screen {
         let Sight { sizes, ask, now, .. } = *sight;
         let (keep, minimap_right) = self.areas(sight);
         // Right of the minimap, else across the whole picture; anywhere in it once the player dragged it
-        let across = self.picture.0 - sizes.margin;
+        let across = self.across(sizes);
         let beside = if self.place(TOOLBAR).is_some() { across } else { across - dock_x(minimap_right, sizes) };
         let dock = dock_size(&self.dock_items(sizes, ask.measure, counting, &[beside, across]), sizes, ask.measure);
         let block = notice_block(notices, sizes, ask.measure);

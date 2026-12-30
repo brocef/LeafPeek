@@ -31,6 +31,9 @@ Each plugin takes 16 interface pixels more than before. In a window of 1024 × 7
 
 So the names of plugins are cut, all to the same width, until the dock fits right of the minimap; where that is not enough, until it fits in the picture, where the dock is faint over the minimap as before. They are never cut to less than 20 interface pixels at the usual text size.
 
+Where even that does not fit, plugins are left out from the end, those with a problem last, and a button "+N" before Settings opens the settings window. If not even the mark, "+N", Settings and Hide
+fit, the mark and Hide stay. Which plugins are left out follows from the plugins, their problems and the picture's width, not from a countdown's seconds.
+
 ## What does not change
 
 - The messages: the power sign sends the `setting` `started` that Stop and Start send. `rust/link` and the web pages are as they were.

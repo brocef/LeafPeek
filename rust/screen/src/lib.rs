@@ -142,7 +142,8 @@ pub struct Screen {
     plugins: Vec<Shown>,
     /// By plugin, those that were turned on or off and have not answered.
     turned: BTreeMap<String, Turned>,
-    chip_of: ChipOf,
+    /// None for the usual ones, in a dock that is fitted into the picture.
+    chip_of: Option<ChipOf>,
     /// Whether the player hid every drawing in play.
     hidden: bool,
     scale: f64,
@@ -185,7 +186,7 @@ impl Screen {
             window_at: None,
             plugins: Vec::new(),
             turned: BTreeMap::new(),
-            chip_of: drawing::chip,
+            chip_of: None,
             hidden: false,
             scale: 1.0,
             before_play: false,
@@ -207,9 +208,9 @@ impl Screen {
         screen
     }
 
-    /// With other buttons for the plugins in the dock. Only for the comparison with version 0.3, whose dock had others: `rust/dev/src/host/screen.rs`.
+    /// With other buttons for the plugins in the dock, and nothing cut or left out where they have no room. Only for the comparison with version 0.3, whose dock had others: `rust/dev/src/host/screen.rs`.
     pub fn with_chips(self, chip_of: ChipOf) -> Self {
-        Self { chip_of, ..self }
+        Self { chip_of: Some(chip_of), ..self }
     }
 
     /// Whether the player asked for it.
@@ -360,7 +361,7 @@ impl Screen {
             if listed.problem.is_empty() {
                 turned.problem.clear(); // so that the same problem, when it comes again, is an answer
             }
-            listed.on != turned.on && listed.problem == turned.problem && now - turned.at < ANSWER
+            listed.on != turned.on && listed.problem == turned.problem && (0.0..ANSWER).contains(&(now - turned.at)) // a clock that went back is over too
         });
     }
 

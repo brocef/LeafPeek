@@ -165,14 +165,51 @@ fn name_width(chip: &DockChip, sizes: &Sizes, measure: Measure) -> f64 {
 /// The least that a name is cut to, in interface pixels at the usual text size.
 const LEAST_NAME: f64 = 20.0;
 
-/// Cuts the plugins' names, all to the same width, until the dock is no wider than the first of `rooms` in which that is possible. Where it is in none, they
-/// are as short as they may be. A dock that fits as it is stays as it is.
-pub fn fit_dock(items: &mut [DockItem], sizes: &Sizes, measure: Measure, rooms: &[f64]) {
-    let label = sizes.font(Step::Label);
-    let fits = |items: &[DockItem], room: f64| dock_size(items, sizes, measure).0 <= room;
-    if rooms.first().is_none_or(|&room| fits(items, room)) {
-        return;
+/// The dock's items as they fit into the picture. `rooms` are widths, the best one first and the whole picture's last.
+///
+/// The plugins' names are cut, all to the same width, until the dock is no wider than the first room in which that is possible. Where the shortest names are still
+/// too wide, plugins are left out, and "+N" before Settings opens the settings window, which lists them all: from the end, those with a problem last. Where
+/// not even Settings has room, the mark and Hide stay. What is left out follows from the items alone, and not from the numbers of a countdown.
+pub fn fit_dock(items: Vec<DockItem>, sizes: &Sizes, measure: Measure, rooms: &[f64]) -> Vec<DockItem> {
+    let Some((&first, &whole)) = rooms.first().zip(rooms.last()) else { return items };
+    let wide = |items: &[DockItem]| dock_size(&steady(items), sizes, measure).0;
+    if wide(&items) <= first {
+        return items;
     }
+    if let Some(fitting) = rooms.iter().find_map(|&room| cut_names(&items, sizes, measure, |items| wide(items) <= room)) {
+        return fitting;
+    }
+    let plugins = items.iter().filter(|item| matches!(item, DockItem::Chip(_))).count();
+    if let Some(fitting) = (1..=plugins).find_map(|count| cut_names(&without(&items, count), sizes, measure, |items| wide(items) <= whole)) {
+        return fitting;
+    }
+    // Without the countdown, then without Settings, then without the pictures a second
+    let mut fewer = without(&items, plugins);
+    fewer.retain(|item| !matches!(item, DockItem::Quiet { .. }));
+    if wide(&fewer) > whole {
+        fewer.retain(|item| matches!(item, DockItem::Grip { .. } | DockItem::Button { action: Action::ToggleDrawings, .. }));
+    }
+    if wide(&fewer) > whole
+        && let Some(DockItem::Grip { pace, .. }) = fewer.first_mut()
+    {
+        *pace = None;
+    }
+    fewer
+}
+
+/// The items with a countdown as wide as its widest, so that the dock does not change with each second.
+fn steady(items: &[DockItem]) -> Vec<DockItem> {
+    let widest = |text: &str| text.trim_end_matches(|letter: char| letter.is_ascii_digit()).to_owned() + "00";
+    let steady = |item: &DockItem| match item {
+        DockItem::Quiet { text, action } => DockItem::Quiet { text: widest(text), action: action.clone() },
+        other => other.clone(),
+    };
+    items.iter().map(steady).collect()
+}
+
+/// The items with the plugins' names as long as fits, or None where the shortest do not.
+fn cut_names(items: &[DockItem], sizes: &Sizes, measure: Measure, fits: impl Fn(&[DockItem]) -> bool) -> Option<Vec<DockItem>> {
+    let label = sizes.font(Step::Label);
     let shortened = |most: f64| -> Vec<DockItem> {
         let shorter = |item: &DockItem| match item {
             DockItem::Chip(chip) => DockItem::Chip(DockChip { drawn: cut(measure, &chip.name, &label, most), ..chip.clone() }),
@@ -181,12 +218,28 @@ pub fn fit_dock(items: &mut [DockItem], sizes: &Sizes, measure: Measure, rooms: 
         items.iter().map(shorter).collect()
     };
     let least = LEAST_NAME * sizes.t * sizes.u;
+    if !fits(&shortened(least)) {
+        return None;
+    }
     let widest = items.iter().map(|item| if let DockItem::Chip(chip) = item { width(measure, &chip.name, &label) } else { 0.0 }).fold(least, f64::max);
-    let found = match rooms.iter().find(|&&room| fits(&shortened(least), room)) {
-        Some(&room) => shortened(least + largest(0, (widest - least).ceil() as usize, |more| fits(&shortened(least + more as f64), room)) as f64),
-        None => shortened(least),
-    };
-    items.clone_from_slice(&found);
+    Some(shortened(least + largest(0, (widest - least).ceil() as usize, |more| fits(&shortened(least + more as f64))) as f64))
+}
+
+/// The items without so many plugins, and with "+N" before Settings.
+fn without(items: &[DockItem], count: usize) -> Vec<DockItem> {
+    let wrong = |item: &DockItem| matches!(item, DockItem::Chip(chip) if chip.dot == DockDot::Bad);
+    let mut plugins: Vec<usize> = items.iter().enumerate().filter(|(_, item)| matches!(item, DockItem::Chip(_))).map(|(at, _)| at).collect();
+    let all = plugins.len() == count;
+    plugins.sort_by_key(|&at| (items.get(at).is_some_and(wrong), std::cmp::Reverse(at))); // in the order in which they go
+    plugins.truncate(count);
+    let stays = |(at, item): &(usize, &DockItem)| !plugins.contains(at) && !(all && matches!(item, DockItem::Divider));
+    let mut left: Vec<DockItem> = items.iter().enumerate().filter(stays).map(|(_, item)| item.clone()).collect();
+    if count > 0
+        && let Some(at) = left.iter().position(|item| matches!(item, DockItem::Button { action: Action::ToggleSettings, .. }))
+    {
+        left.insert(at, DockItem::Button { text: format!("+{count}"), action: Action::OpenSettings, dot: None });
+    }
+    left
 }
 
 /// The room for the word before the name of a plugin from a file.

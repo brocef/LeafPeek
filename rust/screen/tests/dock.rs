@@ -76,6 +76,8 @@ struct Played {
     plugins: Vec<Plugin>,
     picture: (i64, i64),
     shapes: Vec<Shape>,
+    /// The size of the text.
+    text: f64,
 }
 
 /// A W is as wide as it is high.
@@ -97,7 +99,7 @@ fn started(files: &Arc<Memory>, plugins: &[Plugin]) -> Played {
         ahead: Box::new(|_| Some(0)),
     };
     let screen = Screen::new(around, OverlaySettings::read(files.clone(), Path::new("/data/overlay.json"), "mark"));
-    let mut played = Played { screen, files: files.clone(), sent, ticks, plugins: plugins.to_vec(), picture: (1366, 768), shapes: Vec::new() };
+    let mut played = Played { screen, files: files.clone(), sent, ticks, plugins: plugins.to_vec(), picture: (1366, 768), shapes: Vec::new(), text: 1.0 };
     played.look();
     played
 }
@@ -110,6 +112,7 @@ impl Played {
     fn look(&mut self) {
         let plugins = self.plugins.iter().map(Plugin::json).collect::<Vec<_>>();
         let view = Object::new().with("elements", 1).with("picture", vec![Json::from(self.picture.0), self.picture.1.into()]).with("scale", 1).with("minimap_right", 182);
+        let view = view.with("reading", Object::new().with("state", "reading").with("per_second", 10));
         let ask = Ask { measure: &|text, size, _, _| width(text, size), pointer: &|| None };
         self.shapes = self.screen.shapes(&view.with("plugins", plugins).into(), &[], &ask).unwrap();
     }
@@ -477,4 +480,126 @@ fn a_dock_with_no_room_cuts_the_names_and_never_a_button() {
     };
     assert_eq!(ends((1920, 1080)), "Kill Counter");
     assert!(ends((1024, 768)).ends_with('…') && ends((1024, 768)).starts_with("Kill"), "{}", ends((1024, 768)));
+}
+
+impl Played {
+    /// What stands in the dock beside its mark: the plugins by name, and the texts of the other buttons. Sees that all of it lies in the picture.
+    fn dock(&self) -> (Vec<String>, Vec<String>) {
+        let (mut plugins, mut others) = (Vec::new(), Vec::new());
+        for button in self.buttons().into_iter().filter(|button| button.y < 60.0) {
+            match &button.action {
+                Action::ShowOrHide(name) | Action::SettingsAt(name) => plugins.push(name.clone()),
+                Action::Window(_) | Action::Nothing => {}
+                Action::ToggleSettings | Action::ToggleDrawings | Action::OpenSettings | Action::Capture => others.push(button.text.clone()),
+                _ => continue, // a card's
+            }
+            assert!(button.x >= 0.0 && button.x + button.width <= self.picture.0 as f64, "{button:?} in {:?}", self.picture);
+        }
+        (plugins, others)
+    }
+
+    /// The dock of a picture of this size, with this size of text.
+    fn dock_in(&mut self, picture: (i64, i64), text: f64) -> (Vec<String>, Vec<String>) {
+        self.picture = picture;
+        self.look();
+        self.act(Action::Window(WindowAction::Resize(text / self.text)));
+        self.text = text;
+        self.dock()
+    }
+}
+
+/// So many plugins without cards, `p0` and so on.
+fn plugins(count: usize) -> Vec<Plugin> {
+    const NAMES: [&str; 30] = [
+        "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18", "p19", "p20", "p21", "p22", "p23", "p24", "p25",
+        "p26", "p27", "p28", "p29",
+    ];
+    NAMES.into_iter().take(count).map(|name| Plugin { name, title: "Mushroom", rows: 0, marks: false, ..TRACKER }).collect()
+}
+
+/// Seven at the largest text, and thirty at the usual one: those at the end are left out, and "+N" opens the settings window, which has them all.
+#[test]
+fn plugins_with_no_room_in_the_dock_are_behind_a_button_and_settings_and_hide_stay() {
+    for (count, text) in [(7, TEXT_SIZES.1), (30, 1.0)] {
+        let mut played = played(&plugins(count));
+        let (there, others) = played.dock_in((1024, 768), text);
+        let left = count - there.len();
+        assert!(left > 0 && !there.is_empty(), "{count} at {text}: {there:?}");
+        assert_eq!(there, (0..there.len()).map(|at| format!("p{at}")).collect::<Vec<_>>());
+        assert_eq!(others, [format!("+{left}"), "Settings".to_owned(), "Hide".to_owned()]);
+        let more = played.found(|action| *action == Action::OpenSettings).unwrap();
+        for _ in 0..2 {
+            played.press(&more);
+            assert!(played.window().is_some()); // a second press does not close it
+        }
+        assert_eq!(played.dock(), (there, others));
+    }
+}
+
+#[test]
+fn a_plugin_with_a_problem_is_left_out_last() {
+    let mut given = plugins(30);
+    (given[28].problem, given[29].problem) = ("it stopped", "it stopped");
+    let mut played = played(&given);
+    let there = played.dock_in((1024, 768), 1.0).0;
+    assert_eq!(there[there.len() - 2..], ["p28", "p29"]);
+    assert_eq!(there[..3], ["p0", "p1", "p2"]);
+    // More of them than have room: then the last of these go too
+    given.iter_mut().for_each(|plugin| plugin.problem = "it stopped");
+    given[0].problem = "";
+    played.plugins = given;
+    played.look();
+    let there = played.dock().0;
+    assert_eq!((there[0].as_str(), there.contains(&"p0".to_owned()), there.contains(&"p29".to_owned())), ("p1", false, false));
+}
+
+#[test]
+fn what_is_left_out_stays_the_same_while_a_capture_counts_down() {
+    // A picture of every width, so that one second's text would be at the edge in some
+    for wide in (600..900).step_by(3) {
+        let mut played = played(&plugins(30));
+        played.act(Action::Window(WindowAction::SetDelay(Some(12))));
+        played.dock_in((wide, 768), 1.0);
+        played.act(Action::Capture);
+        let names = |played: &Played| (played.dock().0, played.buttons().iter().flat_map(|button| texts(button)).filter(|text| text.text.starts_with('M')).count());
+        let first = names(&played);
+        for _ in 0..11 {
+            played.later(10);
+            assert_eq!(names(&played), first, "{wide}");
+        }
+    }
+}
+
+/// Down to the smallest in which the mark and Hide have room. In a smaller one they stand at its left edge.
+#[test]
+fn in_a_very_small_picture_the_mark_and_hide_stay() {
+    let mut played = played(&plugins(7));
+    let mut last = usize::MAX;
+    for wide in (90..700).rev() {
+        let (there, others) = played.dock_in((wide, 200), 1.0);
+        assert!(there.len() <= last, "{wide}: more plugins than in a wider picture");
+        last = there.len();
+        assert_eq!(others.last().unwrap(), "Hide", "{wide}: {others:?}");
+        assert!(others.len() == 1 || others[others.len() - 2] == "Settings", "{wide}: {others:?}");
+        if there.is_empty() && others.len() > 1 {
+            assert_eq!(others[0], "+7");
+        }
+    }
+    assert_eq!(played.dock().1, ["Hide"]);
+    played.press(&played.found(|action| *action == Action::ToggleDrawings).unwrap());
+    assert_eq!(played.dock().1, ["Show"]);
+    played.picture = (40, 30);
+    played.look(); // nothing breaks where not even these have room
+    assert!(played.found(|action| *action == Action::ToggleDrawings).is_some());
+}
+
+#[test]
+fn a_clock_that_goes_back_ends_the_wait() {
+    let mut played = played(&[TRACKER]);
+    played.later(1000);
+    played.press(&played.power("tracker"));
+    assert_eq!(sign(&played.power("tracker")), colour(Named::Lantern));
+    played.ticks.store(0, Ordering::SeqCst);
+    played.look();
+    assert_eq!(sign(&played.power("tracker")), tone(Tone::Good));
 }
