@@ -11,7 +11,7 @@ use engine::now::Showing;
 use engine::reading_status::ReadingStatus;
 use engine::view::{Looked, Shown};
 use hosted::Played;
-use types::{Accepted, Inventory, Json, PlayerShop, ReadArea, Slot, Snapshot, Value};
+use types::{Accepted, Description, Inventory, Json, PlayerShop, ReadArea, Slot, Snapshot, Value};
 
 const SLOTS: usize = 30;
 
@@ -35,8 +35,8 @@ fn shop(scrolled: i64) -> PlayerShop {
     }
 }
 
-/// So many potions in the open inventory, and beside it perhaps a shop, scrolled so far. `read`: somebody needs what stands in the shop.
-fn look(time: f64, potions: i64, scrolled: Option<i64>, read: bool) -> Shown {
+/// So many potions in the open inventory, and beside it perhaps a shop, scrolled so far, with the mouse on an item of it. `read`: somebody needs what stands in the shop.
+fn look(time: f64, potions: i64, scrolled: Option<i64>, item: Option<&str>, read: bool) -> Shown {
     let slot = |at: usize| match at {
         3 => Slot { name: Some("Red Potion".to_owned()), count: Some(potions), id: Some(2_000_000), ..Slot::default() },
         _ => Slot { empty: true, ..Slot::default() },
@@ -50,6 +50,11 @@ fn look(time: f64, potions: i64, scrolled: Option<i64>, read: bool) -> Shown {
         areas.push(("player_shop", area(300, if read { "" } else { "not_needed" })));
         values.extend(read.then(|| value("player_shop", Value::PlayerShop(shop(scrolled)))));
     }
+    if let Some(name) = item {
+        areas.push(("descriptions", area(500, "")));
+        let one = Description { name: name.to_owned(), improved: 0, gender: None, id: None, equipment: None, place: None, at_edge: false };
+        values.push(value("descriptions", Value::Descriptions(vec![one])));
+    }
     let looked = Looked { areas, picture: Some((1366, 768)), time: Some(time), ..Looked::default() };
     let reading = ReadingStatus::Reading { per_second: Some(4) };
     Shown { values: Arc::new(Snapshot(values)), looked: Arc::new(looked), reading, picture_time: Some(time), new_picture_time: Some(time), letters: None }
@@ -60,11 +65,13 @@ struct Evening {
     played: Played,
     time: f64,
     market: bool,
+    /// What the mouse is on.
+    item: Option<&'static str>,
 }
 
 impl Evening {
     fn begun(market: bool) -> Self {
-        let mut evening = Self { played: Played::beside(&[], Some(Vec::new())), time: 1000.0, market };
+        let mut evening = Self { played: Played::beside(&[], Some(Vec::new())), time: 1000.0, market, item: None };
         for (plugin, on) in [("debugger", false), ("party_quester", false), ("market_analyzer", market), ("progression_tracker", true)] {
             evening.send(&format!(r#"{{"type": "turn", "plugin": "{plugin}", "on": {on}}}"#));
         }
@@ -80,7 +87,7 @@ impl Evening {
     fn show(&mut self, potions: i64, scrolled: Option<i64>, times: usize) {
         for _ in 0..times {
             self.time += 0.5;
-            let look = look(self.time, potions, scrolled, self.market);
+            let look = look(self.time, potions, scrolled, self.item, self.market);
             self.played.step(self.time, look.clone(), Showing::of_look(&look));
         }
     }
@@ -123,4 +130,43 @@ fn the_tracker_says_the_same_of_a_player_who_turns_a_shop_s_pages_with_and_witho
     });
     assert_eq!(panels[0], panels[1]);
     assert_ne!(panels[0][0], panels[0][1]);
+}
+
+const AWAY: &str = "You seem to be away.";
+
+/// What keeps small what the Tracker loses with the shop's pages: the item under the mouse is told by the descriptions, which it names.
+#[test]
+fn the_mouse_on_another_item_of_a_player_s_shop_is_a_sign_of_the_player() {
+    for market in [false, true] {
+        for (items, away) in [(["Blue Hat", "Red Hat"], false), (["Blue Hat", "Blue Hat"], true)] {
+            let mut evening = Evening::begun(market);
+            for item in items.repeat(3) {
+                evening.item = Some(item);
+                evening.show(20, Some(0), 120); // a minute on each; two without a sign are too long
+            }
+            assert_eq!(evening.panel().contains(AWAY), away, "Market Analyzer {market}, the mouse on {items:?}");
+        }
+    }
+}
+
+/// While somebody only turns pages for too long the session waits. The mouse on another item is the next sign: the session goes on by itself, and counts.
+#[test]
+fn a_session_that_waits_while_a_shop_s_pages_are_turned_goes_on_by_itself_at_the_next_sign() {
+    for market in [false, true] {
+        let mut evening = Evening::begun(market);
+        evening.item = Some("Blue Hat");
+        (1..=65).for_each(|page| evening.show(20, Some(page * 10), 4));
+        assert!(evening.panel().contains(AWAY), "Market Analyzer {market}: {}", evening.panel());
+        evening.item = Some("Red Hat");
+        evening.show(20, Some(650), 1);
+        assert!(!evening.panel().contains(AWAY), "Market Analyzer {market}: {}", evening.panel());
+        let on_return = evening.panel();
+        evening.show(20, Some(650), 60);
+        assert_ne!(evening.panel(), on_return, "the time does not run");
+        evening.item = None;
+        evening.show(20, None, 20);
+        evening.show(63, None, 8);
+        assert!(evening.panel().contains("Red Potion"), "Market Analyzer {market}: {}", evening.panel());
+        assert!(!evening.panel().contains(AWAY));
+    }
 }

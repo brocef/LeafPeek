@@ -1,6 +1,6 @@
 ## Changed
 
-- Progression Tracker: while you do nothing for minutes but turn the pages of one player's shop, the session now waits as if you were away, also with the Market Analyzer on. Until now it did so only with the Market Analyzer off. Opening or closing a window, or holding the mouse on an item, still counts as a sign of you.
+- Progression Tracker: if you only turn the pages of one player's shop for two minutes, your session now says that you seem to be away and leaves that time out, until it goes on by itself at your next sign, such as the mouse on another item or a window that you open or close. Until now this was so only with the Market Analyzer and the Debugger off.
 
 ## For plugin authors
 
