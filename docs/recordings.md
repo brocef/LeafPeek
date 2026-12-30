@@ -194,10 +194,10 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
 4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
    blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10). A
    picture that shows players' names and must sit inside the repository's folders (beside a test, for example) is named
-   `<name>.untracked.png`: Git ignores that ending, a test fails if such a file is tracked, and a test that uses one asks for
-   it says that it was left out, and why, where the picture is absent. Whole frames still
+   `<name>.untracked.png`: Git ignores that ending, a test fails if such a file is tracked, and a test that uses one
+   says that it was left out, and why, where the picture is absent. Whole frames still
    stay in the data folder. The README's pictures are the one exception: they may show the real game with every name and all
-   chat under full black, and only the tool named there makes them ([its rules](screenshots/README.md#names)).
+   chat under full black, and only `cargo dev readme-pictures` makes them ([its rules](screenshots/README.md#names)).
 
 5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
    capture or recording (saved, failed or refused), one for each discard, and one more when a task's count of results reaches
