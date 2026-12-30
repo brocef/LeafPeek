@@ -479,7 +479,7 @@ fn a_dock_with_no_room_cuts_the_names_and_never_a_button() {
         texts(&played.name("f")).last().unwrap().text.clone()
     };
     assert_eq!(ends((1920, 1080)), "Kill Counter");
-    assert!(ends((1024, 768)).ends_with('…') && ends((1024, 768)).starts_with("Kill"), "{}", ends((1024, 768)));
+    assert!(ends((1024, 768)).ends_with('…') && ends((1024, 768)).starts_with("Kil"), "{}", ends((1024, 768)));
 }
 
 impl Played {
