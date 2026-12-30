@@ -179,7 +179,7 @@ test("a page that is newer than the overlay leaves out what the overlay does not
   // Version 2 is made up. This page's list ends at version 1 too, so it takes for new what the list does not name
   const [plugin] = VIEW.plugins, [first, ...rest] = plugin.panel;
   const panel = [{ ...first, indent: 2, tone: "shining" }, { type: "gauge", value: 5, label: "Not known" }, ...rest], shapes = [{ shape: "circle", x: 5, y: 5, text: "Not known" }, ...plugin.shapes];
-  const site = await aSite(t, { ...VIEW, elements: 2, plugins: [{ ...plugin, panel, shapes }] }), ours = await theOverlay(t, site.address);
+  const site = await aSite(t, { ...VIEW, elements: 2, plugins: [{ ...plugin, from: "leafpeek", panel, shapes }] }), ours = await theOverlay(t, site.address);
   site.port = ours.port;
   const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
   opens(t, address);
@@ -187,6 +187,19 @@ test("a page that is newer than the overlay leaves out what the overlay does not
   const drawn = await ours.until("drawn", (words) => words.includes(MARK));
   for (const known of ["some EXP", "Reset", "Needs a newer overlay"]) assert.ok(drawn.includes(known), drawn);
   assert.ok(!drawn.includes("Not known") && !drawn.includes("Needs a newer LeafPeek"), drawn); // the second one is the overlay's own word for a part that reaches it and that it cannot read
+  await ours.ends();
+});
+
+test("a plugin from a file that stands in for one of LeafPeek's has the sign on the overlay, and the other has none", { skip }, async (t) => {
+  const [plugin] = VIEW.plugins, standsIn = { ...plugin, name: "market_analyzer", title: "Market Analyzer", from: "file" };
+  const site = await aSite(t, { ...VIEW, elements: 1, plugins: [{ ...plugin, name: "tracker", from: "leafpeek" }, standsIn] }), ours = await theOverlay(t, site.address);
+  site.port = ours.port;
+  const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
+  opens(t, address);
+  await site.next("joined");
+  const drawn = await ours.until("drawn", (words) => words.includes(MARK));
+  assert.equal(drawn.split("file · Market Analyzer").length - 1, 2, drawn); // its card and its chip
+  assert.ok(drawn.includes("Tracker") && !drawn.includes("file · Tracker"), drawn);
   await ours.ends();
 });
 

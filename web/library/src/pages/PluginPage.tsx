@@ -31,7 +31,10 @@ function drawn({ groups, groupKeys, keys }: Placed) {
   });
 }
 
-export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
+/** What a player reads whose overlay gets no plugins from files (`OverlayState.leavesOutFiles`). */
+export const OVERLAY_TOO_OLD = "The overlay on your computer is too old to show plugins from files. Get the new one.";
+
+export function PluginPage({ plugin, send, overlayTooOldForFiles = false }: { plugin: ViewPlugin; send: Sender | null; overlayTooOldForFiles?: boolean }) {
   const placed = useKept(plugin.web_panel ?? plugin.panel, place);
   const partsSend = useMemo(() => forParts(send), [send]);
   return (
@@ -40,6 +43,7 @@ export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender 
         <h1>{plugin.title}</h1>
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
+      {overlayTooOldForFiles && plugin.from === "file" && <Banner text={OVERLAY_TOO_OLD} tone="warning" />}
       {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">

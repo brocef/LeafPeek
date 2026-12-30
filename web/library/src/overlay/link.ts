@@ -48,6 +48,8 @@ export interface OverlayState {
   why: Why | null;
   /** The LeafPeek version of the overlay, while joined. */
   overlay: string | null;
+  /** Whether the overlay gets no plugins from files, while joined: it is one of 0.4, which would show them as LeafPeek's own. Give it to `App` as `overlayTooOldForFiles`, which tells the player. */
+  leavesOutFiles: boolean;
   /** Whether `permission()` gave "prompt" although the page was connected, as at `http://localhost`: this browser asks nobody here. Keep it beside the key after each change, true or false, and give it
    * as `reached` next time. False where the browser says "granted": if it says "prompt" there later, it would ask the player. */
   reached: boolean;
@@ -115,7 +117,7 @@ export class OverlayLink {
     this.make = open;
     this.keep = options.by === "code" ? options.keep : null;
     this.secret = secretOf(secret);
-    this.state = { stage: "apart", why: null, overlay: null, reached };
+    this.state = { stage: "apart", why: null, overlay: null, leavesOutFiles: false, reached };
   }
 
   /** The same object until something in it changes. */
@@ -259,7 +261,7 @@ export class OverlayLink {
     this.phase = "joined";
     this.known = Number.isInteger(elements) && (elements as number) >= 1 ? (elements as number) : null;
     if (!this.sharing) this.say({ type: "nothing" });
-    this.set({ stage: "joined", why: null, overlay: typeof version === "string" ? version.slice(0, 100) : null });
+    this.set({ stage: "joined", why: null, overlay: typeof version === "string" ? version.slice(0, 100) : null, leavesOutFiles: this.known === null });
   }
 
   /** What the overlay says once both have proved themselves. What this page does not know is passed over. */
@@ -291,7 +293,7 @@ export class OverlayLink {
     this.shown = null;
     socket?.close();
     if (joined) this.tellHost({ type: "text_size", size: null }); // an overlay that is stopped by force cannot say that it goes
-    this.set({ stage: "apart", overlay: null, ...change });
+    this.set({ stage: "apart", overlay: null, leavesOutFiles: false, ...change });
   }
 
   private show(): void {

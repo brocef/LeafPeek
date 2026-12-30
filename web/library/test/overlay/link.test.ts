@@ -65,7 +65,7 @@ const tries = async (page: Playing) => {
 describe("joining", () => {
   it("asks this computer alone, and connects at the press", () => {
     const page = plays("code");
-    expect([page.sockets.length, page.link.current()]).toEqual([0, { stage: "apart", why: null, overlay: null, reached: false }]);
+    expect([page.sockets.length, page.link.current()]).toEqual([0, { stage: "apart", why: null, overlay: null, leavesOutFiles: false, reached: false }]);
     page.link.connect();
     expect([page.socket.address, page.link.current().stage]).toEqual(["ws://127.0.0.1:8773/", "connecting"]);
   });
@@ -75,7 +75,7 @@ describe("joining", () => {
     expect(page.socket.sent).toEqual([{ type: "hello", link: 1, by: "code", n }, { type: "proof", proof: made(page.secret, "page", n, m) }, { type: "nothing" }]);
     const key = made(page.secret, "key", n, m);
     expect(page.kept).toEqual([key]);
-    expect(page.link.current()).toEqual({ stage: "joined", why: null, overlay: "0.9.0", reached: false });
+    expect(page.link.current()).toEqual({ stage: "joined", why: null, overlay: "0.9.0", leavesOutFiles: true, reached: false });
     // The next connection is made with the key, since the code is used up.
     page.socket.onclose!();
     expect(await why(page.link)).toBe("lost");
@@ -526,7 +526,7 @@ describe("what a joined page sends", () => {
   });
 
   it("is what the overlay knows, by the number that it gave as the page joined", async () => {
-    const page = plays(), panel = [{ type: "later part" }], view = { ...VIEW, elements: 2, plugins: [{ name: "tracker", shapes: [], panel }] };
+    const page = plays(), panel = [{ type: "later part" }], view = { ...VIEW, elements: 2, plugins: [{ name: "tracker", from: "leafpeek", shapes: [], panel }] };
     const gets = async (more: object) => {
       await page.joins(undefined, more);
       page.shows(view).link.look();
@@ -673,7 +673,7 @@ describe("the end", () => {
     page.link.connect();
     page.link.end();
     vi.advanceTimersByTime(5000);
-    expect([await tries(page), page.link.current()]).toEqual([1, { stage: "ended", why: null, overlay: null, reached: false }]);
+    expect([await tries(page), page.link.current()]).toEqual([1, { stage: "ended", why: null, overlay: null, leavesOutFiles: false, reached: false }]);
   });
 
   it("comes with the page's", async () => {
