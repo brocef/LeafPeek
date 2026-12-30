@@ -31,6 +31,8 @@ const SINCE = new Map([
   ["In others' shops, the last price you listed that item for in your own shop, and how long ago.", "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago."],
   ["Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name.",
     "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name or the shop's title."],
+  ["The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser reads the game. More shows changes sooner; fewer misses messages.",
+    "The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor. Without a choice: 10, or 2 in a browser, where 5 is the most."],
 ]);
 /** What settings/core.yaml says above the pictures a second. Rust takes up to 20, or no limit, and Python took 5. */
 const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
@@ -39,12 +41,24 @@ const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
 const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1")
   .replaceAll(PANELS_SINCE.map((panel) => `, ${panel}`).join(""), "").replace(ANOTHER_PACE, "");
 
-/** A view without what is otherwise on purpose: the range of the pictures a second, the new panels, and the Debugger's drawing, which shows every picture at once and so is one ahead of Python's. */
+/** A view without what is otherwise on purpose: the new panels, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
 function plainView(view) {
-  const { core } = view.declarations, others = core.filter(({ name }) => name !== "pictures_per_second");
-  assert.equal(others.length, core.length - 1);
-  const plugins = view.plugins.map((plugin) => (plugin.name === "debugger" ? { ...plugin, shapes: null, panel: null } : plugin));
-  return { ...view, plugins, declarations: { ...view.declarations, core: others }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
+  const core = view.declarations.core.map(({ no_limit, ...one }) => (one.name === "pictures_per_second" && one.maximum === 20 && no_limit === -1 ? { ...one, maximum: 5 } : { ...one, ...(no_limit === undefined ? {} : { no_limit }) }));
+  return { ...view, declarations: { ...view.declarations, core }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
+}
+
+/** The steps at which Rust's Debugger draws more than Python's did. Both have had the same picture, but Python's Debugger had not yet drawn all of it. */
+const DRAWS_MORE = { first: [47], second: [7] };
+/** Rust's step with Python's drawing of the Debugger, once all of that is found in Rust's own, in the same order, and more besides. */
+function withoutMore(python, rust) {
+  const [its, own] = [python, rust].map(({ answer }) => answer.view.plugins.find(({ name }) => name === "debugger"));
+  for (const part of ["shapes", "panel"]) {
+    const drawn = own[part].map((one) => JSON.stringify(one)), before = its[part].map((one) => JSON.stringify(one));
+    assert.ok(before.length > 0 && drawn.length > before.length, `the Debugger's ${part}: Python ${before.length}, Rust ${drawn.length}`);
+    assert.deepEqual(drawn.filter((one) => before.includes(one)), before);
+  }
+  const plugins = rust.answer.view.plugins.map((plugin) => (plugin === own ? { ...own, shapes: its.shapes, panel: its.panel } : plugin));
+  return { ...rust, answer: { ...rust.answer, view: { ...rust.answer.view, plugins } } };
 }
 
 /** A step without what must differ. */
@@ -87,7 +101,10 @@ const kept = ({ steps }) => Object.fromEntries(Object.entries(steps.at(-1).files
 function theSame({ name, steps: python }, rust) {
   const steps = BOOK.steps[name], wrong = [];
   assert.deepEqual([python.length, rust.steps.length], [steps.length, steps.length]);
-  steps.forEach((what, number) => wrong.push(...[...different(plain(python[number]), plain(rust.steps[number]))].map((place) => `step ${number}, ${what.picture ?? what.call}${place}`)));
+  steps.forEach((what, number) => {
+    const [its, own] = [plain(python[number]), plain(rust.steps[number])];
+    wrong.push(...[...different(its, DRAWS_MORE[name]?.includes(number) ? withoutMore(its, own) : own)].map((place) => `step ${number}, ${what.picture ?? what.call}${place}`));
+  });
   wrong.push(...[...different(kept({ steps: python }), kept(rust))].map((place) => `at the end, ${place}`));
   assert.equal(wrong.length, 0, `${name}: ${wrong.length} differences:\n${wrong.slice(0, 20).join("\n")}`);
 }
