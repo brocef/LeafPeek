@@ -194,7 +194,8 @@ fn messages() -> Result<Vec<Json>, String> {
     let old = send::State { picture_time: None, new_picture_time: None, values: &empty, areas: &[], unread: &[], ..state };
     let settings = Object::new().with("a_text", "x").with("a_number", 1.5).with("a_choice", true);
     let hello = |settings: Object, leafpeek: Option<String>, development| Hello { leafpeek, data_folder: text("/made/up"), settings, development, ..Hello::default() };
-    let event = Event { kind: "level_up", stint: 1, time: 8.25, sequence: 3, data: vec![("old", Data::Whole(12)), ("new", Data::Whole(13)), ("across_gap", true.into())], frequent: false };
+    let event =
+        Event { kind: "level_up", stint: 1, time: 8.25, sequence: 3, data: vec![("old", Data::Whole(12)), ("new", Data::Whole(13)), ("across_gap", true.into())], frequent: false };
     Ok(vec![
         send::hello(&hello(settings.clone(), Some(text("0.5.0")), true)),
         send::hello(&hello(Object::new(), None, false)),

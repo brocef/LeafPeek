@@ -9,6 +9,7 @@ mod screen;
 
 use types::{Json, Object};
 
+use crate::newer::DEVELOPMENT;
 use crate::recorded::differences::{Difference, Rust};
 
 const STOPPING: &str = "A display sends something once the host has begun to stop: it is refused";
@@ -17,6 +18,11 @@ const STOPPING: &str = "A display sends something once the host has begun to sto
 pub const WANTED: &[Difference] = &[
     ("evening: after the stop", "2|answers|0", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
     ("evening: after the stop", "2|answers|1", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
+    ("evening: development", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development", "0|heard|2|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development", "3|heard|1|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development with a plugin found first", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development without a plugin", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
 ];
 
 pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
