@@ -1,11 +1,14 @@
 // The game's tables: the files of leafpeek/tables/ that belong to each. What runs a plugin hands them over as text, and only those that the manifest names under `tables`.
-import { TABLE_FILES as FILES, type TableName, filesOf } from "../../library/src/reader/plugins/tables.js";
+import { TABLE_FILES, filesOf } from "../../library/src/reader/plugins/tables.js";
 import { type EquipmentTable, equipmentTable } from "./equipment.js";
 import { type ItemsTable, type Named, itemsTable, namedItems } from "./items.js";
 import { type MapsTable, mapsTable } from "./maps.js";
 import { noSuch } from "./words.js";
 
-export type { TableName };
+/** What a manifest can name under `tables`. */
+export type TableName = "items" | "equipment" | "maps";
+
+const FILES: Readonly<Record<TableName, readonly string[]>> = TABLE_FILES;
 
 /** @internal */
 export const TABLES: readonly string[] = Object.keys(FILES);
