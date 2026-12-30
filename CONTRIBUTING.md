@@ -90,6 +90,9 @@ which Git ignores. `npm test` does so first.
 - **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
 - **The types of the values** in `src/values.ts` are written by hand, and a test holds them to `rust/types/src/`. Whoever gives a value of the core a new field adds it there.
 - **LeafPeek's own check** of a drawing can be asked with `cargo dev check-drawing`, which reads one drawing a line. `tests/node/plugin-kit-drawings.test.mjs` does so.
+- **Items, equipment and maps** have the rules of `rust/reader/src/tables/` once more in TypeScript, and no table of their own. `cargo dev kit-answers` writes what the Rust version says of more than a thousand names
+  into `web/plugin-kit/test/answers/`, and the kit's tests compare. Run it after a change of the tables or of those rules; a test of `leafpeek-dev` fails until then.
+- **Formats and colours:** `src/format.ts` takes the web library's own functions, and `cargo dev look` writes `src/look.ts`.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
@@ -160,7 +163,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look` and `elements` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements` and `kit-answers` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests

@@ -16,9 +16,11 @@ function tsc(...words) {
 const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-types-"));
 try {
   tsc("-p", "tsconfig.json", "--noEmit", "false", "--declaration", "--emitDeclarationOnly", "--outDir", folder);
-  const written = new Set(readdirSync(folder));
+  // The formats come from the web library, so TypeScript writes below the folder of both. The kit says their types itself
+  const own = join(folder, "plugin-kit", "src");
+  const written = new Set(readdirSync(own));
   // elements.d.ts holds types alone, and TypeScript copies no such file
-  const text = (name) => readFileSync(written.has(`${name}.d.ts`) ? join(folder, `${name}.d.ts`) : join(KIT, "src", `${name}.d.ts`), "utf8");
+  const text = (name) => readFileSync(written.has(`${name}.d.ts`) ? join(own, `${name}.d.ts`) : join(KIT, "src", `${name}.d.ts`), "utf8");
   const FROM = /^(import|export) (?:type )?(\{[^}]*\}|\*) from "\.\/([^"]+)\.js";\n/gm;
   /** The source of this name and all that its types rest on, but for `known`. */
   const reached = (name, known = new Set(), found = new Set()) => {

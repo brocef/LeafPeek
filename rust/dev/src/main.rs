@@ -18,6 +18,7 @@ mod hidden;
 mod host;
 mod json_book;
 mod keeping_out;
+mod kit_answers;
 mod look_files;
 mod mac;
 mod making;
@@ -178,6 +179,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "elements" {
         return elements::run(&words.collect::<Vec<_>>());
     }
+    if command == "kit-answers" {
+        return kit_answers::run(&words.collect::<Vec<_>>());
+    }
     if command == "test" {
         return testing::run(&words.collect::<Vec<_>>());
     }
@@ -235,7 +239,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}\n{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, elements::HELP, faults::HELP)),
+        _ => Err(format!("{}\n{}\n{}\n{}\n{}\n{HELP}", testing::HELP, look_files::HELP, elements::HELP, kit_answers::HELP, faults::HELP)),
     }
 }
 

@@ -11,6 +11,7 @@ mod built;
 mod copies;
 mod debugger;
 mod elements;
+mod kit_answers;
 mod look;
 mod pictures;
 mod private;

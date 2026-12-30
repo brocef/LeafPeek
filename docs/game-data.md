@@ -170,8 +170,8 @@ with different effects.
 The three tables are written beside their places first and moved in one after another. Each carries the run's
 **generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
 between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
-half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `cargo dev test`, and
-commit the tables.
+half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `cargo dev kit-answers`,
+which writes the answers for the plugin kit's tests anew, then `cargo dev test`, and commit the tables.
 
 **The list of shared icons** has a command of its own, run after `tables update`:
 
