@@ -1,14 +1,13 @@
-//! What the host is handed by the other parts: the engine, the log, the words for what does not read, the icons, and what saves reports.
+//! What the host is handed by the other parts: the engine, the words for what does not read, the icons, and what saves reports.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use engine::now::Showing;
 use engine::view::{Looked, Shown, Wakes};
 use types::{Event, Json, Snapshot};
 
-use crate::given::Hide;
 use crate::plugins::{Collector, Drawing};
 
 /// News of the engine that wait to be fetched. Follows `leafpeek.engine.subscriptions.Subscription`.
@@ -67,21 +66,6 @@ pub trait Icons: Send + Sync {
     fn versions(&self, ids: &BTreeSet<i64>) -> Option<Vec<(i64, String)>>;
     fn png(&self, id: i64, version: &str) -> Option<Arc<[u8]>>;
     fn close(&self);
-}
-
-/// The core's log file and its first lines: `leafpeek.host.logs` and `leafpeek.host.early`.
-pub trait Logs: Send + Sync {
-    /// `started_line(short=…)`
-    fn started_line(&self, short: bool) -> String;
-    /// A path with the home folder as ~.
-    fn shown(&self, path: &Path) -> String;
-    /// Opens the core's log at this path, writes these lines first, as information, then what was logged before (`early.release`), and from now on
-    /// all that is logged. `sizes`: kilobytes of one file, and how many older ones are kept.
-    fn open(&self, path: &Path, sizes: (i64, i64), hide: Option<Hide>, first: &[String]);
-    /// Takes the log off again and closes it.
-    fn close(&self);
-    /// For the operator alone, on standard error.
-    fn tell_operator(&self, lines: &[String]);
 }
 
 /// What a report of development mode says of each plugin: `Plugins.reports`.

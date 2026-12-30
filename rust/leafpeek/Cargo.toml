@@ -12,6 +12,7 @@ name = "commands"
 workspace = true
 
 [dependencies]
+around.workspace = true
 debugger.workspace = true
 engine.workspace = true
 files.workspace = true

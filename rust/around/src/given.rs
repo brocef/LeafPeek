@@ -1,4 +1,4 @@
-//! What the host and its parts are handed, in place of asking for it: the time, a pause, the logs and the hiding of
+//! What the host, the overlay and their parts are handed, in place of asking for it: the time, a pause, the logs and the hiding of
 //! folders. The packages of the logs and of the overlay give these. New programs come from `system`, and files from `files`.
 
 use std::path::PathBuf;

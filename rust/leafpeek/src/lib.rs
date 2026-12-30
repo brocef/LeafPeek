@@ -33,4 +33,3 @@ mod task_folders;
 mod watching;
 mod web_app;
 pub mod words;
-pub mod zone;

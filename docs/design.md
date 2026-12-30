@@ -3976,6 +3976,7 @@ LeafPeek/
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings
+    around/                # what the host and the overlay are handed: the time, a pause, and the logs with their files
     host/                  # settings, plugins and their programs, and what the displays are shown
     server/                # the local page's server, the overlay's connection with a page, item icons
     overlay/               # where everything on the overlay stands, without a call to the system

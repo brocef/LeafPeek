@@ -287,6 +287,7 @@ name = "leafpeek"
 version = "0.4.0"
 dependencies = [
  "jiff",
+ "leafpeek-around",
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
@@ -309,6 +310,16 @@ dependencies = [
  "leafpeek-types",
  "leafpeek-windows",
  "leafpeek-yaml",
+]
+
+[[package]]
+name = "leafpeek-around"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "leafpeek-files",
+ "leafpeek-telling",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -410,6 +421,7 @@ dependencies = [
 name = "leafpeek-host"
 version = "0.4.0"
 dependencies = [
+ "leafpeek-around",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",

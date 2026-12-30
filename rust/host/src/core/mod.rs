@@ -20,9 +20,11 @@ use overlay::own_controls::STOPPING;
 use types::protocol::send;
 use types::{Data, Json, Object, ToJson};
 
-pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
+pub use around::locked;
+pub use around::log::Logs;
+pub use needs::{Icons, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
 pub use sent::{Sent, as_json, check, font_set_of};
-pub use signal::{Signal, locked};
+pub use signal::Signal;
 pub use view::{NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, Page};
 
 use crate::data_folder;

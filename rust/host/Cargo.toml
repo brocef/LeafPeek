@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+around.workspace = true
 engine.workspace = true
 files.workspace = true
 frames.workspace = true

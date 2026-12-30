@@ -3,7 +3,7 @@
 //!
 //! In place of `test_ui_parts_host.py`, `test_ui_parts_display.py` and `test_page_link.py`, where they read these files. What the page's server answers,
 //! `tests/web_cases/answers.json`, is asked of the whole program in `rust/leafpeek/tests/run.rs`, the marks of the tones in `rust/overlay/src/tone.rs`, and the
-//! clocks, which need the zones of the system, in `rust/leafpeek/src/zone.rs`.
+//! clocks, which need the zones of the system, in `rust/around/src/zone.rs`.
 
 use host::plugins::Drawing;
 use server::page_link;
