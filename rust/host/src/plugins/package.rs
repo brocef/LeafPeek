@@ -127,6 +127,16 @@ fn written(item: &Item) -> String {
     }
 }
 
+/// Whether Windows takes this name for a device, also with an ending. A plugin's settings, log and folder have its name.
+fn is_of_windows(name: &str) -> bool {
+    let numbered = |of: &str| name.strip_prefix(of).is_some_and(|number| matches!(number.as_bytes(), [b'1'..=b'9']));
+    ["con", "prn", "aux", "nul"].contains(&name) || numbered("com") || numbered("lpt")
+}
+
+fn is_true(item: &Item) -> bool {
+    matches!(item, Item::Bool(true))
+}
+
 /// A manifest with its fields by name.
 struct Looked<'a>(&'a Data);
 
@@ -135,12 +145,12 @@ impl<'a> Looked<'a> {
         self.0.value(of, name).map(|value| self.0.get(value))
     }
 
-    /// The names of an entry. YAML reads the name `on` as true.
+    /// The names of an entry. YAML reads the name `on` as true, which a 1 is not.
     fn names(&self, of: Id) -> Vec<String> {
         self.0
             .pairs(of)
             .iter()
-            .map(|&(name, _)| Some(self.0.get(name)).filter(|name| name.same(&Item::Bool(true))).map_or_else(|| written(self.0.get(name)), |_| "on".to_owned()))
+            .map(|&(name, _)| if is_true(self.0.get(name)) { "on".to_owned() } else { written(self.0.get(name)) })
             .collect()
     }
 
@@ -153,7 +163,7 @@ impl<'a> Looked<'a> {
 
     fn truth(&self, given: Option<&Item>, field: &str, usual: bool, place: &str) -> Result<bool, String> {
         match given {
-            None | Some(Item::Null) => Ok(usual),
+            None => Ok(usual),
             Some(Item::Bool(value)) => Ok(*value),
             Some(_) => Err(format!("{place}\"{field}\" has to be true or false")),
         }
@@ -270,6 +280,9 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     if name == CORE {
         return Err(format!("its \"name\" cannot be {CORE}, which names the settings of LeafPeek's core"));
     }
+    if is_of_windows(&name) {
+        return Err(format!("its \"name\" cannot be {name}, which Windows keeps for itself"));
+    }
     let title = field("title").and_then(word).and_then(Result::ok).filter(|title| (1..=LONGEST_TITLE).contains(&title.chars().count()));
     let title = title.ok_or_else(|| format!("it needs a \"title\", of 1 to {LONGEST_TITLE} letters"))?;
     let short_title = match field("short_title") {
@@ -289,9 +302,10 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
         Some(Item::Whole(kit)) if *kit > 0.into() => {}
         _ => return Err(format!("it needs the number of the kit that the plugin is written for: \"kit: {KIT}\"")),
     }
-    let on = data.pairs(root).iter().find(|&&(name, _)| data.get(name).same(&Item::Bool(true))).map(|&(_, on)| data.get(on)).or_else(|| field("on"));
-    let on = looked.truth(on, "on", true, "its ")?;
-    if looked.truth(field("every_picture"), "every_picture", false, "its ")? {
+    let on = data.pairs(root).iter().find(|&&(name, _)| is_true(data.get(name))).map(|&(_, on)| data.get(on)).or_else(|| field("on"));
+    let given = |item: &&Item| !matches!(item, Item::Null); // of a plugin itself, a name without a value says nothing
+    let on = looked.truth(on.filter(given), "on", true, "its ")?;
+    if looked.truth(field("every_picture").filter(given), "every_picture", false, "its ")? {
         return Err("it asks for \"every_picture\", which LeafPeek does not take yet from a plugin with the kit".to_owned());
     }
     let Some(reads) = field("reads") else {
@@ -385,6 +399,9 @@ mod tests {
         for case in list("refused") {
             let manifest = case.get("manifest").and_then(Json::text).unwrap();
             assert_eq!(read(manifest, Path::new("/a.js")).err().as_deref(), case.get("why").and_then(Json::text), "{manifest}");
+        }
+        for case in list("unread") {
+            assert!(read(case.text().unwrap(), Path::new("/a.js")).is_err(), "{case:?}");
         }
         for case in list("taken") {
             let manifest = case.get("manifest").and_then(Json::text).unwrap();

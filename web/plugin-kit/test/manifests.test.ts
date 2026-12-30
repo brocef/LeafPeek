@@ -12,6 +12,7 @@ interface Cases {
   events: string[]; fields: string[]; tables: string[]; panels: string[]; announced: string[]; kit: number;
   files: { file: string; manifest: string | null }[];
   refused: { manifest: string; why: string }[];
+  unread: string[];
   taken: { manifest: string; gives: Record<string, string[]> }[];
 }
 const cases: Cases = JSON.parse(readFileSync(new URL("../../../tests/plugin-manifests.json", import.meta.url), "utf8"));
@@ -32,6 +33,10 @@ test("the same manifests are refused, in the same words", () => {
     try { play(() => {}, [], { manifest }); } catch (error) { said = (error as Error).message; }
     expect(said, manifest).toBe(`the manifest: ${why}`);
   }
+});
+
+test("YAML that LeafPeek cannot read is not read here either, and the error is one sentence with the line", () => {
+  for (const manifest of cases.unread) expect(() => declared(manifest), JSON.stringify(manifest)).toThrow(/^line \d+ of the manifest: [^\n]+$/);
 });
 
 test("the same manifests are taken, and say the same", () => {

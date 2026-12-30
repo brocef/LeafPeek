@@ -205,7 +205,7 @@ folded: one
 url: http://a.example/#b
 `)).toEqual({
     name: "it's", title: 'a: "b" é', version: "1.0.0", events: ["died", "value_changed:map"], reads: ["shop", "to_sell", "inventory"], empty: null,
-    more: { deep: { type: "number", default: -1.5, words: ["a", "b"], description: "x, y: z" }, yes_or_no: true }, long: "one two", lines: "a # b\n\nc", folded: "one two", url: "http://a.example/#b",
+    more: { deep: { type: "number", default: -1.5, words: ["a", "b"], description: "x, y: z" }, yes_or_no: true }, long: "one two\n", lines: "a # b\n\nc\n", folded: "one two", url: "http://a.example/#b",
   });
   // What it does not know it says, with the line, and does not guess
   for (const [text, why] of [["a: 1\nb: &x 2", "line 2 of the manifest: a value that begins with &"], ["a: 1\na: 2", "line 2 of the manifest: its name stands there twice"], ["a\n", "line 1 of the manifest: it has no name"], ["- a: 1", "line 1"], ["a: 'x", "a quote is not closed"],
