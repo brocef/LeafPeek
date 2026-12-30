@@ -9,6 +9,7 @@ const read = (path: string) => readFileSync(new URL(path, REPOSITORY), "utf8");
 /** A word that no list of ours has. It looks like a character's name, in small letters as in a file's name too. */
 const MARKER = "quarmby7";
 const TIME = "2026-12-08 14:03:12.345 -0500";
+/** Where version 0.3 lay, which was in Python. Its reports stand in the database, so what they hold must be read as before. */
 const PACKAGE = "/lib/python3.13/site-packages/leafpeek";
 
 const SOURCE: Source = {
@@ -198,15 +199,15 @@ describe("the places of the reader in Rust", () => {
 
 describe("the lists are those of LeafPeek", () => {
   const words = (text: string | undefined) => [...(text ?? "").matchAll(/"([^"]+)"/g)].map(([, word]) => word);
-  it("the jobs", () => expect(words(read("leafpeek/builtin/status_bar.py").match(/^JOBS = \(([^)]*)\)/m)?.[1])).toEqual([...JOBS]));
+  it("the jobs", () => expect(words(read("rust/reader/src/status_bar.rs").match(/^const JOBS: [^=]+= \[([^\]]*)\]/m)?.[1])).toEqual([...JOBS]));
   it("the line that says where a plugin broke", () => {
-    const [, form] = read("leafpeek/host/driven.py").match(/log\.warning\("(the plugin %s broke at %s)", self\._name, " "\.join\(self\._places\)\)/)!;
-    const line = `${TIME} WARNING host.driven: ${form!.replace("%s", "market_analyzer").replace("%s", "plugin.py:310 builtin/shop.py:120")}`;
-    expect(detailsOf({ ...SOURCE, lines: [line] }).places).toEqual(["plugin.py:310", "builtin/shop.py:120"]);
+    const [, form] = read("rust/host/src/driven/direct.rs").match(/Level::Warning, "host\.driven", format!\("(the plugin \{\} broke at \{\})", self\.name, places\.join\(" "\)\)/)!;
+    const line = `${TIME} WARNING host.driven: ${form!.replace("{}", "market_analyzer").replace("{}", "plugin/src/lib.rs:310 market/src/store.rs:120")}`;
+    expect(detailsOf({ ...SOURCE, lines: [line] }).places).toEqual(["plugin/src/lib.rs:310", "market/src/store.rs:120"]);
   });
-  it("the reasons without a picture", () => expect(words(read("leafpeek/platform/base.py").match(/^class CaptureReason[\s\S]*?\n\n\n/m)?.[0].replace(/""".*"""/, "").replace(/#.*/g, ""))).toEqual([...REASONS]));
-  it("the sets of letters", () => expect(read("leafpeek/engine/glyphs.py").match(/^FONT_SETS\b.*/m)?.[0]).toMatch(new RegExp(FONT_SETS.slice(1).map((name) => `"${name}"`).join(".*"))));
-  it("the reading's states", () => expect(read("leafpeek/engine/reading_status.py")).toContain("`state` is `waiting` (nothing yet), `reading` (pictures arrive) or `no_picture`"));
+  it("the reasons without a picture", () => expect(words(read("rust/system/src/windows.rs").match(/pub fn word\(self\)[\s\S]*?\n {4}\}/)?.[0])).toEqual([...REASONS]));
+  it("the sets of letters", () => expect(words(read("rust/host/src/core/mod.rs").match(/^pub const FONT_SETS: [^=]+= \[(.*)\];/m)?.[1])).toEqual([...FONT_SETS]));
+  it("the reading's states", () => expect(words(read("rust/engine/src/reading_status.rs").match(/pub fn state\(self\)[\s\S]*?\n {4}\}/)?.[0])).toEqual(["waiting", "reading", "no_picture"]));
   it("the packages in Rust", () => {
     const packages = readdirSync(new URL("rust/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(new URL(`rust/${entry.name}/Cargo.toml`, REPOSITORY)));
     expect(packages.map(({ name }) => name).sort()).toEqual([...PACKAGES].sort());
@@ -216,9 +217,11 @@ describe("the lists are those of LeafPeek", () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.filter((file) => readDetails({ places: [`${file}:1`] }).places?.length !== 1)).toEqual([]);
   });
-  it("the parts", () => {
-    const found = readdirSync(new URL("leafpeek/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() ? /^[a-z]/.test(entry.name) : entry.name.endsWith(".py")).map(({ name }) => name.replace(/\.py$/, ""));
-    expect(found.sort()).toEqual([...PARTS].sort());
+  it("the parts of the log", () => {
+    const code = PACKAGES.filter((name) => name !== "dev").flatMap((name) => readdirSync(new URL(`rust/${name}/src/`, REPOSITORY), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".rs")).map((file) => read(`rust/${name}/src/${file}`)));
+    const found = new Set(code.flatMap((text) => [...text.matchAll(/Level::\w+, "([a-z_]+)(?:\.[a-z_]+)*",/g)].map(([, part]) => part!)));
+    expect([...found]).toEqual(expect.arrayContaining(["host", "overlay", "tools"]));
+    expect([...found].filter((part) => !(PARTS as readonly string[]).includes(part))).toEqual([]);
   });
 });
 

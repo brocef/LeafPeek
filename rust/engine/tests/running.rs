@@ -511,6 +511,17 @@ fn pictures_come_twice_as_often_while_the_channels_are_shown() -> Done {
     assert_eq!(capture.show(&[&channels, &failed, &channels]), [0.25, 0.125, 0.125]);
     assert_eq!(capture.show(&[&Shows::Broken, &failed, &channels, &channels]), [0.125, 0.25, 0.25, 0.125]);
     assert_eq!(capture.show(&[&Shows::Nothing(CaptureReason::Minimized), &channels]), [0.125, 0.25]);
+    // A picture of a size that is not known ends it
+    let odd = Shows::Picture(Arc::new(Pixels::by_rows(760, 1366, |_, _| ())));
+    capture.show(&[&channels, &channels]);
+    assert_eq!(capture.show(&[&odd, &odd]), [0.125, 0.25]);
+    // A pace that the player chooses meanwhile holds afterwards
+    capture.show(&[&channels, &channels]);
+    capture.frames.set_rate(1.0);
+    capture.show(&[&channels]);
+    assert_eq!(capture.show(&[&channels, &characters, &characters]), [0.125, 0.125, 1.0]);
+    capture.frames.set_rate(4.0);
+    capture.show(&[&characters, &channels, &channels]);
     capture.engine.stop();
     assert_eq!(capture.frames.next(&capture.stopped).map(|_| ()), Ok(()));
     assert_eq!(capture.show(&[]), [0.25]); // no hurry any more

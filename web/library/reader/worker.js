@@ -1,110 +1,20 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 2d80ac665e04b2c13130cdd489949b56660b1241c2cd370812fdda0c1d2765e9 web/library/src/reader/broke.ts
-// 0c91d025bdbb905b9a99fea552a1f4694739c8fe245c2f64a90ff8b595f7855e web/library/src/reader/covering.ts
+// 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
+// 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 5a659192d533a80ba424defd74ef5c7a45f939a4d641c430ad18b7c656c0419d web/library/src/reader/keeping.ts
+// 6353ce5965dd2163754101f284562b972063a6b837a0c77bf9feb40b7419892e web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 1551ca9593ec24fa0c1807f7078ffb8c642d00f8007ac940632422146b9d91a8 web/library/src/reader/python.ts
-// 757d727f539830430bff8c2b5a4b811184ebaaa468d0d350701aac62c39b3eae web/library/src/reader/reading.ts
+// 29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967 web/library/src/reader/reading.ts
+// ca5fadcf277dfb90f997f95a3397c4ee4ed22c71835ed7968cacdb03331cb02a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// 25c4af0cc1aaf5ba63a20114f48998b382f88302e8866c3837f7fb1a6c880317 web/library/src/reader/work.ts
-// b13fc6b0ec6d545b27673d41eacd92e9d43f338625f43b1e49004e68cba37560 web/library/src/reader/worker.ts
+// c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
+// 6ab197dc37a2b61196863ed9396f7c17f4188358333cb2a0632d706585cc7a24 web/library/src/reader/work.ts
+// cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
-// d474c0ff592c1a1613040b7d5f52176f4c055be9b159eddbbd1011513437acf3 the rest of this file
-// ../library/src/reader/python.ts
-var FOLDER = "/leafpeek-data";
-/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
-function start(loadPyodide, how) {
-	const { instantiateStreaming } = WebAssembly;
-	return new Promise((got, fail) => {
-		const watched = (...given) => {
-			const made = instantiateStreaming(...given);
-			made.catch(fail);
-			return made;
-		};
-		Object.assign(WebAssembly, { instantiateStreaming: watched });
-		loadPyodide(how).then(got, fail);
-	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
-}
-function folderOf(files) {
-	function* below(folder) {
-		for (const name of files.readdir(`${FOLDER}${folder}`)) {
-			if (name === "." || name === "..") continue;
-			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
-			if (files.isDir(mode)) yield* below(path);
-			else yield {
-				path: path.slice(1),
-				size,
-				changed: mtime.getTime()
-			};
-		}
-	}
-	return {
-		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
-		read: (path) => files.readFile(`${FOLDER}/${path}`),
-		write(path, bytes) {
-			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
-			files.writeFile(`${FOLDER}/${path}`, bytes);
-		}
-	};
-}
-async function python(loading) {
-	const here = new URL(".", location.href).href;
-	loading("python");
-	const { loadPyodide } = await import(
-		/* @vite-ignore */
-		`${here}pyodide.mjs`
-);
-	const python = await start(loadPyodide, {
-		indexURL: here,
-		packageBaseUrl: here,
-		stdout: (line) => console.log(line),
-		stderr: (line) => console.warn(line)
-	});
-	loading("packages");
-	await python.loadPackage([
-		"numpy",
-		"opencv-python",
-		"pyyaml"
-	], {
-		messageCallback() {},
-		errorCallback(text) {
-			throw new Error(text);
-		}
-	});
-	loading("leafpeek");
-	const answer = await fetch(`${here}leafpeek.zip`);
-	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
-	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
-	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return {
-		format: python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT"),
-		folder: folderOf(python.FS),
-		make: (checking) => made(python, checking)
-	};
-}
-function made(python, checking) {
-	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
-	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
-	const reader = make((how, line) => console[how](line), checking);
-	return {
-		shared_from: (browser, surface) => reader.shared_from(browser, surface),
-		picture: (pixels, width, height) => read(reader, pixels, width, height),
-		again: () => reader.again(),
-		step: () => reader.step(),
-		handle: () => reader.handle(),
-		share_over: () => reader.share_over(),
-		showable: () => reader.showable(),
-		begin: () => reader.begin(),
-		send: (message) => reader.send(message),
-		hand: (plugin, data) => reader.hand(plugin, data),
-		close: () => reader.close()
-	};
-}
+// 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
+// 45944a43a3bf6a621f804406b8e7772004ea9f093542f7803c17990fc2ad391e the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -121,6 +31,159 @@ var RESTARTS = {
 };
 /** What `finish()` answers once when LeafPeek broke while it closed: all that it had written is saved then. */
 var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.";
+// ../library/src/reader/rust.ts
+var CONSOLE = [
+	"log",
+	"warn",
+	"error"
+];
+/** One program that runs, with a memory of its own. */
+var Running = class {
+	offered;
+	/** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. Its files are whole, and can still be read. */
+	broken = null;
+	place = "";
+	stack;
+	constructor(module) {
+		this.offered = new WebAssembly.Instance(module, {
+			worker: {
+				now: () => performance.now(),
+				date: () => Date.now(),
+				ahead: (moment) => -new Date(moment).getTimezoneOffset(),
+				say: (how, at, bytes) => console[CONSOLE[how] ?? "error"](this.text(at, bytes)),
+				broke: (at, bytes) => void (this.place ||= this.text(at, bytes))
+			},
+			env: forSqlite(() => this.offered.memory.buffer)
+		}).exports;
+		this.stack = this.offered.__stack_pointer.value;
+	}
+	get format() {
+		return this.offered.page_format();
+	}
+	/** Calls a method of `BrowserReader`. */
+	call(name, ...given) {
+		return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
+	}
+	picture(pixels, width, height) {
+		return this.asked(pixels, () => this.offered.page_picture(width, height));
+	}
+	/** LeafPeek's files. They can also be had after the program broke. */
+	walk() {
+		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
+	}
+	readFile(path) {
+		return this.answer(this.given(new TextEncoder().encode(path), () => this.offered.page_file())).slice();
+	}
+	writeFile(path, bytes) {
+		const name = new TextEncoder().encode(path), both = new Uint8Array(name.length + bytes.length);
+		both.set(name);
+		both.set(bytes, name.length);
+		this.answer(this.given(both, () => this.offered.page_put_back(name.length)));
+	}
+	/** The memory can grow with each call, and its buffer is another one then. So it is asked for anew each time. */
+	at(address, bytes) {
+		return new Uint8Array(this.offered.memory.buffer, address >>> 0, bytes >>> 0);
+	}
+	text(address, bytes) {
+		return decoded(this.at(address, bytes));
+	}
+	/** Puts something into the program's room and makes a call. */
+	given(bytes, call) {
+		return this.unlessItBreaks(() => {
+			const room = this.offered.page_room(bytes.length);
+			this.at(room, bytes.length).set(bytes);
+			return call();
+		});
+	}
+	/** What the program answered, where it stands. It holds until the next call. */
+	answer(length) {
+		const answer = this.at(this.offered.page_answer(), length);
+		if (!this.offered.page_went_well()) throw new Error(decoded(answer));
+		return answer;
+	}
+	/** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
+	asked(given, call) {
+		if (this.broken) throw this.broken;
+		return decoded(this.answer(this.given(given, call)));
+	}
+	/** Every call that can break goes through this, also those for the files. */
+	unlessItBreaks(call) {
+		try {
+			return call();
+		} catch (error) {
+			this.offered.__stack_pointer.value = this.stack;
+			if (!this.broken) {
+				this.broken = new Broke(this.place, error.message);
+				this.offered.page_free_spare();
+			}
+			throw this.broken;
+		}
+	}
+};
+var decoded = (bytes) => new TextDecoder().decode(bytes);
+/** The four things that SQLite, which is written in C, asks of its surroundings: the names and the numbers are those of Rust's package `sqlite-wasm-rs`. The answer goes to an address in the
+* program's memory. rust/web/reader.js, which is only for the comparisons, has the same four. */
+function forSqlite(memory) {
+	return {
+		/** Milliseconds since 1970. */
+		sqlite_wasm_now_ms(to) {
+			new DataView(memory()).setBigInt64(to >>> 0, BigInt(Date.now()), true);
+			return 0;
+		},
+		/** SQLite waits for a lock of another program. Here the database is in this program's own memory, so nobody else holds one. */
+		sqlite_wasm_sleep() {},
+		sqlite_wasm_random(to, length) {
+			const most = 65536, bytes = new Uint8Array(memory(), to >>> 0, length >>> 0);
+			for (let from = 0; from < bytes.length; from += most) crypto.getRandomValues(bytes.subarray(from, from + most));
+			return 0;
+		},
+		/** Seconds that the clock here is ahead of UTC, at a moment in seconds since 1970. */
+		sqlite_wasm_tz_offset(moment, to) {
+			new DataView(memory()).setInt32(to >>> 0, -(/* @__PURE__ */ new Date(Number(moment) * 1e3)).getTimezoneOffset() * 60, true);
+			return 0;
+		}
+	};
+}
+async function rust(loading) {
+	loading("leafpeek");
+	const here = new URL(".", location.href).href;
+	const answer = await fetch(`${here}leafpeek.wasm`);
+	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
+	return programOf(await WebAssembly.compileStreaming(answer));
+}
+function programOf(module) {
+	let running = new Running(module);
+	return {
+		format: running.format,
+		folder: {
+			walk: () => running.walk(),
+			read: (path) => running.readFile(path),
+			write: (path, bytes) => running.writeFile(path, bytes)
+		},
+		make: (checking) => made(running, checking),
+		anew() {
+			const next = new Running(module);
+			for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
+			running = next;
+		}
+	};
+}
+function made(running, checking) {
+	running.call("start", "a web page", checking);
+	return {
+		shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
+		picture: (pixels, width, height) => running.picture(pixels, width, height),
+		again: () => running.call("again"),
+		step: () => running.call("step"),
+		handle: () => running.call("handle"),
+		share_over: () => void running.call("share_over"),
+		showable: () => running.call("showable"),
+		begin: () => running.call("begin"),
+		send: (message) => running.call("send", message),
+		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+		close: () => void running.call("close")
+	};
+}
 // ../library/src/reader/covering.ts
 /** Makes both pictures. `pixels` becomes the nearly whole one. */
 function cover(pixels, width, height, { shown, hidden, cover: colour }) {
@@ -1038,7 +1101,7 @@ var Reading = class {
 		this.tell = tell;
 		this.stepped = stepped;
 	}
-	/** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
+	/** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile. */
 	start(core, recovery, checking = false) {
 		this.core = core;
 		this.recovery = recovery;
@@ -1114,7 +1177,7 @@ var Reading = class {
 			if (this.recovery) this.handed.set(plugin, data);
 		});
 	}
-	/** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
+	/** Lets the plugins of a reader that checks start: now, or as soon as LeafPeek is there. */
 	begin() {
 		if (this.failed) return;
 		this.begins = true;
@@ -1560,4 +1623,4 @@ function work(gets) {
 	};
 }
 // ../library/src/reader/worker.ts
-work(python);
+work(rust);

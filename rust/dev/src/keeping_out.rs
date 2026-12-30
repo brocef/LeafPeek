@@ -4,8 +4,13 @@
 //! **What is refused on a Mac,** whichever way it is tried, and also to programs that a test starts: writing, renaming and deleting in the player's home folder and in
 //! LeafPeek's data folder, but for the temporary folder and cargo's own, and every connection to another computer.
 //!
-//! **On Windows and Linux** there are no such limits: there the test programs find the folder made here where they ask for the home folder, `system::keep_out` refuses
-//! what LeafPeek's own code would write in the player's, and a test that writes into the home folder made here makes the run fail afterwards.
+//! **On Windows and Linux** there are no such limits. There the test programs find the folder made here where they ask for the home folder, `system::keep_out` refuses
+//! what LeafPeek's own code would write in the player's, and a test that writes into the home folder made here makes the run fail afterwards. So does one that changed
+//! something in LeafPeek's real data folder: `cargo dev test` lists it before and after (`players_files`).
+//!
+//! **What is still not covered on Windows and Linux:** a test that writes with `std::fs` elsewhere in the real home folder, by a path that it did not ask for as the
+//! home folder; a change in the data folder while a LeafPeek runs, which is told and is no failure; nothing is prevented, only noticed afterwards; connections to other
+//! computers that do not go through LeafPeek's own code; and `cargo dev faults`, which does not list the player's files.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -98,11 +103,16 @@ impl KeepingOut {
         if kept { Ok(()) } else { Err(format!("{SANDBOX} does not work here, so nothing would keep the tests out of the player's files")) }
     }
 
+    /// Whether the system itself refuses what a test may not do. Where it does not, somebody has to look afterwards.
+    pub fn by_the_system(&self) -> bool {
+        self.limits.is_some()
+    }
+
     /// The files that somebody wrote into the home folder made here, or into its data folder: who does that would write into the player's.
-    pub fn written(&self) -> Vec<String> {
+    pub fn written(&self) -> Vec<PathBuf> {
         let mut found = Vec::new();
         below(&self.home, &mut found);
-        found.iter().map(|path| path.strip_prefix(&self.home).unwrap_or(path).display().to_string()).collect()
+        found.iter().map(|path| path.strip_prefix(&self.home).unwrap_or(path).to_owned()).collect()
     }
 }
 
@@ -195,10 +205,10 @@ mod tests {
         let [roaming, local] = ["Roaming", "Local"].map(|name| cfg!(windows).then(|| home.join("AppData").join(name)));
         assert_eq!((given("APPDATA"), given("LOCALAPPDATA")), (roaming, local));
         assert_eq!((given("OWN"), given("CARGO_HOME").is_some()), (Some("1".into()), true));
-        assert_eq!(kept.written(), Vec::<String>::new());
+        assert_eq!(kept.written(), Vec::<PathBuf>::new());
         std::fs::create_dir_all(home.join("LeafPeekData")).unwrap();
         std::fs::write(home.join("LeafPeekData/a"), b"").unwrap();
-        assert_eq!(kept.written(), [Path::new("LeafPeekData").join("a").display().to_string()]);
+        assert_eq!(kept.written(), [Path::new("LeafPeekData").join("a")]);
         drop(kept);
         assert!(!home.exists());
     }

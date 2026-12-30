@@ -1,6 +1,6 @@
 title: Debugger
 short_title: Debugger
-command: [python, main.py]
+command: [leafpeek, plugin, debugger]
 events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item, whereabouts_changed]
 reads: all  # it shows everything that LeafPeek reads
 every_picture: true  # it only shows, so it is drawn from every picture, also those that nothing is counted from

@@ -2,8 +2,8 @@
 import { BROKE_AT_ITS_END, MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mustBeSeen, Sharing, type Loading } from "../../app/(player)/sharing.ts";
-import { AGAIN, CANNOT, CANNOT_SEE, elsewhereWords, keepingWords, keptQuestion, loadingWords, NO_ANSWER, NORMAL_SIZE, notSaved, seenWords, sideBarSays, silentWords, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
+import { mustBeSeen, Sharing } from "../../app/(player)/sharing.ts";
+import { AGAIN, CANNOT, CANNOT_SEE, elsewhereWords, keepingWords, keptQuestion, NO_ANSWER, NORMAL_SIZE, notSaved, seenWords, sideBarSays, silentWords, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 import { GAME, MadeUpReader, madeUpShare, NOTHING, OPENING, value } from "../made-up-reader.ts";
 
 let readers: MadeUpReader[];
@@ -217,7 +217,7 @@ describe("another tab of this browser", () => {
     await start();
     reader().keeps({ state: "on" });
     tabs.held = true; // by this page's own reader, which lets it go a moment after its end
-    reader().stopAs("failed", "Python broke");
+    reader().stopAs("failed", "LeafPeek broke");
     await settled();
     expect(sharing.current().elsewhere).toBe(false);
     await otherTab(true);
@@ -229,7 +229,7 @@ describe("another tab of this browser", () => {
     await start();
     reader().keeps({ state: "on" });
     await otherTab(true); // it stood in line, and the page takes the word for that of its own reader
-    reader().stopAs("failed", "Python broke");
+    reader().stopAs("failed", "LeafPeek broke");
     await pass(2.9);
     expect(sharing.current().elsewhere).toBe(false);
     await pass(0.2);
@@ -506,14 +506,9 @@ describe("no window", () => {
 });
 
 describe("loading and the check", () => {
-  it("each part that loads is told, and then the check begins", async () => {
+  it("it is told that LeafPeek loads, and then the check begins", async () => {
     await choose();
-    for (const loading of ["python", "packages", "leafpeek"] satisfies Loading[]) {
-      reader().set({ loading });
-      expect(sharing.current()).toMatchObject({ stage: "loading", loading });
-    }
-    expect(loadingWords("packages", "python")).toBe("LeafPeek is loading: its packages (2 of 3)");
-    for (const loading of ["python", "packages", "leafpeek"] satisfies Loading[]) expect(loadingWords(loading, "rust")).toBe("LeafPeek is loading."); // "python" stands there until the reader has said anything
+    expect(sharing.current()).toMatchObject({ stage: "loading" });
     expect(sideBarSays(sharing.current())!.text).toBe("LeafPeek is loading");
     reader().set({ stage: "ready" });
     expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: false, blind: false });

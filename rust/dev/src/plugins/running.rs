@@ -297,6 +297,7 @@ pub fn plugins(given: &Json) -> Result<Json, String> {
             groups: Vec::new(),
             group_problems: Vec::new(),
             reads: one.get("reads").filter(|reads| !reads.is_null()).map(|reads| words(Some(reads)).into_iter().collect()),
+            names: None, // the book's steps hand over their states ready made
             says_reads: true,
         });
     }

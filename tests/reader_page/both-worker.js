@@ -1,6 +1,5 @@
-// Runs LeafPeek in Python or in Rust in this worker, one call after the other, for tests/test_rust_reader_in_browser.py. The clock stands still but for what a step says, so
-// both get the very same times, and all that they say can be compared.
-import { python } from "./lib/reader/python.js";
+// Runs LeafPeek in this worker, one call after the other, for tests/browser/as-python.test.mjs. The clock stands still but for what a step says, so it gets the very same times as
+// the one in Python got, and all that both say can be compared.
 import { rust } from "./lib/reader/rust.js";
 
 let now = 1000, reader, program;
@@ -18,9 +17,9 @@ async function pixelsOf(address) {
 const base64 = (bytes) => { let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); };
 const files = (withBytes) => Object.fromEntries(program.folder.walk().map(({ path, size, changed }) => [path, { size, changed, ...(withBytes && { bytes: base64(program.folder.read(path)) }) }]));
 
-async function made({ who, kept, checking, start }) {
+async function made({ kept, checking, start }) {
   const began = real();
-  program = await (who === "rust" ? rust : python)(() => {});
+  program = await rust(() => {});
   const loaded = real() - began;
   [performance.now, Date.now] = [() => now, () => 1_798_400_000_000 + now];
   now = start ?? now;

@@ -9,7 +9,7 @@ export const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: 
 
 /** Does what the library's `BrowserReader` does, in the order in which it does it. */
 export class MadeUpReader implements Reader {
-  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, keeping: OPENING, leaving: false, look: null, sharing: false };
+  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", why: null, keeping: OPENING, leaving: false, look: null, sharing: false };
   view: unknown = null;
   #shared = false;
   #over: ((error: string | null) => void) | undefined;

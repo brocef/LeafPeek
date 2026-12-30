@@ -90,6 +90,17 @@ fn a_connection_that_stops_sending_is_closed_without_an_answer() {
     server.stop();
 }
 
+/// Another LeafPeek that looks whether the port is served connects and sends nothing. That must not hold a thread for as long as a silent browser may.
+#[test]
+fn a_connection_that_ends_without_a_question_is_over_at_once() {
+    let (server, _asked) = started(Vec::new(), 60 * LONG);
+    let mut stream = TcpStream::connect((HERE, server.port())).unwrap();
+    stream.set_read_timeout(Some(LONG)).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(stream.read(&mut [0]).unwrap(), 0); // else the wait for it fails
+    server.stop();
+}
+
 /// Refuses everything, and reads no body.
 struct Refuses;
 

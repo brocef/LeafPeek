@@ -10,10 +10,8 @@ work:
                       agents and the owner share. Before changing any file, make one for this item under
                       .claude/worktrees/ (ignored by Git) on a branch of its own, for example
                       `git worktree add .claude/worktrees/<item folder name> -b <item folder name>`, and do all of the
-                      stage's edits, tests and commits there. Run the tests there with `tools/test.py`
-                      (`../../../.venv/bin/python tools/test.py` from the worktree's folder, or the main tree's
-                      `.venv/bin/python` by its full path): the root conftest.py makes the run import the worktree's own `leafpeek`, and
-                      stops it with exit code 4 if it would not. The item's records in docs/work are written in the
+                      stage's edits, tests and commits there. Run the tests there with `cargo dev test`, in the
+                      worktree's own rust/ folder (CONTRIBUTING.md, "Running the tests"). The item's records in docs/work are written in the
                       worktree too, so they travel with the change. When the stage is done, say in the implement
                       round which branch and worktree hold the work; merging it into main is left to whoever moves the
                       item on.
@@ -29,23 +27,6 @@ work:
           description: >-
               [Public-CLI-API] fires when a `leafpeek` command or one of its options is added, removed, renamed or
               changes what it does. Update the "Commands" section (and "Quick start" if the change touches it).
-        - path: README.md
-          trigger: Public-Engine-API
-          description: >-
-              [Public-Engine-API] fires when the Python names the `leafpeek` package exports change: `leafpeek.Engine`,
-              its values, events and state, the helpers, `Replay`, `Overlay`, or any other exported name, their
-              arguments or what they return. Update "Using LeafPeek from Python" so its example and lists still match.
-        - path: examples/
-          trigger: Public-Engine-API
-          description: >-
-              Programs that use the `leafpeek` package. When [Public-Engine-API] (defined in README.md's entry) fires,
-              change every example the change touches; every example must still run afterwards, and the README's list
-              of examples must still name each one.
-        - path: examples/web_page.py
-          trigger: Public-Display-API
-          description: >-
-              The example that shows plugins on a web page. Update it when [Public-Display-API] (defined in
-              docs/displays.md's entry) changes something it uses; it must still run afterwards.
         - path: docs/plugins.md
           trigger: Public-Plugin-API
           description: >-
@@ -77,7 +58,7 @@ work:
           trigger: Screenshots
           description: >-
               [Screenshots] fires when something that one of these pictures shows changes its look or its content. Make
-              the pictures again with `.venv/bin/python tools/readme_pictures.py`, look at each one, and see that the
+              the pictures again with `cargo dev readme-pictures`, in rust/, look at each one, and see that the
               text beside it in README.md still fits. No player's name and no chat may be readable in one: in a picture
               of the real game they are under full black (docs/screenshots/README.md).
         - path: docs/design.md
@@ -108,7 +89,7 @@ work:
           trigger: Game-Tables
           description: >-
               [Game-Tables] fires when the bundled item, map or equipment tables change in what they hold, their
-              columns, their source or licence credit, or how `leafpeek tables update` refreshes them.
+              columns, their source or licence credit, or how `cargo dev tables update` refreshes them.
         - path: docs/items.md
           trigger: Item-Pictures
           description: >-

@@ -1,5 +1,5 @@
 // tools/build-program.mjs: what is given out of LeafPeek. The whole build takes several minutes, so it is not run here; what it makes, it checks itself with the functions tested here. One small program is built for real, to see
-// that rustc leaves no folder in it. As long as there is a Python, what both forms make is compared. Follows tests/test_build_program.py.
+// that rustc leaves no folder in it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -199,30 +199,10 @@ for (const target of TARGETS) {
   });
 }
 
-const PYTHONS = [join(TREE, ".venv", "bin", "python"), "python3.14", "python3.13", "python3"];
-const python = PYTHONS.find((one) => spawnSync(one, ["-c", "import sys; sys.exit(sys.version_info < (3, 13))"], { stdio: "ignore" }).status === 0);
-const OLD = join(TREE, "tools", "build_program.py"); // it goes with LeafPeek's Python, and with it this test
+// What tools/build_program.py of version 0.3 made of the same icon and versions, and Windows' linker took
+const FOR_THE_LINKER = { "0.4.0-dev": "bce4e23d5e6bd137b316f5614fe8788116da3cf6f33c8e713bfbab592b8101b0", "1.2.3": "1ce8ae4a0abb35a5225d197d9a630785c43c391367504beaef06f9bbd6b5c208" };
 
-test("both forms make the same for Windows' linker, the same licences and the same zip", { skip: noCargo || (python && existsSync(OLD) ? false : "there is no Python form to compare with") }, (t) => {
-  const folder = folderFor(t), icon = join(TREE, "docs/brand/leafpeek-icon-256.png");
-  const texts = TARGETS.map((target) => [target, licencesFor(target)]).filter(([, text]) => text);
-  if (texts.length === 0) return t.skip(NOT_FETCHED);
-  writeFileSync(join(folder, "ask.py"), `
-import sys
-from datetime import UTC, datetime
-from pathlib import Path
-tree, folder = Path(sys.argv[1]), Path(sys.argv[2])
-sys.path[:0] = [str(tree / "tools"), str(tree)]
-import build_program as old
-for version in ("0.4.0-dev", "1.2.3"):
-    (folder / f"{version}.res").write_bytes(old.shown_by_windows(Path(sys.argv[3]).read_bytes(), version))
-for target in sys.argv[4:]:
-    (folder / f"{target}.txt").write_bytes(old.licences(tree, target))
-(folder / "one.zip").write_bytes(old.zipped("leafpeek-1", {"leafpeek": (b"program", True), "LICENCES.txt": (b"texts" * 100, False)}, "a" * 40, datetime(2027, 1, 2, 3, 4, 6, tzinfo=UTC)))
-`);
-  const done = spawnSync(python, [join(folder, "ask.py"), TREE, folder, icon, ...texts.map(([target]) => target)], { encoding: "utf8" });
-  assert.equal(done.status, 0, done.stderr);
-  for (const version of ["0.4.0-dev", "1.2.3"]) assert.ok(readFileSync(join(folder, `${version}.res`)).equals(shownByWindows(readFileSync(icon), version)), version);
-  for (const [target, text] of texts) assert.ok(readFileSync(join(folder, `${target}.txt`)).equals(text), target);
-  assert.deepEqual(unzipped(readFileSync(join(folder, "one.zip"))), unzipped(zipped("leafpeek-1", FILES, "a".repeat(40), DAY))); // how small it gets depends on the program that packs it
+test("what Windows shows of the program is, byte for byte, what its linker has taken before", () => {
+  const icon = readFileSync(join(TREE, "docs/brand/leafpeek-icon-256.png"));
+  for (const [version, sum] of Object.entries(FOR_THE_LINKER)) assert.equal(createHash("sha256").update(shownByWindows(icon, version)).digest("hex"), sum, version);
 });

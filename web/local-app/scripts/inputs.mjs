@@ -1,6 +1,6 @@
 // What the local app's build is made from, by web/local-app/built-from-rules.json: the one listing both the Vite check
-// (vite.config.ts) and the record (record-build.mjs) use, so both see the same inputs. tests/test_built_app.py does the same in
-// Python, with no Node.
+// (vite.config.ts) and the record (record-build.mjs) use, so both see the same inputs. rust/dev/tests/repository/built.rs does the same
+// with no Node.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";

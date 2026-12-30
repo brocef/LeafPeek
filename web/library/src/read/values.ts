@@ -1,4 +1,4 @@
-// One value with every field filled in (leafpeek/host/ui_parts.py, `read_value` and `_read_pieces`).
+// One value with every field filled in (rust/types/src/ui/read.rs).
 import { b, BIGGEST, choice, dicts, isDict, n, s, strength, time, whole, type Json } from "./basics.js";
 import { MARKS, TONES, type ReadButton, type ReadPiece, type ReadValue } from "./types.js";
 

@@ -984,7 +984,7 @@ fn around(director: &Arc<Director>, folder: PathBuf, develops: bool, asked: &'st
         opener: None,
         ports: Arc::new(Own),
         web: Arc::new(Nobody),
-        program: "/made/leafpeek".into(),
+        program: concat!(env!("CARGO_MANIFEST_DIR"), "/made/leafpeek").into(), // in this copy of the repository, or there is no development mode
         environment: if develops { vec![("LEAFPEEK_DEVELOPMENT".into(), "1".into())] } else { Vec::new() },
         stops: Arc::new(Nobody),
         alone: false,

@@ -111,7 +111,7 @@ Evening, and the card itself asked: all but
 | Test | Where |
 |---|---|
 | `test_an_error_in_the_card_is_told_without_a_player_s_name` | It puts a fault into Python; see the sections of the page |
-| `test_the_card_is_kept_until_something_in_it_changes`, `test_the_page_s_paler_chips_stay_as_they_are`, `test_the_kept_states_are_what_they_are_called` | What is drawn: asked. The kept drawings are files for the web tests, and stay in Python |
+| `test_the_card_is_kept_until_something_in_it_changes`, `test_the_page_s_paler_chips_stay_as_they_are`, `test_the_kept_states_are_what_they_are_called` | What is drawn: asked. The kept drawings are files for the web tests: tests-last-pointers.md, "Files that the web tests share" |
 
 ## tests/test_market_locked_start.py and tests/test_market_two_writers.py
 
@@ -121,6 +121,9 @@ Together: all but
 |---|---|
 | `test_the_total_of_the_two_records_never_falls` | Unit `the_total_of_two_records_of_one_opening_never_falls` |
 | `test_two_rows_with_one_price_for_one_are_shared_as_one_item` | Unit of the same name |
+| `test_a_file_that_is_found_damaged_after_the_lock_is_set_aside` | `rust/market/tests/crashes.rs`: `a_file_that_is_found_damaged_after_the_lock_is_set_aside` |
+| `test_a_file_that_cannot_be_opened_after_the_lock_is_kept_in_memory` | `rust/market/tests/crashes.rs`: `a_file_that_cannot_be_opened_after_the_lock_is_left_and_the_panel_says_so` |
+| `test_a_lock_is_waited_for_as_after_any_refusal_and_as_usual_once_a_write_is_taken` | `rust/market/tests/refused.rs`: `a_lock_is_waited_for_shorter_after_a_refusal`; that a file locked at the start begins so: by reading (`usual_wait` in `store/opening.rs`) |
 | `test_two_programs_that_write_at_once` | Tried by hand on 2026-12-27, nine times, with two programs in Python, two in Rust and one of each: always 38 sold, 2 visits, and SQLite's own check found the file whole. Together plays the same steps one after the other |
 
 ## tests/test_market_card_width.py

@@ -4,7 +4,7 @@ Where each test function of these files is covered. The first part goes function
 
 `f:` names a function of a book, and the words after it are in the case's name. "Planted" means that the fault was put into Rust, and the test or book named beside it noticed.
 
-`cargo dev test` runs `rust/dev/tests/repository/lists.rs`, which fails for a file `tests/test_*.py` that no list names.
+The Python files are at the tag `last-python`. While they stood here, a test failed for each file `tests/test_*.py` that no list named; it went with them.
 
 ## tests/test_glyphs.py
 
@@ -199,7 +199,7 @@ The tests of the tools that were written again last are in `tests-last-tools.md`
 | `tests/test_build_program.py` | `tests/node/build-program.test.mjs` |
 | `tests/test_page_answers.py` | `tests/browser/driver.test.mjs` |
 | `tests/test_waiting.py`, `tests/test_system_help.py`, `tests/test_owner_pictures.py` | Not needed: helpers of Python's tests |
-| `tests/test_reader_page.py` | **Not compared.** It is about `tools/reader_page.py`, which gives out the page that `tests-browser.md` has. The spec of the switch names `cargo dev reader-page` in its place; its tests belong here |
+| `tests/test_reader_page.py` | `tests/node/reader-page.test.mjs`, of `tools/reader-page.mjs`, which gives out the same page |
 | `tests/test_count_hovers.py`, `tests/test_count_remembered.py`, `tests/test_investigate.py`, `tests/test_measure_browser_picture.py`, `tests/test_measure_reasons.py` | Nothing in Rust. The spec of the switch says of each tool why it is not needed, and that of these `count_hovers.py` is missed first |
 
 ## The answer books' own tests

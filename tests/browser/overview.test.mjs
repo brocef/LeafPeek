@@ -1,5 +1,5 @@
 // The look of the Overview's cards (criteria 19 to 23 and 25 of the item "The web page's Overview shows each plugin's key facts"), measured in a real browser: LeafPeek's built page shows one kept state of both cards after the
-// other (tests/data/overview-cards.json), and a page of the test's own (tests/overview_page/) holds it in frames of three widths and says where everything stands. Follows tests/test_overview_in_browser.py.
+// other (tests/data/overview-cards.json), and a page of the test's own (tests/overview_page/) holds it in frames of three widths and says where everything stands.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

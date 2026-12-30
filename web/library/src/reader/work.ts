@@ -1,4 +1,4 @@
-// LeafPeek's reader as a worker of a page, whatever it is written in: what python.ts or rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
+// LeafPeek's reader as a worker of a page, with the program that rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
 import { Broke, BROKE_AT_ITS_END } from "./broke.js";
 import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
@@ -9,7 +9,7 @@ import { Pair } from "./pair.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
-/** `BrowserReader` of leafpeek/host/in_browser.py, and the same of rust/host/src/in_browser.rs. */
+/** `BrowserReader` of rust/host/src/in_browser.rs. */
 export interface Called {
   shared_from(browser: string, surface?: string): void;
   /** The pixels are red, green, blue and alpha, row by row. */
@@ -44,7 +44,7 @@ let program: (loading: (part: Loading) => void) => Promise<Program>;
 let take: () => void;
 const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
 const reading = new Reading(tell, () => keeping?.look());
-tellLines(console, tell); // before anything is loaded, so that Python's lines come through it too
+tellLines(console, tell); // before anything is loaded, so that LeafPeek's lines come through it too
 
 let hold: Hold | undefined;
 let keeping: Keeping | undefined;

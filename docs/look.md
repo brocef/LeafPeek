@@ -65,7 +65,7 @@ how it is chosen.
 
 ## The values
 
-<!-- The tables below are generated from leafpeek/look/look.json by python -m leafpeek.look.build; do not edit. -->
+<!-- The tables below are generated from leafpeek/look/look.json by cargo dev look; do not edit. -->
 
 ### Colours
 

@@ -148,7 +148,7 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
 }
 
 export async function rust(loading: (part: Loading) => void): Promise<Program> {
-  loading("leafpeek"); // there is no Python and no package to load before it
+  loading("leafpeek");
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);

@@ -1,4 +1,4 @@
-// The lenient reader: what leafpeek.host.ui_parts.read does in Python, for a display in a browser. Both give exactly the `read`
+// The lenient reader: what rust/types/src/ui does in LeafPeek's program, for a display in a browser. Both give exactly the `read`
 // of each case in tests/ui_parts/display.json.
 import { b, dicts, isDict, type Dict, type Json } from "./basics.js";
 import { readPart } from "./parts.js";

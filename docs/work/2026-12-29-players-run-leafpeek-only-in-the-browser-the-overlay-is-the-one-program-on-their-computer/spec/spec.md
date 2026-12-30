@@ -84,7 +84,7 @@ The paths are in `capabilities.yaml`. In short:
 
 Being asked to stop (`PosixStopRequests`, `WinStopRequests`) stays, as the overlay needs it.
 
-**The overlay may depend on exactly these packages of LeafPeek:** `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml`, and `mac` or `windows`. `yaml` is needed only to build `telling` (`rust/telling/Cargo.toml:20`). `picture` is there for the letters that the layout draws. Drawings can hold small pictures that the page sends, such as an icon; the overlay fetches none itself.
+**The overlay may depend on exactly these packages of LeafPeek:** `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml`, and `mac` or `windows`. `yaml` is needed only to build `telling` (`rust/telling/Cargo.toml:20`). `picture` is there for the letters that the layout draws. No drawing holds a picture of an item: with a page the overlay has none (`pixels: None`, `rust/leafpeek/src/elsewhere.rs:52`), and it fetches none.
 
 `host` and `server` hand on what moved under its old names, so the other packages change little. The feature `lasting` of `rust/mac` goes, as its reason was to keep that code out of the players' program.
 

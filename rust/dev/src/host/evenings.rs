@@ -16,7 +16,7 @@ use host::given::Clock;
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
 use host::plugins::{Collector, find};
-use host::settings::{AUTO, Setting, core_declarations, declared_in_the_file};
+use host::settings::{AUTO, Setting, core_declarations};
 use telling::logs::Moment;
 use types::{Accepted, Data, Event, Fact, Json, MapTitle, Object, ReadArea, Snapshot, UnreadPart, Value};
 
@@ -331,11 +331,11 @@ const FAR_BEYOND: i64 = 1000;
 /// Before the size of the core's settings file.
 const SIZE: &str = "[\"settings/core.yaml\", ";
 
-/// Rust takes up to 20 pictures a second and -1, and says so in the setting's words. Python stays at 5 (`host::settings::declared_in_the_file`). This one
+/// Rust takes up to 20 pictures a second and -1, and says so in the setting's words. Python stayed at 5 (`newer::python_s_core_settings`). This one
 /// declaration, wherever it is shown, written or told, gets Python's words and limits back, so that everything round it is still compared.
 fn with_python_s_pace(written: String) -> Result<String, String> {
-    let of = |(found, _): (Vec<Setting>, Vec<String>)| found.into_iter().find(|one| one.name == PACE).ok_or("no pace is declared");
-    let (rust, python) = (of(core_declarations())?, of(declared_in_the_file())?);
+    let of = |found: Vec<Setting>| found.into_iter().find(|one| one.name == PACE).ok_or("no pace is declared");
+    let (rust, python) = (of(core_declarations().0)?, of(crate::newer::python_s_core_settings())?);
     let limits = |most: i64| format!("\"minimum\": 1, \"maximum\": {most}");
     let mut written = written.replace(&rust.description, &python.description).replace(&rust.allowed(), &python.allowed());
     written = written.replace(&limits(RUST_S_MOST), &limits(PYTHON_S_MOST)).replace(", \"no_limit\": -1", "");

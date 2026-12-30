@@ -63,7 +63,7 @@ impl Shown {
             scale: self.scale,
             text_size: self.text_size,
             unread: &self.unread,
-        })
+        }, &send::Everything)
     }
 }
 

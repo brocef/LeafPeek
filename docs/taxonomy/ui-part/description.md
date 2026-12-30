@@ -1,1 +1,1 @@
-A piece of a plugin's panel, sent as data: a row, pairs, a stat, a progress bar, a notice, a table, a section, a chart, chips or an input. The overlay and the web app draw it (docs/plugins.md, "UI parts").
+A piece of a plugin's panel, sent as data: a row, pairs, a stat, a progress bar, a notice, a table, a section, a chart, chips or an input. The overlay and the web app draw it (docs/plugins.md, "UI parts"). Its fields and limits stand in the [drawing description](tcw://leafpeek.taxonomy/drawing-description).

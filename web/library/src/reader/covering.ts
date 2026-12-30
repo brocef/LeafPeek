@@ -4,7 +4,7 @@
 /** x, y, width and height in the picture's own pixels, inside the picture. */
 export type Place = readonly [number, number, number, number];
 
-/** What Python says of a picture (`BrowserReader.showable` in leafpeek/host/in_browser.py). */
+/** What LeafPeek says of a picture (`BrowserReader::showable` in rust/host/src/in_browser.rs). */
 export interface Showable {
   shown: readonly Place[];
   /** Covered last, over everything else. */

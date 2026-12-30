@@ -339,6 +339,12 @@ impl Shared {
         !state.fetch.is_empty() && (self.time.now)() >= state.until && !(state.pause > 0.0 && state.downloads > 0)
     }
 
+    /// Seconds until a pause ends for which something waits.
+    fn rest(&self, state: &State) -> Option<f64> {
+        let left = state.until - (self.time.now)();
+        (!state.fetch.is_empty() && left > 0.0).then_some(left)
+    }
+
     fn run_fetching(self: &Arc<Self>) {
         loop {
             let mut state = self.held();
@@ -346,8 +352,7 @@ impl Shared {
                 if state.closed {
                     return;
                 }
-                let left = state.until - (self.time.now)();
-                let wait = (!state.fetch.is_empty() && left > 0.0).then_some(left);
+                let wait = self.rest(&state);
                 state = self.wait(state, wait);
             }
             let Some(item) = state.fetch.pop_front() else { continue };

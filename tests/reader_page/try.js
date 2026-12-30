@@ -1,8 +1,8 @@
-// Plays the player on the small page of the reader, for tests/test_reader_page_in_browser.py: a canvas stands in for the game's window, so nothing of a screen is
+// Plays the player on the small page of the reader, for tests/browser/reader.test.mjs: a canvas stands in for the game's window, so nothing of a screen is
 // taken. It waits for what the page shows, and tells the test's server what it saw. After LIMIT without it, it tells what the page shows in its place.
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
 
-const LIMIT = 60_000; // milliseconds, in which the browser loads Python too
+const LIMIT = 60_000; // milliseconds, in which the browser loads LeafPeek too
 /** Settles once `found` gives something, looked at after each change of the page. */
 const shown = (found) => new Promise((done, fail) => {
   const look = () => {

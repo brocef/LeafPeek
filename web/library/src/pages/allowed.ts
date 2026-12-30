@@ -1,4 +1,4 @@
-// What a setting takes, in the words of Setting.allowed (leafpeek/host/settings.py), and the page's own check of what a field
+// What a setting takes, in the words of `Setting::allowed` (rust/host/src/settings/mod.rs), and the page's own check of what a field
 // holds before it is sent. The host checks every value again; the page only spares the player a round trip.
 import { BIGGEST } from "../read/basics.js";
 import type { Declaration } from "../read/view.js";
@@ -9,7 +9,7 @@ export const NO_LIMIT = "no limit";
 const WHOLE = /^-?\d+$/;
 const DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/;
 
-/** A limit as Python's `_number` writes it; JSON gives 2.0 as 2, which is how Python writes a whole float too. */
+/** A limit as LeafPeek's program writes it; JSON gives 2.0 as 2, which is how that writes a whole one too. */
 function written(limit: number): string {
   return String(limit);
 }

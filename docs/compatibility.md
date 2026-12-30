@@ -4,7 +4,7 @@
 **Untested**: no evidence either way.
 
 A link to a file ending in `.py` leads to a test of version 0.3, which was written in Python. Version 0.4 reads the same: what 0.3 answered is kept in answer books, and every change is compared with them
-([design.md][design], 14.4). New evidence links to tests in `rust/`.
+([design.md][design], 14.4). Such a link leads to the tag `last-python`. New evidence links to tests in `rust/`.
 
 A "Supported" reader still has its own limits (levels of one or three digits, names with I or l, and others). Each feature's full list of
 limits is in its record in [capabilities/](capabilities/); this page gathers the ones that depend on your setup.
@@ -353,45 +353,45 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [displays]: displays.md
 [m0]: findings-m0.md
 [browser-findings]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/spec/browser-capture-findings.md
-[platform]: ../leafpeek/platform/__init__.py
-[contract]: ../tests/platform_contract/test_contract.py
-[t-browser]: ../tests/test_browser_recordings.py
-[t-reader-in-browser]: ../tests/test_reader_in_browser.py
+[platform]: https://github.com/brocef/LeafPeek/blob/last-python/leafpeek/platform/__init__.py
+[contract]: https://github.com/brocef/LeafPeek/blob/last-python/tests/platform_contract/test_contract.py
+[t-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_recordings.py
+[t-reader-in-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_reader_in_browser.py
 [share-kit]: ../web/library/src/share/share.ts
-[t-browser-names]: ../tests/test_browser_names.py
-[t-before-play]: ../tests/test_before_play.py
-[t-world-channel]: ../tests/test_world_channel.py
-[t-whereabouts]: ../tests/test_whereabouts.py
-[t-change-channel]: ../tests/test_change_channel.py
+[t-browser-names]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_names.py
+[t-before-play]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_before_play.py
+[t-world-channel]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_world_channel.py
+[t-whereabouts]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_whereabouts.py
+[t-change-channel]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_change_channel.py
 [t-character-info]: ../rust/market/tests/character_info.rs
 [task-seller-info-mac]: ../tasks/seller-info-mac.yaml
 [t-to-sell]: ../rust/reader/tests/to_sell.rs
 [t-to-sell-item]: ../rust/market/tests/to_sell_recordings.rs
-[t-cash-shop]: ../tests/test_cash_shop.py
+[t-cash-shop]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_cash_shop.py
 [cap-world]: capabilities/reading/world-and-channel/tcw-capability.yaml
-[t-shop]: ../tests/test_shop.py
-[t-shop-browser]: ../tests/test_player_shop_browser.py
-[t-shop-button]: ../tests/test_own_shop_button.py
-[t-shop-dragged]: ../tests/test_player_shop_dragged.py
-[t-in-stock]: ../tests/test_shop_in_stock_rows.py
-[t-descriptions-browser]: ../tests/test_descriptions_browser.py
-[t-minimap-browser]: ../tests/test_minimap_browser.py
-[t-minimap-bottom]: ../tests/test_minimap_bottom.py
-[t-inventory]: ../tests/test_inventory.py
-[t-cooldown]: ../tests/test_browser_cooldown.py
+[t-shop]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_shop.py
+[t-shop-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_player_shop_browser.py
+[t-shop-button]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_own_shop_button.py
+[t-shop-dragged]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_player_shop_dragged.py
+[t-in-stock]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_shop_in_stock_rows.py
+[t-descriptions-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_descriptions_browser.py
+[t-minimap-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_minimap_browser.py
+[t-minimap-bottom]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_minimap_bottom.py
+[t-inventory]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_inventory.py
+[t-cooldown]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/shop-selected-row-browser.yaml
 [task-minimap]: ../tasks/shop-hovers-browser-windows.yaml
-[t-replay]: ../tests/test_replay.py
-[t-process-server]: ../tests/test_host_process_server.py
-[t-sizes]: ../tests/test_sizes_recording.py
-[t-bar-rec]: ../tests/test_status_bar_recordings.py
-[t-bar]: ../tests/test_status_bar.py
-[t-mac-pixels]: ../tests/test_mac_capture_pixels.py
-[t-win-dpi]: ../tests/test_win_dpi.py
-[t-tracker]: ../tests/test_progression_tracker.py
-[t-away]: ../tests/test_progression_away.py
-[t-evening]: ../tests/test_progression_evening.py
-[t-party]: ../tests/test_party_quester.py
+[t-replay]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_replay.py
+[t-process-server]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_host_process_server.py
+[t-sizes]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_sizes_recording.py
+[t-bar-rec]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_status_bar_recordings.py
+[t-bar]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_status_bar.py
+[t-mac-pixels]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_mac_capture_pixels.py
+[t-win-dpi]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_win_dpi.py
+[t-tracker]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_progression_tracker.py
+[t-away]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_progression_away.py
+[t-evening]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_progression_evening.py
+[t-party]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_party_quester.py
 [q-tables]: work/2026-12-06-ship-complete-tables-of-the-game-s-items-and-maps-taken-in-bulk-from-a-comprehensive-source/qa/round-1.md
 [q-host]: work/2026-12-01-milestone-3-apps-and-the-host/2026-12-03-plugins-the-host-the-bridge-to-the-core-the-debugger-and-the-progression-tracker/qa/round-1.md
 [cap-local]: capabilities/frames/local-capture/tcw-capability.yaml
@@ -400,9 +400,9 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-overlay]: capabilities/apps/overlay/tcw-capability.yaml
 [cap-site-overlay]: capabilities/official-web-app/overlay/tcw-capability.yaml
 [t-site-overlay]: ../official-web-app/test/browser/overlay.test.ts
-[t-overlay-page]: ../tests/test_overlay_page_in_browser.py
+[t-overlay-page]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_overlay_page_in_browser.py
 [cap-web-page]: capabilities/tools/plugins-web-page/tcw-capability.yaml
-[t-web-page]: ../tests/test_web_page.py
+[t-web-page]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_web_page.py
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
 [cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
 [cap-home]: capabilities/tools/browser-share/home-network/tcw-capability.yaml
@@ -411,7 +411,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
 [cap-shops]: capabilities/reading/shops/tcw-capability.yaml
 [cap-player-shops]: capabilities/reading/player-shops/tcw-capability.yaml
-[t-cape]: ../tests/test_cape_count.py
+[t-cape]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_cape_count.py
 [cap-descriptions]: capabilities/reading/item-descriptions/tcw-capability.yaml
 [cap-gains]: capabilities/helpers/gain-messages/tcw-capability.yaml
 [cap-minimap]: capabilities/reading/more-panels/tcw-capability.yaml

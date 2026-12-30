@@ -1,4 +1,4 @@
-// What both ends of the connection with the overlay prove, and how (docs/displays.md, "Who gets in"). The program's half is leafpeek/host/page_link.py, and
+// What both ends of the connection with the overlay prove, and how (docs/displays.md, "Who gets in"). The program's half is rust/server/src/page_link.rs, and
 // tests/overlay_link/examples.json holds examples for both.
 
 /** The connection's number. It rises only when an older overlay would draw something wrong. */

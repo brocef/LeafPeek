@@ -1,4 +1,4 @@
-//! What Python says of a letter, and texts taken by letters. The tables are Python's own (`tools/unicode_tables.py`), since Rust's follow another
+//! What Python says of a letter, and texts taken by letters. The tables are Python's own (`tools/unicode_tables.py` at the tag `last-python`), since Rust's follow another
 //! version of Unicode.
 
 use crate::unicode::{ALPHANUMERIC, APART, CLASSES, DIGITS, FOLDED, HIDDEN, TOGETHER, UNKNOWN};

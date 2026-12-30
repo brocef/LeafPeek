@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::io;
+use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -430,8 +430,14 @@ fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_bef
     assert!(settings.contains("screenshots_kept: 900"), "{settings}");
     assert!(elsewhere.0.join("plugin-data/market_analyzer").is_dir() && !elsewhere.0.join("settings").exists());
     assert!(folder.0.join("recordings/old").is_dir() && !folder.0.join("plugin-data").exists(), "nothing that is there moves, and nothing is added");
+    assert_eq!(names(&elsewhere.0.join("logs/plugins")), ["market_analyzer.log", "party_quester.log", "progression_tracker.log"]);
+    assert!(!folder.0.join("logs").exists());
     let log = std::fs::read_to_string(elsewhere.0.join("logs/core.log")).unwrap();
     assert!(log.contains("LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on"), "{log}");
+    // It was said before the log's file was open, and stands behind the first lines
+    let lines: Vec<&str> = log.lines().collect();
+    assert!(lines[0].contains(" started") && lines[1].contains("settings in "), "{log}");
+    assert!(lines[2].contains("LEAFPEEK_DEVELOPMENT") && lines.last().unwrap().ends_with("LeafPeek shut down"), "{log}");
 }
 
 #[test]
@@ -489,6 +495,63 @@ fn a_setting_is_saved_though_its_file_is_held_while_leafpeek_stops_and_the_page_
     assert!(settings.contains("screenshots_kept: 900"), "{settings}");
     let seen = seen.lock().unwrap();
     assert!(matches!(seen.as_slice(), [(true, refused)] if !refused.contains("204")), "{seen:?}");
+}
+
+/// A disk on which another program holds this file for good, and a pause that takes no time.
+fn held_for_good(file: &'static str) -> Given {
+    let files = Arc::new(HeldSettings { held: AtomicBool::new(true), file });
+    Given { files, held: true, sleep: Some(Arc::new(|_| ())), ..Given::default() }
+}
+
+/// Where the player keeps the records is not known then, and nothing may be written to the usual place.
+#[test]
+fn neither_a_command_nor_leafpeek_starts_while_the_settings_stay_held() {
+    for words in [["items"].as_slice(), &["run", "--port", "0"]] {
+        let folder = Folder::new();
+        std::fs::create_dir(folder.0.join("settings")).unwrap();
+        std::fs::write(folder.0.join("settings/core.yaml"), "data_folder: elsewhere\n").unwrap();
+        let run = run_on(&folder.0, words, held_for_good("settings/core.yaml"));
+        assert_eq!(run.ended.join().unwrap(), 1);
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.matches('\n').count() == 1 && errors.contains("core.yaml is open in another program"), "{words:?}: {errors}");
+        assert_eq!(names(&folder.0), ["settings"], "{words:?}");
+    }
+}
+
+const LEARNED: &str = r#"{"names": {"Odd Thing": {"category": "Etc", "first_seen": "2026-01-02T03:04:05+00:00", "seen_in": "shop"}}, "pictures": {}}"#;
+
+/// LeafPeek reads on without learning, and what was learned before stays.
+#[test]
+fn a_held_list_of_learned_items_is_told_and_left_alone() {
+    let folder = Folder::new();
+    std::fs::create_dir(folder.0.join("items")).unwrap();
+    std::fs::write(folder.0.join("items/seen.json"), LEARNED).unwrap();
+    let items = run_on(&folder.0, &["items"], held_for_good("items/seen.json"));
+    assert_eq!(items.ended.join().unwrap(), 1);
+    let errors = items.errors.lock().unwrap();
+    assert!(errors.matches('\n').count() == 1 && errors.contains("seen.json is open in another program"), "{errors}");
+    let run = run_on(&folder.0, &["run", "--port", "0"], held_for_good("items/seen.json"));
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("new items cannot be learned") && log.contains("open in another program"), "{log}");
+    assert_eq!((names(&folder.0.join("items")), std::fs::read_to_string(folder.0.join("items/seen.json")).unwrap()), (vec!["seen.json".to_owned()], LEARNED.to_owned()));
+}
+
+/// Held for two tries only.
+#[test]
+fn a_list_of_learned_items_held_for_a_moment_is_read() {
+    let folder = Folder::new();
+    std::fs::create_dir(folder.0.join("items")).unwrap();
+    std::fs::write(folder.0.join("items/seen.json"), LEARNED).unwrap();
+    let files = Arc::new(HeldSettings { held: AtomicBool::new(true), file: "items/seen.json" });
+    let (disk, tries) = (files.clone(), AtomicUsize::new(0));
+    let sleep = move |_| disk.held.store(tries.fetch_add(1, Ordering::SeqCst) < 1, Ordering::SeqCst);
+    let run = run_on(&folder.0, &["items"], Given { files, held: true, sleep: Some(Arc::new(sleep)), ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 0);
+    assert!(run.lines.iter().any(|line| line.contains("Odd Thing")));
 }
 
 /// What the console names must already hold when it is read.
@@ -711,38 +774,226 @@ fn a_second_leafpeek_with_another_data_folder_ends_since_the_settings_are_the_sa
     assert_eq!(first.ended.join().unwrap(), 0);
 }
 
-/// As some disks of a network are.
-#[test]
-fn a_disk_that_knows_no_locks_stops_nobody() {
-    #[derive(Debug)]
-    struct NoLocks;
-    impl Files for NoLocks {
-        fn hold(&self, _: &Path, _: bool) -> io::Result<files::Hold> {
-            Err(io::ErrorKind::Unsupported.into())
-        }
+/// The disk without one thing.
+#[derive(Debug)]
+enum Lacks {
+    /// As some disks of a network do.
+    Locks,
+    /// The repository's folder `tasks`.
+    Tasks,
+}
+impl Files for Lacks {
+    fn hold(&self, path: &Path, new: bool) -> io::Result<files::Hold> {
+        if matches!(self, Self::Locks) { Err(io::ErrorKind::Unsupported.into()) } else { files::Disk.hold(path, new) }
+    }
 
-        as_the_disk! {
-            fn read(path: &Path) -> io::Result<Vec<u8>>;
-            fn write(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn append(path: &Path, data: &[u8]) -> io::Result<()>;
-            fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
-            fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
-            fn replace(from: &Path, to: &Path) -> io::Result<()>;
-            fn move_new(from: &Path, to: &Path) -> io::Result<()>;
-            fn remove(path: &Path) -> io::Result<()>;
-            fn make_folders(path: &Path) -> io::Result<()>;
-            fn make_folder(path: &Path) -> io::Result<()>;
-            fn remove_folder(path: &Path) -> io::Result<()>;
-            fn remove_all(path: &Path) -> io::Result<()>;
-            fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
-            fn sync(path: &Path) -> io::Result<()>;
-            fn about(path: &Path) -> io::Result<About>;
+    fn about(&self, path: &Path) -> io::Result<About> {
+        if matches!(self, Self::Tasks) && path.ends_with("tasks") { Err(io::ErrorKind::NotFound.into()) } else { files::Disk.about(path) }
+    }
+
+    as_the_disk! {
+        fn read(path: &Path) -> io::Result<Vec<u8>>;
+        fn write(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
+        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+        fn replace(from: &Path, to: &Path) -> io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+        fn remove(path: &Path) -> io::Result<()>;
+        fn make_folders(path: &Path) -> io::Result<()>;
+        fn make_folder(path: &Path) -> io::Result<()>;
+        fn remove_folder(path: &Path) -> io::Result<()>;
+        fn remove_all(path: &Path) -> io::Result<()>;
+        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> io::Result<()>;
+    }
+}
+
+/// As some disks of a network are. Two LeafPeeks may then use one folder, and neither writes records there.
+#[test]
+fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
+    let folder = Folder::new();
+    let begin = || {
+        let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(Lacks::Locks), ..Given::default() });
+        let running = run.lines.recv_timeout(PATIENCE).unwrap();
+        assert!(running.starts_with("Running with Party Quester. Turned off: Debugger, Market Analyzer, Progression Tracker. "), "{running}");
+        let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+        (run, port)
+    };
+    let of = |port, name: &str| {
+        let view = view(port);
+        let plugin = view.get("plugins").and_then(Json::list).unwrap().iter().find(|one| one.get("name").and_then(Json::text) == Some(name)).unwrap().clone();
+        (plugin.get("on").and_then(Json::truth).unwrap(), plugin.get("problem").and_then(Json::text).unwrap().to_owned())
+    };
+    let turn = |port, name: &str, on: bool| {
+        let message = types::Object::new().with("type", "turn").with("plugin", name).with("on", on);
+        assert!(asked(port, "POST /send", &Json::Object(message).written()).0.contains("204"));
+    };
+    let why = "is off: LeafPeek's folder could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too, and two would spoil each other's records. A new start tries again.";
+    let keepers = [("market_analyzer", "Market Analyzer"), ("progression_tracker", "Progression Tracker")];
+    let runs = [begin(), begin()]; // nobody can refuse the second one
+    for (run, port) in &runs {
+        for (name, title) in keepers {
+            assert_eq!(of(*port, name), (false, format!("{title} {why}")));
+            turn(*port, name, true); // the log has it already
+            turn(*port, name, false);
+            when("a plugin that nobody wants still has a problem", || of(*port, name).1.is_empty().then_some(()));
+            turn(*port, name, true);
+            when("it does not say again why it is off", || (of(*port, name) == (false, format!("{title} {why}"))).then_some(()));
+        }
+        assert_eq!(of(*port, "party_quester"), (true, String::new()));
+        let said =
+            "the folder ~ could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too: plugins that keep records there stay off. A new start tries again";
+        let errors = run.errors.lock().unwrap();
+        assert!(errors.contains(said), "{errors}");
+        for (name, _) in keepers {
+            assert_eq!(errors.matches(&format!("the plugin {name} is off: ")).count(), 2, "at the start, and after it was turned off and on: {errors}");
         }
     }
-    let folder = Folder::new();
-    let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(NoLocks), ..Given::default() });
-    assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
+    for (run, _) in runs {
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0);
+    }
+    assert!(keepers.iter().all(|(name, _)| !folder.0.join("plugin-data").join(name).exists()));
+    // Their settings are as before, so they run again once the disk knows locks
+    let run = run_on(&folder.0, &["run", "--port", "0"], Given::default());
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. "), "{running}");
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
+    assert!(keepers.iter().all(|(name, _)| folder.0.join("plugin-data").join(name).exists()));
+}
+
+#[test]
+fn development_mode_needs_the_tasks_folder_of_the_repository() {
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"], Given { files: Arc::new(Lacks::Tasks), ..Given::default() });
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with ") && !running.contains("Development"), "{running}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at "), "{log}");
+}
+
+/// What is given out holds the Development plugin too, so where the program lies is all that keeps a player from turning it on.
+#[test]
+fn a_program_that_lies_in_no_copy_of_the_repository_has_no_development_mode() {
+    let folder = Folder::new();
+    let program = folder.0.join(if cfg!(windows) { "LeafPeek.exe" } else { "LeafPeek" });
+    std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
+    let run = run_on(&folder.0.join("data"), &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"], Given { program, ..Given::default() });
+    let running = run.lines.recv_timeout(PATIENCE).unwrap();
+    assert!(running.starts_with("Running with Market Analyzer, ") && !running.contains("Development"), "{running}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let log = std::fs::read_to_string(folder.0.join("data/logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 1, but this program lies in no copy of LeafPeek's repository, so development mode is off"), "{log}");
+}
+
+/// Python's `test_run_reaches_the_plugin_s_file` and `test_each_kind_of_setting_the_form_sends_reaches_its_file`.
+#[test]
+fn what_the_page_s_switch_and_form_send_reaches_each_file() {
+    let folder = Folder::new();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    let sent = [
+        (r#"{"type": "turn", "plugin": "party_quester", "on": false}"#, "plugins/party_quester.yaml", "started: false"),
+        (r#"{"type": "setting", "owner": "market_analyzer", "name": "lookback_days", "value": 12}"#, "plugins/market_analyzer.yaml", "lookback_days: 12"),
+        (r#"{"type": "setting", "owner": "core", "name": "debug_pictures", "value": false}"#, "core.yaml", "debug_pictures: false"),
+        (r#"{"type": "setting", "owner": "core", "name": "font_set", "value": "windows"}"#, "core.yaml", "font_set: windows"),
+    ];
+    for (message, ..) in sent {
+        set(port, message);
+    }
+    for (message, file, line) in sent {
+        let there = || std::fs::read_to_string(folder.0.join("settings").join(file)).unwrap_or_default();
+        when(message, || there().lines().any(|one| one == line).then_some(()));
+    }
+    let refused = asked(port, "POST /send", r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 0}"#);
+    assert_eq!((refused.0.contains(" 400 "), refused.1.as_str()), (true, "core's screenshots_kept must be a whole number from 1 to 100000, not 0"));
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// Python's `test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own`.
+#[test]
+fn a_logs_folder_that_cannot_be_written_is_said_once_and_stops_nothing() {
+    let folder = Folder::new();
+    std::fs::write(folder.0.join("logs"), "a file where the folder should be").unwrap();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    set(port, r#"{"type": "turn", "plugin": "debugger", "on": true}"#); // one log more in that folder
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let errors = run.errors.lock().unwrap();
+    assert_eq!(errors.matches("cannot be written").count(), 1, "{errors}");
+}
+
+/// `tests/web_cases/answers.json` says what the page's server answers. The web library's `answers.test.ts` gives the same answers to its side, so that the two
+/// ends agree.
+#[test]
+fn the_page_s_server_answers_each_of_the_cases_shared_with_the_web_library() {
+    let folder = Folder::new();
+    let run = run(&folder.0, &["run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/web_cases/answers.json");
+    let shared = Json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let mut statuses = Vec::new();
+    for case in shared.get("cases").and_then(Json::list).unwrap() {
+        let of = |what: &str, name: &str| case.get(what).and_then(|what| what.get(name)).cloned().unwrap_or(Json::Null);
+        let text = |what, name| of(what, name).text().unwrap().to_owned();
+        let origin = if of("request", "origin").truth().unwrap() { format!("Origin: http://127.0.0.1:{port}\r\n") } else { String::new() };
+        let (request, body) = (format!("{} {}", text("request", "method"), text("request", "path")), text("request", "body"));
+        let mut to = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        to.set_read_timeout(Some(PATIENCE)).unwrap();
+        write!(to, "{request} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{origin}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        let mut answer = String::new();
+        to.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let status: i64 = head.split(' ').nth(1).unwrap().parse().unwrap();
+        assert_eq!(Some(status), of("answer", "status").whole(), "{}: {answer}", text("request", "body"));
+        if of("answer", "json_object").truth() == Some(true) {
+            assert!(Json::parse(body).unwrap().object().is_some());
+        } else {
+            assert_eq!(body, text("answer", "body"));
+        }
+        statuses.push(status);
+    }
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 204, 400, 400, 403]);
+    assert_eq!(asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0, "HTTP/1.0 204 No Content");
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
+/// The longest wait for a picture that a command asked for while it followed the game for a moment. Nobody waits here: the pictures come at once.
+fn longest_wait(folder: &Folder, command: &str) -> f64 {
+    let longest = Arc::new(Mutex::new(0.0_f64));
+    let tells = longest.clone();
+    let pause: engine::inputs::Pause = Arc::new(move |seconds| {
+        let mut longest = tells.lock().unwrap();
+        *longest = longest.max(seconds);
+    });
+    let run = run_on(&folder.0, &[command, "--duration", "0.2"], Given { pause: Some(pause), ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 0);
+    *longest.lock().unwrap()
+}
+
+#[test]
+fn the_commands_that_follow_the_game_take_as_many_pictures_as_the_player_chose() {
+    for command in ["read", "events"] {
+        let folder = Folder::new();
+        let usual = longest_wait(&folder, command);
+        assert!(usual > 0.0 && usual <= 0.25, "{command}: {usual}"); // 4 a second
+        std::fs::create_dir_all(folder.0.join("settings")).unwrap();
+        std::fs::write(folder.0.join("settings/core.yaml"), "pictures_per_second: 1\n").unwrap();
+        let chosen = longest_wait(&folder, command);
+        assert!(chosen > 0.25 && chosen <= 1.0, "{command}: {chosen}");
+        std::fs::write(folder.0.join("settings/core.yaml"), "pictures_per_second: 50\n").unwrap();
+        assert!(longest_wait(&folder, command) <= 0.25, "{command} takes a number that does not fit");
+    }
 }

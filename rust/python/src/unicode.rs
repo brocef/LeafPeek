@@ -1,4 +1,4 @@
-//! Written by tools/unicode_tables.py from Python 3.14, which knows Unicode 16.0.0. Not to be edited by hand.
+//! Written by `tools/unicode_tables.py`, which is at the tag `last-python`, from Python 3.14, which knows Unicode 16.0.0. Not to be edited by hand.
 
 /// The version of Unicode that these tables are of.
 pub const VERSION: &str = "16.0.0";

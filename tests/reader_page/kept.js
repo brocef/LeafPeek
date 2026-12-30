@@ -1,4 +1,4 @@
-// What LeafPeek's reader keeps between two visits of a page, for tests/test_kept_in_browser.py. A canvas stands in for the game's window. The first visit ends by the browser being killed.
+// What LeafPeek's reader keeps between two visits of a page, for tests/browser/reader.test.mjs. A canvas stands in for the game's window. The first visit ends by the browser being killed.
 import { BrowserReader } from "/lib/reader/index.js";
 import { heldElsewhere } from "/lib/reader/hold.js";
 import { Pair } from "/lib/reader/pair.js";
@@ -6,7 +6,7 @@ import { copiesOf, openStore } from "/lib/reader/store.js";
 import { chooseWindow } from "/lib/share/index.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
-const LIMIT = 60_000; // milliseconds, in which Python loads too
+const LIMIT = 60_000; // milliseconds, in which LeafPeek loads too
 const { visit, versions } = await (await fetch("/visit.json")).json();
 const PART = "a-made-up-part";
 

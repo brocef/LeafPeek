@@ -29,42 +29,47 @@ pub struct WinProcesses;
 impl Processes for WinProcesses {
     /// A detached program leaves the job that LeafPeek itself may be in. When that job does not allow it, it is started within: it then ends with that job.
     fn start(&self, program: Program) -> io::Result<Box<dyn Child>> {
-        let Program { command, folder, environment, input, output, errors, stoppable, detached } = program;
-        if detached && stoppable {
-            return Err(wrong("a detached program cannot be stoppable"));
-        }
-        let mut command = line(command)?;
-        if let Some(folder) = folder {
-            command.current_dir(folder);
-        }
-        if let Some(environment) = environment {
-            command.env_clear().envs(environment);
-        }
-        let pipes = connect(&mut command, input, output, errors)?;
-        let (started, job) = if detached {
-            let flags = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS;
-            let started = match command.creation_flags((flags | CREATE_BREAKAWAY_FROM_JOB).0).spawn() {
-                Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32) => command.creation_flags(flags.0).spawn(),
-                started => started,
-            };
-            (started?, None)
-        } else {
-            let job = Job::new()?; // first, so that the moment before the program is in it is short
-            let mut started = command.creation_flags(if stoppable { CREATE_NEW_PROCESS_GROUP } else { CREATE_NO_WINDOW }.0).spawn()?;
-            if let Err(error) = job.take_in(&started) {
-                let _ = started.kill();
-                let _ = started.wait();
-                return Err(error);
-            }
-            (started, Some(job))
-        };
-        let state = Mutex::new(State { program: started, code: None });
-        let (id, handle) = {
-            let state = held(&state);
-            (state.program.id(), state.program.as_raw_handle() as usize)
-        };
-        Ok(Box::new(WinChild { id, handle, stoppable, detached, job: Mutex::new(job), state, pipes: Mutex::new(pipes) }))
+        Ok(Box::new(start_in(Job::new, program)?))
     }
+}
+
+/// `job` makes the job that a program goes into which is not detached.
+fn start_in(job: impl FnOnce() -> io::Result<Job>, program: Program) -> io::Result<WinChild> {
+    let Program { command, folder, environment, input, output, errors, stoppable, detached } = program;
+    if detached && stoppable {
+        return Err(wrong("a detached program cannot be stoppable"));
+    }
+    let mut command = line(command)?;
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
+    if let Some(environment) = environment {
+        command.env_clear().envs(environment);
+    }
+    let pipes = connect(&mut command, input, output, errors)?;
+    let (started, job) = if detached {
+        let flags = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS;
+        let started = match command.creation_flags((flags | CREATE_BREAKAWAY_FROM_JOB).0).spawn() {
+            Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32) => command.creation_flags(flags.0).spawn(),
+            started => started,
+        };
+        (started?, None)
+    } else {
+        let job = job()?; // first, so that the moment before the program is in it is short
+        let mut started = command.creation_flags(if stoppable { CREATE_NEW_PROCESS_GROUP } else { CREATE_NO_WINDOW }.0).spawn()?;
+        if let Err(error) = job.take_in(&started) {
+            let _ = started.kill();
+            let _ = started.wait();
+            return Err(error);
+        }
+        (started, Some(job))
+    };
+    let state = Mutex::new(State { program: started, code: None });
+    let (id, handle) = {
+        let state = held(&state);
+        (state.program.id(), state.program.as_raw_handle() as usize)
+    };
+    Ok(WinChild { id, handle, stoppable, detached, job: Mutex::new(job), state, pipes: Mutex::new(pipes) })
 }
 
 fn wrong(why: &str) -> io::Error {
@@ -337,5 +342,42 @@ impl StopRequests for WinStopRequests {
     fn leave(&self) -> io::Result<()> {
         HEARD.store(false, Ordering::SeqCst);
         answer_with(USUAL)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::io::Read;
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(20); // after which a wait fails its test
+    const JOB_OBJECT_ASSIGN_PROCESS: u32 = 1;
+    const JOB_OBJECT_TERMINATE: u32 = 8;
+
+    /// Waits for a letter that never comes, and has another program do the same.
+    fn waits() -> Program {
+        Program { input: Input::Pipe, output: Output::Pipe, ..Program::new(CommandLine::words(["cmd.exe", "/d", "/c", "echo begun & cmd /d /c pause"])) }
+    }
+
+    #[test]
+    fn a_program_that_windows_does_not_take_into_its_job_is_ended_and_the_error_told() {
+        let (reader, writer) = io::pipe().unwrap();
+        let program = Program { input: Input::File(OwnedHandle::from(reader).into()), output: Output::Nothing, ..waits() };
+        let refused = start_in(|| Job::new()?.that_may_only(JOB_OBJECT_TERMINATE), program).err().unwrap();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        // Nobody is left who could read, so the program has ended
+        assert_eq!(io::Write::write(&mut File::from(OwnedHandle::from(writer)), b"x").unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn where_windows_does_not_end_a_job_that_is_said_and_its_programs_end_all_the_same() {
+        let child = start_in(|| Job::new()?.that_may_only(JOB_OBJECT_ASSIGN_PROCESS), waits()).unwrap();
+        let mut output = child.take_output().unwrap();
+        output.read_exact(&mut [0; 5]).unwrap();
+        assert!(child.running() && !child.end_all().unwrap());
+        output.read_to_end(&mut Vec::new()).unwrap(); // both programs have ended
+        assert!(child.wait(LONG).unwrap().is_some() && child.end_all().unwrap());
     }
 }

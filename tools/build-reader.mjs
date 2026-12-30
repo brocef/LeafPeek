@@ -5,15 +5,15 @@
 //
 // There are two that a player's browser loads: leafpeek.wasm, which cargo builds here, and worker.js. Beside them lie packages.json and licences.txt. docs/browser-reader.md says what is in them
 // and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
-// This needs Node and Rust, and no package of npm's. It gives the same bytes as `python tools/build_reader.py --rust`, which goes with LeafPeek's Python.
+// This needs Node and Rust, and no package of npm's.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { LIST, Stop, TREE, asked, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
+import { Stop, TREE, asked, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
-const WORKER = "web/library/reader-rust/worker.js"; // built and committed (`npm run build:reader`)
+const WORKER = "web/library/reader/worker.js"; // built and committed (`npm run build:reader`)
 const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
 export const FILE = "leafpeek.wasm";
 const VERSION = "[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}";
@@ -58,7 +58,6 @@ const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u
 
 /** LeafPeek's version with a checksum of the files, so that an address never changes what it holds. */
 export function versionOf(tree, files) {
-  // This is the reader in Rust, so the version in Rust counts, also while LeafPeek's Python with its older one is still there: a site shows players this number.
   const own = /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(at(tree, "rust/Cargo.toml"));
   if (!own) throw new Stop("rust/Cargo.toml does not say LeafPeek's version.");
   const version = `${own[1]}-${sha256(Object.keys(files).sort().map((name) => `${sha256(files[name])} ${name}\n`).join("")).slice(0, 12)}`;
@@ -69,11 +68,14 @@ export function versionOf(tree, files) {
 /** The version, and every file of it by name. Nothing is written but what cargo writes. */
 export function make(tree = TREE) {
   const files = { [FILE]: built(tree), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")) };
-  const parts = partsOf(tree, JSON.parse(at(tree, LIST)), crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
+  const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
   files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...(part.name === "LeafPeek" ? ["worker.js"] : [])] })));
   files["licences.txt"] = written(HEAD, parts);
   return { version: versionOf(tree, files), files };
 }
+
+/** Whether this is what the build says on a computer without clang, which builds SQLite for the reader. The tests that need the reader are skipped then, and for no other fault of the build. */
+export const lacksClang = (said) => said.includes('failed to find tool "clang"');
 
 const isThere = (target, files) => {
   try {

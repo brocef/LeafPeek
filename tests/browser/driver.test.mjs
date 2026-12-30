@@ -1,4 +1,4 @@
-// What starts a browser for the other tests here (tools/browser.mjs, page.mjs), and the server of the small page (tools/reader-page.mjs). Follows the last part of tests/test_reader_in_browser.py.
+// What starts a browser for the other tests here (tools/browser.mjs, page.mjs), and the server of the small page (tools/reader-page.mjs).
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { get } from "node:http";

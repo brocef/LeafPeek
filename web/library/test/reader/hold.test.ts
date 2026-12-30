@@ -1,4 +1,4 @@
-// Which reader of a browser holds the data of one player (src/reader/hold.ts), with made-up locks and channels. tests/test_hold_in_browser.py asks a real browser.
+// Which reader of a browser holds the data of one player (src/reader/hold.ts), with made-up locks and channels. tests/browser/hold.test.mjs asks a real browser.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Channel, heldElsewhere, Hold, type Locks, onTaken, whenFree } from "../../src/reader/hold.js";
 

@@ -1,4 +1,4 @@
-// What a setting takes, in the words of Setting.allowed (leafpeek/host/settings.py), and the page's own check of a field.
+// What a setting takes, in the words of `Setting::allowed` (rust/host/src/settings/mod.rs), and the page's own check of a field.
 import { describe, expect, it } from "vitest";
 import { allowed, check, TOO_LARGE } from "../../src/pages/allowed.js";
 import type { Declaration } from "../../src/read/view.js";
@@ -10,8 +10,8 @@ function declared(type: Declaration["type"], minimum: number | null = null, maxi
 const PACE: Declaration = { ...declared("integer", 1, 20), no_limit: -1 };
 
 describe("allowed", () => {
-  it("writes each form as Python does", () => {
-    expect(allowed(declared("integer", 0, 30))).toBe("a whole number from 0 to 30"); // tests/test_settings.py checks this one
+  it("writes each form as LeafPeek's program does", () => {
+    expect(allowed(declared("integer", 0, 30))).toBe("a whole number from 0 to 30"); // rust/host/src/settings/mod.rs gives the same
     expect(allowed(declared("number", 0.5))).toBe("a number of at least 0.5");
     expect(allowed(declared("integer", null, 9))).toBe("a whole number of at most 9");
     expect(allowed(declared("number"))).toBe("a number");

@@ -404,6 +404,39 @@ mod tests {
         }
     }
 
+    /// A system on which every port is served, whoever asks. It notes that it was asked.
+    struct AllServed {
+        shared: bool,
+        asked: Mutex<bool>,
+    }
+
+    impl Ports for AllServed {
+        fn listen(&self, _: SocketAddrV4) -> io::Result<TcpListener> {
+            TcpListener::bind((HERE, 0))
+        }
+
+        fn can_be_shared(&self) -> bool {
+            self.shared
+        }
+
+        #[allow(clippy::unwrap_used)]
+        fn served(&self, _: Ipv4Addr, _: u16) -> bool {
+            *self.asked.lock().unwrap() = true;
+            true
+        }
+    }
+
+    /// Where no two programs can hold one port, as on Windows, and where the system chooses a free one, which is port 0.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_served_port_is_not_looked_for_where_that_says_nothing() {
+        for (shared, port, looked) in [(false, 8770, false), (true, 0, false), (true, 8770, true)] {
+            let ports = AllServed { shared, asked: Mutex::default() };
+            assert_eq!(listen(&ports, HERE, port, None).is_err(), looked);
+            assert_eq!(*ports.asked.lock().unwrap(), looked, "{shared}, {port}");
+        }
+    }
+
     #[test]
     fn the_network_address_is_one_that_a_list_could_hold() {
         assert!(network_address().is_none_or(|found| home_address(&found.to_string()) == Some(found)));

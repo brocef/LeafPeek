@@ -1,6 +1,6 @@
 # The scroll bar of player shops, alone
 
-Pieces for `tests/shop_bar.py` (work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`).
+Pieces for the tests of the bar in version 0.3 (`tests/shop_bar.py` at the tag `last-python`; work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`).
 Each was looked at before it was added. They show the bar, or an item description's box, and nothing else: no player's name, seller, title or chat.
 
 - **`own.png`:** the bar in 25 pictures of the recording `four-page-shop-2026-12-25`, side by side, each 25 pixels wide and 239 high: the window's columns 204 to 228 and rows 154 to 392. They are the game's own pixels.

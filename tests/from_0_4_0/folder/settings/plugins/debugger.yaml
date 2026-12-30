@@ -1,0 +1,7 @@
+# Settings of Debugger. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: false)
+started: true

@@ -21,8 +21,8 @@ export type PictureState =
   /** `adds`: the player looks at the rest of the picture, to draw the frame. */
   | { step: "taken"; picture: TakenPicture; frame: Box | null; covers: readonly Box[]; adds: boolean };
 
-const COVER = [120, 120, 120, 255] as const; // the grey that LeafPeek covers with (leafpeek/host/showable.py)
-/** From this height on the game can draw its interface at double size (leafpeek/engine/analysis.py). */
+const COVER = [120, 120, 120, 255] as const; // the grey that LeafPeek covers with (rust/reader/src/showable.rs)
+/** From this height on the game can draw its interface at double size (rust/reader/src/scale.rs). */
 const CAN_BE_DOUBLE = 1440;
 
 /** The largest frame: the widest panel fits in, and no more of the scene than that needs. */

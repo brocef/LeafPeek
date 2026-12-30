@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Packs object files into an archive, in place of `ar`, while SQLite is built for the browser on a Mac. Follows tools/wasm_archive.py, and gives the same bytes.
+// Packs object files into an archive, in place of `ar`, while SQLite is built for the browser on a Mac.
 //
 // Why it is needed: Apple's own `ar` leaves out every object file of WebAssembly and says nothing. The program is then linked without SQLite and fails with hundreds of missing names.
 // `llvm-ar` would do it, but neither Apple's tools nor Rust's usual ones bring it.

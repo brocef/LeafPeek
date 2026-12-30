@@ -1,6 +1,5 @@
 // The overlay and a page in the browser, together: `leafpeek overlay --page` with a made-up canvas, which is played line by line (`played_by_lines` in rust/leafpeek/tests/overlay.rs), so no window opens. The browser, the page and
 // the library's end (web/library/src/overlay/) are the real ones, and everything stays on 127.0.0.1. A page there is not asked whether it may reach this computer, so nothing here shows the browser's question.
-// Follows tests/test_rust_overlay_in_browser.py.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";

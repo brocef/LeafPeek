@@ -432,6 +432,54 @@ fn closing_does_not_wait_long_for_a_session_that_does_not_stop() {
     let_stop.send(()).unwrap();
 }
 
+/// Windows, on which the first session takes so long to start that another grab comes meanwhile.
+struct Slow {
+    given: Given,
+    /// How often a window was looked at, and how many sessions were begun.
+    counts: Mutex<(usize, usize)>,
+    changed: Condvar,
+}
+
+struct Handed(Arc<Slow>);
+
+impl Asks for Handed {
+    fn look(&self, handle: u64) -> io::Result<Option<Seen>> {
+        self.0.counts.lock().unwrap().0 += 1;
+        self.0.changed.notify_all();
+        self.0.given.look(handle)
+    }
+
+    fn session(&self, handle: u64) -> Result<Arc<dyn Session>, Trouble> {
+        let mut counts = self.0.counts.lock().unwrap();
+        counts.1 += 1;
+        self.0.changed.notify_all();
+        if counts.1 == 1 {
+            let (counts, late) = self.0.changed.wait_timeout_while(counts, LONG, |counts| counts.0 < 2).unwrap();
+            assert!(!late.timed_out(), "the other grab never came");
+            // Long enough for the other one to begin a session too, if nothing kept it from that
+            drop(self.0.changed.wait_timeout_while(counts, SHORT, |counts| counts.1 < 2).unwrap());
+        } else {
+            drop(counts);
+        }
+        self.0.given.session(handle)
+    }
+}
+
+#[test]
+fn two_grabs_at_once_start_one_session() {
+    let (world, _) = World::new();
+    world.next(world.picture(1));
+    let slow = Arc::new(Slow { given: Given(world.clone()), counts: Mutex::default(), changed: Condvar::new() });
+    let source = WinFrameSource::new(Box::new(Handed(slow.clone())), Arc::new(|| 100.0));
+    std::thread::scope(|threads| {
+        let grabs = [(); 2].map(|()| threads.spawn(|| source.grab(&game(), LONG).map(|frame| blue(&frame))));
+        for grab in grabs {
+            assert_eq!(grab.join().unwrap().unwrap(), 1);
+        }
+    });
+    assert_eq!((world.sessions(), slow.counts.lock().unwrap().1), (1, 1));
+}
+
 /// The picture that a peek gave.
 fn given(peeked: Peeked) -> Frame {
     match peeked {

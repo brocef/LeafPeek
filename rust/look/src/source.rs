@@ -15,7 +15,7 @@ const FACES: [&str; 2] = ["system", "mono"];
 const CORNERS: [&str; 4] = ["surface", "button", "chip", "mark"];
 const SIZES: [&str; 6] = ["border", "outline-1", "outline-2", "focus-width", "focus-offset", "hit-target"];
 
-const COMMAND: &str = "python -m leafpeek.look.build";
+const COMMAND: &str = "cargo dev look";
 
 type Checked<T = ()> = Result<T, String>;
 

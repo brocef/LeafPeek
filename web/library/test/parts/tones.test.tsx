@@ -1,5 +1,5 @@
 // The tone of a whole part (pairs, section, table, chart, input): its sign, its colour and what a screen reader is given. The
-// overlay's side is in tests/test_overlay_layout.py, and both read tests/ui_parts/tones.json.
+// overlay's side is in rust/overlay/src/tone.rs, and both read tests/ui_parts/tones.json.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

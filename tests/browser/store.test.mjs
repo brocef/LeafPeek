@@ -1,6 +1,6 @@
 // A player's files in the browser's own database (web/library/src/reader/store.ts), in a real browser that is killed in the middle of its saves: a save is whole, or it did not happen, and what was confirmed is there
 // afterwards. With one copy that holds unless the browser itself says that it found its database damaged and deleted it. Chromium did so after about one of twenty such kills (2026-12-23). With the two copies that LeafPeek's
-// reader has (pair.ts) it holds always, since the browser deletes one of them only. No LeafPeek runs here, and no picture is read. Follows tests/test_store_in_browser.py.
+// reader has (pair.ts) it holds always, since the browser deletes one of them only. No LeafPeek runs here, and no picture is read.
 import assert from "node:assert/strict";
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

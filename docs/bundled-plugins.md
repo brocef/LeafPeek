@@ -21,7 +21,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
 
 **While you are away** the session waits: after two minutes without a sign of you, such as EXP, a gain message, MP that you use or a window that you open, it says so and leaves out the time since the last sign. It goes on by itself at the next sign, and what you gain meanwhile counts. `away_after_minutes` sets another time, from 1 to 30, and `pause_when_away` turns it off.
-With the Market Analyzer off, turning the pages of one player's shop is no such sign, since nobody then reads what stands in it. Opening the shop still is one.
+Turning the pages of one player's shop is no such sign, whichever other plugins are on. Opening or closing the shop is one, and so is moving the mouse onto another item.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 

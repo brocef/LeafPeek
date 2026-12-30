@@ -19,7 +19,7 @@ export const READING = "Reading";
 export const WAITING = "Waiting for the first picture of the game";
 export const NO_PICTURES = "No pictures of the game are arriving.";
 
-/** What each capture reason says when no picture arrives (leafpeek/platform/base.py's reasons). */
+/** What each capture reason says when no picture arrives (rust/system/src/windows.rs's reasons). */
 export const NO_PICTURE: Readonly<Record<string, string>> = {
   window_gone: "No game window. Open the game, and LeafPeek finds it.",
   minimized: "The game is minimised or off the screen. Bring it back to read it.",

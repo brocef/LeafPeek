@@ -27,6 +27,15 @@ fn begun(book: &str, web: bool) -> Result<Send, String> {
     Ok(send)
 }
 
+/// Whether a state holds a value or an unread part that is of no panel of LeafPeek's.
+fn has_a_strange_name(state: &Json) -> bool {
+    let readers = || reader::analysis::ALL.iter().flat_map(|panel| panel.readers());
+    let values = state.get("values").and_then(Json::object);
+    let unread = state.get("unread").and_then(Json::list).unwrap_or_default();
+    values.is_some_and(|values| values.names().any(|name| !host::plugins::OF_THE_ENGINE.contains(&name) && !readers().any(|one| one.produces().contains(&name))))
+        || unread.iter().filter_map(|part| part.get("reader")?.text()).any(|name| !readers().any(|one| one.name() == name))
+}
+
 /// The value that a change makes of the one before.
 pub fn changed(before: &Json, change: &Json) -> Result<Json, String> {
     let Some(changes) = change.get("~").and_then(Json::object) else { return Ok(change.clone()) };
@@ -147,7 +156,13 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if given.get("type").and_then(Json::text) == Some("state") {
             state = given.clone();
         }
+        let plugin = if book == "plugin quester" { "party_quester" } else { "debugger" };
         given = unpacked(&given);
+        // Some runs show the Debugger readers of somebody else's extension. The core hands no such thing to a plugin that says what it reads, but the Debugger's own
+        // code for it is compared all the same
+        if !has_a_strange_name(&given) {
+            given = web::plugins::as_it_gets(plugin, &given);
+        }
         let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
             rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))

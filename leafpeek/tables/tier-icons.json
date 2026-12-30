@@ -1,6 +1,6 @@
 {
  "about": {
-  "what": "The four pictures that every equipment scroll of one tier shares (\"<kind> Scroll: <tier>\"), as the fingerprint part of a slot (rows 2 to 17, columns 12 to 29; leafpeek/builtin/slots.py). A player shop names a shortened scroll row by them (docs/items.md).",
+  "what": "The four pictures that every equipment scroll of one tier shares (\"<kind> Scroll: <tier>\"), as the fingerprint part of a slot (rows 2 to 17, columns 12 to 29; rust/reader/src/slots.rs). A player shop names a shortened scroll row by them (docs/items.md).",
   "source": "the owner's own pictures of player shops, read by LeafPeek: three Windows rows committed in tests/fixtures/windows/shop-covers and one Mac capture. No game file. OSMS Data Explorer's item pictures were only compared (all 218 equipment scroll IDs fall into four pictures, one per tier, 2026-12-14); none is kept or used.",
   "taken": "2026-12-14",
   "game": "client build 697c569e0500f56b6cc53e329dcc57bda728c862 (the item table's), not checked against the pictures' own",

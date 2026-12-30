@@ -25,15 +25,19 @@ The tests of the package `leafpeek-dev` make this check over all of `rust/`. It 
 cargo run -q -p leafpeek -- check-rules .
 ```
 
-It scans Rust and Python files for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
+It looks through files in Rust, and in Python for plugins in that language, for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
 first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/windows/`,
 `rust/system/`) or to the packages against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
+What a plugin can draw (its parts and shapes, their fields, words and limits) stands in one place, `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements`. It writes
+`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts`, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Never edit those by hand;
+a test fails when one of them is not what the command writes.
+
 ## Setting up
 
-LeafPeek is written in Rust, and its web pages in TypeScript. Version 0.3, in Python, is still here until right after 0.4.0 ([below](#version-03-in-python)).
+LeafPeek is written in Rust, and its web pages in TypeScript.
 
 1. Install Rust with [rustup](https://rustup.rs). The exact version stands in `rust/rust-toolchain.toml`, and rustup fetches it by itself at the first command.
 2. Get the repository with Git. On Windows, allow long file names first, for Windows and for Git: some paths in `docs/work/` are too long otherwise.
@@ -59,15 +63,6 @@ one that may go out with LeafPeek.
 
 SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
 
-### Version 0.3, in Python
-
-The `.py` files are LeafPeek 0.3. They are frozen: only a fault that loses or falsifies records, or a change of the game that stops LeafPeek, is still mended there, and then in Rust as well. They leave right after 0.4.0, as soon as their last tools have a successor.
-Some of them still do work for the Rust version: `tools/`, and the tests that start a browser. For these, at the repository's top:
-
-- **Set up** a virtual environment: `python3 -m venv .venv`, then `.venv/bin/pip install -e '.[mac,dev]'`, or on Windows `.venv\Scripts\python -m pip install -e ".[windows,dev]"`. It takes Python 3.13 or newer, with Tk.
-- **After a change to a `.py` file, to the reader or to what a page loads,** run `.venv/bin/python tools/test.py` (on Windows `.venv\Scripts\python tools\test.py`) and `.venv/bin/leafpeek check-rules leafpeek/`.
-- **The browser tests** (`tests/*_in_browser.py`) are skipped, and say why (`-rs`), without a Chromium, the downloads (`python tools/build_reader.py --download-only`) or the built page (`npm run build:reader-page`).
-
 ### Node, for web work
 
 Only changing the web code (`web/`) needs Node; playing, and the tests in Rust, never do. Use Node 24 (`.nvmrc` says so, for
@@ -84,15 +79,14 @@ root's `package.json` or `package-lock.json`, run `npm run build:app` and commit
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
 - Changing the look needs only `cargo dev look`: the app reads the look each time it loads.
 
-The worker in which a web page runs the reader is built and committed too, as `web/library/reader-rust/worker.js`, and for the reader in Python as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
+The worker in which a web page runs the reader is built and committed too, as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
 first, so that one command is enough; `npm run build:reader` builds it alone. A test of `leafpeek-dev` fails when it is older than its sources.
 
-**The same tests in Node:** `npm run test:browser` tries LeafPeek in Rust in a real browser without a window, with no Python at all (`tests/browser/`). They take the place of the Python tests above once LeafPeek's Python is gone; until then
-both have to pass. They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
+**The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
-- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them. `python tools/answers_in_browser.py check` says whether it still does.
-- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader-rust/worker.js`, run the test, and put the file back.
+- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
+- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 
 ### On Windows
 
@@ -123,15 +117,22 @@ It ends with an error when anything failed, and names it. It does three things:
 - **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
 - **Tests write only into folders of their own** below the system's temporary folder, and remove them. LeafPeek's own code refuses in a test to write into the home folder or LeafPeek's data folder, and to ask another computer
   (`rust/system/src/keep_out.rs`). `cargo dev test` also gives the tests a home folder of their own, and on a Mac macOS itself refuses the rest (`rust/dev/src/keeping_out.rs`). A refusal is a fault to mend, not a check to loosen.
-  **Not covered:** `std::fs` in a test itself under plain `cargo test`, or on Windows with a path that is not asked from the home folder; and tests built with `--release`. Look for these in a review.
+  On Windows and Linux it lists LeafPeek's real data folder, the one that its settings name, and what is named after LeafPeek in the home folder, before and after the tests, by names, sizes and times, and fails when something changed (`rust/dev/src/players_files.rs`).
+  **Not covered:** `std::fs` in a test itself under plain `cargo test`; tests built with `--release`; and on Windows and Linux a write elsewhere in the home folder, by a path that
+  was not asked from the home folder. When a LeafPeek ran there before the tests began, a change in its data folder is told and does not fail the run. Look for these in a review.
+- **A test stops only programs that it started itself,** by what it got at their start: `ask_to_stop` for one started with `stoppable: true` (Ctrl+Break to that program's own group on Windows, `SIGTERM` elsewhere), and `kill` in a
+  `Drop`, so that it ends with the test, also when that fails. Where Windows itself has to ask, as when a player logs off, `taskkill` gets that program's own number, or a name that no other program has. Nothing checks this: look for it in a review.
+- **Nothing watches for threads that still run after a test.** A test that starts one waits for its end (`join`, or a channel that closes) before it returns.
 - **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
+  **Not covered:** on Windows and Linux only LeafPeek's own code refuses another computer (`rust/system/src/keep_out.rs`). A test that connects by itself, or a program that is not LeafPeek's, is stopped by nothing there. On a Mac `cargo dev test` has macOS refuse it.
 - **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
 ### Answer books
 
 LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hold what that version answered: to single functions, to pictures, and to whole evenings of play. Rust must give the same.
 
-- **The books change only for a mend of version 0.3.** The scripts that wrote them are `tools/answers*.py`. Once Python is deleted, the books are closed.
+- **The books are closed.** The scripts that wrote them, and the Python that they asked, are at the tag `last-python`: the last commit that had both. Nobody needs them for daily work.
+- **A comment that says "Follows `….py`"** names the file of version 0.3 that the code was written after, and so does a test's name in the lists `rust/books/tests-*.md`. These files are at the tag `last-python` too. New code needs no such line.
 - **A new case is a test in Rust,** beside the code it is about, with the answer that is right written into it. Add one at each limit, from both sides.
 - **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name those cases, with the reason, in the list of the comparison in `rust/dev/src/`, as `OTHERWISE` in
   `evenings.rs` does, and write a test for the new answer. Do not change a line of a book: it says what Python answered.
@@ -157,7 +158,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `look` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look` and `elements` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests
@@ -188,8 +189,6 @@ $env:LEAFPEEK_LIVE = "1"
 cargo test -p leafpeek-windows -- --test-threads=1                 # taking pictures, and the overlay's windows
 cargo test -p leafpeek --test closing -- --ignored                 # LeafPeek whose console window is closed
 ```
-
-As long as Python is here, its own live tests of the overlay run with the one in Rust too: the top of `tests/platform_contract/test_win_overlay_rust.py` says how.
 
 ### Test data
 
@@ -260,9 +259,9 @@ settings window, and it stays on.
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
 
-## Building LeafPeek in Rust as it is given out
+## Building LeafPeek as it is given out
 
-`python tools/build_program.py` builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
+`node tools/build-program.mjs`, at the repository's top, builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
 program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
 code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
 
@@ -293,7 +292,7 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek in Rust as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
    shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt
@@ -312,7 +311,7 @@ part to raise:
    shasum -a 256 -c SHA256SUMS.txt
    ```
 
-   Then download each zip with a browser too, and start the program on a computer without Python, Rust and Git.
+   Then download each zip with a browser too, and start the program on a computer without Rust, Node and Git.
 10. **The tag, and then the release,** on the same day as step 5, since the README on `main` names the download already:
 
     ```sh

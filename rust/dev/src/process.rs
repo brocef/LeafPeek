@@ -1,7 +1,6 @@
-//! `leafpeek host-process` in Rust, for comparing it with Python's (`tools/answers_host_process.py`): as a program that Python's own tests start, and
-//! message by message, on a host that was never started.
+//! `leafpeek host-process` for the book of the same name: as a program that `plugins/books/sessions.rs` starts, and message by message, on a host that was never started.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,10 +16,10 @@ use host::driven::Steps;
 use host::given::{Clock, Log, Pause};
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
 use host::plugins::{Programs, Starts, find};
-use host::process::{Over, Process, With};
+use host::process::{Process, With};
 use system::StopRequests;
 use telling::logs::Moment;
-use types::{Json, Object, ToJson};
+use types::Object;
 
 use crate::own::{OwnProcesses, OwnStopRequests, shelf};
 
@@ -36,8 +35,6 @@ struct Words {
     less: bool,
     log_file_kb: Option<i64>,
     log_files_kept: Option<i64>,
-    /// Answers one line of standard input after the other instead of running: see `steps`.
-    steps: bool,
     /// Nothing waits between two tries.
     no_pause: bool,
 }
@@ -53,7 +50,6 @@ impl Words {
                 "--browser" => found.browser = true,
                 "--checking" => found.checking = true,
                 "--less" => found.less = true,
-                "--steps" => found.steps = true,
                 "--log-file-kb" => found.log_file_kb = Some(whole(value()?)?),
                 "--log-files-kept" => found.log_files_kept = Some(whole(value()?)?),
                 option if option.starts_with("--") => return Err(format!("unknown option {option}")),
@@ -70,10 +66,9 @@ struct Made {
     process: Arc<Process>,
 }
 
-/// The words that start a plugin of LeafPeek's: this program again. With `LEAFPEEK_PYTHON` it is the one in Python, by the words of its plugin.yaml, for the tests of
-/// Python that run with this host.
+/// The words that start a plugin of LeafPeek's: this program again.
 fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
-    if std::env::var_os("LEAFPEEK_PYTHON").is_some() || !crate::plugin_program::NAMES.contains(&name) {
+    if !crate::plugin_program::NAMES.contains(&name) {
         return Ok(None);
     }
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -94,9 +89,7 @@ fn on_error() -> Printed {
 }
 
 fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>, printed: Printed) -> Result<Made, String> {
-    let from = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or(format!("{name} is not set"));
-    let python = from("LEAFPEEK_PYTHON").unwrap_or_else(|_| "python3".into());
-    let own_plugins = from("LEAFPEEK_PLUGINS").unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins"));
+    let own_plugins = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let now = || Moment { seconds: SystemTime::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_secs_f64()), offset: 0 };
     let places = Places {
@@ -127,7 +120,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
     let options = Options {
         settings_folder: None,
         home: home.unwrap_or_default(),
-        manifests: find(&Disk, &folders, &python, &log).into_iter().map(|one| host::plugins::Manifest { own: is_ours(&one.folder), ..one }).collect(),
+        manifests: find(&Disk, &folders, Path::new("python"), &log).into_iter().map(|one| host::plugins::Manifest { own: is_ours(&one.folder), ..one }).collect(),
         development: None,
         browser: words.browser,
         local: false,
@@ -136,13 +129,19 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
         log_file_kb: words.log_file_kb,
         log_files_kept: words.log_files_kept,
         font_set: None,
-        reads: (!words.steps).then(Vec::new),
+        reads: Some(Vec::new()),
         hide: None,
         collector: None,
         icons: None,
         starts: starts.unwrap_or_else(|| {
             let environment = std::env::vars_os().collect();
-            Arc::new(Programs { processes: Arc::new(OwnProcesses), files: Arc::new(Disk), environment, own: Arc::new(|manifest| in_rust(&manifest.name)) })
+            Arc::new(Programs {
+                processes: Arc::new(OwnProcesses),
+                files: Arc::new(Disk),
+                environment,
+                own: Arc::new(|manifest| in_rust(&manifest.name)),
+                barred: Arc::new(|_| None),
+            })
         }),
         plugin_log: Box::new(move |name, sizes| Some(starts_log.plugin_log(&starts_folder, name, sizes))),
         saying: Arc::new(Sentences::new(reader::analysis::ALL)),
@@ -182,9 +181,6 @@ pub fn run(words: &[String]) -> Result<bool, String> {
             return Err(format!("{name} cannot be {size}"));
         }
     }
-    if words.steps {
-        return steps(words).map(|()| true);
-    }
     let begun = Instant::now();
     let Made { host, process, .. } = make(words, None, Arc::new(move || begun.elapsed().as_secs_f64()), Box::new(io::stdout()), on_error())?;
     OwnStopRequests.handle(&ASKED_TO_STOP).map_err(|error| error.to_string())?;
@@ -206,17 +202,6 @@ impl Write for Written {
     }
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
-    }
-}
-
-impl Written {
-    fn take(&self) -> Result<Vec<Json>, String> {
-        let data = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
-        let (mut rest, mut found) = (data.as_slice(), Vec::new());
-        while let Some((kind, content)) = host::process::read_message(&mut rest).map_err(|over| format!("{over:?}"))? {
-            found.push(Json::List(vec![char::from(kind).to_string().into(), Json::parse_bytes(&content)?]));
-        }
-        Ok(found)
     }
 }
 
@@ -286,45 +271,4 @@ impl Stepped {
     pub fn stop(&self) {
         self.made.host.stop();
     }
-}
-
-fn bytes(hex: &str) -> Option<Vec<u8>> {
-    hex.as_bytes().chunks(2).map(|two| u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok()).collect()
-}
-
-/// Each line of standard input is `{"now": …}` with a message (`kind`, `content` in hexadecimal digits), `"ask"`, or `"read"`, for which the engine reads the
-/// next picture. The answer is `{"written": […]}`, with `over` when the message ends the process, and after `read` with what is known then.
-fn steps(words: Words) -> Result<(), String> {
-    let (time, out) = (Arc::new(Mutex::new(0.0)), Written::default());
-    let clock = time.clone();
-    let Made { host, reader, process } = make(words, None, Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()), on_error())?;
-    for line in io::stdin().lock().lines() {
-        let line = Json::parse(&line.map_err(|error| error.to_string())?)?;
-        if let Some(Json::Fraction(now)) = line.get("now") {
-            *time.lock().unwrap_or_else(PoisonError::into_inner) = *now;
-        }
-        let mut answer = Object::new();
-        if let Some(kind) = line.get("kind").and_then(Json::whole).and_then(|kind| u8::try_from(kind).ok()) {
-            let content = line.get("content").and_then(Json::text).and_then(bytes).ok_or("no content")?;
-            match process.handle(kind, &content) {
-                Ok(()) => {}
-                Err(Over::Broken(why)) => answer.set("over", why),
-                Err(Over::Gone) => return Err("the output is gone".to_string()),
-            }
-        } else if line.get("ask").is_some() {
-            process.ask().map_err(|error| error.to_string())?;
-        } else {
-            reader.take();
-            let (view, shown) = (host.view(), reader.engine.state().now());
-            for name in ["picture", "scale", "areas"] {
-                answer.set(name, view.get(name).cloned().unwrap_or(Json::Null));
-            }
-            answer.set("values", shown.values.to_json());
-            answer.set("times", vec![shown.picture_time, shown.new_picture_time].into_iter().map(Json::from).collect::<Json>());
-        }
-        answer.set("written", Json::List(out.take()?));
-        let mut stdout = io::stdout().lock();
-        writeln!(stdout, "{}", Json::from(answer).written()).and_then(|()| stdout.flush()).map_err(|error| error.to_string())?;
-    }
-    Ok(())
 }

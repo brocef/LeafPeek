@@ -194,7 +194,8 @@ fn plugin(arguments: &Json) -> Option<Json> {
             _ => return None,
         }
         if let Some(message) = message {
-            match program.as_mut()?.receive(&message.into()).ok()?.as_slice() {
+            let message = crate::plugins::as_it_gets("progression_tracker", &message.into());
+            match program.as_mut()?.receive(&message).ok()?.as_slice() {
                 [] => {}
                 [drawing] => drawn = flat(drawing)?,
                 _ => return None,

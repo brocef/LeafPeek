@@ -1,5 +1,5 @@
 {
-  "about": "What the page's server answers, and what the web library's PollingConnection makes of each answer. tests/test_web_answers.py posts each request to the real server; web/library/test/answers.test.ts gives each answer to PollingConnection. A `body` is the exact text; `json_object` stands for a view, whose content varies.",
+  "about": "What the page's server answers, and what the web library's PollingConnection makes of each answer. rust/leafpeek/tests/run.rs posts each request to the real server; web/library/test/answers.test.ts gives each answer to PollingConnection. A `body` is the exact text; `json_object` stands for a view, whose content varies.",
   "cases": [
     {
       "name": "the view",

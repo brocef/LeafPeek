@@ -1,5 +1,5 @@
-// What the reader does when LeafPeek itself breaks off in the middle of a call. Only the one in Rust can: in a browser such a fault ends the call at once, and what stands in the program's memory may be
-// half done. So that program is asked for nothing more but its files, and another one takes its place. In Python an error ends only what it happened in.
+// What the reader does when LeafPeek itself breaks off in the middle of a call. In a browser such a fault ends the call at once, and what stands in the program's memory may be
+// half done. So that program is asked for nothing more but its files, and another one takes its place.
 
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 export class Broke extends Error {

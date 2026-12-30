@@ -277,7 +277,7 @@ fn groups(given: &Json) -> Result<Json, String> {
 /// The settings of a file as the host declares them, and whether its plugin was turned off once.
 fn owner(given: &Json) -> Result<(Vec<Setting>, bool), String> {
     if let Some(rate) = given.get("usual_rate").and_then(Json::whole) {
-        let mut found = settings::declared_in_the_file().0;
+        let mut found = crate::newer::python_s_core_settings();
         for one in found.iter_mut().filter(|one| one.name == "pictures_per_second") {
             (one.default, one.automatic) = (Value::Whole(rate.into()), true);
         }

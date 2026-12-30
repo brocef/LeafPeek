@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: Take out browser-share, browser-app and host-process
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer

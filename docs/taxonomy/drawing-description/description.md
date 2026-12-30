@@ -1,0 +1,1 @@
+The one written list of what a plugin can draw: every [part](tcw://leafpeek.taxonomy/ui-part) and shape with its fields, words and limits, and what the [overlay](tcw://leafpeek.taxonomy/overlay) takes of a view. It has a version number, and the check, the plugin kit's types and the tables in docs/plugins.md are written from it (`rust/types/src/ui/elements.json`).

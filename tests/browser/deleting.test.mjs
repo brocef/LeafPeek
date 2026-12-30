@@ -1,5 +1,4 @@
 // What LeafPeek keeps in a browser can be deleted (web/library/src/reader/store.ts), also while a reader saves or hangs, asked of a real browser. No LeafPeek runs here, and no picture is read.
-// Follows tests/test_deleting_in_browser.py.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

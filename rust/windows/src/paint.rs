@@ -638,6 +638,36 @@ mod tests {
         }
     }
 
+    /// Letters of this width each, and how often they were measured.
+    struct Widths(i32, usize);
+
+    impl Letters for Widths {
+        fn measure(&mut self, text: &str, _: Font, size: i32) -> (i32, i32) {
+            self.1 += 1;
+            (text.chars().count() as i32 * self.0, size)
+        }
+
+        fn cover(&mut self, text: &str, font: Font, size: i32) -> Rc<Cover> {
+            Square.cover(text, font, size)
+        }
+    }
+
+    /// A font that changed meanwhile measures the same text wider. What has to go is what was painted then.
+    #[test]
+    fn what_was_painted_is_never_measured_again() {
+        let mut letters = Widths(8, 0);
+        let text: Shape = Text { size: 12.0, ..Text::new(200.0, 50.0, "abc") }.into();
+        let outline = |width| -> Shape { Outline::new(10.0, 10.0, width, 20.0).into() };
+        let old = [text.clone(), outline(30.0)];
+        let (_, kept) = compare(&[], &[], &old, 1.0, &mut letters);
+        letters = Widths(20, 0);
+        let around = kept.iter().copied().flatten().reduce(Clip::around);
+        assert_eq!((compare(&old, &kept, &[outline(30.0)], 1.0, &mut letters).0, letters.1), (around, 0));
+        let (area, now) = compare(&old, &kept, &[text, outline(31.0)], 1.0, &mut letters);
+        assert_eq!((now.first(), now.last(), letters.1), (kept.first(), Some(&area), 0));
+        assert!(area.is_some() && kept.last() != Some(&area));
+    }
+
     /// How many pixels are painted in a picture of 60 x 50.
     fn painted(shape: impl Into<Shape>) -> usize {
         let (mut pixels, shape) = (vec![[0; 4]; 3000], shape.into());

@@ -61,7 +61,7 @@ test("a call that is refused says why, and the next one is made", () => {
   expect(running.call("step")).toBe("it is not checking");
 });
 
-// tests/test_rust_reader_after_a_fault.py has the same with the real program
+// tests/browser/after-a-fault.test.mjs has the same with the real program
 test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["it says nothing", null, "LeafPeek broke (unreachable)."]])("after it broke and %s, nothing more is asked of it, the reason stays, and its files can still be had", (_, place, reason) => {
   const running = made();
   let asked = 0;
