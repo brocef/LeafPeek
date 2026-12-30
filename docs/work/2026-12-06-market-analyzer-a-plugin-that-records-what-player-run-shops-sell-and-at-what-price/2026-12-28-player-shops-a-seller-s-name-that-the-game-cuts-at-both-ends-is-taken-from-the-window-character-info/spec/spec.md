@@ -214,7 +214,7 @@ With made-up names and shops, in both letter sets, unless a criterion says other
 14. **Their delay:** a shop is in sight for 10 seconds, then its name is covered for 1.9: no line. For 2.1 seconds: a line.
 15. **At 1 picture a second,** 1.05 seconds apart and with one missing, criteria 1, 9 and 14 hold too, 14 with 3 pictures in place of 2.1 seconds.
 16. **Nothing moves otherwise:** in all stored pictures no seller read before is lost or changed.
-17. **On the Mac and from a browser** no name is taken and no advice given until the plan's gate for it is passed.
+17. **On the Mac and from a browser** no name is taken and no advice given until the plan's gate for it is passed. (The Mac's was passed on 30 December 2026: `resources/measures-mac.md`.)
 18. **A report's picture** shows no pixel of the window, wherever it lies.
 19. **The real pictures from Windows:** A and C give the seller. B gives none. No picture gives a wrong name.
 

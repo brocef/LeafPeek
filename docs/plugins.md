@@ -957,8 +957,8 @@ plugin.run()
 - Three more of its entries tell of a seller's name that does not read. A value from an older LeafPeek has none of them.
   - `seller_unread`: `"covered"` where something lies over the name, `"in_view"` where nothing does, as with a name that the game cuts off, and `None` where it reads.
   - `seller_letters`: the letters that are whole, each with the column in which it begins, such as `[["a", 12], ["b", 18]]`. They are a part of another player's name: do not write them into a log, and do not guess a name from them.
-  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` on a Mac and from a browser.
-- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and only on Windows. Its value `state.values["character_info"]` counts only while it is `visible`:
+  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` from a browser.
+- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and not in a browser's pictures. Its value `state.values["character_info"]` counts only while it is `visible`:
   - `answer`: `"same"` where the name in the window is proved to be the shop's seller, `"other"` where it is another one, `"not_enough"` where too little of it can be seen, and `"in_part"` where the window is there and cannot be read, as when something covers a part of it, or when there are two.
   - `seller`: the name, with `"same"` alone. The name of another player is never given out.
   - It speaks of its own picture. A window that was open before the shop can be that of a player with a name much alike, so the Market Analyzer takes the name only when it saw the shop without the window first, and in two new pictures in a row.
