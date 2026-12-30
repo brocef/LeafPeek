@@ -31,7 +31,7 @@
 // 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
-// 92cba06a58161cb22624cf4f34bf632f253962a302fc746115d98d6a1267aa3a web/plugin-kit/src/node.ts
+// 64b8244d415f724cc55dbfb8a63b844867847381d65700d3ee19060dbd79f12b web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
@@ -39,7 +39,7 @@
 // b0900b0123779b44a581920e73f5d1a3005e77a58f98168d8e0d78ec2156cdca web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 8bbee82e725cd50d2cea00364436cc67d7253eb243b95f0566fcaede8dfb36c6 web/plugin-kit/vite.node.config.ts
-// e99faa9d7dbb4d956c940cf68421ac1830fe408c9927a1b2d651c658cf0c6b81 the rest of this file
+// 1ccfd4c7b1f3409d8c15bebf3c8b728a6336b6d603babd24bd6054bda7655132 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -3832,6 +3832,8 @@ var LOOK = {
 	}
 };
 // src/manifest.ts
+/** How many bytes a plugin's file may have. */
+var LONGEST_FILE = 2e6;
 /** The text of the manifest, or null where the file does not begin with one. LeafPeek alone checks what it says, before any of the plugin's code runs. */
 function manifestOf(file) {
 	return /^\uFEFF?\s*\/\*[ \t]*leafpeek-plugin[ \t]*\r?\n([\s\S]*?)\*\//.exec(file)?.[1] ?? null;
@@ -4592,6 +4594,7 @@ function watchImports() {
 }
 var pathOf = (address) => process.getBuiltinModule("node:url").fileURLToPath(address);
 var textOf = (address) => process.getBuiltinModule("node:fs").readFileSync(pathOf(address), "utf8");
+var bytesOf = (address) => process.getBuiltinModule("node:fs").statSync(pathOf(address)).size;
 /** The plugin's function from a new copy of its file, whose variables no other start has. `text`: what the file holds. */
 function loadedFrom(address, text, log) {
 	watchImports();
@@ -4644,6 +4647,23 @@ function write(to, line) {
 		process.exit(1);
 	}
 }
+/**
+* What a thread of its own does: it ends this program when LeafPeek is gone and the plugin never gives way, as in a loop without an end. Until then nothing here
+* could hear that the input has ended. A program whose parent is gone gets another one. LeafPeek's number is asked before the thread starts, which takes a moment.
+*/
+var WATCH = `const { leafpeek, patience } = require("node:worker_threads").workerData;
+const looks = setInterval(() => {
+  if (process.ppid === leafpeek) return;
+  clearInterval(looks);
+  setTimeout(() => process.kill(process.pid, "SIGKILL"), patience);
+}, 500);`;
+if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_threads")).Worker(WATCH, {
+	eval: true,
+	workerData: {
+		leafpeek: process.ppid,
+		patience: PATIENCE
+	}
+}).unref();
 var given = JSON.parse(process.argv[2]);
 var log = (line) => write(ERRORS, withoutMark(line));
 var errors = new Errors(log, COMPUTERS_CLOCK.seconds);
@@ -4652,6 +4672,7 @@ var running;
 function start(hello) {
 	try {
 		const { href } = process.getBuiltinModule("node:url").pathToFileURL(given.file);
+		if (bytesOf(href) > 2e6) throw new Error(`the plugin's file has more than ${LONGEST_FILE / 1e6} MB`);
 		const text = textOf(href);
 		if (process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex") !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
 		const { events, reads, local_settings: localSettings } = given;
@@ -4691,23 +4712,27 @@ function receive(message) {
 	const drawing = running?.receive(message);
 	if (drawing) send(drawing);
 }
-var rest = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (text) => {
-	const lines = (rest + text).split("\n");
-	rest = lines.pop() ?? "";
-	for (const line of lines) {
-		let message;
-		try {
-			message = JSON.parse(line);
-		} catch {
-			log("LeafPeek sent a message that cannot be read");
-			process.exit(1);
+/** Handles each message by itself, as a web page does: what waits for a promise goes on before the next one, however many arrive together. Nothing more is read meanwhile. */
+async function listen() {
+	let rest = "";
+	process.stdin.setEncoding("utf8");
+	for await (const text of process.stdin) {
+		const lines = (rest + text).split("\n");
+		rest = lines.pop() ?? "";
+		for (const line of lines) {
+			let message;
+			try {
+				message = JSON.parse(line);
+			} catch {
+				log("LeafPeek sent a message that cannot be read");
+				process.exit(1);
+			}
+			receive(message);
+			await new Promise((over) => setImmediate(over));
 		}
-		receive(message);
 	}
-});
-process.stdin.on("end", () => {
+}
+listen().finally(() => {
 	setTimeout(() => process.exit(1), PATIENCE);
 	end();
 });

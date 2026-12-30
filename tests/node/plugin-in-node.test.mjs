@@ -172,6 +172,48 @@ test("it ends when LeafPeek is gone, also when the plugin's end never comes", as
   assert.equal(await never.ended, 1);
 });
 
+test("it ends when LeafPeek is gone, also while the plugin never gives way", { skip: process.platform === "win32" && "Windows itself ends a plugin with LeafPeek" }, async (t) => {
+  for (const body of [`console.log("loops"); for (;;) ;`, `export default ({ draw }) => draw(() => { console.log("loops"); for (;;) ; });`, `export default ({ end }) => end(() => { console.log("loops"); for (;;) ; });`]) {
+    const file = plugin(t, body);
+    const words = { file, events: [], reads: [], local_settings: [], tables: [], tables_folder: TABLES, manifest: "" };
+    // In LeafPeek's place: it starts the kit's program, tells its number and what the plugin prints, and is then ended without a word
+    const code = `const { spawn } = require("node:child_process");
+const child = spawn(process.execPath, ${JSON.stringify([KIT, JSON.stringify(words)])}, { stdio: ["pipe", "ignore", "inherit"] });
+console.error("number " + child.pid);
+child.stdin.write(${JSON.stringify([HELLO, state(), ...(body.includes("end(") ? [GOODBYE] : [])].map((message) => `${JSON.stringify(message)}\n`).join(""))});`;
+    const parent = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "ignore", "pipe"] });
+    // The end of this pipe is held by both, so it closes once the last of them has ended
+    const lines = createInterface({ input: parent.stderr });
+    const number = Number((await once(lines, "line"))[0].replace("number ", ""));
+    let isOver = false;
+    const over = once(lines, "close").then(() => { isOver = true; });
+    t.after(() => isOver || process.kill(number, "SIGKILL"));
+    for (let line = ""; line !== "loops"; ) [line] = await once(lines, "line");
+    parent.kill("SIGKILL");
+    const limit = AbortSignal.timeout(LIMIT);
+    await Promise.race([over, once(limit, "abort").then(() => assert.fail("it goes on without LeafPeek"))]);
+  }
+});
+
+test("each message is handled by itself, however many arrive together", async (t) => {
+  const run = started(t, plugin(t, `export default ({ on, draw }) => {
+  let waited = 0;
+  on("died", async () => { for (let step = 0; step < 20; step += 1) await null; waited += 1; });
+  draw(() => [{ type: "notice", text: String(waited) }]);
+};`), { events: ["died"] });
+  run.child.stdin.write([HELLO, event("died"), state(), event("died"), event("died"), state()].map((message) => `${JSON.stringify(message)}\n`).join(""));
+  assert.deepEqual([(await run.drawing()).panel[0].text, (await run.drawing()).panel[0].text], ["1", "3"]);
+});
+
+test("a file that has grown too large since LeafPeek started is not run", async (t) => {
+  const file = plugin(t, `console.log("ran");\n${shows("1")}`);
+  const run = started(t, file);
+  writeFileSync(file, readFileSync(file, "utf8").padEnd(2_000_001));
+  run.say(HELLO, state());
+  assert.match((await run.drawing()).panel[0].pieces[0].text, /the plugin's file has more than 2 MB/);
+  assert.ok(!run.log.includes("ran"));
+});
+
 test("a message is read whole, wherever the pipe cuts it", async (t) => {
   const run = started(t, plugin(t, `export default ({ draw, handed }) => { let its = ""; handed((data) => { its = data; }); draw(() => [{ type: "notice", text: [...its].map((letter) => letter.codePointAt(0)).join(" ") }]); };`));
   run.say(HELLO, state());

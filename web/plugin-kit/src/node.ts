@@ -5,8 +5,8 @@
 import { COMPUTERS_CLOCK } from "./computers-clock.js";
 import { Errors, errorRow } from "./errors.js";
 import { Running } from "./kit.js";
-import { loadedFrom, textOf, withoutMark } from "./loading.js";
-import { manifestOf } from "./manifest.js";
+import { bytesOf, loadedFrom, textOf, withoutMark } from "./loading.js";
+import { LONGEST_FILE, manifestOf } from "./manifest.js";
 import type { Draw, Hello, ToPlugin } from "./protocol.js";
 import { tableTexts } from "./tables.js";
 
@@ -31,15 +31,19 @@ interface Modules {
   "node:crypto": { createHash(kind: "sha256"): { update(text: string): { digest(how: "hex"): string } } };
   "node:fs": { readFileSync(file: string, encoding: "utf8"): string; writeSync(to: number, bytes: Bytes): number };
   "node:path": { join(...parts: string[]): string };
+  "node:worker_threads": { Worker: new (code: string, how: { eval: true; workerData: unknown }) => { unref(): void } };
   "node:url": { pathToFileURL(file: string): { href: string } };
 }
 declare const process: {
   argv: string[];
   exit(code: number): never;
   getBuiltinModule<Name extends keyof Modules>(name: Name): Modules[Name];
+  platform: string;
+  ppid: number;
   on(event: "uncaughtException" | "unhandledRejection", does: (error: unknown) => void): void;
-  stdin: { setEncoding(encoding: "utf8"): void; on(event: "data", does: (text: string) => void): void; on(event: "end", does: () => void): void };
+  stdin: AsyncIterable<string> & { setEncoding(encoding: "utf8"): void };
 };
+declare const setImmediate: (does: () => void) => void;
 
 const [OUTPUT, ERRORS] = [1, 2];
 /** How long the plugin has to end when LeafPeek is gone, in milliseconds. While LeafPeek runs, it is LeafPeek that ends the program. */
@@ -55,6 +59,19 @@ function write(to: number, line: string): void {
   }
 }
 
+/**
+ * What a thread of its own does: it ends this program when LeafPeek is gone and the plugin never gives way, as in a loop without an end. Until then nothing here
+ * could hear that the input has ended. A program whose parent is gone gets another one. LeafPeek's number is asked before the thread starts, which takes a moment.
+ */
+const WATCH = `const { leafpeek, patience } = require("node:worker_threads").workerData;
+const looks = setInterval(() => {
+  if (process.ppid === leafpeek) return;
+  clearInterval(looks);
+  setTimeout(() => process.kill(process.pid, "SIGKILL"), patience);
+}, 500);`;
+// On Windows the system itself ends every plugin with LeafPeek, and a program keeps the number of a parent that is gone
+if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_threads").Worker)(WATCH, { eval: true, workerData: { leafpeek: process.ppid, patience: PATIENCE } }).unref();
+
 const given = JSON.parse(process.argv[2]) as Given;
 const log = (line: string): void => write(ERRORS, withoutMark(line));
 const errors = new Errors(log, COMPUTERS_CLOCK.seconds);
@@ -66,6 +83,8 @@ let running: Running | undefined;
 function start(hello: Hello): void {
   try {
     const { href } = process.getBuiltinModule("node:url").pathToFileURL(given.file);
+    // LeafPeek looked when it started, and the file is read anew at each start of the plugin
+    if (bytesOf(href) > LONGEST_FILE) throw new Error(`the plugin's file has more than ${LONGEST_FILE / 1_000_000} MB`);
     const text = textOf(href);
     const manifest = process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex");
     if (manifest !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
@@ -97,23 +116,28 @@ function receive(message: ToPlugin): void {
   if (drawing) send(drawing);
 }
 
-let rest = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (text) => {
-  const lines = (rest + text).split("\n");
-  rest = lines.pop() ?? "";
-  for (const line of lines) {
-    let message: ToPlugin;
-    try {
-      message = JSON.parse(line) as ToPlugin;
-    } catch {
-      log("LeafPeek sent a message that cannot be read");
-      process.exit(1);
+/** Handles each message by itself, as a web page does: what waits for a promise goes on before the next one, however many arrive together. Nothing more is read meanwhile. */
+async function listen(): Promise<void> {
+  let rest = "";
+  process.stdin.setEncoding("utf8");
+  for await (const text of process.stdin) {
+    const lines = (rest + text).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      let message: ToPlugin;
+      try {
+        message = JSON.parse(line) as ToPlugin;
+      } catch {
+        log("LeafPeek sent a message that cannot be read");
+        process.exit(1);
+      }
+      receive(message);
+      await new Promise<void>((over) => setImmediate(over));
     }
-    receive(message);
   }
-});
-process.stdin.on("end", () => {
+}
+
+void listen().finally(() => {
   setTimeout(() => process.exit(1), PATIENCE);
   end();
 });
