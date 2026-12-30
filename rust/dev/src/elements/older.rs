@@ -133,7 +133,7 @@ fn say(data: &Json, entry: &Json, place: &str, version: i64, lines: &mut Vec<Str
             let there = |form: &&Json| form.text().and_then(|form| data.get("objects")?.get(form)).is_none_or(|form| since(form) <= version);
             lines.extend(forms.iter().filter(there).map(|form| format!("{place}: {}", form.written())));
         }
-        // It rises with each version, and a page never says a higher one than the overlay's
+        // A limit by its name, too: so `version`, the most that a view's `elements` may be, stays the same line in each version
         other => lines.push(format!("{place}: {}", other.written())),
     }
 }
