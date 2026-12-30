@@ -250,6 +250,7 @@ LeafPeek 0.4 finds your settings, sessions and prices by itself. 0.3 was a Pytho
 
 - **Shut the old LeafPeek down first, and never run both at the same time:** they would write into the same files.
 - **Copy your data before you start** if you may want to return to 0.3, since an older version may not open what 0.4 has kept: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
+- **In the old folder,** `git pull` takes 0.3 away and brings the source code of the new version, which is no program yet. `git checkout v0.3.0` brings 0.3 back.
 
 ### Removing
 

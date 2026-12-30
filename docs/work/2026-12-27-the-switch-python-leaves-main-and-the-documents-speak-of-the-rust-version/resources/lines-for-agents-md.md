@@ -1,18 +1,46 @@
 # The new AGENTS.md, for when Python is gone
 
 `AGENTS.md` is the owner's, and `CLAUDE.md` is a link to it, so one change serves both. **Nothing in it has been changed.** Below stands the whole file as it could be put in place with the merge of the branch
-without Python. It was made from the file as it is in `main` on 29 December 2026 (a4834f269).
+without Python. It was made from the file as it is in `main` on 29 December 2026 (1abd6c681).
 
 An earlier part of this page, for 0.4.0 with Python still beside Rust, never went in and is not needed any more.
 
-## What is otherwise
+## Each rule that goes or changes
 
-- **Before "Development"** five sentences change: LeafPeek is written in Rust, and the names of the files and commands for the README's pictures, for pictures with names, for the overlay's connection and for the look.
-  The rules from the game's Terms of Service, and those on TCW, stay word for word.
-- **"Development" is new,** but for its last lines, on the web, the official web app and recordings.
-- **Gone, each because the thing itself is gone:** `.venv` and `tools/test.py`; the worktree's `conftest.py` and the main tree's Python; the tests' temporary folder on Windows and `CTRL_C_EVENT`; the guards of `tests/conftest.py`,
-  whose successors are in `rust/system/src/keep_out.rs`, `rust/dev/src/keeping_out.rs` and `rust/dev/src/players_files.rs`; `tools/reader-packages.json` and `tests/test_reader_in_browser.py`; `examples/`.
-- **Not in it yet:** what the three items of 29 December will add with their own steps (the command `leafpeek-dev elements`, `web/plugin-kit/`, `plugins/`, and another place for the overlay's connection).
+What is not named here stays word for word: the rules from the game's Terms of Service, TCW, players' names and recordings, the owner's review of the share kit, `docs/compatibility.md`, collection tasks, and the official web app but for two names.
+
+**Rules that go**
+
+| Rule of today | Why it goes |
+|---|---|
+| Use `.venv/`, with a Python that includes Tk, set up as CONTRIBUTING.md says | There is no Python any more |
+| In a worktree, the root's `conftest.py` makes sure that the tests use that worktree's code | `cargo` always builds the code of the folder it is started in |
+| In a worktree, run the commands that rewrite files with the main tree's Python, some with `PYTHONPATH` | The same: they run in the worktree itself |
+| On Windows the tests choose `C:\Temp\leafpeek-tests` | The tests in Rust use the system's temporary folder |
+| A test fails when its threads still run 5 seconds after it | **A protection is lost.** Nothing in Rust watches this. It becomes a rule without a check, and a work item is filed |
+| The reader's downloads come once, by `tools/build_reader.py`; a new version in `tools/reader-packages.json` needs the owner's approval | Both files are gone. For packages of Rust the owner's approval stays, in a line of its own |
+
+**Rules that change their meaning**
+
+| Rule of today | What it says then | Why |
+|---|---|---|
+| Run `tools/test.py` after every change; `pytest` is the quicker check | `cargo dev test`; the quicker check is one package | The tests are in Rust |
+| A picture with names: a test gets it through `untracked_picture`, which skips the test | The test says that it was left out | That helper was in Python |
+| Poll only through `tests/waiting.py`, where nothing can signal | Poll only where nothing can signal; the helper `when` serves the tests of one package only | Rust has no helper for all packages |
+| No `CTRL_C_EVENT`, `send_signal` or `os.kill` in tests; stop a program by `Child.ask_to_stop` | A test stops only programs that it started itself, by what it got at their start | The same aim, but **no test checks it now** |
+| Live tests: only when the owner says that the game is open | So on a Mac. On Windows only when the owner says so, with the game closed | Those on Windows need no game, and show windows of their own |
+| `tests/conftest.py` refuses each write in the data folder and the home folder, on every system | On a Mac macOS refuses it, in `cargo dev test`. On Windows LeafPeek's own code refuses it, and the run looks afterwards whether something changed | **Weaker on Windows:** a test's own write there is noticed afterwards, and not everywhere |
+| Tests cannot reach the internet: `conftest.py` stops them | The same on a Mac, in `cargo dev test`. On Windows only LeafPeek's own code refuses another computer | **Weaker on Windows,** for a test that connects by itself |
+| After a change to the reader or the engine, see that `tests/test_reader_in_browser.py` was not skipped | `npm run test:browser`, also after a change to a plugin or the overlay's part of the library | The browser's tests are in JavaScript, and cover more |
+| Run `check-rules leafpeek/` before committing | `check-rules .`, with the format, Clippy and at times the build for the browser | The program checks the whole repository |
+
+**Only a name changes:** the framework is "written in Rust"; the commands for the README's pictures and for the look; the files of the overlay's connection (`rust/server/src/page_link.rs` and its folder), of the tests on the built page and on the web app's
+place; `rust/` in place of `examples/` among the folders that may not name the web app.
+
+**Rules that are new,** each true of the Rust version since 0.4.0: where `unsafe` may stand and that nothing may break off by `unwrap` and the like; that clock, disk and network are handed in; the word `timing_`; that no line of an answer book changes; that a new package
+needs the owner; that no `.py` file comes back; `npm ci` in each worktree; how to start in development mode; that `web/library/reader/worker.js` is written by a command.
+
+**Not in it yet:** what the three items of 29 December will add with their own steps (the command `leafpeek-dev elements`, `web/plugin-kit/`, `plugins/`, and another place for the overlay's connection).
 
 ## Also the owner's: the agent for collected data
 
@@ -79,8 +107,9 @@ Run `tcw validate` before committing.
 - `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac`, `rust/windows` and the two files that a web page calls
   (`rust/web/src/exports.rs`, `page_exports.rs`); each use says why it is sound.
 - Clock, time zone, disk and network are handed in, never asked for in the middle.
-- Never add a fixed wait to a test: wait for a channel, a condition or a program's end, with a limit that makes it fail (`rust/dev/tests/repository/waits.rs` looks for it). Mark a test of a time with
-  `timing_` in its name.
+- Never add a fixed wait to a test: wait for a channel, a condition or a program's end, with a limit that makes it fail (`rust/dev/tests/repository/waits.rs` looks for it). Poll only where nothing can signal, in
+  `rust/leafpeek/tests/` through `when` in `common/mod.rs`. Mark a test of a time with `timing_` in its name.
+- A test stops only programs that it started itself, by what it got at their start (`ask_to_stop`, or `kill` in a `Drop`), and waits for the end of each thread that it started. Nothing checks either (CONTRIBUTING.md, "Rules for tests").
 - A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder. A refusal is a fault to mend, not a check to loosen (CONTRIBUTING.md,
   "Rules for tests", says what is not covered). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
 - The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test in Rust; a wanted change is named in the comparison with its reason (CONTRIBUTING.md,
@@ -89,7 +118,8 @@ Run `tcw validate` before committing.
 - Version 0.3, in Python, is at the tag `last-python`. Comments that say "Follows `….py`" name its files. No `.py` file comes back outside `docs/work/` (`rust/dev/tests/repository/python.rs`).
 - In a Git worktree, run every command in that worktree: `cargo dev` builds the code of the copy it is started in, and changes that copy's files alone. For web work run `npm ci` there first; never link
   another folder's `node_modules/`.
-- Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). Only run them when the project owner says the game is open.
+- Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). On a Mac only run them when the
+  project owner says the game is open. On Windows the live tests show windows of their own: run them only when the owner says so, with the game closed.
 - To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`.
 - After changing the reader, the engine, a plugin, `web/library/src/reader/` or `web/library/src/overlay/`, run `npm run test:browser` at the repository's root, and see that nothing was skipped. It needs
   the built library and page (`npm run build`, `npm run build:reader-page`).

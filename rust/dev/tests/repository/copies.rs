@@ -98,7 +98,7 @@ fn of_the_web_tests(name: &str) -> Json {
     Json::parse(&read(&top().join("web/library/test/pages").join(name))).unwrap()
 }
 
-/// The settings page is tried with this file. After a change of `leafpeek/host/core.yaml` it is written anew from what this prints.
+/// The settings page is tried with this file. After a change of `leafpeek/host/settings.yaml` it is written anew from what this prints.
 #[test]
 fn the_web_tests_copy_of_the_core_s_settings_is_the_host_s() {
     let view = host().view();

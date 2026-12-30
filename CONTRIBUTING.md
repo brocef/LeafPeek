@@ -116,7 +116,11 @@ It ends with an error when anything failed, and names it. It does three things:
   On Windows and Linux it lists LeafPeek's real data folder, the one that its settings name, and what is named after LeafPeek in the home folder, before and after the tests, by names, sizes and times, and fails when something changed (`rust/dev/src/players_files.rs`).
   **Not covered:** `std::fs` in a test itself under plain `cargo test`; tests built with `--release`; and on Windows and Linux a write elsewhere in the home folder, by a path that
   was not asked from the home folder. When a LeafPeek ran there before the tests began, a change in its data folder is told and does not fail the run. Look for these in a review.
+- **A test stops only programs that it started itself,** by what it got at their start: `ask_to_stop` for one started with `stoppable: true` (Ctrl+Break to that program's own group on Windows, `SIGTERM` elsewhere), and `kill` in a
+  `Drop`, so that it ends with the test, also when that fails. Where Windows itself has to ask, as when a player logs off, `taskkill` gets that program's own number, or a name that no other program has. Nothing checks this: look for it in a review.
+- **Nothing watches for threads that still run after a test.** A test that starts one waits for its end (`join`, or a channel that closes) before it returns.
 - **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
+  **Not covered:** on Windows and Linux only LeafPeek's own code refuses another computer (`rust/system/src/keep_out.rs`). A test that connects by itself, or a program that is not LeafPeek's, is stopped by nothing there. On a Mac `cargo dev test` has macOS refuse it.
 - **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
 ### Answer books
