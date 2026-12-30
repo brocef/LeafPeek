@@ -184,3 +184,18 @@ fn the_reader_s_worker_is_built_from_its_sources_and_loads_only_what_lies_beside
     }
     assert!(!built.lines().any(|line| line.trim_start().starts_with("export ") || line.trim_start().starts_with("import ")));
 }
+
+/// The scripts by which a plugin runs shut in a web page.
+#[test]
+fn a_plugin_s_frame_its_guard_and_the_kit_are_built_from_their_sources_and_load_nothing() {
+    for (name, of) in [("frame", "frame.ts"), ("guard", "guard.ts"), ("kit", "worker.ts")] {
+        let built = source(&format!("web/plugin-kit/built/plugin-{name}.js"));
+        assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:app, which builds plugin-{name}.js too");
+        for its in [&format!("web/plugin-kit/src/shut-in/{of}"), "web/plugin-kit/scripts/shut-in.mjs", "tools/made-of.mjs"] {
+            assert_eq!(changed(&built, |path| source(path) + if path == its { "//" } else { "" }), [its.to_owned()]);
+        }
+        for word in ["http://", "https://", "fetch(", "WebSocket", "XMLHttpRequest", "importScripts", "RTCPeerConnection", "eval(", "new Function("] {
+            assert!(!built.contains(word), "plugin-{name}.js names {word}");
+        }
+    }
+}

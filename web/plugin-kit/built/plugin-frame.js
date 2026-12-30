@@ -1,0 +1,27 @@
+// The script of a plugin's frame. Built by `npm run build:shut-in`: never change it by hand.
+// 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
+// d2ae54775ef3a6a577f464c403bbd8b01d83bc1b58e0f4c2d20fa01effd2641e web/plugin-kit/scripts/shut-in.mjs
+// 1df490f872fcf0022a4b3a30a9ba233ffbe101acfe1426b2002755dcd2befb60 web/plugin-kit/src/shut-in/browser.ts
+// 4a07587065248386bff8a8c90c8d0b6bddc2b17f2e95b4e1ebd6d9f81b5fb927 web/plugin-kit/src/shut-in/frame-script.ts
+// dbf6fe2495486814e6619e44f3fd05af8adc702d9b64ccdda440c4ea33599080 web/plugin-kit/src/shut-in/frame.ts
+// a99af619945732c67145d37371ae7a78a5c3e28ed7d73a56c209f338ea3c664b the rest of this file
+(function() {
+	// src/shut-in/browser.ts
+	/** A script that is there as text, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
+	var workerFrom = ({ Worker, Blob, URL }, script, name) => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });
+	// src/shut-in/frame.ts
+	function frame(window) {
+		if (window.origin !== "null") return;
+		const { parent } = window;
+		const hear = ({ source, data, ports }) => {
+			if (source !== parent) return;
+			window.removeEventListener("message", hear);
+			const { guard, plugin } = data;
+			workerFrom(window, guard, "LeafPeek's guard").postMessage(plugin, [ports[0]]);
+		};
+		window.addEventListener("message", hear);
+		parent.postMessage("ready", "*");
+	}
+	// src/shut-in/frame-script.ts
+	frame(globalThis);
+})();
