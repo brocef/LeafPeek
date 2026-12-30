@@ -35,7 +35,7 @@ Do this for each open task that the result answers, not only for its own.
 - **Leave it** when you are not certain, and say in your report what makes you doubt. A task that asks once too often costs a minute; one that is closed wrongly is noticed weeks later.
 - **Every condition counts:** the computer (`platform`), the window's size, a browser's picture, the pointer away from something, the amount. A picture from the Mac does not answer a task for Windows.
 - **Instructions stay short:** one sentence that names the picture wanted, with numbered steps only where they must be exact.
-- Run `tests/test_tasks.py` after any change in `tasks/`.
+- After any change in `tasks/`, run `cargo test -p leafpeek each_task_of_the_repository` in `rust/`.
 
 ## Never
 

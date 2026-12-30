@@ -1,4 +1,4 @@
-//! What cannot be seen from outside. What happens between two ends is in `rust/server/tests/link.rs`.
+//! What cannot be seen from outside. What happens between two ends is in `rust/link/tests/link.rs`.
 
 #![allow(clippy::unwrap_used)]
 
