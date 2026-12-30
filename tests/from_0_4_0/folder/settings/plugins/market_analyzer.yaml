@@ -1,0 +1,14 @@
+# Settings of Market Analyzer. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: true)
+started: true
+
+# A price this far below what the item sold for, or further, is a good deal, shown in full green. Also for a scrolled item's price against what making one would cost. (a whole number from -100 to 0; default: -10)
+good_deal_percent: -15
+# A price this far above what the item sold for, or further, is a bad deal, shown in full red. Also for a scrolled item's price against what making one would cost. (a whole number from 0 to 1000; default: 10)
+bad_deal_percent: 12
+# Days of prices that make an item's two market values beside a shop's rows and in "Shop open now" on the web page; the rest of the page uses 7. For equipment that can be scrolled always 30. (a whole number from 1 to 30; default: 7)
+lookback_days: 7
