@@ -3735,6 +3735,18 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 A button of a plugin, or a row of its table, tells that plugin its id and does nothing else. The code says so by a type of its own, `FromPlugin` in `rust/system/src/actions.rs`, which has this one kind.
 What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other action and nothing that can be dragged, so a mistake there does not compile. A plugin's shapes on the game take no press at all, and lie below everything of LeafPeek's own.
 
+**Whose drawing it is** (decided 2026-12-29, the same work item). A plugin chooses its title freely, so the overlay says which plugins did not come with LeafPeek.
+
+- **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
+- **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and on its chip; "file ·" before its title in the settings window's list and in the line about its problem;
+  and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
+  that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
+  `leafpeek run` the own plugin still wins, so none does yet.
+- **A title that shows nothing, or turns the writing direction, is refused too,** by the core and by the overlay's check (`rust/types/src/ui/check/titles.rs`). A short title like that is left out, and so is a group with such a description.
+- **In doubt it is a stranger's:** without `from` the overlay shows the sign, but for a view of 0.4.0, which has neither this nor its number.
+- **Shapes on the game have no sign.** A plugin can draw a label that looks like anybody's. They take no press, lie below everything of LeafPeek's own, and "Show on game" hides them.
+
 **The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
 
 **The pictures read each second** (decided 2026-12-28, work item `2026-12-28-the-overlay-s-toolbar-and-the-web-page-show-how-many-pictures-a-second-leafpeek-reads`) stand small beside the dock's mark, such as `4 FPS`, and on the web page under the version. It is the view's `reading.per_second`, so it counts every picture that is read.

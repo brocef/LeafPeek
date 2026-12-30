@@ -59,12 +59,15 @@ host.stop()                                      # plugins have 2 seconds to sav
 
 `view()` has `elements` (below), `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. LeafPeek's own page server adds `controls` ("LeafPeek's own controls", below). Each
-plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
+plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `from` (below), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
 - `elements` is the version of the description of what can be drawn, today 1. It rises when a part, a shape, a field or a word is added ([plugins.md](plugins.md#ui-parts)). A display that reads leniently can ignore it. A host of 0.4.0 or older does not send it, and its views
   hold what version 1 has.
+- `from` says where a plugin comes from: `leafpeek` for one that came with LeafPeek, `file` for any other. The core works it out by itself, and nothing that a plugin says of itself changes it, nor its name.
+  A plugin chooses its title, so a display that names plugins should show which are from a file, as the overlay does with the word "file" before the title. Take a plugin with any other word there, or with none
+  in a view that has `elements`, for one from a file. A host of 0.4.0 or older sends neither.
 - `reading` says how reading goes: `{"state", "reason", "per_second", "missed"}`. `state` is `waiting` (no picture yet), `reading`
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
@@ -1158,7 +1161,7 @@ The tab in which the player joined may be another one than the tab that reads th
 | `link.look()` | Once for each new look at the game. Sends the view if what the overlay draws of it has changed, else `same`. Without a connection it tries for one, at most every 5 seconds, if the page has a key and the browser need not ask. |
 | `link.nothing()` | No game is shared any more. The connection stays. |
 | `link.end()` | Ends it for good, as when the player says so. |
-| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; and `reached`, below. |
+| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; `leavesOutFiles` and `reached`, below. |
 | `SAYS[why]` | A sentence for the player. |
 | `permission()` | What the browser says of the permission: `granted`, `denied` or `prompt`. It asks the player nothing. |
 
@@ -1167,6 +1170,8 @@ The tab in which the player joined may be another one than the tab that reads th
   - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups.
   - A newer field is left out, and so is a field with a newer word: what is usual counts then. A newer shape is left out.
   - A part that says nothing without what is newer, such as a table with a new kind of figure in a cell, gets the notice too.
+  - An overlay of 0.4 gets **no plugin from a file**: it has no sign for one, and would show it as LeafPeek's own. The plugin's whole entry is left out, with what `now`, `silent` and `earlier` say of it.
+    `current().leavesOutFiles` is then true. Give that to `App` as `overlayTooOldForFiles`, and the page of such a plugin tells the player to get the new overlay.
 - **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
 - **One joined link for each page.** A link for which the player pressed ends the page's other links that were connected before, once it has joined. Until then they work on, so a wrong code costs the player nothing. A look never takes
   the overlay from another link of the page. Call `end()` on a link that you will not use any more.
