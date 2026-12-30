@@ -83,7 +83,10 @@ fn a_part() -> Done {
         "stops" | "hangs" => {
             println!("ready");
             let begun = Instant::now();
-            while !ASKED.load(Ordering::SeqCst) && begun.elapsed() < LIMIT {
+            while !ASKED.load(Ordering::SeqCst) {
+                if begun.elapsed() > LIMIT {
+                    return Err("nobody asked".into());
+                }
                 thread::yield_now();
             }
             println!("asked");

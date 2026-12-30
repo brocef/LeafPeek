@@ -98,7 +98,9 @@ fn a_part() -> Done {
         "stops" | "hangs" => {
             PosixStopRequests.handle(&ASKED)?;
             println!("ready");
-            until(|| ASKED.load(Ordering::SeqCst));
+            if !until(|| ASKED.load(Ordering::SeqCst)) {
+                return Err("nobody asked".into());
+            }
             println!("asked");
             if part == "stops" {
                 std::process::exit(130);
