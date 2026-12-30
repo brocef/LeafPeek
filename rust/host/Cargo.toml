@@ -25,4 +25,4 @@ types.workspace = true
 yaml.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
-mac.workspace = true
+mac-dev.workspace = true

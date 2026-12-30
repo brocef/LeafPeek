@@ -12,13 +12,13 @@ workspace = true
 commands.workspace = true
 engine.workspace = true
 debugger.workspace = true
-leafpeek-windows.workspace = true
+windows-dev.workspace = true
 look.workspace = true
 files.workspace = true
 helpers.workspace = true
 host.workspace = true
 frames.workspace = true
-mac = { workspace = true, features = ["lasting"] }
+mac-dev = { workspace = true, features = ["lasting"] }
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 overlay.workspace = true

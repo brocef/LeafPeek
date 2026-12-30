@@ -1,5 +1,5 @@
 //! `cargo dev capture-times`, for the owner alone, with the game open: how many pictures of the game a second macOS gives, one at a time as today, and by
-//! one capture that lasts (`mac::stream`). Whether LeafPeek is to use the second depends on it.
+//! one capture that lasts (`mac_dev::stream`). Whether LeafPeek is to use the second depends on it.
 //!
 //! No picture is shown or written. One is kept in memory only until it was compared with the next. It never asks macOS for the permission to record the
 //! screen: without it, it says so and ends.
@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use mac::grab::Shot;
-use mac::posix::PosixStopRequests;
-use mac::stream::{Lasting, Sign, Taken, Word, processor_time, thread_time};
+use mac_dev::grab::Shot;
+use mac_dev::posix::PosixStopRequests;
+use mac_dev::stream::{Lasting, Sign, Taken, Word, processor_time, thread_time};
 use system::{Clock, Frame, GameWindow, Platform, StopRequests};
 
 const GRAB: Duration = Duration::from_secs(1);
@@ -90,7 +90,7 @@ pub fn run() -> Result<bool, String> {
     let begun = Instant::now();
     let clock: Clock = Arc::new(move || begun.elapsed().as_secs_f64());
     let watch = Watch { clock: clock.clone(), program: &processor_time, thread: &thread_time, stop: &STOP };
-    measure(&mac::platform(clock.clone()), &Here(clock), &watch, &Spans { each: 20.0, watched: 30 }, &mut |line| println!("{line}")).map(|()| true)
+    measure(&mac_dev::platform(clock.clone()), &Here(clock), &watch, &Spans { each: 20.0, watched: 30 }, &mut |line| println!("{line}")).map(|()| true)
 }
 
 fn measure(platform: &Platform, lasting: &impl Starts, watch: &Watch, spans: &Spans, say: &mut dyn FnMut(String)) -> Result<(), String> {
@@ -403,7 +403,7 @@ mod tests {
     use std::io;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use mac::stream::Places;
+    use mac_dev::stream::Places;
     use picture::Pixels;
     use system::{Canvas, CaptureFailure, FrameSource, Permissions, Rect, Size, WindowFinder};
 

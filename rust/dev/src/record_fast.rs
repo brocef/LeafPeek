@@ -6,7 +6,7 @@
 //!
 //! It never asks the system for the permission to record the screen: without it, it says so and ends.
 //!
-//! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac::stream`), and Windows by one over the same session
+//! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac_dev::stream`), and Windows by one over the same session
 //! with which LeafPeek reads (`rust/windows/src/lasting.rs`).
 
 use std::path::{Component, Path, PathBuf};
@@ -495,8 +495,8 @@ mod here {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
-    use mac::grab::Shot;
-    use mac::stream::{Lasting, Sign, Taken, Word};
+    use mac_dev::grab::Shot;
+    use mac_dev::stream::{Lasting, Sign, Taken, Word};
     use system::Clock;
 
     use super::*;
@@ -509,11 +509,11 @@ mod here {
 
     impl Fast for Mac {
         fn free_memory(&self) -> Option<u64> {
-            mac::memory::free()
+            mac_dev::memory::free()
         }
 
         fn free_disk(&self, folder: &Path) -> Option<u64> {
-            mac::disk::free(folder)
+            mac_dev::disk::free(folder)
         }
 
         fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String> {
@@ -560,8 +560,8 @@ mod here {
 mod here {
     use std::time::Duration;
 
-    use leafpeek_windows::lasting::{Lasting, Next};
     use system::Clock;
+    use windows_dev::lasting::{Lasting, Next};
 
     use super::*;
 
@@ -573,15 +573,15 @@ mod here {
 
     impl Fast for Windows {
         fn free_memory(&self) -> Option<u64> {
-            leafpeek_windows::memory::free()
+            windows_dev::memory::free()
         }
 
         fn free_disk(&self, folder: &Path) -> Option<u64> {
-            leafpeek_windows::disk::free(folder)
+            windows_dev::disk::free(folder)
         }
 
         fn start(&self, window: &GameWindow, a_second: u32) -> Result<Box<dyn Runs>, String> {
-            Ok(Box::new(Lasts(leafpeek_windows::lasting(window, a_second, self.0.clone())?)))
+            Ok(Box::new(Lasts(windows_dev::lasting(window, a_second, self.0.clone())?)))
         }
     }
 

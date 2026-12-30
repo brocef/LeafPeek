@@ -29,10 +29,10 @@ use system::{Action, Button, Canvas, GameWindow, Shape, Text};
 use telling::logs::Moment;
 use types::{Accepted, CharacterInfo, Data, Event, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, Value};
 
-#[cfg(windows)]
-use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
-use mac::posix::PosixProcesses as OwnProcesses;
+use mac_dev::posix::PosixProcesses as OwnProcesses;
+#[cfg(windows)]
+use windows_dev::processes::WinProcesses as OwnProcesses;
 
 // No other text has the first four letters of any of these words, and in each of the five some of those letters are written otherwise where a text is escaped.
 const SELLER: &str = "Qwörmby Vexqrell";

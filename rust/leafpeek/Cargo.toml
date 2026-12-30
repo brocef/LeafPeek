@@ -35,10 +35,10 @@ types.workspace = true
 yaml.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-mac.workspace = true
+mac-dev.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-leafpeek-windows.workspace = true
+windows-dev.workspace = true
 
 [build-dependencies]
 python.workspace = true

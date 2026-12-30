@@ -1,0 +1,20 @@
+[package]
+name = "leafpeek-windows-dev"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+leafpeek-windows.workspace = true
+
+# The workspace's rules, but that `unsafe` is allowed where a comment says why it is right.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+undocumented_unsafe_blocks = "deny"

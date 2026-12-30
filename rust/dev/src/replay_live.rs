@@ -316,26 +316,26 @@ impl Watch {
 #[cfg(target_os = "macos")]
 pub mod here {
     pub fn free_memory() -> Option<u64> {
-        mac::memory::free()
+        mac_dev::memory::free()
     }
 
     pub fn used_memory() -> Option<u64> {
-        mac::memory::used()
+        mac_dev::memory::used()
     }
 
     pub fn processor_time() -> Option<f64> {
-        Some(mac::stream::processor_time())
+        Some(mac_dev::stream::processor_time())
     }
 
     pub fn programs_time() -> Option<f64> {
-        Some(mac::stream::programs_time())
+        Some(mac_dev::stream::programs_time())
     }
 }
 
 #[cfg(windows)]
 pub mod here {
-    pub use leafpeek_windows::memory::{free as free_memory, used as used_memory};
-    pub use leafpeek_windows::work::{processor_time, programs_time};
+    pub use windows_dev::memory::{free as free_memory, used as used_memory};
+    pub use windows_dev::work::{processor_time, programs_time};
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]

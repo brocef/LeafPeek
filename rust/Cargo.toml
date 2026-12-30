@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "windows", "yaml"]
+members = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "mac-dev", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"]
 
 [workspace.package]
 version = "0.4.0"
@@ -11,9 +11,11 @@ publish = false
 [workspace.dependencies]
 look = { path = "look", package = "leafpeek-look" }
 mac = { path = "mac", package = "leafpeek-mac" }
+mac-dev = { path = "mac-dev", package = "leafpeek-mac-dev" }
 overlay = { path = "overlay", package = "leafpeek-overlay" }
 commands = { path = "leafpeek", package = "leafpeek" }
 leafpeek-windows = { path = "windows" }
+windows-dev = { path = "windows-dev", package = "leafpeek-windows-dev" }
 types = { path = "types", package = "leafpeek-types" }
 market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
@@ -60,12 +62,8 @@ rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
 serde = { version = "1", features = ["derive"] }
 # Python reads every fraction in JSON exactly; without the feature the last digit is off at times
 serde_json = { version = "1", features = ["float_roundtrip"] }
-# Only the parts that are used.
-windows = { version = "0.101", features = [
-    "Foundation_Metadata", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Wdk_System_SystemServices", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
-    "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading",
-    "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
-] }
+# Each package names the parts that it uses itself.
+windows = "0.101"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

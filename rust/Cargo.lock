@@ -294,7 +294,7 @@ dependencies = [
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-market",
  "leafpeek-overlay",
  "leafpeek-picture",
@@ -307,7 +307,7 @@ dependencies = [
  "leafpeek-telling",
  "leafpeek-tracker",
  "leafpeek-types",
- "leafpeek-windows",
+ "leafpeek-windows-dev",
  "leafpeek-yaml",
 ]
 
@@ -333,7 +333,7 @@ dependencies = [
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-market",
  "leafpeek-overlay",
  "leafpeek-picture",
@@ -347,7 +347,7 @@ dependencies = [
  "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
- "leafpeek-windows",
+ "leafpeek-windows-dev",
  "leafpeek-yaml",
  "miniz_oxide 0.9.1",
  "png",
@@ -415,7 +415,7 @@ dependencies = [
  "leafpeek-frames",
  "leafpeek-helpers",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
@@ -449,6 +449,13 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-screen-capture-kit",
+]
+
+[[package]]
+name = "leafpeek-mac-dev"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-mac",
 ]
 
 [[package]]
@@ -612,6 +619,13 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-system",
  "windows",
+]
+
+[[package]]
+name = "leafpeek-windows-dev"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-windows",
 ]
 
 [[package]]
