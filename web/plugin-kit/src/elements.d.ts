@@ -23,7 +23,18 @@ export type Anchor = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 /** What a chart's numbers are. */
 export type ChartKind = "price" | "number";
 
-/** A table's cell, a pair's right side or a stat's figure; a text alone is allowed too */
+/**
+ * A table's cell, a pair's right side or a stat's figure; a text alone is allowed too. The check also holds it to this:
+ * - A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`.
+ * - It holds at least one of them, or a `spark`.
+ * - `decimals` stands only beside a `number`.
+ * - `approx` stands only beside a `price` or a `price_range`.
+ * - `time_form` stands only beside a `time`.
+ * - In a `price_range`, 0 ≤ low ≤ high.
+ * - `strength` stands only beside the tones `good` and `bad`.
+ * - `item` stands only in a table's cell.
+ * - `item` stands only beside a `text` or a `button`.
+ */
 export interface Value {
   /** at most 500 letters */
   text?: string;
@@ -63,6 +74,9 @@ export interface Value {
   item?: number | string;
 }
 
+/** A value anywhere but in a table's cell. */
+export type PlainValue = Omit<Value, "item"> & { item?: never };
+
 /** In a value */
 export interface ValueButton {
   /** at most 40 letters */
@@ -78,6 +92,8 @@ export type Piece = TextPiece | ButtonPiece;
 export interface TextPiece {
   /** at most 500 letters */
   text: string;
+  button?: never;
+  id?: never;
 }
 
 /** Of a row */
@@ -86,16 +102,20 @@ export interface ButtonPiece {
   button: string;
   /** at most 500 letters */
   id: string;
+  text?: never;
 }
 
 /** In `pairs` */
 export interface Pair {
   /** at most 500 letters */
   label: string;
-  value: string | Omit<Value, "item">;
+  value: string | PlainValue;
 }
 
-/** Of a table */
+/**
+ * Of a table. The check also holds it to this:
+ * - The parts of a `detail` stand one level deeper than the table, and at most `deepest` levels deep.
+ */
 export interface TableRow {
   /** one for each column */
   cells: (string | Value)[];
@@ -131,7 +151,10 @@ export interface Series {
 /** Of a series */
 export type Point = [time: number, value: number];
 
-/** Of a chart */
+/**
+ * Of a chart. The check also holds it to this:
+ * - In each point of a band, `low` is not above `high`.
+ */
 export interface Band {
   /** at most 500 letters */
   name: string;
@@ -158,7 +181,10 @@ export interface TimeRange {
   seconds: number | null;
 }
 
-/** Of a chart */
+/**
+ * Of a chart. The check also holds it to this:
+ * - `low` is not above `high`.
+ */
 export interface Clip {
   low?: number;
   high?: number;
@@ -190,8 +216,12 @@ export interface FollowsDescription {
   panel: "descriptions";
   /** that of the value that the shape was made from */
   read_at: number;
+  row?: never;
 }
 
+/**
+ * - A row with a `type` names a tone, never a colour.
+ */
 export interface RowPart {
   type: "row";
   pieces: Piece[];
@@ -218,7 +248,7 @@ export interface StatPart {
   /** at most 500 letters */
   label: string;
   /** its `unit` and `note` show under the figure */
-  value: string | Omit<Value, "item">;
+  value: string | PlainValue;
   /** without it "neutral" */
   tone?: Tone;
 }
@@ -243,6 +273,12 @@ export interface NoticePart {
   tone?: Tone;
 }
 
+/**
+ * - Each row of a table has one cell for each column.
+ * - `sort` names one of the table's columns.
+ * - `id`, `total` and `offset` stand together or not at all.
+ * - `offset` and the rows sent are together at most `total`.
+ */
 export interface TablePart {
   type: "table";
   /** at most 500 letters */
@@ -263,6 +299,9 @@ export interface TablePart {
   tone?: Tone;
 }
 
+/**
+ * - Parts stand at most `deepest` levels deep: at the top, and in a section or a row's `detail`.
+ */
 export interface SectionPart {
   type: "section";
   /** at most 500 letters */
@@ -274,6 +313,9 @@ export interface SectionPart {
   tone?: Tone;
 }
 
+/**
+ * - `range` is the number of one of the `ranges`, or 0 where there are none.
+ */
 export interface ChartPart {
   type: "chart";
   /** at most 500 letters */
@@ -301,6 +343,9 @@ export interface ChartPart {
   tone?: Tone;
 }
 
+/**
+ * - `chosen` is the id of one of the `choices`.
+ */
 export interface ChipsPart {
   type: "chips";
   choices: Choice[];
@@ -326,6 +371,9 @@ export interface InputPart {
 
 export type Part = RowPart | PairsPart | StatPart | ProgressPart | NoticePart | TablePart | SectionPart | ChartPart | ChipsPart | InputPart;
 
+/**
+ * - A shape has a tone or a colour, never both.
+ */
 export interface OutlineShape {
   shape: "outline";
   x: number;
@@ -334,14 +382,19 @@ export interface OutlineShape {
   height: number;
   /** without it "neutral" */
   tone?: Tone;
-  /** 1 to 2; without it 1 */
-  thickness?: number;
+  /** nothing between them; 1 to 2; without it 1 */
+  thickness?: 1 | 2;
   /** in place of a tone */
   colour?: string;
   /** what it moves with; in this version only for LeafPeek's own plugins */
   follows?: Follows;
 }
 
+/**
+ * - `strength` stands only beside the tones `good` and `bad`.
+ * - A label with a tone has no background.
+ * - Only a chip has a background.
+ */
 export interface LabelShape {
   shape: "label";
   x: number;
@@ -374,10 +427,10 @@ export interface LineShape {
   y1: number;
   x2: number;
   y2: number;
-  /** without it "neutral" */
+  /** unlike the other shapes, since a line without a colour was green before there were tones; without it "good" */
   tone?: Tone;
   /** 1 to 2; without it 1 */
-  thickness?: number;
+  thickness?: 1 | 2;
   /** in place of a tone */
   colour?: string;
   /** as an outline's */
@@ -386,8 +439,8 @@ export interface LineShape {
 
 export type Shape = OutlineShape | LabelShape | LineShape;
 
-/** What each shape and each part at the top of a panel may have besides. */
+/** What each shape and each part at the top of a panel may have besides. Join it to one: `Shape & AtTheTop`, `Part & AtTheTop`. */
 export interface AtTheTop {
-  /** It is drawn only while these groups are shown (`true`) or hidden (`false`). */
+  /** It is drawn only while these groups are shown (`true`) or hidden (`false`). It names at least one group, and only groups that the plugin declares. */
   when?: Record<string, boolean>;
 }

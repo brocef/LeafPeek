@@ -3,7 +3,7 @@
 use types::Json;
 
 use super::NOTICE;
-use super::described::{entries, is, text};
+use super::described::{entries, is, limit, text};
 use super::tables::range;
 
 /// The name of the type of an object, a part or a shape.
@@ -11,27 +11,61 @@ fn type_of(data: &Json, object: &str) -> String {
     data.get("objects").and_then(|all| all.get(object)).map(|object| text(object, "type")).unwrap_or_default().to_owned()
 }
 
-/// What stands in a field, as TypeScript says it.
-fn holds(data: &Json, field: &Json, holds: &str) -> String {
+/// What stands in a field, as TypeScript says it. None for a kind that it has no word for, and where a list of words or an object has no `type`.
+pub fn holds(data: &Json, field: &Json, holds: &str) -> Option<String> {
     let of = text(field, "of");
-    match holds {
+    let found = match holds {
         "truth" => "boolean".to_owned(),
+        // One of two numbers
+        "whole" if ends(data, field).is_some_and(|(least, most)| most == least + 1) => ends(data, field).map(|(least, most)| format!("{least} | {most}"))?,
         "number" | "whole" | "place" => "number".to_owned(),
         "word" => data.get("words").and_then(|all| all.get(of)).map(|list| text(list, "type")).unwrap_or_default().to_owned(),
         "exactly" => format!("{of:?}"),
         "list" => {
-            let one = if data.get("objects").and_then(|all| all.get(of)).is_some() { type_of(data, of) } else { self::holds(data, &Json::Null, of) };
+            let one = if data.get("objects").and_then(|all| all.get(of)).is_some() { type_of(data, of) } else { self::holds(data, &Json::Null, of)? };
+            if one.is_empty() {
+                return None;
+            }
             if one.contains(' ') { format!("({one})[]") } else { format!("{one}[]") }
         }
-        "numbers" => format!("[{}]", vec!["number"; field.get("count").and_then(Json::whole).and_then(|count| usize::try_from(count).ok()).unwrap_or_default()].join(", ")),
+        "numbers" => format!("[{}]", vec!["number"; field.get("count").and_then(Json::whole).and_then(|count| usize::try_from(count).ok())?].join(", ")),
         "object" => type_of(data, of),
-        "value" => "string | Omit<Value, \"item\">".to_owned(),
+        "value" => "string | PlainValue".to_owned(),
         "cell" => "string | Value".to_owned(),
         "item" => "number | string".to_owned(),
         "part" => "Part".to_owned(),
         "groups" => "Record<string, boolean>".to_owned(),
-        _ => "string".to_owned(), // text, a button's text, an id, a colour
+        "text" | "button text" | "id" | "colour" => "string".to_owned(),
+        _ => return None,
+    };
+    Some(found).filter(|found| !found.is_empty())
+}
+
+/// The least and the most of a whole number.
+fn ends(data: &Json, field: &Json) -> Option<(i64, i64)> {
+    Some((limit(data, field, "least")?.whole()?, limit(data, field, "most")?.whole()?))
+}
+
+/// What stands before a type: what it is, and the rules between its fields that the type cannot say.
+fn about(data: &Json, name: &str, says: &str) -> String {
+    let rules: Vec<&str> = entries(data, &["rules"]).filter(|(_, rule)| text(rule, "of") == name).map(|(_, rule)| text(rule, "says")).collect();
+    let says = says.get(..1).unwrap_or_default().to_uppercase() + says.get(1..).unwrap_or_default();
+    match (says.is_empty(), rules.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => format!("/** {says} */\n"),
+        (empty, false) => {
+            let says = if empty { String::new() } else { format!(" * {says}. The check also holds it to this:\n") };
+            format!("/**\n{says}{} */\n", rules.iter().map(|rule| format!(" * - {rule}\n")).collect::<String>())
+        }
     }
+}
+
+/// The fields that another form of the same thing has and this one has not. So nobody mixes the two.
+fn never(data: &Json, name: &str) -> String {
+    let forms = entries(data, &["objects"]).filter_map(|(_, object)| object.get("either")?.list());
+    let others = forms.filter(|forms| forms.iter().any(|form| form.text() == Some(name))).flatten().filter_map(Json::text).filter(|other| *other != name);
+    let has = |field: &str| entries(data, &["objects", name, "fields"]).any(|(own, _)| own == field);
+    others.flat_map(|other| entries(data, &["objects", other, "fields"])).filter(|(field, _)| !has(field)).map(|(field, _)| format!("  {field}?: never;\n")).collect()
 }
 
 /// A field's comment: its limits, what it means, and what counts without it.
@@ -55,7 +89,7 @@ fn fields(data: &Json, element: &Json) -> String {
     let line = |(name, field): (&str, &Json)| {
         let null = if field.get("or_null").is_some() { " | null" } else { "" };
         let may = if is(field, "needed") { "" } else { "?" };
-        format!("{}  {name}{may}: {}{null};\n", comment(data, field), holds(data, field, text(field, "holds")))
+        format!("{}  {name}{may}: {}{null};\n", comment(data, field), holds(data, field, text(field, "holds")).unwrap_or_default()) // `check` has seen that it is there
     };
     entries(element, &["fields"]).map(line).collect()
 }
@@ -67,28 +101,31 @@ pub fn types(data: &Json) -> String {
         let words: Vec<String> = entries(list, &["words"]).map(|(word, _)| format!("{word:?}")).collect();
         found += &format!("\n/** {} */\nexport type {} = {};\n", text(list, "says"), text(list, "type"), words.join(" | "));
     }
-    for (_, object) in entries(data, &["objects"]) {
+    for (object_name, object) in entries(data, &["objects"]) {
         let name = text(object, "type");
-        found += &format!("\n/** {}{} */\n", text(object, "says").get(..1).unwrap_or_default().to_uppercase(), text(object, "says").get(1..).unwrap_or_default());
+        found += &format!("\n{}", about(data, object_name, text(object, "says")));
         if let Some(either) = object.get("either").and_then(Json::list) {
             found += &format!("export type {name} = {};\n", either.iter().filter_map(Json::text).map(|one| type_of(data, one)).collect::<Vec<_>>().join(" | "));
         } else if let Some(numbers) = object.get("numbers").and_then(Json::list) {
             found += &format!("export type {name} = [{}];\n", numbers.iter().filter_map(Json::text).map(|one| format!("{one}: number")).collect::<Vec<_>>().join(", "));
         } else {
-            found += &format!("export interface {name} {{\n{}}}\n", fields(data, object));
+            found += &format!("export interface {name} {{\n{}{}}}\n", fields(data, object), never(data, object_name));
+        }
+        if object_name == "value" {
+            found += &format!("\n/** A value anywhere but in a table's cell. */\nexport type PlainValue = Omit<{name}, \"item\"> & {{ item?: never }};\n");
         }
     }
     for (group, kind, ending) in [("parts", "type", "Part"), ("shapes", "shape", "Shape")] {
         let mut all = Vec::new();
         for (name, element) in entries(data, &[group]) {
             let own = format!("{}{ending}", text(element, "kit"));
-            found += &format!("\nexport interface {own} {{\n  {kind}: {name:?};\n{}}}\n", fields(data, element));
+            found += &format!("\n{}export interface {own} {{\n  {kind}: {name:?};\n{}}}\n", about(data, name, ""), fields(data, element));
             all.push(own);
         }
         found += &format!("\nexport type {ending} = {};\n", all.join(" | "));
     }
     let top = data.get("at_the_top").unwrap_or(&Json::Null);
-    found + &format!("\n/** {} */\nexport interface AtTheTop {{\n{}}}\n", text(top, "says"), fields(data, top))
+    found + &format!("\n/** {} Join it to one: `Shape & AtTheTop`, `Part & AtTheTop`. */\nexport interface AtTheTop {{\n{}}}\n", text(top, "says"), fields(data, top))
 }
 
 /// One element of `versions`.

@@ -8,7 +8,7 @@
     "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
     "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
     "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. `keeps`: the new form has this field from the core, though no plugin may give it one: a colour that is none of `colour_tones`.",
-    "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. `missing` is what counts where the field is not there; without it the field is left out."
+    "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. A key that is not listed is dropped unread, while in a drawing it refuses the drawing. `missing` is what counts where the field is not there; without it the field is left out."
   ],
   "version": 1,
   "kinds": {
@@ -32,8 +32,8 @@
     "groups": "an object: names of the plugin's groups, each with true or false",
     "name": "text of 1 to `longest_name` letters: `a` to `z`, digits, `_` and `-`",
     "area name": "the same without `-`",
-    "named": "an object: `keys` of this kind, each with one `of` this",
-    "in order": "a list with these `fields` in this order",
+    "lists by name": "an object: `keys` of this kind, each with a list like one of `in order`",
+    "in order": "a list with a value for each of these `fields`, in this order and without their names",
     "places": "a list of lists of whole numbers from 0 to `most`, at most `most` of them together",
     "earlier": "an object: `core` with the fields of `earlier_core`, and plugins' names with `shown` and `show_` and a group's name, each true or false"
   },
@@ -89,7 +89,7 @@
   "at_the_top": {
     "says": "What each shape and each part at the top of a panel may have besides.",
     "fields": {
-      "when": {"holds": "groups", "since": 1, "says": "It is drawn only while these groups are shown (`true`) or hidden (`false`)."}
+      "when": {"holds": "groups", "since": 1, "says": "It is drawn only while these groups are shown (`true`) or hidden (`false`). It names at least one group, and only groups that the plugin declares."}
     }
   },
   "parts": {
@@ -259,7 +259,7 @@
       "width": {"holds": "place", "needed": true, "since": 1},
       "height": {"holds": "place", "needed": true, "since": 1},
       "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
-      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
+      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1, "says": "nothing between them"},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with; in this version only for LeafPeek's own plugins"}
     }},
@@ -282,7 +282,7 @@
       "y1": {"holds": "place", "needed": true, "since": 1},
       "x2": {"holds": "place", "needed": true, "since": 1},
       "y2": {"holds": "place", "needed": true, "since": 1},
-      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "good", "since": 1, "says": "unlike the other shapes, since a line without a colour was green before there were tones"},
       "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
       "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
       "follows": {"holds": "object", "of": "follows", "since": 1, "says": "as an outline's"}
@@ -336,7 +336,7 @@
     "a time form without a time": {"of": "value", "since": 1, "says": "`time_form` stands only beside a `time`."},
     "a price range with its low end above its high end": {"of": "value", "since": 1, "says": "In a `price_range`, 0 ≤ low ≤ high."},
     "a strength with a tone other than good or bad": {"of": "value", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
-    "a strength with no tone": {"of": "label", "since": 1, "says": "The same: `strength` needs one of these tones beside it."},
+    "a strength with no tone": {"of": "label", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
     "an item in a stat": {"of": "value", "since": 1, "says": "`item` stands only in a table's cell."},
     "an item beside only a price": {"of": "value", "since": 1, "says": "`item` stands only beside a `text` or a `button`."},
     "a typed row with a colour": {"of": "row", "since": 1, "says": "A row with a `type` names a tone, never a colour."},
@@ -349,20 +349,20 @@
     "a band point whose low is above its high": {"of": "band", "since": 1, "says": "In each point of a band, `low` is not above `high`."},
     "chosen is not one of the chips": {"of": "chips", "since": 1, "says": "`chosen` is the id of one of the `choices`."},
     "parts nested deeper than 3": {"of": "section", "since": 1, "says": "Parts stand at most `deepest` levels deep: at the top, and in a section or a row's `detail`."},
-    "a detail nested deeper than 3": {"of": "table_row", "since": 1, "says": "The same, for a row's `detail`."},
+    "a detail nested deeper than 3": {"of": "table_row", "since": 1, "says": "The parts of a `detail` stand one level deeper than the table, and at most `deepest` levels deep."},
     "a shape with a tone and a colour": {"of": "outline", "since": 1, "says": "A shape has a tone or a colour, never both."},
-    "a label with a tone and a background": {"of": "label", "since": 1, "says": "Nor has it a tone and a background."},
+    "a label with a tone and a background": {"of": "label", "since": 1, "says": "A label with a tone has no background."},
     "a background on a plain label": {"of": "label", "since": 1, "says": "Only a chip has a background."}
   },
   "view": {
     "view": {"since": 1, "says": "the frame of a view", "fields": {
       "elements": {"holds": "whole", "least": 1, "most": "version", "missing": 1, "beyond": "refused", "since": 1, "says": "the version of this description that the page draws by"},
-      "picture": {"holds": "in order", "of": "picture", "or_null": true, "beyond": "refused", "since": 1, "says": "`null` before the first one"},
+      "picture": {"holds": "in order", "of": "picture", "or_null": true, "beyond": "refused", "since": 1, "says": "`[width, height]`, or `null` before the first one"},
       "scale": {"holds": "number", "least": 0.25, "most": 16, "needed": true, "beyond": "refused", "since": 1},
       "status_bar": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1, "says": "where it begins, from the top"},
       "minimap_right": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
       "minimap_bottom": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
-      "areas": {"holds": "named", "keys": "area name", "of": "area", "least": 0, "most": 100, "beyond": "refused", "since": 1, "says": "the places of the panels"},
+      "areas": {"holds": "lists by name", "keys": "area name", "of": "area", "least": 0, "most": 100, "beyond": "refused", "since": 1, "says": "the places of the panels, each `[left, top, width, height]`"},
       "share": {"holds": "object", "of": "share", "or_null": true, "beyond": "refused", "since": 1},
       "before_play": {"holds": "truth", "missing": false, "beyond": "refused", "since": 1},
       "text_size": {"holds": "number", "least": 0.6, "most": 2.5, "or_null": true, "beyond": "refused", "since": 1},
@@ -400,7 +400,7 @@
     }},
     "unread": {"since": 1, "says": "one thing that does not read", "fields": {
       "short": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
-      "do": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1, "says": "only asked whether it is empty"},
+      "do": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1, "says": "only asked whether it is empty, which a cut does not change"},
       "told_by": {"holds": "list", "of": "teller", "least": 0, "most": 50, "beyond": "first", "since": 1, "says": "the plugins that tell it themselves"}
     }},
     "teller": {"since": 1, "says": "a plugin that tells it", "fields": {
@@ -410,7 +410,7 @@
     "plugin": {"since": 1, "says": "a plugin, beside its `panel` and its `shapes`", "fields": {
       "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same"},
       "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1},
-      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1},
+      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one counts as not there, and the title is shown"},
       "on": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1},
       "from": {"holds": "word", "of": "sources", "beyond": "refused", "since": 1, "says": "where `elements` is missing too, it is `leafpeek`; else it is needed"},
       "problem": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},

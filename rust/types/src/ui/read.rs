@@ -8,7 +8,8 @@ mod kinds;
 
 use super::Number;
 use super::check::{
-    ANCHORS, BIGGEST, CHART_KINDS, DEEPEST, EARLIEST_TIME, FARTHEST, FEWEST_SPARK, LABEL_STYLES, LATEST_TIME, MARKS, MOST_SPARK, SERIES_STYLES, TIME_FORMS, TONES, is_colour,
+    ANCHORS, BIGGEST, CHART_KINDS, DEEPEST, EARLIEST_TIME, FARTHEST, FEWEST_SPARK, LABEL_STYLES, LATEST_TIME, MARKS, MOST_DECIMALS, MOST_SPARK, SERIES_STYLES, STRONGEST, THICKEST,
+    THINNEST, TIME_FORMS, TONES, is_colour,
 };
 use crate::{Json, Object};
 
@@ -50,7 +51,7 @@ fn whole(value: Option<&Json>, least: i64, most: i64) -> Option<i64> {
 }
 
 fn strength(value: Option<&Json>) -> i64 {
-    whole(value, 0, 3).unwrap_or(3)
+    whole(value, 0, STRONGEST).unwrap_or(3)
 }
 
 fn colour(value: Option<&Json>) -> Option<String> {
@@ -103,7 +104,7 @@ impl Shown {
         let mut found = Self {
             text: text(get("text")),
             number: number(get("number")),
-            decimals: whole(get("decimals"), 0, 3).unwrap_or(0),
+            decimals: whole(get("decimals"), 0, MOST_DECIMALS).unwrap_or(0),
             price: number(get("price")).filter(|price| price.value() >= 0.0),
             approx: truth(get("approx"), false),
             price_range: price_range(get("price_range")),
@@ -283,7 +284,7 @@ impl Shape {
     pub fn read(shape: &Json) -> Option<Self> {
         let get = |name| shape.get(name);
         let place = |name| Number::at_most(get(name)?, FARTHEST);
-        let thickness = || number(get("thickness")).filter(|thickness| [1.0, 2.0].contains(&thickness.value())).unwrap_or(Number::Whole(1));
+        let thickness = || number(get("thickness")).filter(|thickness| [THINNEST as f64, THICKEST as f64].contains(&thickness.value())).unwrap_or(Number::Whole(1));
         let kind = match get("shape")?.text()? {
             "outline" => ShapeKind::Outline { x: place("x")?, y: place("y")?, width: place("width")?, height: place("height")?, thickness: thickness() },
             "line" => ShapeKind::Line { x1: place("x1")?, y1: place("y1")?, x2: place("x2")?, y2: place("y2")?, thickness: thickness() },

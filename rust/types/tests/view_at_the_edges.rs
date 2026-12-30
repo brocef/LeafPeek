@@ -46,7 +46,7 @@ fn some(description: &Description, field: &Json, number: usize) -> Json {
         "object" => whole(description, of, 0),
         "in order" => in_order(description, of),
         "list" => vec![whole(description, of, 0)].into(),
-        "named" => Object::new().with("one", in_order(description, of)).into(),
+        "lists by name" => Object::new().with("one", in_order(description, of)).into(),
         "places" => json("[[0]]"),
         "earlier" => json(r#"{"core": {"text_size": 1}, "n0": {"shown": false}}"#),
         other => panic!("a field of a view holds {other}, which this test does not know"),
@@ -114,7 +114,7 @@ fn edges(description: &Description, field: &Json) -> (Vec<Json>, Vec<Json>) {
             bad.extend([of_so_many(most + 1), 7.into()]);
             assert_eq!(least, 0, "a list that may not be empty needs a case of its own");
         }
-        "named" => {
+        "lists by name" => {
             let (least, most) = (many(description, field, "least"), many(description, field, "most"));
             let of_so_many = |count: usize| (0..count).map(|number| (format!("n{number}"), in_order(description, of))).collect::<Object>().into();
             good.extend([of_so_many(least), of_so_many(most)]);

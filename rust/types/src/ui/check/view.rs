@@ -38,7 +38,7 @@ pub(super) enum Holds {
     InOrder(&'static [Line]),
     List(&'static [Line], usize, usize),
     /// An object whose keys are names of areas, each with a list in order.
-    Named(&'static [Line], usize, usize),
+    ListsByName(&'static [Line], usize, usize),
     /// Lists of numbers from 0 to this, at most so many together.
     Places(usize),
     Earlier,
@@ -258,7 +258,7 @@ fn held(value: &Json, line: &Line, place: &At) -> Result<Option<Json>, Out> {
         }
         Holds::Object(inner) => return value.object().map_or_else(|| refused("it is not an object"), |fields| lines(fields, inner, place).map(|found| Some(found.into()))),
         Holds::InOrder(inner) => return in_order(value, inner, place).map_or_else(|| refused("it is not a list of so many numbers within their limits"), |found| Ok(Some(found))),
-        Holds::Named(inner, least, most) => {
+        Holds::ListsByName(inner, least, most) => {
             let Some(fields) = value.object().filter(|fields| (*least..=*most).contains(&fields.len())) else { return refused("it is not an object, or has too many entries") };
             let mut found = Object::new();
             for (number, (name, one)) in (1..).zip(fields.iter()) {

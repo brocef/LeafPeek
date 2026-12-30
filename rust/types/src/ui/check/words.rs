@@ -160,7 +160,7 @@ pub(super) const VIEW: &[Line] = &[
     Line { name: "status_bar", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
     Line { name: "minimap_right", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
     Line { name: "minimap_bottom", holds: Holds::Number(-32768.0, 32768.0), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
-    Line { name: "areas", holds: Holds::Named(VIEW_AREA, 0, 100), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
+    Line { name: "areas", holds: Holds::ListsByName(VIEW_AREA, 0, 100), null: false, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
     Line { name: "share", holds: Holds::Object(VIEW_SHARE), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },
     Line { name: "before_play", holds: Holds::Truth, null: false, needed: false, missing: Missing::Truth(false), beyond: Beyond::Refused },
     Line { name: "text_size", holds: Holds::Number(0.6, 2.5), null: true, needed: false, missing: Missing::LeftOut, beyond: Beyond::Refused },

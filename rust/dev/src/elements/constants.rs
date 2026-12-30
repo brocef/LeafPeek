@@ -41,27 +41,32 @@ fn lines_name(object: &str) -> String {
     if object == "view" { "VIEW".to_owned() } else { format!("VIEW_{}", object.to_uppercase()) }
 }
 
-/// A field of a view, as `check/view.rs` reads it.
-fn line(data: &Json, name: &str, field: &Json) -> String {
+/// What a field of a view holds, as `check/view.rs` says it. None for a kind that no view has.
+pub fn holds(data: &Json, field: &Json) -> Option<String> {
     let of = text(field, "of");
-    let end = |name: &str| limit(data, field, name);
-    let whole = |name: &str| end(name).and_then(|limit| limit.whole()).map(number).unwrap_or_default();
-    let both = || format!("{}, {}", whole("least"), whole("most"));
-    let fraction = |name: &str| format!("{:?}", end(name).and_then(Json::number).unwrap_or_default());
-    let holds = match text(field, "holds") {
-        "number" => format!("Number({}, {})", fraction("least"), fraction("most")),
-        "whole" => format!("Whole({})", both()),
+    let whole = |name: &str| limit(data, field, name).and_then(Json::whole).map(number);
+    let both = || Some(format!("{}, {}", whole("least")?, whole("most")?));
+    let fraction = |name: &str| limit(data, field, name).and_then(Json::number).map(|number| format!("{number:?}"));
+    Some(match text(field, "holds") {
+        "number" => format!("Number({}, {})", fraction("least")?, fraction("most")?),
+        "whole" => format!("Whole({})", both()?),
         "truth" => "Truth".to_owned(),
         "word" => format!("Word(&{})", of.to_uppercase()),
-        "text" => format!("Text({})", both()),
+        "text" => format!("Text({})", both()?),
         "name" => "Name(true)".to_owned(),
         "object" => format!("Object({})", lines_name(of)),
         "in order" => format!("InOrder({})", lines_name(of)),
-        "list" => format!("List({}, {})", lines_name(of), both()),
-        "named" => format!("Named({}, {})", lines_name(of), both()),
-        "places" => format!("Places({})", whole("most")),
-        _ => "Earlier".to_owned(),
-    };
+        "list" => format!("List({}, {})", lines_name(of), both()?),
+        "lists by name" => format!("ListsByName({}, {})", lines_name(of), both()?),
+        "places" => format!("Places({})", whole("most")?),
+        "earlier" => "Earlier".to_owned(),
+        _ => return None,
+    })
+}
+
+/// A field of a view, as `check/view.rs` reads it.
+fn line(data: &Json, name: &str, field: &Json) -> String {
+    let holds = holds(data, field).unwrap_or_default(); // `check` has seen that it is there
     let missing = match field.get("missing") {
         None => "LeftOut".to_owned(),
         Some(Json::Bool(truth)) => format!("Truth({truth})"),

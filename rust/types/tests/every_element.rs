@@ -8,8 +8,8 @@ mod described;
 use std::collections::BTreeSet;
 
 use described::{Description, Step, at, read, text, under, with};
-use leafpeek_types::Json;
 use leafpeek_types::ui::check::{At, Checked, Count, check_grouped, check_panel, check_shape};
+use leafpeek_types::{Json, Object};
 
 /// Step 2 of the item gives these to every plugin, and brings their cases.
 const LATER: &str = "follows";
@@ -334,4 +334,41 @@ fn a_shape_and_a_part_at_the_top_can_stand_and_fall_with_a_group() {
     }
     let inner = r#"{"shapes": [], "panel": [{"type": "section", "title": "s", "parts": [{"type": "notice", "text": "x", "when": {"prices": true}}]}]}"#;
     assert!(counted(&Json::parse(inner).unwrap(), &["prices"]).is_err(), "only at the top");
+}
+
+/// What a display draws of a message, once the core has checked it.
+fn drawn(message: &Json) -> Option<String> {
+    let mut count = Count::default();
+    let shapes = message.get("shapes")?.list()?.iter().map(|shape| check_shape(shape, &At::NOWHERE, &mut count).map(Json::from)).collect::<Checked<Json>>().ok()?;
+    let mut view = Object::new().with("shapes", shapes);
+    for list in ["panel", "web_panel", "overview"] {
+        if let Some(parts) = message.get(list).filter(|parts| !parts.is_null()) {
+            view.set(list, check_panel(parts, &mut count, list, None, &|_| None).ok()?.into_iter().map(Json::from).collect::<Json>());
+        }
+    }
+    Some(format!("{:?}", leafpeek_types::ui::read(&view.into(), &|_| None)))
+}
+
+/// `default` is what is drawn without the field: with it the drawing is the same.
+#[test]
+fn what_the_description_gives_for_a_missing_field_is_what_is_drawn_without_it() {
+    let (description, cases) = (Description::read(), cases("valid"));
+    let (mut wanted, mut compared) = (BTreeSet::new(), BTreeSet::new());
+    for element in description.elements() {
+        wanted.extend(description.fields(&element).filter(|(_, field)| field.get("default").is_some()).map(|(name, _)| format!("{element}.{name}")));
+    }
+    for case in &cases {
+        let message = message(case);
+        for one in description.found_in(message) {
+            for (name, field) in description.fields(&one.element) {
+                let (place, Some(default)) = (under(&one.path, name), field.get("default")) else { continue };
+                // A rule can forbid the field here, as `decimals` without a `number`
+                let (Some(without_it), Some(with_it)) = (drawn(&with(message, &place, None)), drawn(&with(message, &place, Some(default)))) else { continue };
+                assert_eq!(with_it, without_it, "{}.{name} in {}", one.element, text(case, "name"));
+                compared.insert(format!("{}.{name}", one.element));
+            }
+        }
+    }
+    assert_eq!(wanted.difference(&compared).collect::<Vec<_>>(), Vec::<&String>::new(), "no case shows these");
+    assert!(compared.len() > 30, "{}", compared.len());
 }

@@ -80,6 +80,17 @@ fn a_description_with_a_mistake_writes_nothing() {
         ("\"clip\": {\"since\": 1, \"type\"", "\"clip\": {\"since\": 2, \"type\"", "objects.clip: since is not a version from 1 to 1"),
         ("\"of\": \"clip\", \"since\": 1, \"says\": \"`low`", "\"of\": \"clop\", \"since\": 1, \"says\": \"`low`", "the rule \"a reversed clip\" is of no element"),
         ("\"default\": \"plain\"", "\"default\": \"plane\"", "not one of its words"),
+        ("\"type\": \"Anchor\", ", "", "shapes.label.anchor: \"word\" with \"anchors\" cannot be written in TypeScript"),
+        ("\"type\": \"Clip\", ", "", "clip: \"\" is no name of a type"),
+        ("\"type\": \"Clip\"", "\"type\": \"Sort\"", "or that of another one"),
+        ("\"type\": \"TimeForm\", ", "\"type\": \"time form\", ", "\"time form\" is no name of a type"),
+        ("\"or_null\": \"when not known\", \"needed\": true", "\"or_null\": \"when not known\", \"needed\": \"true\"", "parts.progress.fraction: needed is said with true"),
+        ("\"fraction\": {", "\"a fraction\": {", "\"a fraction\" cannot be a name"),
+        ("\"longest_group\": {\"is\"", "\"longest-group\": {\"is\"", "\"longest-group\" cannot be a name"),
+        ("\"top-left\": 1", "\"top left\": 1", "\"top left\" is no word"),
+        ("\"holds\": \"item\"", "\"holds\": \"places\"", "cannot be written in TypeScript"),
+        ("\"scale\": {\"holds\": \"number\"", "\"scale\": {\"holds\": \"place\"", "cannot be written in Rust"),
+        ("\"scale\": {\"holds\": \"number\", \"least\": 0.25, ", "\"scale\": {\"holds\": \"number\", ", "cannot be written in Rust"),
     ];
     for (number, (from, to, why)) in mistakes.into_iter().enumerate() {
         let copy = changed(&format!("elements-wrong-{number}"), SOURCE, from, to);
