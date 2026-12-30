@@ -13,7 +13,7 @@ pub struct Own;
 #[cfg(windows)]
 impl server::quiet_server::Ports for Own {
     fn listen(&self, address: std::net::SocketAddrV4) -> io::Result<std::net::TcpListener> {
-        leafpeek_windows::ports::listen_alone(address)
+        windows_dev::ports::listen_alone(address)
     }
 
     fn can_be_shared(&self) -> bool {

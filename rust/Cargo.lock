@@ -287,6 +287,7 @@ name = "leafpeek"
 version = "0.4.0"
 dependencies = [
  "jiff",
+ "leafpeek-around",
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
@@ -294,7 +295,7 @@ dependencies = [
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-market",
  "leafpeek-overlay",
  "leafpeek-picture",
@@ -307,8 +308,18 @@ dependencies = [
  "leafpeek-telling",
  "leafpeek-tracker",
  "leafpeek-types",
- "leafpeek-windows",
+ "leafpeek-windows-dev",
  "leafpeek-yaml",
+]
+
+[[package]]
+name = "leafpeek-around"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "leafpeek-files",
+ "leafpeek-telling",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -325,6 +336,7 @@ dependencies = [
 name = "leafpeek-dev"
 version = "0.4.0"
 dependencies = [
+ "crc32fast",
  "leafpeek",
  "leafpeek-debugger",
  "leafpeek-engine",
@@ -333,7 +345,7 @@ dependencies = [
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-market",
  "leafpeek-overlay",
  "leafpeek-picture",
@@ -347,7 +359,7 @@ dependencies = [
  "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
- "leafpeek-windows",
+ "leafpeek-windows-dev",
  "leafpeek-yaml",
  "miniz_oxide 0.9.1",
  "png",
@@ -410,21 +422,34 @@ dependencies = [
 name = "leafpeek-host"
 version = "0.4.0"
 dependencies = [
+ "leafpeek-around",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
  "leafpeek-helpers",
  "leafpeek-look",
- "leafpeek-mac",
+ "leafpeek-mac-dev",
  "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-screen",
  "leafpeek-system",
  "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-yaml",
+]
+
+[[package]]
+name = "leafpeek-link"
+version = "0.4.0"
+dependencies = [
+ "getrandom",
+ "leafpeek-around",
+ "leafpeek-files",
+ "leafpeek-types",
+ "tungstenite",
 ]
 
 [[package]]
@@ -438,13 +463,27 @@ dependencies = [
 name = "leafpeek-mac"
 version = "0.4.0"
 dependencies = [
- "block2",
  "leafpeek-look",
  "leafpeek-picture",
  "leafpeek-system",
  "libc",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+]
+
+[[package]]
+name = "leafpeek-mac-dev"
+version = "0.4.0"
+dependencies = [
+ "block2",
+ "leafpeek-mac",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "libc",
+ "objc2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
@@ -527,6 +566,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-screen"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-around",
+ "leafpeek-look",
+ "leafpeek-overlay",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-server"
 version = "0.4.0"
 dependencies = [
@@ -534,11 +585,11 @@ dependencies = [
  "getrandom",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-link",
  "leafpeek-system",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
  "png",
- "tungstenite",
 ]
 
 [[package]]
@@ -611,6 +662,16 @@ dependencies = [
  "leafpeek-look",
  "leafpeek-picture",
  "leafpeek-system",
+ "windows",
+]
+
+[[package]]
+name = "leafpeek-windows-dev"
+version = "0.4.0"
+dependencies = [
+ "leafpeek-picture",
+ "leafpeek-system",
+ "leafpeek-windows",
  "windows",
 ]
 

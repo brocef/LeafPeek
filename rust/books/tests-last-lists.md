@@ -75,7 +75,7 @@ On 2026-12-27 all drawings that the tests of these two files and of `test_groups
 | `test_the_limits_count_both_together`, `test_the_limits_count_the_three_together`, `test_the_items_of_both_are_gathered`, `test_its_items_are_gathered_too` | `host/tests/drawings.rs` |
 | `test_a_part_of_the_card_has_no_when` | f:check_panel "when …" |
 | `test_the_folders_in_its_texts_are_hidden_as_in_the_panel` (both) | `host/src/plugins/intake.rs`: `what_a_plugin_draws_shows_no_folder_of_this_computer` |
-| `test_the_overlay_draws_the_panel_alone`, `test_the_overlay_draws_the_same_with_and_without_it` | `host/src/screen/drawing.rs`: the overlay's side reads the panel, the shapes and the groups, and nothing else (by reading) |
+| `test_the_overlay_draws_the_panel_alone`, `test_the_overlay_draws_the_same_with_and_without_it` | `screen/src/drawing.rs`: the overlay's side reads the panel, the shapes and the groups, and nothing else (by reading) |
 
 ## tests/test_groups.py
 
@@ -161,10 +161,10 @@ On 2026-12-27 its 69 tests also ran with Rust's host in place of Python's (`pyth
 
 | File | Where |
 |---|---|
-| `tests/test_win_capture.py`, `tests/test_win_wgc_logic.py` | `rust/windows/tests/grab.rs` |
+| `tests/test_win_capture.py`, `tests/test_win_wgc_logic.py` | `rust/windows-dev/tests/grab.rs` |
 | `tests/test_win_windows.py` | `rust/windows/tests/choose.rs` |
-| `tests/test_win_wgc.py`, `tests/platform_contract/test_win_own_window.py` | `rust/windows/tests/own_window.rs`, on the PC only |
-| `tests/test_win_dpi.py`, `tests/test_win_permissions.py` | `rust/windows/tests/here.rs`, on the PC only: Windows itself is asked |
+| `tests/test_win_wgc.py`, `tests/platform_contract/test_win_own_window.py` | `rust/windows-dev/tests/own_window.rs`, on the PC only |
+| `tests/test_win_dpi.py`, `tests/test_win_permissions.py` | `rust/windows/tests/here.rs` and `rust/windows-dev/tests/here.rs`, on the PC only: Windows itself is asked |
 | `tests/test_win_drawing.py`, `tests/test_win_controls.py`, `tests/test_win_stacking.py`, `tests/test_win_overlay_logic.py`, `tests/test_win_text.py`, `tests/test_win_act_only.py`, `tests/platform_contract/test_win_overlay.py` | Function by function in `tests-windows.md` |
 
 ## Rules for the repository's files
@@ -178,7 +178,7 @@ On 2026-12-27 its 69 tests also ran with Rust's host in place of Python's (`pyth
 | `tests/test_untracked_pictures.py` | `repository/pictures.rs`; the helper that skips a test is Python's own |
 | `tests/test_reading_privacy.py` | `repository/private.rs` |
 | `tests/test_web_library.py` | `repository/web.rs` |
-| `tests/test_os_boundary.py` | In part. `repository/rules.rs`: only `mac`, `windows` and the two files that a web page calls may have `unsafe` code, which nearly every call of a system needs. That other packages ask nowhere which system it is, is no rule in Rust: a few do, with `cfg(windows)` |
+| `tests/test_os_boundary.py` | In part. `repository/rules.rs`: only `mac`, `windows`, `mac-dev`, `windows-dev` and the two files that a web page calls may have `unsafe` code, which nearly every call of a system needs. That other packages ask nowhere which system it is, is no rule in Rust: a few do, with `cfg(windows)` |
 | `tests/test_python_version.py`, `tests/test_tree_under_test.py` | Not needed: they are about which Python runs, and whose package it finds |
 
 ## What a Python program could do with LeafPeek

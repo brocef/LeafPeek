@@ -5,12 +5,12 @@ use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
-use leafpeek_windows::mouse::{button_at, meaning, scroll_at, steps};
-use leafpeek_windows::paint::{Clip, Cover, Font, Letters, Painter, compare as compared, overhang};
-use leafpeek_windows::stacking::{Above, Move, moved, walk};
 use serde_json::{Value, json};
 use system::{Rect, Shape};
 use web::proof::arrays::fraction;
+use windows_dev::mouse::{button_at, meaning, scroll_at, steps};
+use windows_dev::paint::{Clip, Cover, Font, Letters, Painter, compare as compared, overhang};
+use windows_dev::stacking::{Above, Move, moved, walk};
 
 #[cfg(windows)]
 use crate::mac::face;
@@ -89,7 +89,7 @@ fn lies_right(given: &Value) -> Option<bool> {
 /// Whether this is that version of Windows, such as "10.0.26300".
 fn here(version: &str) -> bool {
     #[cfg(windows)]
-    return leafpeek_windows::details::version() == version;
+    return windows_dev::details::version() == version;
     #[cfg(not(windows))]
     {
         let _ = version;
@@ -99,13 +99,13 @@ fn here(version: &str) -> bool {
 
 #[cfg(windows)]
 fn by_gdi(function: &str, given: &Value) -> Option<Value> {
-    let mut letters = leafpeek_windows::letters::GdiLetters::new().ok()?;
+    let mut letters = windows_dev::letters::GdiLetters::new().ok()?;
     if function == "drawn" {
         return drawn(given, &mut letters);
     }
     let texts = list(given, "texts", |asked| {
         let [text, face_name, weight, size] = asked.as_array()?.as_slice() else { return None };
-        let size = leafpeek_windows::paint::font_pixels(web::proof::arrays::number(size)?, 1.0);
+        let size = windows_dev::paint::font_pixels(web::proof::arrays::number(size)?, 1.0);
         Some((text.as_str()?.to_owned(), Font::of(face(face_name)?, weight.as_u64()?.try_into().ok()?), size))
     })?;
     Some(texts.iter().map(|(text, font, size)| fraction(f64::from(letters.measure(text, *font, *size).0))).collect())

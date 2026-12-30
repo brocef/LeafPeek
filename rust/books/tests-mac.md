@@ -70,7 +70,7 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 
 ## tests/test_processes.py
 
-| Python | Rust, in `mac/tests/processes.rs` |
+| Python | Rust, in `mac-dev/tests/processes.rs`; on being asked to stop, on files and on the system's name in `mac/tests/posix.rs` |
 |---|---|
 | `test_end_all_then_wait_ends_and_reaps_the_program_and_what_it_started` | `ending_a_program_ends_what_it_started_and_may_be_repeated` |
 | `test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_end_all_still_ends_what_it_started` | `a_program_that_ended_by_itself_keeps_its_exit_code_and_its_group_can_still_be_ended` |
@@ -143,7 +143,7 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 
 ## tests/platform_contract/test_contract.py
 
-| Python | Rust, in `mac/tests/live.rs`, all by hand with the game open |
+| Python | Rust, in `mac-dev/tests/live.rs`, all by hand with the game open |
 |---|---|
 | `test_a_frame_has_the_drawing_size_and_three_channels` | `a_picture_has_the_size_and_the_colours_of_the_game` |
 | `test_colours_are_blue_green_red` | `a_picture_has_the_size_and_the_colours_of_the_game` |
@@ -162,7 +162,7 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 
 ## tests/test_item_icons_fetching.py, what macOS does of it
 
-The rest is in `rust/server`. These are in `mac/src/web.rs`, and ask a server on this computer alone.
+The rest is in `rust/server`. These are in `mac-dev/src/web.rs`, and ask a server on this computer alone.
 
 | Python | Rust |
 |---|---|

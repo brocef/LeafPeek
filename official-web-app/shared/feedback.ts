@@ -38,8 +38,7 @@ export const FONT_SETS = ["auto", "crossover", "windows"] as const;
 export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
 /** The packages in the folder `rust/`, with which a place in LeafPeek begins since then. Each has its code in `src/`. */
-export const PACKAGES = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling",
-  "tracker", "types", "web", "windows", "yaml"] as const;
+export const PACKAGES = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
 const LEVELS = ["WARNING", "ERROR", "CRITICAL"] as const;
@@ -91,7 +90,8 @@ const fits = (pattern: RegExp, value: unknown) => (typeof value === "string" && 
 /** The name of a setting, a plugin, an area or a part of the log. */
 const NAME = /^[a-z][a-z0-9_.]{0,39}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
-const PLACE = /^[a-z0-9_/]{1,77}\.(py|rs):\d{1,7}$/;
+/** Only the first folder, a package of `PACKAGES`, may have a hyphen in its name. */
+const PLACE = /^(?=.{1,89}$)([a-z0-9_-]+\/)?[a-z0-9_/]+\.(py|rs):\d{1,7}$/;
 /** Control characters, those that change the direction of writing or have no width, line ends, and half a letter, which Postgres refuses. */
 const ODD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const free = (value: unknown, longest: number) => (typeof value === "string" && value !== "" && !ODD.test(value) && [...value].length <= longest ? value : undefined);
@@ -183,10 +183,10 @@ const LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [+-
 const FILE = /^\s*File "[^"]*\/leafpeek\/([a-z0-9_/]+\.py)", line (\d{1,7}), in [\w<>.]+$/;
 
 /** What the host says of a plugin that broke, as in a browser (rust/host/src/driven/direct.rs). What else is known of it is in a log that never leaves the browser. */
-const BROKE = / WARNING host\.driven: the plugin [a-z0-9_]+ broke at ([a-z0-9_/.: ]+)$/;
+const BROKE = / WARNING host\.driven: the plugin [a-z0-9_-]+ broke at ([a-z0-9_/.: -]+)$/;
 
 /** The first line of the error with which the reader broke off (web/library/src/reader/broke.ts). The place is its file, its line and the column, which is left out. */
-const BROKE_OFF = /^Error: LeafPeek broke at ([a-z0-9_/]+\.rs:\d{1,7}):\d+\.$/;
+const BROKE_OFF = /^Error: LeafPeek broke at ((?:[a-z0-9_-]+\/)?[a-z0-9_/]+\.rs:\d{1,7}):\d+\.$/;
 
 /** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks of version 0.3 and out of what the reader says. No text of a line is taken. */
 function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {

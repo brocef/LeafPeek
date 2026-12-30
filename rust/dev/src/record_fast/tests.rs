@@ -468,7 +468,7 @@ fn a_folder_outside_is_taken_and_made_where_it_is_the_data_folder() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_new_picture_that_was_not_copied_is_lost() {
-    use mac::stream::{Sign, Word};
+    use mac_dev::stream::{Sign, Word};
     let came = |word, dropped| here::came(Sign { at: 1.0, word, picture: None, dropped, age: None }, |_| None).what;
     assert!(matches!(came(Word::New, true), What::Lost) && matches!(came(Word::New, false), What::Lost));
     assert!(matches!(came(Word::Idle, false), What::Nothing));

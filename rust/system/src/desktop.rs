@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::home::shown;
+pub use crate::place::Target;
 use crate::programs::reason;
 use crate::{CommandLine, Input, OpenError, Opener, Output, Place, Processes, Program, Started};
 
@@ -20,24 +21,6 @@ pub const WAIT: Duration = Duration::from_secs(10);
 /// The name of the waiting threads.
 pub const THREAD: &str = "leafpeek opening";
 const UNSUPPORTED: &str = "Opening files is not supported on this system yet.";
-
-/// What a button opens.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Target {
-    pub place: Place,
-    /// A whole path, or the address.
-    pub at: String,
-    /// What to say when the file or folder is not there; empty for "<path> does not exist".
-    pub missing: String,
-    /// A folder of LeafPeek's own, which is made first.
-    pub make: bool,
-}
-
-impl Target {
-    pub fn new(place: Place, at: impl Into<String>) -> Self {
-        Self { place, at: at.into(), missing: String::new(), make: false }
-    }
-}
 
 /// Takes a text from any thread.
 pub type Tell = Arc<dyn Fn(&str) + Send + Sync>;

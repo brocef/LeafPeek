@@ -12,7 +12,7 @@ use crate::{read, top, tracked};
 const ALLOWED: [(&str, &str, &str); 3] = [
     ("rust/leafpeek/tests/old_folder.rs", "std::thread::sleep(longest);", "a made-up canvas, which waits as long as the program's loop asks"),
     ("rust/leafpeek/tests/run.rs", "std::thread::sleep(longest);", "a made-up canvas, which waits as long as the program's loop asks"),
-    ("rust/windows/tests/here.rs", "std::thread::sleep(Duration::from_millis(5));", "a program that is asked to stop, which nothing else can wake"),
+    ("rust/windows-dev/tests/here.rs", "std::thread::sleep(Duration::from_millis(5));", "a program that is asked to stop, which nothing else can wake"),
 ];
 
 /// The part of a file in `src/` that holds its tests: what follows `#[cfg(test)]`, when a module with a body begins there.

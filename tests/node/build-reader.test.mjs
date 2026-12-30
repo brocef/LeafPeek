@@ -64,7 +64,7 @@ test("a package that nobody approved stops the build", (t) => {
 
 test("every package that rust/approved.toml names is read", () => {
   const text = readFileSync(join(TREE, "rust", "approved.toml"), "utf8"), names = approvedIn(text);
-  assert.ok(names.has("sqlite-wasm-rs") && names.has("windows-time") && !names.has("mac/src/web.rs"));
+  assert.ok(names.has("sqlite-wasm-rs") && names.has("windows-time") && !names.has("mac-dev/src/web.rs"));
   assert.equal(names.size, text.split("[network]")[0].split("\n").filter((line) => line.includes(' = "')).length);
 });
 

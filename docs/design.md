@@ -141,7 +141,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code (`rust/server/src/page_link.rs` and `rust/server/src/page_link/`) and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -267,7 +267,7 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. Only these two may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -323,7 +323,7 @@ pub trait StopRequests {                   // every way the system asks this pro
 
 - A **process group** (POSIX) is a set of programs that can be sent one signal together. On POSIX a child starts as the leader of a new
   group, which holds it and everything it starts. It is never started by a copy of LeafPeek's own process (`fork`): macOS now and then ended such a copy
-  before the plugin's program had begun, when another thread was just using a part of the system for the first time (3 of 49 starts, 2026-12-28; `rust/mac/src/posix.rs`). `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
+  before the plugin's program had begun, when another thread was just using a part of the system for the first time (3 of 49 starts, 2026-12-28; `rust/mac-dev/src/processes.rs`). `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
   made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
@@ -433,7 +433,7 @@ assume the picture is clean.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the `objc2` packages.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
-  start on an even or an odd pixel. Nothing is copied on the way: macOS' bytes are read where they are, and the game's own pixels, without the title bar, are written once (`Taken` in `rust/mac/src/grab.rs`, 2026-12-28). A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac/src/capture.rs`): it takes the window that the last look
+  start on an even or an odd pixel. Nothing is copied on the way: macOS' bytes are read where they are, and the game's own pixels, without the title bar, are written once (`Taken` in `rust/mac-dev/src/grab.rs`, 2026-12-28). A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac-dev/src/capture.rs`): it takes the window that the last look
   found, never searches the list of windows, and gives up when the next look is due. While macOS still works on one that came too late, no other is asked for.
   ScreenCaptureKit reports its result asynchronously. The Mac `FrameSource` hides that: it runs ScreenCaptureKit
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
@@ -445,7 +445,7 @@ assume the picture is clean.
 
 ### 5.3a Windows implementation
 
-`rust/windows/`, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
+`rust/windows/` with `rust/windows-dev/`, which takes the pictures and starts programs, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
 facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
@@ -529,7 +529,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 ### 5.4 What a new platform has to provide
 
-A `WindowFinder` and `FrameSource` that pass the live tests of the packages for the two systems (`rust/mac/tests/live.rs`,
+A `WindowFinder` and `FrameSource` that pass the live tests of the packages for the two systems (`rust/mac-dev/tests/live.rs`,
 with the game open). They check that:
 
 - a frame's size equals the reported drawing size, with three channels;
@@ -3714,7 +3714,7 @@ computer, all plugins share the host's overlay.
 - **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame. If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/server/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
@@ -3976,11 +3976,15 @@ LeafPeek/
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings
+    around/                # what the host and the overlay are handed: the time, a pause, and the logs with their files
     host/                  # settings, plugins and their programs, and what the displays are shown
-    server/                # the local page's server, the overlay's connection with a page, item icons
+    screen/                # what a view of the host looks like on the overlay, and what its buttons do
+    link/                  # the overlay's connection with a page in the browser, and taking a port
+    server/                # the local page's server, and item icons
     overlay/               # where everything on the overlay stands, without a call to the system
     system/                # what LeafPeek asks of an operating system (section 5)
-    mac/  windows/         # how each system does it; the only places with system calls
+    mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
+    mac-dev/  windows-dev/ # the same for developers' programs: taking pictures, https, starting programs. These four are the only places with system calls
     frames/                # recordings, clips, labels, and pictures sent as differences
     leafpeek/              # the program: its commands (section 13)
     web/                   # the entry points for the worker of a web page
@@ -3999,7 +4003,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac` and `windows` call the system.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`: the overlay is to be a program without them.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.

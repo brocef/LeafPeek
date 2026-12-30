@@ -860,9 +860,9 @@ fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
     let run = run_on(&folder.0, &["run", "--port", "0"], Given::default());
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
     assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. "), "{running}");
+    when("a plugin that runs has no folder", || keepers.iter().all(|(name, _)| folder.0.join("plugin-data").join(name).exists()).then_some(())); // made at the first step, which may come after that line; asked to end before it, none starts
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
-    assert!(keepers.iter().all(|(name, _)| folder.0.join("plugin-data").join(name).exists()));
 }
 
 #[test]

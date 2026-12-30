@@ -17,7 +17,7 @@ import { PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, t
 /** Of the repository. Its longest paths, which Windows refuses, are elsewhere. */
 export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library/package.json", "web/local-app/package.json"];
 const SYSTEMS = { "darwin arm64": "mac-arm64", "win32 x64": "windows-x64" }; // what is given out, by the names that Node has for a computer
-const OLDEST_MAC = "14.0"; // the first with SCScreenshotManager, by which rust/mac takes its pictures
+const OLDEST_MAC = "14.0"; // the first with SCScreenshotManager, by which rust/mac-dev takes its pictures
 const SUMS = "SHA256SUMS.txt", LICENCES = "LICENCES.txt", START = "Start LeafPeek.command";
 const IN_THE_PAGE = ["react", "react-dom", "scheduler"]; // the packages from outside in the web page that is in the program
 const REACT_S = "https://github.com/facebook/react";

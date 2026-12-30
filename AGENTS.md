@@ -1,6 +1,6 @@
 # LeafPeek — instructions for coding agents
 
-LeafPeek is an open-source Python framework for building read-only analysis tools for MapleStory Classic
+LeafPeek is an open-source framework, written in Rust, for building read-only analysis tools for MapleStory Classic
 World. It works only from pictures of the game's screen. The design is in `docs/design.md`; read it before
 changing anything, and keep it up to date when a decision changes.
 
@@ -26,13 +26,13 @@ Run `tcw validate` before committing.
 - Never use the game's own JPEG screenshots to build templates or tests; they lose detail (design section 10).
 - Whole recorded frames show other players' names and chat. Keep them out of the repository; only cropped,
   blurred panel areas may be committed (design section 14.5). The README's pictures alone may show the real game, made by
-  `tools/readme_pictures.py` with every name and all chat under full black (docs/screenshots/README.md).
+  `cargo dev readme-pictures` with every name and all chat under full black (docs/screenshots/README.md).
 - A picture that shows players' names may sit inside the repository's folders only if its name ends in `.untracked.png`.
   Git ignores that ending and a test fails if such a file is tracked; never force one in with `git add -f`. A test that uses
-  one gets it through `untracked_picture` in `tests/untracked_pictures.py`, which skips the test where the picture is absent.
+  one says that it was left out where the picture is absent.
   Whole frames still stay in the data folder (design section 14.5).
 - The owner reviews each change under `web/library/src/share/` (the share kit) before it is merged (design section 2).
-- A person reviews each change to `leafpeek/host/page_link.py`, the overlay's connection with a page in the browser, before it is merged (design section 2).
+- A person reviews each change to `rust/link/`, the overlay's connection with a page in the browser, before it is merged (design section 2).
 - A change to what LeafPeek works with (a system, a way pictures arrive, window sizes, full screen, UI Size, or a reader's limits on
   Windows or from a browser) updates `docs/compatibility.md` in the same change, as its "Keeping this current" says.
 - When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`
@@ -40,52 +40,45 @@ Run `tcw validate` before committing.
   process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
   (docs/recordings.md, "Watching for results" and "Reports").
 - LeafPeek's look (colours, type, spacing, corners) lives only in `leafpeek/look/look.json`. After editing it, run
-  `python -m leafpeek.look.build`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables, and
+  `cargo dev look` in `rust/`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables, and
   `web/library/look/`) by hand.
+- What a plugin can draw, and its limits, live only in `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements` in
+  `rust/`; never edit what that writes by hand (CONTRIBUTING.md).
 
 ## Development
 
-- Use the virtual environment in `.venv/` (set up as CONTRIBUTING.md says; it must be a Python that includes Tk,
-  for the label window). Run `.venv/bin/python tools/test.py` after every change (on Windows, `.venv\Scripts\python
-  tools\test.py`): the tests in parallel, then the timing tests in one process. `.venv/bin/pytest` alone is the parallel
-  pass, the quicker check; add `-n 0` for one process (a debugger, a narrow filter). Never start more than two full runs at once.
-- Never add a fixed sleep to a test: wait on an event, a queue or a program's line, and poll only through `tests/waiting.py`
-  where nothing can signal (`tests/test_no_fixed_sleeps.py` checks it).
-- In a Git worktree the same command tests that worktree's code: the root `conftest.py` puts the tree first on the import path
-  and in `PYTHONPATH`, and stops the run (exit code 4) if `leafpeek` still comes from elsewhere (CONTRIBUTING.md, "Running
-  the tests").
-- In a Git worktree, run the commands that rewrite LeafPeek's own files (`tables update`, `tables icons`, `build-templates`, `minimap-font`,
-  `description-font`, and the look's build) from the worktree's top folder with the main tree's Python:
-  `<main tree>/.venv/bin/python -m leafpeek <command>`, or `-m leafpeek.look.build`. The main tree's `leafpeek` program refuses
-  them there. `tools/learn_pictures.py` and `tools/cut_pointer_hand.py` need `PYTHONPATH=<worktree>` before the main tree's
-  Python (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
-- On Windows the tests choose their temporary folder themselves (`C:\Temp\leafpeek-tests`, outside the home folder), so no
-  setting is needed. No test uses `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py`: a test stops a
-  program it started with `stoppable=True` through `Child.ask_to_stop` (on Windows, Ctrl+Break to that program's own group),
-  and asks whether a program it started still runs with `tests/system_help.alive`.
-- Tests that need the running game, and the project owner at the Mac, are skipped unless `LEAFPEEK_LIVE=1`
-  is set (for example `LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract`). Only run them when the
-  project owner says the game is open.
-- `tests/conftest.py` refuses any write or deletion in the owner's data folder, and in the home folder outside the repository,
-  and fails a test whose threads are still running 5 seconds after it ends (and the whole run for a thread still running, or
-  refused, after the last test). A refusal is a defect to fix, not a check to loosen. It covers only what the test process
-  itself writes, through Python or `cv2.imwrite`: not programs a test starts, not other C code, not SQLite's `ATTACH`, not
-  writes through a folder handle (`os.open` with `dir_fd`), and not changes through a file already open (`fchmod`, `fchown`,
-  `futimes`).
-- Tests cannot reach the internet: `tests/conftest.py` fails a test that connects to another computer or looks up its name, and https
-  from programs that tests start goes to a closed port. Use a small server on `127.0.0.1`.
-- After changing a reader, the engine or `tools/reader-packages.json`, see that `tests/test_reader_in_browser.py` ran and was not skipped (`-rs`). Its downloads come once, by `python tools/build_reader.py
-  --download-only`. A new version in that list is a dependency: the owner approves it (docs/browser-reader.md).
-- Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
+- Run every cargo command in `rust/`: only there do the compiler's version and the options count. Run `cargo dev test` after every change; `cargo dev test <package>` is the quicker check.
+  Never start more than two full runs at once.
+- Before each commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`, and `cargo run -q -p leafpeek -- check-rules .`, which must exit 0. After a change to the reader, the engine,
+  the helpers, a plugin or `types` also `cargo build -p leafpeek-web --target wasm32-unknown-unknown`.
+- `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev` and the two files that a web page calls
+  (`rust/web/src/exports.rs`, `page_exports.rs`); each use says why it is sound.
+- Clock, time zone, disk and network are handed in, never asked for in the middle.
+- Never add a fixed wait to a test: wait for a channel, a condition or a program's end, with a limit that makes it fail (`rust/dev/tests/repository/waits.rs` looks for it). Poll only where nothing can signal, in
+  `rust/leafpeek/tests/` through `when` in `common/mod.rs`. Mark a test of a time with `timing_` in its name.
+- A test stops only programs that it started itself, by what it got at their start (`ask_to_stop`, or `kill` in a `Drop`), and waits for the end of each thread that it started. Nothing checks either (CONTRIBUTING.md, "Rules for tests").
+- A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder. A refusal is a fault to mend, not a check to loosen (CONTRIBUTING.md,
+  "Rules for tests", says what is not covered). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
+- The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test in Rust; a wanted change is named in the comparison with its reason (CONTRIBUTING.md,
+  "Answer books").
+- A package from outside needs the owner's approval before it goes into `rust/Cargo.toml` and `rust/approved.toml`.
+- Version 0.3, in Python, is at the tag `last-python`. Comments that say "Follows `….py`" name its files. No `.py` file comes back outside `docs/work/` (`rust/dev/tests/repository/python.rs`).
+- In a Git worktree, run every command in that worktree: `cargo dev` builds the code of the copy it is started in, and changes that copy's files alone. For web work run `npm ci` there first; never link
+  another folder's `node_modules/`.
+- Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). On a Mac only run them when the
+  project owner says the game is open. On Windows the live tests show windows of their own: run them only when the owner says so, with the game closed.
+- To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`.
+- After changing the reader, the engine, a plugin, `web/library/src/reader/` or `web/library/src/overlay/`, run `npm run test:browser` at the repository's root, and see that nothing was skipped. It needs
+  the built library and page (`npm run build`, `npm run build:reader-page`).
 - After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
   check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
   web work").
-- The official LeafPeek web app lives only in `official-web-app/` and is no part of the library. Nothing in `leafpeek/`, `web/`,
-  `examples/`, `guides/`, `tools/` or `tests/` may use or name it (`tests/test_official_web_app_apart.py`).
+- The official LeafPeek web app lives only in `official-web-app/` and is no part of the library. Nothing in `leafpeek/`, `rust/`, `web/`,
+  `guides/`, `tools/` or `tests/` may use or name it (`rust/dev/tests/repository/apart.rs`).
 - After changing the web app, run `npm test` and `npm run test:full` in that folder; after changing `web/library/`, run `npm run library`
   there first. Only its `shared/sign-in.ts` imports the sign-in library, and merged migration files are never edited.
-- Never edit `leafpeek/host/web/app/` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
-  `npm run build:app` and commit what it writes; `tests/test_built_app.py` fails until then.
+- Never edit `leafpeek/host/web/app/` or `web/library/reader/worker.js` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
+  `npm run build:app` and commit what it writes; `rust/dev/tests/repository/built.rs` fails until then.
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
 - Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.
   Tests make their own small recordings from generated pictures.

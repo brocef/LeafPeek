@@ -92,7 +92,7 @@ pub struct Taken {
 }
 
 /// The core's own name among the owners of settings. In `earlier` and in the overlay's file it stands beside the plugins' names, so no plugin may have it.
-const CORE: &str = "core";
+pub const CORE: &str = "core";
 
 /// The view as it may be drawn, or the place of the mistake for which nothing of it is taken.
 pub fn check_view(view: &Json) -> Checked<Taken> {

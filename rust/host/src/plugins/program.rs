@@ -390,7 +390,7 @@ mod tests {
     impl Tried {
         /// A run of these words, in a folder of its own. `clock` is what it takes for the time.
         fn new(command: &[&str], clock: Clock) -> Self {
-            Self::with(Arc::new(mac::posix::PosixProcesses), command, clock)
+            Self::with(Arc::new(mac_dev::posix::PosixProcesses), command, clock)
         }
 
         fn with(processes: Arc<dyn Processes>, command: &[&str], clock: Clock) -> Self {
@@ -500,7 +500,7 @@ mod tests {
 
     impl Processes for Watched {
         fn start(&self, program: system::Program) -> std::io::Result<Box<dyn Child>> {
-            let child = mac::posix::PosixProcesses.start(program)?;
+            let child = mac_dev::posix::PosixProcesses.start(program)?;
             Ok(Box::new(Program(child, locked(&self.0).clone())))
         }
     }

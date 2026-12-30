@@ -5,6 +5,8 @@
 same answers as Python for all: 753 sequences of the counting rule alone and 525 of the whole plugin, of 419 test functions. No sequence had to be left out because Python itself failed at it.
 The book also has sequences written by hand for each limit from both sides (`tools/answers_tracker_limits.py`, `tools/answers_tracker_bag_limits.py`).
 
+The 91 sequences of the whole plugin, and more, are also in `tracker-played.jsonl.gz`, as messages for a version in another language (`faults-played.md`).
+
 What follows is what a sequence does not cover.
 
 | Test | In Rust |

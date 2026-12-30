@@ -31,7 +31,7 @@ const TIMING: &str = "timing_";
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 40] = [
+const BOOKS: [(&str, &str, Option<&str>); 42] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -53,6 +53,7 @@ const BOOKS: [(&str, &str, Option<&str>); 40] = [
     ("made.jsonl", "books", Some("")),
     ("making.jsonl.gz", "making", None),
     ("market-held.jsonl.gz", "evenings", None),
+    ("market-played.jsonl.gz", "played", None),
     ("market-store.jsonl.gz", "market-store", None),
     ("market-together.jsonl.gz", "together", None),
     ("market-visits.jsonl.gz", "visits", None),
@@ -68,6 +69,7 @@ const BOOKS: [(&str, &str, Option<&str>); 40] = [
     ("server.jsonl", "server", None),
     ("settings.jsonl.gz", "host-books", None),
     ("showable.jsonl", "showable", Some("rust/books/showable")),
+    ("tracker-played.jsonl.gz", "played", None),
     ("tracker.jsonl", "functions", None),
     ("tracker.jsonl", "through-overlay", None),
     ("windows.jsonl.gz", "windows", None),

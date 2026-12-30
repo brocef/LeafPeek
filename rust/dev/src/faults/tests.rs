@@ -115,6 +115,14 @@ fn beside_those_places_faults_are_planted() {
 }
 
 #[test]
+fn what_is_matched_may_have_blocks_of_its_own() {
+    for matched in ["if x { y } else { z }", "if x { y } else if y { z } else { x }", "if let Some(x) = y { x } else { z }", "match x { _ => y }", "unsafe { x }", "x"] {
+        let text = format!("fn f() -> i64 {{ match {matched} {{ Some(7) if x => {{ 24 }} _ => z }} }}");
+        assert_eq!(planted(&text, &["number"]), pairs(&[("24", "23"), ("24", "25")]), "{text}");
+    }
+}
+
+#[test]
 fn a_use_of_a_named_number_is_changed_and_its_value_told() {
     let near = [("NEAR (3)", "NEAR - 1"), ("NEAR (3)", "NEAR + 1"), ("NEAR (3)", "NEAR * 3 + 5")];
     assert_eq!(planted("const NEAR: i64 = 3;\nfn f() -> i64 { NEAR }", &[]), pairs(&near));

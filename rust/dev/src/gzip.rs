@@ -1,4 +1,4 @@
-//! Reads a text file, also one packed with gzip, as the larger answer books are.
+//! Reads and writes a text packed with gzip, as the larger answer books are.
 
 use std::path::Path;
 
@@ -36,4 +36,30 @@ pub fn text(file: &Path) -> Result<String, String> {
         bytes
     };
     String::from_utf8(bytes).map_err(|_| wrong("this is no UTF-8"))
+}
+
+/// The text packed. The same text gives the same bytes on every system: no time and no system stands in them.
+pub fn packed_text(text: &str) -> Vec<u8> {
+    const HEAD: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255];
+    let packed = miniz_oxide::deflate::compress_to_vec(text.as_bytes(), 9);
+    let length = text.len() as u32; // the format keeps the last 32 bits
+    [&HEAD[..], &packed, &crc32fast::hash(text.as_bytes()).to_le_bytes(), &length.to_le_bytes()].concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_packed_is_read_again() -> Result<(), String> {
+        let folder = std::env::temp_dir().join(format!("leafpeek-gzip-{}", std::process::id()));
+        let said = |error: std::io::Error| error.to_string();
+        std::fs::create_dir_all(&folder).map_err(said)?;
+        let (file, told) = (folder.join("book.jsonl.gz"), "{\"a\": 1}\n".repeat(1000));
+        std::fs::write(&file, packed_text(&told)).map_err(said)?;
+        let read = text(&file);
+        std::fs::remove_dir_all(&folder).map_err(said)?;
+        assert_eq!(read?, told);
+        Ok(())
+    }
 }

@@ -1,6 +1,6 @@
 # The Python tests of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells
 
-Where each test function of this part is covered. "book" is followed by the functions of `server.jsonl` (`tools/answers_server.py`). `link.rs` and `pages.rs` are in `rust/server/tests/`, the other Rust files in `rust/server/src/`. "Host" means that the test asks the host, a plugin or the whole program: it belongs to the list of that part.
+Where each test function of this part is covered. "book" is followed by the functions of `server.jsonl` (`tools/answers_server.py`). `pages.rs` is in `rust/server/tests/` and `link.rs` in `rust/link/tests/`. `page_link/`, `port.rs` and `sending.rs` are in `rust/link/src/`, the other Rust files in `rust/server/src/`. "Host" means that the test asks the host, a plugin or the whole program: it belongs to the list of that part.
 
 In other files: `tests/test_item_icons.py` (which picture an item has, and the command that makes the list), `tests/test_item_icons_host.py` and `tests/test_item_icons_overlay.py` belong to the tables, the host and the overlay. What `diagnostics.py` decides is in the book under watcher and notice; its tests in `tests/test_run.py` and `tests/test_clips.py` go through the program and the recorder.
 
@@ -177,8 +177,8 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_program_on_this_computer_s_own_address_stops_a_start_on_all_addresses` | `pages.rs`: `a_port_that_another_program_serves_is_refused_for_every_address_too` |
 | `test_a_start_on_all_addresses_also_asks_the_network_address` | `quiet_server.rs`: `a_served_port_is_looked_for_at_every_address_that_the_server_would_have` |
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `pages.rs`: `it_answers_from_start_to_stop_and_gives_the_port_back` |
-| `test_what_counts_as_served` | `quiet_server.rs`: the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs`: `a_served_port_is_not_looked_for_where_that_says_nothing` |
+| `test_what_counts_as_served` | `port.rs`: the same name |
+| `test_no_connection_is_tried_where_it_says_nothing` | `port.rs`: `a_served_port_is_not_looked_for_where_that_says_nothing` |
 | `test_a_leafpeek_server_that_is_asked_ends_that_connection_at_once` | `pages.rs`: `a_connection_that_ends_without_a_question_is_over_at_once` |
 
 ## tests/test_logs.py
@@ -296,19 +296,19 @@ No test in Python: a log's file stays open between two lines, so another program
 | `test_a_file_that_unpacks_to_much_more_is_not_unpacked` | book: picture |
 | `test_the_address_is_osms_s_and_no_other` | book: icon address |
 | `test_an_icon_is_fetched_kept_and_given_out` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
-| `test_the_request_holds_nothing_of_the_player` | `rust/mac/src/web.rs` on a Mac: the same name |
+| `test_the_request_holds_nothing_of_the_player` | `rust/mac-dev/src/web.rs` on a Mac: the same name |
 | `test_no_thread_starts_before_an_icon_is_asked_for` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
 | `test_an_item_that_is_not_in_the_table_causes_no_request` | `item_icons/tests.rs`: `an_icon_is_fetched_kept_and_given_out` |
-| `test_a_redirect_is_not_followed` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac/src/web.rs` on a Mac: `a_redirect_is_the_answer_and_is_not_followed` |
+| `test_a_redirect_is_not_followed` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac-dev/src/web.rs` on a Mac: `a_redirect_is_the_answer_and_is_not_followed` |
 | `test_a_bad_answer_is_neither_kept_nor_given_out_nor_asked_for_again` | `item_icons/tests.rs`: `a_bad_picture_is_neither_kept_nor_asked_for_again` |
-| `test_the_size_is_limited_also_when_the_server_does_not_say_it` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
-| `test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest` | `rust/mac/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
-| `test_an_answer_that_goes_on_past_the_time_limit_is_given_up` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
+| `test_the_size_is_limited_also_when_the_server_does_not_say_it` | `item_icons/tests.rs`: `what_an_answer_is_worth`; `rust/mac-dev/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
+| `test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest` | `rust/mac-dev/src/web.rs` on a Mac: `what_is_too_large_is_left_without_waiting_for_the_rest` |
+| `test_an_answer_that_goes_on_past_the_time_limit_is_given_up` | `rust/mac-dev/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
 | `test_a_server_that_never_answers_is_given_up` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
 | `test_a_connection_that_ends_early_is_tried_again` | `item_icons/tests.rs`: `what_an_answer_is_worth` |
 | `test_whatever_a_server_sends_the_downloads_go_on` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
-| `test_a_download_ends_within_its_limit_however_slowly_the_other_side_goes_on` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
-| `test_a_silence_is_cut_off_at_the_limit_of_the_whole_download` | `rust/mac/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
+| `test_a_download_ends_within_its_limit_however_slowly_the_other_side_goes_on` | `rust/mac-dev/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
+| `test_a_silence_is_cut_off_at_the_limit_of_the_whole_download` | `rust/mac-dev/src/web.rs` on a Mac: `silence_and_a_slow_answer_are_given_up`, `the_limits_are_those_that_are_written` |
 | `test_the_certificate_exchange_gets_only_what_is_left` | The system's way over https, which fulfils `Web`: its limits and refusals are written at the trait |
 | `test_a_slow_answer_does_not_stop_the_others` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |
 | `test_a_name_that_is_slow_to_look_up_does_not_stop_the_others` | `item_icons/tests.rs`: `a_download_that_hangs_is_given_up_at_its_limit_and_stops_nobody` |

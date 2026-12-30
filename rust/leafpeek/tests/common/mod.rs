@@ -23,10 +23,10 @@ use system::web::{Answer, Web};
 use system::{CaptureFailure, Frame, FrameSource, GameWindow, Opener, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 
-#[cfg(windows)]
-use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
-use mac::posix::PosixProcesses as OwnProcesses;
+use mac_dev::posix::PosixProcesses as OwnProcesses;
+#[cfg(windows)]
+use windows_dev::processes::WinProcesses as OwnProcesses;
 
 /// A test's own prints never end it.
 static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);

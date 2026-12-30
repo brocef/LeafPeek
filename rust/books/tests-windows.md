@@ -4,8 +4,8 @@
 book. What GDI, Windows' library for drawing, measures and draws is compared only on the version of Windows that the book names, and is left out elsewhere:
 `text_widths`, and the cases of `drawn` with GDI's letters. The other cases of `drawn` have letters that are worked out, and run on every computer.
 
-The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs`, `own_window.rs` and `scaling.rs` in `rust/windows/tests/`,
-`canvas.rs`, `capture.rs`, `own.rs`, `permissions.rs`, `processes.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
+The other names are tests in Rust: `given_back.rs`, `here.rs`, `choose.rs` and `own_only.rs` in `rust/windows/tests/`; `grab.rs`, `here.rs`, `own_overlay.rs`, `own_window.rs` and `scaling.rs` in `rust/windows-dev/tests/`;
+`canvas.rs`, `own.rs`, `processes.rs` and `details.rs` in `rust/windows/src/`; `capture.rs`, `permissions.rs` and `processes.rs` in `rust/windows-dev/src/`; `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
   `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **They passed on
@@ -226,11 +226,11 @@ book does not come. Cases were added after that: a shape that changes at its pla
 
 | Python | Rust |
 |---|---|
-| `test_nothing_is_missing_where_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
+| `test_nothing_is_missing_where_windows_can_capture` | `here.rs`, `nothing_is_missing_and_a_window_that_is_gone_gives_no_picture` |
 | `test_an_older_windows_is_told_which_version_it_needs` | `permissions.rs`, `an_older_windows_is_told_which_version_it_needs` |
 | `test_a_windows_without_the_capture_classes_is_told_the_same` | the same |
 | `test_request_does_nothing` | not needed: Windows' part has no such function; the one of the trait does nothing |
-| `test_this_windows_can_capture` | `here.rs`, `windows_answers_the_questions_about_windows` |
+| `test_this_windows_can_capture` | `here.rs`, `nothing_is_missing_and_a_window_that_is_gone_gives_no_picture` |
 
 ## tests/test_win_stacking.py
 
@@ -447,8 +447,8 @@ Only what runs on Windows. The rest is in `tests-server.md`.
 | Python | Rust |
 |---|---|
 | `test_a_port_that_is_only_closing_is_used_again_at_once` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `server/tests/pages.rs`, `it_answers_from_start_to_stop_and_gives_the_port_back` |
-| `test_what_counts_as_served` | `server/src/quiet_server.rs`, the same name |
-| `test_no_connection_is_tried_where_it_says_nothing` | `quiet_server.rs` in `server`: `a_served_port_is_not_looked_for_where_that_says_nothing`, with a made-up system |
+| `test_what_counts_as_served` | `link/src/port.rs`, the same name |
+| `test_no_connection_is_tried_where_it_says_nothing` | `port.rs` in `link`: `a_served_port_is_not_looked_for_where_that_says_nothing`, with a made-up system |
 
 ## tests/test_web_page.py
 
@@ -458,7 +458,7 @@ Only what concerns Windows. The rest is in `tests-server.md`.
 |---|---|
 | `test_a_second_server_on_the_same_port_is_refused` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `leafpeek/tests/share.rs`, `what_cannot_start_is_one_line`, through the program's own way of taking a port |
 | `test_a_port_another_program_listens_on_is_refused` | `here.rs`, `a_port_is_taken_by_one_program_alone`; `leafpeek/tests/run.rs`, `a_port_in_use_stops_it_before_anything_is_written` |
-| `test_only_windows_keeps_a_port_to_itself` | which way is taken is settled when it is built: `quiet_server.rs` has none for Windows, and `leafpeek/src/ports.rs` has the one of `here.rs` |
+| `test_only_windows_keeps_a_port_to_itself` | which way is taken is settled when it is built: `link/src/port.rs` has none for Windows, and `leafpeek/src/ports.rs` has the one of `here.rs` |
 | `test_every_leafpeek_server_keeps_its_port_to_itself` | `run.rs` and `share.rs`, as above, for the page and the share; every server takes its port through the trait `Ports` |
 | `test_a_listed_path_with_a_colon_or_leading_out_through_a_link_is_never_served` | the server's book, `page` |
 

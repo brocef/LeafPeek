@@ -132,7 +132,7 @@ fn width(text: &str, size: f64, face: Face, weight: u16) -> f64 {
 
 #[cfg(target_os = "macos")]
 mod canvas {
-    use mac::{Content, in_memory, text_widths};
+    use mac_dev::{Content, in_memory, text_widths};
     use picture::Pixels;
     use system::{Dialog, Face, Shape};
 

@@ -7,8 +7,7 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
-pub(crate) use types::ui::check::SHORT_TITLE;
-use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, is_plugin_name};
+use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, is_plugin_name};
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART};
