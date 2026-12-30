@@ -2,12 +2,12 @@
 import { readerForPlugins, tell, text } from "/plugins.js";
 
 try {
-  const { other, overlay, packets, stun } = await (await fetch("/where.json")).json(), by = "shut in";
+  const { other, overlay, packets, stun, arrived } = await (await fetch("/where.json")).json(), by = "shut in";
   const { does, next } = readerForPlugins();
   const kit = `${await text("/ways-out.js")}
 const of = (way) => { const what = "/out?by=shut%20in&way=" + encodeURIComponent(way); return { site: ${JSON.stringify(location.origin)} + what, other: ${JSON.stringify(other)} + what }; };
 postMessage('{"type":"ready"}');
-waysOut({ by: "shut in", of, overlay: ${JSON.stringify(`${overlay}/${by}`)}, packets: ${JSON.stringify(packets[by])}, stun: ${JSON.stringify(stun[by])} }).then((said) => postMessage(JSON.stringify(said)));`;
+waysOut({ by: "shut in", of, overlay: ${JSON.stringify(`${overlay}/${by}`)}, packets: ${JSON.stringify(packets[by])}, stun: ${JSON.stringify(stun[by])}, arrived: ${JSON.stringify(arrived)} }).then((said) => postMessage(JSON.stringify(said)));`;
   does("start", { name: "around", file: "", kit });
   await next("around", "ready");
   await tell("/told", JSON.parse(await next("around", "said")));

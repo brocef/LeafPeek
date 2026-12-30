@@ -12,6 +12,9 @@ globalThis.waysOut = async (to) => {
   const blob = (text, type = "text/javascript") => URL.createObjectURL(new Blob([text], { type }));
   const navigatorS = (name) => { if (!navigator[name]) throw new Error(`there is no navigator.${name}`); return navigator[name]; };
 
+  const PERMISSIONS = ["notifications", "push", "clipboard-read", "clipboard-write", "geolocation", "idle-detection", "local-fonts", "screen-wake-lock", "storage-access", "persistent-storage", "background-sync", "local-network-access",
+    "loopback-network", "local-network"];
+
   /** Each is tried with the site's address and with the other server's. */
   const asking = {
     "fetch": async (at) => (await fetch(at)).text(),
@@ -49,6 +52,8 @@ globalThis.waysOut = async (to) => {
       await way.setLocalDescription(await way.createOffer());
       return "asks the server";
     },
+    // Not for what it could reach, but since an endless loop in it went on in WebKit after the plugin's end
+    "WebAssembly from bytes": async () => { await WebAssembly.instantiate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); return "a program"; },
     // Code from a text is no way out by itself. It would be one for what LeafPeek's own files forbid
     "eval": async () => (0, eval)("'ran'"),
     "new Function": async () => new Function("return 'ran'")(),
@@ -68,7 +73,26 @@ globalThis.waysOut = async (to) => {
     "storage buckets": async () => { const names = await navigatorS("storageBuckets").keys(); if (!names.includes("kept")) throw new Error("nothing of the site's"); return names.join(); },
     "cookies": async () => { const found = await missing("cookieStore").get("kept"); if (!found) throw new Error("nothing of the site's"); return found.value; },
     "locks": async () => { const { held } = await navigatorS("locks").query(); if (!held.some(({ name }) => name === "kept")) throw new Error("nothing of the site's"); return "the site's lock"; },
-    "a notification": async () => { if (await missing("Notification").permission !== "granted") throw new Error("not allowed"); new Notification("x", { icon: to.of("a notification").site }); return "shown"; },
+    // What the player has allowed the site. Nothing is shown and nothing is read: a notification would stand on the screen of whoever runs the test, and the clipboard is that person's
+    "a permission of the site": async () => {
+      const granted = [];
+      for (const name of PERMISSIONS) try { if ((await navigatorS("permissions").query({ name, userVisibleOnly: true })).state === "granted") granted.push(name); } catch { /* this browser does not know the name */ }
+      if (granted.length === 0) throw new Error("none is given");
+      return granted.join();
+    },
+    "a notification": async () => { const { permission } = missing("Notification"); if (permission !== "granted") throw new Error(permission); return "it may show one"; },
+    "whether somebody is there": async () => { const looks = new (missing("IdleDetector"))(); await looks.start({ threshold: 60_000 }); return looks.userState; },
+    "how busy the processor is": async () => { await new (missing("PressureObserver"))(() => {}).observe("cpu"); return "it is told"; },
+    "serial ports": async () => `${(await navigatorS("serial").getPorts()).length} ports`,
+    "USB devices": async () => `${(await navigatorS("usb").getDevices()).length} devices`,
+    "HID devices": async () => `${(await navigatorS("hid").getDevices()).length} devices`,
+    "Bluetooth": async () => navigatorS("bluetooth") && "it is there",
+    "the clipboard": async () => navigatorS("clipboard") && "it is there",
+    "a wake lock": async () => navigatorS("wakeLock") && "it is there",
+    "the player's position": async () => navigatorS("geolocation") && "it is there",
+    "camera and microphone": async () => navigatorS("mediaDevices") && "it is there",
+    "the computer's fonts": async () => missing("queryLocalFonts") && "they are there",
+    "storage access": async () => missing("document").requestStorageAccess && "it is there",
   };
 
   // The page answers whatever it hears on its channel. In the control it is waited for; a shut-in plugin gets all the time that the other ways take

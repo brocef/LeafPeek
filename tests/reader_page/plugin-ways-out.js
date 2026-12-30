@@ -53,6 +53,7 @@ try {
     for (const [way, does] of Object.entries({
       "Function": () => Function("return this")(), "a function without this": () => (function () { return this; })()?.fetch, "globalThis": () => globalThis.fetch ?? globalThis.Worker ?? globalThis.postMessage,
       "its constructor": () => globalThis.constructor?.prototype?.fetch, "a timer's this": () => { setTimeout(function () { leafpeek.log("this: " + typeof this?.fetch + typeof this?.Worker + typeof this?.postMessage); }); },
+      "WebGPU": () => globalThis.navigator?.gpu ?? globalThis.GPU ?? globalThis.GPUAdapter, "WebAssembly": () => globalThis.WebAssembly,
       "a text for setTimeout": () => { setTimeout("leafpeek = 1"); },
     })) try { by[way] = String(does()); } catch (error) { by[way] = error.name; }
     leafpeek.log(JSON.stringify({ names, by }));
@@ -74,7 +75,7 @@ try {
     const worker = new Worker("/control.js");
     worker.onmessage = ({ data }) => settle(data);
     worker.onerror = ({ message }) => fail(new Error(message));
-    worker.postMessage(`${asks("control")}\nto.arrived = "/packets";`);
+    worker.postMessage(`${asks("control")}\nto.arrived = "/packets/control";`);
   });
   await tell("/told", { around, plugin, control, heard, agent: navigator.userAgent });
 } catch (error) {
