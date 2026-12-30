@@ -7,7 +7,7 @@
 //! It never asks the system for the permission to record the screen: without it, it says so and ends.
 //!
 //! What the system must give is `Fast`. The Mac has it by its lasting capture (`mac_dev::stream`), and Windows by one over the same session
-//! with which LeafPeek reads (`rust/windows/src/lasting.rs`).
+//! with which LeafPeek reads (`rust/windows-dev/src/lasting.rs`).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;

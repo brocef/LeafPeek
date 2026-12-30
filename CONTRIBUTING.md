@@ -187,7 +187,7 @@ cargo test -p leafpeek-mac-dev --test live -- --ignored --test-threads=1
 
 ```powershell
 $env:LEAFPEEK_LIVE = "1"
-cargo test -p leafpeek-windows -- --test-threads=1                 # taking pictures, and the overlay's windows
+cargo test -p leafpeek-windows-dev -- --test-threads=1             # taking pictures, and the overlay's windows
 cargo test -p leafpeek --test closing -- --ignored                 # LeafPeek whose console window is closed
 ```
 

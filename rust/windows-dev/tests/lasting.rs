@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use leafpeek_windows::choose::{GAME_CLASS, Seen, window_from};
-use leafpeek_windows::grab::{Asks, Picture, Session, Trouble};
-use leafpeek_windows::lasting::{Lasting, Next};
+use leafpeek_windows_dev::choose::{GAME_CLASS, Seen, window_from};
+use leafpeek_windows_dev::grab::{Asks, Picture, Session, Trouble};
+use leafpeek_windows_dev::lasting::{Lasting, Next};
 use picture::{Area, Pixels};
 use system::{CaptureReason, Rect, Size};
 

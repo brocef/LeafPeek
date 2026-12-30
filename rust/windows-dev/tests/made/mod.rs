@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use leafpeek_windows::WinWindowFinder;
-use leafpeek_windows::scaling::PhysicalPixels;
+use leafpeek_windows_dev::WinWindowFinder;
+use leafpeek_windows_dev::scaling::PhysicalPixels;
 use system::WindowFinder;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, InvalidateRect, PAINTSTRUCT, UpdateWindow};

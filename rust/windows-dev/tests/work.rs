@@ -5,8 +5,8 @@
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-use leafpeek_windows::memory::used;
-use leafpeek_windows::work::{processor_time, programs_time};
+use leafpeek_windows_dev::memory::used;
+use leafpeek_windows_dev::work::{processor_time, programs_time};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 

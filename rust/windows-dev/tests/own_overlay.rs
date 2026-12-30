@@ -15,7 +15,7 @@ mod made;
 
 use std::time::{Duration, Instant};
 
-use leafpeek_windows::{WinCanvas, WinWindowFinder, frame_source};
+use leafpeek_windows_dev::{WinCanvas, WinWindowFinder, frame_source};
 use system::{Action, Button, Canvas, Colour, Drag, Dragged, Event, FrameSource, GameWindow, Outline, RoundedBox, ScrollArea, Shape, Wheel, WindowFinder};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC};
@@ -48,7 +48,7 @@ impl Scene {
         static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let alone = ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         // Every measurement of the test is in the screen's own pixels
-        leafpeek_windows::scaling::prepare_process();
+        leafpeek_windows_dev::scaling::prepare_process();
         let canvas = WinCanvas::new().unwrap();
         let (drawing, controls) = canvas.numbers().unwrap();
         Self { _alone: alone, game: Own::new(class), finder: WinWindowFinder { class: class.to_owned() }, canvas, drawing: handle(drawing), controls: handle(controls) }

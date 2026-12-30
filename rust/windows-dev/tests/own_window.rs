@@ -9,7 +9,7 @@ mod made;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use leafpeek_windows::{WinWindowFinder, frame_source};
+use leafpeek_windows_dev::{WinWindowFinder, frame_source};
 use system::{CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked, WindowFinder};
 
 use made::{BACKGROUND, Do, LONG, MARK, Own, SQUARE, may_show};
