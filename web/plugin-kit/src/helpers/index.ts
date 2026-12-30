@@ -1,4 +1,5 @@
 // What `leafpeek.helpers` holds. docs/plugins.md, "The kit's helpers", has an example of each.
+import { lookedAt } from "./common.js";
 import { covered } from "./covered.js";
 import { compareLetters, sameName } from "./names.js";
 import { Presence } from "./presence.js";
@@ -29,6 +30,8 @@ export interface Helpers {
   readonly shopWindow: typeof SHOP_WINDOW;
   /** Where the mouse can be while a description shows. */
   readonly hoveredPoints: typeof hoveredPoints;
+  /** When a value was last read in a new look at the game. */
+  readonly lookedAt: typeof lookedAt;
   /** The event `whereabouts_changed` in words. */
   readonly whereaboutsInWords: typeof whereaboutsInWords;
   /** Whether two names of players are the same. */
@@ -47,6 +50,7 @@ export const HELPERS: Helpers = Object.freeze({
   covered,
   shopWindow: SHOP_WINDOW,
   hoveredPoints,
+  lookedAt,
   whereaboutsInWords,
   sameName,
   compareLetters,

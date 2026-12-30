@@ -1,8 +1,10 @@
 // The kit's helpers against the answer book that those in Rust are held to, rust/books/helpers.jsonl. tests/node/plugin-kit-helpers.test.mjs asks both what the book does not.
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import type { State } from "../src/index.js";
 import { equal, rounded, sum } from "../src/helpers/common.js";
 import { HELPERS } from "../src/helpers/index.js";
+import { state } from "../src/testing.js";
 import { ELSEWHERE, answer, unpacked } from "./helpers-answers.js";
 import { isItem } from "./item-names.js";
 
@@ -50,6 +52,13 @@ test("a rate that has its own time left out forgets what it no longer needs, and
   const shared = new HELPERS.RateTracker({ minutes: 1, leftOut });
   for (const time of [0, 1000, 2000]) shared.add(time, 1);
   expect(leftOut.all()).toEqual([[100, 200]]);
+});
+
+test("a value was looked at when it was read, or when the newest new picture came if that was before", () => {
+  // As State::looked_at in rust/types/src/protocol.rs. The answers of the shop's helpers rest on it too
+  const at = (newest: number | null) => HELPERS.lookedAt(state({ level: 3 }, { time: 8, new_picture_time: newest }) as State, "level");
+  expect([at(8), at(5), at(9), at(null)]).toEqual([8, 5, 8, 8]);
+  expect(HELPERS.lookedAt(state() as State, "level")).toBeNull();
 });
 
 test("names count as the same with I and l alike, and letters speak for and against one", () => {

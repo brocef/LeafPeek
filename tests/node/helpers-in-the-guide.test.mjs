@@ -69,6 +69,12 @@ test("places in the shop's window", async () => {
   assert.deepEqual(drawing.shapes, [{ shape: "line", x1: 110, y1: 522, x2: 110, y2: 594, tone: "good" }]);
 });
 
+test("whether a look is new", async () => {
+  const seen = (time, newest) => at(time, { player_shop: shop([]) }, { new_picture_time: newest });
+  const drawings = await shown("Whether a look is new", [at(1), seen(2, 2), seen(3, 2), seen(4, 4)]);
+  assert.deepEqual(drawings.map((drawing) => texts(drawing)[0].number), [0, 1, 1, 2]);
+});
+
 test("the world and the channel in words", async () => {
   const changed = (server, channel) => [event("whereabouts_changed", { server, channel, since: null }), at(1)];
   const drawings = await shown("The world and the channel in words", [...changed("Windia", 3), ...changed("Windia", 5), ...changed(null, null)]);

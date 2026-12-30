@@ -205,6 +205,7 @@ test("two kills are counted", () => {
 | What stands in the rows that the mouse covers? | [`RememberedShop`](#the-rows-of-a-players-shop) |
 | The same for another list, such as the inventory? | [`covered`](#any-other-list-under-the-mouse) |
 | Where in the window is a row, and where is the mouse? | [`shopWindow`, `hoveredPoints`](#places-in-the-shops-window) |
+| Is this a new look at the game, or the last one again? | [`lookedAt`](#whether-a-look-is-new) |
 | Which world and channel is it now? | [`whereaboutsInWords`](#the-world-and-the-channel-in-words) |
 | Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
 
@@ -379,6 +380,24 @@ export default (leafpeek) => {
 
 - **`rows`** is 6, how many are in sight at once. **`pitch`** is from the top of one row to the top of the next. **`scrollEnd`** is the `scroll_position` of a list scrolled to its end.
 - **`hoveredPoints(place)`** gives the two points where the mouse can be while a description shows, from the `place` of an entry in `state.values.descriptions`. They are in pixels of `state.areas.descriptions`.
+
+### Whether a look is new
+
+While the game stands still, a browser sends its last picture again. `read_at` goes on then, though nobody looked anew. `lookedAt(state, name)` is when a value was last read in a new look, or `null` when it never was. This counts each look at a shop once:
+
+```js
+export default (leafpeek) => {
+  let last = null;
+  let looks = 0;
+
+  leafpeek.draw((state) => {
+    const looked = leafpeek.helpers.lookedAt(state, "player_shop");
+    if (looked !== null && looked !== last) looks += 1;
+    last = looked;
+    return [{ type: "stat", label: "Looks at the shop", value: { number: looks } }];
+  });
+};
+```
 
 ### The world and the channel in words
 

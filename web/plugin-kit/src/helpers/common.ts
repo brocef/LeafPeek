@@ -28,7 +28,10 @@ export function equal(one: unknown, other: unknown): boolean {
   return fields.length === Object.keys(other).length && fields.every(([name, value]) => Object.hasOwn(other, name) && equal(value, others[name]));
 }
 
-/** When this value was last read in a new look at the game. While a browser sends its last picture once more, `read_at` goes on and this stands still. */
+/**
+ * When this value was last read in a new look at the game, or null when it never was. While the game stands still a browser sends its last picture again: `read_at` then goes on, and
+ * this stands still. So a look is new when this has changed.
+ */
 export function lookedAt(state: State, name: keyof Values): number | null {
   const at = state.values[name]?.read_at ?? null;
   const newest = state.new_picture_time ?? null;
