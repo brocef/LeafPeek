@@ -7,11 +7,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     Nothing,
-    /// A plugin's own button, or a row of its table that can be clicked: the plugin is told the id.
-    Click {
-        plugin: String,
-        id: String,
-    },
+    /// What an element that a plugin drew does.
+    FromPlugin(FromPlugin),
     /// Folds a card to its title bar, or unfolds it.
     Fold(String),
     /// A card's "N more" and "Fewer".
@@ -34,6 +31,14 @@ pub enum Action {
     Capture,
     /// A button that only the settings window has.
     Window(WindowAction),
+}
+
+/// All that something made from a plugin's drawing can do. It is a type of its own so that nothing else can be given to such an element by mistake: `overlay` makes
+/// what it draws of a plugin with this one alone. A second kind here would let a plugin, or the page that sends its drawing, do more on the player's computer.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FromPlugin {
+    /// The plugin's own button, or a row of its table that can be clicked: the plugin is told the id.
+    Click { plugin: String, id: String },
 }
 
 /// What the buttons of the settings window do. `SettingsWindow::act` does what changes only the window itself.

@@ -41,10 +41,15 @@ const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
 const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1")
   .replaceAll(PANELS_SINCE.map((panel) => `, ${panel}`).join(""), "").replace(ANOTHER_PACE, "");
 
-/** A view without what is otherwise on purpose: the new panels, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
-function plainView(view) {
+/** A view without what is otherwise on purpose: the new panels, the version of the description of what can be drawn and where each plugin comes from, which Python did not say, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
+function plainView({ elements, ...view }) {
+  assert.ok(elements === undefined || elements === 1, `a view of version ${elements}`);
+  const plugins = view.plugins.map(({ from, ...plugin }) => {
+    assert.equal(from, elements && "leafpeek", `${plugin.name} comes from ${from}`);
+    return plugin;
+  });
   const core = view.declarations.core.map(({ no_limit, ...one }) => (one.name === "pictures_per_second" && one.maximum === 20 && no_limit === -1 ? { ...one, maximum: 5 } : { ...one, ...(no_limit === undefined ? {} : { no_limit }) }));
-  return { ...view, declarations: { ...view.declarations, core }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
+  return { ...view, plugins, declarations: { ...view.declarations, core }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
 }
 
 /** The steps at which Rust's Debugger draws more than Python's did. Both have had the same picture, but Python's Debugger had not yet drawn all of it. */

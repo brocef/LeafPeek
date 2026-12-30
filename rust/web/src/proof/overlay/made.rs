@@ -5,7 +5,7 @@ use std::sync::Arc;
 use look::Face;
 use overlay::Rect;
 use picture::Pixels;
-use system::{Action, Drag, Dragged, Shape, WindowAction};
+use system::{Action, Drag, Dragged, FromPlugin, Shape, WindowAction};
 
 use super::{Json, Object, whole};
 
@@ -37,7 +37,7 @@ fn words(name: &str, rest: impl IntoIterator<Item = Json>) -> Json {
 fn action(action: &Action) -> Json {
     match action {
         Action::Nothing | Action::Capture | Action::ToggleSettings | Action::ToggleDrawings | Action::Window(_) => Json::Null,
-        Action::Click { plugin, id } => words("click", [plugin.as_str().into(), id.as_str().into()]),
+        Action::FromPlugin(FromPlugin::Click { plugin, id }) => words("click", [plugin.as_str().into(), id.as_str().into()]),
         Action::Fold(card) => words("fold", [card.as_str().into()]),
         Action::MoreOrFewer(card) => words("more", [card.as_str().into()]),
         Action::Scroll { card, lines, most } => words("scroll", [card.as_str().into(), (*lines).into(), whole(*most)]),

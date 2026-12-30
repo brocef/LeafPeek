@@ -1,0 +1,24 @@
+"use client";
+// A plugin's name wherever a page says it. A plugin chooses its title freely, so the small word "file" stands before the title of each that was loaded from a file and did not come with LeafPeek, as on the overlay
+// (rust/overlay/src/sign.rs). No other file of the pages reads a plugin's title; test/pages/named.test.tsx looks at every page.
+import type { ReactNode } from "react";
+import type { ViewPlugin } from "../read/view.js";
+
+type Whose = Pick<ViewPlugin, "title" | "from">;
+
+/** On the page of such a plugin. */
+export const LOADED = "Loaded from a file";
+
+/** A picture to a screen reader, so that it says these words and not the short one. The space keeps them apart from the title. */
+const Sign = () => <><span className="lp-from-file" role="img" aria-label="from a file">file</span>{" "}</>;
+
+export const Named = ({ plugin }: { plugin: Whose }) => <>{plugin.from === "file" && <Sign />}{plugin.title}</>;
+
+/** The same where only plain text can stand: in a label that is heard, and in a sentence. */
+export const namedInWords = ({ title, from }: Whose): string => (from === "file" ? `from a file: ${title}` : title);
+
+/** A plugin's problem. LeafPeek's own words for one mostly begin with the title, which is then not said twice. */
+export function problemOf({ title, from, problem }: Whose & Pick<ViewPlugin, "problem">): ReactNode {
+  if (from !== "file") return problem;
+  return problem.startsWith(title) ? <><Sign />{problem}</> : <><Named plugin={{ title, from }} />{`: ${problem}`}</>;
+}

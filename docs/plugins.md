@@ -779,8 +779,12 @@ that needs to know where things stand reads the state, and does not wait for `st
 events that wait for a slow plugin are in docs/design.md, section 7.6.
 The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
-`title` is text of 1 to 40 letters, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
-plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
+`title` is text of 1 to 40 letters, of which at least one can be seen, without a line break or a hidden sign, such as one that turns the writing direction. It may not be `LeafPeek` or the title of a plugin that comes with
+LeafPeek, whatever its capitals and spaces. `short_title` keeps to the same, and may not be such a plugin's short title either. On the overlay your plugin's title has the word "file" before it, since it did not come with
+LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it.
+
+`command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
+plugin out, with a line in the log saying why. `short_title` is optional; one that is not text, is over 16 letters or breaks the rules above is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.
 
 `main.py`, drawn with UI parts and tones:
@@ -1343,6 +1347,7 @@ Some things are stricter than for a plugin:
 - **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row
   keeps a colour that is no tone's, which the host leaves in it. A row without a type inside a section or a `detail` is drawn as the line "Needs a newer
   LeafPeek", since the host passes it on as it came.
+- **A title** of which nobody sees anything, or one with a hidden sign or a line break, refuses the view, and so does a hidden sign in a group's description. Such a short title counts as not there.
 - **A label** is drawn at most 40 times the scale of the interface high. A larger one is made smaller.
 - **No plugin is named `core`,** and a view in which one is gets refused.
 - **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That

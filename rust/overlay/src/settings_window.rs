@@ -9,6 +9,8 @@
 
 use system::{Action, Button, Colour, Dialog, Drag, Line, Shape, Target, Text, WindowAction};
 
+use crate::sign::{self, LOADED, problem_of};
+
 /// Sizes in pixels of the interface; `PAD` is inside each row, from its left edge.
 pub const WIDTH: f64 = 300.0;
 const ROW: f64 = 20.0;
@@ -31,6 +33,8 @@ const FITS: usize = ((WIDTH - 2.0 * PAD) / (LETTER * LETTERS)) as usize;
 const RED: Colour = Colour::new(0xff, 0x50, 0x50);
 const LABEL: Colour = Colour::new(0xc0, 0xd0, 0xe0);
 const BORDER: Colour = Colour::new(0xa0, 0xb0, 0xc0);
+/// Letters that a row keeps for what is wrong with a plugin from a file.
+const LEAST_STATE: i64 = 12;
 const SHOW_MEANS: &str = "Whether this overlay draws the plugin. It goes on working while it is hidden.";
 
 /// A plugin as the window lists it.
@@ -38,6 +42,8 @@ const SHOW_MEANS: &str = "Whether this overlay draws the plugin. It goes on work
 pub struct ListedPlugin {
     pub name: String,
     pub title: String,
+    /// It did not come with LeafPeek.
+    pub from_file: bool,
     pub on: bool,
     /// Empty when nothing is wrong.
     pub problem: String,
@@ -297,8 +303,13 @@ impl SettingsWindow {
         }
         for (number, plugin) in plugins.iter().skip(self.first).take(LIST_ROWS).enumerate() {
             let is_chosen = chosen.is_some_and(|chosen| std::ptr::eq(chosen, plugin));
-            let title = format!("{}{}", if is_chosen { "▸ " } else { "" }, plugin.title);
-            let room = ((row_width - 2.0 * PAD) / (LETTER * LETTERS)) as i64 - python::count(&title) as i64 - 2;
+            let (mark, letters) = (if is_chosen { "▸ " } else { "" }, ((row_width - 2.0 * PAD) / (LETTER * LETTERS)) as i64);
+            let mut title = format!("{mark}{}", sign::named(&plugin.title, plugin.from_file));
+            if plugin.from_file {
+                // So that a long title never runs into what the row says at its right
+                title = cut(&title, letters - 2 - python::count(&state(plugin, LEAST_STATE)) as i64);
+            }
+            let room = letters - python::count(&title) as i64 - 2;
             let choose = Action::Window(WindowAction::Choose(plugin.name.clone()));
             sheet.button((2 + number) as f64, PAD, row_width, &title, choose, &state(plugin, room));
         }
@@ -313,7 +324,9 @@ impl SettingsWindow {
     fn draw_chosen(&self, sheet: &mut Sheet, chosen: &ListedPlugin, row: f64) {
         let problem_row = 2 + LIST_ROWS;
         let groups = chosen.groups.iter().take(MOST_GROUPS);
-        let words = if !chosen.problem.is_empty() {
+        let words = if !chosen.problem.is_empty() && chosen.from_file {
+            problem_of(&chosen.title, &chosen.problem)
+        } else if !chosen.problem.is_empty() {
             format!("{}: {}", chosen.title, chosen.problem)
         } else {
             match &self.pressed {
@@ -330,7 +343,14 @@ impl SettingsWindow {
         let start = Action::Window(WindowAction::Start { plugin: name.clone(), on: !chosen.on });
         let start = (if chosen.on { "Stop" } else { "Start" }, start, wide(&["Start", "Stop"]));
         sheet.buttons((problem_row + PROBLEM_ROWS) as f64, [opens("Configure", Target::Configure), start]);
-        sheet.buttons((problem_row + PROBLEM_ROWS + 1) as f64, [opens("Open logs", Target::Logs), opens("Report issue", Target::Report)]);
+        // LeafPeek's issues page is no help with somebody else's plugin, so the words stand in the button's place
+        let logs = opens("Open logs", Target::Logs);
+        let (last_row, beside) = ((problem_row + PROBLEM_ROWS + 1) as f64, PAD + logs.2 + 4.0 + PAD);
+        let report = (!chosen.from_file).then(|| opens("Report issue", Target::Report));
+        sheet.buttons(last_row, [logs].into_iter().chain(report));
+        if chosen.from_file {
+            sheet.text(last_row, LOADED, LABEL, beside);
+        }
         let wide = (WIDTH - 2.0 * PAD - 4.0 * (COLUMNS - 1) as f64) / COLUMNS as f64;
         let letters = ((wide - 2.0 * PAD) / (LETTER * LETTERS)) as i64 - 3 - 1; // beside "off" and a space
         let mut switch = |row: f64, column: usize, group: Option<&String>, words: &str, on: bool| {

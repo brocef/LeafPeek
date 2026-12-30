@@ -3451,6 +3451,14 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
 - **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
 - **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
+- **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
+  list `elements.ts`, and names no element itself.
+  - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **At most 20 notices stand in one panel** (decided 2026-12-30). Many newer parts whose groups differ in turn would each have one, and the overlay would refuse the drawing for its length. Past 20 a newer part is left out without a notice.
+  - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
+    that it names for version 2 into `prints`.
+  - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
+  - **A loosened rule between two fields is not found by the command,** which knows rules only by their names. `tests/node/older-overlay.test.mjs` shows with a made-up version 2 how to try one: what goes through `older.ts` is given to the overlay's own check.
 - **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
 - **It never brings up the browser's question by itself.** That takes the player's press.
 - **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.
@@ -3735,6 +3743,23 @@ dock, cards and notices are drawn with it (`rust/overlay/`), the canvases take t
 own default colours from it (a backing and a framed window on glass, a plain button on Understory with a Bark border and Vellum
 text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
 `cargo dev look`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
+
+**What a plugin drew can only be clicked** (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`).
+A button of a plugin, or a row of its table, tells that plugin its id and does nothing else. The code says so by a type of its own, `FromPlugin` in `rust/system/src/actions.rs`, which has this one kind.
+What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other action and nothing that can be dragged, so a mistake there does not compile. A plugin's shapes on the game take no press at all, and lie below everything of LeafPeek's own.
+
+**Whose drawing it is** (decided 2026-12-29, the same work item). A plugin chooses its title freely, so the overlay says which plugins did not come with LeafPeek.
+
+- **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
+- **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and on its chip; "file ·" before its title in the settings window's list and in the line about its problem;
+  and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **The web pages show the same sign** wherever they say the title of such a plugin (`web/library/src/pages/Named.tsx`), and "Loaded from a file" on its page. A screen reader hears "from a file". A test draws every page and looks for a title without it.
+- **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
+  that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
+  `leafpeek run` the own plugin still wins, so none does yet.
+- **A title that shows nothing, or turns the writing direction, is refused too,** by the core and by the overlay's check (`rust/types/src/ui/check/titles.rs`). A short title like that is left out, and so is a group with such a description.
+- **In doubt it is a stranger's:** without `from` the overlay shows the sign, but for a view of 0.4.0, which has neither this nor its number.
+- **Shapes on the game have no sign.** A plugin can draw a label that looks like anybody's. They take no press, lie below everything of LeafPeek's own, and "Show on game" hides them.
 
 **The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
 

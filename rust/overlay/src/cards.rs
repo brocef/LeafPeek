@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use look::{Named, Step, Tone};
 use picture::Pixels;
-use system::{Colour, RoundedBox, Shape};
+use system::{Colour, RoundedBox};
 use types::ui::format::Zone;
 use types::ui::{Pair, Part, PartKind, Piece as Given, Shown};
 
+use crate::from_plugin::Drawn;
 use crate::ink::{chip_inks, ink};
 use crate::pieces::{Piece, Room, buttons_in};
 use crate::sizes::{Font, MORE, NOTICE_LINES, cut, width, wrap};
@@ -272,40 +273,44 @@ impl<'a> Cards<'a> {
     }
 
     /// The line's shapes, and how many of the plugins' buttons it used.
-    pub(crate) fn draw(&self, line: &CardLine, at: At) -> (Vec<Shape>, usize) {
+    pub(crate) fn draw(&self, line: &CardLine, at: At) -> (Drawn, usize) {
         match &line.what {
             What::Pieces(pieces) => self.draw_pieces(&self.fitted(pieces, at.width), &at.room(at.x, line.height, at.width)),
             What::Pair { label, value, value_width } => {
                 let most = (at.width - value_width - self.sizes.column_gap).max(0.0);
                 let (mut shapes, _) = self.draw_pieces(label, &Room { budget: 0, ..at.room(at.x, line.height, most) });
                 let (more, used) = self.draw_pieces(value, &at.room(at.x + (at.width - value_width).max(0.0), line.height, value_width.min(at.width)));
-                shapes.extend(more);
+                shapes.append(more);
                 (shapes, used)
             }
             What::Stats { columns, marked } => (self.draw_stats(columns, *marked, at), 0),
             What::Progress { label, colour, text, filled, fraction } => {
                 let text_width = width(self.measure, text, &self.caption);
                 let label = cut(self.measure, label, &self.caption, (at.width - text_width - self.sizes.column_gap).max(0.0));
-                let mut shapes: Vec<Shape> = vec![self.caption.text(at.x, at.y, label, *colour).into()];
+                let mut shapes = Drawn::default();
+                shapes.push(self.caption.text(at.x, at.y, label, *colour));
                 if !text.is_empty() {
-                    shapes.push(self.caption.text(at.x + at.width - text_width, at.y, text.as_str(), ink(Named::Lichen)).into());
+                    shapes.push(self.caption.text(at.x + at.width - text_width, at.y, text.as_str(), ink(Named::Lichen)));
                 }
                 let (top, round) = (at.y + self.caption.line + self.sizes.u, self.sizes.track / 2.0);
                 let bar = |width, fill| RoundedBox { fill: Some(fill), large: round, small: round, ..RoundedBox::new(at.x, top, width, self.sizes.track) };
-                shapes.push(bar(at.width, ink(Named::Bark)).into());
-                shapes.extend(fraction.filter(|&fraction| fraction > 0.0).map(|fraction| Shape::from(bar(at.width * fraction, *filled))));
+                shapes.push(bar(at.width, ink(Named::Bark)));
+                if let Some(fraction) = fraction.filter(|&fraction| fraction > 0.0) {
+                    shapes.push(bar(at.width * fraction, *filled));
+                }
                 (shapes, 0)
             }
             What::Notice { lines, mark, mark_width, colour } => {
-                let mut shapes: Vec<Shape> = vec![RoundedBox { fill: Some(*colour), ..RoundedBox::new(at.x, at.y, self.sizes.stripe, line.height) }.into()];
+                let mut shapes = Drawn::default();
+                shapes.push(RoundedBox { fill: Some(*colour), ..RoundedBox::new(at.x, at.y, self.sizes.stripe, line.height) });
                 let left = at.x + self.sizes.stripe + self.sizes.notice_h;
                 let top = at.y + self.sizes.notice_v / 2.0;
                 if !mark.is_empty() {
-                    shapes.push(self.small.text(left, top, *mark, *colour).into());
+                    shapes.push(self.small.text(left, top, *mark, *colour));
                 }
                 for (number, words) in lines.iter().enumerate() {
                     let words = cut(self.measure, words, &self.small, (at.x + at.width - left - mark_width).max(0.0));
-                    shapes.push(self.small.text(left + mark_width, top + number as f64 * self.small.line, words, ink(Named::Vellum)).into());
+                    shapes.push(self.small.text(left + mark_width, top + number as f64 * self.small.line, words, ink(Named::Vellum)));
                 }
                 (shapes, 0)
             }
@@ -313,16 +318,16 @@ impl<'a> Cards<'a> {
         }
     }
 
-    fn draw_stats(&self, columns: &[Stat], marked: bool, at: At) -> Vec<Shape> {
-        let mut shapes: Vec<Shape> = Vec::new();
+    fn draw_stats(&self, columns: &[Stat], marked: bool, at: At) -> Drawn {
+        let mut shapes = Drawn::default();
         let count = columns.len() as f64;
         let each = (at.width - self.sizes.column_gap * (count - 1.0)) / count;
         for (number, Stat { label, figure, unit, colour, .. }) in columns.iter().enumerate() {
             let left = at.x + number as f64 * (each + self.sizes.column_gap);
             let lower = at.y + self.caption.line;
-            shapes.push(self.caption.text(left, at.y, cut(self.measure, label, &self.caption, each), ink(Named::Lichen)).into());
+            shapes.push(self.caption.text(left, at.y, cut(self.measure, label, &self.caption, each), ink(Named::Lichen)));
             let shown = cut(self.measure, figure, &self.figure, each);
-            shapes.push(self.figure.text(left, lower, shown.as_str(), *colour).into());
+            shapes.push(self.figure.text(left, lower, shown.as_str(), *colour));
             if unit.is_empty() {
                 continue;
             }
@@ -334,7 +339,7 @@ impl<'a> Cards<'a> {
                     continue; // not even the "…" fits
                 }
             }
-            shapes.push(self.caption.text_in(after, lower, unit, ink(Named::Moss), self.figure.line).into());
+            shapes.push(self.caption.text_in(after, lower, unit, ink(Named::Moss), self.figure.line));
         }
         shapes
     }

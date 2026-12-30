@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
-use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, is_plugin_name};
+use types::ui::check::{LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, is_plugin_name, is_title, same_title};
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART, Package, package};
@@ -39,7 +39,8 @@ pub struct Manifest {
     pub settings: (Arc<Data>, Option<Id>),
     /// Whether it may ask the host to record or capture. Only the host sets it, for the Development plugin; never plugin.yaml.
     pub collects: bool,
-    /// It comes with LeafPeek, so it may say something for a report of development mode. Only who finds the plugins sets it, never plugin.yaml.
+    /// It comes with LeafPeek, so it may say something for a report of development mode, and displays show it without the sign "file" (the view's `from`). Only who
+    /// finds the plugins sets it, never plugin.yaml: nothing that a plugin says of itself, nor its name, changes it.
     pub own: bool,
     pub short_title: Option<String>,
     pub groups: Vec<Group>,
@@ -101,6 +102,9 @@ impl Manifest {
         if title.as_ref().is_ok_and(|title| !(1..=LONGEST_TITLE).contains(&title.chars().count())) {
             return wrong(format!("its title must have 1 to {LONGEST_TITLE} letters"));
         }
+        if title.as_ref().is_ok_and(|title| !is_title(title)) {
+            return wrong("its title must have letters that can be seen, and no line break or hidden sign, such as one that turns the writing direction");
+        }
         let Some(command) = entry("command").and_then(|command| words(&data, command)) else { return wrong("its command must be a list of words") };
         let command = command.into_iter().map(|part| part.map(|part| if part == "python" { python.to_string_lossy().into_owned() } else { part }));
         let command = command.collect::<Result<Vec<_>, _>>()?;
@@ -118,6 +122,10 @@ impl Manifest {
         let warn = |text: String| say(log, Level::Warning, PART, format!("the plugin {name}'s {text}"));
         let short_title = match entry("short_title").map(|short| data.get(short)) {
             None | Some(Item::Null) => None,
+            Some(Item::Text(short)) if !short.is_empty() && short.chars().count() <= SHORT_TITLE && !is_title(short) => {
+                warn("short_title is left out: it must have letters that can be seen, and no line break or hidden sign".to_owned());
+                None
+            }
             Some(Item::Text(short)) if short.chars().count() <= SHORT_TITLE => Some(short.clone()),
             Some(_) => {
                 warn(format!("short_title is left out: it must be text of at most {SHORT_TITLE} letters")); // not worth the plugin
@@ -201,6 +209,39 @@ fn reads(data: &Data, said: Id) -> Result<BTreeSet<String>, Id> {
 fn is_package(files: &dyn Files, path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     name.ends_with(".js") && !name.starts_with('.') && files.is_file(path)
+}
+
+/// LeafPeek's own name, which stands on the overlay for the program itself.
+const LEAFPEEK: &str = "LeafPeek";
+
+/// Other people's plugins beside those that come with LeafPeek (`own`), so that none passes for one of these by its title. Whoever puts the two together calls this
+/// first, with all of `own`.
+///
+/// - One with the name of an own plugin stands in for it, and gets its title and short title: a player finds it where the other was, with the sign "file".
+/// - Any other whose title is LeafPeek's or an own plugin's is left out, and the log says why.
+/// - One whose short title alone is such a name, or an own plugin's short title, loses only that: the dock then shows its title.
+pub fn told_apart(others: Vec<Manifest>, own: &[Manifest], log: &Log) -> Vec<Manifest> {
+    let title_taken = |title: &str| same_title(title, LEAFPEEK) || own.iter().any(|one| same_title(title, &one.title));
+    let short_taken = |short: &str| title_taken(short) || own.iter().filter_map(|one| one.short_title.as_deref()).any(|taken| same_title(short, taken));
+    let apart = |mut other: Manifest| {
+        other.own = false;
+        if let Some(replaced) = own.iter().find(|one| one.name == other.name) {
+            (other.title, other.short_title) = (replaced.title.clone(), replaced.short_title.clone());
+            return Some(other);
+        }
+        if title_taken(&other.title) {
+            let folder = other.folder.display();
+            say(log, Level::Error, PART, format!("the plugin in {folder} cannot be used: its title is the name of LeafPeek or of a plugin that comes with it"));
+            return None;
+        }
+        if other.short_title.as_deref().is_some_and(short_taken) {
+            let name = &other.name;
+            say(log, Level::Warning, PART, format!("the plugin {name}'s short_title is left out: it is the name of LeafPeek or of a plugin that comes with it"));
+            other.short_title = None;
+        }
+        Some(other)
+    };
+    others.into_iter().filter_map(apart).collect()
 }
 
 /// The plugins in these folders. One with a wrong plugin.yaml, or one that cannot be read, is left out, and the log says why. A folder without a

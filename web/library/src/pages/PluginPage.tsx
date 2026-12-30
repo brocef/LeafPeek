@@ -10,6 +10,7 @@ import { Part } from "../parts/Parts.js";
 import type { ViewPlugin } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { place, type Placed } from "./layout.js";
+import { LOADED, Named, problemOf } from "./Named.js";
 import { NOTHING } from "./Overview.js";
 import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
@@ -31,16 +32,21 @@ function drawn({ groups, groupKeys, keys }: Placed) {
   });
 }
 
-export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
+/** What a player reads whose overlay gets no plugins from files (`OverlayState.leavesOutFiles`). */
+export const OVERLAY_TOO_OLD = "The overlay on your computer is too old to show plugins from files. Get the new one.";
+
+export function PluginPage({ plugin, send, overlayTooOldForFiles = false }: { plugin: ViewPlugin; send: Sender | null; overlayTooOldForFiles?: boolean }) {
   const placed = useKept(plugin.web_panel ?? plugin.panel, place);
   const partsSend = useMemo(() => forParts(send), [send]);
   return (
     <>
       <header className="lp-page-head">
-        <h1>{plugin.title}</h1>
+        <h1><Named plugin={plugin} /></h1>
+        {plugin.from === "file" && <span className="lp-loaded">{LOADED}</span>}
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
-      {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
+      {overlayTooOldForFiles && plugin.from === "file" && <Banner text={OVERLAY_TOO_OLD} tone="warning" />}
+      {plugin.problem !== "" && <Banner text={problemOf(plugin)} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">
           {drawn(placed)}
