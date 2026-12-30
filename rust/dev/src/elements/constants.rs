@@ -3,7 +3,7 @@
 use types::Json;
 
 use super::NOTICE;
-use super::described::{entries, is, limit, text};
+use super::described::{entries, fields_of, is, limit, text};
 
 /// A whole number as Rust writes it, with a line between the thousands of a long one.
 fn number(value: i64) -> String {
@@ -32,7 +32,7 @@ fn names<'a>(all: impl Iterator<Item = &'a str>) -> String {
 
 /// The fields of an element, `kind` first where it has one: the field that says which element it is.
 fn fields(element: &Json, kind: Option<&str>) -> String {
-    let of = |needed: bool| entries(element, &["fields"]).filter(move |(_, field)| !needed || is(field, "needed")).map(|(name, _)| name);
+    let of = |needed: bool| fields_of(element).filter(move |(_, field)| !needed || is(field, "needed")).map(|(name, _)| name);
     format!("Fields {{ all: &[{}], needed: &[{}] }}", names(kind.into_iter().chain(of(false))), names(of(true)))
 }
 
@@ -128,6 +128,10 @@ pub fn text_of(data: &Json) -> String {
         format!("\n/// {says}\npub(super) const {name}: [(&str, Fields); {}] = [\n{}\n];", all.len(), rows.join("\n"))
     };
     say(table("PARTS", "Each part.", "type", entries(data, &["parts"]).collect()));
+    let of_the_core = |(name, part)| entries(part, &["fields"]).filter(|(_, field)| is(field, "from_the_core")).map(move |(field, _)| format!("({name:?}, {field:?})"));
+    let of_the_core: Vec<String> = entries(data, &["parts"]).flat_map(of_the_core).collect();
+    say("/// A part and a field of it that only the core puts there: a plugin may not.".to_owned());
+    say(format!("pub(super) const FROM_THE_CORE: [(&str, &str); {}] = [{}];", of_the_core.len(), of_the_core.join(", ")));
     let shapes = entries(data, &["shapes"]).chain(entries(data, &["old", "shapes"])).collect::<Vec<_>>();
     say(table("SHAPES", "Each shape, those from before labels and outlines too.", "shape", shapes.clone()));
     let mut places: Vec<&str> = Vec::new();

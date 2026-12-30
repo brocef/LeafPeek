@@ -92,6 +92,8 @@ The core and the overlay use **the same Rust code**, `types::ui::check`. It is c
 The overlay asks for a little less than the core does:
 
 - **Only the new forms.** Rows without a type, `box` and `text` are turned into new forms by the core. The overlay refuses them.
+- **But for a row without a type inside a `section` or a `detail`.** The core checks it and sends it as it came. The overlay draws one line in its place, as in 0.4.0, and keeps the rest of the drawing.
+- **A row's `colour`, which only the core sends.** It stands in a row from before types whose colour is no tone's. The overlay takes it, checked as a colour. A plugin that sends it with a `type` is refused by the core, as today.
 - **No `follows`.** The core puts such a shape in its place and takes the field away (`Drawing::in_place`). The overlay refuses it.
 - **No parts for pages.** `web_panel`, `overview` and `data` are not sent to the overlay today, and are dropped unread if they come.
 

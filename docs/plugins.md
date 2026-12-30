@@ -612,8 +612,9 @@ or shapes costs only that plugin's drawing. A mistake beside the drawings, such 
 
 Three things are stricter than for a plugin:
 
-- **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row alone
-  keeps a colour that is no tone's, which the host leaves in it.
+- **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row
+  keeps a colour that is no tone's, which the host leaves in it. A row without a type inside a section or a `detail` is drawn as the line "Needs a newer
+  LeafPeek", since the host passes it on as it came.
 - **The size of a label** is at most 40 times the scale of the interface.
 - **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That
   one, and each after it that draws something, is left out.

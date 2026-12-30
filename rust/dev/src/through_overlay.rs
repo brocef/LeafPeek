@@ -92,3 +92,39 @@ pub fn tracker(file: &Path) -> Result<bool, String> {
     }
     Ok(some_went())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use types::Json;
+    use types::ui::check::{Drawn, check_view};
+
+    /// What an ordinary page sends, recorded from version 0.4.0 (`tests/from_0_4_0/README.md`): nothing of it is refused, and all that is drawn stays as it was.
+    #[test]
+    fn every_view_that_0_4_0_sent_is_taken_whole() -> Result<(), String> {
+        let sent = crate::gzip::text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/from_0_4_0/views.jsonl.gz"))?;
+        let (mut views, mut drawings, mut places) = (0, 0, 0);
+        for line in sent.lines() {
+            let message = Json::parse_text_strictly(line)?;
+            let view = message.get("view").ok_or("no view")?;
+            let found = check_view(view).map_err(|wrong| format!("view {}: {wrong}", views + 1))?;
+            assert!(found.drawings.iter().all(|drawn| *drawn == Drawn::Taken), "view {}: {:?}", views + 1, found.drawings);
+            let same = ["picture", "scale", "status_bar", "minimap_right", "minimap_bottom", "areas", "share", "before_play", "text_size", "reading", "notices"];
+            for name in same {
+                assert_eq!(found.view.get(name), view.get(name), "view {}: {name}", views + 1);
+            }
+            let plugins = |view: &Json| view.get("plugins").and_then(Json::list).map(<[Json]>::to_vec).ok_or("no plugins");
+            for (ours, sent) in plugins(&found.view)?.iter().zip(&plugins(view)?) {
+                for name in ["name", "title", "short_title", "on", "problem", "groups", "panel", "shapes"] {
+                    assert_eq!(ours.get(name), sent.get(name), "view {}: {name} of a plugin", views + 1);
+                }
+                drawings += usize::from([ours.get("panel"), ours.get("shapes")].into_iter().flatten().any(|list| list.list().is_some_and(|all| !all.is_empty())));
+            }
+            places += view.get("areas").and_then(Json::object).map_or(0, |areas| areas.len());
+            views += 1;
+        }
+        assert!(views == 110 && drawings > 200 && places > 500, "{views} views with {drawings} drawings and {places} places");
+        Ok(())
+    }
+}

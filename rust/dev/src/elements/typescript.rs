@@ -3,7 +3,7 @@
 use types::Json;
 
 use super::NOTICE;
-use super::described::{entries, is, limit, text};
+use super::described::{entries, fields_of, is, limit, text};
 use super::tables::range;
 
 /// The name of the type of an object, a part or a shape.
@@ -91,7 +91,7 @@ fn fields(data: &Json, element: &Json) -> String {
         let may = if is(field, "needed") { "" } else { "?" };
         format!("{}  {name}{may}: {}{null};\n", comment(data, field), holds(data, field, text(field, "holds")).unwrap_or_default()) // `check` has seen that it is there
     };
-    entries(element, &["fields"]).map(line).collect()
+    fields_of(element).map(line).collect()
 }
 
 /// `web/plugin-kit/src/elements.d.ts`: only the new forms.

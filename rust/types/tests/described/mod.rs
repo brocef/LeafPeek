@@ -91,8 +91,10 @@ impl Description {
         groups.iter().flat_map(|group| self.group(group).map(move |(name, _)| format!("{group}.{name}"))).collect()
     }
 
+    /// Those that a plugin may give it.
     pub fn fields(&self, element: &str) -> impl Iterator<Item = (&str, &Json)> + use<'_> {
-        self.element(element).get("fields").and_then(Json::object).into_iter().flat_map(Object::iter)
+        let of_the_core = |field: &Json| field.get("from_the_core").is_some();
+        self.element(element).get("fields").and_then(Json::object).into_iter().flat_map(Object::iter).filter(move |(_, field)| !of_the_core(field))
     }
 
     pub fn words(&self, list: &str) -> impl Iterator<Item = &str> {

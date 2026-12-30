@@ -7,7 +7,8 @@ use super::{constants, typescript};
 /// The groups of elements that have fields, with the words before an element's name in a message.
 const GROUPS: [&[&str]; 6] = [&["at_the_top"], &["parts"], &["objects"], &["shapes"], &["old", "parts"], &["old", "shapes"]];
 /// What a field can say of itself.
-const OF_A_FIELD: [&str; 15] = ["holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
+const OF_A_FIELD: [&str; 16] =
+    ["from_the_core", "holds", "of", "keys", "count", "least", "most", "above", "or_null", "needed", "default", "missing", "beyond", "figure", "since", "says"];
 const BEYOND: [&str; 4] = ["refused", "cut", "first", "passed over"];
 
 pub fn entries<'a>(whole: &'a Json, path: &[&str]) -> impl Iterator<Item = (&'a str, &'a Json)> + use<'a> {
@@ -21,6 +22,11 @@ pub fn text<'a>(entry: &'a Json, name: &str) -> &'a str {
 
 pub fn is(entry: &Json, name: &str) -> bool {
     entry.get(name) == Some(&Json::Bool(true))
+}
+
+/// The fields that a plugin may give an element.
+pub fn fields_of(element: &Json) -> impl Iterator<Item = (&str, &Json)> {
+    entries(element, &["fields"]).filter(|(_, field)| !is(field, "from_the_core"))
 }
 
 /// A limit of a field: a number, or the name of one.
@@ -160,7 +166,7 @@ fn check_field(data: &Json, field: &Json, in_a_view: bool) -> Result<(), String>
     if !known {
         return Err(format!("of is \"{of}\", which is not there"));
     }
-    if let Some(name) = ["needed", "figure"].into_iter().find(|name| field.get(name).is_some() && !is(field, name)) {
+    if let Some(name) = ["needed", "figure", "from_the_core"].into_iter().find(|name| field.get(name).is_some() && !is(field, name)) {
         return Err(format!("{name} is said with true, or not at all"));
     }
     let written = if in_a_view { constants::holds(data, field) } else { typescript::holds(data, field, holds) };

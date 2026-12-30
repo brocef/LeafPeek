@@ -5,10 +5,10 @@
 //!
 //! What it says of a mistake names the place by position and by LeafPeek's own field names, never a text or a name that was sent.
 
-use super::fields::{At, field, is_text, list};
+use super::fields::{At, colour, field, is_text, list};
 use super::parts::check_part;
 use super::shapes::check_shape;
-use super::words::{LARGEST_LABEL, LONGEST_NAME, MOST_CHOICES, MOST_ENTRIES_TOGETHER, MOST_LETTERS_TOGETHER, MOST_SHAPES_TOGETHER, VIEW, VIEW_EARLIER_CORE};
+use super::words::{FROM_THE_CORE, LARGEST_LABEL, LONGEST_NAME, MOST_CHOICES, MOST_ENTRIES_TOGETHER, MOST_LETTERS_TOGETHER, MOST_SHAPES_TOGETHER, VIEW, VIEW_EARLIER_CORE};
 use super::{Checked, Count, Wrong, check_grouped, check_limits};
 use crate::{Json, Object};
 
@@ -123,7 +123,12 @@ pub fn check_view(view: &Json) -> Checked<Taken> {
             Err(wrong) => drawn = Drawn::Refused(wrong),
             Ok((count, ..)) if count == Count::default() => {} // it draws nothing, so nothing of it is missing
             Ok((count, its_panel, its_shapes)) => {
-                let all = Count { shapes: together.shapes + count.shapes, entries: together.entries + count.entries, letters: together.letters + count.letters, ..together };
+                let all = Count {
+                    shapes: together.shapes + count.shapes + count.today,
+                    entries: together.entries + count.entries,
+                    letters: together.letters + count.letters,
+                    ..together
+                };
                 full |= all.shapes > MOST_SHAPES_TOGETHER || all.entries > MOST_ENTRIES_TOGETHER || all.letters > MOST_LETTERS_TOGETHER;
                 if full {
                     drawn = Drawn::TooMuch;
@@ -141,7 +146,8 @@ pub fn check_view(view: &Json) -> Checked<Taken> {
     Ok(Taken { view: taken.with("plugins", plugins).into(), drawings })
 }
 
-/// A plugin's panel and shapes, in the new forms alone: the core has turned the others into these, and put what follows something in its place.
+/// A plugin's panel and shapes, in the new forms alone: the core has turned the others into these, but for a row inside another part, and put what follows
+/// something in its place.
 fn check_drawing(sent: &Json, plugin: &Object, scale: f64) -> Checked<(Count, Vec<Json>, Vec<Json>)> {
     let groups: Vec<&str> = field(plugin, "groups").list().unwrap_or_default().iter().filter_map(|group| group.get("name")?.text()).collect();
     let all = |name: &str| sent.get(name).map_or(Ok(&[][..]), |all| list(all, &At::NOWHERE, &format!("the drawing's {name}")));
@@ -160,20 +166,18 @@ fn check_drawing(sent: &Json, plugin: &Object, scale: f64) -> Checked<(Count, Ve
     }
     for (number, part) in (1..).zip(all("panel")?) {
         let place = At::top("panel", number);
-        // The core gives a row from before parts its new form, and lets it keep a colour that is no tone's
-        let kept = part.object().filter(|part| field(part, "type").text() == Some("row") && !part.has("tone")).and_then(|part| part.get("colour"));
-        let without = kept.map(|_| {
-            let mut rest = part.object().cloned().unwrap_or_default();
-            rest.remove("colour");
-            Json::from(rest)
-        });
-        let mut found = check_grouped(without.as_ref().unwrap_or(part), &place, &mut count, Some(&groups), |part, count| check_part(part, &place, count))?;
-        if count.today > 0 {
-            return Err(place.wrong("a row without a type, which only the core takes"));
+        if part.object().is_some_and(|part| !part.has("type")) {
+            return Err(place.wrong("a row without a type, which only the core takes")); // inside another part the core passes it on, and `read` has a line for it
         }
-        if let Some(kept) = kept {
-            found.set("colour", super::fields::colour(kept, &place, "colour")?);
+        let kind = part.get("type").and_then(Json::text).unwrap_or_default();
+        let (mut rest, mut kept) = (part.object().cloned().unwrap_or_default(), Object::new());
+        for (_, name) in FROM_THE_CORE.iter().filter(|(own, name)| *own == kind && part.get(name).is_some() && part.get("tone").is_none()) {
+            kept.set(*name, colour(field(&rest, name), &place, name)?);
+            rest.remove(name);
         }
+        let part = if kept.is_empty() { part } else { &Json::from(rest) };
+        let mut found = check_grouped(part, &place, &mut count, Some(&groups), |part, count| check_part(part, &place, count))?;
+        found.update(kept);
         panel.push(found.into());
     }
     check_limits(&count)?;

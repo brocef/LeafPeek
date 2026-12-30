@@ -3,11 +3,11 @@
     "What a plugin can draw, and what the overlay takes of a view: every element with its fields, words and limits. This file is the one place that says it.",
     "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
     "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning.",
-    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `says` is for people.",
+    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
     "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`.",
     "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
     "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
-    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. `keeps`: the new form has this field from the core, though no plugin may give it one: a colour that is none of `colour_tones`.",
+    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. One stays as it is: a row without a `type` inside a section or a table row's `detail`. The core checks it and passes it on, and the overlay draws one line in its place, \"Needs a newer LeafPeek\".",
     "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. A key that is not listed is dropped unread, while in a drawing it refuses the drawing. `missing` is what counts where the field is not there; without it the field is left out."
   ],
   "version": 1,
@@ -62,7 +62,7 @@
     "longest_button": {"is": 40, "since": 1, "called": "button text", "unit": "letters", "says": "A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range."},
     "longest_id": {"is": 500, "since": 1, "called": "one id", "unit": "letters", "says": "Its letters count among the letters of the drawing too."},
     "most_data": {"is": 200000, "since": 1, "called": "data", "unit": "bytes", "says": "The drawing's `data`, written as JSON. The overlay never gets it."},
-    "most_shapes_together": {"is": 3000, "since": 1, "says": "On the overlay: the shapes of all plugins together. Plugins are drawn in the order of the view as long as they fit."},
+    "most_shapes_together": {"is": 3000, "since": 1, "says": "On the overlay: the shapes of all plugins together, and the pieces of rows without a `type`. Plugins are drawn in the order of the view as long as they fit."},
     "most_entries_together": {"is": 3000, "since": 1, "says": "On the overlay: the panel entries of all plugins together."},
     "most_letters_together": {"is": 40000, "since": 1, "says": "On the overlay: the letters in panels and shapes of all plugins together."},
     "longest_name": {"is": 40, "since": 1, "says": "Letters of the name of a plugin, a group or an area."},
@@ -98,7 +98,8 @@
       "mono": {"holds": "truth", "default": false, "since": 1, "says": "monospaced"},
       "wrap": {"holds": "truth", "default": false, "since": 1, "says": "drawn on as many lines as it needs"},
       "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
-      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "colour": {"holds": "colour", "from_the_core": true, "since": 1, "says": "in place of a tone: that of a row without a `type`, where it is none of `colour_tones`"}
     }},
     "pairs": {"since": 1, "kit": "Pairs", "fields": {
       "pairs": {"holds": "list", "of": "pair", "needed": true, "since": 1, "says": "whose values are right-aligned"},
@@ -290,7 +291,7 @@
   },
   "old": {
     "parts": {
-      "row_without_type": {"since": 1, "becomes": "row", "keeps": "colour", "fields": {
+      "row_without_type": {"since": 1, "becomes": "row", "fields": {
         "parts": {"holds": "list", "of": "piece", "needed": true, "since": 1},
         "colour": {"holds": "colour", "needed": true, "since": 1}
       }}

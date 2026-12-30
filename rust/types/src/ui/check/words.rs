@@ -56,7 +56,7 @@ pub const LONGEST_BUTTON: usize = 40;
 pub const LONGEST_ID: usize = 500;
 /// The drawing's `data`, written as JSON. The overlay never gets it.
 pub const MOST_DATA: usize = 200_000;
-/// On the overlay: the shapes of all plugins together. Plugins are drawn in the order of the view as long as they fit.
+/// On the overlay: the shapes of all plugins together, and the pieces of rows without a `type`. Plugins are drawn in the order of the view as long as they fit.
 pub const MOST_SHAPES_TOGETHER: usize = 3000;
 /// On the overlay: the panel entries of all plugins together.
 pub const MOST_ENTRIES_TOGETHER: usize = 3000;
@@ -140,6 +140,8 @@ pub(super) const PARTS: [(&str, Fields); 10] = [
     ("chips", Fields { all: &["type", "choices", "chosen", "tone"], needed: &["choices"] }),
     ("input", Fields { all: &["type", "id", "button", "placeholder", "value", "tone"], needed: &["id", "button"] }),
 ];
+/// A part and a field of it that only the core puts there: a plugin may not.
+pub(super) const FROM_THE_CORE: [(&str, &str); 1] = [("row", "colour")];
 
 /// Each shape, those from before labels and outlines too.
 pub(super) const SHAPES: [(&str, Fields); 5] = [

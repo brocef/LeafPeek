@@ -6,7 +6,8 @@
 mod described;
 
 use described::{Description, Path, Step, at, read, text, under, with};
-use leafpeek_types::ui::check::{Drawn, MOST_ENTRIES_TOGETHER, MOST_LETTERS_TOGETHER, MOST_SHAPES_TOGETHER, Taken, check_view};
+use leafpeek_types::ui::check::{Count, Drawn, MOST_ENTRIES_TOGETHER, MOST_LETTERS_TOGETHER, MOST_SHAPES_TOGETHER, Taken, check_panel, check_view};
+use leafpeek_types::ui::read as read_as_drawn;
 use leafpeek_types::{Json, Object};
 
 /// A text that a refusal must never hold.
@@ -348,7 +349,10 @@ fn the_overlay_takes_only_the_new_forms() {
     let old = [
         r##"{"panel": [{"parts": [{"text": "MARKER"}], "colour": "#ffe060"}], "shapes": []}"##,
         r##"{"panel": [{"parts": [], "colour": "#ffe060"}], "shapes": []}"##,
-        r##"{"panel": [{"type": "section", "title": "s", "parts": [{"parts": [{"text": "MARKER"}], "colour": "#ffe060"}]}], "shapes": []}"##,
+        r##"{"panel": [{"type": "section", "title": "s", "parts": [{"type": "row", "pieces": [], "colour": "#123456"}]}], "shapes": []}"##,
+        r##"{"panel": [{"type": "notice", "text": "s", "colour": "#123456"}], "shapes": []}"##,
+        r#"{"panel": [{"type": "section", "title": "s", "parts": [{"parts": [{"text": "x"}], "colour": "MARKER"}]}], "shapes": []}"#,
+        r##"{"panel": [{"type": "section", "title": "s", "parts": [{"parts": [{"text": "x", "MARKER": 1}], "colour": "#ffe060"}]}], "shapes": []}"##,
         r#"{"panel": [], "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4}]}"#,
         r#"{"panel": [], "shapes": [{"shape": "text", "x": 1, "y": 2, "text": "MARKER"}]}"#,
         r#"{"panel": [], "shapes": [{"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "follows": {"panel": "descriptions", "read_at": 1}}]}"#,
@@ -366,6 +370,42 @@ fn the_overlay_takes_only_the_new_forms() {
     let hidden = r#"{"panel": [{"type": "notice", "text": "x", "when": {"prices": false}}], "shapes": []}"#;
     assert_eq!(beside_two(&json(hidden)), Drawn::Taken);
     assert_ne!(beside_two(&json(&hidden.replace("prices", "MARKER"))), Drawn::Taken);
+}
+
+/// The core gives a row without a type its new form, in which it keeps a colour that is no tone's. A plugin may not send that form.
+#[test]
+fn a_row_keeps_the_colour_that_the_core_left_in_it() {
+    let old = json(r##"{"parts": [{"text": "x"}], "colour": "#123456"}"##);
+    let made = check_panel(&vec![old].into(), &mut Count::default(), "panel", None, &|_| None).unwrap();
+    let drawing: Json = Object::new().with("panel", made.iter().cloned().map(Json::from).collect::<Json>()).with("shapes", Vec::<Json>::new()).into();
+    assert_eq!(made[0].get("colour").and_then(Json::text), Some("#123456"));
+    let found = taken(&view_of(&[&drawing]));
+    assert_eq!(found.drawings, [Drawn::Taken]);
+    let first = [Step::Key("plugins".to_owned()), Step::At(0), Step::Key("panel".to_owned()), Step::At(0)];
+    assert_eq!(at(&found.view, &first).object(), Some(&made[0]));
+    let again = check_panel(drawing.get("panel").unwrap(), &mut Count::default(), "panel", None, &|_| None);
+    assert!(again.unwrap_err().text.contains("a colour on a row with a type"));
+}
+
+/// The core checks a row without a type inside another part, and sends it as it came. It costs its own place, and nothing else of the drawing.
+#[test]
+fn a_row_without_a_type_inside_another_part_is_one_line() {
+    let row = r##"{"parts": [{"text": "x"}, {"button": "y", "id": "z"}], "colour": "#ffe060"}"##;
+    let section = format!(r#"{{"panel": [{{"type": "section", "title": "s", "parts": [{row}, {{"type": "notice", "text": "beside it"}}]}}], "shapes": []}}"#);
+    let table = format!(r#"{{"panel": [{{"type": "table", "columns": ["c"], "rows": [{{"cells": ["x"], "id": "r", "detail": [{row}]}}]}}], "shapes": []}}"#);
+    for drawing in [section, table] {
+        let found = taken(&view_of(&[&json(&drawing)]));
+        assert_eq!(found.drawings, [Drawn::Taken]);
+        let plugin = at(&found.view, &[Step::Key("plugins".to_owned()), Step::At(0)]);
+        assert_eq!(plugin.get("panel"), json(&drawing).get("panel"));
+        assert_eq!(format!("{:?}", read_as_drawn(plugin, &|_| None)).matches("Needs a newer LeafPeek").count(), 1);
+    }
+    // Its pieces count with the shapes, so that they are not without an end
+    let many = |count: usize| {
+        json(&format!(r##"{{"panel": [{{"type": "section", "title": "s", "parts": [{}]}}], "shapes": []}}"##, vec![r##"{"parts": [], "colour": "#ffe060"}"##; count].join(",")))
+    };
+    assert_eq!(taken(&view_of(&[&many(2000), &many(MOST_SHAPES_TOGETHER - 2000)])).drawings, [Drawn::Taken, Drawn::Taken]);
+    assert_eq!(taken(&view_of(&[&many(2000), &many(MOST_SHAPES_TOGETHER - 1999)])).drawings, [Drawn::Taken, Drawn::TooMuch]);
 }
 
 #[test]
