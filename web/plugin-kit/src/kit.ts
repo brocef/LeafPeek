@@ -1,96 +1,66 @@
-// What a plugin is given, and what runs it: the host's messages in, its drawings out. The rules are those of rust/plugin/src/runner.rs.
+// What runs a plugin: the host's messages in, its drawings out. The rules are those of rust/plugin/src/runner.rs.
 import { type Uses, collected, joined, partsOf, plain } from "./actions.js";
-import type { Clock } from "./clock.js";
-import type { Drawn, DrawnPart, ListOf, Room } from "./drawn.js";
+import type { ComputersClock } from "./clock.js";
 import { Errors, errorRow } from "./errors.js";
+import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { LIMITS } from "./limits.js";
-import type { Draw, Event, Settings, State, ToPlugin } from "./messages.js";
+import { type Manifest, isTold, notNamed } from "./manifest.js";
+import type { Draw, Event, Hello, State, ToPlugin } from "./messages.js";
+import { PANELS_OF_VALUES } from "./panels.js";
 import { room } from "./room.js";
-
-/** What a plugin uses of LeafPeek. Give it your functions once, when the plugin starts; each of `draw`, `webPanel` and the like takes one. */
-export interface LeafPeek {
-  /** Calls the function at each event of this kind, such as "exp_received" or "value_changed:map". The manifest has to name the kind under `events`. */
-  on(kind: string, does: (event: Event) => void): void;
-  /** What the plugin shows: parts of its panel, and shapes on the game. Asked several times a second, and after each click. */
-  draw(gives: (state: State) => ListOf<Drawn>): void;
-  /** What web pages show in place of the panel. null for the panel itself. */
-  webPanel(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
-  /** What the plugin's card on the Overview shows. null for the first parts of the panel. */
-  overview(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
-  /** Whatever JSON can hold, for pages and programs that want more than the panel. Asked last at each drawing. */
-  data(gives: () => unknown): void;
-  /** What a report of LeafPeek's development mode keeps of the plugin: fixed words, numbers and yes or no, never a name read from the game. */
-  report(gives: () => unknown): void;
-
-  /** The plugin's own settings, always as they are now. */
-  readonly settings: Settings;
-  /** Called after the player changed a setting. Who reads `settings` where it is used does not need it. */
-  settingsChanged(does: (settings: Settings) => void): void;
-  /** Called with what the page hands the plugin to show. It may come from strangers: look at everything in it before you use it. */
-  handed(does: (data: unknown) => void): void;
-  /** Called for a click on what has an `id` and no `action`. */
-  clicked(does: (id: string) => void): void;
-  /** Called when the plugin ends. There are 2 seconds to save something. */
-  end(does: () => void): void;
-
-  /** Whether the plugin runs in a web page or, for development, in a program on the computer. */
-  readonly where: "page" | "program";
-  readonly clock: Clock;
-  /** LeafPeek's version, such as "0.5.0". */
-  readonly version: string | null;
-  /** How much of the limits these parts and shapes take. */
-  room(drawn: ListOf<Drawn>): Room;
-  /** The limits of what a plugin can draw. */
-  readonly limits: typeof LIMITS;
-  /** Writes a line into the plugin's log. Never write a name or a text of another player there. */
-  log(text: string): void;
-}
-
-/** What a plugin's file gives as its `default`. It is called once, when the plugin starts. */
-export type Plugin = (leafpeek: LeafPeek) => void;
+import { HeldSettings } from "./settings.js";
 
 /** What the plugin runs in. */
 export interface Around {
   where: LeafPeek["where"];
-  clock: Clock;
+  clock: ComputersClock;
+  /** What the plugin's manifest names. With it the kit tells of an event or a panel that the plugin uses and did not name. Without it LeafPeek is silent there, and nothing comes. */
+  manifest?: Manifest;
   /** Takes one line for the plugin's log. */
   log(line: string): void;
 }
+
+type Goodbye = Extract<ToPlugin, { type: "goodbye" }>;
 
 /** The functions that a plugin can give once. */
 const ONCE = ["draw", "webPanel", "overview", "data", "report", "settingsChanged", "handed", "clicked", "end"] as const;
 type Given = { [Name in (typeof ONCE)[number]]?: Parameters<LeafPeek[Name]>[0] };
 
+const isPromise = (given: unknown): given is Promise<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
+
 /** One run of a plugin. */
 export class Running {
   readonly #given: Given = {};
-  readonly #events = new Map<string, ((event: Event) => void)[]>();
+  readonly #events = new Map<string, { from: string; does: (event: Event) => void }[]>();
   readonly #errors: Errors;
-  /** Of their own, so that two functions that both fail are each written once, and not in turn at every drawing. */
-  readonly #pageErrors: Errors;
-  readonly #cardErrors: Errors;
   readonly #around: Around;
-  #settings: Settings;
+  readonly #settings: HeldSettings;
+  /** Whether a report of development mode may be asked for. */
+  readonly #development: boolean;
+  /** Values of panels that the manifest does not name, of which the log was told. */
+  readonly #unnamed = new Set<string>();
+  /** The computer's clock less LeafPeek's. */
+  #ahead: number | undefined;
   #state: State | undefined;
   #uses: Uses = new Map();
-  #ended = false;
+  #over: Promise<null> | undefined;
 
   /** Starts the plugin with the host's first message. An error of the plugin's while it starts is thrown: it cannot run then. */
-  constructor(plugin: Plugin, hello: Extract<ToPlugin, { type: "hello" }>, around: Around) {
+  constructor(plugin: Plugin, hello: Hello, around: Around) {
     if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
     this.#around = around;
-    const errors = (): Errors => new Errors(around.log, around.clock.seconds);
-    [this.#errors, this.#pageErrors, this.#cardErrors] = [errors(), errors(), errors()];
-    this.#settings = Object.freeze({ ...hello.settings });
+    this.#errors = new Errors(around.log, around.clock.seconds);
+    this.#settings = new HeldSettings(hello.settings);
+    this.#development = hello.development === true;
     const given: unknown = plugin(this.#leafpeek(hello.leafpeek ?? null));
-    if (given instanceof Promise) {
-      given.catch(() => undefined); // it is told below
+    if (isPromise(given)) {
+      given.then(undefined, () => undefined); // it is told below
       throw new TypeError("the plugin's function is async: it has to give LeafPeek its functions at once");
     }
   }
 
   #leafpeek(version: string | null): LeafPeek {
-    const running = this;
+    const { where, clock, manifest } = this.#around;
     const once = Object.fromEntries(ONCE.map((name) => [name, (does: never) => {
       if (typeof does !== "function") throw new TypeError(`leafpeek.${name} takes a function`);
       if (this.#given[name]) throw new Error(`leafpeek.${name} was given a function already`);
@@ -99,12 +69,23 @@ export class Running {
     return Object.freeze({
       ...once,
       on: (kind: string, does: (event: Event) => void) => {
-        if (typeof does !== "function") throw new TypeError("leafpeek.on takes the kind of an event and a function");
-        this.#events.set(kind, [...(this.#events.get(kind) ?? []), does]);
+        if (typeof kind !== "string" || kind === "" || typeof does !== "function") throw new TypeError(`leafpeek.on takes the kind of an event and a function: leafpeek.on("died", () => { … })`);
+        if (manifest && !isTold(manifest.events, kind)) {
+          throw new Error(`leafpeek.on asks for "${kind}", which the manifest does not name under "events". It names ${manifest.events.join(", ") || "none"}`);
+        }
+        const its = this.#events.get(kind) ?? [];
+        this.#events.set(kind, [...its, { from: `on("${kind}")${its.length > 0 ? `, function ${its.length + 1}` : ""}`, does }]);
       },
-      get settings() { return running.#settings; },
-      where: this.#around.where,
-      clock: this.#around.clock,
+      settings: this.#settings.settings,
+      where,
+      clock: Object.freeze({
+        seconds: () => clock.seconds(),
+        date: () => clock.date(),
+        secondsOf: (time: number) => {
+          if (this.#ahead === undefined) throw new Error("clock.secondsOf is of a time that LeafPeek told, and nothing has come from it yet");
+          return time + this.#ahead;
+        },
+      }),
       version,
       room,
       limits: LIMITS,
@@ -112,61 +93,97 @@ export class Running {
     });
   }
 
-  /** Passes a message on, and gives the drawing that follows from it, or null. One of a kind that the kit does not know is passed over, since a newer LeafPeek may send it. */
-  receive(message: ToPlugin): Draw | null {
-    if (this.#ended) return null;
+  /**
+   * Passes a message on, and gives the drawing that follows from it, or null. One of a kind that the kit does not know is passed over, since a newer LeafPeek may send it.
+   *
+   * After the goodbye it gives a promise, which is kept once the plugin's `end` is over. Whoever runs the plugin decides how long to wait for it.
+   */
+  receive(message: Goodbye): Promise<null>;
+  receive(message: Exclude<ToPlugin, Goodbye>): Draw | null;
+  receive(message: ToPlugin): Draw | null | Promise<null>;
+  receive(message: ToPlugin): Draw | null | Promise<null> {
+    if (message.type === "goodbye") return (this.#over ??= this.#end());
+    if (this.#over) return null;
     switch (message.type) {
       case "event": {
         const { event } = message;
+        this.#ahead ??= this.#around.clock.seconds() - event.time;
         const names = event.kind === "value_changed" ? Object.keys(event.data.new ?? {}).map((name) => `value_changed:${name}`) : [];
-        for (const kind of [event.kind, ...names]) for (const does of this.#events.get(kind) ?? []) this.#call(() => does(event));
+        for (const kind of [event.kind, ...names]) for (const { from, does } of this.#events.get(kind) ?? []) this.#call(from, () => does(event));
         return null;
       }
       case "settings":
-        this.#settings = Object.freeze({ ...message.settings });
-        this.#call(() => this.#given.settingsChanged?.(this.#settings));
-        return null;
-      case "goodbye":
-        this.#ended = true;
-        this.#call(() => this.#given.end?.());
-        for (const errors of [this.#errors, this.#pageErrors, this.#cardErrors]) errors.flush();
+        this.#settings.become(message.settings);
+        this.#call("settingsChanged", () => this.#given.settingsChanged?.(this.#settings.settings));
         return null;
       case "click":
       case "input":
       case "page": {
-        // It may be gone by now
+        // What was used may not be drawn any more, or do something else by now
         const known = this.#uses.get(message.id);
-        const does = known?.use === message.type ? known.does : undefined;
-        if (does) this.#call(() => does(message.type === "input" ? message.text : message.type === "page" ? message.offset : known?.ofChoice ? message.id : undefined));
-        else if (message.type === "click") this.#call(() => this.#given.clicked?.(message.id));
+        if (known?.use !== message.type) break;
+        const { does, ofChoice } = known;
+        if (does) this.#call(`"${message.type === "page" ? "page" : "action"}"`, () => does(message.type === "input" ? message.text : message.type === "page" ? message.offset : ofChoice ? message.id : undefined));
+        else if (message.type === "click") this.#call("clicked", () => this.#given.clicked?.(message.id));
         break;
       }
       case "handed":
-        this.#call(() => this.#given.handed?.(message.data));
+        this.#call("handed", () => this.#given.handed?.(message.data));
         break;
       case "state":
-      case "now":
-        this.#state = message;
+      case "now": {
+        const ahead = this.#around.clock.seconds() - message.time;
+        // The same moment has to stay the same from one drawing to the next, though a message takes now longer, now shorter. A second is no such thing: the computer slept, or its clock was set
+        if (this.#ahead === undefined || Math.abs(ahead - this.#ahead) >= 1) this.#ahead = ahead;
+        this.#state = this.#watched(message);
         break;
+      }
       default:
         return null;
     }
     return this.#state ? this.#drawing(this.#state) : null;
   }
 
-  /** Calls the plugin. An error of its goes into its log, also one that comes later, of a function that is async. */
-  #call(work: () => unknown): void {
+  #end(): Promise<null> {
+    const waits = this.#call("end", () => this.#given.end?.());
+    if (waits) return waits.then(() => { this.#errors.flush(); return null; });
+    this.#errors.flush();
+    return Promise.resolve(null);
+  }
+
+  /** The state, which tells the log once when the plugin takes a value of a panel that its manifest does not name. LeafPeek never sends such a one. */
+  #watched(state: State): State {
+    const { manifest } = this.#around;
+    if (!manifest || manifest.reads === "all") return state;
+    const get = (values: State["values"], name: string | symbol): unknown => {
+      if (typeof name === "string" && Object.hasOwn(PANELS_OF_VALUES, name) && !this.#unnamed.has(name)) {
+        const missing = notNamed(PANELS_OF_VALUES[name as keyof State["values"]], manifest);
+        if (missing.length > 0) {
+          this.#unnamed.add(name);
+          this.#around.log(`the plugin uses state.values.${name}, which it never gets: the manifest does not name ${missing.join(" and ")} under "reads"`);
+        }
+      }
+      return Reflect.get(values, name);
+    };
+    return { ...state, values: new Proxy(state.values, { get }) };
+  }
+
+  /** Calls the plugin. An error of its goes into its log, also one that comes later, of a function that is async: what it gives then is over when that function is. */
+  #call(from: string, work: () => unknown): Promise<void> | undefined {
     try {
       const given = work();
-      if (given instanceof Promise) given.catch((error: unknown) => this.#errors.met(error));
+      if (isPromise(given)) return given.then(() => undefined, (error: unknown) => this.#errors.met(from, error));
     } catch (error) {
-      this.#errors.met(error);
+      this.#errors.met(from, error);
     }
+    return undefined;
   }
 
   #drawing(state: State): Draw {
-    const { draw, webPanel, overview } = this.#given;
+    const { data, draw, webPanel, overview, report } = this.#given;
     const message: Draw = { type: "draw", shapes: [], panel: [], data: null };
+    // Before `draw`, as in Rust: one that counts how often it is asked must count the same there
+    if (data) this.#call("data", () => { message.data = plain(data() ?? null, "data"); });
     let failed: unknown[] = [];
     this.#uses = new Map();
     try {
@@ -174,12 +191,12 @@ export class Running {
       Object.assign(message, { shapes, panel: parts }, explains.length > 0 ? { explains } : {});
       this.#uses = uses;
     } catch (error) {
-      this.#errors.met(error);
+      this.#errors.met("draw", error);
       failed = [errorRow(error)];
       message.panel = failed as Draw["panel"];
     }
     /** A list for web pages. An error in it stands in its place, and leaves the rest of the drawing as it is. */
-    const list = (name: "web_panel" | "overview", from: string, gives: () => unknown, errors: Errors): void => {
+    const list = (name: "web_panel" | "overview", from: string, gives: () => unknown): void => {
       try {
         const given = gives();
         if (given === null || given === undefined) return;
@@ -187,24 +204,21 @@ export class Running {
         this.#uses = joined(this.#uses, uses, name === "overview");
         message[name] = parts;
       } catch (error) {
-        errors.met(error);
+        this.#errors.met(from, error);
         message[name] = [errorRow(error)];
       }
     };
-    if (webPanel) list("web_panel", "webPanel", () => webPanel(state), this.#pageErrors);
+    if (webPanel) list("web_panel", "webPanel", () => webPanel(state));
     // After an error in `draw` the card would show old figures as if they were current
     if (overview && failed.length > 0) message.overview = failed as Draw["overview"];
-    else if (overview) list("overview", "overview", () => overview(state), this.#cardErrors);
-    this.#call(() => { message.data = this.#data(); });
+    else if (overview) list("overview", "overview", () => overview(state));
+    if (report && this.#development) this.#call("report", () => { message.data = withReport(message.data, plain(report() ?? null, "report")); });
     return message;
   }
+}
 
-  #data(): unknown {
-    const { data, report } = this.#given;
-    const given = plain(data?.() ?? null, "data");
-    const reported = plain(report?.() ?? null, "report");
-    if (reported === null) return given;
-    if (given !== null && (typeof given !== "object" || Array.isArray(given))) throw new TypeError("a plugin with a report needs an object as its data");
-    return { ...given, report: reported };
-  }
+function withReport(data: unknown, report: unknown): unknown {
+  if (report === null) return data;
+  if (data !== null && (typeof data !== "object" || Array.isArray(data))) throw new TypeError("a plugin with a report needs an object as its data");
+  return { ...data, report };
 }

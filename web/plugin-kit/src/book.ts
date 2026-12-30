@@ -1,7 +1,9 @@
 // Plays an answer book: the messages of many runs, each with what the plugin drew. rust/dev/src/small_plugins.rs reads the same form.
-import type { Plugin } from "./kit.js";
+import type { Plugin } from "./leafpeek.js";
 import type { ToPlugin } from "./messages.js";
 import { Stage, type With } from "./stage.js";
+import type { PluginFile } from "./tested.js";
+import { isFields, written } from "./written.js";
 
 export interface Different {
   /** The number of the line in the book, from 1. */
@@ -19,7 +21,6 @@ export interface PlayedBook {
 }
 
 type Fields = Record<string, unknown>;
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The value that a change makes of the one before: `{"~": {name or place: change}, "-": [names that are gone]}`. Anything else stands for itself. */
 function changed(before: unknown, change: unknown): unknown {
@@ -50,13 +51,6 @@ function unpacked(value: unknown): unknown {
     return bits.getFloat64(0);
   }
   return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, unpacked(one)]));
-}
-
-/** As Python's JSON writes it, in which the books were made: letters beyond ASCII by their numbers. */
-function written(value: unknown, comma: string, colon: string): string {
-  if (Array.isArray(value)) return `[${value.map((one) => written(one, comma, colon)).join(comma)}]`;
-  if (isFields(value)) return `{${Object.entries(value).map(([name, one]) => written(name, comma, colon) + colon + written(one, comma, colon)).join(comma)}}`;
-  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 /** With each object's fields in the order of their names, and each fraction by its bits. */
@@ -107,9 +101,9 @@ interface Line {
 /**
  * Plays every run of a book with the plugin. `text`: the whole book, unpacked. `sha256`: gives a text's checksum in hexadecimal digits, for a book that has some answers by theirs alone.
  *
- * Numbers are compared as numbers, so 1.0 is 1. Books that lay files into the plugin's folder cannot be played yet.
+ * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. Books that lay files into the plugin's folder cannot be played yet.
  */
-export function playBook(plugin: Plugin, text: string, { sha256, ...given }: Omit<With, "where"> & { sha256?: (text: string) => string } = {}): PlayedBook {
+export function playBook(plugin: Plugin | PluginFile, text: string, { sha256, ...given }: Omit<With, "where" | "date"> & { sha256?: (text: string) => string } = {}): PlayedBook {
   const [first = "", ...lines] = text.split("\n").filter((line) => line !== "");
   if ((JSON.parse(first || "null") as Fields | null)?.format !== 1) throw new Error("this is no answer book of format 1");
   const found: PlayedBook = { runs: 0, messages: 0, different: [] };
@@ -138,7 +132,10 @@ export function playBook(plugin: Plugin, text: string, { sha256, ...given }: Omi
     const why = ((): string | undefined => {
       let now: unknown;
       try {
-        now = stage.tell(unpacked(message) as ToPlugin, line.clock);
+        const told = unpacked(message) as ToPlugin;
+        // A book names the clock where it is another than the time of the state
+        stage.seconds = line.clock ?? (told.type === "state" || told.type === "now" ? told.time : stage.seconds);
+        now = stage.tell(told);
       } catch (error) {
         return `the plugin did not start: ${String(error)}`;
       }

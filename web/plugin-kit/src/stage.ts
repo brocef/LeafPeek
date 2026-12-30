@@ -1,39 +1,56 @@
 // Where a test plays a plugin.
-import { type Around, type Plugin, Running } from "./kit.js";
-import type { Draw, Settings, ToPlugin } from "./messages.js";
+import { Running } from "./kit.js";
+import type { LeafPeek, Plugin } from "./leafpeek.js";
+import { notNamed } from "./manifest.js";
+import type { Draw, Settings, State, ToPlugin } from "./messages.js";
+import { PANELS_OF_READERS, PANELS_OF_VALUES } from "./panels.js";
+import { type Known, type PluginFile, testedOf } from "./tested.js";
 
 export interface With {
-  /** The plugin's settings. A test has to name all that the plugin reads, since the kit does not know the defaults in the manifest. */
+  /** The plugin's settings, where they are others than the manifest's defaults. For a function without a manifest a test has to name all that the plugin reads. */
   settings?: Settings;
+  /** The text of the manifest, for a plugin that is given as a function: without the lines around it. */
+  manifest?: string;
   /** Where the plugin believes to run. Without it "page". */
-  where?: Around["where"];
-  /** The date and time that `leafpeek.clock.date()` gives. */
+  where?: LeafPeek["where"];
+  /** The date and time, with its zone, at LeafPeek's time 0. It goes on with the time of the messages. Without it noon of the first day of 2026, in UTC. */
   date?: string;
-  /** What `leafpeek.clock.seconds()` gives until the first state, whose `time` it gives from then on. */
-  seconds?: number;
+  /** Whether it is LeafPeek's development mode, in which `report` is asked for. */
+  development?: boolean;
 }
 
-/** One plugin, with a clock that stands still between messages. @internal */
+/** One plugin, with clocks that stand still between messages. @internal */
 export class Stage {
   readonly log: string[] = [];
-  date: string;
-  seconds: number;
+  readonly manifest?: Known;
+  date = "2026-01-01T12:00:00+00:00";
+  seconds = 0;
+  readonly #plugin: Plugin;
+  readonly #given: With;
   #running: Running | undefined;
 
-  constructor(private readonly plugin: Plugin, private readonly given: With) {
-    this.date = given.date ?? "2026-01-01T12:00:00+00:00";
-    this.seconds = given.seconds ?? 0;
+  constructor(plugin: Plugin | PluginFile, given: With) {
+    this.#given = given;
+    ({ plugin: this.#plugin, manifest: this.manifest } = testedOf(plugin, given.manifest));
   }
 
-  /** `seconds`: what the clock says from now on. Without it a state sets it to its own time. */
-  tell(message: ToPlugin, seconds?: number): Draw | null {
-    this.seconds = seconds ?? (message.type === "state" || message.type === "now" ? message.time : this.seconds);
+  tell(message: ToPlugin): Draw | null | Promise<null> {
     if (message.type === "hello" || !this.#running) {
+      const { settings, where = "page", development } = this.#given;
+      const hello = message.type === "hello" ? message : { type: "hello" as const, settings, development };
       const clock = { seconds: () => this.seconds, date: () => this.date };
-      const hello = message.type === "hello" ? message : { type: "hello" as const, settings: this.given.settings };
-      this.#running = new Running(this.plugin, hello, { where: this.given.where ?? "page", clock, log: (line) => this.log.push(line) });
+      const all = { ...hello, settings: { ...this.manifest?.settings, ...hello.settings } };
+      this.#running = new Running(this.#plugin, all, { where, clock, manifest: this.manifest, log: (line) => this.log.push(line) });
       if (message.type === "hello") return null;
     }
-    return this.#running.receive(message);
+    return this.#running.receive(this.manifest && (message.type === "state" || message.type === "now") ? portion(message, this.manifest) : message);
   }
+}
+
+/** A state without what belongs to panels that the manifest does not name, as LeafPeek sends it (rust/host/src/plugins/portion.rs). */
+function portion<S extends State>(state: S, manifest: Known): S {
+  // One that LeafPeek does not know it gives to nobody, and one in a test is a mistake that the types tell of
+  const isGiven = (panels: Readonly<Record<string, readonly string[]>>, name: string): boolean => Object.hasOwn(panels, name) && notNamed(panels[name], manifest).length === 0;
+  const values = Object.fromEntries(Object.entries(state.values).filter(([name]) => isGiven(PANELS_OF_VALUES, name)));
+  return { ...state, values, unread: state.unread.filter(({ reader }) => isGiven(PANELS_OF_READERS, reader)) };
 }

@@ -1,4 +1,4 @@
-// The types of the values are written by hand. Here they are held to those of the core, rust/types/src/, and to the list in docs/plugins.md.
+// The types of the values are written by hand. Here they are held to those of the core, rust/types/src/, and to the list in docs/plugins.md. TypeScript holds them to answers/states.ts besides, messages that the core wrote.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ function inTypeScript(type: string): string {
 }
 
 /** The same type with its words, pairs and the names in a list of fixed length made alike. */
-const alike = (type: string): string => type.replace(/"\w+"(?: \| "\w+")*/g, "word").replace(/\[letter: string, column: number\]\[\]|Record<string, number>/g, "pairs").replace(/(?<=[[ ])\w+: (?=number[,\]])/g, "");
+const alike = (type: string): string => type.replace(/"\w+"(?: \| "\w+")*/g, "word").replace(/\[\w+: string, \w+: number\]\[\]/g, "pairs").replace(/(?<=[[ ])\w+: (?=number[,\]])/g, "");
 
 /** The fields of a record that the core sends, by the names that they have there. */
 function record(name: string): Record<string, string> {
