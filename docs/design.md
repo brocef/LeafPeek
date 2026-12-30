@@ -3399,7 +3399,7 @@ host's `/view` (50 ms after each answer; 200 once every answer was the same for 
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-ten panels and the view's `areas` keys that stand for each, checked by a test in Rust against the built-in readers.
+eleven panels and the view's `areas` keys that stand for each, checked by a test in Rust against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).

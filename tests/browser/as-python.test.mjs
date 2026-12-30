@@ -23,20 +23,43 @@ function playedBy(t, runs, how) {
   }, folderFor(t), LIMIT, how);
 }
 
-/** A log without LeafPeek's version and what it runs on, which the first line names. */
-const withoutTheVersion = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1");
+/** What Rust reads and Python did not, in the order in which it names them, and the tables of the shops that are kept without a seller's name. */
+const PANELS_SINCE = ["to_sell", "dragged_item", "character_info"], TABLES_SINCE = ["unnamed", "unnamed_rows"];
+/** Words that are others since version 0.3, on purpose. The Market Analyzer shows more in two of its groups (docs/bundled-plugins.md), and keeps a shop's prices without its seller too. */
+const SINCE = new Map([
+  ["Each row's price and what the item sold for; in your own shop also what shops ask for it.", "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\"."],
+  ["In others' shops, the last price you listed that item for in your own shop, and how long ago.", "In others' shops and beside the window \"To sell\", the last price you listed that item for, and how long ago."],
+  ["Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name.",
+    "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name or the shop's title."],
+]);
+/** What settings/core.yaml says above the pictures a second. Rust takes up to 20, or no limit, and Python took 5. */
+const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
 
-/** A step without what must differ: LeafPeek's version, and what it runs on. */
+/** A log or a settings file without LeafPeek's version and what it runs on, which the first line names, and without what is otherwise on purpose. */
+const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1")
+  .replaceAll(PANELS_SINCE.map((panel) => `, ${panel}`).join(""), "").replace(ANOTHER_PACE, "");
+
+/** A view without what is otherwise on purpose: the range of the pictures a second, the new panels, and the Debugger's drawing, which shows every picture at once and so is one ahead of Python's. */
+function plainView(view) {
+  const { core } = view.declarations, others = core.filter(({ name }) => name !== "pictures_per_second");
+  assert.equal(others.length, core.length - 1);
+  const plugins = view.plugins.map((plugin) => (plugin.name === "debugger" ? { ...plugin, shapes: null, panel: null } : plugin));
+  return { ...view, plugins, declarations: { ...view.declarations, core: others }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
+}
+
+/** A step without what must differ. */
 function plain({ answer, lines, files }) {
   let its = typeof answer === "string" && /^[{[n"]/.test(answer) ? JSON.parse(answer) : answer;
   if (its?.failed) its = { ...its, failed: its.failed.replace(/^ValueError: /, "") }; // a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
-  if (typeof its?.view === "string") its = { ...its, view: JSON.parse(its.view) };
-  return { answer: its, lines: lines.map(([how, line]) => [how, withoutTheVersion(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /\.(log|sqlite3)$/.test(path) ? 0 : size])) };
+  if (typeof its?.view === "string") its = { ...its, view: plainView(JSON.parse(its.view)) };
+  if (typeof its === "string") its = its.replace(REFUSED_SINCE, REFUSED);
+  return { answer: its, lines: lines.map(([how, line]) => [how, plainText(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /(\.(log|sqlite3)|core\.yaml)$/.test(path) ? 0 : size])) };
 }
 
-/** Words of the plugins' settings that are others since version 0.3. The Market Analyzer's group "values" hides what an NPC shop pays too (docs/bundled-plugins.md). */
-const SINCE = new Map([["Each row's price and what the item sold for; in your own shop also what shops ask for it.",
-  "Each row's price and what the item sold for; in your own shop also what shops ask for it, and what an NPC shop pays."]]);
+/** Python refused 9 pictures a second, which Rust takes. So Rust is asked for 99, and what it says to that is put into Python's words. */
+const [NINE, NINETY_NINE] = [9, 99].map((value) => `"name": "pictures_per_second", "value": ${value}}`);
+const [REFUSED, REFUSED_SINCE] = ["a whole number from 1 to 5, not 9", "a whole number from 1 to 20, or -1 for no limit, not 99"];
+const askedOfRust = (steps) => steps.map((step) => (step.call === "send" && step.given[0].includes(NINE) ? { ...step, given: [step.given[0].replace(NINE, NINETY_NINE)] } : step));
 
 const isPlain = (what) => typeof what === "object" && what !== null && !Array.isArray(what);
 
@@ -56,7 +79,9 @@ function* different(python, rust, at = "") {
 /** What the files hold at the end, each in a form that can be compared. */
 const kept = ({ steps }) => Object.fromEntries(Object.entries(steps.at(-1).files).map(([path, { bytes }]) => {
   const content = Buffer.from(bytes, "base64");
-  return [path, path.endsWith(".sqlite3") ? rowsOf(content) : withoutTheVersion(content.toString("utf8")).split("\n")];
+  // A table that only Rust has is left out while it is empty. A row in one is a difference: every shop shown here has a seller that reads
+  const rows = () => Object.fromEntries(Object.entries(rowsOf(content)).filter(([name, all]) => all.length || !TABLES_SINCE.includes(name)));
+  return [path, path.endsWith(".sqlite3") ? rows() : plainText(content.toString("utf8")).split("\n")];
 }));
 
 function theSame({ name, steps: python }, rust) {
@@ -81,8 +106,9 @@ function startFirefox(profile, address, { log }) {
 
 for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX ? false : "Playwright keeps no Firefox on this computer", { start: startFirefox }]]) {
   test(`it says and keeps what Python did, in ${browser}`, { skip: skip || without }, async (t) => {
-    const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: BOOK.steps.first }], how), python = BOOK.runs.find(({ name }) => name === "first");
+    const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: askedOfRust(BOOK.steps.first) }], how), python = BOOK.runs.find(({ name }) => name === "first");
     assert.equal(rust.start.format, BOOK.format);
+    assert.equal(JSON.stringify(askedOfRust(BOOK.steps.first)).split("99").length, 2, "one step asks for 99");
     const refused = BOOK.steps.first.flatMap(({ picture: shown }, n) => (shown === "/huge.png" ? [JSON.parse(rust.steps[n].answer).refused] : []));
     assert.equal(refused.length, 1);
     assert.ok(refused[0].startsWith("LeafPeek did not take a picture of 4001 × 4001: "));
