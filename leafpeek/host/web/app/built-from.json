@@ -93,6 +93,8 @@
   "web/library/src/reader/plugins/files.ts": "67602401bdbf7d907644509314d937975f2fcd9fa73a262fb8bb86855571416e",
   "web/library/src/reader/plugins/frames.ts": "455055d5fbdbb85644547c376556043a7c235227eac55dd0a13801f338f40633",
   "web/library/src/reader/plugins/handed.ts": "21985b6335058806410dd23faaf1264048e6b1a6b35c17069cd588a5f6ae75a3",
+  "web/library/src/reader/plugins/keeps-apart.ts": "ff0f65df3c06905c3f2f510bb7e35fd4fc86cbdbc9486a66718aca6323be68f2",
+  "web/library/src/reader/plugins/one-line.ts": "cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907",
   "web/library/src/reader/plugins/tables.ts": "eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b",
   "web/library/src/reader/reader.ts": "fa70ba3de7240576d16d282deed3119757cbbdda195a78b3ea03a1e8f70cf279",
   "web/library/src/reader/reading.ts": "29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967",
