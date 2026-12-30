@@ -31,7 +31,7 @@
 // 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
-// 64b8244d415f724cc55dbfb8a63b844867847381d65700d3ee19060dbd79f12b web/plugin-kit/src/node.ts
+// 4e78146839aeb568e9ff3fe4a017d7c20c65acbb6b95b180090d8c76d3d5c6ca web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
@@ -39,7 +39,7 @@
 // b0900b0123779b44a581920e73f5d1a3005e77a58f98168d8e0d78ec2156cdca web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 8bbee82e725cd50d2cea00364436cc67d7253eb243b95f0566fcaede8dfb36c6 web/plugin-kit/vite.node.config.ts
-// 1ccfd4c7b1f3409d8c15bebf3c8b728a6336b6d603babd24bd6054bda7655132 the rest of this file
+// fe07367ab0a240441d9a237d042198a6dfd052330fc9fef77d2083114cb05bde the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -4649,7 +4649,7 @@ function write(to, line) {
 }
 /**
 * What a thread of its own does: it ends this program when LeafPeek is gone and the plugin never gives way, as in a loop without an end. Until then nothing here
-* could hear that the input has ended. A program whose parent is gone gets another one. LeafPeek's number is asked before the thread starts, which takes a moment.
+* could hear that the input has ended. A program whose parent is gone gets another one.
 */
 var WATCH = `const { leafpeek, patience } = require("node:worker_threads").workerData;
 const looks = setInterval(() => {
@@ -4657,14 +4657,14 @@ const looks = setInterval(() => {
   clearInterval(looks);
   setTimeout(() => process.kill(process.pid, "SIGKILL"), patience);
 }, 500);`;
+var given = JSON.parse(process.argv[2]);
 if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_threads")).Worker(WATCH, {
 	eval: true,
 	workerData: {
-		leafpeek: process.ppid,
+		leafpeek: given.leafpeek ?? process.ppid,
 		patience: PATIENCE
 	}
 }).unref();
-var given = JSON.parse(process.argv[2]);
 var log = (line) => write(ERRORS, withoutMark(line));
 var errors = new Errors(log, COMPUTERS_CLOCK.seconds);
 for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, (error) => errors.met("a function that was called later", error));

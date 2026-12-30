@@ -107,7 +107,8 @@ impl WithNode {
             .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
             .with("tables", list(&mut package.tables.iter().map(String::as_str)))
             .with("tables_folder", tables.to_string_lossy().into_owned())
-            .with("manifest", package.checksum.clone());
+            .with("manifest", package.checksum.clone())
+            .with("leafpeek", f64::from(std::process::id())); // by it the program notices that LeafPeek is gone
         Ok(Some(vec![node.into(), kit.into(), Json::from(given).written().into()]))
     }
 }

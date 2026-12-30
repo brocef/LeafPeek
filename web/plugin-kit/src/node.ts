@@ -18,6 +18,8 @@ interface Given {
   local_settings: string[];
   tables: string[];
   tables_folder: string;
+  /** The number of LeafPeek's process. A test that starts this program itself leaves it out. */
+  leafpeek?: number;
   /** Of the manifest's text, when LeafPeek read it. */
   manifest: string;
 }
@@ -61,7 +63,7 @@ function write(to: number, line: string): void {
 
 /**
  * What a thread of its own does: it ends this program when LeafPeek is gone and the plugin never gives way, as in a loop without an end. Until then nothing here
- * could hear that the input has ended. A program whose parent is gone gets another one. LeafPeek's number is asked before the thread starts, which takes a moment.
+ * could hear that the input has ended. A program whose parent is gone gets another one.
  */
 const WATCH = `const { leafpeek, patience } = require("node:worker_threads").workerData;
 const looks = setInterval(() => {
@@ -69,10 +71,9 @@ const looks = setInterval(() => {
   clearInterval(looks);
   setTimeout(() => process.kill(process.pid, "SIGKILL"), patience);
 }, 500);`;
-// On Windows the system itself ends every plugin with LeafPeek, and a program keeps the number of a parent that is gone
-if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_threads").Worker)(WATCH, { eval: true, workerData: { leafpeek: process.ppid, patience: PATIENCE } }).unref();
-
 const given = JSON.parse(process.argv[2]) as Given;
+// On Windows the system itself ends every plugin with LeafPeek, and a program keeps the number of a parent that is gone
+if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_threads").Worker)(WATCH, { eval: true, workerData: { leafpeek: given.leafpeek ?? process.ppid, patience: PATIENCE } }).unref();
 const log = (line: string): void => write(ERRORS, withoutMark(line));
 const errors = new Errors(log, COMPUTERS_CLOCK.seconds);
 // Such as in a timer. In a web page the plugin goes on after one, and Node would end
