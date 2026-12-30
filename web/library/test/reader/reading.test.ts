@@ -559,6 +559,24 @@ describe("while the browser still copies a picture", () => {
     expect(closedOnce(game.given).every((times) => times === 1)).toBe(true);
   });
 
+  it("a picture that the page asked for and that becomes due meanwhile begins no second look", async () => {
+    const game = await fetching();
+    await game.go();
+    await game.run(1000);
+    let go!: () => void;
+    game.set.fetching = new Promise((settle) => (go = settle));
+    game.reading.picture(7, 1); // its countdown ends during the next copy
+    const before = game.core.picture.mock.calls.length;
+    game.set.every = 100;
+    while (game.core.picture.mock.calls.length === before) await game.run(TICK);
+    await game.run(3000);
+    expect([game.core.picture.mock.calls.length, game.core.covered.mock.calls.length]).toEqual([before + 1, 0]);
+    game.set.fetching = Promise.resolve();
+    go();
+    await game.run(4000); // the reader rests half as long as the look took
+    expect(game.of("picture")).toMatchObject([{ ask: 7, picture: PIXELS }]);
+  });
+
   it("a picture that the page asks for comes after it, and is a newer one", async () => {
     const game = await fetching();
     game.reading.picture(7, 0);
