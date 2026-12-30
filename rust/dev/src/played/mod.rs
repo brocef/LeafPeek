@@ -1,22 +1,32 @@
 //! The books of evenings that a plugin of the Rust version played: `tracker-played.jsonl.gz` and `market-played.jsonl.gz`. A plugin that takes the place of one, in
 //! whatever language, has to answer the same.
 //!
-//! **Form:** gzip, UTF-8, a JSON object in each line. The first has `book`, `format` and `leafpeek`, the version that gave the answers. Each other line is one
-//! message of a run, in their order:
+//! **Form:** gzip, UTF-8, a JSON object in each line. The first has `book`, `format`, `leafpeek`, the version that gave the answers, and how many `runs` and
+//! `messages` follow, so that a book that was cut off is no book. Each other line is one message of a run, in their order:
 //!
 //! - `run`: the run's name. Each run begins with a plugin that knows nothing and an empty folder, so it can be read without the runs before it.
 //! - `web`, in a run's first line: whether the plugin runs in a web page.
 //! - `date`: the date and time with its zone from here on, for who asks for it.
 //! - `clock`: the seconds since 1970 from here on. Where it is missing, a state sets the clock to its own `time`, and another message leaves it as it is.
+//!   A clock that only measures how long something takes stands still.
 //! - `laid`: what somebody else puts into the plugin's folder before the message, by the names of the files: a text, null for a file that is taken away,
-//!   `{"folder": true}` for a folder in its place, or `{"bytes": hexadecimal digits}` for what is no text.
-//! - `given`: the message as the host sends it. A `hello` starts the plugin anew on the folder as it is. The plugin's folder that it names is made up.
+//!   `{"folder": true}` for a folder in its place, `{"bytes": hexadecimal digits}` for what is no text, or for an SQLite database `{"database": {"schema": [the
+//!   statements that make it], "rows": {table: [each row, with its number first]}}}`.
+//! - `given`: the message as the host sends it to this plugin: a state has only the values that its `reads` names. A `hello` starts the plugin anew on the
+//!   folder as it is. The plugin's folder that it names is made up.
 //! - `answer`: the drawing that came back, null when none did. No message here ever brought back more than one.
-//! - `files`: the files that changed, in the form of `laid`.
+//! - `files`: the files that changed through the plugin, in the form of `laid`. What was only laid is not told again.
 //! - `database`: of the database `scans.sqlite3`, for each table that changed, the rows that are `gone` and `new`, each with its number first.
 //! - `log`: the lines that the plugin wrote into its log.
 //!
 //! A state, and an answer, can say only what differs from the last one of the run (`form`), as in the books of the small plugins.
+//!
+//! **What counts as the same:** the values, so 1.0 is 1, and the order of an object's fields is free. In a file whose name ends in `.json` the value counts, in
+//! `.jsonl` the value of each line, in the database its rows, and in any other file the bytes. Where a file cannot be written or opened, the notice ends with the
+//! system's own words ("Is a directory"). Another system says it otherwise, and a plugin in another language need not have them.
+//!
+//! **What is given** is what a host sends: `seen` makes each state and event by the engine's own rules. The runs of the older book of the Tracker are the
+//! exception (`tracker::earlier`): they are those of Python's tests, some of which no host would send.
 //!
 //! `leafpeek-dev write-played` writes them. What is played is in `tracker` and `market`.
 
@@ -24,6 +34,7 @@ mod form;
 mod market;
 mod messages;
 mod playing;
+mod seen;
 mod tracker;
 
 use std::path::Path;
@@ -31,7 +42,7 @@ use std::path::Path;
 use types::{Json, Object};
 
 use crate::making::repository::Repository;
-use crate::small_plugins::{changed, difference};
+use crate::small_plugins::{changed, difference, plain};
 use crate::{gzip, side_by_side};
 use playing::{Became, Beside, Of, Playing};
 
@@ -41,11 +52,40 @@ pub const HELP: &str = "leafpeek-dev write-played [tracker | market]
 leafpeek-dev write-played <tracker | market> --tries <first> <last> <file.jsonl.gz>
     Writes a book of the runs that these numbers make by chance, to find one that notices a planted fault. Its number then goes into `KEPT` (dev/src/played/).";
 
+/// Whether what is clicked, searched or turned has to be in the last drawing. The plugin passes over what is not, so such a message plays nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Click {
+    /// The book is not written if it is not there.
+    #[default]
+    OnWhatIsDrawn,
+    /// The message is left out if it is not there.
+    OnlyIfDrawn,
+    /// It is not there, or may not be, and is played all the same.
+    Meant,
+}
+
 /// One message, with what is told beside it.
 #[derive(Debug, Clone)]
 struct Step {
     beside: Beside,
     message: Json,
+    click: Click,
+}
+
+impl Step {
+    /// A state is cut to what the plugin's `reads` names, as the host does.
+    fn new(of: Of, beside: Beside, message: &Json) -> Self {
+        Self { beside, message: web::plugins::as_it_gets(of.plugin(), message), click: Click::default() }
+    }
+}
+
+/// Whether the drawing has a part with this id.
+fn has_id(drawing: &Json, id: &str) -> bool {
+    match drawing {
+        Json::Object(fields) => fields.get("id").and_then(Json::text) == Some(id) || fields.iter().any(|(_, value)| has_id(value, id)),
+        Json::List(values) => values.iter().any(|value| has_id(value, id)),
+        _ => false,
+    }
 }
 
 /// What is played, before anything has answered.
@@ -59,7 +99,7 @@ struct Run {
 fn runs(of: Of) -> Result<Vec<Run>, String> {
     match of {
         Of::Tracker => tracker::runs(),
-        Of::Market => Ok(market::runs()),
+        Of::Market => market::runs(),
     }
 }
 
@@ -78,6 +118,12 @@ fn played(of: Of, run: &Run) -> Result<String, String> {
     let (mut state, mut answer, mut lines) = (Json::Null, Json::Null, String::new());
     for (number, step) in run.steps.iter().enumerate() {
         let wrong = |why: String| format!("{}, message {}: {why}", run.name, number + 1);
+        if let Some(id) = step.message.get("id").and_then(Json::text).filter(|id| step.click != Click::Meant && !has_id(&answer, id)) {
+            if step.click == Click::OnlyIfDrawn {
+                continue;
+            }
+            return Err(wrong(format!("the last drawing has nothing with the id \"{id}\"")));
+        }
         let became = playing.tell(&step.beside, &step.message).map_err(wrong)?;
         let mut line = Object::new().with("run", run.name.as_str());
         if number == 0 {
@@ -122,8 +168,9 @@ fn book_of(of: Of, leafpeek: &str, runs: &[Run]) -> Result<String, String> {
             return Err(format!("two runs are called \"{}\"", run.name));
         }
     }
-    let head = Object::new().with("book", of.book()).with("format", FORMAT).with("leafpeek", leafpeek);
     let lines = side_by_side::answers(runs, at_once(), |run| played(of, run)).into_iter().collect::<Result<String, _>>()?;
+    let messages = lines.lines().count() as i64;
+    let head = Object::new().with("book", of.book()).with("format", FORMAT).with("leafpeek", leafpeek).with("runs", runs.len() as i64).with("messages", messages);
     Ok(Json::from(head).written() + "\n" + &lines)
 }
 
@@ -186,7 +233,15 @@ fn opened(text: &str) -> Result<(Of, Vec<Line>), String> {
     let of = Of::ALL.into_iter().find(|of| of.book() == book && head.get("format").and_then(Json::whole) == Some(FORMAT));
     let of = of.ok_or(format!("this is no book of played evenings of format {FORMAT}"))?;
     let lines = (2..).zip(lines).map(|(number, line)| Ok((number, Json::parse(line).map_err(|why| format!("line {number}: {why}"))?)));
-    Ok((of, lines.collect::<Result<_, String>>()?))
+    let lines = lines.collect::<Result<Vec<Line>, String>>()?;
+    let there = [("runs", by_run(&lines)?.len()), ("messages", lines.len())];
+    for (name, there) in there {
+        let told = head.get(name).and_then(Json::whole).ok_or(format!("the first line does not say how many {name} there are"))?;
+        if usize::try_from(told) != Ok(there) {
+            return Err(format!("the first line tells of {told} {name}, and there are {there}: a part is missing"));
+        }
+    }
+    Ok((of, lines))
 }
 
 /// A line of the book with its number.
@@ -201,6 +256,21 @@ fn by_run(lines: &[Line]) -> Result<Vec<(&str, &[Line])>, String> {
         Ok((first.get("run").and_then(Json::text).ok_or(format!("line {number} names no run"))?, run))
     })
     .collect()
+}
+
+/// A changed file by what counts of it: the values in `.json` and `.jsonl`, unless they are damaged.
+fn by_what_counts(name: &str, what: &Json) -> Json {
+    let values = match (what.text(), name.rsplit_once('.')) {
+        (Some(text), Some((_, "json"))) => Json::parse(text).ok(),
+        (Some(text), Some((_, "jsonl"))) => text.lines().map(|line| Json::parse(line).ok()).collect(),
+        _ => None,
+    };
+    values.map_or_else(|| what.clone(), |values| Object::new().with("values", values).into())
+}
+
+fn files_by_what_counts(files: &Json) -> Json {
+    let Some(files) = files.object() else { return Json::Null };
+    Json::Object(files.iter().map(|(name, what)| (name, by_what_counts(name, what))).collect())
 }
 
 /// The first line of a run that is answered otherwise now, and what differs; None when all is as in the book.
@@ -238,7 +308,8 @@ fn differs(of: Of, run: &[Line]) -> Result<Option<String>, String> {
         let parts = [("answer", expected, now), ("files", none(), files), ("database", none(), database.unwrap_or_default()), ("log", none(), log)];
         for (name, expected, now) in parts {
             let expected = if name == "answer" { expected } else { line.get(name).cloned().unwrap_or_default() };
-            if let Some(why) = difference(WHO, &expected, &now, name) {
+            let (expected, now) = if name == "files" { (files_by_what_counts(&expected), files_by_what_counts(&now)) } else { (expected, now) };
+            if let Some(why) = difference(WHO, &plain(&expected, false), &plain(&now, false), name) {
                 return Ok(Some(format!("line {number}: {why}")));
             }
         }

@@ -103,6 +103,11 @@ fn made(database: &Json, connection: Connection) -> Result<Connection, String> {
     Ok(connection)
 }
 
+/// Writes such a database into a file that is not there yet.
+pub fn lay(database: &Json, file: &std::path::Path) -> Result<(), String> {
+    made(database, Connection::open(file).map_err(|error| error.to_string())?).map(drop)
+}
+
 /// Every table's rows, as `Store::tables` gives them, through another connection.
 pub(super) fn tables(db: &Db) -> Answer<BTreeMap<String, Vec<Vec<Field>>>> {
     let names = db.rows("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'", &[], |line| line.name(0))?;

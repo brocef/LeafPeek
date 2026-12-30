@@ -13,9 +13,11 @@ pub struct Watched {
 }
 
 impl Watched {
-    /// `file`: the database, which must be there.
-    pub fn new(file: &Path) -> Result<Self, String> {
-        Ok(Self { file: Db::read_only(file, crate::store::USUAL_WAIT).map_err(|why| why.to_string())?, version: None, known: Tables::new() })
+    /// `file`: the database, which must be there. `laid`: the rows of each table that lay in it from the start, which are no news.
+    pub fn new(file: &Path, laid: Option<&types::Json>) -> Result<Self, String> {
+        let rows = laid.and_then(types::Json::object).into_iter().flat_map(types::Object::iter);
+        let known = rows.map(|(table, rows)| (table.to_owned(), rows.list().unwrap_or_default().to_vec())).collect();
+        Ok(Self { file: Db::read_only(file, crate::store::USUAL_WAIT).map_err(|why| why.to_string())?, version: None, known })
     }
 
     /// The rows of every table that are gone and new since the last time, each with its number first. None where nothing changed.

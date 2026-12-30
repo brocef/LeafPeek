@@ -3,13 +3,15 @@
 
 use std::collections::BTreeSet;
 
+use reader::tables::items::{self, Category};
 use types::protocol::send;
-use types::{Accepted, Inventory, Json, Object, Slot, Value};
+use types::{Inventory, Json, Object, Slot, Value};
 
 use super::earlier::lines;
+use super::evenings::{FIELD, map};
 use super::settings;
 use crate::played::Run;
-use crate::played::messages::{Shown, Writing};
+use crate::played::messages::{HERO, Shown, Writing};
 use crate::played::playing::Of;
 
 /// The moment that is 0 in those runs.
@@ -98,33 +100,43 @@ fn kept(steps: &[Json], tab: &str) -> Option<Json> {
     (!items.is_empty()).then(|| Json::from(Json::from(session.with("items", items)).written_in_letters()))
 }
 
-/// What `item_gained` carries.
+/// What `item_gained` carries, as `helpers::Gains` tells it.
 pub fn gained(name: &str, count: i64, tab: &str) -> Vec<(&'static str, types::Data)> {
     let category = match tab {
-        "equip" => "Equip",
-        "use" => "Use",
-        _ => "Etc",
+        "equip" => Category::Equip,
+        "use" => Category::Use,
+        _ => Category::Etc,
     };
-    vec![("item", name.into()), ("count", count.into()), ("category", category.into()), ("id", None::<i64>.into()), ("ids", Vec::<i64>::new().into())]
+    let found = items::identify(name, category);
+    let ids: Vec<i64> = found.map(|found| found.ids.iter().copied().map(i64::from).collect()).unwrap_or_default();
+    let id = found.and_then(items::Item::id).map(i64::from);
+    vec![("item", found.map_or(name, |found| found.name).into()), ("count", count.into()), ("category", category.name().into()), ("id", id.into()), ("ids", ids.into())]
+}
+
+/// A picture of play in which the character stands still.
+pub fn play(now: f64) -> Shown {
+    let mut shown = Shown::at(now);
+    shown.bar(&HERO);
+    shown.map(map(FIELD));
+    shown
 }
 
 fn tell_one_more(writing: &mut Writing, places: &[Json], tab: &str, now: f64) -> BTreeSet<String> {
     let names: BTreeSet<String> = places.iter().filter_map(|place| Some(place.list()?.first()?.text()?.to_owned())).collect();
     for name in &names {
-        writing.event("item_gained", now + 0.01, gained(name, 1, tab));
+        writing.told("item_gained", now + 0.01, gained(name, 1, tab));
     }
     names
 }
 
 fn look(places: &[Json], tab: &str, part: &Json, now: f64) -> Option<Shown> {
-    let mut shown = Shown::at(now);
+    let mut shown = play(now);
     let slots = places.iter().map(|place| slot(place, tab)).collect::<Option<_>>()?;
     shown.set("inventory", Value::Inventory(Inventory { tab: Some(tab.to_owned().into()), slots, mesos: None }));
     match (part.text(), part.whole()) {
         (Some(whole), _) => shown.set("inventory_part", Value::Text(whole.to_owned())),
         (_, Some(row)) => shown.set("inventory_part", Value::Whole(row)),
-        // It was read before, and does not read now
-        _ => shown.values.0.push(("inventory_part", Accepted { value: Some(Value::Whole(15)), read_at: now - 1.0, visible: false })),
+        _ => {} // it does not read
     }
     shown.area("inventory", WINDOW, "");
     Some(shown)
@@ -138,8 +150,13 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
     let begins = if kept.is_some() { "Resume" } else { "Start session" };
     kept.into_iter().for_each(|kept| writing.beside().laid.set("current.json", kept));
     writing.hello(settings(false, 2));
-    let mut now = ZERO + arguments.get("start")?.number()?;
-    writing.picture(Shown::at(now));
+    // Some of those runs begin after their first look, which no player can do
+    let first = steps.iter().filter_map(|step| step.list()?.get(1)?.number()).next();
+    let start = arguments.get("start")?.number()?;
+    let start = first.map_or(start, |first| first.min(start));
+    let mut now = ZERO + start;
+    writing.picture(play(now - 0.25));
+    writing.same_picture(now); // the session begins at the time of the first look
     writing.click(begins);
     if besides == Besides::OtherTabs {
         for other in ["equip", "use", "etc"].into_iter().filter(|other| *other != tab) {
@@ -149,9 +166,9 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
             }
         }
     }
-    let begun = now - ZERO - arguments.get("start")?.number()?;
+    let begun = now - ZERO - start;
     let mut earlier = 0.0;
-    let (mut places, mut ended) = (vec![Json::Null; 30], false);
+    let (mut places, mut ended, mut out_of_sight) = (vec![Json::Null; 30], false, false);
     let (mut more, mut looks, mut part_then) = (BTreeSet::new(), 0, Json::Null);
     for step in steps {
         let (what, given) = step.list()?.split_first()?;
@@ -161,7 +178,7 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
                     more = tell_one_more(&mut writing, &places, tab, now);
                 }
                 if besides == Besides::End(looks) && !ended {
-                    writing.click("End");
+                    writing.click_on_nothing("End");
                     ended = true;
                 }
                 looks += 1;
@@ -174,19 +191,24 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
                 for (place, told) in changes.object()?.iter() {
                     *places.get_mut(place.parse::<usize>().ok()?)? = told.clone();
                 }
-                part_then = part.clone();
+                (part_then, out_of_sight) = (part.clone(), false);
                 writing.picture(look(&with_more(&places, &more), tab, part, now)?);
             }
             ("told", [time, name, count]) => {
                 let time = ZERO + begun + time.number()? - earlier;
-                writing.event("item_gained", time, gained(name.text()?, count.whole()?, tab));
+                writing.told("item_gained", time, gained(name.text()?, count.whole()?, tab));
                 writing.same_picture(time);
             }
-            ("closed", []) => writing.picture(Shown::at(now + 0.01)),
-            ("forget", _) => ["Pause", "Resume"].into_iter().for_each(|button| writing.click(button)),
+            // Those runs say it at every picture, without a time
+            ("closed", []) => {
+                if !std::mem::replace(&mut out_of_sight, true) {
+                    writing.picture(play(now + 0.01));
+                }
+            }
+            ("forget", _) => ["Pause", "Resume"].into_iter().for_each(|button| writing.click_on_nothing(button)),
             ("ending", []) => {
                 if !ended {
-                    writing.click("End");
+                    writing.click_on_nothing("End");
                 }
                 ended = true;
             }
@@ -202,7 +224,7 @@ fn run(name: &str, arguments: &Json, besides: Besides) -> Option<Run> {
         now += 1.0;
     }
     if ended {
-        writing.picture(Shown::at(now + 61.0)); // by now the session is in the file
+        writing.picture(play(now + 61.0)); // by now the session is in the file
     }
     writing.message(send::goodbye());
     Some(writing.done())

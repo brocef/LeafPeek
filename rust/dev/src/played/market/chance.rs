@@ -7,7 +7,7 @@ use crate::played::Run;
 use crate::played::messages::Chance;
 
 /// The numbers of the evenings that are in the book.
-pub const KEPT: [u64; 11] = [51, 73, 98, 133, 144, 145, 146, 151, 155, 183, 186];
+pub const KEPT: [u64; 13] = [51, 69, 73, 98, 133, 144, 145, 146, 151, 155, 183, 186, 235];
 
 const THINGS: [Thing; 7] = [thing("Opal"), thing("Garnet"), thing("Lupin Doll"), thing("Kumbi Throwing Stars"), BAZLUD, CLEAN_BAZLUD, AVENGER];
 const PAUSES: [f64; 10] = [0.25, 0.25, 0.25, 0.25, 0.5, 0.5, 0.6, 0.75, 2.0, 2.5];
@@ -144,12 +144,12 @@ impl Market {
                 17 => match self.chance.below(5) {
                     0 => self.evening.no_picture(1.0 + self.chance.below(4) as f64),
                     1 => {
-                        let shop_read_before = self.chance.of(&[0.5, 2.45, 2.5, 2.55, 4.0]).unwrap_or(0.5);
-                        self.see(&Scene { shop_read_before, ..scene.clone() });
+                        let after = self.chance.of(&[0.5, 2.45, 2.5, 2.55, 4.0]).unwrap_or(0.5);
+                        self.evening.see(after, &Scene { not_looked_for: &["player_shop"], ..scene.clone() });
                     }
                     2 => now.unread = if now.unread.is_empty() { vec![self.chance.below(now.rows.len() as u64)] } else { Vec::new() },
                     3 => self.evening.server = self.chance.of(&[None, Some("Windia"), Some("Bera")]).unwrap_or(None),
-                    _ => self.evening.channel = self.chance.of(&[None, Some(0), Some(2), Some(3)]).unwrap_or(None),
+                    _ => self.evening.channel = self.chance.of(&[None, Some(1), Some(2), Some(3)]).unwrap_or(None),
                 },
                 19 => now.page = if now.page.0 == 0 { (1, 2) } else { (0, 2) },
                 12..=13 => self.drags(&scene),
@@ -170,9 +170,14 @@ impl Market {
         }
         if self.chance.percent(25) {
             let name = self.item().name;
-            self.evening.looks_up(name);
+            let asked = if self.chance.percent(50) { name } else { name.get(..3).unwrap_or(name) };
+            self.evening.writing.input_if_drawn("search", asked);
+            self.evening.draws();
+            self.evening.writing.click_if_drawn(&format!("item 1 {name}"));
+            self.evening.draws();
             if self.chance.percent(40) {
-                self.evening.writing.click("all items");
+                self.evening.writing.click_if_drawn("all items");
+                self.evening.draws();
             }
         }
         match self.chance.below(4) {

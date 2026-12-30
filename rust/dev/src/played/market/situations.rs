@@ -17,7 +17,7 @@ const GONE: Scene = Scene {
     name_unread: false,
     mouse_unknown: false,
     info_unread: false,
-    shop_read_before: 0.0,
+    not_looked_for: &[],
     view: None,
 };
 
@@ -230,6 +230,11 @@ fn scrolled() -> Run {
         vec![sure(), found_alone, slot(), away(&twins[..1])],
         vec![sure(), described, away(&twins[..1])],
         vec![sure(), slot(), sure(), away(&twins[..1])],
+        // A picture of a browser without the inventory, without the description, or without the window
+        vec![sure(), slot(), Scene { not_looked_for: &["dragged_item"], ..away(&twins) }, away(&twins[..1])],
+        vec![sure(), slot(), Scene { not_looked_for: &["dragged_item"], ..away(&twins) }],
+        vec![sure(), Scene { not_looked_for: &["descriptions", "equipment_numbers"], ..slot() }, away(&twins[..1])],
+        vec![sure(), slot(), away(&twins[..1]), Scene { not_looked_for: &["to_sell"], ..still() }],
         vec![still(), of("2", Some(8), &[], &[8]), still(), slot(), away(&twins)],
     ] {
         one.see(0.25, &lets_go("2"));
@@ -331,7 +336,7 @@ fn looks_at_the_limits() -> Vec<Run> {
     one.watch(3.0, &covered);
     one.server = Some("Windia");
     one.watch(3.0, &covered);
-    one.channel = Some(0);
+    one.channel = Some(7);
     one.watch(12.0, &covered);
     one.nothing();
     for own_open in [None, Some(true)] {
@@ -343,11 +348,19 @@ fn looks_at_the_limits() -> Vec<Run> {
         one.watch(3.0, &with(&mine));
         one.nothing();
     }
+    // Known as the player's own by its button alone, since its name does not read
+    one.watch(3.0, &with(&Shop { seller: None, ..own(true, &[("Garnet", 100, 1, 1)]) }));
+    one.nothing();
+    // Known as the player's own by its name alone, since its buttons do not read. What follows at once without a name may still be it
+    one.watch(2.0, &with(&Shop { own_open: None, ..own(true, &[("Pearl", 100, 1, 1)]) }));
+    one.watch(3.0, &covered);
+    one.nothing();
     // An item that only such shops had is looked up in the player's own
     one.watch(1.0, &Scene { mouse: Some(Mouse::Slot(thing("Opal"), 3, false)), ..with(&own(false, &[("Opal", 90, 1, 1)])) });
     one.nothing();
-    ["Opal", "Garnet"].into_iter().for_each(|name| one.looks_up(name));
-    one.writing.click("all items");
+    for name in ["Opal", "Garnet"] {
+        one.searches(name); // a whole name opens the item in full
+    }
     one.watch(3.0, &covered); // the numbers of what is unfolded change
     one.nothing();
     runs.push(one.ends());
@@ -518,6 +531,12 @@ fn character_info() -> Vec<Run> {
     one.writing.same_picture(now + 0.1); // the same picture is no second proof
     one.see(0.25, &covered);
     one.nothing();
+    // The clock is set back, and the pictures count on
+    one.watch(3.0, &covered);
+    one.see(-60.0, &covered);
+    one.watch(0.5, &proves("SellerB"));
+    one.watch(1.0, &covered);
+    one.nothing();
     runs.push(one.ends());
     runs
 }
@@ -573,11 +592,108 @@ fn own_shop() -> Run {
     one.watch(3.0, &with(&mine));
     one.nothing();
     one.server = Some("Bera");
-    let at = one.now;
-    one.writing.event("whereabouts_changed", at, vec![("server", "Bera".into()), ("channel", Some(3).into()), ("since", at.into())]);
+    one.channel = Some(3);
     one.visit(shop("Cheap wares", Some("SellerA"), &[("Lupin Doll", 200, 3, 1)]));
-    (one.server, one.me) = (None, None);
+    (one.server, one.me) = (None, None); // and the status bar is out of sight
     one.visit(shop("Cheap wares", Some("SellerB"), &[("Lupin Doll", 210, 3, 1)]));
+    one.ends()
+}
+
+/// The world and the channel: read in the window "Change Channel", known from a moment on, or not at all.
+fn whereabouts() -> Run {
+    let mut one = Evening::new("whereabouts: a channel that is read later, and others");
+    let wares = |title, seller| shop(title, seller, &[("Opal", 100, 3, 1), ("Garnet", 5, 1, 1)]);
+    // Nobody knows the channel yet. The two last shops were on the one that the window shows then, and the first may not have been
+    one.channel = None;
+    one.visit(wares("Wares", Some("SellerA")));
+    let since = one.now;
+    one.visit(wares("Cheap wares", Some("SellerB")));
+    one.visit(wares("Third wares", None));
+    one.watch(2.0, &with(&wares("Fourth", Some("SellerC"))));
+    (one.channel, one.choosing, one.since) = (Some(5), true, Some(since));
+    one.watch(1.0, &GONE);
+    one.choosing = false;
+    one.watch(1.0, &with(&wares("Fourth", Some("SellerC"))));
+    one.nothing();
+    // Another channel and another room: the same seller's shop is another visit
+    (one.channel, one.choosing, one.since) = (Some(9), true, Some(one.now));
+    one.watch(1.0, &with(&wares("Fourth", Some("SellerC"))));
+    one.choosing = false;
+    one.room = Some("Free Market <2>");
+    one.watch(3.0, &with(&wares("Fourth", Some("SellerC"))));
+    one.room = None;
+    one.watch(3.0, &with(&wares("Fifth", Some("SellerC"))));
+    one.nothing();
+    // The channel is lost, and then the world too
+    (one.channel, one.room) = (None, Some("Free Market <1>"));
+    one.visit(wares("Wares", Some("SellerA")));
+    one.server = None;
+    one.visit(wares("Wares", Some("SellerB")));
+    one.ends()
+}
+
+/// The plugin's page: a search, the kinds of items, a row that is unfolded, another piece of an item, and the newest listings page by page.
+fn page() -> Run {
+    let mut one = Evening::new("the page: searched, unfolded, turned, and another piece chosen");
+    let goods = ["Opal", "Garnet", "Topaz", "Pearl", "Lupin Doll", "Red Potion", "Orange Potion"];
+    for (seller, more) in SELLERS.into_iter().zip([0, 10, 20]) {
+        for title in ["Wares", "Cheap wares", "Third wares"] {
+            let rows: Vec<Offer> = goods.iter().zip(0..).map(|(name, at)| (*name, 90 + more + at, 1 + at % 3, 1)).collect();
+            one.watch(1.0, &with(&shop(title, Some(seller), rows.get(..6).unwrap_or_default())));
+            one.nothing();
+        }
+        // Equipment whose numbers the mouse shows
+        let gear = shop("Equipment", Some(seller), &[("Bazlud", 400_000 + 1000 * more, 1, 1), ("Bazlud", 90_000 + 1000 * more, 1, 1), ("Blue Avenger", 1_900_000, 1, 1)]);
+        one.watch(1.0, &with(&gear));
+        for (row, item) in [(0, BAZLUD), (1, CLEAN_BAZLUD), (2, AVENGER)] {
+            one.watch(1.0, &Scene { mouse: Some(Mouse::Row(item, row)), ..with(&gear) });
+        }
+        one.nothing();
+    }
+    // More items than the table shows at once
+    let more = ["Leaf", "Tree Branch", "Squishy Liquid", "Blue Potion", "White Potion", "Mana Elixir", "Aquamarine", "Amethyst", "Emerald", "Sapphire"];
+    for names in more.chunks(5) {
+        let rows: Vec<Offer> = names.iter().map(|name| (*name, 40, 2, 1)).collect();
+        one.watch(1.0, &with(&shop("Fourth", Some("SellerD"), &rows)));
+        one.nothing();
+    }
+    one.turns("items", 15);
+    one.turns("items", 0);
+    for id in ["kind Etc", "kind Use", "kind Equip", "kind all"] {
+        one.clicks(id);
+    }
+    for offset in [10, 20, 0] {
+        one.turns("newest", offset);
+    }
+    one.clicks("item 1 Opal");
+    one.clicks("item 1 Garnet"); // the one before is folded again
+    one.clicks("item 1 Garnet");
+    one.searches("ar"); // a part of several names lists them
+    one.clicks("item 1 Pearl");
+    one.searches("Opal"); // a whole name opens the item in full
+    one.searches("Red"); // and so does a part that one item alone has
+    one.searches("nothing of this name");
+    one.clicks("all items");
+    one.clicks("item 1 Bazlud");
+    for another in ["show item 1 1332014 71.0", "back item 1 1332014 71.0", "set item 1 1332014 62.0", "show item 1 1332014 62.7"] {
+        one.clicks(another);
+    }
+    one.ends()
+}
+
+/// The file with all visits cannot be opened, then it can.
+fn not_opened() -> Run {
+    let mut one = Evening::start("the file with the visits cannot be opened");
+    one.writing.beside().laid.set("scans.sqlite3", types::Object::new().with("folder", true));
+    one.hello();
+    one.visit(shop("Wares", Some("SellerA"), OPAL));
+    one.watch(1.0, &with(&shop("Wares", None, OPAL)));
+    one.searches("Opal");
+    one.nothing();
+    one.writing.message(types::protocol::send::goodbye());
+    one.writing.beside().laid.set("scans.sqlite3", types::Json::Null);
+    one.hello();
+    one.visit(shop("Wares", Some("SellerA"), OPAL));
     one.ends()
 }
 
@@ -588,6 +704,6 @@ pub fn runs() -> Vec<Run> {
     runs.extend(looks_at_the_limits());
     runs.extend(character_info());
     runs.extend(labels());
-    runs.push(own_shop());
+    runs.extend([own_shop(), whereabouts(), page(), not_opened()]);
     runs
 }

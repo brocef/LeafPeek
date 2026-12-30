@@ -1,5 +1,6 @@
 //! A made-up player at the market: what stands on the screen, picture by picture, and the messages that the host makes of it.
 
+use engine::CaptureReason;
 use helpers::shop_window::hovered_points;
 use reader::name_box::said_of;
 use reader::tables::items;
@@ -7,8 +8,9 @@ use types::protocol::send;
 use types::{CharacterInfo, Description, DraggedItem, Equipment, EquipmentNumbers, Fitting, Gender, PlayerShop, PlayerShopRow, Stat, ToSell, UnreadPart, Value};
 
 use crate::played::Run;
-use crate::played::messages::{Shown, Writing};
+use crate::played::messages::{Bar, HERO, Shown, Writing, titled};
 use crate::played::playing::Of;
+use crate::played::seen::Whereabouts;
 
 pub const START: f64 = 1_798_000_000.0;
 pub const ME: &str = "HeroA";
@@ -128,8 +130,8 @@ pub struct Scene {
     pub mouse_unknown: bool,
     /// The window "Character Info" is found, and does not read.
     pub info_unread: bool,
-    /// The shop was read so many seconds ago, and not since.
-    pub shop_read_before: f64,
+    /// The browser sent a picture without the parts in which these are read, so what was read before stands.
+    pub not_looked_for: &'static [&'static str],
     /// The inventory's tab and part, where they are not the item's own tab as a whole. None: they do not read.
     pub view: Option<(Option<&'static str>, Option<&'static str>)>,
 }
@@ -140,8 +142,15 @@ pub struct Evening {
     pub scale: i64,
     pub text_size: f64,
     pub server: Option<&'static str>,
-    pub me: Option<&'static str>,
     pub channel: Option<i64>,
+    /// The window "Change Channel" is open.
+    pub choosing: bool,
+    /// Since when the character has been on the channel that the window shows.
+    pub since: Option<f64>,
+    /// None: the status bar is out of sight.
+    pub me: Option<Bar>,
+    /// The market's room. None: the minimap is out of sight.
+    pub room: Option<&'static str>,
 }
 
 /// The letters of this name with the columns of its line in a shop where the game draws them.
@@ -168,11 +177,27 @@ fn row((name, price, count, per_bundle): Offer, number: usize) -> PlayerShopRow 
 
 impl Evening {
     pub fn new(name: impl Into<String>) -> Self {
-        let mut writing = Writing::new(Of::Market, name);
-        writing.beside().clock = Some(START);
-        let mut evening = Self { writing, now: START, scale: 1, text_size: 1.0, server: Some("Windia"), me: Some(ME), channel: Some(1) };
+        let mut evening = Self::start(name);
         evening.hello();
         evening
+    }
+
+    /// Nothing was sent yet.
+    pub fn start(name: impl Into<String>) -> Self {
+        let mut writing = Writing::new(Of::Market, name);
+        writing.beside().clock = Some(START);
+        Self {
+            writing,
+            now: START,
+            scale: 1,
+            text_size: 1.0,
+            server: Some("Windia"),
+            channel: Some(1),
+            choosing: false,
+            since: None,
+            me: Some(HERO),
+            room: Some("Free Market <1>"),
+        }
     }
 
     pub fn hello(&mut self) {
@@ -183,15 +208,13 @@ impl Evening {
         self.now += after;
         let mut shown = Shown::at(self.now);
         (shown.scale, shown.text_size) = (self.scale, self.text_size);
-        if let Some(me) = self.me {
-            shown.set("character_name_folded", Value::Text(me.to_owned()));
+        if let Some(me) = &self.me {
+            shown.bar(me);
         }
-        if let Some(server) = self.server {
-            shown.set("server", Value::Text(server.to_owned()));
+        if let Some(room) = self.room {
+            shown.map(titled("Hidden Street", room));
         }
-        if let Some(channel) = self.channel {
-            shown.set("channel", Value::Whole(channel));
-        }
+        shown.at = Whereabouts { server: self.server.map(str::to_owned), channel: self.channel, in_window: self.choosing, since: self.since };
         if let Some(one) = scene.shop.as_ref().filter(|_| !scene.coin_hidden) {
             let all = one.rows.len();
             let read = Shop { rows: one.rows.clone(), ..one.clone() };
@@ -215,9 +238,6 @@ impl Evening {
                     seller_info: buttons,
                 }),
             );
-            if let Some((_, shop)) = shown.values.0.last_mut() {
-                shop.read_at -= scene.shop_read_before;
-            }
             shown.area("player_shop", (SHOP.0 + one.moved, SHOP.1, 512, 400), "");
         }
         if scene.coin_hidden {
@@ -235,15 +255,16 @@ impl Evening {
             shown.set("to_sell", Value::ToSell(ToSell { bundle, room: (PICTURE.0 - x - 232, PICTURE.1 - y - 142) }));
             shown.area("to_sell", (x, y, 232, 142), "");
         }
-        self.writing.picture(shown);
+        shown.looked.readings.retain(|name, _| !scene.not_looked_for.contains(name));
+        shown.looked.unseen.extend(scene.not_looked_for);
+        // The clock can be set back
+        if after < 0.0 { self.writing.picture_as_timed(shown) } else { self.writing.picture(shown) }
     }
 
     /// Time passes, and no picture comes.
     pub fn no_picture(&mut self, after: f64) {
         self.now += after;
-        let mut shown = Shown::at(self.now);
-        (shown.picture_time, shown.new_picture_time) = (None, None);
-        self.writing.picture(shown);
+        self.writing.no_picture(self.now, CaptureReason::Minimized);
     }
 
     fn under_the_mouse(&self, shown: &mut Shown, scene: &Scene) {
@@ -310,11 +331,25 @@ impl Evening {
         (0..(seconds * 4.0).round() as i32).for_each(|_| self.see(0.25, scene));
     }
 
-    /// The player looks an item up on the plugin's own page, and unfolds its row.
-    pub fn looks_up(&mut self, name: &str) {
-        self.writing.message(send::input("search", name));
-        self.writing.click(&format!("item 1 {name}"));
-        self.writing.same_picture(self.now + 0.25);
+    /// The host draws again at once, so what a click does shows.
+    pub fn draws(&mut self) {
+        self.now += 0.05;
+        self.writing.same_picture(self.now);
+    }
+
+    pub fn searches(&mut self, text: &str) {
+        self.writing.input("search", text);
+        self.draws();
+    }
+
+    pub fn clicks(&mut self, id: &str) {
+        self.writing.click(id);
+        self.draws();
+    }
+
+    pub fn turns(&mut self, table: &str, offset: i64) {
+        self.writing.page(table, offset);
+        self.draws();
     }
 
     /// So long that the shop before is surely gone.

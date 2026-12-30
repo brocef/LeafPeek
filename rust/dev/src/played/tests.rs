@@ -136,3 +136,105 @@ fn a_book_with_another_answer_file_row_or_line_of_the_log_is_told_of() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn a_book_that_was_cut_off_is_no_book() -> Result<(), String> {
+    for of in Of::ALL {
+        let whole = text(of)?;
+        let (all_but_one, _) = whole.trim_end().rsplit_once('\n').ok_or("one line")?;
+        assert!(opened(&whole).is_ok());
+        assert!(opened(all_but_one).is_err_and(|why| why.contains("messages")));
+    }
+    Ok(())
+}
+
+#[test]
+fn the_values_of_a_json_file_count_and_the_bytes_of_another() {
+    let files = |name: &str, what: &str| plain(&files_by_what_counts(&Object::new().with(name, what).into()), false);
+    let differ = |name, one, other| difference(("one", "other"), &files(name, one), &files(name, other), "").is_some();
+    assert!(!differ("a.json", r#"{"a": 1.0, "b": 2}"#, r#"{"b":2,"a":1}"#));
+    assert!(!differ("a.jsonl", "[1.0]\n[2]\n", "[1]\n[2]"));
+    assert!(differ("a.jsonl", "[1]\n[2]\n", "[1]\n"));
+    assert!(differ("a.json", r#"{"a": 1}"#, r#"{"a": 2}"#));
+    assert!(differ("a.json", r#"{"a": "#, r#"{"a":"#)); // damaged, so its bytes
+    assert!(differ("a.txt", "1.0", "1"));
+}
+
+/// The value as the core has it, if the host sends one of this name in just this form.
+fn read_back(name: &str, given: &Json) -> Option<types::Value> {
+    use types::ToJson;
+    messages::value(name, given).filter(|value| plain(&value.to_json(), true).written() == plain(given, true).written())
+}
+
+/// What the core believes only with a second picture where it changes oddly, such as a level. No state tells of the first one, so the core of the test cannot
+/// follow. `Writing` has no way to put any value into a state but through the core.
+const HELD_BACK: [&str; 7] = ["level", "exp", "exp_percent", "exp_format", "character_name", "character_name_folded", "job"];
+
+/// Every state of every run is one that a host sends: the values of a picture are given to a core that knows nothing else, and it has to say of each value
+/// what the state says of it, when it was read and whether it is visible. So nothing of a state is made up by hand and wrong. The older runs of the Tracker are Python's.
+#[test]
+fn every_state_is_one_that_the_core_makes() -> Result<(), String> {
+    use seen::{Core, Looked, Whereabouts};
+    let (mut compared, mut in_window) = (0, 0);
+    let runs = tracker::runs()?.into_iter().map(|run| (Of::Tracker, run)).chain(market::runs()?.into_iter().map(|run| (Of::Market, run)));
+    let older = tracker::earlier::runs()?.len();
+    for (of, run) in runs.skip(older) {
+        let (mut core, mut last_picture, mut since) = (Core::new()?, None, None);
+        for (number, message) in run.steps.iter().map(|step| &step.message).enumerate() {
+            let wrong = |what: &str| format!("{}, message {}: {what}", run.name, number + 1);
+            match message.get("type").and_then(Json::text).unwrap_or_default() {
+                "hello" => (core, last_picture, since) = (Core::new()?, None, None),
+                "event" => {
+                    let event = message.get("event").ok_or("no event")?;
+                    let kind = event.get("kind").and_then(Json::text).unwrap_or_default();
+                    assert!(web::plugins::hears(of.plugin(), kind), "{}", wrong(kind));
+                    if kind == "stint_started" {
+                        core = Core::new()?; // another character, of whom the core knows nothing yet
+                    }
+                    if kind == "whereabouts_changed" {
+                        since = event.get("data").and_then(|data| data.get("since")?.number());
+                    }
+                }
+                "state" => {
+                    let number_of = |name: &str| message.get(name).and_then(Json::number);
+                    let values = message.get("values").and_then(Json::object).ok_or("no values")?;
+                    let visible = |name: &str| values.get(name).and_then(|value| value.get("visible")).and_then(Json::truth) == Some(true);
+                    assert!(!visible("server"), "{}", wrong("the world counts as visible"));
+                    let kept = |name: &str| values.get(name).and_then(|value| value.get("value"));
+                    match number_of("picture_time") {
+                        Some(taken) if last_picture != Some(taken) => {
+                            let mut looked = Looked { again: number_of("new_picture_time") != Some(taken), ..Looked::default() };
+                            for name in values.names().filter(|name| visible(name) && !["server", "channel"].contains(name)) {
+                                let its = messages::known(name).ok_or_else(|| wrong(name))?;
+                                if values.get(name).and_then(|value| value.get("read_at")?.number()) == Some(taken) {
+                                    let value = kept(name).and_then(|value| read_back(name, value)).ok_or_else(|| wrong(&format!("no host sends such a {name}")))?;
+                                    looked.readings.insert(its, value);
+                                } else {
+                                    looked.unseen.insert(its);
+                                }
+                            }
+                            let (server, channel) = (kept("server").and_then(Json::text).map(str::to_owned), kept("channel").and_then(Json::whole));
+                            in_window += usize::from(visible("channel"));
+                            core.picture(taken, &looked, &Whereabouts { server, channel, in_window: visible("channel"), since });
+                            last_picture = Some(taken);
+                        }
+                        Some(_) => {} // the same picture once more
+                        None => _ = core.nothing(number_of("time").ok_or("no time")?, engine::CaptureReason::Minimized),
+                    }
+                    let now = types::ToJson::to_json(&core.values());
+                    for (name, told) in values.iter().filter(|(name, _)| !HELD_BACK.contains(name)) {
+                        let made = now.get(name).cloned().unwrap_or_default();
+                        assert_eq!(difference(("told", "the core"), &plain(told, false), &plain(&made, false), name), None, "{}", wrong(name));
+                    }
+                    for name in message.get("areas").and_then(Json::object).into_iter().flat_map(Object::names) {
+                        assert!(messages::known(name).is_some(), "{}", wrong(&format!("no reader is called {name}")));
+                    }
+                    compared += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(compared > 20_000 && in_window > 0, "{compared} states, {in_window} with the window");
+    Ok(())
+}

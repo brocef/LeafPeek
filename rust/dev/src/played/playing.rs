@@ -39,6 +39,14 @@ impl Of {
         }
     }
 
+    /// The name of its folder among LeafPeek's plugins.
+    pub fn plugin(self) -> &'static str {
+        match self {
+            Self::Tracker => "progression_tracker",
+            Self::Market => "market_analyzer",
+        }
+    }
+
     /// The folder that a `hello` names, which is only made up.
     pub fn folder(self) -> &'static str {
         match self {
@@ -48,7 +56,7 @@ impl Of {
     }
 }
 
-const DATABASE: &str = "scans.sqlite3";
+pub const DATABASE: &str = "scans.sqlite3";
 
 /// What a message is told with, beside itself.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -57,7 +65,8 @@ pub struct Beside {
     pub date: Option<String>,
     /// The computer's clock from here on. A state sets it to its own time otherwise.
     pub clock: Option<f64>,
-    /// What somebody else puts into the plugin's folder before: by its name a text, null for what is taken away, `{"folder": true}`, or `{"bytes": digits}`.
+    /// What somebody else puts into the plugin's folder before: by its name a text, null for what is taken away, `{"folder": true}`, `{"bytes": digits}`, or
+    /// `{"database": …}`.
     pub laid: Object,
 }
 
@@ -100,6 +109,8 @@ pub struct Playing {
     watched: Option<Watched>,
     on_disk: Option<OnDisk>,
     in_memory: Memory,
+    /// The rows of a database that was laid.
+    known: Option<Json>,
     /// What the folder in memory held after the last message.
     held: Object,
     date: Arc<Mutex<String>>,
@@ -113,7 +124,7 @@ impl Playing {
         in_memory.make_folders(Path::new(of.folder())).map_err(|error| error.to_string())?;
         let on_disk = if of == Of::Market { Some(OnDisk::new()?) } else { None };
         let (date, clock, log) = Default::default();
-        Ok(Self { of, web, send: None, watched: None, on_disk, in_memory, held: Object::new(), date, clock, log })
+        Ok(Self { of, web, send: None, watched: None, on_disk, in_memory, known: None, held: Object::new(), date, clock, log })
     }
 
     /// The plugin as it is when LeafPeek starts it.
@@ -138,8 +149,8 @@ impl Playing {
     }
 
     fn lay(&self, laid: &Object) -> Result<(), String> {
-        if self.on_disk.is_some() && !laid.is_empty() {
-            return Err("nothing is laid into the Market Analyzer's folder".to_owned());
+        if let Some(folder) = &self.on_disk {
+            return self.lay_on_disk(&folder.0, laid);
         }
         let said = |error: std::io::Error| error.to_string();
         for (name, what) in laid.iter() {
@@ -155,6 +166,28 @@ impl Playing {
                 self.in_memory.write(&path, &bytes(digits)?).map_err(said)?;
             } else if let Some(text) = what.text() {
                 self.in_memory.write(&path, text.as_bytes()).map_err(said)?;
+            } else if !what.is_null() {
+                return Err(format!("{name} is of a kind that is not known"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The Market Analyzer's: only its database, and only while the plugin does not have it open.
+    fn lay_on_disk(&self, folder: &Path, laid: &Object) -> Result<(), String> {
+        for (name, what) in laid.iter() {
+            let path = folder.join(name);
+            let said = |error: std::io::Error| files::said(&error, &path);
+            if name != DATABASE || self.watched.is_some() {
+                return Err(format!("{name} is not laid into the Market Analyzer's folder, or not at this moment"));
+            }
+            if path.is_dir() {
+                std::fs::remove_dir(&path).map_err(said)?;
+            }
+            if what.get("folder").is_some() {
+                std::fs::create_dir(&path).map_err(said)?;
+            } else if let Some(database) = what.get("database") {
+                market::proof::evening::lay(database, &path)?;
             } else if !what.is_null() {
                 return Err(format!("{name} is of a kind that is not known"));
             }
@@ -191,11 +224,16 @@ impl Playing {
         if let Some(clock) = beside.clock.or(its_own) {
             self.clock.set(clock);
         }
+        if kind == "hello" {
+            self.send = None; // what ran before has gone, with its hold on the files
+        }
         self.lay(&beside.laid)?;
         let before = if beside.laid.is_empty() { std::mem::take(&mut self.held) } else { self.holds()? };
         let mut message = message.clone();
+        if let Some(rows) = beside.laid.get(DATABASE).and_then(|laid| laid.get("database")?.get("rows")) {
+            self.known = Some(rows.clone());
+        }
         if kind == "hello" {
-            self.send = None; // what ran before has gone, with its hold on the files
             self.send = Some(self.started());
             if let (Some(folder), Json::Object(message)) = (&self.on_disk, &mut message) {
                 message.set("data_folder", folder.0.to_string_lossy().into_owned());
@@ -210,8 +248,9 @@ impl Playing {
         self.held = self.holds()?;
         self.held.iter().filter(|(name, what)| before.get(name) != Some(*what)).for_each(|(name, what)| files.set(name, what.clone()));
         before.names().filter(|name| !self.held.has(name)).for_each(|name| files.set(name, Json::Null));
-        if let (Some(folder), None) = (&self.on_disk, &self.watched) {
-            self.watched = Some(Watched::new(&folder.0.join(DATABASE))?);
+        let database = self.on_disk.as_ref().map(|folder| folder.0.join(DATABASE)).filter(|path| self.watched.is_none() && path.is_file());
+        if let Some(path) = database {
+            self.watched = Some(Watched::new(&path, self.known.as_ref())?);
         }
         let database = self.watched.as_mut().map_or(Ok(None), Watched::changes)?;
         let log = std::mem::take(&mut *self.log.lock().unwrap_or_else(PoisonError::into_inner));

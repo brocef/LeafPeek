@@ -58,7 +58,8 @@ mod words;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "The answer books are in rust/books. Python wrote them, with scripts that are at the tag last-python (tools/answers*.py), but for two: `write-played` writes those.
+const HELP: &str =
+    "The answer books are in rust/books. Python wrote them, with scripts that are at the tag last-python (tools/answers*.py), but for two: `write-played` writes those.
 
 leafpeek-dev books <book.jsonl> --pictures <folder> [--show] [--first]
     Reads every picture of an answer book and compares with what Python read. It prints how many differ and the pictures' numbers (their place in
@@ -232,12 +233,19 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
-        _ => Err(format!("{}
+        _ => Err(format!(
+            "{}
 {}
 {}
 {}
 {}
-{HELP}", testing::HELP, look_files::HELP, elements::HELP, faults::HELP, played::HELP)),
+{HELP}",
+            testing::HELP,
+            look_files::HELP,
+            elements::HELP,
+            faults::HELP,
+            played::HELP
+        )),
     }
 }
 

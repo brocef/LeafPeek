@@ -1,13 +1,17 @@
-//! The host's messages as it sends them: made by its own functions, from the core's own types.
+//! The host's messages as it sends them: made by its own functions, from the core's own types and by the core's own rules (`seen`).
 
+use engine::CaptureReason;
+use reader::analysis::ALL;
+use reader::tables::maps;
 use types::protocol::{Hello, send};
 use types::{
-    Accepted, CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, Object, PlayerShop, ReadArea, Shop, Snapshot, ToJson,
+    CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, MapTitle, Object, PlayerShop, ReadArea, Shop, Snapshot, ToJson,
     ToSell, UnreadPart, Value,
 };
 
 use super::playing::Of;
-use super::{Beside, Run, Step};
+use super::seen::{Core, Looked, Whereabouts};
+use super::{Beside, Click, Run, Step};
 
 /// The version that a `hello` names. It stays the same in every book, since no plugin asks for it.
 const LEAFPEEK: &str = "0.4.0";
@@ -16,34 +20,74 @@ pub fn hello(of: Of, settings: Object) -> Json {
     send::hello(&Hello { leafpeek: Some(LEAFPEEK.to_owned()), data_folder: of.folder().to_owned(), settings, ..Hello::default() })
 }
 
-/// What a picture shows, and what the host makes of it.
+/// What a picture shows.
 #[derive(Debug, Clone)]
 pub struct Shown {
     pub time: f64,
-    pub picture_time: Option<f64>,
-    pub new_picture_time: Option<f64>,
-    pub values: Snapshot,
+    pub looked: Looked,
+    pub at: Whereabouts,
     pub areas: Vec<(&'static str, ReadArea)>,
     pub scale: i64,
     pub text_size: f64,
     pub unread: Vec<UnreadPart>,
 }
 
+/// The status bar, which every plugin is told of.
+#[derive(Debug, Clone)]
+pub struct Bar {
+    pub name: &'static str,
+    /// The same without what the game's letters cannot tell apart.
+    pub folded: &'static str,
+    /// None: it does not read.
+    pub level: Option<i64>,
+    /// None: it does not read.
+    pub exp: Option<i64>,
+    /// How much EXP the level needs.
+    pub need: i64,
+    pub hp: (i64, i64),
+    pub mp: (i64, i64),
+}
+
+pub const HERO: Bar = Bar { name: "Hero A", folded: "HeroA", level: Some(31), exp: Some(4_200), need: 20_000, hp: (850, 850), mp: (300, 300) };
+
 impl Shown {
-    /// A new picture that was taken and told at this time, with nothing in it.
+    /// A picture that was taken and told at this time, with nothing in it.
     pub fn at(time: f64) -> Self {
-        let (values, areas, unread) = Default::default();
-        Self { time, picture_time: Some(time), new_picture_time: Some(time), values, areas, scale: 1, text_size: 1.0, unread }
+        let (looked, at, areas, unread) = Default::default();
+        Self { time, looked, at, areas, scale: 1, text_size: 1.0, unread }
     }
 
     /// A value that was read in this very picture.
     pub fn set(&mut self, name: &'static str, value: Value) {
-        self.values.0.push((name, Accepted { value: Some(value), read_at: self.picture_time.unwrap_or(self.time), visible: true }));
+        self.looked.readings.insert(name, value);
     }
 
-    /// One that was read then, and does not read now.
-    pub fn keep(&mut self, name: &'static str, value: Value, read_at: f64) {
-        self.values.0.push((name, Accepted { value: Some(value), read_at, visible: false }));
+    /// The status bar with all that is read in it.
+    pub fn bar(&mut self, bar: &Bar) {
+        if let Some(level) = bar.level {
+            self.set("level", Value::Whole(level));
+        }
+        if let Some(exp) = bar.exp {
+            self.set("exp", Value::Whole(exp));
+            self.set("exp_percent", Value::Fraction((exp * 10_000 / bar.need.max(1)) as f64 / 100.0));
+            self.set("exp_format", Value::Text("number_and_percent".to_owned()));
+        }
+        for (name, value) in [("hp", bar.hp.0), ("hp_max", bar.hp.1), ("mp", bar.mp.0), ("mp_max", bar.mp.1)] {
+            self.set(name, Value::Whole(value));
+        }
+        for (name, value) in [("character_name", bar.name), ("character_name_folded", bar.folded), ("job", "Bandit")] {
+            self.set(name, Value::Text(value.to_owned()));
+        }
+        self.area("level_badge", (22, 734, 40, 14), if bar.level.is_some() { "" } else { "unreadable" });
+        self.area("exp_text", (560, 754, 150, 10), if bar.exp.is_some() { "" } else { "covered" });
+    }
+
+    /// `map`: what `titled` gives, or a map.
+    pub fn map(&mut self, map: Value) {
+        self.set("map", map);
+        self.set("minimap_edge", Value::Whole(190));
+        self.set("minimap_bottom", Value::Whole(160));
+        self.area("minimap", (0, 0, 196, 166), "");
     }
 
     /// Where a reader looked: its left, top, width and height in the interface's pixels, and why nothing reads there.
@@ -52,47 +96,72 @@ impl Shown {
         let area = ReadArea { x: x * scale, y: y * scale, width: width * scale, height: height * scale, reason, scale, down: 0, across: 0, browser: false, exact: true };
         self.areas.push((name, area));
     }
+}
 
-    pub fn message(&self) -> Json {
-        send::state(&send::State {
-            time: self.time,
-            picture_time: self.picture_time,
-            new_picture_time: self.new_picture_time,
-            values: &self.values,
-            areas: &self.areas,
-            scale: self.scale,
-            text_size: self.text_size,
-            unread: &self.unread,
-        }, &send::Everything)
+/// As the minimap's reader gives a title: the one map that has it, or all that share it.
+pub fn titled(street: &str, name: &str) -> Value {
+    let found: Vec<_> = maps::titled(street, name).collect();
+    match found.as_slice() {
+        [map] => Value::Map(Map { id: map.id.into(), name: map.name.to_owned(), street: map.street.to_owned(), region: map.region.to_owned(), town: map.town }),
+        several => Value::MapTitle(MapTitle { street: street.to_owned(), name: name.to_owned(), ids: several.iter().map(|map| map.id.into()).collect(), id: () }),
     }
 }
 
-pub fn event(kind: &'static str, time: f64, sequence: i64, data: Vec<(&'static str, types::Data)>) -> Json {
-    send::event(&Event { kind, stint: 1, time, sequence, data, frequent: false })
+/// The name of a value or a reader, as the core has it.
+pub fn known(name: &str) -> Option<&'static str> {
+    let readers = || ALL.iter().flat_map(|panel| panel.readers());
+    readers().flat_map(|reader| reader.produces().iter().copied().chain([reader.name()])).find(|one| *one == name)
+}
+
+/// The value of this name out of a state; None where the core has no such value.
+pub fn value(name: &str, value: &Json) -> Option<Value> {
+    fn of<T: FromJson>(value: &Json, kind: fn(T) -> Value) -> Option<Value> {
+        T::from_json(value).map(kind)
+    }
+    match name {
+        "exp" | "hp" | "mp" | "hp_max" | "mp_max" | "level" | "channel" | "minimap_edge" | "minimap_bottom" => of(value, Value::Whole),
+        "exp_percent" => value.number().map(Value::Fraction),
+        "inventory_part" => value.text().map(|text| Value::Text(text.to_owned())).or(value.whole().map(Value::Whole)),
+        "character_name" | "character_name_folded" | "job" | "server" | "exp_format" => of(value, Value::Text),
+        "gain_unread" => of::<Vec<i64>>(value, Value::Places),
+        "gain_lines" => of::<Vec<Option<GainLine>>>(value, Value::Gains),
+        "map" => of::<Map>(value, Value::Map).or_else(|| of::<MapTitle>(value, Value::MapTitle)),
+        "inventory" => of::<Inventory>(value, Value::Inventory),
+        "shop" => of::<Shop>(value, Value::Shop),
+        "player_shop" => of::<PlayerShop>(value, Value::PlayerShop),
+        "descriptions" => of::<Vec<Description>>(value, Value::Descriptions),
+        "equipment_numbers" => of::<Vec<EquipmentNumbers>>(value, Value::EquipmentNumbers),
+        "to_sell" => of::<ToSell>(value, Value::ToSell),
+        "dragged_item" => of::<DraggedItem>(value, Value::DraggedItem),
+        "character_info" => of::<CharacterInfo>(value, Value::CharacterInfo),
+        "channel_window" => {
+            let (server, channel) = (value.get("server")?.text()?.to_owned(), value.get("channel")?.whole()?);
+            Some(Value::ChannelWindow(types::ChannelWindow { server: server.into(), channel }))
+        }
+        _ => None,
+    }
 }
 
 /// The value as the host sends one of this name; None for one that it never sends.
-pub fn as_sent(name: &str, value: &Json) -> Option<Json> {
-    fn of<T: FromJson + ToJson>(value: &Json) -> Option<Json> {
-        T::from_json(value).map(|value| value.to_json())
-    }
-    match name {
-        "exp" | "hp" | "mp" | "hp_max" | "mp_max" | "level" | "channel" => of::<i64>(value),
-        "exp_percent" => value.number().filter(|_| matches!(value, Json::Fraction(_))).map(Json::from),
-        "inventory_part" => value.text().map(Json::from).or(value.whole().map(Json::from)),
-        "character_name" | "character_name_folded" | "job" | "server" => of::<String>(value),
-        "gain_unread" => of::<Vec<i64>>(value),
-        "gain_lines" => of::<Vec<Option<GainLine>>>(value),
-        "map" => of::<Map>(value),
-        "inventory" => of::<Inventory>(value),
-        "shop" => of::<Shop>(value),
-        "player_shop" => of::<PlayerShop>(value),
-        "descriptions" => of::<Vec<Description>>(value),
-        "equipment_numbers" => of::<Vec<EquipmentNumbers>>(value),
-        "to_sell" => of::<ToSell>(value),
-        "dragged_item" => of::<DraggedItem>(value),
-        "character_info" => of::<CharacterInfo>(value),
-        _ => None,
+pub fn as_sent(name: &str, given: &Json) -> Option<Json> {
+    value(name, given).map(|value| value.to_json())
+}
+
+/// The last state that was sent, but for its time and what of it is of the core.
+#[derive(Clone)]
+struct Last {
+    shown: Shown,
+    values: Snapshot,
+    picture_time: Option<f64>,
+    new_picture_time: Option<f64>,
+}
+
+impl Last {
+    fn message(&self, time: f64) -> Json {
+        let Self { shown, values, picture_time, new_picture_time } = self;
+        let Shown { areas, scale, text_size, unread, .. } = shown;
+        let state = send::State { time, picture_time: *picture_time, new_picture_time: *new_picture_time, values, areas, scale: *scale, text_size: *text_size, unread };
+        send::state(&state, &send::Everything) // `Step` leaves out what the plugin does not name
     }
 }
 
@@ -101,13 +170,14 @@ pub struct Writing {
     of: Of,
     run: Run,
     beside: Beside,
-    sequence: i64,
-    last: Option<Shown>,
+    core: Result<Core, String>,
+    last: Option<Last>,
 }
 
 impl Writing {
     pub fn new(of: Of, name: impl Into<String>) -> Self {
-        Self { of, run: Run { name: name.into(), web: false, steps: Vec::new() }, beside: Beside::default(), sequence: 0, last: None }
+        let run = Run { name: name.into(), web: false, steps: Vec::new() };
+        Self { of, run, beside: Beside::default(), core: Err("nothing is played before a hello".to_owned()), last: None }
     }
 
     /// In a web page.
@@ -121,44 +191,105 @@ impl Writing {
     }
 
     pub fn message(&mut self, message: Json) {
-        self.run.steps.push(Step { beside: std::mem::take(&mut self.beside), message });
+        let step = Step::new(self.of, std::mem::take(&mut self.beside), &message);
+        self.run.steps.push(step);
     }
 
-    /// What was read before and is not in this picture stays in the state, as the engine keeps it, but not as visible.
-    pub fn picture(&mut self, mut shown: Shown) {
-        let mut values = self.last.take().map(|last| last.values.0).unwrap_or_default();
-        values.iter_mut().for_each(|(_, value)| value.visible = false);
-        for (name, value) in std::mem::take(&mut shown.values.0) {
-            match values.iter_mut().find(|(one, _)| *one == name) {
-                Some((_, before)) => *before = value,
-                None => values.push((name, value)),
+    /// Those that the plugin asks for in its plugin.yaml, before the state of their picture, as the host's step has them.
+    fn events(&mut self, events: Vec<Event>) {
+        let plugin = self.of.plugin();
+        for event in events.iter().filter(|event| web::plugins::hears(plugin, event.kind)) {
+            if self.of == Of::Market {
+                self.beside.clock.get_or_insert(event.time);
             }
+            self.message(send::event(event));
         }
-        shown.values.0 = values;
-        self.message(shown.message());
-        self.last = Some(shown);
+    }
+
+    pub fn picture(&mut self, mut shown: Shown) {
+        if let Some(before) = self.last.as_ref().and_then(|last| last.picture_time).filter(|before| shown.time <= *before) {
+            shown.time = before + 0.01; // no two pictures are taken at the same time
+        }
+        self.picture_as_timed(shown);
+    }
+
+    /// The clock may have been set back since the last one.
+    pub fn picture_as_timed(&mut self, shown: Shown) {
+        let Ok(core) = &mut self.core else { return };
+        let (events, values) = (core.picture(shown.time, &shown.looked, &shown.at), core.values());
+        let again = self.last.as_ref().and_then(|last| last.new_picture_time).filter(|_| shown.looked.again);
+        self.events(events);
+        let last = Last { values, picture_time: Some(shown.time), new_picture_time: again.or(Some(shown.time)), shown };
+        self.message(last.message(last.shown.time));
+        self.last = Some(last);
+    }
+
+    /// Time passes without a picture, for this reason: the host still draws.
+    pub fn no_picture(&mut self, time: f64, reason: CaptureReason) {
+        let Ok(core) = &mut self.core else { return };
+        let (events, values) = (core.nothing(time, reason), core.values());
+        self.events(events);
+        let before = self.last.take();
+        let new_picture_time = before.as_ref().and_then(|last| last.new_picture_time);
+        let of = |last: Option<Last>| last.map_or((1, 1.0), |last| (last.shown.scale, last.shown.text_size));
+        let (scale, text_size) = of(before);
+        let last = Last { shown: Shown { scale, text_size, ..Shown::at(time) }, values, picture_time: None, new_picture_time };
+        self.message(last.message(time));
+        self.last = Some(last);
     }
 
     /// The host draws again before another picture comes, so what the plugin thinks of a message shows at once.
     pub fn same_picture(&mut self, time: f64) {
-        if let Some(mut shown) = self.last.take() {
-            shown.time = shown.time.max(time);
-            self.message(shown.message());
-            self.last = Some(shown);
+        if let Some(mut last) = self.last.take() {
+            last.shown.time = time;
+            self.message(last.message(last.shown.time));
+            self.last = Some(last);
         }
     }
 
+    /// LeafPeek is started, and knows nothing yet.
     pub fn hello(&mut self, settings: Object) {
+        (self.core, self.last) = (Core::new(), None);
         self.message(hello(self.of, settings));
     }
 
-    pub fn event(&mut self, kind: &'static str, time: f64, data: Vec<(&'static str, types::Data)>) {
-        self.sequence += 1;
-        self.message(event(kind, time, self.sequence, data));
+    /// An event of a picture of which no state is sent.
+    pub fn told(&mut self, kind: &'static str, time: f64, data: Vec<(&'static str, types::Data)>) {
+        let Ok(core) = &mut self.core else { return };
+        let event = core.told(kind, time, data);
+        self.events(vec![event]);
     }
 
+    pub fn on_the_page(&mut self, message: Json, click: Click) {
+        self.message(message);
+        self.run.steps.iter_mut().last().into_iter().for_each(|step| step.click = click);
+    }
+
+    /// A click on what the last drawing has. Nothing is written if it does not.
     pub fn click(&mut self, id: &str) {
-        self.message(send::click(id));
+        self.on_the_page(send::click(id), Click::OnWhatIsDrawn);
+    }
+
+    /// One that comes too late, since the button was drawn a moment ago, or that comes anyway.
+    pub fn click_on_nothing(&mut self, id: &str) {
+        self.on_the_page(send::click(id), Click::Meant);
+    }
+
+    /// One that is left out where the last drawing has no such thing: for evenings by chance.
+    pub fn click_if_drawn(&mut self, id: &str) {
+        self.on_the_page(send::click(id), Click::OnlyIfDrawn);
+    }
+
+    pub fn input(&mut self, id: &str, text: &str) {
+        self.on_the_page(send::input(id, text), Click::OnWhatIsDrawn);
+    }
+
+    pub fn input_if_drawn(&mut self, id: &str, text: &str) {
+        self.on_the_page(send::input(id, text), Click::OnlyIfDrawn);
+    }
+
+    pub fn page(&mut self, id: &str, offset: i64) {
+        self.on_the_page(send::page(id, offset), Click::OnWhatIsDrawn);
     }
 
     pub fn done(self) -> Run {

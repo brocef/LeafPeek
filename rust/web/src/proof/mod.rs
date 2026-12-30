@@ -5,7 +5,7 @@
 
 pub mod arrays;
 mod descriptions;
-mod engine;
+pub mod engine;
 mod engine_learning;
 pub mod engine_runs;
 pub mod ground;

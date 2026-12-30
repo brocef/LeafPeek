@@ -1,12 +1,12 @@
 //! Bags by chance: things are picked up, used, moved, covered and sold, and the messages of the game come late, shortened or never. Thousands were tried against
 //! planted faults (`write-played tracker --tries`), and those stay that notice one which no other run does.
 
-use types::{Accepted, Inventory, Slot, Value};
+use types::{Inventory, Slot, Value};
 
-use super::counting::{Besides, WINDOW, ZERO, gained, with};
+use super::counting::{Besides, WINDOW, ZERO, gained, play, with};
 use super::settings;
 use crate::played::Run;
-use crate::played::messages::{Chance, Shown, Writing};
+use crate::played::messages::{Chance, Writing};
 use crate::played::playing::Of;
 
 /// The numbers of the runs that are in the book.
@@ -121,7 +121,7 @@ impl Bag {
         self.messages.sort_by(|one, other| one.0.total_cmp(&other.0));
         let come = self.messages.iter().take_while(|(time, ..)| *time <= now).count();
         for (time, name, count) in self.messages.drain(..come).collect::<Vec<_>>() {
-            self.writing.event("item_gained", time, gained(name, count, self.tab));
+            self.writing.told("item_gained", time, gained(name, count, self.tab));
             self.writing.same_picture(now);
         }
     }
@@ -141,7 +141,7 @@ impl Bag {
                 (None, Some((name, count))) => Slot { name: Some((*name).to_owned()), count: (self.tab != "equip").then_some(*count), ..Slot::default() },
             }
         });
-        let mut shown = Shown::at(now);
+        let mut shown = play(now);
         let inventory = Inventory { tab: Some(self.tab.to_owned().into()), slots: slots.collect(), mesos: None };
         shown.set("inventory", Value::Inventory(inventory));
         let part = match (rows, self.row) {
@@ -150,9 +150,7 @@ impl Bag {
             (rows, row) if row == rows => Value::Whole(166),
             (_, row) => Value::Whole(15 + 25 * row as i64),
         };
-        if self.chance.percent(3) {
-            shown.values.0.push(("inventory_part", Accepted { value: Some(part), read_at: now - 0.5, visible: false }));
-        } else {
+        if !self.chance.percent(3) {
             shown.set("inventory_part", part);
         }
         shown.area("inventory", WINDOW, "");
@@ -160,7 +158,7 @@ impl Bag {
     }
 
     fn closed(&mut self, shop: bool) {
-        let mut shown = Shown::at(self.now);
+        let mut shown = play(self.now);
         if shop {
             shown.area("shop", (300, 150, 500, 400), "");
         }
@@ -173,7 +171,7 @@ impl Bag {
 
     /// After End the player shows the tab once more, with the hand or a thing without a name in it.
     fn shown_once_more(&mut self) {
-        self.writing.click("End");
+        self.writing.click_on_nothing("End");
         self.closed(false);
         self.now += 1.0;
         for _ in 0..self.chance.below(3) {
@@ -214,7 +212,7 @@ impl Bag {
                 self.closed(true);
                 self.now += 6.0;
             }
-            59 => ["Pause", "Resume"].into_iter().for_each(|button| self.writing.click(button)),
+            59 => ["Pause", "Resume"].into_iter().for_each(|button| self.writing.click_on_nothing(button)),
             60..=69 => {
                 let rows = (self.places.len() - SIGHT) / COLUMNS;
                 self.row = if self.chance.percent(80) { if self.row == 0 { rows } else { 0 } } else { self.chance.below(rows as u64 + 1) };
@@ -245,7 +243,8 @@ fn bag(number: u64) -> Run {
     let mut writing = Writing::new(Of::Tracker, format!("bag by chance {number}"));
     writing.beside().date = Some("2026-12-27T19:58:07-05:00".to_owned());
     writing.hello(settings(false, 2));
-    writing.picture(Shown::at(ZERO));
+    writing.picture(play(ZERO - 0.25));
+    writing.same_picture(ZERO);
     writing.click("Start session");
     let mut bag = Bag { chance, tab, places: vec![None; SIGHT + rows * COLUMNS], hidden: Vec::new(), messages: Vec::new(), row: 0, now: ZERO, writing };
     for _ in 0..1 + bag.chance.below(8) {
@@ -286,7 +285,7 @@ fn bag(number: u64) -> Run {
     let ends = bag.chance.percent(30).then_some(steps * 2 / 3);
     for step in 0..steps {
         if ends == Some(step) {
-            bag.writing.click("End");
+            bag.writing.click_on_nothing("End");
         }
         bag.happens();
         let first = bag.chance.percent(50);

@@ -10,7 +10,7 @@ use web::proof::tracker::changed;
 use super::settings;
 use crate::played::messages::{as_sent, hello};
 use crate::played::playing::Of;
-use crate::played::{Beside, Run, Step};
+use crate::played::{Beside, Click, Run, Step};
 
 /// The day of every run in that book, until one sets another (`plugin` in `rust/web/src/proof/tracker.rs`).
 const DATE: &str = "2026-12-27T19:58:07-05:00";
@@ -172,7 +172,8 @@ fn run(arguments: &Json, name: &str) -> Option<Run> {
             }
             _ => return None,
         };
-        steps.push(Step { beside: std::mem::take(&mut beside), message });
+        // Its clicks are those of Python's tests, which also click what is not there
+        steps.push(Step { click: Click::Meant, ..Step::new(Of::Tracker, std::mem::take(&mut beside), &message) });
     }
     Some(Run { name: name.to_owned(), web: arguments.get("web")?.truth()?, steps })
 }
