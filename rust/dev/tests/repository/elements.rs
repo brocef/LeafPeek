@@ -5,8 +5,14 @@ use std::process::Command;
 use crate::{Folder, read, top};
 
 const SOURCE: &str = "rust/types/src/ui/elements.json";
-const WRITTEN: [&str; 5] =
-    ["rust/types/src/ui/check/words.rs", "web/plugin-kit/src/elements.d.ts", "web/library/src/overlay/elements.ts", "docs/plugins.md", "web/plugin-kit/src/limits.ts"];
+const WRITTEN: [&str; 6] = [
+    "rust/types/src/ui/check/words.rs",
+    "web/plugin-kit/src/elements.d.ts",
+    "web/library/src/overlay/elements.ts",
+    "docs/plugins.md",
+    "web/plugin-kit/src/limits.ts",
+    "web/plugin-kit/src/described.ts",
+];
 
 fn elements(words: &[&str], copy: &Folder) -> (bool, String) {
     let done = Command::new(env!("CARGO_BIN_EXE_leafpeek-dev")).envs(system::keep_out::for_a_program()).arg("elements").args(words).arg("--copy").arg(&copy.0).output().unwrap();
@@ -40,8 +46,9 @@ fn a_changed_letter_in_a_written_file_is_found() {
         ("rust/types/src/ui/check/words.rs", "\"remembered\", \"info\", \"neutral\"", "\"remembered\", \"info\", \"neutrel\""),
         ("web/plugin-kit/src/elements.d.ts", "pieces: Piece[]", "pieces: Piece[ ]"),
         ("web/library/src/overlay/elements.ts", "wrap: { since: 1 }", "wrap: { since: 2 }"),
-        ("docs/plugins.md", "| panel entries | 1,500 |", "| panel entries | 1,501 |"),
-        ("web/plugin-kit/src/limits.ts", "most_panel: 1500", "most_panel: 1501"),
+        ("docs/plugins.md", "| panel entries, `entries` | 1,500 |", "| panel entries, `entries` | 1,501 |"),
+        ("web/plugin-kit/src/limits.ts", "entries: 1500", "entries: 1501"),
+        ("web/plugin-kit/src/described.ts", "old: {\"box\": \"outline\"", "old: {\"box\": \"outlines\""),
     ];
     for (number, (file, from, to)) in changes.into_iter().enumerate() {
         let (well, said) = elements(&["--check"], &changed(&format!("elements-letter-{number}"), file, from, to));
@@ -53,7 +60,7 @@ fn a_changed_letter_in_a_written_file_is_found() {
 fn a_changed_limit_goes_where_it_is_named() {
     let copy = changed("elements-limit", SOURCE, "\"most_columns\": {\"is\": 12", "\"most_columns\": {\"is\": 14");
     let (well, said) = elements(&["--check"], &copy);
-    assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 4), "{said}"); // the list of versions holds no limits
+    assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 5), "{said}"); // the list of versions holds no limits
     assert!(elements(&[], &copy).0);
     for (file, says) in [(WRITTEN[0], "MOST_COLUMNS: usize = 14"), (WRITTEN[1], "1 to 14 of them"), (WRITTEN[3], "1 to 14 texts"), (WRITTEN[4], "most_columns: 14")] {
         assert!(read(&copy.0.join(file)).contains(says), "{file}");
@@ -64,10 +71,10 @@ fn a_changed_limit_goes_where_it_is_named() {
 fn a_new_word_goes_to_every_list_of_words() {
     let copy = changed("elements-word", SOURCE, "\"info\": 1, \"neutral\": 1}", "\"info\": 1, \"neutral\": 1, \"purple\": 1}");
     let (well, said) = elements(&["--check"], &copy);
-    assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 3), "{said}"); // the guide's own table of tones is kept by hand
+    assert_eq!((well, said.matches("not what elements.json gives").count()), (false, 4), "{said}"); // the guide's own table of tones is kept by hand
     assert!(!read(&copy.0.join(WRITTEN[0])).contains("purple"), "--check has written");
     assert!(elements(&[], &copy).0 && elements(&["--check"], &copy).0);
-    for file in &WRITTEN[..3] {
+    for file in WRITTEN[..3].iter().chain(&WRITTEN[5..]) {
         assert!(read(&copy.0.join(file)).contains("\"purple\""), "{file}");
     }
 }

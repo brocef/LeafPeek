@@ -46,18 +46,30 @@ fn fields(data: &Json, element: &Json) -> String {
     found.join(", ")
 }
 
-pub fn limits(data: &Json) -> String {
-    let mut found = format!("// {NOTICE}\n\n/** The limits of what a plugin can draw. Those of a whole drawing count its lists together. */\nexport const LIMITS = {{\n");
+/// The limits of a drawing, by the names that the kit has for them: the plain ones of the guide's table, where a limit stands there.
+fn of_a_drawing(data: &Json) -> impl Iterator<Item = (&str, &Json)> {
     // What is of the overlay or of a manifest alone is no matter of a drawing
     let is_elsewhere = |name: &str| {
         name.ends_with("_together") || ["largest_label", "longest_name", "longest_title", "short_title", "most_groups", "longest_group", "most_choices"].contains(&name)
     };
-    for (name, limit) in entries(data, &["limits"]).filter(|(name, _)| !is_elsewhere(name)) {
+    let named = |(name, limit)| (if text(limit, "name").is_empty() { name } else { text(limit, "name") }, limit);
+    entries(data, &["limits"]).filter(move |(name, _)| !is_elsewhere(name)).map(named)
+}
+
+/// Their type, for `elements.d.ts`. It says no number, since another LeafPeek may have other ones.
+pub fn limits_type(data: &Json) -> String {
+    let fields: String = of_a_drawing(data).map(|(name, limit)| format!("  /** {} */\n  {name}: number;\n", text(limit, "says"))).collect();
+    format!("\n/** The limits of what a plugin can draw. Those of a whole drawing count its lists together. */\nexport interface Limits {{\n{fields}}}\n")
+}
+
+pub fn limits(data: &Json) -> String {
+    let mut found = format!("// {NOTICE}\nimport type {{ Limits }} from \"./elements.js\";\n\nexport const LIMITS: Readonly<Limits> = Object.freeze({{\n");
+    for (name, limit) in of_a_drawing(data) {
         let is = limit.get("is").and_then(Json::whole).unwrap_or_default();
         let is = if is.unsigned_abs() < 10_000 { is.to_string() } else { thousands(is, '_', '-') };
-        found += &format!("  /** {} */\n  {name}: {is},\n", text(limit, "says"));
+        found += &format!("  {name}: {is},\n");
     }
-    found += "} as const;\n\n/** What of each element counts, and as what (room.ts). @internal */\nexport const COUNTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {\n";
+    found += "});\n\n/** What of each element counts, and as what (room.ts). @internal */\nexport const COUNTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {\n";
     let forms: Vec<&str> = entries(data, &["objects"]).filter_map(|(_, object)| object.get("either")?.list()).flatten().filter_map(Json::text).collect();
     for group in ["parts", "objects", "shapes"] {
         for (name, element) in entries(data, &[group]).filter(|(name, _)| !forms.contains(name)) {

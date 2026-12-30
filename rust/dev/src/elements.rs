@@ -1,5 +1,6 @@
 //! `leafpeek-dev elements`: writes what is made from `rust/types/src/ui/elements.json`, the description of what a plugin can draw, after a change of it.
 
+mod checked;
 mod constants;
 mod described;
 mod room;
@@ -13,7 +14,7 @@ use types::Json;
 use crate::look_files::{read, words_of, write_or_check};
 
 pub const HELP: &str = "leafpeek-dev elements [--copy <repository>] [--check]
-    Writes the lists and limits of the check, the types and limits of the plugin kit, the web library's list of versions and the tables of docs/plugins.md from
+    Writes the lists and limits of the check, the types and limits of the plugin kit and what its function for tests checks by, the web library's list of versions and the tables of docs/plugins.md from
     rust/types/src/ui/elements.json. With --check it writes nothing, and fails when one of them is not what it would write.";
 
 const SOURCE: &str = "rust/types/src/ui/elements.json";
@@ -34,6 +35,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         ("web/plugin-kit/src/elements.d.ts".into(), typescript::types(&data)),
         ("web/plugin-kit/src/limits.ts".into(), room::limits(&data)),
         ("web/library/src/overlay/elements.ts".into(), typescript::versions(&data)),
+        ("web/plugin-kit/src/described.ts".into(), checked::described(&data)),
         (DOCUMENT.into(), document),
     ];
     write_or_check(&top, made, check, "elements.json", "elements")
