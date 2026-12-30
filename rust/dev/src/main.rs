@@ -31,6 +31,7 @@ mod newer;
 mod npc_prices;
 #[cfg(test)]
 mod on_and_off;
+mod otherwise;
 mod overlay;
 mod own;
 mod pictures;
@@ -46,7 +47,6 @@ mod replay_live;
 mod rules;
 mod screens;
 mod server;
-mod shops_left;
 mod showable;
 mod side_by_side;
 mod small_plugins;

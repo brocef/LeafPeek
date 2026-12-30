@@ -165,8 +165,9 @@ LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hol
 - **The books are closed.** The scripts that wrote them, and the Python that they asked, are at the tag `last-python`: the last commit that had both. Nobody needs them for daily work.
 - **A comment that says "Follows `….py`"** names the file of version 0.3 that the code was written after, and so does a test's name in the lists `rust/books/tests-*.md`. These files are at the tag `last-python` too. New code needs no such line.
 - **A new case is a test in Rust,** beside the code it is about, with the answer that is right written into it. Add one at each limit, from both sides.
-- **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name those cases, with the reason, in the list of the comparison in `rust/dev/src/`, as `OTHERWISE` in
-  `evenings.rs` does, and write a test for the new answer. Do not change a line of a book: it says what Python answered.
+- **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name the differences, with the reason, in the list of the comparison in `rust/dev/src/`, and write a test
+  for the new answer. Name only the step, the place and the new value, as `otherwise.jsonl` does there, and never a whole evening or run: another fault could hide in it. Do not change a line of a book: it says what
+  Python answered.
 - **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
 
 **Two books are not Python's:** `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host

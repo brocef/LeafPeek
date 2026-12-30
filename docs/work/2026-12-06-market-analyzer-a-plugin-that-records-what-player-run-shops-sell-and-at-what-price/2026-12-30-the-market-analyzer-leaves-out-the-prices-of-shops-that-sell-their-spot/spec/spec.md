@@ -166,7 +166,7 @@ An item's details say in one line how many prices were left out: "2 prices are l
 
 ### 9. The answer books, and the version in TypeScript
 
-- **Python's books** stay as they are. A case that is to differ is named with its reason in the list of its comparison in `rust/dev/src/`, and the new answer gets a test (CONTRIBUTING.md, "Answer books"). `market-store` has no such list yet and gets one. Of two of its runs only the kinds of answers that change are let through. Four evenings of `market` are left out whole, since `market-played` has the same four with the new answers.
+- **Python's books** stay as they are. Each difference that is wanted is named in `rust/dev/src/otherwise.jsonl`: the lines of the book, the place in the answer, what Python has there and what Rust gives now. Only exactly these are let through, and each must be there. All else in the same evenings and runs is compared as before. It names 319 differences in 5 evenings of `market` and 441 in 9 runs of `market-store`, 14 cases in all, each with its reason.
 - **`market-played`** is not Python's. It is written anew by `cargo dev write-played market`, after a look at each difference.
 - **How many differ** is known only once the code is there. A search found Topaz and Opal at such prices in 6 lines of `market`, 4 of `market-store` and 9 of `market-played`. The lines that only counting after the leaving out changes were not counted.
 - **The version in TypeScript** is compared with `market-played`. So the situations of this spec are played there: that carries the rule over. The kit has what the rule needs: `npcPrice` and `allNamed` (`web/plugin-kit/src/items.ts`). The situations use names that the item table has, or the rule would never say yes there.
