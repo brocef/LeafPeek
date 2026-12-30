@@ -2,7 +2,7 @@
 
 A **spot price** is what a player asks for the place where their shop stands. They put up one cheap thing for a very high price. Once it is bought, the shop closes and the buyer can open one there.
 
-**The rule:** a single piece of an Etc item, a potion or another thing to use is a spot price if it costs 100,000 mesos or more, and 1,000 times or more what an NPC shop pays for it.
+**The rule:** the price for one of an Etc item, a potion or another thing to use is a spot price if it is 100,000 mesos or more, and 1,000 times or more what an NPC shop pays for it.
 
 ## Capability changes
 
@@ -63,16 +63,18 @@ A price is a spot price when all of this holds:
 
 - **The item:** every item of that name is of the category Etc or Use, and none is sold as a whole stack (`stacks::whole_stack`).
 - **What an NPC pays:** it is known, the same for all items of the name (`items::npc_price`), and 2 mesos or more. **1 meso says nothing:** all 218 scrolls have it, and so do Flaming Feather and other things for quests. This keeps scrolls out.
-- **One piece:** a bundle of 1, and not more than 1 in stock. A sold row does not tell its stock, so there the price alone decides. A noticed sale must be of one item.
-- **The price:** 100,000 or more, and 1,000 times or more what an NPC pays. The first number protects things of which an NPC pays 2 to 99 mesos.
+- **The price for one:** the row's price, divided by its bundle. It is 100,000 or more, and 1,000 times or more what an NPC pays. The first number protects things of which an NPC pays 2 to 99 mesos.
+
+**The number of pieces does not matter.** A sold row does not tell how many there were, so a rule for single pieces would change its mind when a row sells. In the records it makes no difference: with and without it the same 4 listings are taken. The dearest stack by this measure is White Potion, at 886 times and 31,000. The markets of section 5 are the same too, since they have prices only.
 
 It needs the row and the item table, and no other shop. So it holds for an item that was seen only as a spot, and says the same everywhere.
 
 ### 3. The candidates on the records
 
-| Candidate, for a single piece at 100,000 or more | Listings taken | Of the 4 listings of known spots | Taken wrongly or in doubt |
+| Candidate, from the third line on for a single piece at 100,000 or more | Listings taken | Of the 4 listings of known spots | Taken wrongly or in doubt |
 | --- | --- | --- | --- |
-| **The rule** | 4 | 4 | 0 |
+| **The rule,** for any number of pieces | 4 | 4 | 0 |
+| The same for a single piece | 4 | 4 | 0 |
 | The same with 100 times | 8 | 4 | 4: three catalysts, Mushmom Spore |
 | The same with 500 times | 5 | 4 | 1: Mushmom Spore |
 | The same with 5,000 times | 3 | 3 | 0 |
@@ -88,10 +90,10 @@ It needs the row and the item table, and no other shop. So it holds for an item 
 ### 4. What it says of other dear pieces
 
 - **Scrolls** up to 2,300,000 and **throwing items** (Kumbi 730,000, Wooden Top 180,000): never a spot.
-- **Equipment:** never. Work Gloves stand at 2,000 and at 8,300,000, Sai at 239,999 and 10,999,999. Some may be spots. They count as before.
+- **Equipment:** never, as was decided. Work Gloves stand at 2,000 and at 8,300,000, Sai at 239,999 and 10,999,999. Some may be spots. They count as before.
 - **Catalysts** (100 to 120 times) and **Mushmom Spore:** not a spot.
 - **Flaming Feather** at 299,999: not a spot, since an NPC pays 1 meso. It may be one.
-- **A thing for a quest** that an NPC buys cheaply and players truly pay 100,000 for would be taken wrongly. None is in the records. Candidates from the item table are Zombie's Lost Gold Tooth (an NPC pays 58) and Arwen's Glass Shoe (250). A stack of them for sale is safe; a single piece or a sold row is not. The owner may know such items. If there are any, they go into a short list of exceptions in the code.
+- **A thing for a quest** that an NPC buys cheaply and players truly pay 100,000 for would be taken wrongly. None is in the records. Candidates from the item table are Zombie's Lost Gold Tooth (an NPC pays 58) and Arwen's Glass Shoe (250). There is no list of exceptions. The owner is asked, and it comes only if they name an item.
 
 ### 5. Made-up markets
 
@@ -132,6 +134,8 @@ The last line is 0% because the rule knows every spot in these markets. For an i
 
 ### 7. Where a price comes in
 
+**What was really paid stays.** A shop's earlier sale at an ordinary price still counts in the sold value, whether the shop then lists the item for its spot or sells it so. Only what a shop asks is of its newest visit.
+
 | Place | Does a spot count? | What the player sees |
 | --- | --- | --- |
 | Listed and sold value, noticed sales | No | The value of the others, or none |
@@ -165,31 +169,32 @@ An item's details say in one line how many prices were left out: "2 prices are l
 - **Python's books** stay as they are. A case that is to differ is named with its reason in the list of its comparison in `rust/dev/src/`, and the new answer gets a test (CONTRIBUTING.md, "Answer books"). `market-store` has no such list yet and gets one. It compares single differences, so only the changed answers are let through, not whole runs.
 - **`market-played`** is not Python's. It is written anew by `cargo dev write-played market`, after a look at each difference.
 - **How many differ** is known only once the code is there. A search found Topaz and Opal at such prices in 6 lines of `market`, 4 of `market-store` and 9 of `market-played`. The lines that only counting after the leaving out changes were not counted.
-- **The version in TypeScript** is compared with `market-played`. So the situations of this spec are played there: that carries the rule over. The kit has what the rule needs: `npcPrice` and `allNamed` (`web/plugin-kit/src/items.ts`). It also needs the same list of exceptions, if there is one.
+- **The version in TypeScript** is compared with `market-played`. So the situations of this spec are played there: that carries the rule over. The kit has what the rule needs: `npcPrice` and `allNamed` (`web/plugin-kit/src/items.ts`). The situations use names that the item table has, or the rule would never say yes there.
 
 ### 10. The cost
 
-The rule looks up a name in the item table, a search by halves among some 5,000 names, and compares a few numbers. An item's name is looked up once for all its records. It asks the database nothing new, but for the last own price, which reads the stock too. The values are kept for up to a minute already (`analyzer.rs`, `values`). A row on screen is judged once for each picture, 6 rows at most. This was not measured yet; criterion 12 does it.
+The rule looks up a name in the item table, a search by halves among some 5,000 names, and compares a few numbers. An item's name is looked up once for all its records. It asks the database nothing new. The values are kept for up to a minute already (`analyzer.rs`, `values`). A row on screen is judged once for each picture, 6 rows at most. This was not measured yet; criterion 12 does it.
 
 ## Acceptance criteria
 
-1. Silver Ore, one piece at 500,000, is a spot. At 99,999 it is not, nor with 2 in stock, nor in a bundle of 2.
+1. Silver Ore, one piece at 500,000, is a spot. So it is with 100 in stock, sold, and in a bundle of 2 for 1,000,000. At 99,999 it is not, nor in a bundle of 10 for 500,000.
 2. At the limit: Amethyst Ore (an NPC pays 200) is a spot at 200,000 and not at 199,999.
 3. No scroll, throwing item, piece of equipment, Setup or Cash item of the table is a spot at 2,000,000,000. A test goes through the whole table. Flaming Feather and an unknown name are none either.
 4. Each market of section 5 gives the value in its last column, from rows for sale and from sold rows.
 5. A noticed sale of one Silver Ore at 500,000 changes no value and no count.
-6. A shop that had Silver Ore at 400 and now has it only at 500,000 gives no listed price.
+6. A shop that had Silver Ore at 400 and now has it only at 500,000 gives no listed price. If it sold one at 400 before, that sale still counts in the sold value: when the shop lists its spot later, and when it has sold it.
 7. A row that is a spot says "spot?" on the overlay in place of the percent and of "-", in another's shop, in the own one, and sold. It is counted as no deal. With "Deals" off it is gone.
 8. The page says it in the open shop, on the Overview, in who lists the item, and in what was recorded last.
 9. Of an item seen only as a spot the list shows "–" for all prices. Its chart is empty, and the line on left-out prices stands there.
 10. The last own price passes over a visit that had the item only as a spot, on the page, beside a row and beside "To sell".
 11. No row of the database changes, and no line of Python's books. All comparisons pass, and each case that differs is named with its reason.
-12. For an item with 1,000 records, the time for its two values grows by less than 5%, measured before and after on the same computer.
-13. On a copy of the owner's records outside the repository, exactly the 4 listings of section 1 are spots.
+12. The cost, on a fixed made-up set in memory: 1,000 visits of 200 sellers with one Silver Ore each, every tenth a spot, every third sold. `prices::values` is called 200 times in a row, which takes nothing from the analyzer's kept values, and the middle of 5 such runs counts. After the change it is less than 5% higher than before, on the same computer.
+13. The owner's records as they were on 30 December 2026 (610 listings) have exactly 4 spots. Only counts are told.
+14. With the rule taken out, the comparison with `market-played` fails.
 
 ## Risks
 
 - **A truly dear thing is called a spot** (section 4). Its value then stays unknown, and its rows say "spot?". The question mark and the line on left-out prices show it.
-- **A spot that the rule does not know** still counts: equipment, a thing of which an NPC pays 1 meso, a price below 100,000, or a dearer thing such as Black Crystal Ore at 499,999 (an NPC pays 500). With 3 such shops a value can still be wrong. The request's "never a wrong one" cannot be promised for these.
+- **A spot that the rule does not know** still counts: equipment, a thing of which an NPC pays 1 meso, a price below 100,000, or a dearer thing such as Black Crystal Ore at 499,999 (an NPC pays 500). With 3 such shops a value can still be wrong. **The request's "never a wrong one" is narrowed so:** no value is wrong through a spot that the rule knows, and every value rests on 3 shops near each other. More cannot be promised, since nothing in the records tells these spots from dear wares.
 - **Few examples:** the numbers rest on three spots in one player's records of three weeks. If prices rise, 100,000 may become usual for cheap things; the 1,000 times then still holds them apart.
 - **An NPC price changes** with an update of the item table. A test names the few items on which the criteria rest.

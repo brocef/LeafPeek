@@ -2,12 +2,12 @@
 
 Paths without a folder are in `rust/market/src/`. The near tests (`cargo test -p leafpeek-market`) and the market's books run after each step. The whole run comes once, at the end.
 
-**Before step 1** the owner's answer on dear things for quests is wanted (spec, section 4). Without one the list of exceptions stays out.
+There is no list of exceptions, unless the owner names an item (spec, section 4).
 
 ## 1. The rule alone
 
 - Create `spot_price.rs`, named in `lib.rs`. `spot.rs` exists and means a row's place, so the new file does not take that name.
-- A function for the lowest spot price of a name, or none. Another says whether a price, bundle, stock and "sold" make a spot, given that lowest price. So a name is looked up once for many records.
+- A function for the lowest spot price of a name, or none. So a name is looked up once for many records, whose prices for one are compared with it.
 - Tests beside the code: criteria 1, 2 and 3.
 
 **Done when** these pass. Nothing uses it yet.
@@ -27,7 +27,7 @@ The step that changes most answers, so it stands alone in a commit.
 ## 3. Spot prices leave every figure
 
 - `prices.rs`: `lowest_of_shops`, `paid_in_shops`, `most_in_a_visit`, `days`, `lowest_now` and `item` pass over spots. `newest_by_shop` still sees them, and so does `Recorded`, which decides whose looks count.
-- `prices.rs`, `own_last`, and `store/reading.rs`, `own_listings`: read the stock too, and take the newest visit with a row that is no spot. `OwnLast` says when there were only spots.
+- `prices.rs`, `own_last`, and `store/reading.rs`, `own_listings`: take the newest visit with a row that is no spot. `OwnLast` says when there were only spots.
 - `prices.rs`, `InFull`: how many prices were left out.
 - The comparisons and the played book, as in step 2.
 - Tests: criteria 4, 5, 6 and 10, and the figures of 9.
@@ -50,14 +50,14 @@ The step that changes most answers, so it stands alone in a commit.
 
 ## 6. The situations for the version in TypeScript
 
-- `rust/dev/src/played/market/situations.rs`: a shop with one spot, one with a spot among wares, a sold spot, the own spot, and an item seen in 3 real shops and 3 spots. Made-up names only.
+- `rust/dev/src/played/market/situations.rs`: a shop with one spot, one with a spot among wares, a sold spot, the own spot, and an item seen in 3 real shops and 3 spots. Made-up names of players, and item names that the item table has. Taking the rule out must make the comparison fail (criterion 14).
 - Write `market-played.jsonl.gz` anew, and name in `rust/books/faults-played.md` the planted faults: each condition of the rule taken away, one at a time.
 - A comment on the item `2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit` that the rule goes there too.
 
 ## 7. Time and the owner's records
 
-- Measure the two values for 1,000 records before step 1 and after step 5, through `lockf -k /tmp/mac-heavy-tests.lock` (criterion 12).
-- Count the spots on a copy of the records in the scratch folder (criterion 13). The report has item names and prices only.
+- Measure before step 1 and after step 5 as criterion 12 says, through `lockf -k /tmp/mac-heavy-tests.lock`.
+- Count the spots among the records up to 30 December 2026, opened for reading only (criterion 13).
 
 ## Documentation Sync
 
