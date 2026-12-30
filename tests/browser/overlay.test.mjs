@@ -176,9 +176,10 @@ test("a page joins by the address that the overlay opened", { skip }, async (t) 
 });
 
 test("a page that is newer than the overlay leaves out what the overlay does not know", { skip }, async (t) => {
-  // Version 2 is made up. This page's list ends at version 1 too, so it takes for new what the list does not name
+  // Version 2 is made up. This page's list ends at version 1 too, so it takes for new what the list does not name. A row with such a field or word goes whole, since the rest of it could say something
+  // wrong, and has one notice together with the new part beside it
   const [plugin] = VIEW.plugins, [first, ...rest] = plugin.panel;
-  const panel = [{ ...first, indent: 2, tone: "shining" }, { type: "gauge", value: 5, label: "Not known" }, ...rest], shapes = [{ shape: "circle", x: 5, y: 5, text: "Not known" }, ...plugin.shapes];
+  const panel = [first, { type: "row", pieces: [{ text: "Not known" }], indent: 2, tone: "shining" }, { type: "gauge", value: 5, label: "Not known" }, ...rest], shapes = [{ shape: "circle", x: 5, y: 5, text: "Not known" }, ...plugin.shapes];
   const site = await aSite(t, { ...VIEW, elements: 2, plugins: [{ ...plugin, panel, shapes }] }), ours = await theOverlay(t, site.address);
   site.port = ours.port;
   const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
@@ -186,6 +187,7 @@ test("a page that is newer than the overlay leaves out what the overlay does not
   await site.next("joined");
   const drawn = await ours.until("drawn", (words) => words.includes(MARK));
   for (const known of ["some EXP", "Reset", "Needs a newer overlay"]) assert.ok(drawn.includes(known), drawn);
+  assert.equal(drawn.split("Needs a newer overlay").length, 2, drawn);
   assert.ok(!drawn.includes("Not known") && !drawn.includes("Needs a newer LeafPeek"), drawn); // the second one is the overlay's own word for a part that reaches it and that it cannot read
   await ours.ends();
 });
