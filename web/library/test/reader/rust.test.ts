@@ -1,7 +1,7 @@
 // How the worker talks to LeafPeek in Rust, with a made-up program in place of the real one: what happens when it breaks, when it refuses, and when its memory grows.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Broke } from "../../src/reader/broke.js";
-import { Running } from "../../src/reader/rust.js";
+import { Running, programOf } from "../../src/reader/rust.js";
 
 type Asked = (...given: number[]) => number;
 type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Record<string, (...given: never[]) => unknown> };
@@ -37,7 +37,7 @@ beforeEach(() => {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
+      page_call: call, page_heard: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
       page_picture_room: () => PICTURE, page_picture_copied: call, page_picture_as_it_is: call, page_off_the_last: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
@@ -69,6 +69,19 @@ test("a picture that the browser copies has a room that no other call uses, and 
   expect(running.lastPicture()).toEqual(new Uint8ClampedArray([9, 8, 7, 255]));
   running.forgetRoom();
   expect(forgotten).toBe(1);
+});
+
+test("LeafPeek is started with the plugins' files where there are any, and what a plugin says goes in as it came", () => {
+  answers = (asked) => asked;
+  const calls = vi.spyOn(Running.prototype, "call");
+  const file = 'a "file"', { plugins, make } = programOf(null as unknown as WebAssembly.Module, [file]);
+  expect(plugins).toEqual([file]);
+  const called = make(false);
+  programOf(null as unknown as WebAssembly.Module).make(true);
+  expect(calls.mock.calls).toEqual([["start", "a web page", false, [file]], ["start", "a web page", true]]);
+  expect(called.heard(3, '{"é":"\\n"}')).toBe('{"é":"\\n"}');
+  expect(called.plugin_gone(3, "ended", "why", [])).toBe('["plugin_gone",3,"ended","why",[]]');
+  calls.mockRestore();
 });
 
 test("a call that is refused says why, and the next one is made", () => {

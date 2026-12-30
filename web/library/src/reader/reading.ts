@@ -17,6 +17,8 @@ export interface Step {
   error: string | null;
   /** The most pictures a second that the player wants. */
   per_second: number;
+  /** There is no view yet: it waits for the drawings of plugins that run shut in, for `WAITS` milliseconds at most. */
+  waits?: boolean;
 }
 
 /** LeafPeek's program. Each call but `picture` does all of its work before it returns. */
@@ -38,6 +40,8 @@ export interface Core {
   send(message: unknown): string | null;
   /** Hands a plugin something to show, as JSON text. False when it did not get it. */
   hand(plugin: string, data: string): boolean;
+  /** The view as it is now, whatever it waited for. */
+  view(): Step;
   /** Each plugin saves, and LeafPeek ends. */
   close(): void;
 }
@@ -58,6 +62,7 @@ const LOADED = 250; // milliseconds after the last long step of loading, in whic
 const WINDOW = 10_000; // over which pictures a second are counted
 const MINUTE = 60_000;
 const LAST = 10_000; // milliseconds that the last save may take before the page is told that LeafPeek has failed
+export const WAITS = 50; // milliseconds that the view waits for the drawings of plugins that run shut in
 const BROKEN = 5; // looks in a row that threw, after which LeafPeek itself is taken to be broken
 
 const words = (error: unknown): string => String((error as Error | null)?.message ?? error).trim().split("\n").at(-1) as string; // the last line of an error says what it was
@@ -93,6 +98,8 @@ export class Reading {
   private busy = false; // with a picture, also while its pixels are fetched
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
+  private late: ReturnType<typeof setTimeout> | undefined; // while the view waits for plugins
+  private viewed: (() => void) | null = null; // for who waits until it does not
   /** The picture that the page asked for, and when it is due. */
   private wanted: { ask: number; due: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
 
@@ -200,6 +207,7 @@ export class Reading {
   private async taken(share: Share, wanted: NonNullable<Reading["wanted"]>): Promise<void> {
     const newest = this.core && share.newest.take();
     if (newest) await this.look(share, newest); // it tells the view and the look first
+    if (this.late !== undefined) await new Promise<void>((settle) => (this.viewed = settle)); // the view still waits for plugins, and is to be of this picture
     if (this.wanted !== wanted) return; // the reader has failed over it, the share has ended, or the page wants another one
     const began = performance.now();
     this.try(() => {
@@ -238,6 +246,7 @@ export class Reading {
     this.failed = true;
     clearTimeout(this.turn);
     clearTimeout(this.quiet);
+    this.waitsNoMore();
     this.share?.newest.stop();
     this.share = null;
   }
@@ -269,6 +278,7 @@ export class Reading {
   /** LeafPeek broke off. It goes on from what it had written, unless it broke too often. What broke it, such as a picture or a click, is not given to it again. */
   private anew(broke: Broke): void {
     for (let error = broke; ;) {
+      this.waitsNoMore(); // that view never comes
       this.rescue();
       const now = performance.now();
       this.restarts = this.restarts.filter((at) => at > now - RESTARTS.within);
@@ -380,8 +390,44 @@ export class Reading {
 
   private pass(step: Step): void {
     if (this.share) this.share.pace.perSecond = step.per_second;
-    if (step.view !== null) this.tell({ type: "view", view: step.view });
+    this.show(step);
     this.stepped();
+  }
+
+  /** Something came from outside of LeafPeek, as a plugin's drawing does. That for a LeafPeek which has ended, or in whose place another one was made, is dropped.
+   * @param asks tells it, and gives what follows for the page, or null for nothing */
+  heard(core: Core, asks: () => Step | null): void {
+    if (this.core !== core || this.failed) return;
+    try {
+      const step = asks();
+      if (step) this.show(step);
+    } catch (error) {
+      console.error(error);
+      this.isBroken(error); // and one that went well says nothing of the looks, which may throw each time
+    }
+  }
+
+  /** Tells the page the view. When it waits for plugins, it is asked for after `WAITS` at the latest, counted from the first step that waits. */
+  private show({ view, waits }: Step): void {
+    if (view !== null) this.tell({ type: "view", view });
+    if (!waits) return this.waitsNoMore();
+    const core = this.core!;
+    this.late ??= setTimeout(() => {
+      this.late = undefined;
+      this.heard(core, () => core.view());
+      this.nobodyWaits(); // also when it could not be made
+    }, WAITS);
+  }
+
+  private waitsNoMore(): void {
+    clearTimeout(this.late);
+    this.late = undefined;
+    this.nobodyWaits();
+  }
+
+  private nobodyWaits(): void {
+    this.viewed?.();
+    this.viewed = null;
   }
 
   private try(work: () => void): void {

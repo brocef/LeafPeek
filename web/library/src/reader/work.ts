@@ -7,7 +7,11 @@ import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
 import { Pixels, type Reads } from "./pixels.js";
-import { Channels } from "./plugins/channels.js";
+import { READY } from "./plugins/allowed.js";
+import { type Channel, Channels } from "./plugins/channels.js";
+import { PluginFiles } from "./plugins/files.js";
+import type { Given } from "./plugins/handed.js";
+import type { TableName } from "./plugins/tables.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
@@ -24,8 +28,17 @@ export interface Called extends Reads {
   begin(): string;
   send(message: string): string;
   hand(plugin: string, data: string): boolean;
+  /** The view as it is now, for which a step waited that said so. */
+  view(): string;
+  /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
+  heard(channel: number, text: string): string;
+  /** Such a plugin does not run any more. `log`: what it had written before it was ready. */
+  plugin_gone(channel: number, how: "could not start" | "not loaded" | "ended", why: string, log: readonly string[]): string;
   close(): void;
 }
+
+/** What LeafPeek has the worker do for the plugins that run shut in (`rust/web/src/shut_in.rs`). The number is that of the plugin's channel. */
+type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[] } | { to: number; text: string } | { end: number };
 
 /** LeafPeek, loaded and not started. */
 export interface Program {
@@ -34,6 +47,8 @@ export interface Program {
   /** Its folder. What was kept is put there before `make`. */
   folder: Folder;
   make(checking: boolean): Called;
+  /** The files of the plugins that are not in the program. LeafPeek names each by its number here. */
+  plugins?: readonly string[];
   /** For a program that can break off (broke.ts): another one takes its place, with a copy of its files. Then `make` makes LeafPeek anew. */
   anew?(): void;
 }
@@ -42,7 +57,7 @@ const page = globalThis as unknown as { postMessage(message: FromReader, handedO
 /** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
 const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
   : message.type === "start_plugin" ? [message.port] : []);
-/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+/** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
 const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) });
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
@@ -50,6 +65,9 @@ let take: () => void;
 const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
 const reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell); // before anything is loaded, so that LeafPeek's lines come through it too
+
+/** What goes to the plugins' frames. It lies beside this worker's own file. */
+let files: PluginFiles | undefined;
 
 let hold: Hold | undefined;
 let keeping: Keeping | undefined;
@@ -90,14 +108,14 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
     await keeping.load();
   }
   anew = loaded.anew;
-  return [coreOf(loaded.make(checking)), loaded.anew && {
+  return [coreOf(loaded.make(checking), loaded.plugins), loaded.anew && {
     rescue() {
       plugins.endAll();
       pixels?.end(); // a copy that is still under way draws nothing afterwards
       loaded.anew!();
       keeping?.soon();
     },
-    make: (checks) => coreOf(loaded.make(checks)),
+    make: (checks) => coreOf(loaded.make(checks), loaded.plugins),
     async last() {
       ended = true;
       plugins.close(); // LeafPeek failed for good: no plugin goes on while the last save is made
@@ -157,12 +175,48 @@ let brokeAtItsEnd = false; // and the page has not been told
 /** How the program that runs gets its pictures. */
 let pixels: Pixels | undefined;
 
-function coreOf(reader: Called): Core {
-  const steps = (text: string): Step => JSON.parse(text);
+function coreOf(reader: Called, texts: readonly string[] = []): Core {
+  /** The plugins of this LeafPeek that run, by the numbers that it gave them. Another one, made anew, counts from the beginning and has its own. */
+  const open = new Map<number, Channel>();
+  const steps = (text: string): Step => {
+    const { plugins: list, ...step } = JSON.parse(text) as Step & { plugins?: ToDo[] };
+    list?.forEach(does);
+    return step;
+  };
+
+  /** Something came from outside of LeafPeek's program. */
+  const comes = (asks: () => string): void => reading.heard(core, () => {
+    const said = asks();
+    return said === "" ? null : steps(said);
+  });
+
+  function does(one: ToDo): void {
+    if ("to" in one) open.get(one.to)?.send(one.text);
+    else if ("end" in one) {
+      open.get(one.end)?.end();
+      open.delete(one.end);
+    } else {
+      const { start: id, name, manifest, tables } = one;
+      const gone = (...how: [how: Parameters<Called["plugin_gone"]>[1], why: string, log?: string[]]): void => {
+        open.delete(id);
+        comes(() => reader.plugin_gone(id, how[0], how[1], how[2] ?? []));
+      };
+      files ??= new PluginFiles(new URL("./", location.href).href);
+      open.set(id, plugins.start(files.forPlugin({ name, file: texts[one.file]!, manifest }, tables), {
+        ready: () => comes(() => reader.heard(id, READY)),
+        said: (text) => comes(() => reader.heard(id, text)),
+        failed: (why, log) => gone("could not start", why, log),
+        notLoaded: (why) => gone("not loaded", why),
+        ended: (why) => gone("ended", why),
+        answered: () => undefined, // nobody asks yet
+      }));
+    }
+  }
+
   const its = pixels = new Pixels(reader);
   let size: [number, number] | null = null; // of the picture that LeafPeek has
 
-  return {
+  const core: Core = {
     sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
     async picture(picture) {
       const { displayWidth, displayHeight } = picture, read = await its.of(picture);
@@ -188,8 +242,10 @@ function coreOf(reader: Called): Core {
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
     hand: (plugin, data) => reader.hand(plugin, data),
+    view: () => steps(reader.view()),
     close: () => reader.close(),
   };
+  return core;
 }
 
 /** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */

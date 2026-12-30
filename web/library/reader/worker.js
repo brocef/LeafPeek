@@ -10,16 +10,18 @@
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
+// 67602401bdbf7d907644509314d937975f2fcd9fa73a262fb8bb86855571416e web/library/src/reader/plugins/files.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
-// 7fe7feb1db3baaaf28c4977b4808fc878299b7e29afe67fcadf5c4675d300f18 web/library/src/reader/reading.ts
-// cb86399ecf08eba408810931bdc4b32d54364b572a6a3a8a5921eb81e30619af web/library/src/reader/rust.ts
+// eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
+// 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
+// 3e86ad13886b320dba23011333cce2529adef5e92ade6aa7e188d5c6366d3b43 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 6e732f6584741c48012ad7988b99344ca50be9689ea2d046d54338c9a2d687ac web/library/src/reader/work.ts
+// a4d67a11be25ace5587a6a629d3f6fe25fc5115b1bbeed8e7c6a61b307ecce54 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 374b91c903c33b20cf641249ded92b13381065fd702d19b262342e6311a096b2 the rest of this file
+// c055fa0daaa1645596578dc93b368fb8f8ba2f1d1eb722477486b5aa730fba9f the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -68,6 +70,10 @@ var Running = class {
 	/** Calls a method of `BrowserReader`. */
 	call(name, ...given) {
 		return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
+	}
+	/** What a plugin that runs shut in said. */
+	heard(channel, text) {
+		return this.asked(new TextEncoder().encode(text), () => this.offered.page_heard(channel));
 	}
 	picture(pixels, width, height) {
 		return this.asked(pixels, () => this.offered.page_picture(width, height));
@@ -173,14 +179,15 @@ function forSqlite(memory) {
 		}
 	};
 }
-async function rust(loading) {
+/** @param plugins the files of the plugins that are not in the program. They run shut in */
+async function rust(loading, plugins = []) {
 	loading("leafpeek");
 	const here = new URL(".", location.href).href;
 	const answer = await fetch(`${here}leafpeek.wasm`);
 	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-	return programOf(await WebAssembly.compileStreaming(answer));
+	return programOf(await WebAssembly.compileStreaming(answer), plugins);
 }
-function programOf(module) {
+function programOf(module, plugins = []) {
 	let running = new Running(module);
 	return {
 		format: running.format,
@@ -189,7 +196,8 @@ function programOf(module) {
 			read: (path) => running.readFile(path),
 			write: (path, bytes) => running.writeFile(path, bytes)
 		},
-		make: (checking) => made(running, checking),
+		plugins,
+		make: (checking) => made(running, checking, plugins),
 		anew() {
 			const next = new Running(module);
 			for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
@@ -197,8 +205,8 @@ function programOf(module) {
 		}
 	};
 }
-function made(running, checking) {
-	running.call("start", "a web page", checking);
+function made(running, checking, plugins) {
+	running.call("start", "a web page", checking, ...plugins.length > 0 ? [plugins] : []);
 	return {
 		shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
 		picture: (pixels, width, height) => running.picture(pixels, width, height),
@@ -216,6 +224,9 @@ function made(running, checking) {
 		begin: () => running.call("begin"),
 		send: (message) => running.call("send", message),
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+		view: () => running.call("view"),
+		heard: (channel, text) => running.heard(channel, text),
+		plugin_gone: (channel, how, why, log) => running.call("plugin_gone", channel, how, why, log),
 		close: () => void running.call("close")
 	};
 }
@@ -1424,6 +1435,9 @@ var Pixels = class {
 		} : null;
 	}
 };
+// ../library/src/reader/plugins/allowed.ts
+/** The first message of a plugin that runs. The guard knows it by these very letters. */
+var READY = "{\"type\":\"ready\"}";
 /** Why a plugin was ended for what it sent. */
 var WHY = [
 	"it sent something that is no text",
@@ -1599,6 +1613,66 @@ var Channels = class {
 		this.endAll();
 	}
 };
+// ../library/src/reader/plugins/tables.ts
+var TABLE_FILES = {
+	items: [
+		"items.json",
+		"shared-icons.json",
+		"pictures.json"
+	],
+	equipment: ["equipment.json", "items.json"],
+	maps: ["maps.json"]
+};
+/** Each file once. */
+var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))];
+// ../library/src/reader/plugins/files.ts
+var PluginFiles = class {
+	#folder;
+	#load;
+	#texts = /* @__PURE__ */ new Map();
+	/** @param folder the address of the folder, with a slash at its end */
+	constructor(folder, load = loaded) {
+		[this.#folder, this.#load] = [folder, load];
+	}
+	/** What a plugin's frame gets.
+	* @param tables what the manifest names under `tables` */
+	async forPlugin(plugin, tables = []) {
+		const files = filesOf(tables);
+		const [guard, kit, ...texts] = await Promise.all([
+			"plugin-guard.js",
+			"plugin-kit.js",
+			...files.map((file) => `table-${file}`)
+		].map((name) => this.#text(name)));
+		return {
+			guard,
+			plugin: {
+				kit,
+				given: {
+					...plugin,
+					tables: Object.fromEntries(files.map((file, at) => [file, texts[at]]))
+				}
+			}
+		};
+	}
+	/** What the frame of a guard alone gets. */
+	async forGuard() {
+		return {
+			guard: await this.#text("plugin-guard.js"),
+			plugin: null
+		};
+	}
+	#text(name) {
+		const text = this.#texts.get(name) ?? this.#load(this.#folder + name);
+		this.#texts.set(name, text);
+		text.catch(() => this.#texts.delete(name));
+		return text;
+	}
+};
+async function loaded(address) {
+	const answer = await fetch(address);
+	if (!answer.ok) throw new Error(`${address.split("/").at(-1)} could not be loaded (${answer.status}).`);
+	return answer.text();
+}
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -1724,6 +1798,8 @@ var Reading = class {
 	busy = false;
 	turn;
 	quiet;
+	late;
+	viewed = null;
 	/** The picture that the page asked for, and when it is due. */
 	wanted = null;
 	/** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
@@ -1860,6 +1936,7 @@ var Reading = class {
 	async taken(share, wanted) {
 		const newest = this.core && share.newest.take();
 		if (newest) await this.look(share, newest);
+		if (this.late !== void 0) await new Promise((settle) => this.viewed = settle);
 		if (this.wanted !== wanted) return;
 		const began = performance.now();
 		this.try(() => {
@@ -1902,6 +1979,7 @@ var Reading = class {
 		this.failed = true;
 		clearTimeout(this.turn);
 		clearTimeout(this.quiet);
+		this.waitsNoMore();
 		this.share?.newest.stop();
 		this.share = null;
 	}
@@ -1932,6 +2010,7 @@ var Reading = class {
 	/** LeafPeek broke off. It goes on from what it had written, unless it broke too often. What broke it, such as a picture or a click, is not given to it again. */
 	anew(broke) {
 		for (let error = broke;;) {
+			this.waitsNoMore();
 			this.rescue();
 			const now = performance.now();
 			this.restarts = this.restarts.filter((at) => at > now - RESTARTS.within);
@@ -2050,11 +2129,43 @@ var Reading = class {
 	}
 	pass(step) {
 		if (this.share) this.share.pace.perSecond = step.per_second;
-		if (step.view !== null) this.tell({
-			type: "view",
-			view: step.view
-		});
+		this.show(step);
 		this.stepped();
+	}
+	/** Something came from outside of LeafPeek, as a plugin's drawing does. That for a LeafPeek which has ended, or in whose place another one was made, is dropped.
+	* @param asks tells it, and gives what follows for the page, or null for nothing */
+	heard(core, asks) {
+		if (this.core !== core || this.failed) return;
+		try {
+			const step = asks();
+			if (step) this.show(step);
+		} catch (error) {
+			console.error(error);
+			this.isBroken(error);
+		}
+	}
+	/** Tells the page the view. When it waits for plugins, it is asked for after `WAITS` at the latest, counted from the first step that waits. */
+	show({ view, waits }) {
+		if (view !== null) this.tell({
+			type: "view",
+			view
+		});
+		if (!waits) return this.waitsNoMore();
+		const core = this.core;
+		this.late ??= setTimeout(() => {
+			this.late = void 0;
+			this.heard(core, () => core.view());
+			this.nobodyWaits();
+		}, 50);
+	}
+	waitsNoMore() {
+		clearTimeout(this.late);
+		this.late = void 0;
+		this.nobodyWaits();
+	}
+	nobodyWaits() {
+		this.viewed?.();
+		this.viewed = null;
 	}
 	try(work) {
 		try {
@@ -2098,7 +2209,7 @@ var Reading = class {
 var page = globalThis;
 /** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
 var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port] : []);
-/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+/** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
 var plugins = new Channels({
 	start: (id, handed, port) => tell({
 		type: "start_plugin",
@@ -2120,6 +2231,8 @@ var take;
 var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
+/** What goes to the plugins' frames. It lies beside this worker's own file. */
+var files;
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
@@ -2169,14 +2282,14 @@ async function load(checking, keep, waits = false) {
 		await keeping.load();
 	}
 	anew = loaded.anew;
-	return [coreOf(loaded.make(checking)), loaded.anew && {
+	return [coreOf(loaded.make(checking), loaded.plugins), loaded.anew && {
 		rescue() {
 			plugins.endAll();
 			pixels?.end();
 			loaded.anew();
 			keeping?.soon();
 		},
-		make: (checks) => coreOf(loaded.make(checks)),
+		make: (checks) => coreOf(loaded.make(checks), loaded.plugins),
 		async last() {
 			ended = true;
 			plugins.close();
@@ -2233,11 +2346,48 @@ var ended = false;
 var brokeAtItsEnd = false;
 /** How the program that runs gets its pictures. */
 var pixels;
-function coreOf(reader) {
-	const steps = (text) => JSON.parse(text);
+function coreOf(reader, texts = []) {
+	/** The plugins of this LeafPeek that run, by the numbers that it gave them. Another one, made anew, counts from the beginning and has its own. */
+	const open = /* @__PURE__ */ new Map();
+	const steps = (text) => {
+		const { plugins: list, ...step } = JSON.parse(text);
+		list?.forEach(does);
+		return step;
+	};
+	/** Something came from outside of LeafPeek's program. */
+	const comes = (asks) => reading.heard(core, () => {
+		const said = asks();
+		return said === "" ? null : steps(said);
+	});
+	function does(one) {
+		if ("to" in one) open.get(one.to)?.send(one.text);
+		else if ("end" in one) {
+			open.get(one.end)?.end();
+			open.delete(one.end);
+		} else {
+			const { start: id, name, manifest, tables } = one;
+			const gone = (...how) => {
+				open.delete(id);
+				comes(() => reader.plugin_gone(id, how[0], how[1], how[2] ?? []));
+			};
+			files ??= new PluginFiles(new URL("./", location.href).href);
+			open.set(id, plugins.start(files.forPlugin({
+				name,
+				file: texts[one.file],
+				manifest
+			}, tables), {
+				ready: () => comes(() => reader.heard(id, READY)),
+				said: (text) => comes(() => reader.heard(id, text)),
+				failed: (why, log) => gone("could not start", why, log),
+				notLoaded: (why) => gone("not loaded", why),
+				ended: (why) => gone("ended", why),
+				answered: () => void 0
+			}));
+		}
+	}
 	const its = pixels = new Pixels(reader);
 	let size = null;
-	return {
+	const core = {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		async picture(picture) {
 			const { displayWidth, displayHeight } = picture, read = await its.of(picture);
@@ -2263,8 +2413,10 @@ function coreOf(reader) {
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
 		hand: (plugin, data) => reader.hand(plugin, data),
+		view: () => steps(reader.view()),
 		close: () => reader.close()
 	};
+	return core;
 }
 /** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
 function work(gets) {
