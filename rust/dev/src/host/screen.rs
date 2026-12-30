@@ -9,13 +9,13 @@ use std::sync::{Arc, Mutex};
 use files::{Files, Memory};
 use host::core::{NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, locked};
 use host::given::Clock;
-use host::screen::{Around, Opens, Screen, Tells};
+use host::screen::{Around, InDock, Opens, Screen, Tells};
 use host::targets::Answer;
 use look::Tone;
-use overlay::Ask;
 use overlay::settings::OverlaySettings;
+use overlay::{Ask, DockDot, DockItem};
 use system::desktop::Target;
-use system::{Button, Event, Place, ScrollArea, Shape};
+use system::{Action, Button, Event, Place, ScrollArea, Shape};
 use types::{Json, Object};
 
 use super::collecting::Lines;
@@ -153,6 +153,26 @@ fn with_what_is_left_out(view: &Object) -> Result<Object, String> {
     Ok(view)
 }
 
+/// A plugin's chip as version 0.3 had it, on purpose: one button, which folded the card, or opened the settings window where the plugin was hidden, was off or had a
+/// problem; and none for a plugin without a card. Since 30 December 2026 the overlay has two buttons for each (docs/design.md, "The dock, the cards and the
+/// notices"), whose tests are in `rust/screen/tests/dock.rs`. The book's answers hold the whole drawing, so all else in them is compared with this dock.
+fn chip_of_0_3(of: &InDock) -> Option<DockItem> {
+    let (plugin, name) = (of.plugin, of.plugin.name.clone());
+    let dot = if !plugin.problem.is_empty() {
+        DockDot::Bad
+    } else if !plugin.on {
+        DockDot::Off
+    } else if !of.card {
+        return None;
+    } else if of.folded || !plugin.shown {
+        DockDot::Folded
+    } else {
+        DockDot::On
+    };
+    let action = if dot == DockDot::Bad || dot == DockDot::Off || !plugin.shown { Action::SettingsAt(name) } else { Action::Fold(name) };
+    Some(DockItem::Button { text: of.name.clone(), action, dot: Some(dot) })
+}
+
 /// The case is played twice: as it stands, and with what the host leaves out of a view for drawing put in. The book's own views hold none of these names.
 pub fn run(given: &Json) -> Result<Json, String> {
     let plain = played(given, &|view| Ok(view.clone()))?;
@@ -192,7 +212,7 @@ fn played(given: &Json, seen: &dyn Fn(&Object) -> Result<Object, String>) -> Res
         time: ticks(DAY),
         ahead: Box::new(|_| Some(0)),
     };
-    let mut screen = Screen::new(around, own);
+    let mut screen = Screen::new(around, own).with_chips(chip_of_0_3);
     let (mut view, mut shapes, mut kept) = (Object::new(), Vec::new(), None);
     let pointer = Cell::new(None);
     let at = || pointer.get();

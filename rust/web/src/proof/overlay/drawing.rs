@@ -64,7 +64,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
     for item in list(given, "items") {
         let [kind, words, dot] = item.list().unwrap_or_default() else { return Err("an item is a kind, a text and a dot".to_string()) };
         let words = words.text().unwrap_or_default().to_string();
-        let action = Action::Chip(words.clone());
+        let action = Action::ShowOrHide(words.clone());
         let shown = match dot.text() {
             Some("bad") => Some(DockDot::Bad),
             Some("warning") => Some(DockDot::Warning),
@@ -77,7 +77,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
             (Some("grip"), dot) => DockItem::Grip { drag: dot.map(|_| Drag { what: Dragged::Dock, x, y, scale: sizes.u }), pace: None },
             (Some("divider"), _) => DockItem::Divider,
             (Some("quiet"), _) => DockItem::Quiet { text: words, action },
-            (Some("chip"), Some(dot)) => DockItem::Chip { text: words, action, dot, from_file: false },
+            // A plugin's chip too: up to version 0.3 it was one button with a dot, and the book has no other. That of today has its tests in `overlay`
             (_, dot) => DockItem::Button { text: words, action, dot },
         });
     }

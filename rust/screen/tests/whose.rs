@@ -98,7 +98,7 @@ fn seen(given: &Given) -> Seen {
     for shape in screen.shapes(&given.view(), &[], &ask).unwrap() {
         match shape {
             Shape::Button(button) if matches!(button.action, Action::Fold(_)) => seen.card = Some(button),
-            Shape::Button(button) if matches!(button.action, Action::Chip(_)) => seen.chip = button,
+            Shape::Button(button) if matches!(button.action, Action::ShowOrHide(_) | Action::SettingsAt(_)) => seen.chip = button,
             Shape::Text(text) => seen.told.push(text.text),
             Shape::Dialog(dialog) => {
                 for shape in dialog.contents {

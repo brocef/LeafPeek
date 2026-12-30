@@ -196,7 +196,7 @@ impl SettingsWindow {
         (self.chosen, self.pressed) = (Some(name.to_string()), None);
     }
 
-    /// Opens the window, or keeps it open, with this plugin chosen and in the list's view: for the dock's chip of a plugin that is off or has a problem.
+    /// Opens the window, or keeps it open, with this plugin chosen and in the list's view: for the dock's name of a plugin that is off.
     pub fn open_at(&mut self, name: &str) {
         if !self.open {
             self.toggle();

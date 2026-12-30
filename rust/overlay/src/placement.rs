@@ -11,6 +11,12 @@ use crate::{KeepOut, Rect, Size, Sizes, Steady, beside_the_minimap};
 pub const DOCK_Y: f64 = 6.0;
 pub const DOCK_FALLBACK_X: f64 = 182.0;
 const DOCK_AFTER_MINIMAP: f64 = 10.0;
+
+/// The dock's left edge where nothing is in its way, in pixels of the picture.
+pub fn dock_x(minimap_right: Option<f64>, sizes: &Sizes) -> f64 {
+    minimap_right.map_or(DOCK_FALLBACK_X * sizes.u, |right| right + DOCK_AFTER_MINIMAP * sizes.u)
+}
+
 /// The cards' first column.
 const COLUMN_X: f64 = 8.0;
 /// The chat box: how high and how wide it may be. A column right of it runs down to the band.
@@ -304,7 +310,7 @@ impl Layout {
             let rect = Rect::new(x, y, dock.0, dock.1).inside(picture);
             Placed::at(rect, rect.first_met(&every).is_some())
         } else {
-            let first = Rect::new(minimap_right.map_or(DOCK_FALLBACK_X * u, |right| right + DOCK_AFTER_MINIMAP * u), DOCK_Y * u, dock.0, dock.1);
+            let first = Rect::new(dock_x(minimap_right, sizes), DOCK_Y * u, dock.0, dock.1);
             let mut rect = first;
             while let Some(hit) = rect.first_met(beside.iter().chain(&taken)) {
                 rect.x = hit.right() + sizes.dock_gap;

@@ -1,4 +1,4 @@
-//! The dock: a row of small buttons, one for each plugin and LeafPeek's own. Follows "dock" in `leafpeek/host/overlay_layout.py`.
+//! The dock: a row of small buttons, two for each plugin, and LeafPeek's own. Follows "dock" in `leafpeek/host/overlay_layout.py`.
 
 use look::{Corners, Named, Step, Tone};
 use system::{Action, Button, Colour, Dot, Drag, Line, RoundedBox, Shape};
@@ -6,7 +6,7 @@ use system::{Action, Button, Colour, Dot, Drag, Line, RoundedBox, Shape};
 use crate::buttons::{button_width, drawn_button};
 use crate::ink::{bordered_glass, ink, ink_of};
 use crate::sign::{SIGN, named};
-use crate::sizes::{cut, width};
+use crate::sizes::{cut, largest, width};
 use crate::{Measure, Rect, Sizes, mark_shapes};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,14 +17,8 @@ pub enum DockItem {
         drag: Option<Drag>,
         pace: Option<String>,
     },
-    /// A plugin's chip.
-    Chip {
-        text: String,
-        action: Action,
-        dot: DockDot,
-        /// The plugin did not come with LeafPeek: the sign stands before its name.
-        from_file: bool,
-    },
+    /// A plugin's chip: its dot, its power sign and its name. The last two are a button each, and the dot is part of neither.
+    Chip(DockChip),
     Divider,
     /// The countdown to a capture.
     Quiet {
@@ -39,6 +33,42 @@ pub enum DockItem {
     },
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct DockChip {
+    pub name: String,
+    /// What is drawn of the name: all of it, or its start where the dock has no room.
+    pub drawn: String,
+    /// What a press on the name does.
+    pub press: Action,
+    /// What a press on the power sign does.
+    pub turn: Action,
+    pub power: Power,
+    pub dot: DockDot,
+    /// Whether this overlay draws the plugin: the name is paler where it does not.
+    pub shown: bool,
+    /// The plugin did not come with LeafPeek: the word for it stands before its name.
+    pub from_file: bool,
+}
+
+/// What the power sign says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Power {
+    On,
+    Off,
+    /// It was pressed, and the plugin has not answered yet.
+    Waiting,
+}
+
+impl Power {
+    fn ink(self) -> Colour {
+        match self {
+            Self::On => ink_of(Tone::Good),
+            Self::Off => ink(Named::Moss),
+            Self::Waiting => ink(Named::Lantern),
+        }
+    }
+}
+
 /// What the dot on a chip or a button says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DockDot {
@@ -47,7 +77,9 @@ pub enum DockDot {
     Warning,
     /// The plugin is off: a ring.
     Off,
-    /// Its card is folded, or it is not shown.
+    /// It is on, and this overlay does not draw it: a ring.
+    Hidden,
+    /// Its card is folded.
     Folded,
     On,
 }
@@ -59,6 +91,7 @@ impl DockDot {
             Self::Bad => (Some(ink_of(Tone::Bad)), None),
             Self::Warning => (Some(ink_of(Tone::Warning)), None),
             Self::Off => (None, Some(ink(Named::Moss))),
+            Self::Hidden => (None, Some(ink_of(Tone::Good))),
             Self::Folded => (Some(ink(Named::Lichen)), None),
             Self::On => (Some(ink_of(Tone::Good)), None),
         }
@@ -97,13 +130,66 @@ fn item_width(item: &DockItem, sizes: &Sizes, measure: Measure) -> f64 {
         DockItem::Grip { pace: None, .. } => sizes.item,
         DockItem::Grip { pace: Some(_), .. } => sizes.item + pace_room(sizes, measure) + sizes.dot_gap,
         DockItem::Divider => sizes.border,
-        DockItem::Chip { text, from_file, .. } => dotted(text) + sign_width(*from_file, sizes, measure),
+        DockItem::Chip(chip) => name_left(sizes) + name_width(chip, sizes, measure),
         DockItem::Button { text, dot: Some(_), .. } => dotted(text),
         DockItem::Quiet { text, .. } | DockItem::Button { text, dot: None, .. } => button_width(sizes, measure, text, &label),
     }
 }
 
-/// The room for the sign before a chip's text.
+/// The power sign's height and width.
+fn power_side(sizes: &Sizes) -> f64 {
+    f64::max(10.0, 9.0 * sizes.t) * sizes.u
+}
+
+/// From a chip's left edge to the power sign's area, which begins where the dot ends.
+fn power_left(sizes: &Sizes) -> f64 {
+    sizes.chip_pad / 2.0 + sizes.dot
+}
+
+/// How wide the area is that takes a press for the power sign, with the sign in its middle.
+fn power_width(sizes: &Sizes) -> f64 {
+    f64::max(sizes.hit, power_side(sizes) + 2.0 * sizes.dot_gap)
+}
+
+/// From a chip's left edge to its name's area, which begins where the power sign's ends.
+fn name_left(sizes: &Sizes) -> f64 {
+    power_left(sizes) + power_width(sizes)
+}
+
+/// How wide the area is that takes a press for the name. A hair is left before the letters, so that none is cut at its edge.
+fn name_width(chip: &DockChip, sizes: &Sizes, measure: Measure) -> f64 {
+    let text = sign_width(chip.from_file, sizes, measure) + width(measure, &chip.drawn, &sizes.font(Step::Label));
+    f64::max(sizes.border + text + sizes.chip_pad / 2.0, sizes.hit)
+}
+
+/// The least that a name is cut to, in interface pixels at the usual text size.
+const LEAST_NAME: f64 = 20.0;
+
+/// Cuts the plugins' names, all to the same width, until the dock is no wider than the first of `rooms` in which that is possible. Where it is in none, they
+/// are as short as they may be. A dock that fits as it is stays as it is.
+pub fn fit_dock(items: &mut [DockItem], sizes: &Sizes, measure: Measure, rooms: &[f64]) {
+    let label = sizes.font(Step::Label);
+    let fits = |items: &[DockItem], room: f64| dock_size(items, sizes, measure).0 <= room;
+    if rooms.first().is_none_or(|&room| fits(items, room)) {
+        return;
+    }
+    let shortened = |most: f64| -> Vec<DockItem> {
+        let shorter = |item: &DockItem| match item {
+            DockItem::Chip(chip) => DockItem::Chip(DockChip { drawn: cut(measure, &chip.name, &label, most), ..chip.clone() }),
+            other => other.clone(),
+        };
+        items.iter().map(shorter).collect()
+    };
+    let least = LEAST_NAME * sizes.t * sizes.u;
+    let widest = items.iter().map(|item| if let DockItem::Chip(chip) = item { width(measure, &chip.name, &label) } else { 0.0 }).fold(least, f64::max);
+    let found = match rooms.iter().find(|&&room| fits(&shortened(least), room)) {
+        Some(&room) => shortened(least + largest(0, (widest - least).ceil() as usize, |more| fits(&shortened(least + more as f64), room)) as f64),
+        None => shortened(least),
+    };
+    items.clone_from_slice(&found);
+}
+
+/// The room for the word before the name of a plugin from a file.
 fn sign_width(from_file: bool, sizes: &Sizes, measure: Measure) -> f64 {
     if from_file { width(measure, SIGN, &sizes.font(Step::Caption)) + sizes.dot_gap } else { 0.0 }
 }
@@ -121,7 +207,12 @@ pub fn dock_shapes(items: &[DockItem], sizes: &Sizes, measure: Measure, x: f64, 
     let (mut at, top) = (x + sizes.dock_left, y + sizes.dock_pad);
     for item in items {
         let place = Rect::new(at, top, item_width(item, sizes, measure), sizes.item);
-        shapes.push(match item {
+        let drawn: Shape = match item {
+            DockItem::Chip(chip) => {
+                shapes.extend(chip_shapes(chip, sizes, measure, place));
+                at += place.width + sizes.dock_gap;
+                continue;
+            }
             DockItem::Grip { drag, pace } => {
                 let side = sizes.item * 0.7;
                 let mut drawn = mark_shapes(at + (sizes.item - side) / 2.0, top + (sizes.item - side) / 2.0, side);
@@ -133,33 +224,72 @@ pub fn dock_shapes(items: &[DockItem], sizes: &Sizes, measure: Measure, x: f64, 
                 let line = Line::new(at, top + sizes.item * 0.15, at, top + sizes.item * 0.85);
                 Line { colour: ink(Named::Bark), thickness: Some(sizes.border), ..line }.into()
             }
-            DockItem::Chip { text, action, dot, from_file } => {
-                let sign = sign_width(*from_file, sizes, measure);
-                Button { text: named(text, *from_file), ..labelled(sizes, place, text, action, Some(*dot), sign, (Named::Understory, Named::Vellum)) }.into()
-            }
-            DockItem::Button { text, action, dot } => labelled(sizes, place, text, action, *dot, 0.0, (Named::Understory, Named::Vellum)).into(),
-            DockItem::Quiet { text, action } => labelled(sizes, place, text, action, None, 0.0, (Named::Canopy, Named::Lichen)).into(),
-        });
+            DockItem::Button { text, action, dot } => labelled(sizes, place, text, action, *dot, (Named::Understory, Named::Vellum)).into(),
+            DockItem::Quiet { text, action } => labelled(sizes, place, text, action, None, (Named::Canopy, Named::Lichen)).into(),
+        };
+        shapes.push(drawn);
         at += place.width + sizes.dock_gap;
     }
     shapes
 }
 
-/// A chip or a button: its surface, its dot, the sign where it has room (`sign`), and its text. `colours` are the surface's and the text's.
-fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option<DockDot>, sign: f64, colours: (Named, Named)) -> Button {
+/// A chip. Its surface and its dot are drawn below its two buttons, each of which draws only its own part: a canvas cuts a button's shapes to its area.
+fn chip_shapes(chip: &DockChip, sizes: &Sizes, measure: Measure, place: Rect) -> [Shape; 4] {
     let label = sizes.font(Step::Label);
+    let sign = Rect::new(place.x + power_left(sizes), place.y, power_width(sizes), place.height);
+    let left = place.x + name_left(sizes);
+    let name = Rect::new(left, place.y, place.right() - left, place.height);
+    let mut texts: Vec<Shape> = Vec::new();
+    let mut at = name.x + sizes.border;
+    if chip.from_file {
+        texts.push(sizes.font(Step::Caption).text_in(at, name.y, SIGN, ink(Named::Lichen), name.height).into());
+        at += sign_width(true, sizes, measure);
+    }
+    let letters = if chip.shown { Named::Vellum } else { Named::Lichen };
+    texts.push(label.text_in(at, name.y, chip.drawn.as_str(), ink(letters), name.height).into());
+    // Never drawn: what a log or a test calls it
+    let turns = format!("{} {}", if chip.power == Power::Off { "Turn on" } else { "Turn off" }, chip.name);
+    [
+        surface(sizes, place, Named::Understory).into(),
+        dot_shape(sizes, chip.dot, place.x + sizes.chip_pad / 2.0, place.y).into(),
+        drawn_button(sign, &turns, chip.turn.clone(), &label, power_shapes(sizes, chip.power, sign)).into(),
+        drawn_button(name, &named(&chip.name, chip.from_file), chip.press.clone(), &label, texts).into(),
+    ]
+}
+
+/// The usual sign for power, in the middle of its area: a ring that is open at the top, and a line that comes in there.
+fn power_shapes(sizes: &Sizes, power: Power, area: Rect) -> Vec<Shape> {
+    let (side, thick, colour) = (power_side(sizes), 1.5 * sizes.u * f64::max(1.0, sizes.t * 0.8), power.ink());
+    let (x, y) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
+    let top = y + thick / 2.0 - side / 2.0;
+    let line = |from: f64, to: f64, thickness: f64, colour| Line { colour, thickness: Some(thickness), ..Line::new(x, from, x, to) };
+    vec![
+        Dot { ring: Some(colour), ring_width: thick, ..Dot::new(x, y + thick / 2.0, side) }.into(),
+        // The opening is no higher than the ring, since it would show on a dock that is drawn faint
+        line(top, top + 1.5 * thick, 3.0 * thick, ink(Named::Understory)).into(),
+        line(top - thick, y, thick, colour).into(),
+    ]
+}
+
+fn surface(sizes: &Sizes, place: Rect, fill: Named) -> RoundedBox {
     let (large, small) = sizes.corners(Corners::Button);
-    let surface = RoundedBox::new(place.x, place.y, place.width, sizes.item);
-    let mut drawn: Vec<Shape> = vec![RoundedBox { fill: Some(ink(colours.0)), large, small, border: Some(ink(Named::Bark)), border_width: sizes.border, ..surface }.into()];
+    RoundedBox { fill: Some(ink(fill)), large, small, border: Some(ink(Named::Bark)), border_width: sizes.border, ..RoundedBox::new(place.x, place.y, place.width, sizes.item) }
+}
+
+/// The dot with its left edge at `left`, in the middle of an item at `top`.
+fn dot_shape(sizes: &Sizes, dot: DockDot, left: f64, top: f64) -> Dot {
+    let (fill, ring) = dot.inks();
+    Dot { fill, ring, ring_width: sizes.border, ..Dot::new(left + sizes.dot / 2.0, top + sizes.item / 2.0, sizes.dot) }
+}
+
+/// A button: its surface, its dot, and its text. `colours` are the surface's and the text's.
+fn labelled(sizes: &Sizes, place: Rect, text: &str, action: &Action, dot: Option<DockDot>, colours: (Named, Named)) -> Button {
+    let label = sizes.font(Step::Label);
+    let mut drawn: Vec<Shape> = vec![surface(sizes, place, colours.0).into()];
     let mut left = place.x + sizes.chip_pad / 2.0;
     if let Some(dot) = dot {
-        let (fill, ring) = dot.inks();
-        drawn.push(Dot { fill, ring, ring_width: sizes.border, ..Dot::new(left + sizes.dot / 2.0, place.y + sizes.item / 2.0, sizes.dot) }.into());
+        drawn.push(dot_shape(sizes, dot, left, place.y).into());
         left += sizes.dot + sizes.dot_gap;
-    }
-    if sign > 0.0 {
-        drawn.push(sizes.font(Step::Caption).text_in(left, place.y, SIGN, ink(Named::Lichen), sizes.item).into());
-        left += sign;
     }
     drawn.push(label.text_in(left, place.y, text, ink(colours.1), sizes.item).into());
     drawn_button(place, text, action.clone(), &label, drawn)
