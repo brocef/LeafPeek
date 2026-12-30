@@ -179,7 +179,7 @@ impl Counted {
 }
 
 /// Which plugin a book is of, and its lines after the first, each with its number.
-fn opened(text: &str) -> Result<(Of, Vec<(usize, Json)>), String> {
+fn opened(text: &str) -> Result<(Of, Vec<Line>), String> {
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;
     let book = head.get("book").and_then(Json::text).unwrap_or_default();
@@ -189,8 +189,11 @@ fn opened(text: &str) -> Result<(Of, Vec<(usize, Json)>), String> {
     Ok((of, lines.collect::<Result<_, String>>()?))
 }
 
+/// A line of the book with its number.
+type Line = (usize, Json);
+
 /// The lines of each run, with its name.
-fn by_run(lines: &[(usize, Json)]) -> Result<Vec<(&str, &[(usize, Json)])>, String> {
+fn by_run(lines: &[Line]) -> Result<Vec<(&str, &[Line])>, String> {
     let name = |line: &Json| line.get("run").and_then(Json::text).map(str::to_owned);
     let runs = lines.chunk_by(|(_, one), (_, other)| name(one) == name(other));
     runs.map(|run| {
@@ -201,7 +204,7 @@ fn by_run(lines: &[(usize, Json)]) -> Result<Vec<(&str, &[(usize, Json)])>, Stri
 }
 
 /// The first line of a run that is answered otherwise now, and what differs; None when all is as in the book.
-fn differs(of: Of, run: &[(usize, Json)]) -> Result<Option<String>, String> {
+fn differs(of: Of, run: &[Line]) -> Result<Option<String>, String> {
     const WHO: (&str, &str) = ("book", "now");
     let web = run.first().and_then(|(_, line)| line.get("web")?.truth()).ok_or("the run's first line lacks web")?;
     let mut playing = Playing::new(of, web)?;
@@ -249,7 +252,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let (of, lines) = opened(&text)?;
     let runs = by_run(&lines)?;
     let is_found = std::sync::atomic::AtomicBool::new(false);
-    let one = |(_, run): &(&str, &[(usize, Json)])| {
+    let one = |(_, run): &(&str, &[Line])| {
         if first && is_found.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(None);
         }

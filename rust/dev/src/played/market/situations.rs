@@ -352,7 +352,12 @@ fn looks_at_the_limits() -> Vec<Run> {
     let mut one = Evening::new("unnamed: rows and pages that the button was not seen with");
     let page = |rows: &[Offer], buttons, page, unread: &[usize]| with(&Shop { buttons, page, unread: unread.to_vec(), ..shop("Wares", None, rows) });
     let unread_page = |rows: &[Offer], unread: &[usize]| {
-        with(&Shop { page_unread: true, unread: unread.to_vec(), buttons: unread.is_empty() && rows.len() == 2 && rows[1].0 != "Topaz", ..shop("Wares", None, rows) })
+        with(&Shop {
+            page_unread: true,
+            unread: unread.to_vec(),
+            buttons: unread.is_empty() && rows.len() == 2 && rows.iter().all(|row| row.0 != "Topaz"),
+            ..shop("Wares", None, rows)
+        })
     };
     let (a, b, c) = (("Opal", 100, 3, 1), ("Garnet", 5, 1, 1), ("Topaz", 7, 1, 1));
     for scene in [

@@ -138,7 +138,7 @@ impl Bag {
                 (Some(Hidden::Unsure), _) => Slot::default(),
                 (_, None) => Slot { empty: true, ..Slot::default() },
                 (Some(Hidden::Unnamed), Some(_)) => Slot { covered: Some(false), ..Slot::default() },
-                (None, Some((name, count))) => Slot { name: Some((*name).to_owned()), count: Some(*count).filter(|_| self.tab != "equip"), ..Slot::default() },
+                (None, Some((name, count))) => Slot { name: Some((*name).to_owned()), count: (self.tab != "equip").then_some(*count), ..Slot::default() },
             }
         });
         let mut shown = Shown::at(now);
@@ -250,7 +250,7 @@ fn bag(number: u64) -> Run {
     let mut bag = Bag { chance, tab, places: vec![None; SIGHT + rows * COLUMNS], hidden: Vec::new(), messages: Vec::new(), row: 0, now: ZERO, writing };
     for _ in 0..1 + bag.chance.below(8) {
         if let (Some(name), count, Some(place)) = (bag.chance.of(bag.things()), 1 + bag.chance.below(12) as i64, bag.place(false)) {
-            bag.places[place] = Some((name, if tab == "equip" { 1 } else { count }));
+            bag.places.iter_mut().skip(place).take(1).for_each(|place| *place = Some((name, if tab == "equip" { 1 } else { count })));
         }
     }
     if bag.chance.percent(10) {

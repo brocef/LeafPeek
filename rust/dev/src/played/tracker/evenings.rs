@@ -17,7 +17,9 @@ const SIZE: [i64; 2] = [1366, 768];
 const FULL_HP: i64 = 850;
 /// How much EXP a level needs here.
 const LEVEL: i64 = 20_000;
-const DROPS: [(&str, &str, i64); 6] = [
+/// A name, its tab and its number.
+type Drop = (&'static str, &'static str, i64);
+const DROPS: [Drop; 6] = [
     ("Leaf", "etc", 4_000_005),
     ("Tree Branch", "etc", 4_000_003),
     ("Squishy Liquid", "etc", 4_000_004),
@@ -25,7 +27,9 @@ const DROPS: [(&str, &str, i64); 6] = [
     ("Orange Potion", "use", 2_000_001),
     ("Bazlud", "equip", 1_332_014),
 ];
-const MAPS: [(i64, &str, &str, bool); 3] =
+/// Its number, name and street, and whether it is a town.
+type Place = (i64, &'static str, &'static str, bool);
+const MAPS: [Place; 3] =
     [(100_000_000, "Henesys", "Victoria Road", true), (104_040_000, "Henesys Hunting Ground I", "Victoria Road", false), (103_000_000, "Kerning City", "Victoria Road", true)];
 
 struct Evening {
@@ -35,7 +39,7 @@ struct Evening {
     level: i64,
     hp: i64,
     mp: i64,
-    map: usize,
+    map: Place,
     /// Since the stint began, as the engine counts them.
     gained: i64,
     lost: i64,
@@ -55,7 +59,7 @@ impl Evening {
         writing.beside().date = Some(DATE.to_owned());
         let bags = [("equip", vec![("Bazlud", 1)]), ("use", vec![("Red Potion", 40), ("Orange Potion", 12)]), ("etc", vec![("Leaf", 7)])];
         let (exp, level, hp, mp) = (4_200, 31, FULL_HP, 300);
-        Self { writing, now: START, exp, level, hp, mp, map: 1, gained: 0, lost: 0, bags, open: None, shop: None, exp_reads: true, level_reads: true, scale: 1 }
+        Self { writing, now: START, exp, level, hp, mp, map: MAPS[1], gained: 0, lost: 0, bags, open: None, shop: None, exp_reads: true, level_reads: true, scale: 1 }
     }
 
     /// The next picture, so many seconds after the last.
@@ -81,12 +85,12 @@ impl Evening {
             shown.set(name, Value::Whole(value));
         }
         shown.set("character_name", Value::Text("Hero A".to_owned()));
-        let (id, name, street, town) = MAPS[self.map];
+        let (id, name, street, town) = self.map;
         shown.set("map", Value::Map(Map { id, name: name.to_owned(), street: street.to_owned(), region: "Victoria Island".to_owned(), town }));
         shown.area("level_badge", (22, 734, 40, 14), if self.level_reads { "" } else { "unreadable" });
         shown.area("exp_text", (560, 754, 150, 10), if self.exp_reads { "" } else { "covered" });
         if let Some((tab, things)) = self.open.and_then(|open| self.bags.get(open)) {
-            let thing = |(name, count): &(&str, i64)| Slot { name: Some((*name).to_owned()), count: Some(*count).filter(|_| *tab != "equip"), ..Slot::default() };
+            let thing = |(name, count): &(&str, i64)| Slot { name: Some((*name).to_owned()), count: (*tab != "equip").then_some(*count), ..Slot::default() };
             let mut slots: Vec<Slot> = things.iter().map(thing).collect();
             slots.resize(30, Slot { empty: true, ..Slot::default() });
             shown.set("inventory", Value::Inventory(Inventory { tab: Some((*tab).into()), slots, mesos: Some(120_000) }));
@@ -141,8 +145,7 @@ impl Evening {
     }
 
     /// A drop is picked up. `told`: whether the game's message was read.
-    fn drop(&mut self, which: usize, told: bool) {
-        let (name, tab, id) = DROPS[which];
+    fn drop(&mut self, (name, tab, id): Drop, told: bool) {
         if let Some((_, things)) = self.bags.iter_mut().find(|(one, _)| *one == tab) {
             match things.iter_mut().find(|(one, _)| *one == name).filter(|_| tab != "equip") {
                 Some((_, count)) => *count += 1,
@@ -184,7 +187,7 @@ impl Evening {
         self.event("died", vec![("exp_lost", Some(lost).into()), ("across_gap", false.into())]);
         self.picture(1.0);
         self.event("death_updated", vec![("exp_lost", (lost + 1).into())]);
-        (self.hp, self.map) = (50, 0);
+        (self.hp, self.map) = (50, MAPS[0]);
         self.picture(2.0);
     }
 
@@ -239,19 +242,19 @@ fn with_everything() -> Run {
     one.inventory();
     (0..6).for_each(|number| one.fight(90 + number, number % 2 == 1));
     one.mesos(154);
-    [0, 1, 0, 3].into_iter().for_each(|drop| one.drop(drop, true));
+    [DROPS[0], DROPS[1], DROPS[0], DROPS[3]].into_iter().for_each(|drop| one.drop(drop, true));
     one.event("item_not_in_table", vec![("item", "Lwaf".into()), ("count", 1.into()), ("category", "Etc".into())]);
     one.picture(0.5);
     one.drinks();
     one.dies();
     one.away_from_the_game(40.0);
-    one.map = 1;
+    one.map = MAPS[1];
     one.fight(120, false);
     one.capture_pauses(12.0);
     one.progress(Some(75), true); // what was gained meanwhile
     one.progress(None, true); // a level-up of which nobody knows how much it was
     one.sells("shop");
-    one.drop(2, false);
+    one.drop(DROPS[2], false);
     one.inventory();
     one.exp_reads = false;
     (0..4).for_each(|_| one.picture(1.0));
@@ -276,7 +279,7 @@ fn with_everything() -> Run {
     one.fight(200, true);
     one.writing.message(send::settings(settings(false, 5)));
     one.picture(200.0);
-    one.drop(4, true);
+    one.drop(DROPS[4], true);
     one.writing.click("End");
     one.picture(0.5);
     one.inventory();
@@ -296,7 +299,7 @@ fn in_a_page(scale: i64) -> Run {
     one.writing.click("Start session");
     one.picture(0.5);
     (0..5).for_each(|_| one.fight(90, false));
-    one.drop(0, true);
+    one.drop(DROPS[0], true);
     one.picture(1.0);
     one.writing.click("Not now");
     one.picture(1.0);
@@ -315,14 +318,14 @@ fn long(number: u64) -> Run {
         match chance.below(100) {
             0..=44 => one.fight(60 + chance.below(90) as i64, chance.percent(20)),
             45..=54 => one.mesos(20 + chance.below(300) as i64),
-            55..=66 => one.drop(chance.below(DROPS.len() as u64), chance.percent(85)),
+            55..=66 => one.drop(chance.of(&DROPS).unwrap_or(DROPS[0]), chance.percent(85)),
             67..=71 => one.drinks(),
             72 => one.dies(),
             73..=76 => one.inventory(),
             77 => one.sells(if chance.percent(50) { "shop" } else { "player_shop" }),
             78 => one.away_from_the_game(5.0 + chance.below(200) as f64),
             79 => one.capture_pauses(5.0 + chance.below(60) as f64),
-            80 => one.map = chance.below(MAPS.len() as u64),
+            80 => one.map = chance.of(&MAPS).unwrap_or(MAPS[0]),
             81 => one.exp_reads = !one.exp_reads,
             82 => one.level_reads = !one.level_reads,
             83 => {

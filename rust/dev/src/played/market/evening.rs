@@ -50,13 +50,16 @@ pub fn own(open: bool, rows: &[Offer]) -> Shop {
     Shop { buttons: false, own_open: Some(open), ..shop("My wares", Some(ME), rows) }
 }
 
+/// Each stat with its total and what was added.
+type Stats = &'static [(&'static str, i64, i64)];
+
 /// An item under the mouse, as its description shows it: the number behind its name, its type, its stats, and the enhancements left.
 #[derive(Debug, Clone, Copy)]
 pub struct Thing {
     pub name: &'static str,
     pub improved: i64,
     pub gender: Option<Gender>,
-    pub numbers: Option<(&'static str, &'static [(&'static str, i64, i64)], i64)>,
+    pub numbers: Option<(&'static str, Stats, i64)>,
 }
 
 pub const fn thing(name: &'static str) -> Thing {
@@ -197,10 +200,10 @@ impl Evening {
                 Value::PlayerShop(PlayerShop {
                     title: read.title.map(str::to_owned),
                     seller: read.seller.map(str::to_owned),
-                    rows: read.rows.into_iter().enumerate().map(|(number, offer)| Some(row(offer, number)).filter(|_| !one.unread.contains(&number))).collect(),
-                    first_row_visible: Some(one.page.0 == 0).filter(|_| !one.page_unread),
-                    last_row_visible: Some(one.page.0 + 1 == one.page.1).filter(|_| !one.page_unread),
-                    scroll_position: Some(62 * one.page.0 as i64).filter(|_| !one.page_unread),
+                    rows: read.rows.into_iter().enumerate().map(|(number, offer)| (!one.unread.contains(&number)).then(|| row(offer, number))).collect(),
+                    first_row_visible: (!one.page_unread).then_some(one.page.0 == 0),
+                    last_row_visible: (!one.page_unread).then_some(one.page.0 + 1 == one.page.1),
+                    scroll_position: (!one.page_unread).then_some(62 * one.page.0 as i64),
                     covered: (0..all).map(|number| one.unread.contains(&number).then_some(true)).collect(),
                     price_end_covered: vec![false; all],
                     text_in_view: vec![true; all],
@@ -277,12 +280,12 @@ impl Evening {
             stats: read.map(|(_, stats, _)| stats.iter().map(stat).collect()),
             enhancements: read.map(|(.., left)| left),
             kind: item.numbers.map(|(kind, ..)| kind.to_owned()),
-            name: Some(item.name.to_owned()).filter(|_| !scene.name_unread),
-            improved: Some(item.improved).filter(|_| !scene.name_unread),
+            name: (!scene.name_unread).then(|| item.name.to_owned()),
+            improved: (!scene.name_unread).then_some(item.improved),
             gender: item.gender.map(Into::into),
             place,
             at_edge,
-            mouse: Some(at).filter(|_| !scene.mouse_unknown),
+            mouse: (!scene.mouse_unknown).then_some(at),
         };
         shown.set("equipment_numbers", Value::EquipmentNumbers(vec![numbers]));
         shown.area("descriptions", (SHOP.0, SHOP.1, 1100, 700), "");
