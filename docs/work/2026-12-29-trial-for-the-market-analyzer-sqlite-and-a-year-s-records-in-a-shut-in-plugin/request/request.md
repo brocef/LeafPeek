@@ -24,7 +24,7 @@ The same is measured with the Rust version, as a comparison.
 | From a state with a full shop to its labels | 50 ms at 95 of 100 |
 | Opening the store | 2 s |
 | One save, for the plugin | 250 ms |
-| One save, for the reader's own work | 50 ms |
+| One save, for the reader's own work, with the handing over included | 100 ms |
 | Memory of the plugin with the store | 400 MB |
 | SQLite's program | 1.5 MB, and 0.6 MB as it is downloaded |
 
