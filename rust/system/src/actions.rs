@@ -19,8 +19,10 @@ pub enum Action {
         lines: i64,
         most: usize,
     },
-    /// A plugin's chip in the dock.
-    Chip(String),
+    /// A plugin's name in the dock: whether this overlay draws the plugin, as Show on game in the settings window.
+    ShowOrHide(String),
+    /// The same of a plugin that is off, which has nothing to hide: the settings window, open at it.
+    SettingsAt(String),
     /// The dock's Settings: opens the settings window, or closes it.
     ToggleSettings,
     /// "N more in Settings": the window, open.
@@ -29,7 +31,7 @@ pub enum Action {
     ToggleDrawings,
     /// Capture, or its countdown in the dock: now, after the delay, or never mind.
     Capture,
-    /// A button that only the settings window has.
+    /// What a button of the settings window does. The dock's power sign is the window's Start and Stop.
     Window(WindowAction),
 }
 

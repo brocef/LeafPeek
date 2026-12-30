@@ -9,16 +9,16 @@ use look::Tone;
 use overlay::settings_window::{self, Controls, ListedGroup, ListedPlugin};
 use overlay::sign::problem_of;
 use overlay::{
-    Ask, Card, CardBox, CardView, Cards, DockDot, DockItem, KeepOut, Measure, Mistake, Notice, Placed, Rect, Sizes, ToPlace, beside_the_minimap, chip_label, dimmed, dock_shapes,
-    dock_size, finite, game_shapes, keep_out, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered, view_areas,
+    Ask, Card, CardBox, CardView, Cards, DockChip, DockDot, DockItem, KeepOut, Measure, Mistake, Notice, Placed, Power, Rect, Sizes, ToPlace, beside_the_minimap, chip_label,
+    dimmed, dock_shapes, dock_size, dock_x, finite, fit_dock, game_shapes, keep_out, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered, view_areas,
 };
-use system::{Action, Drag, Dragged, Shape};
+use system::{Action, Drag, Dragged, Shape, WindowAction};
 use types::ui::check::{MOST_BUTTONS, SHORT_TITLE};
 use types::ui::format::Zone;
 use types::ui::{groups_of, numbers_of, read};
 use types::{Json, Object};
 
-use super::{NO_PICTURE, REPORT_KEPT, Report, Screen, Shown, TOOLBAR, WINDOW};
+use super::{InDock, NO_PICTURE, REPORT_KEPT, Report, Screen, Shown, TOOLBAR, WINDOW};
 
 /// Seconds between two messages with the text size to a host that does not know it yet.
 const SAY_AGAIN: f64 = 1.0;
@@ -65,6 +65,37 @@ fn dimmed_at(shapes: Vec<Shape>, placed: &Placed, ask: &Ask) -> Vec<Shape> {
     if placed.dimmed && !placed.rect.holds((ask.pointer)()) { dimmed(shapes) } else { shapes }
 }
 
+/// What a plugin has in the dock: always the same two buttons, whatever it draws now, so that none comes and goes and one without a card can be hidden too.
+pub(super) fn chip(of: &InDock) -> Option<DockItem> {
+    let ListedPlugin { name, on, shown, .. } = of.plugin;
+    let dot = if !of.plugin.problem.is_empty() {
+        DockDot::Bad
+    } else if !on {
+        DockDot::Off
+    } else if !shown {
+        DockDot::Hidden
+    } else if of.folded {
+        DockDot::Folded
+    } else {
+        DockDot::On
+    };
+    let power = match (of.waits, on) {
+        (true, _) => Power::Waiting,
+        (false, true) => Power::On,
+        (false, false) => Power::Off,
+    };
+    Some(DockItem::Chip(DockChip {
+        name: of.name.clone(),
+        drawn: of.name.clone(),
+        press: if *on { Action::ShowOrHide(name.clone()) } else { Action::SettingsAt(name.clone()) },
+        turn: Action::Window(WindowAction::Start { plugin: name.clone(), on: !on }),
+        power,
+        dot,
+        shown: *shown,
+        from_file: of.plugin.from_file,
+    }))
+}
+
 /// What a drawing goes by.
 struct Sight<'a> {
     view: &'a Json,
@@ -100,6 +131,7 @@ impl Screen {
         let known = picture.as_ref().map(|(size, _)| *size);
         self.size = picture.map(|(_, name)| name); // nothing can be moved before the first picture
         self.plugins = needed(view, "plugins")?.list().unwrap_or_default().iter().map(|plugin| self.shown(plugin, view.get("elements").is_some())).collect::<Result<_, _>>()?;
+        self.see_answers(now);
         let with_icons = self.around.pixels.is_some();
         self.icons.see(view.get("icons").and_then(Json::object).filter(|_| with_icons).cloned()); // an older host sends none
         if !self.window.open || self.minimized() {
@@ -122,7 +154,7 @@ impl Screen {
         let mut found: Vec<Shape> = shown.flat_map(|plugin| game_shapes(&plugin.drawing.shapes, &sizes, known, ask.measure)).collect();
         found.extend(self.laid_out(&sight, notices, counting.as_deref()));
         if self.window.open {
-            found.push(self.dialog()); // last, so that it is drawn above everything else
+            found.push(self.dialog(ask.measure)); // last, so that it is drawn above everything else
         }
         Ok(found)
     }
@@ -188,22 +220,18 @@ impl Screen {
         DockItem::Grip { drag: self.drag(Dragged::Dock, (self.dock_at.x, self.dock_at.y)), pace: self.pace.shown() }
     }
 
-    fn dock_items(&self, sizes: &Sizes, measure: Measure, counting: Option<&str>) -> Vec<DockItem> {
+    /// The dock's items as they fit into one of `rooms`.
+    fn dock_items(&self, sizes: &Sizes, measure: Measure, counting: Option<&str>, rooms: &[f64]) -> Vec<DockItem> {
         let mut items = vec![self.grip()];
         for Shown { listed, short_title, drawing, .. } in &self.plugins {
-            let dot = if !listed.problem.is_empty() {
-                DockDot::Bad
-            } else if !listed.on {
-                DockDot::Off
-            } else if drawing.panel.is_empty() {
-                continue;
-            } else if self.own.folded.contains(&listed.name) || self.for_room.contains(&listed.name) || !listed.shown {
-                DockDot::Folded
-            } else {
-                DockDot::On
-            };
-            let text = chip_label(sizes, measure, short_title.as_deref(), &listed.title);
-            items.push(DockItem::Chip { text, action: Action::Chip(listed.name.clone()), dot, from_file: listed.from_file });
+            let card = !drawing.panel.is_empty();
+            items.extend(self.chip_of.unwrap_or(chip)(&InDock {
+                plugin: listed,
+                name: chip_label(sizes, measure, short_title.as_deref(), &listed.title),
+                card,
+                folded: card && (self.own.folded.contains(&listed.name) || self.for_room.contains(&listed.name)),
+                waits: self.turned.contains_key(&listed.name),
+            }));
         }
         if items.len() > 1 {
             items.push(DockItem::Divider);
@@ -211,7 +239,16 @@ impl Screen {
         items.extend(counting.map(|text| DockItem::Quiet { text: text.to_owned(), action: Action::Capture }));
         let button = |text: &str, action| DockItem::Button { text: text.to_owned(), action, dot: None };
         items.extend([button("Settings", Action::ToggleSettings), button("Hide", Action::ToggleDrawings)]);
-        items
+        self.fitted(items, sizes, measure, rooms)
+    }
+
+    fn fitted(&self, items: Vec<DockItem>, sizes: &Sizes, measure: Measure, rooms: &[f64]) -> Vec<DockItem> {
+        if self.chip_of.is_some() { items } else { fit_dock(items, sizes, measure, rooms) }
+    }
+
+    /// The width that the dock may have at most, in pixels of the picture.
+    fn across(&self, sizes: &Sizes) -> f64 {
+        self.picture.0 - sizes.margin
     }
 
     /// What is to be kept clear, and the minimap's right edge.
@@ -228,7 +265,8 @@ impl Screen {
     fn dock_only(&mut self, sight: &Sight, waiting: Option<DockDot>) -> Vec<Shape> {
         let (keep, minimap_right) = self.areas(sight);
         let show = DockItem::Button { text: "Show".to_owned(), action: Action::ToggleDrawings, dot: waiting };
-        let size = dock_size(&[self.grip(), show.clone()], sight.sizes, sight.ask.measure);
+        let items = |screen: &Self| screen.fitted(vec![screen.grip(), show.clone()], sight.sizes, sight.ask.measure, &[screen.across(sight.sizes)]);
+        let size = dock_size(&items(self), sight.sizes, sight.ask.measure);
         let dock_dragged = self.place(TOOLBAR);
         let placed = self.layout.place(&ToPlace {
             picture: self.picture,
@@ -244,14 +282,17 @@ impl Screen {
         });
         self.dock_at = placed.dock.rect;
         let Rect { x, y, .. } = placed.dock.rect;
-        dimmed_at(dock_shapes(&[self.grip(), show], sight.sizes, sight.ask.measure, x, y), &placed.dock, sight.ask)
+        dimmed_at(dock_shapes(&items(self), sight.sizes, sight.ask.measure, x, y), &placed.dock, sight.ask)
     }
 
     /// The cards, the notices, the quiet line and the dock.
     fn laid_out(&mut self, sight: &Sight, notices: Vec<Notice>, counting: Option<&str>) -> Vec<Shape> {
         let Sight { sizes, ask, now, .. } = *sight;
         let (keep, minimap_right) = self.areas(sight);
-        let dock = dock_size(&self.dock_items(sizes, ask.measure, counting), sizes, ask.measure);
+        // Right of the minimap, else across the whole picture; anywhere in it once the player dragged it
+        let across = self.across(sizes);
+        let beside = if self.place(TOOLBAR).is_some() { across } else { across - dock_x(minimap_right, sizes) };
+        let dock = dock_size(&self.dock_items(sizes, ask.measure, counting, &[beside, across]), sizes, ask.measure);
         let block = notice_block(notices, sizes, ask.measure);
         let window = self.window.open.then(|| self.window_rect());
         let kept = RefCell::new(std::mem::take(&mut self.icons));
@@ -314,7 +355,7 @@ impl Screen {
             }
         }
         // Anew, with the grip where the dock now is and the dots of cards folded for room
-        let items = self.dock_items(sizes, ask.measure, counting);
+        let items = self.dock_items(sizes, ask.measure, counting, &[beside, across]);
         found.extend(dimmed_at(dock_shapes(&items, sizes, ask.measure, placed.dock.rect.x, placed.dock.rect.y), &placed.dock, ask));
         found
     }
@@ -365,7 +406,7 @@ impl Screen {
         at
     }
 
-    fn dialog(&mut self) -> Shape {
+    fn dialog(&mut self, measure: Measure) -> Shape {
         let at = self.window_rect();
         let shut_down = match (self.around.opens.local(), self.sure(self.now())) {
             (true, true) => "Click again to shut down",
@@ -384,6 +425,6 @@ impl Screen {
             drag: self.drag(Dragged::SettingsWindow, (at.x, at.y)),
         };
         let plugins: Vec<ListedPlugin> = self.plugins.iter().map(|plugin| plugin.listed.clone()).collect();
-        self.window.dialog(at.x, at.y, self.scale, &plugins, &controls).into()
+        self.window.dialog(at.x, at.y, self.scale, &plugins, &controls, measure).into()
     }
 }
