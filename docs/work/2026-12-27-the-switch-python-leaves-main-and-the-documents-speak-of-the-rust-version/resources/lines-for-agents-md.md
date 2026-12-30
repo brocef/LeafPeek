@@ -38,9 +38,10 @@ What is not named here stays word for word: the rules from the game's Terms of S
 place; `rust/` in place of `examples/` among the folders that may not name the web app.
 
 **Rules that are new,** each true of the Rust version since 0.4.0: where `unsafe` may stand and that nothing may break off by `unwrap` and the like; that clock, disk and network are handed in; the word `timing_`; that no line of an answer book changes; that a new package
-needs the owner; that no `.py` file comes back; `npm ci` in each worktree; how to start in development mode; that `web/library/reader/worker.js` is written by a command.
+needs the owner; that no `.py` file comes back; `npm ci` in each worktree; how to start in development mode; that `web/library/reader/worker.js` is written by a command; and, with the first round of the work on plugins and the overlay, where it is
+said what a plugin can draw.
 
-**Not in it yet:** what the three items of 29 December will add with their own steps (the command `leafpeek-dev elements`, `web/plugin-kit/`, `plugins/`, and another place for the overlay's connection).
+**Not in it yet:** what the three items of 29 December will add with their own steps (`web/plugin-kit/`, `plugins/`, and another place for the overlay's connection).
 
 ## Also the owner's: the agent for collected data
 
@@ -97,6 +98,7 @@ Run `tcw validate` before committing.
 - LeafPeek's look (colours, type, spacing, corners) lives only in `leafpeek/look/look.json`. After editing it, run
   `cargo dev look` in `rust/`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables, and
   `web/library/look/`) by hand.
+- What a plugin can draw, and its limits, live only in `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements` in `rust/`; never edit what that writes by hand (CONTRIBUTING.md).
 
 ## Development
 

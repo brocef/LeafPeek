@@ -48,6 +48,10 @@ pub type OnCollect = Arc<dyn Fn(&Json) + Send + Sync>;
 pub trait Starts: Send + Sync {
     /// The run, or why it could not be started.
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String>;
+    /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ".
+    fn barred(&self, _: &Manifest) -> Option<String> {
+        None
+    }
 }
 
 /// One run of a plugin. Every function returns at once but `end`.

@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: drawing-description
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/ui-part
+- leafpeek.taxonomy/overlay
+- leafpeek.taxonomy/tone

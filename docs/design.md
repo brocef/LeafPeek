@@ -2536,6 +2536,16 @@ other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keep
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
 
+**One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
+
+- **Where the folder cannot be locked,** as on some disks of a network, nobody can tell whether another LeafPeek uses the folder. Since 2026-12-29 LeafPeek says that at its start, and the plugins that keep records in the folder, the Market Analyzer and the Progression Tracker, stay off and say why. All else runs.
+  - **Their settings stay as they are,** so they run again once the folder is on another disk. Turned on by hand they stay off too, and one that the player has turned off says nothing.
+  - **Which plugins these are** is a list (`KEEP_DATA` in `rust/leafpeek/src/own_plugins.rs`), and a test holds it against what the plugins' code uses. Other people's plugins still start, since nothing says yet what they do with their folder.
+  - **A system that has no locks left for the moment gives the same error** as such a disk. So the words blame no disk, and say that a new start tries again.
+  - **Only where the system says that there are no locks.** Where the file cannot be held for another reason, such as a folder that may not be written, LeafPeek starts as before, and what cannot be written is told on its own.
+
+Work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`, step 5c.
+
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
 - **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).
@@ -2561,7 +2571,15 @@ a plugin that is on needs them.
 - **A change holds from the next picture on.** The host tells the engine after it has handled what the player clicked. The panels are still looked for (6.3), and values from before are forgotten (7.3).
 - **The page says it:** "not read, since no plugin that is on needs it", in place of saying that the panel is not in the picture. The log has a line for each change.
 - **With the plugins as they are at first nothing changes,** since the Progression Tracker and the Market Analyzer together need all five.
-- **One thing is lost:** with the Market Analyzer off, turning the pages of one player's shop is no sign that the player is there.
+- **A plugin gets only what it names itself** (decided 2026-12-29, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): until then every plugin was sent whatever was read
+  for any of them, so one that asked for nothing learned the sellers' names while the Market Analyzer was on. Now the core leaves out of each state, and of what a plugin is shown between two looks, the values and unread parts of
+  the panels that `reads` does not name (`rust/host/src/plugins/portion.rs`). LeafPeek's own plugins are treated alike.
+  - **An event brings its panels to be read, and not to the plugin.** No event tells the value of a panel itself, but for those that every plugin gets; a test holds that.
+    Some do tell something of the player's own: `item_gained`, `item_not_in_table` and `new_item` name an item, and `mesos_gained` says how many. A plugin gets those that its `events` name, whatever its `reads` says.
+  - **The places of the panels stay for every plugin.** They say that a window is open and nothing of what stands in it. The Progression Tracker goes by the place of a player's shop, since what is bought there must not count as gained.
+  - **A value or a reader that is in no list is given to nobody** but a plugin that does not say what it reads, and not to one that names every panel, so one that is new and forgotten is missed at once and never passed on by mistake.
+  - **The line of a state is made once for each different portion,** when the first plugin with it needs it. With LeafPeek's four plugins these are the Debugger's own message and three states.
+- **One thing is lost:** turning the pages of one player's shop is no sign for the Progression Tracker that the player is there. Until 2026-12-29 it was one while the Market Analyzer was on, by chance. The mouse on another item of the shop still is one, since the Tracker names the descriptions, and a session that waited goes on by itself at it.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 
@@ -2665,6 +2683,9 @@ which may have been read from the game. Displays read leniently instead (`leafpe
 cases in `tests/ui_parts/` hold both sides to one reading. Long tables are paged by the plugin (a `page` message asks for
 another page), so the view holds only what is shown; an `input` message carries what a player typed; `hello` tells a
 plugin LeafPeek's version. The limits were measured so a drawing at all of them stays under the 1 MB message limit.
+What a plugin can draw is written in one place (decided 2026-12-29), `rust/types/src/ui/elements.json`: the elements, their fields, words and limits, with
+the version since which each exists. `cargo dev elements` writes from it what the check, the plugin kit's types, the web library and `docs/plugins.md` need.
+Rules between fields stay code, since a table that could say them would be a language of its own.
 
 **Reading a plugin's output** (decided 2026-12-16, after the combined review of UI parts and the overlay canvases). The host
 reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`
@@ -3348,10 +3369,13 @@ Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_titl
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its
 folder's. The host starts the command in that folder.
 
-**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster, both for LeafPeek's own plugins only, so that they can still change; a plugin of somebody else that uses one is refused with that reason, and `docs/plugins.md` does not name them:
+**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster:
 
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
+  It is for LeafPeek's own plugins only, so that it can still change: a plugin of somebody else that asks for it is refused with that reason, and `docs/plugins.md` does not name it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
+  Every plugin may use it (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`); until then only LeafPeek's own could.
+  It tells a plugin nothing new: the host moves the shape, and the plugin does not learn where to.
 - **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
   Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.

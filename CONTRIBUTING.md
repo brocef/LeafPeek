@@ -31,6 +31,10 @@ first), and on use of the network in a file that is not named there. It is an ea
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
+What a plugin can draw (its parts and shapes, their fields, words and limits) stands in one place, `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements`. It writes
+`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts`, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Never edit those by hand;
+a test fails when one of them is not what the command writes.
+
 ## Setting up
 
 LeafPeek is written in Rust, and its web pages in TypeScript.
@@ -146,7 +150,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `look` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look` and `elements` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests

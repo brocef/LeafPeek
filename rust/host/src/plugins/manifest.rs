@@ -7,14 +7,13 @@ use std::sync::Arc;
 
 use files::Files;
 use types::protocol::RENAMED;
+pub(crate) use types::ui::check::SHORT_TITLE;
 use yaml::{Data, Id, Item};
 
 use super::{CORE, PANELS, PART};
 use crate::given::{Level, Log, say};
 use crate::settings::{self, Group, excerpt};
 
-/// Letters of a `short_title`, the dock's name for a plugin.
-pub(crate) const SHORT_TITLE: usize = 16;
 /// The panels without which these events are never told. A new item is told from four of them, since a description is only looked at for one while the
 /// inventory or an NPC's shop is read too.
 const TOLD_FROM: [(&str, &[&str]); 5] = [
@@ -46,6 +45,9 @@ pub struct Manifest {
     /// The panels whose contents it uses, with those that its events are told from. None when it does not say, or not so that LeafPeek understands
     /// it: everything is then read while it is on, so that it never misses anything without a word.
     pub reads: Option<BTreeSet<String>>,
+    /// The panels that its `reads` itself names: what it gets of a state (`Portion`). An event brings its panels to be read, and not to the plugin. None as
+    /// for `reads`: it then gets everything.
+    pub names: Option<BTreeSet<String>>,
     /// False: plugin.yaml has no `reads` line.
     pub says_reads: bool,
 }
@@ -119,6 +121,7 @@ impl Manifest {
                 None
             }
         });
+        let names = reads.clone();
         let (title, events) = (title?, events.into_iter().collect::<Result<Vec<_>, _>>()?);
         if let Some(reads) = &mut reads {
             let told = TOLD_FROM.iter().filter(|(kind, _)| events.iter().any(|event| event == kind));
@@ -126,7 +129,23 @@ impl Manifest {
         }
         let (says_reads, settings) = (entry("reads").is_some(), entry("settings"));
         let settings = (Arc::new(data), settings);
-        Ok(Self { name, title, command, folder: folder.to_path_buf(), events, on, settings, collects: false, own: false, short_title, groups, group_problems, reads, says_reads })
+        Ok(Self {
+            name,
+            title,
+            command,
+            folder: folder.to_path_buf(),
+            events,
+            on,
+            settings,
+            collects: false,
+            own: false,
+            short_title,
+            groups,
+            group_problems,
+            reads,
+            names,
+            says_reads,
+        })
     }
 }
 

@@ -521,7 +521,7 @@ fn the_page_that_joins_last_takes_over_and_the_first_is_told() {
 }
 
 #[test]
-fn a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up() {
+fn timing_a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up() {
     let overlay = Overlay::with_code();
     let _page = overlay.joins("code", &SECRET);
     let large = Json::from("x".repeat(1 << 20));

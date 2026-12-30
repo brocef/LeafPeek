@@ -10,6 +10,7 @@ mod apart;
 mod built;
 mod copies;
 mod debugger;
+mod elements;
 mod look;
 mod pictures;
 mod private;

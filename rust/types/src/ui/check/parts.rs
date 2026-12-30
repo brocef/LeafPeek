@@ -2,8 +2,8 @@
 
 use super::fields::{At, colour_or_tone, field, id, is_text, kind_of, list, number, object, one_of, text, texts, toned, truth, truths, whole};
 use super::words::{
-    BIGGEST, CHART_KINDS, DEEPEST, EARLIEST_TIME, FEWEST_SPARK, LATEST_TIME, LONGEST_BUTTON, LONGEST_TEXT, MOST_COLUMNS, MOST_SPARK, PARTS, SERIES_STYLES, TIME_FORMS, VALUE_MAIN,
-    VALUE_MORE,
+    BAND, BIGGEST, BUTTON, BUTTON_PIECE, CHART_KINDS, CHOICE, CLIP, DEEPEST, EARLIEST_TIME, FEWEST_SPARK, LATEST_TIME, LONGEST_BUTTON, LONGEST_TEXT, MOST_COLUMNS, MOST_DECIMALS,
+    MOST_SPARK, PAIR, PARTS, RANGE, REFERENCE, ROW_WITHOUT_TYPE, SERIES, SERIES_STYLES, SORT, TABLE_ROW, TEXT_PIECE, TIME_FORMS, VALUE, VALUE_MAIN,
 };
 use super::{Checked, Count};
 use crate::{Json, Object};
@@ -13,7 +13,7 @@ pub fn check_value(value: &Json, place: &At, count: &mut Count, cell: bool) -> C
     if is_text(value) {
         return text(value, place, "the value", count, LONGEST_TEXT).map(|_| ());
     }
-    let fields = object(value, place, &[&VALUE_MAIN[..], &VALUE_MORE[..]].concat(), &[])?;
+    let fields = object(value, place, &VALUE)?;
     let has = |name| fields.has(name);
     match VALUE_MAIN.iter().filter(|name| fields.has(name)).count() {
         0 if !has("spark") => return Err(place.wrong("none of text, number, price, price_range, time, button and spark")),
@@ -25,7 +25,7 @@ pub fn check_value(value: &Json, place: &At, count: &mut Count, cell: bool) -> C
         number(value, place, "number")?;
     }
     if let Some(value) = fields.get("decimals") {
-        whole(value, place, "decimals", 0, 3)?;
+        whole(value, place, "decimals", 0, MOST_DECIMALS)?;
         if !has("number") {
             return Err(place.wrong("decimals without a number"));
         }
@@ -61,7 +61,7 @@ pub fn check_value(value: &Json, place: &At, count: &mut Count, cell: bool) -> C
     }
     if let Some(value) = fields.get("button") {
         let place = place.part("button");
-        let button = object(value, &place, &["text", "id"], &["text", "id"])?;
+        let button = object(value, &place, &BUTTON)?;
         text(field(button, "text"), &place, "text", count, LONGEST_BUTTON)?;
         id(field(button, "id"), &place, "id", count)?;
     }
@@ -92,13 +92,13 @@ pub fn check_value(value: &Json, place: &At, count: &mut Count, cell: bool) -> C
 
 fn check_piece(piece: &Json, place: &At, count: &mut Count) -> Checked {
     if piece.get("button").is_some() {
-        let fields = object(piece, place, &["button", "id"], &["button", "id"])?;
+        let fields = object(piece, place, &BUTTON_PIECE)?;
         text(field(fields, "button"), place, "button", count, LONGEST_BUTTON)?;
         id(field(fields, "id"), place, "id", count)?;
         count.row_buttons += 1;
         return Ok(());
     }
-    let fields = object(piece, place, &["text"], &["text"])?;
+    let fields = object(piece, place, &TEXT_PIECE)?;
     text(field(fields, "text"), place, "text", count, LONGEST_TEXT).map(|_| ())
 }
 
@@ -116,7 +116,7 @@ fn check_pieces(pieces: &Json, place: &At, name: &str, count: &mut Count, today:
 /// counted as before there were parts: by its pieces, with the shapes. Follows `_old_row`.
 fn old_row(entry: &Json, place: &At, count: &mut Count) -> Checked<Object> {
     let place = place.part("row");
-    let fields = object(entry, &place, &["parts", "colour"], &["parts", "colour"])?;
+    let fields = object(entry, &place, &ROW_WITHOUT_TYPE)?;
     let parts = field(fields, "parts");
     if check_pieces(parts, &place, "parts", count, true)? == 0 {
         count.today += 1;
@@ -150,8 +150,8 @@ fn check_parts(parts: &Json, place: &At, name: &str, each: &str, count: &mut Cou
 
 fn check_typed<'a>(entry: &'a Json, place: &At, count: &mut Count, depth: usize) -> Checked<&'a Object> {
     let Json::Object(fields) = entry else { return Err(place.wrong(format!("{}, not a part", kind_of(entry)))) };
-    let known = field(fields, "type").text().and_then(|kind| PARTS.iter().find(|(own, ..)| *own == kind));
-    let Some((kind, allowed, needed)) = known else { return Err(place.wrong("a part LeafPeek does not know")) };
+    let known = field(fields, "type").text().and_then(|kind| PARTS.iter().find(|(own, _)| *own == kind));
+    let Some((kind, known)) = known else { return Err(place.wrong("a part LeafPeek does not know")) };
     let place = place.part(kind);
     if depth > DEEPEST {
         return Err(place.wrong(format!("parts nested more than {DEEPEST} deep")));
@@ -159,7 +159,7 @@ fn check_typed<'a>(entry: &'a Json, place: &At, count: &mut Count, depth: usize)
     if *kind == "row" && fields.has("colour") {
         return Err(place.wrong("a colour on a row with a type: name a tone instead"));
     }
-    object(entry, &place, &[&["type"], *allowed].concat(), needed)?;
+    object(entry, &place, known)?;
     count.entries += 1;
     toned(fields, &place)?;
     match *kind {
@@ -201,7 +201,7 @@ fn check_typed<'a>(entry: &'a Json, place: &At, count: &mut Count, depth: usize)
 fn check_pairs(fields: &Object, place: &At, count: &mut Count) -> Checked {
     for (number, pair) in (1..).zip(list(field(fields, "pairs"), place, "pairs")?) {
         let here = place.numbered("pair", number);
-        let pair = object(pair, &here, &["label", "value"], &["label", "value"])?;
+        let pair = object(pair, &here, &PAIR)?;
         count.entries += 1;
         texts(pair, &["label"], &here, count)?;
         check_value(field(pair, "value"), &here.part("value"), count, false)?;
@@ -219,7 +219,7 @@ fn check_table(fields: &Object, place: &At, count: &mut Count, depth: usize) -> 
     let rows = list(field(fields, "rows"), place, "rows")?;
     for (number, row) in (1..).zip(rows) {
         let here = place.numbered("row", number);
-        let row = object(row, &here, &["cells", "id", "detail", "tone"], &["cells"])?;
+        let row = object(row, &here, &TABLE_ROW)?;
         count.entries += 1;
         let cells = list(field(row, "cells"), &here, "cells")?;
         if cells.len() != columns.len() {
@@ -239,7 +239,7 @@ fn check_table(fields: &Object, place: &At, count: &mut Count, depth: usize) -> 
     }
     if let Some(sort) = fields.get("sort") {
         let here = place.part("sort");
-        let sort = object(sort, &here, &["column", "descending"], &["column"])?;
+        let sort = object(sort, &here, &SORT)?;
         whole(field(sort, "column"), &here, "column", 0, columns.len() as i64 - 1)?;
         truths(sort, &["descending"], &here)?;
     }
@@ -273,7 +273,7 @@ fn check_chart(fields: &Object, place: &At, count: &mut Count) -> Checked {
     }
     for (at, series) in (1..).zip(list(field(fields, "series"), place, "series")?) {
         let here = place.numbered("series", at);
-        let series = object(series, &here, &["name", "points", "style", "tone", "mark"], &["name", "points"])?;
+        let series = object(series, &here, &SERIES)?;
         count.entries += 1;
         texts(series, &["name"], &here, count)?;
         let points = list(field(series, "points"), &here, "points")?;
@@ -286,7 +286,7 @@ fn check_chart(fields: &Object, place: &At, count: &mut Count) -> Checked {
     }
     if let Some(band) = fields.get("band") {
         let here = place.part("band");
-        let band = object(band, &here, &["name", "points"], &["name", "points"])?;
+        let band = object(band, &here, &BAND)?;
         count.entries += 1;
         texts(band, &["name"], &here, count)?;
         let triples = list(field(band, "points"), &here, "points")?;
@@ -299,7 +299,7 @@ fn check_chart(fields: &Object, place: &At, count: &mut Count) -> Checked {
     }
     for (at, reference) in (1..).zip(list_or_none(fields, "references", place)?) {
         let here = place.numbered("reference", at);
-        let reference = object(reference, &here, &["name", "value", "tone"], &["name", "value"])?;
+        let reference = object(reference, &here, &REFERENCE)?;
         count.entries += 1;
         texts(reference, &["name"], &here, count)?;
         number(field(reference, "value"), &here, "value")?;
@@ -308,7 +308,7 @@ fn check_chart(fields: &Object, place: &At, count: &mut Count) -> Checked {
     let ranges = list_or_none(fields, "ranges", place)?;
     for (at, range) in (1..).zip(ranges) {
         let here = place.numbered("range", at);
-        let range = object(range, &here, &["text", "seconds"], &["text", "seconds"])?;
+        let range = object(range, &here, &RANGE)?;
         count.entries += 1;
         text(field(range, "text"), &here, "text", count, LONGEST_BUTTON)?;
         let seconds = field(range, "seconds");
@@ -324,7 +324,7 @@ fn check_chart(fields: &Object, place: &At, count: &mut Count) -> Checked {
     }
     if let Some(clip) = fields.get("clip") {
         let here = place.part("clip");
-        let clip = object(clip, &here, &["low", "high"], &[])?;
+        let clip = object(clip, &here, &CLIP)?;
         let side = |name| clip.get(name).map(|value| number(value, &here, name)).transpose();
         if let (Some(low), Some(high)) = (side("low")?, side("high")?)
             && low > high
@@ -339,7 +339,7 @@ fn check_chips(fields: &Object, place: &At, count: &mut Count) -> Checked {
     let mut ids = Vec::new();
     for (at, choice) in (1..).zip(list(field(fields, "choices"), place, "choices")?) {
         let here = place.numbered("choice", at);
-        let choice = object(choice, &here, &["id", "text", "count"], &["id", "text"])?;
+        let choice = object(choice, &here, &CHOICE)?;
         count.entries += 1;
         ids.push(id(field(choice, "id"), &here, "id", count)?);
         text(field(choice, "text"), &here, "text", count, LONGEST_BUTTON)?;

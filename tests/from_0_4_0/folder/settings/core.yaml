@@ -1,0 +1,9 @@
+# Settings of LeafPeek's core. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor. Without a choice: 10, or 2 in a browser, where 5 is the most. (a whole number from 1 to 20, or -1 for no limit, or auto; default: auto)
+pictures_per_second: auto
+# Letters for names, prices and gain messages: auto (those of the computer the pictures come from, a Mac's when not known), crossover (a Mac's) or windows. (text; default: "auto"; applies when LeafPeek next starts)
+font_set: auto

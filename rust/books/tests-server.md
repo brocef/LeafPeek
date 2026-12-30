@@ -48,7 +48,7 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_the_overlay_does_not_wait_long_for_a_page_that_does_not_answer` | `link.rs`: `closing_does_not_wait_long_for_a_page_that_reads_nothing` |
 | `test_the_page_that_joins_last_takes_over_and_the_first_is_told` | `link.rs`: the same name |
 | `test_nothing_of_a_page_counts_once_another_took_over` | `link.rs`: `the_page_that_joins_last_takes_over_and_the_first_is_told` |
-| `test_a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up` | `link.rs`: the same name |
+| `test_a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up` | `link.rs`: `timing_a_page_that_reads_nothing_is_cut_off_and_holds_nothing_up` |
 | `test_another_number_of_the_connection_is_told_after_the_proof_and_joins_nobody` | `link.rs`: the same name |
 | `test_another_number_says_nothing_while_a_fitting_page_is_there` | `link.rs`: `another_number_of_the_connection_is_told_after_the_proof_and_joins_nobody` |
 | `test_closing_sends_what_waits_and_gives_the_port_back` | `link.rs`: `closing_sends_what_waits_and_gives_the_port_back` |

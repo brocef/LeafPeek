@@ -90,9 +90,15 @@ struct Makes {
     /// Done while a program starts, once there is one.
     at_start: Mutex<Option<Hook>>,
     at_end: Arc<Hook>,
+    /// Why no plugin may run.
+    barred: Option<&'static str>,
 }
 
 impl Starts for Makes {
+    fn barred(&self, _: &Manifest) -> Option<String> {
+        self.barred.map(str::to_owned)
+    }
+
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let intake = Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock);
         let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default() });
@@ -121,15 +127,26 @@ fn plugins(at_end: Hook) -> (Arc<Plugins>, Arc<Makes>) {
 }
 
 fn plugins_of(at_end: Hook, yaml: &[u8]) -> (Arc<Plugins>, Arc<Makes>) {
-    plugins_with(at_end, yaml, None)
+    plugins_with(at_end, yaml, Besides::default())
 }
 
-/// With what does what the plugin asks, if it may ask.
-fn plugins_with(at_end: Hook, yaml: &[u8], collector: Option<(Arc<dyn Collector>, bool)>) -> (Arc<Plugins>, Arc<Makes>) {
+/// What most tests here do not need.
+#[derive(Default)]
+struct Besides {
+    /// Does what the plugin asks, and whether the plugin may ask.
+    collector: Option<(Arc<dyn Collector>, bool)>,
+    /// Why no plugin may run.
+    barred: Option<&'static str>,
+    /// Whether plugins wait for `release`.
+    held: bool,
+}
+
+fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
+    let Besides { collector, barred, held } = besides;
     let log: Log = Arc::new(Quiet);
     let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
     let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
-    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end) });
+    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred });
     let given = Given {
         subscribe: Arc::new(|_| Arc::new(NoEvents)),
         settings: Arc::new(|_| Vec::new()),
@@ -142,7 +159,7 @@ fn plugins_with(at_end: Hook, yaml: &[u8], collector: Option<(Arc<dyn Collector>
         clock: Arc::new(|| 0.0),
         shown: Arc::new(|path| path.display().to_string()),
     };
-    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, false)), makes)
+    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, held)), makes)
 }
 
 fn only(plugins: &Plugins) -> &Arc<Running> {
@@ -151,6 +168,32 @@ fn only(plugins: &Plugins) -> &Arc<Running> {
 
 fn nothing() -> Hook {
     Box::new(|| ())
+}
+
+#[test]
+fn a_plugin_that_may_not_run_here_never_starts_and_says_why_while_it_is_wanted() {
+    let why = "One is off: no.";
+    let told = |plugins: &Plugins| {
+        let nothing = Object::new();
+        plugins.step(1.0, nothing);
+        (only(plugins).on(), only(plugins).shown_problem())
+    };
+    let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred: Some("no."), ..Besides::default() });
+    assert_eq!(told(&plugins), (false, why.to_owned()));
+    only(&plugins).turn(false);
+    assert_eq!(told(&plugins), (false, String::new()));
+    only(&plugins).turn(true);
+    assert_eq!(told(&plugins), (false, why.to_owned()));
+    // While plugins are held, nothing is said of it yet
+    let (held, also) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred: Some("no."), held: true, ..Besides::default() });
+    only(&held).turn(true);
+    assert_eq!(told(&held), (false, String::new()));
+    held.release();
+    assert_eq!(told(&held), (false, why.to_owned()));
+    // One that its player had turned off says nothing
+    let (off, _) = plugins_with(nothing(), b"title: One\ncommand: [x]\non: false", Besides { barred: Some("no."), ..Besides::default() });
+    assert_eq!(told(&off), (false, String::new()));
+    assert_eq!(makes.count() + also.count(), 0);
 }
 
 #[test]
@@ -209,7 +252,9 @@ fn a_step_after_the_closing_starts_nothing() {
     plugins.close();
     plugins.step(0.0, Object::new());
     // As when the closing comes after `Plugins::step` looked whether it was closed
-    only(&plugins).step(1.0, &Arc::default());
+    let nothing = || Lines::new(|_| Json::Null);
+    let told = Told { look: OfLooks(nothing()), showings: Showings { number: None, look: nothing(), showing: nothing(), is_another: false } };
+    only(&plugins).step(1.0, &told);
     assert_eq!(makes.count(), 0);
 }
 
@@ -255,7 +300,7 @@ impl Collector for Ends {
 fn a_crash_of_the_development_plugin_ends_its_task_recording_and_that_of_another_does_not() {
     for collects in [true, false] {
         let ends = Arc::new(Ends(AtomicUsize::new(0)));
-        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Some((ends.clone(), collects)));
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { collector: Some((ends.clone(), collects)), ..Besides::default() });
         plugins.step(0.0, Object::new());
         assert_eq!(ends.0.load(Ordering::SeqCst), 0);
         makes.newest().crashed.store(true, Ordering::SeqCst);

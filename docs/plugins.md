@@ -266,7 +266,8 @@ plugin.run()
 
 ## What your plugin reads
 
-LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
+LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs.
+**Your plugin gets the values of those panels and of no other,** also while another plugin has more read:
 
 ```yaml
 reads: [player_shop, descriptions]
@@ -286,14 +287,15 @@ reads: [player_shop, descriptions]
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 
-- **An event brings its panels.** A plugin with `events: [mesos_gained]` need not name `gain_messages`. Name what you take from `state.values` and `state.unread`.
+- **A value of a panel that you do not name** is not in `state.values`, and its parts that do not read are not in `state.unread`. It is as if the panel had never been read. LeafPeek 0.4.0 and earlier passed on whatever was read for any plugin.
+- **An event brings its panels to be read,** and not to your plugin: with `events: [mesos_gained]` and no `gain_messages` in `reads` you get the event, and no `gain_lines`. Name what you take from `state.values` and `state.unread`.
 - **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
-- **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
+- **Without the line everything is read** while your plugin is on, and your plugin gets all of it, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
 - **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
 - **The map is read during announcements too.** While one runs across the top of the game, `map`, `minimap_edge` and `minimap_bottom` stay as they are, and a map that the player comes to is told as always. A minimized minimap has no name then, and in a browser's pictures the minimap is not found.
-- **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
+- **You still know that a window is open.** `state.areas` has the place of each open panel, named or not. The `reason` of an area whose panel nobody needs is `not_needed`; where another plugin has it read, `reason` says how that went. Either way `state.values` has nothing of a panel that you do not name.
 - **The world and the channel are always read.** `server`, `channel` and the event `whereabouts_changed` come from the screen before the game and from the window "Change Channel", so `reads` need not name anything for them.
-- **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
+- **A panel that you forgot to name** is missing at once, whichever other plugins are on.
 
 ## Problems, and their end
 
@@ -416,21 +418,32 @@ numbers that JavaScript and Python's floats hold exactly. `true` and `false` are
 places and sizes at most 20,000 pixels from 0.
 
 **Values** (`Cell` in the kit; a plain `str` is text and an `int` or `float` a number) are what a table cell, a pair's right
-side or a stat's figure holds. In JSON a value is a string or an object:
+side or a stat's figure holds. In JSON a value is a string or an object, whose fields may all be left out. What is drawn without one stands in round brackets:
+
+<!-- The values below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Field | What |
 |---|---|
 | `text` | text |
-| `number`, `decimals` | a number with thousands separators and 0 to 3 decimals (0) |
-| `price`, `approx` | mesos, at least 0, in a short form where space is tight (744K, 1.38M) and exact on hover; `approx` puts `~` before it |
-| `price_range` | `[low, high]` mesos, 0 ≤ low ≤ high: "744K – 1.38M"; `approx` applies |
-| `time`, `time_form` | a moment as UTC seconds since 1970, in the years 1 to 9999 (−62,135,596,800 to 253,402,300,799); `clock` (the default: date and time in the player's time zone) or `age` ("53 s ago") |
-| `button` | `{"text", "id"}`: a button; a click sends the `id` (in the kit, `Button(text, action, id=None)`) |
+| `number` | a number, with thousands separators |
+| `price` | a number from 0, of mesos, in a short form where space is tight (744K, 1.38M) and exact on hover |
+| `price_range` | `[low, high]`, two numbers, of mesos: "744K – 1.38M" |
+| `time` | a number from −62,135,596,800 to 253,402,300,799, a moment as UTC seconds since 1970, in the years 1 to 9999 |
+| `button` | a `button`, whose click sends its `id` |
+| `decimals` | a whole number from 0 to 3 (`0`), of a `number` |
+| `approx` | `true` or `false` (`false`), puts `~` before a `price` or `price_range` |
+| `time_form` | `clock` or `age` (`clock`), date and time in the player's time zone, or "53 s ago" |
 | `spark` | 2 to 200 numbers, evenly spaced: a small line chart; `text` with it describes it |
-| `unit`, `note` | short text after the figure; a second line under it |
-| `tone`, `strength`, `mark`, `chip` | the value's tone; `chip: true` fills it with the tone's colour |
-| `hint` | text shown on hover |
-| `item` | in a table's cell with a `text` or `button`: the game's item it is about, by its ID (a whole number from 1) or its exact name (text), to show the item's icon beside it |
+| `unit` | text, short, after the figure |
+| `note` | text, in a second line under it |
+| `tone` | a tone (`neutral`) |
+| `strength` | a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; 0 is drawn neutral |
+| `mark` | a mark (`auto`) |
+| `chip` | `true` or `false` (`false`), fills it with the tone's colour |
+| `hint` | text, shown on hover |
+| `item` | a whole number from 1, or text, in a table's cell with a `text` or `button`: the game's item it is about, by its ID or its exact name, to show the item's icon beside it |
+
+<!-- End of the values. -->
 
 A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
@@ -479,20 +492,51 @@ in small letters.
 - **A section, table or chart does not pass its tone on.** The rows, series and parts inside look as they do in one with no tone.
 - **A toned input is not marked as wrong** for a screen reader, whatever its tone: the tone's word is read as the field's description.
 
-**Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
+**Parts.** Each is a JSON object with a `type`, and may have a `tone`. In square brackets are the fields that may be left out, in round ones what is drawn without them:
+
+<!-- The parts below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | `type` | Kit | Fields |
 |---|---|---|
-| `row` | `Row` | `pieces`: `{"text"}` or `{"button", "id"}`; [`mono`]: monospaced; [`wrap`]: drawn on as many lines as it needs; [`mark`] |
-| `pairs` | `Pairs` | `pairs`: `{"label", "value"}` lines, values right-aligned |
-| `stat` | `Stat` | `label`, `value` (its `unit` and `note` show under the figure) |
-| `progress` | `Progress` | `label`, `fraction` (0 to 1, or `null` when not known), [`text`] |
-| `notice` | `Notice` | `text` |
-| `table` | `Table`, `TableRow` | [`title`]; `columns` (1 to 12 titles); `rows`: `{"cells", [id], [detail], [tone]}`; [`sort`]: `{"column", "descending"}`, the column counted from 0; [`empty`]: shown when there are no rows; [`id`, `total`, `offset`]: paging |
-| `section` | `Section` | `title`, `parts`, [`folded`] |
-| `chart` | `Chart`, `Series`, `Band`, `Reference`, `TimeRange` | [`title`], [`kind`]: `price` or `number`, [`unit`], `series`, [`band`], [`references`], [`ranges`], [`range`], [`end`], [`empty`], [`clip`] |
-| `chips` | `Chips`, `Choice` | `choices`: `{"id", "text", [count]}`; [`chosen`]: an id |
-| `input` | `Input` | `id`, `button` (its text), [`placeholder`], [`value`] |
+| `row` | `Row` | `pieces`: a list of `piece`; [`mono`]: `true` or `false` (`false`), monospaced; [`wrap`]: `true` or `false` (`false`), drawn on as many lines as it needs; [`mark`]: a mark (`auto`) |
+| `pairs` | `Pairs` | `pairs`: a list of `pair`, whose values are right-aligned |
+| `stat` | `Stat` | `label`: text; `value`: a value, its `unit` and `note` show under the figure |
+| `progress` | `Progress` | `label`: text; `fraction`: a number from 0 to 1 or `null` when not known; [`text`]: text |
+| `notice` | `Notice` | `text`: text |
+| `table` | `Table` | [`title`]: text; `columns`: 1 to 12 texts, their titles; `rows`: a list of `table_row`; [`sort`]: a `sort`; [`empty`]: text, shown when there are no rows; [`id`]: an id, of a paged table; [`total`]: a whole number from 0, of a paged table: the rows in all; [`offset`]: a whole number from 0, of a paged table: where the rows sent start |
+| `section` | `Section` | `title`: text; `parts`: parts; [`folded`]: `true` or `false` (`false`) |
+| `chart` | `Chart` | [`title`]: text; [`kind`]: `price` or `number` (`number`); [`unit`]: text; `series`: a list of `series`; [`band`]: a `band`, a shaded usual range; [`references`]: a list of `reference`, level lines; [`ranges`]: a list of `range`, a choice of time spans; [`range`]: a whole number from 0 (`0`), the one chosen at first, 0 for the first of `ranges`; [`end`]: a number, the moment from which the ranges count back; [`empty`]: text, shown when there is nothing to draw; [`clip`]: a `clip`, limits the value axis |
+| `chips` | `Chips` | `choices`: a list of `choice`; [`chosen`]: an id, that of a choice |
+| `input` | `Input` | `id`: an id; `button`: text; [`placeholder`]: text; [`value`]: text |
+
+<!-- End of the parts. -->
+
+**What stands inside them.** The kit has a class for some of these too:
+
+<!-- The objects below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
+
+| What | Kit | Fields |
+|---|---|---|
+| `button`, in a value | `Button` | `text`: text; `id`: an id |
+| `piece`, of a row |  | a `text_piece` or a `button_piece` |
+| `text_piece`, of a row |  | `text`: text |
+| `button_piece`, of a row | `Button` | `button`: text; `id`: an id |
+| `pair`, in `pairs` |  | `label`: text; `value`: a value |
+| `table_row`, of a table | `TableRow` | `cells`: values, one for each column; [`id`]: an id, a click on the row sends it; [`detail`]: parts, shown under the row when it is clicked, on web pages; [`tone`]: a tone (`neutral`) |
+| `sort`, of a table |  | `column`: a whole number from 0, 0 for the first column; [`descending`]: `true` or `false` (`false`) |
+| `series`, of a chart | `Series` | `name`: text; `points`: a list of `point`; [`style`]: `line` or `dots` (`line`); [`tone`]: a tone (`neutral`); [`mark`]: a mark (`auto`) |
+| `point`, of a series |  | `[time, value]`, numbers |
+| `band`, of a chart | `Band` | `name`: text; `points`: a list of `band_point` |
+| `band_point`, of a band |  | `[time, low, high]`, numbers |
+| `reference`, of a chart | `Reference` | `name`: text; `value`: a number; [`tone`]: a tone (`neutral`) |
+| `range`, of a chart | `TimeRange` | `text`: text; `seconds`: a number above 0 or `null` for all of it |
+| `clip`, of a chart |  | [`low`]: a number; [`high`]: a number |
+| `choice`, of `chips` | `Choice` | `id`: an id; `text`: text; [`count`]: a number |
+| `follows`, of a shape: what it moves with |  | a `follows_row` or a `follows_description` |
+| `follows_row`, a row of a player's shop |  | `panel`: `"player_shop"`; `row`: a whole number from 0, among the rows in sight, 0 for the first; `read_at`: a number, that of the value that the shape was made from |
+| `follows_description`, the description under the mouse |  | `panel`: `"descriptions"`; `read_at`: a number, that of the value that the shape was made from |
+
+<!-- End of the objects. -->
 
 - **Table rows** have one value per column. A row with an `id` sends a click with it; its `detail` is parts shown under it
   when clicked (on the web; the overlay shows no details).
@@ -503,10 +547,7 @@ in small letters.
   in all) and `offset` (where the rows sent start), with `offset` plus the rows sent at most `total`. A display shows a pager
   ("51–100 of 1,240"), and asking for another page sends the plugin a `page` message with the wanted offset; the plugin
   draws that page. Send it sorted, since a display does not sort a part of a table; an unpaged table is sorted by the display.
-- **Charts.** A series is `{"name", "points": [[time, value], …], [style]: "line" or "dots", [tone], [mark]}`; a `band` (a
-  shaded usual range) `{"name", "points": [[time, low, high], …]}`; a reference (a level line) `{"name", "value", [tone]}`;
-  a range (a choice of time span) `{"text", "seconds"}`, with `null` seconds for all of it, counted back from `end`.
-  `clip`, `{[low], [high]}`, limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
+- **Charts.** A range counts its seconds back from `end`. A `clip` limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
   sends nothing. The web page writes each reference's name beside the chart, at its line's height or as near as the other names
   allow. References of exactly one value share one name, with a figure they all end in written once: "Highest 45.82" and
   "Lowest 45.82" become "Highest and Lowest 45.82". A name longer than half the chart ends in "…", so keep names short.
@@ -514,13 +555,17 @@ in small letters.
   Enter, sends an `input` message with the text; the overlay never draws an input, since that needs the keyboard.
 - **Nesting.** Parts hold parts only in a `section` and in a table row's `detail`, at most 3 levels deep.
 
-**Shapes on the game** (optional fields in brackets, defaults in round brackets):
+**Shapes on the game,** with the same brackets:
+
+<!-- The shapes below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Shape | Kit | Fields |
 |---|---|---|
-| `outline` | `Outline` | `x`, `y`, `width`, `height`, [`tone`], [`thickness`]: 1 or 2 (1), [`colour`] |
-| `label` | `Label` | `x`, `y`, `text`, [`tone`], [`strength`], [`mark`], [`style`]: `plain` or `chip` (`plain`), [`size`] (12), [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`), [`colour`], [`background`] (a chip's only) |
-| `line` | `Line` | `x1`, `y1`, `x2`, `y2`, [`tone`], [`thickness`], [`colour`] |
+| `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with (below, "Shapes that go along") |
+| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels (`12`), how high its letters are; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
+| `line` | `Line` | `x1`: pixels; `y1`: pixels; `x2`: pixels; `y2`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, as an outline's |
+
+<!-- End of the shapes. -->
 
 `box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`. In Python a plugin may still
 yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); their other fields (a `thickness`, `dash`, `face`,
@@ -528,19 +573,40 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
+**Shapes that go along.** Any shape may also have `follows`, which says what it belongs to. LeafPeek then moves it with each picture, also between two states, so
+your plugin need not draw anew when a window is dragged or a list is scrolled. Two things can be followed:
+
+| What | `follows` |
+|---|---|
+| a row of a player's shop | `{"panel": "player_shop", "row": 2, "read_at": 812.4}` |
+| the description of the item under the mouse | `{"panel": "descriptions", "read_at": 812.4}` |
+
+- **`row`** is the row's number among those in sight, from 0. **`read_at`** is that of the value in the state from which you made the shape.
+- **Give the place where the shape belongs in that state.** LeafPeek moves it from there.
+- **In doubt the shape is hidden,** so that no price stands beside the wrong item: when its row is gone, when another item's description stands there, or when nothing
+  shows any more where the row went. It comes back when the row reads again. A shape made from a value that is more than 2 seconds old, and no longer the last, is hidden too.
+- **Your plugin is not told** where its shape went, or that it is hidden.
+- With LeafPeek 0.4.0 and earlier only LeafPeek's own plugins could use it: a drawing with `follows` was refused there. The kit for Python has no field for it; in another
+  language it is a field of the shape.
+
 **Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
+
+<!-- The limits below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Limit | Value | What counts |
 |---|---|---|
-| shapes | 2,000 | shapes |
-| panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
-| shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
-| chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
-| ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
-| buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
-| button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
+| shapes | 2,000 | Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. |
+| panel entries | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows without a `type`. |
+| chart points | 4,000 | Each series point, each band's point and each spark number. |
+| letters | 20,000 | Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice. |
+| ids | 200 | Everything that can be clicked, typed in or paged. |
+| buttons in rows | 30 | The buttons in `row` parts: each is a window of its own on the overlay. |
+| one text | 500 letters | Every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it. |
+| button text | 40 letters | A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range. |
+| one id | 500 letters | Its letters count among the letters of the drawing too. |
+| data | 200,000 bytes | The drawing's `data`, written as JSON. The overlay never gets it. |
+
+<!-- End of the limits. -->
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
 every id at its longest, is 992,282 bytes, under the 1 MB a message may be, and LeafPeek checks it in about 16 ms. Higher
