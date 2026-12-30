@@ -2,4 +2,5 @@ tcw-version: 4.4.2
 title: Players load plugins from files on the official site
 stage: request
 priority: medium
-parent: leafpeek.work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not
+blocked-by:
+- leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws

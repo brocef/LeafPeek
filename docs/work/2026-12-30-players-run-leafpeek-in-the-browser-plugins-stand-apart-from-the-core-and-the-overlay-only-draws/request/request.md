@@ -19,6 +19,10 @@ This item holds together the changes that the owner decided on 29 December 2026,
 
 "Python leaves main" comes before all of them and belongs to the Rust version's item.
 
+## Not a part
+
+Players loading other people's plugins from files on the official site. It comes after this item, as one of its own (`2026-12-29-players-load-plugins-from-files-on-the-official-site`): it waits for the legal texts and may take weeks or months. What is built here is made so that it can follow.
+
 ## Done when
 
 All parts are done, and a player who follows the site's words has nothing of LeafPeek on their computer but the overlay, if they want it.
