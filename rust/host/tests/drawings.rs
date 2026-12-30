@@ -131,3 +131,19 @@ fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result
     assert_eq!(here, Drawing::of(&Json::parse(&plain)?, &deals())?.to_json().get("shapes").map(Json::written).unwrap_or_default());
     Ok(())
 }
+
+#[test]
+fn a_report_stands_beside_the_data_and_no_display_gets_it() -> Result<(), String> {
+    let of = |fields: &str| Drawing::of(&Json::parse(&format!(r#"{{"type": "draw", "shapes": [], "panel": [], {fields}}}"#))?, &[]);
+    let beside = of(r#""data": {"kills": 1}, "report": {"code": "a"}"#)?;
+    assert_eq!((beside.report.written(), beside.data.written()), (r#"{"code": "a"}"#.to_owned(), r#"{"kills": 1}"#.to_owned()));
+    assert!(!beside.to_json().written().contains("code"), "{}", beside.to_json().written());
+    // The plugins in Rust have it in their data. Where both are there, the one beside counts
+    assert_eq!(of(r#""data": {"report": 5}"#)?.report, Json::Whole(5));
+    assert_eq!(of(r#""data": {"report": 5}, "report": 6"#)?.report, Json::Whole(6));
+    for none in [r#""data": null"#, r#""data": null, "report": null"#, r#""data": [1]"#] {
+        assert!(of(none)?.report.is_null(), "{none}");
+    }
+    assert_eq!(of(&format!(r#""data": null, "report": "{}""#, "x".repeat(300_000))).err().as_deref(), Some("too large a report"));
+    Ok(())
+}

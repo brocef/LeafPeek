@@ -25,6 +25,17 @@ test("what LeafPeek takes, the check takes, but for the forms from before there 
   }
 });
 
+test("data and a report are held to what LeafPeek takes of them", () => {
+  const drawing = (more: object): Draw => ({ type: "draw", shapes: [], panel: [], data: null, ...more });
+  const half = "in it, as when an emoji is cut in two";
+  for (const text of ["\ud83d", "a\udc00", "\\\ud83d"]) for (const name of ["data", "report"]) expect(refusalOf(drawing({ [name]: { a: [text] } }))).toBe(`its ${name} has half a letter ${half}`);
+  expect(refusalOf(drawing({ data: { ["\ud83d"]: 1 } }))).toContain(half);
+  // A whole one, and a text that only looks like the way in which JSON writes a half
+  for (const text of ["\u{1F600}", "\\ud83d"]) expect(refusalOf(drawing({ data: text, report: text }))).toBeUndefined();
+  const large = "x".repeat(300_000);
+  expect([refusalOf(drawing({ data: large })), refusalOf(drawing({ report: large }))]).toEqual([expect.stringMatching(/^too much data: /), expect.stringMatching(/^too large a report: /)]);
+});
+
 test("what LeafPeek refuses, the check refuses, at the same place", () => {
   const all = cases("refused");
   expect(all.length).toBeGreaterThan(190);

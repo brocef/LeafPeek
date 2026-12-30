@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 const TREE = join(import.meta.dirname, "..", "..");
+const KIT = join(TREE, "web", "plugin-kit", "dist", "plugin-kit.d.ts");
 const TSC = join(TREE, "node_modules", "typescript", "bin", "tsc");
 
 const USED = `
@@ -46,4 +47,54 @@ test("the plugin kit's types are TypeScript and refuse what they can", (t) => {
   writeFileSync(join(folder, "used.ts"), USED);
   const done = spawnSync(process.execPath, [TSC, "--strict", "--noEmit", "--types", "", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", join(folder, "used.ts")], { encoding: "utf8" });
   assert.equal(done.status, 0, done.stdout + done.stderr);
+});
+
+const PLUGIN = `
+import type { Event, LeafPeek, Plugin, RateTracker } from "./plugin-kit.js";
+// @ts-expect-error a message is no business of a plugin's
+import type { Hello } from "./plugin-kit.js";
+// @ts-expect-error nor is this
+import type { ToPlugin } from "./plugin-kit.js";
+// @ts-expect-error nor this
+import type { Draw } from "./plugin-kit.js";
+
+let rate: RateTracker | undefined;
+const kill = (event: Event<"exp_received">): number => event.data.amount;
+
+// An event is known by its kind too
+const mesos = (event: Event): number => (event.kind === "mesos_gained" ? event.data.amount : 0);
+
+const plugin: Plugin = ({ on, draw, format, helpers }: LeafPeek) => {
+  rate = new helpers.RateTracker();
+  on("exp_received", (event) => { kill(event); mesos(event); });
+  on("value_changed:level", ({ data }) => { const level: number | null | undefined = data.new.level; console.log(level); });
+  // @ts-expect-error there is no such event
+  on("exp_recieved", () => {});
+  // @ts-expect-error a change of this is not told
+  on("value_changed:shop", () => {});
+  // @ts-expect-error there is no such field
+  on("died", ({ data }) => { data.amount; });
+  setTimeout(() => {}, 5);
+  const copy = structuredClone({ a: 1 });
+  draw((state) => [{ type: "notice", text: format.number(copy.a) }, state.values.level && { type: "notice", text: "x" }]);
+  // @ts-expect-error a plugin cannot reach the internet
+  fetch("x");
+  // @ts-expect-error nor a page
+  document;
+};
+export default plugin;
+`;
+
+test("the types of the kit are those of a plugin's world, and of what index.ts lists", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "leafpeek-types-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
+  copyFileSync(KIT, join(folder, "plugin-kit.d.ts"));
+  writeFileSync(join(folder, "used.ts"), PLUGIN);
+  const tsc = (...libs) => spawnSync(process.execPath, [TSC, "--strict", "--noEmit", "--types", "", "--lib", libs.join(","), "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", join(folder, "used.ts")], { encoding: "utf8" });
+  const done = tsc("es2022");
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  // Beside the types of a browser, as in an editor, the kit's fit in: only what a browser has besides is known then
+  writeFileSync(join(folder, "used.ts"), PLUGIN.replace(/ {2}\/\/ @ts-expect-error a plugin cannot[^]*document;\n/, ""));
+  const beside = tsc("es2022", "dom");
+  assert.equal(beside.status, 0, beside.stdout + beside.stderr);
 });
