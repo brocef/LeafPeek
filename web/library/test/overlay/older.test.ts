@@ -33,6 +33,20 @@ describe("a view of a host that is newer than this page", () => {
     expect(drawn([{ ...GAUGE, ...a }, { ...GAUGE, ...a }, { ...GAUGE, ...b }, GAUGE]).panel).toEqual([{ ...NEWER, ...a }, { ...NEWER, ...b }, NEWER]);
   });
 
+  it("has at most 20 notices in a panel, with those inside its parts, and keeps every part that the overlay knows", () => {
+    const inTurn = Array.from({ length: 1500 }, (_, n) => ({ ...GAUGE, when: { a: n % 2 === 0 } })), notices = (parts: unknown) => JSON.stringify(parts).split(NEWER.text).length - 1;
+    const alone = drawn([...inTurn, ROW]).panel as unknown[];
+    expect([alone.length, notices(alone), alone.at(-1)]).toEqual([21, 20, ROW]);
+    const section = (parts: unknown[], more = {}) => ({ type: "section", title: "S", parts, ...more });
+    const inside = drawn([...Array(30).fill(section([GAUGE])), GAUGE, ROW]).panel as unknown[];
+    expect([inside.length, notices(inside), inside.at(-1)]).toEqual([31, 20, ROW]);
+    // Those inside a part that goes whole itself do not count
+    expect(notices(drawn([section(inTurn, { indent: 2 }), ...Array(30).fill([ROW, GAUGE]).flat()]).panel)).toBe(20);
+    // Each panel has its own
+    const two = older({ elements: 2, plugins: [{ name: "a", panel: inTurn }, { name: "b", panel: inTurn }] }, 1).plugins as { panel: unknown }[];
+    expect(two.map(({ panel }) => notices(panel))).toEqual([20, 20]);
+  });
+
   it("names the parts that tell what does not read by their new places, and none that became the notice", () => {
     const teller = (plugin: string, at: unknown) => ({ now: [{ panel: "shop", unread: [{ short: "x", told_by: [{ plugin, at }] }] }] });
     const told = (plugin: string, at: unknown) => (older({ ...view([GAUGE, GAUGE, ROW, GAUGE, ROW]), ...teller(plugin, at) }, 1) as ReturnType<typeof teller>).now;

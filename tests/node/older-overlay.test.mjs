@@ -168,6 +168,17 @@ test("what is new as a whole becomes the notice or goes, and newer parts beside 
   assert.deepEqual(refusals(sent), cases.map(() => null));
 });
 
+test("many newer parts whose groups differ in turn do not make a drawing too long: 20 notices are the most", { skip, timeout: 900_000 }, async () => {
+  const list = await version2(), gauge = { type: "gauge", value: 1 }, row = { type: "row", pieces: [{ text: "a" }] }, a = { when: { a: true } }, b = { when: { b: true } };
+  const inTurn = Array.from({ length: 1500 }, (_, number) => ({ ...gauge, ...(number % 2 ? b : a) })), section = { type: "section", title: "S", parts: [gauge] };
+  const table = { type: "table", columns: ["A"], rows: [{ cells: ["a"], detail: [gauge] }] };
+  // Past the limit a section and a row's detail are left empty, which version 1 takes too
+  const sent = [[...inTurn, row], [...Array(25).fill(section), row], [...Array(25).fill(table), row]].map((panel) => older(view(panel), 1, list));
+  for (const { plugins: [{ panel }] } of sent) assert.deepEqual([JSON.stringify(panel).split(NEWER.text).length - 1, panel.at(-1)], [20, row]);
+  assert.deepEqual(sent[0].plugins[0].panel.length, 21);
+  assert.deepEqual(refusals(sent), [null, null, null]);
+});
+
 test("an overlay of version 2 or later gets the view as it is, and older ones change nothing of it", { skip, timeout: 900_000 }, async () => {
   const list = await version2(), given = view([{ type: "gauge", value: 5 }], [{ shape: "circle", x: 1 }]), before = clone(given);
   for (const known of [2, 3]) assert.equal(older(given, known, list), given);

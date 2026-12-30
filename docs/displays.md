@@ -1167,7 +1167,7 @@ The tab in which the player joined may be another one than the tab that reads th
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
 - **What an older overlay gets:** what it knows, by the number that it gave as the page joined.
-  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together. A newer shape is left out.
+  - In the place of a newer part stands the notice "Needs a newer overlay", which is shown and hidden with the part's groups. Newer parts beside each other have one notice together, and a panel has at most 20: past them a newer part is left out without one. A newer shape is left out.
   - The same happens to a part or a shape with a newer field or word in it, since the rest could say something wrong without it.
   - Only a field or word that the description calls harmless is left out alone. What is usual counts then.
   - In `now`, the places in `told_by` are those of the parts that are sent.
