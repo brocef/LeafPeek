@@ -21,6 +21,9 @@ struct Shown {
     last: bool,
 }
 
+/// The game's picture in place of the usual tiny one, in which the dock has no room for Settings.
+const GAME: Size = Size { width: 1024, height: 768 };
+
 static TURN: Mutex<()> = Mutex::new(());
 static SHOWN: Mutex<Shown> = Mutex::new(Shown { shapes: Vec::new(), press: None, last: false });
 static CHANGED: Condvar = Condvar::new();
@@ -188,7 +191,7 @@ fn a_page_is_waited_for_with_a_code_and_the_player_ends_it() {
 fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
     let _turn = turn();
     let folder = Folder::new();
-    let run = run_with(&folder.0, &["run", "--overlay", "--port", "0"], Box::new(std::io::empty()), || Ok(Box::new(Noted)));
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], Given { overlay: || Ok(Box::new(Noted)), game: GAME, ..Given::default() });
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
     assert!(running.ends_with(" Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.\n"), "{running}");
     press("Settings");
@@ -212,7 +215,7 @@ fn a_plugin_of_the_player_s_folder_has_the_sign_and_leafpeek_s_own_have_none() {
         std::fs::create_dir_all(&its).unwrap();
         std::fs::write(its.join("plugin.yaml"), format!("title: {title}\ncommand: [none]\non: false\nfrom: leafpeek\nown: true\n")).unwrap();
     }
-    let run = run_with(&folder.0, &["run", "--overlay", "--port", "0"], Box::new(std::io::empty()), || Ok(Box::new(Noted)));
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], Given { overlay: || Ok(Box::new(Noted)), game: GAME, ..Given::default() });
     press("Settings");
     until("the settings window does not list it", |shown| words(&shown.shapes).matches("file · Kill Counter").count() == 2);
     let words = words(&shown().shapes);
@@ -251,7 +254,7 @@ impl Opener for Asked {
 fn open_web_ui_opens_the_very_page_that_is_served() {
     let _turn = turn();
     let (folder, (send, asked)) = (Folder::new(), mpsc::channel());
-    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), ..Given::default() };
+    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), game: GAME, ..Given::default() };
     let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
     run.lines.recv_timeout(PATIENCE).unwrap();
     let served = run.lines.recv_timeout(PATIENCE).unwrap();
@@ -271,7 +274,7 @@ fn a_double_click_runs_leafpeek_over_the_game_or_without_an_overlay_and_a_termin
     let _turn = turn();
     let begun = |overlay, alone| {
         let folder = Folder::new();
-        let run = run_on(&folder.0, &[], Given { overlay, alone, ..Given::default() });
+        let run = run_on(&folder.0, &[], Given { overlay, alone, game: GAME, ..Given::default() });
         (folder, run)
     };
     let line = |run: &Run| run.lines.recv_timeout(PATIENCE).unwrap();
@@ -384,7 +387,7 @@ fn played_by_lines() {
 fn the_settings_window_opens_the_core_s_settings_and_the_captures() {
     let _turn = turn();
     let (folder, (send, asked)) = (Folder::new(), mpsc::channel());
-    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), ..Given::default() };
+    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), game: GAME, ..Given::default() };
     let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
     press("Settings");
     sees("Market Analyzer");

@@ -570,6 +570,7 @@ name = "leafpeek-screen"
 version = "0.4.0"
 dependencies = [
  "leafpeek-around",
+ "leafpeek-files",
  "leafpeek-look",
  "leafpeek-overlay",
  "leafpeek-picture",

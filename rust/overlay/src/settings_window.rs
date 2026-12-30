@@ -9,7 +9,9 @@
 
 use system::{Action, Button, Colour, Dialog, Drag, Line, Shape, Target, Text, WindowAction};
 
+use crate::Measure;
 use crate::sign::{self, LOADED, problem_of};
+use crate::sizes::{self, Font, width};
 
 /// Sizes in pixels of the interface; `PAD` is inside each row, from its left edge.
 pub const WIDTH: f64 = 300.0;
@@ -18,7 +20,7 @@ const ROW: f64 = 20.0;
 const LETTERS: f64 = 11.0;
 const PAD: f64 = 4.0;
 const SEPARATOR: f64 = 8.0;
-/// A letter's width, compared with its size, as this window counts it; nothing measures real fonts here.
+/// A letter's width, compared with its size, where this window counts letters. The rows of the list are measured, since a plugin chooses its title.
 const LETTER: f64 = 0.62;
 const LIST_ROWS: usize = 5;
 const PROBLEM_ROWS: usize = 3;
@@ -33,8 +35,11 @@ const FITS: usize = ((WIDTH - 2.0 * PAD) / (LETTER * LETTERS)) as usize;
 const RED: Colour = Colour::new(0xff, 0x50, 0x50);
 const LABEL: Colour = Colour::new(0xc0, 0xd0, 0xe0);
 const BORDER: Colour = Colour::new(0xa0, 0xb0, 0xc0);
-/// Letters that a row keeps for what is wrong with a plugin from a file.
-const LEAST_STATE: i64 = 12;
+/// The room that a row keeps for what is wrong with a plugin from a file, and the least that is left for it, in usual letters.
+const LEAST_STATE: f64 = 12.0;
+const FEWEST: f64 = 4.0;
+/// Between a row's title and what it says at its right, in usual letters.
+const BETWEEN: f64 = 2.0;
 const SHOW_MEANS: &str = "Whether this overlay draws the plugin. It goes on working while it is hidden.";
 
 /// A plugin as the window lists it.
@@ -135,13 +140,13 @@ fn wrapped(text: &str, letters: usize) -> Vec<String> {
     lines
 }
 
-/// What a plugin's row says at its right, in at most so many letters.
-fn state(plugin: &ListedPlugin, letters: i64) -> String {
+/// What a plugin's row says at its right, in at most this width.
+fn state(plugin: &ListedPlugin, measure: Measure, font: &Font, most: f64) -> String {
     match (plugin.on, plugin.shown, plugin.problem.as_str()) {
         (true, true, _) => "on".to_string(),
         (true, false, _) => "on, hidden".to_string(),
         (false, _, "") => "off".to_string(),
-        (false, _, problem) => cut(&format!("off: {problem}"), letters.max(4)),
+        (false, _, problem) => sizes::cut(measure, &format!("off: {problem}"), font, most),
     }
 }
 
@@ -196,7 +201,7 @@ impl SettingsWindow {
         (self.chosen, self.pressed) = (Some(name.to_string()), None);
     }
 
-    /// Opens the window, or keeps it open, with this plugin chosen and in the list's view: for the dock's chip of a plugin that is off or has a problem.
+    /// Opens the window, or keeps it open, with this plugin chosen and in the list's view: for the dock's name of a plugin that is off.
     pub fn open_at(&mut self, name: &str) {
         if !self.open {
             self.toggle();
@@ -231,7 +236,7 @@ impl SettingsWindow {
     }
 
     /// The window with its top left corner at (left, top) in pixels of the picture.
-    pub fn dialog(&mut self, left: f64, top: f64, scale: f64, plugins: &[ListedPlugin], controls: &Controls) -> Dialog {
+    pub fn dialog(&mut self, left: f64, top: f64, scale: f64, plugins: &[ListedPlugin], controls: &Controls, measure: Measure) -> Dialog {
         self.count = plugins.len();
         let last_first = plugins.len().saturating_sub(LIST_ROWS);
         self.first = self.first.min(last_first);
@@ -249,7 +254,7 @@ impl SettingsWindow {
         sheet.shapes.push(title.into());
         let close = Button { size: LETTERS * s, ..Button::new(left + (WIDTH - ROW) * s, top, ROW * s, ROW * s, "✕", Action::Window(WindowAction::Close)) };
         sheet.shapes.push(close.into());
-        self.draw_list(&mut sheet, plugins, chosen);
+        self.draw_list(&mut sheet, plugins, chosen, measure);
         let mut row = (2 + LIST_ROWS + PROBLEM_ROWS + 2) as f64 + SEPARATOR / ROW;
         if let Some(chosen) = chosen {
             self.draw_chosen(&mut sheet, chosen, row);
@@ -294,24 +299,29 @@ impl SettingsWindow {
         Dialog::new(left, top, WIDTH * s, height(controls.capture) * s, sheet.shapes)
     }
 
-    fn draw_list(&self, sheet: &mut Sheet, plugins: &[ListedPlugin], chosen: Option<&ListedPlugin>) {
+    fn draw_list(&self, sheet: &mut Sheet, plugins: &[ListedPlugin], chosen: Option<&ListedPlugin>, measure: Measure) {
         sheet.text(1.0, "Plugins", LABEL, PAD);
         let scrolling = plugins.len() > LIST_ROWS;
         let row_width = WIDTH - 2.0 * PAD - if scrolling { ROW } else { 0.0 };
+        // As a canvas draws a button that has no shapes of its own
+        let plain = Button::new(0.0, 0.0, 0.0, 0.0, "", Action::Nothing);
+        let font = Font { size: LETTERS * sheet.s, line: ROW * sheet.s, face: plain.face, weight: plain.weight };
+        let (letter, inner) = (LETTER * font.size, (row_width - 2.0 * PAD) * sheet.s);
         if plugins.is_empty() {
             sheet.text(2.0, "No plugins are running.", Colour::WHITE, PAD);
         }
         for (number, plugin) in plugins.iter().skip(self.first).take(LIST_ROWS).enumerate() {
             let is_chosen = chosen.is_some_and(|chosen| std::ptr::eq(chosen, plugin));
-            let (mark, letters) = (if is_chosen { "▸ " } else { "" }, ((row_width - 2.0 * PAD) / (LETTER * LETTERS)) as i64);
+            let mark = if is_chosen { "▸ " } else { "" };
             let mut title = format!("{mark}{}", sign::named(&plugin.title, plugin.from_file));
             if plugin.from_file {
                 // So that a long title never runs into what the row says at its right
-                title = cut(&title, letters - 2 - python::count(&state(plugin, LEAST_STATE)) as i64);
+                let kept = width(measure, &state(plugin, measure, &font, LEAST_STATE * letter), &font);
+                title = sizes::cut(measure, &title, &font, inner - BETWEEN * letter - kept);
             }
-            let room = letters - python::count(&title) as i64 - 2;
+            let room = f64::max(inner - width(measure, &title, &font) - BETWEEN * letter, FEWEST * letter);
             let choose = Action::Window(WindowAction::Choose(plugin.name.clone()));
-            sheet.button((2 + number) as f64, PAD, row_width, &title, choose, &state(plugin, room));
+            sheet.button((2 + number) as f64, PAD, row_width, &title, choose, &state(plugin, measure, &font, room));
         }
         if scrolling {
             let x = WIDTH - PAD - ROW + 2.0;

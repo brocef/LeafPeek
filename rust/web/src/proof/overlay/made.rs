@@ -41,7 +41,7 @@ fn action(action: &Action) -> Json {
         Action::Fold(card) => words("fold", [card.as_str().into()]),
         Action::MoreOrFewer(card) => words("more", [card.as_str().into()]),
         Action::Scroll { card, lines, most } => words("scroll", [card.as_str().into(), (*lines).into(), whole(*most)]),
-        Action::Chip(name) => words("chip", [name.as_str().into()]),
+        Action::ShowOrHide(name) | Action::SettingsAt(name) => words("chip", [name.as_str().into()]),
         Action::OpenSettings => words("open_settings", []),
     }
 }

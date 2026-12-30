@@ -64,7 +64,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
     for item in list(given, "items") {
         let [kind, words, dot] = item.list().unwrap_or_default() else { return Err("an item is a kind, a text and a dot".to_string()) };
         let words = words.text().unwrap_or_default().to_string();
-        let action = Action::Chip(words.clone());
+        let action = Action::ShowOrHide(words.clone());
         let shown = match dot.text() {
             Some("bad") => Some(DockDot::Bad),
             Some("warning") => Some(DockDot::Warning),
@@ -77,7 +77,7 @@ pub fn dock(given: &Json) -> Result<Json, String> {
             (Some("grip"), dot) => DockItem::Grip { drag: dot.map(|_| Drag { what: Dragged::Dock, x, y, scale: sizes.u }), pace: None },
             (Some("divider"), _) => DockItem::Divider,
             (Some("quiet"), _) => DockItem::Quiet { text: words, action },
-            (Some("chip"), Some(dot)) => DockItem::Chip { text: words, action, dot, from_file: false },
+            // A plugin's chip too: up to version 0.3 it was one button with a dot, and the book has no other. That of today has its tests in `overlay`
             (_, dot) => DockItem::Button { text: words, action, dot },
         });
     }
@@ -146,6 +146,11 @@ fn plugin(given: &Json) -> Result<ListedPlugin, String> {
     })
 }
 
+/// Python's settings window counted letters and measured none: each was 0.62 of its height wide.
+fn counted(text: &str, size: f64, _: look::Face, _: u16) -> f64 {
+    text.chars().count() as f64 * 0.62 * size
+}
+
 pub fn settings_window(given: &Json) -> Result<Json, String> {
     let mut window = SettingsWindow::default();
     let mut found = Vec::new();
@@ -170,7 +175,7 @@ pub fn settings_window(given: &Json) -> Result<Json, String> {
             notice: text(shown, "notice")?.to_string(),
             drag: Some(Drag { what: Dragged::SettingsWindow, x: left, y: top, scale }),
         };
-        let dialog = window.dialog(left, top, scale, &plugins, &controls);
+        let dialog = window.dialog(left, top, scale, &plugins, &controls, &counted);
         let buttons: Vec<Action> = dialog.contents.iter().filter_map(|one| if let Shape::Button(button) = one { Some(button.action.clone()) } else { None }).collect();
         let press = |window: &mut SettingsWindow, action: &Action| {
             if let Action::Window(action) = action {

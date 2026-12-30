@@ -12,7 +12,7 @@ use around::given::{CoreLog, Line};
 use leafpeek_screen::{Answer, Around, Opens, Screen, Tells};
 use overlay::{Ask, NO_FPS, settings::OverlaySettings};
 use system::place::Target;
-use system::{Action, Button, Event, Shape};
+use system::{Action, Button, Event, Shape, WindowAction};
 use types::{Json, Object};
 
 struct Nobody;
@@ -139,7 +139,9 @@ fn a_press_on_what_a_plugin_drew_tells_the_plugin_and_does_nothing_else() {
             screen.act(&Event::Pressed(button.action.clone()));
             let sent = sent.borrow();
             let Action::FromPlugin(_) = &button.action else {
-                assert!(sent.is_empty(), "LeafPeek's own button {:?} sent {sent:?}", button.text);
+                // Only the power sign in the dock tells the host something, and that is no click
+                let turns = matches!(button.action, Action::Window(WindowAction::Start { .. }));
+                assert!(sent.len() == usize::from(turns) && sent.iter().all(|one| one.get("type").and_then(Json::text) == Some("setting")), "{:?} sent {sent:?}", button.text);
                 continue;
             };
             assert_eq!(button.drag, None);

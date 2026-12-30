@@ -31,13 +31,13 @@ mod tone;
 
 pub use card::{Card, CardView};
 pub use cards::{CardLine, Cards, Icons};
-pub use dock::{DockDot, DockItem, NO_FPS, chip_label, dock_shapes, dock_size, fps};
+pub use dock::{DockChip, DockDot, DockItem, NO_FPS, Power, chip_label, dock_shapes, dock_size, fit_dock, fps};
 pub use game::{dimmed, game_shapes};
 pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, finite, keep_out, view_areas};
 pub use mark::mark_shapes;
 pub use notices::{Notice, NoticeBlock, NowLine, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered};
 pub use ordered::Ordered;
 pub use over_the_game::{Ask, Draw, Mistake, Overlay, Place, Program};
-pub use placement::{CardBox, DOCK_FALLBACK_X, DOCK_Y, Height, Layout, MOST_LINES, Placed, Placement, ToPlace};
+pub use placement::{CardBox, DOCK_FALLBACK_X, DOCK_Y, Height, Layout, MOST_LINES, Placed, Placement, ToPlace, dock_x};
 pub use rect::{Rect, Size};
 pub use sizes::{Font, Measure, Sizes, cut, width, wrap};
