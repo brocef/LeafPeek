@@ -137,8 +137,10 @@ export async function hasEnded(browser) {
 class Page {
   #files; #said; #steps; #visit = 0; #browser = null; #how = null; #log = null; #began = 0;
 
-  constructor(files, port, said, steps) {
-    this.address = `http://127.0.0.1:${port}/`;
+  constructor(files, server, port, said, steps, secure) {
+    this.server = server;
+    this.address = `${secure ? "https" : "http"}://127.0.0.1:${port}/`;
+    this.files = files;
     [this.#files, this.#said, this.#steps] = [files, said, steps];
   }
 
@@ -204,8 +206,9 @@ class Page {
   }
 }
 
-/** Gives these files out on this computer, at one address for all visits, since what a browser keeps belongs to it. A file that is changed in `files` is given out changed. */
-export async function givenOut(t, files) {
+/** Gives these files out on this computer, at one address for all visits, since what a browser keeps belongs to it. A file that is changed in `files` is given out changed.
+ * @param how what `serverOf` takes besides: `secure`, a certificate and its key (certificate.mjs) for a page at https, and `policies` */
+export async function givenOut(t, files, how = {}) {
   const said = new Told(), steps = [];
   const server = serverOf(files, async (asked, answer) => {
     const body = await bodyOf(asked);
@@ -215,10 +218,10 @@ export async function givenOut(t, files) {
     else if (asked.url === "/uncaught") said.put({ kind: "uncaught", ...what });
     else said.put({ kind: "answer", where: asked.url, what }); // before the answer, so that nothing that was confirmed is missed
     answered(answer, 204);
-  });
+  }, how);
   const port = await listening(server);
   t.after(() => closed(server));
-  return new Page(files, port, said, steps);
+  return new Page(files, server, port, said, steps, how.secure);
 }
 
 /** What the script on the page told in one visit, given out with these files. */
