@@ -286,7 +286,6 @@ mod tests {
         let step = Json::parse(&page.picture_as_it_is(&blocks, &bytes)?)?;
         assert_eq!((step.get("refused"), step.get("error")), (Some(&Json::Null), Some(&Json::Null)));
         assert_eq!(page.last_picture()?.len(), 4 * 64 * 48);
-        assert_eq!(page.off_the_last(&blocks, &bytes)?, "[0, 0]");
         assert_ne!(page.off_the_last(&how(r#", "smooth": true"#), &bytes)?, "[0, 0]");
         assert_ne!(page.off_the_last(&how(r#", "full": true"#), &bytes)?, "[0, 0]");
         for wrong in ["{", "{}", r#"{"format": "NV12", "layout": [[0, 66]], "size": [2, 2], "shown": [0, 0, 2, 2], "matrix": "bt709"}"#] {
@@ -297,6 +296,54 @@ mod tests {
         assert_eq!(page.off_the_last(other.as_bytes(), &bytes), Err("a picture needs a matrix that LeafPeek knows".to_owned()));
         // One whose bytes are missing is refused as any other
         assert!(page.picture_as_it_is(&blocks, &[])?.contains("LeafPeek did not take a picture of 64"));
+        Ok(())
+    }
+
+    /// The colours are worked out by the standard's own formula, outside this program: for BT.709, red is `255 / 219 * (Y - 16) + 1.5748 * 255 / 224 * (V - 128)`,
+    /// and so on. They are ones that the browser's library, which is a little off elsewhere, rounds the same way.
+    #[test]
+    fn the_colours_of_a_picture_as_the_browser_holds_it_are_those_of_the_standard() -> Result<(), String> {
+        /// Brightness, blue and red of the video, and then red, green and blue.
+        type Colour = ([u8; 3], [u8; 3]);
+        const CASES: [(&str, bool, [Colour; 4]); 5] = [
+            ("bt709", false, [([60, 128, 110], [19, 61, 51]), ([100, 128, 150], [137, 86, 98]), ([145, 128, 110], [118, 160, 150]), ([180, 128, 90], [123, 211, 191])]),
+            ("smpte170m", false, [([60, 110, 180], [134, 16, 15]), ([81, 136, 110], [47, 87, 92]), ([81, 150, 90], [15, 98, 120]), ([100, 122, 150], [133, 82, 86])]),
+            ("bt470bg", false, [([60, 110, 180], [134, 16, 15]), ([81, 136, 110], [47, 87, 92]), ([81, 150, 90], [15, 98, 120]), ([100, 122, 150], [133, 82, 86])]),
+            ("bt709", true, [([60, 122, 180], [142, 37, 49]), ([81, 136, 90], [21, 97, 96]), ([81, 122, 180], [163, 58, 70]), ([100, 122, 90], [40, 119, 89])]),
+            ("smpte170m", true, [([60, 110, 110], [35, 79, 28]), ([60, 128, 150], [91, 44, 60]), ([60, 136, 180], [133, 20, 74]), ([60, 110, 180], [133, 29, 28])]),
+        ];
+        /// 48 rows of one colour after the other, each in a stripe of 16 pixels.
+        fn striped(colours: [[u8; 3]; 4]) -> Vec<u8> {
+            let row: Vec<u8> = colours.iter().flat_map(|&[red, green, blue]| [red, green, blue, 255].repeat(16)).collect();
+            row.repeat(48)
+        }
+        let how = |matrix: &str, more: &str| {
+            format!(r#"{{"format": "NV12", "layout": [[0, 66], [3300, 66]], "size": [66, 50], "shown": [2, 0, 64, 48], "matrix": "{matrix}"{more}}}"#).into_bytes()
+        };
+        let (mut page, _) = page();
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        for (matrix, full, colours) in CASES {
+            // The first two columns are not shown
+            let light: Vec<u8> = [0; 2].into_iter().chain(colours.iter().flat_map(|([light, ..], _)| [*light; 16])).collect();
+            let colour: Vec<u8> = [0; 2].into_iter().chain(colours.iter().flat_map(|([_, blue, red], _)| [*blue, *red].repeat(8))).collect();
+            let bytes = [light.repeat(50), colour.repeat(25)].concat();
+            let (how, wanted) = (how(matrix, if full { r#", "full": true"# } else { "" }), striped(colours.map(|(_, made)| made)));
+            page.picture_as_it_is(&how, &bytes)?;
+            assert_eq!(page.last_picture()?, wanted, "{matrix} {full}");
+            page.picture(&wanted, 64, 48)?;
+            assert_eq!(page.off_the_last(&how, &bytes)?, "[0, 0]", "{matrix} {full}");
+            let mut other = wanted;
+            for (value, off) in other.iter_mut().skip(4 * 100).zip([3, 0, 7, 0, 0, 2]) {
+                *value += off;
+            }
+            page.picture(&other, 64, 48)?;
+            assert_eq!(page.off_the_last(&how, &bytes)?, "[2, 7]", "{matrix} {full}");
+        }
+        // Smoothed, a picture of one colour keeps it, and here the library's blue is 202
+        let one = [[100; 66 * 50].as_slice(), [180; 66 * 25].as_slice()].concat();
+        page.picture(&striped([[191, 59, 208]; 4]), 64, 48)?;
+        assert_eq!(page.off_the_last(&how("bt709", r#", "smooth": true"#), &one)?, "[0, 0]");
+        assert_eq!(page.off_the_last(&how("bt709", ""), &one)?, "[3072, 6]");
         Ok(())
     }
 
