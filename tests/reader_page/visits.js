@@ -7,7 +7,7 @@ import { rust } from "./lib/reader/rust.js";
 /** @param copies where the files lie
  * @param answers what the player says when the page asks about lost files, given what it was told */
 export async function visit(copies, answers) {
-  const { folder, format } = await rust(() => {}, []); // LeafPeek's own plugins do not run here
+  const { folder, format, anew } = await rust(() => {}, []); // LeafPeek's own plugins do not run here
   let said = {}, heard = () => {}, date = Date.now();
   const keeping = new Keeping(new Pair(copies, { warn() {} }), folder, format, (told) => {
     said = told;
@@ -25,6 +25,8 @@ export async function visit(copies, answers) {
   }
   return {
     folder, keeping, saves, told: () => said,
+    /** Another program takes the place of one that broke, with its files. */
+    anew,
     /** Settled once a save is confirmed. */
     async saved() {
       const { state, why } = await saves();

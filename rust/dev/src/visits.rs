@@ -7,6 +7,7 @@ use market::proof::{Run, answer};
 use types::{Json, Object};
 
 use crate::book;
+use crate::otherwise::Otherwise;
 
 /// Whether both say the same, where a whole number is equal to one with a fraction, as in Python.
 pub fn alike(one: &Json, other: &Json) -> bool {
@@ -98,7 +99,7 @@ impl Playing {
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut told: BTreeMap<String, Told> = BTreeMap::new();
     let mut playing: Option<Playing> = None;
-    let mut good = true;
+    let (mut good, mut on_purpose) = (true, Otherwise::of("market-visits")?);
     for (number, text) in (2..).zip(&book::lines(file, "market-visits")?) {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if line.get("run").is_some() {
@@ -112,6 +113,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
                 Ok(ours) => differences(line.get("answer").unwrap_or(&null), &ours, "answer", &mut found),
                 Err(why) => found.push(("the question".to_owned(), why)),
             }
+            on_purpose.taken_out(number, &mut found);
             (function.to_string(), String::new(), found)
         } else {
             let playing = playing.as_mut().ok_or("a step without a run")?;
@@ -144,6 +146,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if !told.different.is_empty() {
             println!("  DIFFERENT: {} lines, {}", told.different.len(), book::first_ten(told.different.iter()));
         }
+    }
+    if good && !first {
+        on_purpose.told()?;
     }
     Ok(good && !told.is_empty())
 }

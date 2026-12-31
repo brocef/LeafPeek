@@ -1,14 +1,22 @@
-//! Where the Market Analyzer answers otherwise than Python on purpose, since 30 December 2026: a price for a shop's spot counts for no figure, and a value needs 3
-//! shops that are left after the leaving out (docs/design.md, "Spot prices").
+//! Where the Market Analyzer answers otherwise than Python on purpose:
+//!
+//! - since 30 December 2026 a price for a shop's spot counts for no figure, and a value needs 3 shops that are left after the leaving out (docs/design.md, "Spot
+//!   prices")
+//! - since 31 December 2026 gloves that differ in Weapon Attack or Magic Attack are in different price groups (docs/design.md, "Price groups of equipment")
 //!
 //! `otherwise.jsonl` names each such difference: the lines of the book, the place in the answer, what Python has there and what Rust gives now. Only exactly these are
-//! let through, and each must be there. All else in these cases is compared as everywhere.
+//! let through, and each must be there. All else in these cases is compared as everywhere. A difference of hundreds of thousands of letters stands there by its
+//! checksum, with a word on what it is.
 //!
 //! When the rule itself changes, `--show` prints the differences that are new, and this list is changed by hand after a look at each.
 
 use std::collections::BTreeMap;
 
+use python::sha256;
 use types::Json;
+
+/// Before the checksum of a difference, in place of what both have.
+const SUM: &str = "sha256 ";
 
 const LIST: &str = include_str!("otherwise.jsonl");
 
@@ -43,7 +51,10 @@ impl Otherwise {
             }
             let part = |name: &str| line.get(name).ok_or_else(|| wrong(&format!("no {name}")));
             let at = part("at")?.text().ok_or_else(|| wrong("the place is no text"))?;
-            let why = format!("Python {}, Rust {}", part("python")?.written(), part("rust")?.written());
+            let why = match line.get("sha256").and_then(Json::text) {
+                Some(sum) => format!("{SUM}{sum}"),
+                None => format!("Python {}, Rust {}", part("python")?.written(), part("rust")?.written()),
+            };
             for step in part("lines")?.list().unwrap_or_default() {
                 let step = step.whole().and_then(|step| usize::try_from(step).ok()).ok_or_else(|| wrong("a line that is no number"))?;
                 lines.entry(step).or_default().push((at.to_owned(), why.clone()));
@@ -56,7 +67,8 @@ impl Otherwise {
     /// Takes the differences that this line of the book is to have out of those found, and adds a word for each that is not there.
     pub fn taken_out(&mut self, line: usize, found: &mut Vec<Difference>) {
         for wanted in self.lines.remove(&line).unwrap_or_default() {
-            match found.iter().position(|one| *one == wanted) {
+            let is_wanted = |(at, why): &Difference| *at == wanted.0 && wanted.1.strip_prefix(SUM).map_or_else(|| *why == wanted.1, |sum| sha256::of(why.as_bytes()) == sum);
+            match found.iter().position(is_wanted) {
                 Some(place) => drop(found.remove(place)),
                 None => found.push((wanted.0, format!("this was to differ, and does not so: {}", wanted.1))),
             }
@@ -104,6 +116,21 @@ mod tests {
     }
 
     #[test]
+    fn a_long_difference_is_known_by_its_checksum() -> Result<(), String> {
+        const WHY: &str = "Python [1], Rust [1, 2]";
+        let list = format!("{{\"book\": \"a\"}}\n{{\"at\": \"x\", \"lines\": [5], \"what\": \"a list\", \"sha256\": \"{}\"}}", sha256::of(WHY.as_bytes()));
+        let left = |all: &[(&str, &str)]| -> Result<usize, String> {
+            let mut found = found(all);
+            Otherwise::read(&list, "a")?.taken_out(5, &mut found);
+            Ok(found.len())
+        };
+        assert_eq!(left(&[("x", WHY)])?, 0);
+        assert_eq!(left(&[("y", WHY)])?, 2, "another place");
+        assert_eq!(left(&[("x", "Python [1], Rust [1, 3]")])?, 2, "another value");
+        Ok(())
+    }
+
+    #[test]
     fn each_line_of_the_list_must_come() -> Result<(), String> {
         let mut list = Otherwise::read(TWO, "a")?;
         list.taken_out(5, &mut found(&[("x.price", "Python 4558.0, Rust null")]));
@@ -113,8 +140,8 @@ mod tests {
     }
 
     #[test]
-    fn the_list_has_something_for_both_books() -> Result<(), String> {
-        for book in ["market", "market-store"] {
+    fn the_list_has_something_for_each_book() -> Result<(), String> {
+        for book in ["market", "market-store", "market-visits"] {
             assert!(!Otherwise::of(book)?.lines.is_empty(), "{book}");
         }
         Ok(())

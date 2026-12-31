@@ -3244,6 +3244,8 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
   Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
   made a piece about twice as dear, until the owner decides otherwise.
+- **Gloves also have Weapon Attack and Magic Attack** (the owner, 2026-12-31). Scrolls add both to gloves, and gloves with 10 attack shared one value with gloves that had none. The two stand first in the names of their groups: `10 attack, crit 1, 0 left`. In the
+  other order, `crit 1, 10 attack` could be misread. Gloves have more groups since then, so fewer of them have a value.
 - **Nothing of a group is stored.** The stats a hover read are, so a changed list regroups everything already read. A stat that a description does not show is 0, since the reader gives numbers only when it read every line.
 - **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
   tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
@@ -3542,10 +3544,21 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     | Handed to each copy in that time | 3,539 to 4,423 MB | 19 to 22 MB |
     | A save into both copies, in the middle | 403 to 438 ms | 3 to 4 ms |
     | A save into both copies, 95 of 100 | 424 to 691 ms | 5 to 6 ms |
-    | Opening | 272 to 344 ms | 1,017 to 1,047 ms |
+    | Opening | 272 to 344 ms | 1,017 to 1,047 ms; measured again later, 1,122 to 1,341 ms (the table below) |
     | The first save after the update | 422 to 448 ms, as any other | 1,276 to 1,631 ms, once |
     | The program's memory over that first save | 779 MB, then 1,221 | 560 MB |
 
+    - **On both computers with made-up data alone,** by `node tests/browser/measure/saving.mjs`, three runs each on 2026-12-31. The Mac had other work beside it, the Windows PC nearly none:
+
+      | | Mac (Apple M5 Max), Chromium | Windows 11 (Ryzen 7 9800X3D), Edge |
+      |---|---|---|
+      | Opening 110 MB, middle of five visits | 1,135 to 1,258 ms | 1,465 to 1,494 ms |
+      | Each of the 15 visits | 1,122 to 1,341 ms | 1,415 to 2,147 ms, 4 of them above the limit of 1,500 |
+      | A save into both copies, in the middle | 4 to 5 ms | 13 ms |
+      | A save into both copies, 95 of 100 | 5 to 6 ms | 15 to 17 ms |
+      | The reader stands still for a save, in the middle | 0.6 ms | 1.2 to 1.3 ms |
+
+      Its changed parts lie all over the file, so a save takes a little longer than in the table above. On a very busy Mac an opening took 2.4 to 3.7 seconds.
     - **The price** is the slower opening, and the first save after the update, which stops the reader twice for less than 0.2 seconds. With a small database neither is noticed.
     - **With a database of 136 MB** the program has 687 MB after the start and after 50 seconds of a shop. 0.4.0 could not save that one.
     - **Not measured:** the opening when the second copy is taken, and a computer with little memory.
@@ -4110,6 +4123,7 @@ LeafPeek/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
     debugger/  market/  tracker/   # the bundled plugins that are written in Rust
+    development/           # the Development plugin, for the developers' program alone
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings

@@ -157,3 +157,13 @@ test("in Node, when it breaks between two pieces of a file, the old file is whol
   const told = await inItsOwnNode(folderFor(t), "between-pieces.mjs", {}), whole = (is) => ({ files: [["plugin-data/a_plugin/large.bin", 1_500_000]], is });
   assert.deepEqual(told, { fault: "Broke", broken: whole("old"), after: whole("old"), goesOn: "Error", again: whole("new") });
 });
+
+test("in Chromium, when it breaks between two pieces of a file, both copies have the old file after the next save, byte for byte", { skip }, async (t) => {
+  const own = `const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
+const worker = new Worker("/reader/1-0/between-pieces-worker.js", { type: "module" });
+worker.onmessage = ({ data }) => (data.told ? tell("/told", data.told) : tell("/failed", data.failed));`;
+  const inside = Object.fromEntries(Object.entries(scripts("between-pieces-worker.js", "visits.js", "counted.js")).map(([name, data]) => [`reader/1-0/${name}`, data]));
+  const twice = (large, small) => Array(2).fill({ holds: { "plugin-data/a_plugin/large.bin": large, "settings/core.yaml": small }, beside: [] });
+  const told = await played(t, filesOfAPage(own, inside), folderFor(t));
+  assert.deepEqual(told, { before: twice("old", "before"), fault: "Broke", pieces: 3, after: twice("old", "after"), again: twice("next", "after") });
+});
