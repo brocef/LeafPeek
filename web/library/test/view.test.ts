@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
@@ -89,6 +89,11 @@ describe("readView", () => {
     const given = (from: unknown, elements?: number) => readView({ elements, plugins: [{ name: "a", from }] }).plugins[0].from;
     expect([given("leafpeek", 1), given("leafpeek"), given(undefined)]).toEqual(["leafpeek", "leafpeek", "leafpeek"]);
     expect([given("file", 1), given("file"), given(undefined, 1), given("elsewhere"), given(null, 1), given(1)]).toEqual(Array(6).fill("file"));
+  });
+
+  it("reads that a plugin has no room for a file, and takes nothing else for it", () => {
+    const given = (fields: object) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].no_room;
+    expect([{ no_room: true }, {}, { no_room: false }, { no_room: null }].map(given)).toEqual([true, false, false, false]);
   });
 
   it("reads the parts for web pages alone, and gives null when there are none, as from an older host", () => {

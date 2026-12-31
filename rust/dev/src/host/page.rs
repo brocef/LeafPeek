@@ -98,6 +98,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let reader = BrowserReader::new(Within {
         folder: top.join("host"),
         files: files.clone(),
+        room: None,
         manifests: find(files.as_ref(), &[top.join("plugins")], Path::new("python"), &nobody),
         makes: Box::new(move |manifest, around| Some(Box::new(Echo::new(&manifest.name, &echoes, around)))),
         outside: None,

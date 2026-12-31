@@ -1,0 +1,149 @@
+{
+  "about": "Who may use how much of the room that LeafPeek has in a player's browser. The program (rust/host/tests/room.rs) and the page's worker (web/library/test/reader/room.test.ts) are held to this. `rows`: the most that all files together may have for one of the row to grow. `belongs`: the row of a file; null for one that is not kept. In `folders`: `files` are the sizes of the files that LeafPeek has, and `#` in a path stands for so many numbers from 0: [how many, the size of each]. `held` are those that are held back, with the size that is kept, or null. Each of `writes` is tried by itself: a path, the size that the file would have, and whether there is room for it. A fourth word, where there is one, says what the next save does with it, which can differ: the program judges the one write, and the save all that there is.",
+  "rows": {
+    "from files": {"bytes": 180000000, "files": 1800},
+    "databases": {"bytes": 180000000, "files": 2200},
+    "pictures": {"bytes": 200000000, "files": 2000},
+    "small": {"bytes": 220000000, "files": 2200}
+  },
+  "all_from_files": {"bytes": 50000000, "files": 200},
+  "belongs": [
+    ["settings/core.yaml", "small"],
+    ["settings/plugins/market_analyzer.yaml", "small"],
+    ["plugin-data/progression_tracker/sessions.jsonl", "small"],
+    ["plugin-data/progression_tracker/current.json", "small"],
+    ["plugin-data/market_analyzer/scans.sqlite3", "databases"],
+    ["plugin-data/market_analyzer/scans-damaged-2.sqlite3", "databases"],
+    ["plugin-data/market_analyzer/scans.sqlite3-journal", "databases"],
+    ["plugin-data/market_analyzer/scans.sqlite3-wal", "databases"],
+    ["plugin-data/market_analyzer/scans.sqlite3-old", "small"],
+    ["items/seen.json", "small"],
+    ["items/0123456789ab.png", "pictures"],
+    ["plugin-data/other/a.png", "small"],
+    ["plugin-data/party_quester/list.json", "small"],
+    ["loaded/party_quester/data/list.json", "from files"],
+    ["loaded/kill_counter/plugin.js", "from files"],
+    ["loaded/kill_counter/data/a.sqlite3", "from files"],
+    ["loadeds/a.txt", "small"],
+    ["logs/leafpeek.log", null]
+  ],
+  "folders": [
+    {
+      "what": "a store of 199 MB, as version 0.4.0 can have kept it",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 199000000], "settings/core.yaml": [1, 300], "plugin-data/progression_tracker/current.json": [1, 2000]},
+      "writes": [
+        ["plugin-data/market_analyzer/scans.sqlite3", 199004096, false],
+        ["plugin-data/market_analyzer/scans.sqlite3", 199000000, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 1000, true],
+        ["settings/core.yaml", 400, true],
+        ["settings/plugins/debugger.yaml", 300, true],
+        ["plugin-data/progression_tracker/current.json", 3000, true],
+        ["items/a.png", 900, true],
+        ["loaded/one/data/a.txt", 1, false]
+      ]
+    },
+    {
+      "what": "1,995 files",
+      "files": {"items/#.png": [1995, 900]},
+      "writes": [
+        ["items/new.png", 900, true],
+        ["settings/core.yaml", 300, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 90000, true],
+        ["loaded/one/data/a.txt", 1, false]
+      ]
+    },
+    {
+      "what": "2,000 files: no new picture, and all else goes on",
+      "files": {"items/#.png": [1995, 900], "settings/#.yaml": [5, 300], "logs/#.log": [50, 1000000]},
+      "writes": [
+        ["items/new.png", 900, false],
+        ["items/0.png", 800, true],
+        ["settings/core.yaml", 300, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 90000, true]
+      ]
+    },
+    {
+      "what": "2,200 files are the end for small ones too, but those that are there may grow",
+      "files": {"settings/#.yaml": [2200, 300]},
+      "writes": [
+        ["settings/new.yaml", 1, false],
+        ["settings/0.yaml", 301, true],
+        ["settings/0.yaml", 0, true]
+      ]
+    },
+    {
+      "what": "exactly at the limit there is room, and one byte above it there is none",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 179000000]},
+      "writes": [
+        ["plugin-data/market_analyzer/scans.sqlite3", 180000000, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 180000001, false],
+        ["loaded/one/data/a.txt", 1000000, true],
+        ["loaded/one/data/a.txt", 1000001, false]
+      ]
+    },
+    {
+      "what": "ten plugins from files with all that they may have: they have 200 files together, and the 201st is refused",
+      "files": {"loaded/one/data/#.txt": [100, 1000], "loaded/two/data/#.txt": [100, 1000]},
+      "writes": [
+        ["loaded/one/data/new.txt", 1, false],
+        ["loaded/three/plugin.js", 1, false],
+        ["loaded/one/data/0.txt", 2000, true],
+        ["plugin-data/party_quester/new.txt", 1, true]
+      ]
+    },
+    {
+      "what": "plugins from files have at most 50 MB together",
+      "files": {"loaded/#/data/a.bin": [50, 999999]},
+      "writes": [
+        ["loaded/0/data/b.bin", 50, true],
+        ["loaded/0/data/b.bin", 51, false]
+      ]
+    },
+    {
+      "what": "ten plugins of LeafPeek's own with 200 files each do not end the saving",
+      "files": {"plugin-data/one/#.txt": [2000, 1000]},
+      "writes": [
+        ["settings/core.yaml", 300, true],
+        ["plugin-data/progression_tracker/current.json", 2000, true],
+        ["loaded/one/data/a.txt", 1, false]
+      ]
+    },
+    {
+      "what": "a store that is held back counts as it is kept, however large it has become in memory",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 260000000], "plugin-data/market_analyzer/new.sqlite3": [1, 5000000]},
+      "held": {"plugin-data/market_analyzer/scans.sqlite3": 179000000, "plugin-data/market_analyzer/new.sqlite3": null},
+      "writes": [
+        ["settings/core.yaml", 300, true],
+        ["loaded/one/data/a.txt", 1000000, true],
+        ["loaded/one/data/a.txt", 1000001, false]
+      ]
+    },
+    {
+      "what": "a long list of sessions has the room of small files, also when it passes 1 MB beside a store that is full",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 185000000], "plugin-data/progression_tracker/sessions.jsonl": [1, 999900]},
+      "writes": [
+        ["plugin-data/progression_tracker/sessions.jsonl", 1000300, true],
+        ["plugin-data/progression_tracker/sessions.jsonl", 30000000, true]
+      ]
+    },
+    {
+      "what": "room became free, and a plugin from a file writes before the store that was held back has taken it: the store comes first in the save",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 179500000]},
+      "held": {"plugin-data/market_analyzer/scans.sqlite3": 170000000},
+      "writes": [
+        ["loaded/two/data/a.txt", 500000, true, true],
+        ["loaded/two/data/a.txt", 1000000, true, false]
+      ]
+    },
+    {
+      "what": "a plugin from a file that is held back makes a file smaller, which it always may, and all that it has is still too much",
+      "files": {"loaded/one/data/a.bin": [1, 60000000], "loaded/one/data/b.txt": [1, 900]},
+      "held": {"loaded/one/data/a.bin": 1000, "loaded/one/data/b.txt": 900},
+      "writes": [
+        ["loaded/one/data/a.bin", 59000000, true, false],
+        ["loaded/one/data/a.bin", 49000000, true, true],
+        ["loaded/one/data/b.txt", 800, true, false]
+      ]
+    }
+  ]
+}

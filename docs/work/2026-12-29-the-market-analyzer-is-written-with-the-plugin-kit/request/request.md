@@ -16,6 +16,8 @@ This is step 11 of the parent item. What is decided already stands in the spec t
 ## What its spec has to answer
 
 - What is deleted first, so that the store never reaches 180 MB. Today nothing is deleted by age, and a year can be more than 100 MB.
+- How a player deletes old records alone. Since 31 December 2026 a store that is full gets nothing new while everything else is saved, and the page says so. But the only way to make room is to delete all of LeafPeek's data in the browser, settings and sessions too. The sentence for the player (`web/library/src/read/held-back.ts`) changes with it.
+- That nothing is lost where one step changes the database and another file: the browser can hold back the one and save the other (`docs/browser-reader.md`, "Who gives up room first").
 - How a label that comes a step late is kept from showing what no longer holds.
 - In which order its parts are moved, so that each can be compared alone.
 

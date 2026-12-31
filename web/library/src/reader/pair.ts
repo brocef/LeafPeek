@@ -1,5 +1,6 @@
 // One store made of two copies that lie in storages of their own. A browser that is killed while it writes can damage one of them, and then deletes it at its next start; the other one is whole.
 // The two are never written at once. Where the copies lie is said in store.ts.
+import type { Into } from "./keeping.js";
 import { type After, answered, PATIENCE, Silent, timer, unlessSilent } from "./silent.js";
 import { type Changed, type Copy, FAR_AHEAD, lengthOf, type List, PART, partsIn, type Store, wholeOf } from "./store.js";
 
@@ -53,8 +54,8 @@ export class Pair {
   }
 
   /** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
-  async open(): Promise<Store> {
-    return (await this.both((copy) => copy.open(), true))!;
+  async open(into?: Into): Promise<Store> {
+    return (await this.both((copy) => copy.open(), true, into))!;
   }
 
   /** Null when there is none. It makes none. */
@@ -62,8 +63,9 @@ export class Pair {
     return this.both((copy) => copy.find());
   }
 
-  /** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
-  private async both(ask: (copy: Copy) => Promise<Store | null>, starts = false): Promise<Store | null> {
+  /** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone
+   * @param into gets the first copy's files while they are looked at, since that copy is taken nearly always */
+  private async both(ask: (copy: Copy) => Promise<Store | null>, starts = false, into?: Into): Promise<Store | null> {
     const get = async (copy: Copy, how = ask) => {
       const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
       return store && this.patient(store);
@@ -83,7 +85,7 @@ export class Pair {
     let one: Look, two: Look, ahead = 0;
     try {
       first.store = await get(first.copy);
-      one = await lookAt(first.store);
+      one = await lookAt(first.store, into);
       try {
         second.store = await get(second.copy);
         two = await lookAt(second.store);
@@ -116,6 +118,7 @@ export class Pair {
     // It may be of a lower format, as after the first save of a new version: each LeafPeek opens older data. But of a newest one with a format that is too new for this LeafPeek nobody here can say that it is damaged.
     const mayStandIn = others.format === its.format || its.format !== undefined && its.format <= this.format && others.format !== undefined && others.format < its.format;
     if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
+    if (taken !== first) into?.none();
     for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }
@@ -264,13 +267,13 @@ function laidOver(path: string, old: Uint8Array, size: number, parts: ReadonlyMa
 }
 
 /** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
-async function lookAt(store: Store | null): Promise<Look> {
+async function lookAt(store: Store | null, into?: Into): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
   if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
   for (const path of whole ? paths : []) {
-    whole &&= list.files.has(path) && await store!.read(path, list.files.get(path)!, () => undefined).catch(async (error: unknown) => {
+    whole &&= list.files.has(path) && await store!.read(path, list.files.get(path)!, (at, bytes) => into?.take(path, list.files.get(path)!, at, bytes)).catch(async (error: unknown) => {
       unlessSilent(error);
       await store!.list();
       return false;

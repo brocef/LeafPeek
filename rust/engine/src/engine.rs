@@ -87,6 +87,8 @@ pub struct Options<'a> {
     /// A folder of items that another program learned (its `learn`), used for a browser's pictures and only ever read. Never name one player's folder for
     /// another player.
     pub learned: Option<PathBuf>,
+    /// Says whether a new file of so many bytes has room, for the pictures that `learn` gets. Without it there is always room.
+    pub room: Option<crate::seen::HasRoom>,
     /// Is told what was found in each picture, for a program that is sent only what changed.
     pub asking: Option<Arc<Asking>>,
     /// Pictures between the looks are read too, for showing alone (`now`), where the input gives them.
@@ -107,6 +109,7 @@ impl Options<'_> {
             keep_last_picture: false,
             keep_samples: None,
             learned: None,
+            room: None,
             asking: None,
             showing: false,
             around,
@@ -452,7 +455,7 @@ struct Core {
 
 impl Core {
     fn new(shared: Arc<Shared>, options: Options) -> Result<Self, String> {
-        let Options { panels, helpers: (known, asked), learn, browser, keep_last_picture, keep_samples, learned, asking, around, .. } = options;
+        let Options { panels, helpers: (known, asked), learn, browser, keep_last_picture, keep_samples, learned, room, asking, around, .. } = options;
         let mut names = BTreeSet::new();
         if let Some(twice) = panels.iter().map(|panel| panel.name()).find(|name| !names.insert(*name)) {
             return Err(format!("two panels are named {twice}"));
@@ -460,7 +463,7 @@ impl Core {
         let log = &around.log;
         let learner = learn.and_then(|folder| {
             let left = |error: std::io::Error| log.error(&format!("new items cannot be learned, since those learned before cannot be read: {error}")); // the file is left as it is
-            SeenItems::new(&folder, around.clone()).map_err(left).ok().map(Learner::new)
+            SeenItems::new(&folder, around.clone()).map_err(left).ok().map(|seen| Learner::new(seen.with_room(room)))
         });
         Ok(Self {
             helpers: Running::new(known, asked, log.clone())?,

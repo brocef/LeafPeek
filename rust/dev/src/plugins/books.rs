@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 use files::Files;
 use host::given::{CoreLog, Level, Line};
 use host::held::Shelf;
-use host::plugins::find;
 use host::settings::{self, Group, Setting, Value};
 use types::{Json, Object};
 use yaml::{Data, Id, Item};
@@ -299,7 +298,7 @@ fn owner(given: &Json) -> Result<(Vec<Setting>, bool), String> {
     }
     if let Some(plugin) = given.get("plugin").and_then(Json::text) {
         let log: host::given::Log = Arc::new(Warnings::default());
-        let all = find(&files::Disk, &[root().join("leafpeek/plugins")], Path::new("python"), &log);
+        let all = crate::process::own_manifests(&log);
         let one = all.iter().find(|one| one.name == plugin).ok_or("no such plugin")?;
         let found = settings::declarations(&one.settings.0, one.settings.1, &one.name, false).0;
         return Ok((settings::for_plugin(one.on, found), settings::TURNED_OFF_ONCE.contains(&plugin)));

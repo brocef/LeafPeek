@@ -15,14 +15,20 @@
 //! **Whether a plugin hangs** is found by its guard, the small worker beside it, which the page's worker asks once a second. Each answer of the guard while the plugin itself
 //! owes one counts, and ten in a row are a hang. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
 //! `blame.rs` of the host.
+//!
+//! **Its files** lie in LeafPeek's folder like any other (`own_files.rs`). It may ask for them before it is ready and while it ends.
+
+mod own_files;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
+use files::Memory;
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
+use host::plugins::room::Room as AllRoom;
 use host::plugins::{End, Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
@@ -173,6 +179,10 @@ type ToDo = Arc<Mutex<Vec<Json>>>;
 pub struct ShutIn {
     /// Which of the page's files each plugin is, by its name.
     files: BTreeMap<String, i64>,
+    /// Where everything of LeafPeek lies, and so each plugin's own files.
+    held: Arc<Memory>,
+    /// Who may use how much of it.
+    room: Arc<AllRoom>,
     clock: Clock,
     runs: Mutex<BTreeMap<i64, Arc<Shut>>>,
     last: Mutex<i64>,
@@ -181,9 +191,9 @@ pub struct ShutIn {
 }
 
 impl ShutIn {
-    pub fn new(files: BTreeMap<String, i64>, clock: Clock) -> Self {
+    pub fn new(files: BTreeMap<String, i64>, held: Arc<Memory>, room: Arc<AllRoom>, clock: Clock) -> Self {
         let view = Mutex::new(View { waits: Waits::No, may_come_again: true });
-        Self { files, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
+        Self { files, held, room, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
     }
 
     /// Those that run or are ending. Nothing is locked afterwards.
@@ -196,6 +206,29 @@ impl ShutIn {
         let run = locked(&self.runs).get(&channel).cloned();
         let came = run.map_or(Came::Nothing, |run| run.heard(text));
         self.then(came)
+    }
+
+    /// What the plugin of this channel wants of its files, with the bytes that came beside it. The page's worker is told what came of it.
+    pub fn file_heard(&self, channel: i64, text: &[u8], bytes: &[u8]) -> Then {
+        let run = locked(&self.runs).get(&channel).cloned();
+        if let Some(run) = run {
+            run.wants_of_its_files(text, bytes);
+        }
+        self.then(Came::Nothing)
+    }
+
+    /// The guard of this channel has bytes for which there may be no room, and asks before it hands them over. The page's worker is told that they may come, or why nothing comes of it.
+    pub fn room_asked(&self, channel: i64, text: &[u8]) -> Then {
+        let run = locked(&self.runs).get(&channel).cloned();
+        if let Some(run) = run {
+            run.asks_for_room(text);
+        }
+        self.then(Came::Nothing)
+    }
+
+    /// LeafPeek is about to end: each plugin has `PATIENCE` seconds to save. How long that is, is the page's worker's to keep.
+    pub fn goodbye(&self) {
+        self.all().iter().for_each(|run| run.ask_to_end());
     }
 
     /// The guard of this channel has answered since it was last asked. Called once a second at most.
@@ -260,13 +293,23 @@ impl Starts for ShutIn {
         let local = settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str()).collect();
         let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
-        let asks = Object::new().with("start", channel).with("file", file).with("name", manifest.name.as_str()).with("manifest", its).with("tables", list(tables));
+        let own_files = own_files::Folder { files: self.held.clone(), path: start.data_folder.to_path_buf(), room: self.room.clone() };
+        let asks = Object::new()
+            .with("start", channel)
+            .with("file", file)
+            .with("name", manifest.name.as_str())
+            .with("manifest", its)
+            .with("tables", list(tables))
+            .with("room", own_files::ROOM as i64)
+            .with("most", own_files.most() as i64);
         locked(&self.to_do).push(asks.into());
         (start.started)();
         let last_answer = (start.clock)();
         let run = Arc::new(Shut {
             channel,
             name: manifest.name.clone(),
+            files: own_files,
+            lacks: Mutex::new(None),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
             room: Mutex::new(Room::new()),
@@ -380,6 +423,9 @@ impl State {
 struct Shut {
     channel: i64,
     name: String,
+    files: own_files::Folder,
+    /// The last file for which there was no room, until there is.
+    lacks: Mutex<Option<own_files::Lacks>>,
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
@@ -436,6 +482,46 @@ impl Shut {
         self.pass_on(&mut state);
         state.behind &= state.owes();
         came
+    }
+
+    /// Whether it still runs. Then it has just given a sign of life.
+    fn lives(&self) -> bool {
+        let mut state = locked(&self.state);
+        if state.over.is_none() {
+            state.last_answer = (self.clock)();
+        }
+        state.over.is_none()
+    }
+
+    fn wants_of_its_files(&self, text: &[u8], bytes: &[u8]) {
+        if self.lives() {
+            self.answers(self.files.does(text, bytes));
+        }
+    }
+
+    fn asks_for_room(&self, text: &[u8]) {
+        if !self.lives() {
+            return;
+        }
+        match self.files.asked(text) {
+            Some(refused) => self.answers(refused),
+            None => locked(&self.to_do).push(Object::new().with("hand_over", self.channel).into()),
+        }
+    }
+
+    fn answers(&self, came: own_files::Came) {
+        let own_files::Came { told, read, lacks, settled } = came;
+        if lacks.is_some() {
+            *locked(&self.lacks) = lacks;
+        } else if settled.is_some() {
+            locked(&self.lacks).take_if(|lacked| Some(&lacked.name) == settled.as_ref()); // it goes on with what has room
+        }
+        let mut answer = Object::new().with("answers", self.channel).with("text", told.written()).with("most", self.files.most() as i64);
+        if let Some((path, size)) = read {
+            answer.set("read", path.to_string_lossy().into_owned());
+            answer.set("size", size as i64);
+        }
+        locked(&self.to_do).push(answer.into());
     }
 
     /// Its guard lives. When the plugin itself still owes an answer, that counts against it. A state that it takes and never draws for is such an answer too: the next state waits for that, so the plugin
@@ -645,6 +731,10 @@ impl Run for Shut {
         locked(&self.state).why.clone()
     }
 
+    fn no_room(&self) -> bool {
+        locked(&self.lacks).is_some()
+    }
+
     fn waiting(&self) -> usize {
         locked(&self.state).sent.len()
     }
@@ -673,6 +763,7 @@ impl Run for Shut {
 
     fn stepped(&self, now: f64) {
         self.intake.stepped(now);
+        locked(&self.lacks).take_if(|lacked| self.files.has_room_now(lacked));
         locked(&self.state).heavy = false;
         let renewed = locked(&self.room).stepped(now); // nothing is locked while the log is written
         if renewed {
@@ -703,7 +794,11 @@ impl Run for Shut {
 
     /// At once, since nothing can wait here. What may wait for its end asks `aside`.
     fn end(&self, _until: f64) -> bool {
-        let forced = locked(&self.state).forced;
+        // One that was told goodbye and is still there had its time: the page's worker waited for it
+        let forced = {
+            let state = locked(&self.state);
+            state.forced || state.over.is_none() && state.ends_at.is_some()
+        };
         self.finish("was ended");
         forced
     }

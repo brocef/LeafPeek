@@ -36,7 +36,18 @@ export type FromPlugin =
   /** One line for its log. */
   | { type: "log"; line: string }
   /** What it does at its end is done. */
-  | { type: "bye" };
+  | { type: "bye" }
+  | OfFiles;
+
+/** What it wants of its files, one thing at a time and also before it has started. With a number of `bytes` the text is followed by a message that holds them. A program writes into its folder by itself. */
+export type OfFiles = { type: "file"; does: "read" | "write" | "append" | "move" | "remove" | "list"; name?: string; to?: string; bytes?: number };
+
+/** What came of it. The bytes of a file that was read come beside it; `there` is false when there is none. */
+export interface FileCame {
+  refused?: string;
+  there?: boolean;
+  files?: { name: string; size: number }[];
+}
 
 /** From a plugin to LeafPeek: everything that it shows now. */
 export interface Draw {

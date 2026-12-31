@@ -27,7 +27,6 @@ look.workspace = true
 picture.workspace = true
 plugin.workspace = true
 python.workspace = true
-quester.workspace = true
 reader.workspace = true
 server.workspace = true
 system.workspace = true

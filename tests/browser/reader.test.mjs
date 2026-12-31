@@ -51,7 +51,7 @@ test("the reader's worker reaches nothing but what lies beside it", { skip: noBr
 
 test("settings, a session and a shop are there after the browser was killed, and with another version", { skip }, async (t) => {
   const versions = [version, `${version}-another`], more = scripts("refusing-worker.js"), profile = join(folderFor(t), "profile");
-  const files = { "index.html": pageWith("/kept.js", '<script src="/tells.js"></script>'), ...scripts("kept.js"), "picture.png": picture("canvas.png"), ...LIBRARY, ...under(versions[0], more), ...under(versions[1], more) };
+  const files = { "index.html": pageWith("/kept.js", '<script src="/tells.js"></script>'), ...scripts("kept.js", "held-store.js"), "picture.png": picture("canvas.png"), ...LIBRARY, ...under(versions[0], more), ...under(versions[1], more) };
   const page = await givenOut(t, files), told = [];
   for (const [visit, wanted] of [[1, "/kill"], [2, "/told"]]) {
     files["visit.json"] = JSON.stringify({ visit, versions });

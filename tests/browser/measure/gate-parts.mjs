@@ -86,7 +86,7 @@ export function added(runs, than, of, takes) {
 
 /** What the reader's own work consists of, as gate-worker.js tells it apart. */
 export const KINDS = {
-  reading: "The calls that read the picture. With Rust the plugins' work and the view are in them",
+  reading: "The calls that read the picture. The work of the plugins inside the program is in them, and without a plugin that is shut in the view too",
   sent: "Handing messages for the plugins to the browser",
   heard: "The plugins' answers: taking and checking them, without the view",
   view: "The last answer that the view waited for, and making the view",

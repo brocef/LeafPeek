@@ -1,5 +1,0 @@
-title: Party Quester
-short_title: Party
-command: [leafpeek, plugin, party_quester]
-events: [stint_ended]
-reads: [inventory, shop, descriptions]  # the pictures of items get their names from NPC shops and descriptions

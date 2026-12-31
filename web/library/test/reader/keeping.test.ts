@@ -47,7 +47,7 @@ it("saves at once when it is asked to, although no save is due", async () => {
 describe("loading", () => {
   it("begins empty in a new browser, and says so", async () => {
     await keeping.load();
-    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, files: 0, bytes: 0, savedAt: null });
+    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
     await step(5000);
     expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
     folder.put("a", "one");
@@ -309,6 +309,17 @@ describe("saving", () => {
     expect(store.all()).toEqual({ a: "2" });
   });
 
+  it("a file that takes the name of another one with the same size and time is not missed", async () => {
+    store.fill({ now: "BBBB", old: "AAAA" });
+    await keeping.load(); // both are put back in the same millisecond
+    const [one, other] = folder.walk().files;
+    expect([one!.size, one!.changed]).toEqual([other!.size, other!.changed]);
+    folder.files.delete("old");
+    folder.move("now", "old");
+    await step(5000);
+    expect(store.all()).toEqual({ old: "BBBB" });
+  });
+
   it("a save that failed is said, tried again after 10 seconds with all that changed, and then forgotten", async () => {
     folder.put("a", "one");
     store.refuses = new DOMException("Failed to write blobs", "DataError");
@@ -381,6 +392,171 @@ describe("saving", () => {
     expect([state().state, store.all()]).toEqual(["on", { a: "two" }]);
   });
 
+});
+
+describe("a store that has no room any more", () => {
+  const DB = "plugin-data/market_analyzer/scans.sqlite3", SETTINGS = "settings/core.yaml", MB = 1_000_000;
+  const RECORDS = [{ what: "databases", plugin: "market_analyzer" }];
+  const lies = () => store.bytesOf(DB);
+  /** Records of three parts, each full of one letter. */
+  const records = (letters: string, last = PART) => Uint8Array.from([...letters].flatMap((letter, n) => Array<number>(n === letters.length - 1 ? last : PART).fill(letter.charCodeAt(0))));
+  const letters = (data = lies()) => data && [...Array(Math.ceil(data.length / PART)).keys()].map((n) => String.fromCharCode(data[n * PART])).join("");
+
+  /** Another large file takes the rest: only 18 parts and 100 bytes are left for the records and the settings. It holds nothing but zeros, and is made only where it is read. */
+  const LARGE = 180 * MB - 18 * PART - 100;
+  const start = async () => {
+    await keeping.load();
+    folder.write(DB, records("a".repeat(17)));
+    folder.put(SETTINGS, "one");
+    folder.files.set("large", { data: { length: LARGE, slice: (from: number, to: number) => new Uint8Array(to - from) } as Uint8Array, changed: now, version: 1, made: 1, parts: [] });
+    await step(1);
+    expect(state()).toMatchObject({ state: "on", heldBack: [] });
+  };
+
+  it("is held back by itself and stays as it was last, whole; all else is saved, and it comes back by itself with everything", async () => {
+    await start();
+    folder.write(DB, records(`b${"a".repeat(18)}`)); // one part has other bytes, and two are new
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect(state()).toMatchObject({ state: "on", heldBack: RECORDS });
+    expect([letters(), store.held!.files.get(DB), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), 17 * PART, "two"]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([[DB, 17 * PART]]);
+
+    // It goes on changing, and nothing is saved for that
+    const saves = store.save.mock.calls.length;
+    folder.write(DB, records(`bc${"a".repeat(18)}`));
+    await step(1000);
+    expect([store.save.mock.calls.length, folder.holdBack.mock.calls.length]).toEqual([saves, 1]);
+
+    folder.files.delete("large");
+    await step(1000);
+    expect(letters()).toBe(`bc${"a".repeat(18)}`);
+    expect(state()).toMatchObject({ state: "on", heldBack: [], bytes: 20 * PART + 3 });
+    // Only what had changed since its own last save was given
+    const [changed] = store.save.mock.calls.at(-1)!;
+    expect([...changed.get(DB)!.parts.keys()]).toEqual([0, 1, 17, 18, 19]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([]);
+  });
+
+  it("the last save of LeafPeek says that all is well, since the player knows what is held back", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "three");
+    expect(await keeping.last()).toBeNull();
+    expect([letters(), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), "three"]);
+  });
+
+  it("is saved whole when another program has the files meanwhile, whose numbers say nothing of its last save", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    await step(1000);
+    const large = folder.files.get("large")!;
+    folder.files.delete("large");
+    folder.anew();
+    folder.files.set("large", large);
+    folder.put(SETTINGS, "two");
+    await step(1000); // a save of the new program, with the records still held back
+    expect([letters(), text(store.bytesOf(SETTINGS)), folder.holdBack.mock.calls.length]).toEqual(["a".repeat(17), "two", 2]);
+    folder.files.delete("large");
+    await step(1000);
+    expect([letters(), state().heldBack]).toEqual(["b".repeat(20), []]);
+  });
+
+  it("a new one that never had room is not listed, and nothing is damaged at the next visit", async () => {
+    await start();
+    const other = "plugin-data/debugger/new.sqlite3";
+    folder.write(other, records("c".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect([store.held!.files.has(other), store.bytesOf(other), text(store.bytesOf(SETTINGS))]).toEqual([false, undefined, "two"]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([[other, null]]);
+    expect(state().heldBack).toEqual([{ what: "databases", plugin: "debugger" }]);
+  });
+
+  it("stays when LeafPeek deletes it in memory together with one that grew, as with a damaged one that is put aside", async () => {
+    await start();
+    const aside = "plugin-data/market_analyzer/scans-damaged.sqlite3";
+    folder.move(DB, aside);
+    folder.write(DB, records("n".repeat(3)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect([letters(), store.bytesOf(aside), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), undefined, "two"]);
+    folder.files.delete("large");
+    await step(1000);
+    expect([letters(), letters(store.bytesOf(aside))]).toEqual(["nnn", "a".repeat(17)]);
+  });
+
+  it("is held back from the first save of the next visit on, when it was over the limit already", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    keeping.close();
+    // The next visit begins with what is kept, to which another file was added meanwhile, as by an older LeafPeek that let more in
+    const next = new MadeUpFolder(() => now), more = 5 * PART;
+    store.files.set("added", new Uint8Array(more));
+    store.held = { ...store.held!, files: new Map([...store.held!.files, ["added", more]]) };
+    next.files.set("large", folder.files.get("large")!);
+    [folder, store.close] = [next, vi.fn()];
+    const read = store.read;
+    store.read = async (path, size, take) => { if (path !== "large") return read(path, size, take); take(0, new Uint8Array(1)); return true; };
+    const took = folder.take;
+    folder.take = vi.fn((path: string, size: number, at: number, given: Uint8Array) => { if (path !== "large") took(path, size, at, given); else folder.files.set("large", { data: { length: LARGE } as Uint8Array, changed: now, version: 1, made: 1, parts: [] }); });
+    keeping = make();
+    await keeping.load();
+    expect(state()).toMatchObject({ state: "on", heldBack: [], lost: [] });
+    folder.write(DB, records("c".repeat(18)));
+    folder.put(SETTINGS, "three");
+    await step(1000);
+    expect([letters(), text(store.bytesOf(SETTINGS)), state().heldBack]).toEqual(["a".repeat(17), "three", RECORDS]);
+  });
+
+  it("is listed with the size that lies there, when the last save of it seemed to have failed", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(18)));
+    const { save } = store, other = store;
+    store.save = vi.fn(async (...given: Parameters<typeof save>) => { await save(...given); throw new Error("the connection was lost"); });
+    await step(1000);
+    expect(state().state).toBe("failing");
+    [store.save, store.gone] = [save, "closed"];
+    find.mockImplementation(async () => { other.gone = null; return other; });
+    await step(1);
+    folder.write(DB, records("c".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(10_000);
+    expect([state().state, state().heldBack, letters(), store.held!.files.get(DB), text(store.bytesOf(SETTINGS))]).toEqual(["on", RECORDS, "b".repeat(18), 18 * PART, "two"]);
+  });
+
+  it("a session that ends meanwhile is in the list at the next visit, also where the list passes 1 MB", async () => {
+    await start();
+    const LIST = "plugin-data/progression_tracker/sessions.jsonl", CURRENT = "plugin-data/progression_tracker/current.json";
+    folder.write(DB, records("b".repeat(20)));
+    folder.write(LIST, new Uint8Array(999_900).fill(65));
+    folder.put(CURRENT, "it runs");
+    await step(1000);
+    expect([state().heldBack, text(store.bytesOf(CURRENT))]).toEqual([RECORDS, "it runs"]);
+    // As the Tracker does it: the line, and then the session's own file goes
+    folder.write(LIST, new Uint8Array(1_000_300).fill(66));
+    folder.files.delete(CURRENT);
+    await step(1000);
+    expect([state().heldBack, store.held!.files.get(LIST), store.bytesOf(LIST)!.at(-1), store.bytesOf(CURRENT)]).toEqual([RECORDS, 1_000_300, 66, undefined]);
+  });
+
+  it("a save that failed while it was held back loses nothing of it", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "between");
+    await step(1000);
+    expect(state().heldBack).toEqual(RECORDS);
+    folder.put(SETTINGS, "two");
+    store.refuses = new Error("not now");
+    await step(1000);
+    expect(state()).toMatchObject({ state: "failing", heldBack: [] }); // whoever hears of it would say that everything else is saved
+    store.refuses = null;
+    folder.files.delete("large");
+    await step(10_000);
+    expect([letters(), text(store.bytesOf(SETTINGS)), state().state]).toEqual(["b".repeat(20), "two", "on"]);
+  });
 });
 
 describe("a store whose connection the browser has ended", () => {
@@ -727,7 +903,7 @@ describe("with two copies", () => {
   });
   const begin = async () => {
     const both = pair();
-    keeping = new Keeping({ open: () => both.open(), find: () => both.find() }, folder, 1, (one) => told.push(one), () => now, () => now);
+    keeping = new Keeping({ open: (into) => both.open(into), find: () => both.find() }, folder, 1, (one) => told.push(one), () => now, () => now);
     await keeping.load();
   };
   beforeEach(() => { places = [new Place(), new Place()]; });
@@ -787,6 +963,143 @@ describe("with two copies", () => {
     copy.refuses = null;
     await step(10_000);
     expect([state().state, given(copy), lies(copy), copy.files.size]).toEqual(["on", { [DATABASE]: "all" }, inFolder(), 0]);
+  });
+
+  describe("the first one's files go into the folder while it is looked at", () => {
+    /** How often each copy was asked for a file. */
+    let reads: Mock<Store["read"]>[];
+    const holds = (first: [number, Record<string, string>], second: [number, Record<string, string>]) => {
+      reads = [first, second].map(([count, files], n) => {
+        const there = places[n].holds(count, files), read = vi.fn(there.read);
+        there.read = read;
+        return read;
+      });
+    };
+    const seen = () => [state().state, folder.all(), ...reads.map((read) => read.mock.calls.length)];
+
+    it("and are not read again, when that one is taken", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "one", b: "two" }, 2, 2]);
+      await step(1000);
+      expect(copies().map(({ save }) => save.mock.calls.length)).toEqual([0, 0]); // nor saved anew
+      folder.put("a", "ONE");
+      await step(1000);
+      for (const copy of copies()) expect([given(copy), copy.all()]).toEqual([{ a: "all" }, { a: "ONE", b: "two" }]);
+    });
+
+    it.each([["the first", 7], ["the second", 8]])("and count as kept when %s one is taken: a store that is over its limit already stays whole in both copies when a setting changes", async (_, count) => {
+      // More files of a plugin from a file than all such plugins may have by now. Were they new ones, they would be held back with nothing kept, and deleted
+      const files = { "settings/core.yaml": "one", ...Object.fromEntries(Array.from({ length: 201 }, (_, n) => [`loaded/a/data/${n}`, "x"])) };
+      holds([7, files], [count, files]);
+      await begin();
+      expect(state()).toMatchObject({ state: "on", files: 202 });
+      folder.put("settings/core.yaml", "two");
+      expect(await keeping.last()).toBeNull(); // so many files take more turns than a step waits for
+      expect(state()).toMatchObject({ state: "on", heldBack: [], files: 202 });
+      for (const copy of copies()) expect(copy.all()).toEqual({ ...files, "settings/core.yaml": "two" });
+      expect(given(copies()[count - 7])).toEqual({ "settings/core.yaml": "all" }); // the other one gets all when it was behind
+    });
+
+    it("and are out of it again when the second one is newer, also a file that only the first one has", async () => {
+      holds([7, { a: "old", gone: "x" }], [8, { a: "new" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new" }, 2, 2]);
+    });
+
+    it("and are out of it again when the second one is newer and has the same files with the same sizes", async () => {
+      holds([7, { a: "old", b: "two" }], [8, { a: "new", b: "TWO" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new", b: "TWO" }, 2, 4]); // no size tells that the files are others
+    });
+
+    it("and are out of it again when the second one stands in for the damaged first one", async () => {
+      holds([8, { a: "new", b: "two", c: "three" }], [7, { a: "old", b: "two" }]);
+      copies()[0].files.set("b", bytes("t"));
+      await begin();
+      expect(seen()).toEqual(["on", { a: "old", b: "two" }, 2, 4]);
+    });
+
+    it("and a damaged one of them is not there, when the player is asked", async () => {
+      holds([8, { a: "one", b: "two", c: "three" }], [5, { a: "old" }]);
+      copies()[0].files.set("b", bytes("t"));
+      const beginning = begin();
+      await settled();
+      expect([...seen(), state().lost]).toEqual(["damaged", { a: "one", c: "three" }, 4, 1, ["b"]]); // "a" is not read again
+      keeping.goOn("without the lost files");
+      await beginning;
+      expect([state().state, folder.all()]).toEqual(["on", { a: "one", c: "three" }]);
+    });
+
+    it.each([[true], [false]])("piece by piece: one of more than 1 MB with a later part of the right length (%s) counts only when all of it came", async (right) => {
+      const size = 1_500_000; // the real store gives 1 MB at once, so part 300 comes with its second piece
+      holds([7, { a: "one" }], [7, { a: "one" }]);
+      for (const copy of copies()) {
+        copy.parts.set(DATABASE, new Map(cut(large(1, size)).parts));
+        copy.held!.files.set(DATABASE, size);
+        if (!right) copy.parts.get(DATABASE)!.set(300, new Uint8Array(5));
+      }
+      const beginning = begin();
+      await settled();
+      expect(folder.take.mock.calls.some(([path, , at]) => path === DATABASE && at === 0)).toBe(true); // its beginning had come
+      expect([state().state, state().lost, folder.files.has(DATABASE), folder.files.has("a")]).toEqual(right ? ["on", [], true, true] : ["damaged", [DATABASE], false, true]);
+      if (right) expect([lies(copies()[0]), reads[0].mock.calls.length]).toEqual([inFolder(), 2]);
+      keeping.goOn("without the lost files");
+      await beginning;
+      expect(folder.files.has(DATABASE)).toBe(right);
+    });
+
+    it("and are read once more when the folder did not take one of them, which says nothing about the copy", async () => {
+      holds([8, { a: "new", b: "two" }], [7, { a: "old", b: "two" }]);
+      const { take } = folder;
+      let refuses = true;
+      folder.take = vi.fn((path, size, at, data) => {
+        if (path === "b" && refuses) {
+          refuses = false;
+          throw new Error("not now");
+        }
+        take(path, size, at, data);
+      });
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new", b: "two" }, 4, 2]);
+    });
+
+    it("and none of them stays when they are from a newer LeafPeek", async () => {
+      holds([7, { a: "one" }], [7, { a: "one" }]);
+      for (const copy of copies()) copy.held!.format = 2;
+      const beginning = begin();
+      await settled();
+      expect([state().state, folder.all()]).toEqual(["newer", {}]);
+      keeping.goOn("keep nothing");
+      await beginning;
+      expect([state().state, folder.all()]).toEqual(["off", {}]);
+    });
+
+    it("and none of them stays when the browser ends the connection in the middle", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      const [first] = copies();
+      reads[0].mockImplementation(async (path, _, take) => {
+        if (path === "a") take(0, bytes("one"));
+        else first.gone = "closed";
+        return path === "a" || Promise.reject(new Error("a read"));
+      });
+      await begin();
+      expect([state().state, state().lost, folder.all()]).toEqual(["off", [], {}]);
+      expect(state().why).toContain("The database connection is closing");
+    });
+
+    it("and none of them stays when the folder does not take one, which is told as its error and not as damage", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      const { take } = folder;
+      folder.take = vi.fn((path, size, at, data) => {
+        if (path === "b") throw new Error("the folder is full");
+        take(path, size, at, data);
+      });
+      await begin();
+      expect([state().state, state().lost, folder.all()]).toEqual(["off", [], {}]);
+      expect(state().why).toContain("the folder is full");
+      expect(copies().map(({ save }) => save.mock.calls.length)).toEqual([0, 0]);
+    });
   });
 });
 

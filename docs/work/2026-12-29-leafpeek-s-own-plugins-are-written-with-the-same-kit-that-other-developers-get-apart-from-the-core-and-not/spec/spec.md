@@ -261,6 +261,14 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 
 **Files.** `leafpeek.files` has `read`, `write`, `append`, `remove` and `list`. A name is one word with an ending, without a folder. `write` is whole or did not happen. A file has at most 1 MB; the database is the exception.
 
+*Added in step 5a, 31 December 2026:*
+
+- **`move` and `readBytes`,** and bytes beside texts in `write` and `append`. A plugin puts a damaged file aside under another name, and such a file may be no text. `move` never takes the place of another file.
+- **A name has small letters only,** `a` to `z`, digits, `_` and `-`, begins with a letter or a digit, and has at most 100 letters. Windows and a Mac take `List.json` and `list.json` for one file, so in Node the second would overwrite the first, and in the browser it would not. The names that Windows keeps for itself are refused everywhere, since the same plugin has to run there under `leafpeek run`.
+- **Every plugin has the same room so far:** 5 MB and 200 files, which is what this section gives to one from a file whose manifest says nothing. Step 5b divides the room, and the manifest has no field for it yet.
+- **An `append` is whole or did not happen, too.**
+- **A plugin's function may be `async`,** so that it can read its files first. It has 10 seconds for that, by the rule for one that hangs. Its files can be had before it is ready.
+
 **A database.** The Market Analyzer needs one. Its store has 10 tables with 10 indexes. About 60 questions join, group and sort them, and look at 30 days of listings at a time. A comment in its code says that a year's records are more than 100 MB (`market/src/db.rs:237`).
 
 **The kit offers SQLite, and it runs inside the plugin's own worker.** It is SQLite with a thin layer in Rust, built as a small WebAssembly program of its own (`rust/kit-store`) from the package `rusqlite`, which LeafPeek has already. No package is added.
@@ -366,6 +374,7 @@ Hostile code can go around the kit and send anything that a browser can send. So
 - **The pace is counted over several seconds,** because the guard and the reader can stand still, and what an honest plugin said meanwhile comes all at once. With one second in the guard a pause of 1.3 seconds ended a plugin that only wrote a log. The numbers follow from the kit's limit of 100 lines a second and from standstills of 5 seconds (T1 saw answers after 4.5). `allowed.ts` works them out: 25 drawings a second are left beside the lines, and LeafPeek asks for 5 at most.
 - **What a flood can cost for that:** up to 2,000 messages with 40,000,000 letters reach the reader before the plugin is ended, where it was a tenth of it. Measured without the core, which does not look into them yet: the reader was held up for 12 ms at most, in Chromium, Firefox and WebKit, 9 floods each.
 - **Files have a budget over time.** In any 10 seconds a plugin may hand over at most three times the room that it was given, also when it writes the same file again and again. A file counts at least as 64 KB. Files count against this budget alone and not among the 200 messages: a plugin that writes 200 small files one after the other does nothing wrong, and was ended for it in the trial. The next one goes over only when the reader has taken the last.
+  - *Added in step 5a:* reading, moving, removing and listing count as 64 KB each as well, since they cost the reader work too. The budget is looked at in the guard and in the reader's TypeScript (`allowed.ts`), as the pace is, and names, lengths, room and number in the core. The kit waits by itself before the budget is reached, so an honest plugin is slowed down and not ended for it; only a start that needs more than its 10 seconds because of that counts as hanging. The kit keeps 1 MB of the budget back until the goodbye, for what is saved at the end.
 - **The reader checks all of that once more,** and then the form, the names and the amounts, with the core's strict check. A text that is nested deeper than 900 is refused (`types/src/json_reader.rs:13`). The kind, the length and the pace are checked in the reader's TypeScript (`channels.ts`), before a text is copied into the core's memory; the rest is checked in the core.
 - **Of drawings that take long to read, only one is looked into between two steps.** The heaviest text that is taken needs some 30 ms on this Mac, and two could otherwise follow each other at once. The newest one waits and is not lost.
 - **Of one plugin at most 8,000,000 letters are copied into the core between two steps** (added while step 3c was built). Of the drawings beyond that the newest waits for the next step, and lines are only counted. 2,000 drawings of 20,000 Korean letters took up to 93 ms without this, and 22 with it.
@@ -510,11 +519,13 @@ The browser's clock there has steps of 0.1 ms, so smaller numbers are not known.
 | Added to the reader's own work for each picture | 2 ms at 95 of 100 |
 | From the picture to the finished view, more than today | 20 ms at 95 of 100 |
 | Party Quester's own time for each state | 5 ms at 95 of 100 |
-| Memory for one plugin with the item table | 40 MB |
+| Memory for one plugin with the item table, the middle of the counts over a run | 45 MB |
 | Memory for four plugins, with their guards | 120 MB |
 | Reading to the first drawing, more than today, with four plugins | 300 ms |
 
 **Four plugins** are four copies of Party Quester under different names, since no other one is moved by then.
+
+**The memory for one plugin** was 40 MB until 31 December 2026. Measured were 40.7 in the middle of a run. The owner then allowed 45: an empty plugin already takes 34.7, so most of it is the browser's own, and the memory does not go on growing.
 
 If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured with the real four before the Market Analyzer's Rust version goes.
 
