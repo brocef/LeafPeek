@@ -83,7 +83,8 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
 
   const step = (more: object = {}) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, ...more });
   const heard: [program: number, channel: number, text: string][] = [], gone: unknown[][] = [];
-  let made = 0, breaks = false;
+  let made = 0, breaks = false, lived = 0;
+  const started = vi.spyOn((await import("../../src/reader/plugins/channels.js")).Channels.prototype, "start"), hears = () => started.mock.calls[0]![1];
   const start = { start: 1, file: 1, name: "one", manifest: { events: [], reads: [] }, tables: ["maps"] }, hello = { to: 1, text: "hello" };
   const make = () => {
     const number = (made += 1);
@@ -95,7 +96,7 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
         looks();
         return text === "goes" ? step({ plugins: [{ end: 1 }] }) : "";
       },
-      plugin_gone: (...how: unknown[]) => { gone.push(how); looks(); return ""; } } as unknown as Called;
+      guard_answered: () => { lived += 1; }, plugin_gone: (...how: unknown[]) => { gone.push(how); looks(); return ""; } } as unknown as Called;
   };
   work(async () => ({ format: 1, folder: {}, make, anew: () => undefined, plugins: ["no file", "the file"] }) as unknown as Program);
   const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
@@ -119,12 +120,17 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   await until(() => heard.length === 2);
   expect(heard).toEqual([[1, 1, '{"type":"ready"}'], [1, 1, "a drawing"]]);
 
-  // Of a flood of drawings the first 8 are handed over at once, and of the others the newest with the next step
+  // Of a flood of drawings the first 7 or 8 are handed over at once, and of the others the newest with the next step
   const drawing = (number: number) => String(number).padEnd(900_000, "x");
   for (let number = 10; number < 30; number += 1) first.port.postMessage(drawing(number));
   first.port.postMessage('{"type":"log","line":"x"}'); // a short line passes it, and a short drawing would take its place
   const numbers = () => heard.map(([, , text]) => text.slice(0, 5)).slice(2);
+  await until(() => heard.length === 11);
+  hears().lives!(); // the last one waits for the step, so the plugin has answered
+  expect(lived).toBe(0);
   await until(() => heard.length === 12);
+  hears().lives!();
+  expect(lived).toBe(1);
   expect(numbers()).toEqual([...["10", "11", "12", "13", "14", "15", "16", "17"].map((number) => `${number}xxx`), '{"typ', "29xxx"]);
   heard.length = 2;
 
