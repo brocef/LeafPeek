@@ -104,8 +104,8 @@ impl Speaks for Spills {
     }
 }
 
-/// Shows what a page hands it, as Party Quester does with a party's names. That one is written with the plugin kit, and its own log is looked at in a page
-/// (`tests/browser/party-quester-in-a-page.test.mjs`), where alone it is handed anything.
+/// Shows what a page hands it, as Party Quester does with a party's names. That one is written with the plugin kit, and what it writes into its log is looked at in
+/// `plugins/test/party-quester.test.ts`.
 #[derive(Default)]
 struct IsHanded(String);
 
