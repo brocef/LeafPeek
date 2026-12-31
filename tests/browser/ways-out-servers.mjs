@@ -3,7 +3,7 @@ import { createSocket } from "node:dgram";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { createServer as createPlainServer } from "node:net";
-import { closed } from "./page.mjs";
+import { afterwards, closed } from "./page.mjs";
 
 const FONT = "application/octet-stream";
 /** What each way needs for an answer, so that it goes on to its end where it is open. */
@@ -52,13 +52,13 @@ export async function servers(t, who, secure) {
   const arrived = new Arrived();
   const gives = (asked, answer) => { arrived.put({ where: "other", ...wayOf(asked.url) }); answerTo(asked, answer); };
   const other = secure ? createSecureServer(secure, gives) : createServer(gives);
-  t.after(() => closed(other));
+  afterwards(t, () => closed(other));
   // Stands for the overlay's port 8773, on which a LeafPeek of this computer may listen
   const overlay = createPlainServer((socket) => { socket.on("error", () => {}); socket.once("data", (data) => { arrived.put({ where: "overlay", by: decodeURIComponent(/^GET \/(\S*)/.exec(String(data))?.[1] ?? "nobody") }); socket.destroy(); }); });
-  t.after(() => new Promise((settle) => overlay.close(settle)));
+  afterwards(t, () => new Promise((settle) => overlay.close(settle)));
   const portFor = async (way, by) => {
     const socket = createSocket("udp4");
-    t.after(() => new Promise((settle) => socket.close(settle)));
+    afterwards(t, () => new Promise((settle) => socket.close(settle)));
     socket.on("message", () => arrived.put({ where: "packets", way, by }));
     return bound(socket, "bind");
   };

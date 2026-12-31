@@ -56,14 +56,17 @@ const stopped = () => process.exit(1); // which ends the browsers too
 
 /** Starts this program, and ends it at the latest when this one ends. On Windows that holds however this one ends, since Node ties what it starts to itself there. Elsewhere a program that is killed ends nothing.
  * @param log the number of an open file for what the program writes
- * @returns what `spawn` gives, with `ended`: a promise of its exit code, or of the signal that ended it */
+ * @returns what `spawn` gives, with `ended`: a promise of its exit code, or of the signal that ended it. And with `gone`: a promise that it and all that it started itself have ended. A browser's helpers hold files
+ *   of its profile for a moment longer. They hold its way out too, which closes with the last of them */
 export function tied(file, words, log = "ignore") {
-  const child = spawn(file, words, { stdio: ["ignore", "ignore", log] });
+  const child = spawn(file, words, { stdio: ["ignore", "pipe", log] });
+  child.stdout.resume(); // nobody reads what it says there
   if (running.size === 0) {
     process.on("exit", endAll);
     for (const signal of SIGNALS) process.on(signal, stopped);
   }
   running.add(child);
+  child.gone = new Promise((settle) => { child.once("close", () => settle()); });
   child.ended = new Promise((settle) => {
     const over = (how) => {
       if (!running.delete(child)) return;

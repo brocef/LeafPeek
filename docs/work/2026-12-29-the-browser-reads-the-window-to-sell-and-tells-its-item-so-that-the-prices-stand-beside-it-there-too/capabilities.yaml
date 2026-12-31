@@ -1,0 +1,11 @@
+# The prices stand beside the game's window "To sell" where the game is shared from a browser too.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/reading/player-shops
+  - leafpeek.capabilities/reading/inventory
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
