@@ -6,6 +6,7 @@ import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BUILT, filesOf, folderFor, givenOut, hasEnded, noBrowser, noLibrary, pageWith, played, scripts } from "./page.mjs";
+import { noVersion04, version04 } from "./version-04.mjs";
 
 const skip = noBrowser() || noLibrary();
 const LIBRARY = filesOf("lib/", join(BUILT, "reader"));
@@ -13,11 +14,12 @@ const KILLS = 100; // with two copies
 const LIMIT = 60; // seconds for one word of the browser
 const DELETED = "corrupted (and deleted) database"; // what Chromium writes when it has done that
 const WHOLE = ["a", "folder/b", "folder/c"].map((path) => [path, true, true]);
+const LARGE = "plugin-data/scans.sqlite3"; // of states.js
 
 /** The page that saves, always with the same profile. `how` is said in the worker's file. Gives a function that has a browser open it, and the page. */
-async function aPageThatSaves(t, how, worker = "store-worker.js") {
+async function aPageThatSaves(t, how, worker = "store-worker.js", more = {}) {
   const folder = folderFor(t), profile = join(folder, "profile");
-  const page = await givenOut(t, { "index.html": pageWith("/start.js"), "start.js": `new Worker("/${worker}", { type: "module", name: "${how}" });`, ...scripts(worker, "first-version.js"), ...LIBRARY });
+  const page = await givenOut(t, { "index.html": pageWith("/start.js"), "start.js": `new Worker("/${worker}", { type: "module", name: "${how}" });`, ...scripts(worker, "states.js", "first-version.js"), ...LIBRARY, ...more });
   return { folder, profile, page, started: (log, does, more) => page.visit(profile, does, { log: join(folder, log), ...more }) };
 }
 
@@ -32,8 +34,8 @@ function chances(seed) {
 
 /** Kills a browser that saves without a pause, each time after a few saves and at any moment of one. `check` gets what each start found, the last save that was confirmed before it, and whether the browser says that it deleted a
  * database, and gives the save that counts as confirmed from there on. */
-async function killedAgainAndAgain(t, how, kills, check) {
-  const { folder, page, started } = await aPageThatSaves(t, how), chance = chances(9);
+async function killedAgainAndAgain(t, how, worker, kills, check) {
+  const { folder, page, started } = await aPageThatSaves(t, how, worker), chance = chances(9);
   let confirmed = 0, most = 0;
   for (let start = 0; start <= kills; start += 1) {
     await started(`${start}.log`, async () => {
@@ -57,7 +59,7 @@ async function killedAgainAndAgain(t, how, kills, check) {
 
 test("a browser killed while it saves holds the last confirmed save whole, or says that it deleted all", { skip }, async (t) => {
   const refusals = [];
-  await killedAgainAndAgain(t, "one copy", 20, (start, left, confirmed, deleted) => {
+  await killedAgainAndAgain(t, "one copy", "store-worker.js", 20, (start, left, confirmed, deleted) => {
     const counts = deleted ? 0 : confirmed;
     if (deleted || !start) assert.deepEqual([left.number, left.files], [0, []], `start ${start}, deleted ${deleted}`); // nothing at all: a list without its files would be a fault of ours
     else {
@@ -71,23 +73,36 @@ test("a browser killed while it saves holds the last confirmed save whole, or sa
   assert.deepEqual(refusals, [{ before: first, why: "DataCloneError", after: first, later: { savedAt: 3, files: [["b", "two"], ["c", "three"]] }, heldBefore: null, found: 3, lost: "deleted", closed: "InvalidStateError", none: null, made: false }]);
 });
 
+/** Of copies that are right: their numbers. */
+function numbersOf(copies, where) {
+  assert.deepEqual(copies.map(({ wrong }) => wrong), [[], []], `${where}: ${JSON.stringify(copies)}`);
+  return copies.map(({ number }) => number);
+}
+
+const DAMAGED = "when one copy's files are damaged the other one is taken, and makes it good";
+
 test("with two copies nothing that was confirmed is lost, though the browser deletes one of them", { skip }, async (t) => {
+  // Large files in parts, of which each save writes only what has changed, cuts and deletions too. Each copy is compared with the state of the number in its own list
   const lost = [0, 0];
-  const saves = await killedAgainAndAgain(t, "two copies", KILLS, (start, left, confirmed, deleted) => {
-    if (!start) assert.deepEqual([left.number, left.files], [0, []]);
+  let apart = 0;
+  const saves = await killedAgainAndAgain(t, "", "states-worker.js", KILLS, (start, left, confirmed, deleted) => {
+    const where = `start ${start}, ${confirmed} confirmed, deleted ${deleted}`, numbers = numbersOf(left.copies, where), there = numbers.filter((number) => number !== null);
+    if (!start) assert.deepEqual([left.number, numbers], [0, [null, null]]);
     else {
-      assert.ok(left.number >= confirmed, `start ${start}: ${left.number} was left, and ${confirmed} had been confirmed; copies ${JSON.stringify(left.copies)}, deleted ${deleted}`);
-      assert.deepEqual(left.files, WHOLE, `start ${start}`);
-      left.copies.forEach((number, n) => { lost[n] += number === null; });
+      assert.ok(left.number >= confirmed && left.number === Math.max(...there), `${where}: ${left.number} was left, of ${numbers}`);
+      assert.ok(left.number - Math.min(...there) <= 1, `${where}: a save is in both copies before the next one begins, and not ${numbers}`);
+      apart += there.length === 2 && numbers[0] !== numbers[1];
+      numbers.forEach((number, n) => { lost[n] += number === null; });
     }
     return confirmed;
   });
-  t.diagnostic(`${KILLS} kills, ${saves} saves. The browser deleted the first copy ${lost[0]} times and the second one ${lost[1]} times.`);
+  t.diagnostic(`${KILLS} kills, ${saves} saves. After ${apart} kills one copy was a save behind the other. ${lost.some(Boolean) ? `The browser deleted the first copy ${lost[0]} times and the second one ${lost[1]} times.`
+    : `The browser deleted none, so this run shows only that kills do no harm. What happens when a copy goes is tried in "${DAMAGED}".`}`);
 });
 
-test("when one copy's files are damaged the other one is taken, and makes it good", { skip }, async (t) => {
+test(DAMAGED, { skip }, async (t) => {
   // The damage is done by hand here, since a kill does it only once in about 70 times
-  const { folder, profile, page, started } = await aPageThatSaves(t, "two copies, 3 saves");
+  const { folder, profile, page, started } = await aPageThatSaves(t, "3 saves", "states-worker.js");
   for (const [start, damaged] of [null, "IndexedDB/*.leveldb", "WebStorage/*/IndexedDB/*.leveldb", "IndexedDB/*.leveldb"].entries()) {
     if (damaged) {
       const logs = globSync(`${damaged}/*.log`, { cwd: join(profile, "Default") });
@@ -102,7 +117,8 @@ test("when one copy's files are damaged the other one is taken, and makes it goo
       const { where, what: left } = await page.get(LIMIT), kept = Array(2).fill(3 * start || null);
       if (damaged) kept[Number(damaged.startsWith("Web"))] = null;
       assert.equal(where, "/left");
-      assert.deepEqual([left.number, left.files, left.copies], [3 * start, start ? WHOLE : [], kept], readFileSync(join(folder, `${start}.log`), "utf8").slice(-2000));
+      const log = readFileSync(join(folder, `${start}.log`), "utf8").slice(-2000);
+      assert.deepEqual([left.number, numbersOf(left.copies, log)], [3 * start, kept], log);
       for (const n of [1, 2, 3]) assert.deepEqual(await page.get(LIMIT), { where: "/saved", what: 3 * start + n });
       browser.kill(); // asked to end, and not killed, which could damage the other one too
       assert.ok(await hasEnded(browser));
@@ -209,17 +225,81 @@ test("what the first version kept in one copy is taken over whole, and also what
   assert.deepEqual(seen.damaged, { taken: 0, copies: [empty, { count: 1, files: {} }], remembered: false });
 });
 
-for (const moment of ["before the second", "during the second", "before the first", "during the first"]) { // the second copy is written first, so "before the first" is the moment between the two
-  test(`a browser killed ${moment} copy of the very first save after the update loses nothing of the one copy`, { skip }, async (t) => {
-    const { page, started } = await aPageThatSaves(t, moment, "first-save-worker.js");
-    await started("log", async () => assert.deepEqual(await page.get(LIMIT), { where: "/kill", what: moment.split(" ").at(-1) }));
-    const { where, what: left } = await started("later.log", async () => {
-      let word = await page.get(LIMIT);
-      while (word.where === "/saved") word = await page.get(LIMIT); // the kill came a moment after its end
-      return word;
+/** What is saved while the browser is killed (first-save-worker.js): the numbers in the copies before it, which copy is written first, and how many files above 64 KB each copy has as one value before it. */
+const SAVED = {
+  "a file of version 0.4": { before: [2, 2], first: 0, large: [1, 1], skip: noVersion04() },
+  "one copy of the first version": { before: [2, null], first: 1, large: [1, 0] },
+  "a cut and a deletion": { before: [1, 1], first: 0, large: [0, 0] },
+  "a copy that was behind": { before: [2, 1], first: 1, large: [0, 0] },
+};
+/** Which of the two saves, the one before or this one, the copy that is written first can have after the kill, and the other one. */
+const [OLD, NEW, EITHER] = [[0], [1], [0, 1]];
+const MOMENTS = { "before the first write": [OLD, OLD], "during the first write": [EITHER, OLD], "between the two copies": [NEW, OLD], "during the second write": [NEW, EITHER] };
+
+/** Has the browser killed at that moment, and gives a function that starts it again and says what it finds. */
+async function killedAt(t, what, moment, more = {}) {
+  const { page, started } = await aPageThatSaves(t, `${what}, ${moment}`, "first-save-worker.js", { ...(what.includes("0.4") && version04()), ...more });
+  await started("log", async () => assert.deepEqual(await page.get(LIMIT), { where: "/kill", what: moment }));
+  return () => started("later.log", async () => {
+    let word = await page.get(LIMIT);
+    while (word.where !== "/left") word = await page.get(LIMIT); // the kill came a moment after the save's end
+    return [word.what, (await page.get(LIMIT)).what];
+  });
+}
+
+for (const [what, { before, first, large, skip: why }] of Object.entries(SAVED)) {
+  for (const [moment, may] of Object.entries(MOMENTS)) {
+    test(`a browser killed ${moment} of a save: ${what}`, { skip: skip || why }, async (t) => {
+      const [left, again] = await (await killedAt(t, what, moment))(), numbers = numbersOf(left, "after the kill"), next = Math.max(...before) + 1;
+      for (const n of [0, 1]) {
+        const allowed = may[n === first ? 0 : 1].map((isNew) => (isNew ? next : before[n]));
+        assert.ok(allowed.includes(numbers[n]), `copy ${n} has ${numbers[n]} and not ${allowed}`);
+        assert.equal(left[n].large.length, numbers[n] === before[n] ? large[n] : 0, `copy ${n}: ${left[n].large}`); // the form changes with the save
+      }
+      t.diagnostic(`left: ${numbers}`);
+      // The next visit takes the newer one, and its first save makes both alike
+      const newest = Math.max(...numbers);
+      assert.deepEqual([again.taken, numbersOf(again.copies, "after the next save"), again.copies.map((copy) => copy.large)], [newest, [newest + 1, newest + 1], [[], []]]);
     });
+  }
+}
+
+/** The library with a fault in its store, which begins with the save that counts (first-save-worker.js). */
+function faulty(right, wrong) {
+  const script = String(LIBRARY["lib/store.js"]);
+  assert.equal(script.split(right).length, 2, `store.js has this once: ${right}`);
+  return { "lib/store.js": script.replace(right, wrong) };
+}
+
+for (const what of Object.keys(SAVED)) {
+  test(`the control: a list in a transaction of its own is noticed: ${what}`, { skip: skip || SAVED[what].skip }, async (t) => {
+    // The first transaction ends without the list, and the second one is never begun
+    const { first, before } = SAVED[what], kill = 'fetch("/kill", { method: "POST", body: JSON.stringify("in the middle") })';
+    const { page, started } = await aPageThatSaves(t, `${what}, never`, "first-save-worker.js", { ...(what.includes("0.4") && version04()),
+      ...faulty("files.put(list, LIST);", `if (self.itCounts) change.oncomplete = () => void ${kill}; else files.put(list, LIST);`) });
+    await started("log", async () => assert.deepEqual(await page.get(LIMIT), { where: "/kill", what: "in the middle" }));
+    const { where, what: left } = await started("later.log", () => page.get(LIMIT));
     assert.equal(where, "/left");
-    assert.deepEqual(left.listed, ["a", "folder/b"]);
-    assert.ok(moment === "before the second" ? `${left.files}` === "1,1" : ["1,1", "2,1"].includes(`${left.files}`), `the old save whole, or the new one whole, and not ${JSON.stringify(left)}`);
+    if (before[first] === null) assert.equal(left[first].number, null); // files without any list, which a copy never has else
+    else assert.ok(left[first].wrong.length > 0, JSON.stringify(left));
+    assert.deepEqual(left[1 - first].wrong, []);
+  });
+}
+
+test("the control: a part that is left out is noticed", { skip: skip || noVersion04() }, async (t) => {
+  const [left] = await (await killedAt(t, "a file of version 0.4", "between the two copies",
+    faulty("for (const [number, part] of file.parts)", "for (const [number, part] of [...file.parts].slice(self.itCounts ? 1 : 0))")))();
+  assert.deepEqual(left.map(({ wrong }) => wrong.some((one) => one.startsWith(LARGE))), [true, false], JSON.stringify(left));
+});
+
+for (const old of [false, true]) {
+  test(`a copy that refused a part, a cut and a deletion is whole with the next save that it takes${old ? ", over files of version 0.4" : ""}`, { skip: skip || old && noVersion04() }, async (t) => {
+    const seen = await played(t, { "index.html": pageWith("/refused.js", '<script src="/how.js"></script>'), "how.js": `self.old = ${old};`, ...scripts("refused.js", "states.js"), ...LIBRARY, ...(old && version04()) }, folderFor(t));
+    for (const [which, { seen: steps, behind }] of seen.entries()) {
+      const pair = (its, others) => (which === 0 ? [its, others] : [others, its]);
+      assert.deepEqual(steps.map((copies) => numbersOf(copies, `copy ${which} refuses`)), [pair(1, 2), pair(1, 3), [4, 4]]);
+      assert.deepEqual(steps.map((copies) => copies.map(({ large }) => large.length)), [pair(old ? 2 : 0, 0), pair(old ? 2 : 0, 0), [0, 0]]);
+      assert.deepEqual(behind, [false, true, false]);
+    }
   });
 }

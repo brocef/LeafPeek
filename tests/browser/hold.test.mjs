@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BUILT, filesOf, folderFor, noBrowser, noLibrary, pageWith, played, scripts } from "./page.mjs";
+import { noVersion04, version04 } from "./version-04.mjs";
 
 const skip = noBrowser() || noLibrary();
 const LIBRARY = filesOf("lib/", join(BUILT, "reader")); // all: one that another loads and is not there leaves the page waiting
@@ -34,4 +35,21 @@ test("a part goes from one to the next with all that was saved, and no two have 
     }
     assert.equal(winner[1].number, first.at(-2).number);
   }
+});
+
+test("a file in parts goes from tab to tab, and a tab of version 0.4 hands its data on and later says that they are newer", { skip: skip || noVersion04() }, async (t) => {
+  // No LeafPeek: tab-worker.js has the lock, the saving and the store of the reader, today's or those of version 0.4, over files in its memory
+  const seen = await played(t, { "index.html": pageWith("/tabs.js"), ...scripts("tabs.js", "tab-worker.js", "states.js"), ...LIBRARY, ...version04() }, folderFor(t));
+  const both = (number, large = []) => Array(2).fill({ number, wrong: [], large });
+  assert.deepEqual(seen, {
+    "version 0.4 saved": both(1, ["folder/goes", "plugin-data/scans.sqlite3"]),
+    "today's has the same": "holds []",
+    "today's saved": both(2),
+    "the next tab has its last change": "holds []",
+    "and both copies too": both(3),
+    "version 0.4 asks again": "newer null",
+    "and has changed nothing": both(4),
+    "and says at the end": "off null",
+    "and still has changed nothing": both(4),
+  });
 });
