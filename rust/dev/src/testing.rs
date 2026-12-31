@@ -142,10 +142,19 @@ struct Built {
     own: Option<PathBuf>,
 }
 
+/// The features of the package for web pages. The full run has them, since `leafpeek-dev` asks for them. For that package alone cargo would leave them out, and with them most of its tests.
+const OF_WEB: [&str; 2] = ["leafpeek-web/page", "leafpeek-web/proof"];
+
+/// The features that these packages are tested with. Not `--all-features`: that would hold for every package that is named, and one of `leafpeek-mac-dev` is only for the developers' commands.
+fn features(packages: &[String]) -> impl Iterator<Item = &'static str> {
+    let web = packages.iter().any(|name| name == "leafpeek-web");
+    OF_WEB.into_iter().filter(move |_| web).flat_map(|feature| ["--features", feature])
+}
+
 /// Runs cargo in `rust/`, which says which compiler and options count. Its warnings and its progress go to the terminal.
 fn build(rust: &Path, words: &[&str], packages: &[String]) -> Result<Built, String> {
     let mut command = cargo(rust);
-    command.args(words).arg("--message-format=json-render-diagnostics").args(packages.iter().flat_map(|name| ["-p", name.as_str()]));
+    command.args(words).arg("--message-format=json-render-diagnostics").args(packages.iter().flat_map(|name| ["-p", name.as_str()])).args(features(packages));
     let done = command.stdin(Stdio::null()).stderr(Stdio::inherit()).output().map_err(|error| format!("cargo cannot be started: {error}"))?;
     if !done.status.success() {
         return Err("the build failed".to_owned());
@@ -381,6 +390,17 @@ mod tests {
         std::fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
         assert_eq!(equal, Vec::<&str>::new());
         Ok(())
+    }
+
+    #[test]
+    fn the_package_for_web_pages_is_tested_with_all_its_features() {
+        let manifest = include_str!("../../web/Cargo.toml");
+        let its = manifest.split_once("[features]\n").and_then(|(_, rest)| rest.split("\n[").next()).unwrap_or_default();
+        let named: Vec<String> = its.lines().filter(|line| !line.starts_with('#')).filter_map(|line| Some(format!("leafpeek-web/{}", line.split_once(" = ")?.0))).collect();
+        assert_eq!(named, OF_WEB);
+        let given = |packages: &[&str]| features(&packages.iter().map(|&name| name.to_owned()).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(given(&["leafpeek-host", "leafpeek-web"]), ["--features", "leafpeek-web/page", "--features", "leafpeek-web/proof"]);
+        assert!(given(&["leafpeek-host"]).is_empty() && given(&[]).is_empty());
     }
 
     #[test]
