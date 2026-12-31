@@ -169,6 +169,7 @@
   "web/library/test/reader/deleting.test.ts": "268f714c1f6732df5f3c5a4482bb33e4f03d0b0be8cda6beaa41ee8e5f3e71bc",
   "web/library/test/reader/hold.test.ts": "49c726a8c28e7820e77bc367c2c8947b32814130a5bedfa83bc523aeb993ab9c",
   "web/library/test/reader/keeping.test.ts": "1c453fc9c42db9a3c61bc5f01630125d4c17d5f5a32bd94c1cee29a00e3dbd97",
+  "web/library/test/reader/made-up-folder.ts": "4d3afe02815c0a73bbc40d6680e61de4acd55ca7015d05adcfa323a92386747d",
   "web/library/test/reader/made-up-store.ts": "2a8236dd964fbeb1c7fa418c33ee36cd705f365ee54ec7c50b3de0433ec108a1",
   "web/library/test/reader/pair.test.ts": "a1086872afbc889c45bce0327bb97e01286e1aa41fc1b843d7df1ca33b8c4a41",
   "web/library/test/reader/pixels.test.ts": "340ecd1173ef9b3fd9872f11a6dd4b129ec7fe004bd90b21e5f9690f25f1da14",
