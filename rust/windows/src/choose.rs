@@ -15,7 +15,6 @@ const SMALLEST: (f64, f64) = (800.0, 600.0);
 pub struct Seen {
     pub handle: u64,
     pub class: String,
-    pub title: String,
     pub visible: bool,
     pub minimized: bool,
     /// Kept by Windows and drawn on no screen, as on another virtual desktop.
@@ -49,11 +48,12 @@ pub fn reason(seen: Option<&Seen>, class: &str) -> Option<(CaptureReason, &'stat
     }
 }
 
+/// Without a title: only developers' programs read it (`titled` in `windows-dev`).
 pub fn window_from(seen: &Seen) -> GameWindow {
     GameWindow {
         id: seen.handle,
         owner: seen.class.clone(),
-        title: seen.title.clone(),
+        title: String::new(),
         screen: seen.inside,
         drawing: Size { width: seen.inside.width as u32, height: seen.inside.height as u32 },
         frame: seen.frame,
@@ -63,5 +63,5 @@ pub fn window_from(seen: &Seen) -> GameWindow {
 /// The window as it is now, or None if it is gone. A minimized one keeps its last place, since it has none then.
 pub fn refreshed(window: &GameWindow, seen: Option<&Seen>, class: &str) -> Option<GameWindow> {
     let seen = seen.filter(|seen| seen.class == class)?;
-    Some(if seen.minimized { GameWindow { title: seen.title.clone(), ..window.clone() } } else { window_from(seen) })
+    Some(if seen.minimized { window.clone() } else { window_from(seen) })
 }
