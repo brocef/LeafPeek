@@ -7,12 +7,12 @@
 // docs/browser-reader.md says what is in them and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
 // This needs Node and Rust, and no package of npm's.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pluginFiles } from "./plugin-files.mjs";
-import { Stop, TREE, asked, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
+import { Stop, TREE, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
 const WORKER = "web/library/reader/worker.js"; // built and committed (`npm run build:reader`)
 const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
@@ -43,10 +43,24 @@ export function bare(wasm) {
   return Buffer.concat(kept);
 }
 
+const ARCHIVER = "AR_wasm32_unknown_unknown", COMPILER = "CC_wasm32_unknown_unknown"; // as the package `cc` reads them
+
+/** What has to be set besides, so that SQLite's pieces can be packed. rust/.cargo/config.toml names a script for that, which Windows cannot start as a program. There LLVM's own does it, which lies beside its clang. Whoever
+ * named one is asked nothing, and without a clang the build itself says so. */
+export function archiver(env = process.env, windows = process.platform === "win32") {
+  if (!windows || env[ARCHIVER]) return {};
+  const named = env[COMPILER], folders = (env.PATH ?? "").split(delimiter).filter(Boolean);
+  const clang = named && /[\\/]/.test(named) ? named : folders.map((folder) => join(folder, "clang.exe")).find((path) => existsSync(path));
+  if (!clang) return {};
+  const beside = join(dirname(clang), "llvm-ar.exe");
+  if (!existsSync(beside)) throw new Stop(`${beside} is missing. It packs SQLite for the reader, and comes with LLVM (https://llvm.org). Or name another llvm-ar in ${ARCHIVER}.`);
+  return { [ARCHIVER]: beside };
+}
+
 /** The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder.
  * @param more features beside the page's. Such a program is built in a folder of its own, since cargo gives both the same name, and another run may be reading the page's */
 function built(tree, more) {
-  const said = asked(tree, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", [FEATURE, ...more].join(), "--target", TARGET, ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []),
+  const said = askedWith(tree, archiver(), "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", [FEATURE, ...more].join(), "--target", TARGET, ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []),
     "--config", `target.${TARGET}.rustflags=${JSON.stringify(withoutFolders(tree))}`);
   const made = said.split("\n").filter((line) => line.startsWith("{")).flatMap((line) => JSON.parse(line).filenames ?? []).filter((file) => file.endsWith("leafpeek_web.wasm"));
   if (!made.length) throw new Stop("cargo did not say where it put the program.");

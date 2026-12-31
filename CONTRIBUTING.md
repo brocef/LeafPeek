@@ -71,6 +71,8 @@ one that may go out with LeafPeek.
 `node tools/build-reader.mjs --to FOLDER`, at the repository's top, makes its files ([docs/browser-reader.md](docs/browser-reader.md)). It needs Node and cargo.
 
 SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
+On Windows install LLVM (`winget install LLVM.LLVM`) and have its folder `bin` in `PATH`. `node tools/build-reader.mjs` and the tests then find what they need. For a build with `cargo` by hand, name LLVM's archiver as well, since Windows
+cannot start the script that `rust/.cargo/config.toml` names: `AR_wasm32_unknown_unknown` is then the whole path of `llvm-ar.exe`.
 
 ### Node, for web work
 

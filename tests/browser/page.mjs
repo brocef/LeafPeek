@@ -162,7 +162,9 @@ export const hasEnded = (browser) => within(browser.gone.then(() => true), "the 
 /** Kills a browser, and fails where it or something that it started is still there after `TO_END` seconds. */
 export async function killed(browser) {
   browser.kill("SIGKILL");
-  assert.ok(await hasEnded(browser), `the browser, or something that it started, had not ended ${TO_END} seconds after it was killed`);
+  if (await hasEnded(browser)) return;
+  const left = browsers.leftOf(browser), which = left && ` Of what it started there still runs: ${left.join(", ") || "nothing"}.`;
+  assert.fail(`the browser, or something that it started, had not ended ${TO_END} seconds after it was killed.${which ?? ""}`);
 }
 
 class Page {

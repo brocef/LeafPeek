@@ -39,7 +39,7 @@
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
-// 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
+// ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
 // a5c130dadb15ff999037e34ac11ba8a81461ad2c12ae7a6f427cc051ba4312ed web/plugin-kit/src/shut-in/files.ts
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
@@ -48,7 +48,7 @@
 // e8d17b5e6a036f00ca4e0d69e72c44ec14e88537f2ba080f26381d686d29b2a3 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 13da10f65ff86ac8aa18fa1ef589e8aa485087c71a7f37410dbd2928838afba0 the rest of this file
+// a5d2bf0d58294472239f89e6992200d84cd056da4c1a5123e9e04a06a9064bef the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4063,6 +4063,7 @@
 			count(room, part, part.type);
 		}
 		for (const { when } of [...shapes, ...parts]) for (const group of Object.keys(when ?? {})) room.letters += letters(group);
+		room.entries += explains.filter(({ of }) => of.length === 0).length;
 		for (const [...words] of explains.flatMap(({ of }) => of)) {
 			room.entries += 1;
 			for (const word of words) for (const one of typeof word === "object" ? Object.entries(word) : [[word]]) {
