@@ -162,6 +162,15 @@ test("a large file is cut into pieces of less than 1 MB, and an empty one has on
   expect(asked).toEqual([["take", 1, 0, 0], ["take", 1, 983_040, 0], ["take", 1, 983_041, 0], ["take", 1, 983_041, 983_040]]);
 });
 
+test.each([-1, 0.5, NaN, Infinity, 2 ** 32])("the program is not asked with %s as a size or a place", (wrong) => {
+  const { folder } = programOf(null as unknown as WebAssembly.Module), bytes = new Uint8Array(1);
+  for (const asks of [() => folder.piece("a", wrong), () => folder.take("a", wrong, 0, bytes), () => folder.take("a", 1, wrong, bytes)]) expect(asks).toThrow(RangeError);
+  if (wrong !== 2 ** 32) expect(() => folder.changed("a", wrong)).toThrow(RangeError); // the folder's numbers may be higher
+  expect(asked).toEqual([]);
+  answers = () => "goes on"; // and that was no break
+  expect(folder.piece("a", 2 ** 32 - 1).length).toBe(7);
+});
+
 test("another program gets the files piece by piece, also an empty one, and has another number", () => {
   const { folder, anew } = programOf(null as unknown as WebAssembly.Module), files = [{ path: "a", size: 3 }, { path: "b", size: 0 }], taken: string[] = [];
   const before = folder.program;

@@ -306,6 +306,17 @@ fn a_file_that_gets_the_name_of_one_that_was_deleted_is_new_there() {
 }
 
 #[test]
+fn a_number_that_the_folder_has_not_reached_names_every_part() {
+    let (files, _) = saved("a", &bytes(3 * PART));
+    let version = files.state(Path::new(ROOT)).0;
+    let named = |since| files.changed_since(&at("a"), since).unwrap();
+    assert_eq!(named(version), Changed { all: false, parts: vec![] });
+    for since in [version + 1, u64::MAX] {
+        assert_eq!(named(since), Changed { all: true, parts: vec![0, 1, 2] });
+    }
+}
+
+#[test]
 fn a_file_that_takes_another_s_place_is_compared_with_it() {
     let old = bytes(20 * PART);
     let (files, mut saved) = saved("a", &old);

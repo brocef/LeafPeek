@@ -14,14 +14,14 @@
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
-// 6fecc14ff58d8f5ffc7a1f19666e944536743d28054b764abd72a4782310608d web/library/src/reader/rust.ts
+// c1491d484dfbc55a7fc8a0756f0944a469372eb81f709e1b6cf0c967420bd5bf web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
 // a4d67a11be25ace5587a6a629d3f6fe25fc5115b1bbeed8e7c6a61b307ecce54 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 4ca27ec20447937cf4ea348ee69151168683cb956151007d014925864da31e8f the rest of this file
+// 0c2db1fd666a61ef4b35016c8eb3ee19d11684248a1fc9e19173b1e478b838cd the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -46,6 +46,11 @@ var CONSOLE = [
 ];
 /** The most that goes into the program at once: its room for it stays as large. It is 15 of the program's own pieces of 64 KB, and so below 1 MB together with the path. */
 var AT_ONCE = 983040;
+/** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
+function whole(most, ...numbers) {
+	for (const number of numbers) if (!Number.isSafeInteger(number) || number < 0 || number > most) throw new RangeError(`${number} is no whole number from 0 to ${most}`);
+}
+var MOST$1 = 2 ** 32 - 1;
 /** One program that runs, with a memory of its own. */
 var Running = class {
 	offered;
@@ -109,13 +114,16 @@ var Running = class {
 		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
 	}
 	changed(path, since) {
+		whole(Number.MAX_SAFE_INTEGER, since);
 		return JSON.parse(decoded(this.answer(this.given([utf8(path)], () => this.offered.page_changed(since)))));
 	}
 	/** Where it stands in the program. It holds until the next call. */
 	piece(path, at) {
+		whole(MOST$1, at);
 		return this.answer(this.given([utf8(path)], () => this.offered.page_piece(at)));
 	}
 	take(path, size, at, bytes) {
+		whole(MOST$1, size, at);
 		const name = utf8(path);
 		this.answer(this.given([name, bytes], () => this.offered.page_take(name.length, size, at)));
 	}

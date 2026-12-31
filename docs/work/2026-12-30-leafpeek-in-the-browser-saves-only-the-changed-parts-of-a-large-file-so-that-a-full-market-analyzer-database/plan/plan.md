@@ -15,6 +15,7 @@ The spec says what and why. "Criterion" is a number of its list. All commands ru
 | 7 | Documents | 6 |
 
 - **Each step leaves a tree that builds and passes its tests.** Steps 2 and 3 say how `Keeping` reads and saves until step 4.
+- **No version is given out between steps 2 and 4.** Until step 4 `readWhole` in `rust.ts` holds a file that is saved twice: its pieces, and the whole.
 - **Steps 1 and 2 can be built side by side,** and 3 beside 2 once 1 is in.
 - **The kit's step 3b (`next-kit-3b`) has to be in before step 2 begins.** It changes `rust.ts`, `work.ts`, `page.rs`, `page_exports.rs` and `in_browser.rs`, all of which step 2 or 4 changes too.
 - **`next-collected` need not be waited for.** It still changes `rust/files/src/memory.rs` beside `main`: files that somebody holds, by their path, in a list of their own. It does not touch how bytes lie there. Whoever comes second merges and runs `cargo dev test files`. Its new `hold` makes a file through `write_new_private`, so that goes through the one place of step 2 by itself.
@@ -48,6 +49,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - An empty file has one piece without bytes, which is its first and its last.
   - One file comes at a time. A piece at 0 always begins anew and lets go of what is unfinished, also when it is for the same path. Any other piece that does not follow the one before is refused.
   - New: `let_go()` gives back what is unfinished, and the start of LeafPeek does so too. `Keeping` calls it after a damaged file, and `clear` includes it. Step 5a of the kit calls it when a plugin ends in the middle of a file.
+  - **Step 5a refuses a size above its limit before the first piece.** The first piece asks for all memory: one byte of a file said to have 4,294,967,295 was refused in a trial, but by then the program's memory had grown to 4,295 MB, and it never shrinks.
 - The rule of `all()` stays: nothing is asked for while the lock is held that can end the program. For that, `Pieces::ask` also sees that 64 KB are left behind the bytes (spec, Design 5).
 
 ### Between the program and the worker

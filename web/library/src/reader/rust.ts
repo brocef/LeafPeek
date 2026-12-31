@@ -58,6 +58,7 @@ export interface InPieces extends Folder {
   /** Which program has the files now. The numbers of the changes begin again with each. */
   readonly program: number;
   state(): Files;
+  /** For a number that this program has not reached, every part. */
   changed(path: string, since: number): Changed;
   /** A copy of what the file holds from `at` to the end of its piece of 64 KB; nothing at its end. */
   piece(path: string, at: number): Uint8Array;
@@ -68,6 +69,12 @@ export interface InPieces extends Folder {
   /** Empties the folder. */
   clear(): void;
 }
+
+/** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
+function whole(most: number, ...numbers: number[]): void {
+  for (const number of numbers) if (!Number.isSafeInteger(number) || number < 0 || number > most) throw new RangeError(`${number} is no whole number from 0 to ${most}`);
+}
+const MOST = 2 ** 32 - 1;
 
 /** One program that runs, with a memory of its own. */
 export class Running {
@@ -145,15 +152,18 @@ export class Running {
   }
 
   changed(path: string, since: number): Changed {
+    whole(Number.MAX_SAFE_INTEGER, since);
     return JSON.parse(decoded(this.answer(this.given([utf8(path)], () => this.offered.page_changed(since)))));
   }
 
   /** Where it stands in the program. It holds until the next call. */
   piece(path: string, at: number): Uint8Array {
+    whole(MOST, at);
     return this.answer(this.given([utf8(path)], () => this.offered.page_piece(at)));
   }
 
   take(path: string, size: number, at: number, bytes: Uint8Array): void {
+    whole(MOST, size, at);
     const name = utf8(path);
     this.answer(this.given([name, bytes], () => this.offered.page_take(name.length, size, at)));
   }

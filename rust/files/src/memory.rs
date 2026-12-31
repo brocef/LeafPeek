@@ -128,6 +128,15 @@ fn in_a_folder(all: &Entries, path: &Path) -> io::Result<()> {
     }
 }
 
+/// What `look` finds in the file at a plain path.
+fn within<T>(all: &Entries, path: &Path, look: impl FnOnce(&Pieces) -> io::Result<T>) -> io::Result<T> {
+    match there(all, path) {
+        Some(Entry::File(file)) => look(file),
+        Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
+        None => Err(missing(all, path)),
+    }
+}
+
 /// Uses more of the stack than anything here that holds the lock.
 #[inline(never)]
 fn needs_stack() {
@@ -165,14 +174,9 @@ impl Memory {
         (all.version, below(&all.entries, &folder).filter_map(file).collect())
     }
 
-    /// What `look` finds in a file.
     fn within<T>(&self, path: &Path, look: impl FnOnce(&Pieces) -> io::Result<T>) -> io::Result<T> {
-        let (path, all) = (plain(path), self.all());
-        match there(&all.entries, &path) {
-            Some(Entry::File(file)) => look(file),
-            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
-            None => Err(missing(&all.entries, &path)),
-        }
+        let path = plain(path);
+        within(&self.all().entries, &path, look)
     }
 
     /// What `look` finds in one piece of a file: the bytes from `at` to the end of the piece of 64 KB, where they lie. A page takes files out when there may be no memory left for a copy. At the
@@ -181,26 +185,33 @@ impl Memory {
         self.within(path, |file| file.from(at).map(look).ok_or_else(|| ErrorKind::InvalidInput.into()))
     }
 
-    /// The parts of a file that have changed since the folder's counter had this number. None of them, when only its size is another one.
+    /// The parts of a file that have changed since the folder's counter had this number. None of them, when only its size is another one. All of them for a number that the counter has not reached:
+    /// it comes from another folder, and says nothing of this one.
     pub fn changed_since(&self, path: &Path, version: u64) -> io::Result<Changed> {
-        self.within(path, |file| file.changed_since(version))
+        let (path, all) = (plain(path), self.all());
+        let since = if version > all.version { 0 } else { version };
+        within(&all.entries, &path, |file| file.changed_since(since))
     }
 
     /// Takes in a file of this size piece by piece, in order. With the last piece it takes its place in one step, and until then it is in no list and an old file stays. An empty file has one piece
     /// without bytes. One file comes at a time: the piece at 0 begins anew, whatever came before it. One that does not follow the piece before it is refused.
     pub fn take(&self, path: &Path, size: usize, at: usize, data: &[u8]) -> io::Result<()> {
         let (path, now) = (plain(path), (self.clock)());
-        let mut all = self.all();
-        if at == 0 {
-            all.coming = None; // its memory is there for the next one
-            let mut file = Pieces::default();
-            file.ask(size)?; // all of it, so that a refusal shows early
-            all.coming = Some(Coming { path: path.clone(), size, file });
-        }
         let fits = at.checked_add(data.len()).is_some_and(|end| end <= size) && data.is_empty() == (size == 0);
+        let its = (at == 0).then(|| path.clone()); // before the lock is held
+        let mut all = self.all();
+        if let Some(path) = its {
+            all.coming = None; // its memory is there for the next one
+            if !fits {
+                return Err(ErrorKind::InvalidInput.into());
+            }
+            let mut file = Pieces::default();
+            file.ask(size)?; // all of it, so that a refusal shows early, and no later piece needs any
+            all.coming = Some(Coming { path, size, file });
+        }
         let follows = |coming: &&mut Coming| fits && coming.path == path && coming.size == size && coming.file.size() == at;
         let coming = all.coming.as_mut().filter(follows).ok_or(ErrorKind::InvalidInput)?;
-        coming.file.append(data, 0)?;
+        coming.file.add(data, 0); // it gets its number when it takes its place
         if coming.file.size() < size {
             return Ok(());
         }
@@ -347,8 +358,9 @@ impl Files for Memory {
         self.change(path, false, |file, number| {
             let half: &[u8] = if file.last().is_some_and(|last| last != b'\n') { b"\n" } else { b"" };
             file.ask(file.size() + half.len() + line.len())?; // for both at once, so that neither is there alone
-            file.append(half, number)?;
-            file.append(line, number)
+            file.add(half, number);
+            file.add(line, number);
+            Ok(())
         })
     }
 

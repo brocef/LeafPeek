@@ -161,12 +161,20 @@ impl Pieces {
     }
 
     /// Takes more bytes at its end.
-    pub fn append(&mut self, mut data: &[u8], number: u64) -> io::Result<()> {
-        if data.is_empty() {
-            return Ok(());
+    pub fn append(&mut self, data: &[u8], number: u64) -> io::Result<()> {
+        if !data.is_empty() {
+            self.ask(self.size.checked_add(data.len()).ok_or(ErrorKind::OutOfMemory)?)?;
+            self.add(data, number);
         }
-        let size = self.size.checked_add(data.len()).ok_or(ErrorKind::OutOfMemory)?;
-        self.ask(size)?;
+        Ok(())
+    }
+
+    /// The same, for bytes whose room was asked for (`ask`). It cannot fail.
+    pub fn add(&mut self, mut data: &[u8], number: u64) {
+        if data.is_empty() {
+            return;
+        }
+        let size = self.size + data.len();
         for piece in self.pieces.iter_mut().skip(self.size / PIECE) {
             let (fits, rest) = data.split_at(data.len().min(PIECE - piece.len()));
             piece.extend_from_slice(fits);
@@ -175,6 +183,5 @@ impl Pieces {
         self.parts.resize(size.div_ceil(PART), number);
         self.parts.iter_mut().skip(self.size / PART).for_each(|part| *part = number);
         (self.size, self.version) = (size, number);
-        Ok(())
     }
 }
