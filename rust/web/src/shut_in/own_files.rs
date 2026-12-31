@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use files::{Files, Found, Memory};
 use host::plugins::is_of_windows;
+use host::plugins::room::Room;
 use types::{Json, Object};
 
 /// Bytes of one file. `rust.ts` hands over no more either.
@@ -28,12 +29,22 @@ const FAILED: Refused = "failed";
 pub struct Came {
     pub told: Json,
     pub read: Option<(PathBuf, usize)>,
+    /// The file for which there is no room.
+    pub lacks: Option<Lacks>,
+}
+
+/// A file that a plugin wanted to keep, and how large it would have been.
+pub struct Lacks {
+    name: String,
+    size: usize,
 }
 
 /// One plugin's folder.
 pub struct Folder {
     pub files: Arc<Memory>,
     pub path: PathBuf,
+    /// What all of LeafPeek has.
+    pub room: Arc<Room>,
 }
 
 fn is_name(name: &str) -> bool {
@@ -55,8 +66,41 @@ impl Folder {
     pub fn does(&self, text: &[u8], bytes: &[u8]) -> Came {
         match Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| self.done(&wanted, bytes)) {
             Ok(came) => came,
-            Err(why) => Came { told: Object::new().with("refused", why).into(), read: None },
+            Err(why) => self.refused(text, why),
         }
+    }
+
+    /// The guard has bytes for which there may be no room, and asks before it hands them over. None: they may come.
+    pub fn asked(&self, text: &[u8]) -> Option<Came> {
+        let looked = Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| {
+            let (name, does) = (looked_at(wanted.get("name"))?, wanted.get("does").and_then(Json::text));
+            self.has_room(name, does == Some("append"), wanted.get("bytes").and_then(Json::whole), None)
+        });
+        looked.err().map(|why| self.refused(text, why))
+    }
+
+    fn refused(&self, text: &[u8], why: Refused) -> Came {
+        let lacks = if matches!(why, "no room" | "too many") { Json::parse_bytes(text).ok().and_then(|wanted| self.lacks(&wanted)) } else { None };
+        Came { told: Object::new().with("refused", why).into(), read: None, lacks }
+    }
+
+    fn lacks(&self, wanted: &Json) -> Option<Lacks> {
+        let (name, bytes) = (wanted.get("name")?.text()?, usize::try_from(wanted.get("bytes")?.whole()?).ok()?);
+        let before = if wanted.get("does")?.text()? == "append" { self.there().iter().find(|file| file.path == name).map_or(0, |file| file.size as usize) } else { 0 };
+        Some(Lacks { name: name.to_owned(), size: before + bytes })
+    }
+
+    /// Whether that file has room by now.
+    pub fn has_room_now(&self, lacked: &Lacks) -> bool {
+        self.fits(&lacked.name, lacked.size).is_ok()
+    }
+
+    /// The most bytes with which one more write or append can have room. The guard asks first before it hands over more, since only here is it known which file they would take the place of.
+    pub fn most(&self) -> usize {
+        let there = self.there();
+        let (sum, largest) = there.iter().map(|file| file.size as usize).fold((0, 0), |(sum, largest), size| (sum + size, largest.max(size)));
+        let left = ROOM.saturating_sub(sum).min(usize::try_from(self.room.left(&self.path)).unwrap_or(usize::MAX));
+        left.saturating_add(largest).min(LARGEST)
     }
 
     fn there(&self) -> Vec<Found> {
@@ -65,7 +109,7 @@ impl Folder {
 
     fn done(&self, wanted: &Json, bytes: &[u8]) -> Result<Came, Refused> {
         let does = wanted.get("does").and_then(Json::text).unwrap_or_default();
-        let told = |told: Object| Ok(Came { told: told.into(), read: None });
+        let told = |told: Object| Ok(Came { told: told.into(), read: None, lacks: None });
         if does == "list" {
             let one = |file: Found| Json::from(Object::new().with("name", file.path).with("size", file.size as i64));
             return told(Object::new().with("files", self.there().into_iter().filter(|file| is_name(&file.path)).map(one).collect::<Json>()));
@@ -76,10 +120,10 @@ impl Folder {
         match does {
             "read" => {
                 let size = self.there().into_iter().find(|file| file.path == name).map(|file| file.size as usize);
-                return Ok(Came { told: Object::new().with("there", size.is_some()).into(), read: size.map(|size| (path, size)) });
+                return Ok(Came { told: Object::new().with("there", size.is_some()).into(), read: size.map(|size| (path, size)), lacks: None });
             }
             "write" | "append" => {
-                self.has_room(name, does == "append", wanted.get("bytes").and_then(Json::whole), bytes)?;
+                self.has_room(name, does == "append", wanted.get("bytes").and_then(Json::whole), Some(bytes.len()))?;
                 self.files.make_folders(&self.path).map_err(failed)?;
                 // Each is one step: whatever breaks, the file is the old one or the new one. What is added changes only the last parts of a file, so no more than those is saved
                 if does == "append" { self.files.append(&path, bytes) } else { self.files.write(&path, bytes) }.map_err(failed)?;
@@ -98,22 +142,31 @@ impl Folder {
         told(Object::new())
     }
 
-    /// Before anything is touched. What only becomes smaller always has room.
-    fn has_room(&self, name: &str, adds: bool, announced: Option<i64>, bytes: &[u8]) -> Result<(), Refused> {
+    /// Before anything is touched. `came`: how many bytes were handed over, once they were.
+    fn has_room(&self, name: &str, adds: bool, announced: Option<i64>, came: Option<usize>) -> Result<(), Refused> {
         let announced = announced.and_then(|bytes| usize::try_from(bytes).ok()).ok_or(FAILED)?;
-        let there = self.there();
-        let old = there.iter().find(|file| file.path == name).map(|file| file.size as usize);
-        let before = old.unwrap_or_default();
-        let size = announced.saturating_add(if adds { before } else { 0 });
+        let before = if adds { self.there().iter().find(|file| file.path == name).map_or(0, |file| file.size as usize) } else { 0 };
+        let size = announced.saturating_add(before);
         if size > LARGEST {
             return Err("too large");
         }
-        if announced != bytes.len() {
+        if came.is_some_and(|came| came != announced) {
             return Err(FAILED);
         }
+        self.fits(name, size)
+    }
+
+    /// Whether a file may be this large. One that only becomes smaller always may. First what the plugin itself has, then what all of LeafPeek has.
+    fn fits(&self, name: &str, size: usize) -> Result<(), Refused> {
+        let there = self.there();
+        let old = there.iter().find(|file| file.path == name).map(|file| file.size as usize);
+        let before = old.unwrap_or_default();
         if size > before && there.iter().map(|file| file.size as usize).sum::<usize>() - before + size > ROOM {
             return Err("no room");
         }
-        if old.is_none() && there.len() >= MOST { Err("too many") } else { Ok(()) }
+        if old.is_none() && there.len() >= MOST {
+            return Err("too many");
+        }
+        if self.room.has(&self.path.join(name), size as u64) { Ok(()) } else { Err("no room") }
     }
 }

@@ -11,6 +11,7 @@ use host::driven::Outside;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
+use host::plugins::room::Room;
 use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
@@ -44,6 +45,8 @@ impl CoreLog for ToConsole {
 
 pub struct Page {
     files: Arc<Memory>,
+    /// Who may use how much of them.
+    room: Arc<Room>,
     around: Surroundings,
     reader: Option<BrowserReader>,
     /// Only for a page that has plugins to shut in.
@@ -56,7 +59,8 @@ fn text(given: &[Json], at: usize) -> Result<&str, String> {
 
 impl Page {
     pub fn new(files: Arc<Memory>, around: Surroundings) -> Self {
-        Self { files, around, reader: None, shut_in: None }
+        let room = Arc::new(Room::new(files.clone(), Path::new(FOLDER)));
+        Self { files, room, around, reader: None, shut_in: None }
     }
 
     fn started(&self) -> Result<&BrowserReader, String> {
@@ -87,10 +91,11 @@ impl Page {
             web_page: true,
         };
         let (manifests, numbers) = plugins::with_files(plugins, ours, &log)?;
-        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, self.files.clone(), steady.clone())));
+        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, self.files.clone(), self.room.clone(), steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),
+            room: Some(self.room.clone()),
             manifests,
             outside: self.shut_in.clone().map(|shut_in| shut_in as Arc<dyn Outside>),
             makes: Box::new(move |manifest, around| plugins::made(&manifest.name, around, &clocks)),
@@ -138,6 +143,15 @@ impl Page {
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
             "guard_answered" => self.guard_answered(given),
+            "room_asked" => {
+                let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
+                let wanted = text(given, 1)?;
+                self.after(|shut_in| shut_in.room_asked(channel, wanted.as_bytes()))
+            }
+            "hold_back" => {
+                self.room.hold_back(given);
+                nothing()
+            }
             "goodbye" => {
                 if let Some(shut_in) = &self.shut_in {
                     shut_in.goodbye();

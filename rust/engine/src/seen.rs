@@ -37,6 +37,9 @@ impl Around {
     }
 }
 
+/// Whether a new file at this path has room, with so many bytes.
+pub type HasRoom = Arc<dyn Fn(&Path, usize) -> bool + Send + Sync>;
+
 /// The fingerprint that a picture's key in the list stands for. The list allows keys of any length; one of another than LeafPeek's stands for none.
 fn fingerprint_of(key: &str) -> Option<Fingerprint> {
     u64::from_str_radix(key, 16).ok().filter(|_| key.len() == 16).map(Fingerprint)
@@ -156,6 +159,9 @@ pub struct SeenItems {
     art: HashMap<String, Pixels>,
     unsaved: BTreeSet<String>,
     changed: bool,
+    room: Option<HasRoom>,
+    /// The log says already that there is no room.
+    told: bool,
     /// False when a damaged seen.json could not be moved aside, so it must not be written over.
     writes: bool,
 }
@@ -172,6 +178,8 @@ impl SeenItems {
             art: HashMap::new(),
             unsaved: BTreeSet::new(),
             changed: false,
+            room: None,
+            told: false,
             writes: true,
         };
         let path = folder.join("seen.json");
@@ -195,6 +203,10 @@ impl SeenItems {
             }
         }
         Ok(found)
+    }
+
+    pub fn with_room(self, room: Option<HasRoom>) -> Self {
+        Self { room, ..self }
     }
 
     /// The damaged list is kept for a person to look at.
@@ -359,8 +371,12 @@ impl SeenItems {
     }
 
     /// Writes what is new. After an error, the next call tries again.
+    ///
+    /// A new picture for which there is no room waits, and its item is known by it meanwhile. The list does not name it before its file is there: with the name alone nothing would bring the picture
+    /// back after the next start.
     pub fn save(&mut self) -> Result<(), String> {
-        if !self.changed || !self.writes {
+        let waiting = !self.unsaved.is_empty();
+        if !self.writes || !self.changed && !waiting {
             return Ok(());
         }
         let files = &self.around.files;
@@ -369,14 +385,26 @@ impl SeenItems {
             move |error: io::Error| format!("{}: {}", files::kind(&error), files::said(&error, &path))
         };
         files.make_folders(&self.folder).map_err(said(&self.folder))?;
-        while let Some(key) = self.unsaved.first().cloned() {
+        for key in self.unsaved.clone() {
             if let Some(art) = self.art.get(&key) {
-                let path = self.folder.join(format!("{key}.png"));
-                files.write(&path, &png_files::encoded(art)?).map_err(said(&path))?;
+                let (path, data) = (self.folder.join(format!("{key}.png")), png_files::encoded(art)?);
+                if !files.exists(&path) && self.room.as_ref().is_some_and(|has_room| !has_room(&path, data.len())) {
+                    continue;
+                }
+                files.write(&path, &data).map_err(said(&path))?;
+                self.changed = true; // the list names it from now on
             }
             self.unsaved.remove(&key);
         }
-        let pictures: Object = self.pictures.iter().map(|(key, entry)| (key.as_str(), Json::Object(entry.clone()))).collect();
+        if self.unsaved.is_empty() {
+            self.told = false;
+        } else if !std::mem::replace(&mut self.told, true) {
+            self.around.log.info("there is no room for new pictures of items; they are kept once there is, and until then LeafPeek knows them only while it runs");
+        }
+        if !self.changed {
+            return Ok(());
+        }
+        let pictures: Object = self.pictures.iter().filter(|(key, _)| !self.unsaved.contains(key)).map(|(key, entry)| (key.as_str(), Json::Object(entry.clone()))).collect();
         let whole = Json::from(Object::new().with("names", self.names.clone()).with("pictures", pictures));
         let mut text = String::new();
         indented(&whole, Json::written_in_letters, 0, &mut text);

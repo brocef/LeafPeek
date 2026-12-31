@@ -224,7 +224,7 @@ fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
     let asks: Vec<&Json> = told.plugins.iter().filter(|one| one.get("start").is_some()).collect();
     assert_eq!(
         asks[0].written(),
-        r#"{"start": 1, "file": 1, "name": "one", "manifest": {"events": ["died"], "reads": [], "localSettings": ["b"]}, "tables": ["items"], "room": 5000000}"#
+        r#"{"start": 1, "file": 1, "name": "one", "manifest": {"events": ["died"], "reads": [], "localSettings": ["b"]}, "tables": ["items"], "room": 5000000, "most": 1000000}"#
     );
     assert_eq!(
         (asks[1].get("file"), asks[1].get("manifest").unwrap().get("reads").and_then(Json::list).map(<[Json]>::len)),
@@ -332,7 +332,8 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
     held.make_folders(Path::new("/files")).unwrap();
     held.write(Path::new("/files/0.js"), file("one", "").as_bytes()).unwrap();
     let manifest = host::plugins::find(&held, &["/files".into()], Path::new("python"), &log).remove(0);
-    let shut_in = ShutIn::new([("one".to_owned(), 0)].into(), Arc::new(Memory::new(|| 0.0)), clock.clone());
+    let files = Arc::new(Memory::new(|| 0.0));
+    let shut_in = ShutIn::new([("one".to_owned(), 0)].into(), files.clone(), Arc::new(AllRoom::new(files, Path::new("/"))), clock.clone());
     let start = Start {
         manifest: &manifest,
         data_folder: Path::new("/data"),
@@ -984,8 +985,8 @@ fn a_step_has_more_lines_read_only_within_a_fifth_of_the_time() {
     assert_eq!(locked(&lines.0).get(1000..).unwrap(), ["LeafPeek: 2 more lines were left out: it wrote more at once than is read", "| x"]);
 }
 
-/// What a plugin's folder is here.
-const ITS: &str = "plugin-data/one";
+/// What a plugin's folder is here: it comes from a file.
+const ITS: &str = "loaded/one/data";
 
 impl Played {
     /// A plugin wants something of its files. What it is told, and the bytes of a file that is read.
@@ -1004,6 +1005,11 @@ impl Played {
 
     fn refuses(&self, text: &str, bytes: &[u8]) -> String {
         self.wants(1, text, bytes).0.get("refused").and_then(Json::text).unwrap_or_default().to_owned()
+    }
+
+    /// Why this plugin may not write so many bytes, or nothing.
+    fn refuses_of(&self, channel: i64, does: &str, name: &str, size: usize) -> String {
+        self.wants(channel, &wanted(does, name, Some(size)), &vec![0; size]).0.get("refused").and_then(Json::text).unwrap_or_default().to_owned()
     }
 
     fn lies(&self) -> Vec<(String, usize)> {
@@ -1132,6 +1138,115 @@ fn each_plugin_has_a_folder_of_its_own_by_its_channel() {
     let late = wanted("write", "a.txt", Some(3));
     assert!(!played.page.borrow().file_heard(1, format!("{late}bad").as_bytes(), late.len()).unwrap().contains("answers"));
     assert_eq!(played.files.read(&Path::new("/leafpeek-data").join(ITS).join("a.txt")).unwrap(), b"one");
+}
+
+#[test]
+fn a_plugin_from_a_file_has_a_place_apart_from_leafpeek_s_own() {
+    let played = running_with(&["market_analyzer_two", "one"], 1);
+    played.wants(1, &wanted("write", "a.txt", Some(3)), b"own");
+    played.wants(2, &wanted("write", "a.txt", Some(4)), b"file");
+    let there = |path: &str| played.files.read(&Path::new("/leafpeek-data").join(path)).unwrap();
+    assert_eq!([there("plugin-data/market_analyzer_two/a.txt"), there("loaded/one/data/a.txt")], [b"own".to_vec(), b"file".to_vec()]);
+}
+
+const STORE: &str = "/leafpeek-data/plugin-data/market_analyzer/scans.sqlite3";
+
+/// The Market Analyzer's store gets the size with which all files that are kept have so many bytes.
+fn fills(played: &Played, bytes: u64) {
+    let rest: u64 =
+        played.files.walk(Path::new("/leafpeek-data")).iter().filter(|file| !file.path.starts_with("logs/") && !STORE.ends_with(&file.path)).map(|file| file.size).sum();
+    played.files.make_folders(Path::new(STORE).parent().unwrap()).unwrap();
+    played.files.write(Path::new(STORE), &vec![0; (bytes - rest) as usize]).unwrap();
+}
+
+/// The first plugin comes with LeafPeek, the second from a file, and all files together have so many bytes.
+fn beside_a_store(bytes: u64) -> Played {
+    let played = running_with(&["own", "one"], 1);
+    fills(&played, bytes);
+    played
+}
+
+#[test]
+fn when_all_of_leafpeek_is_full_a_plugin_from_a_file_is_refused_its_page_says_so_and_all_else_goes_on() {
+    let played = beside_a_store(180_000_000 - 1000);
+    let no_room = |name: &str| played.entry(name).get("no_room") == Some(&Json::Bool(true));
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 900), "");
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 1100), "no room");
+    assert_eq!(played.lies(), [("a.txt".to_owned(), 900)], "nothing of it was touched");
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 101), "no room");
+    assert_eq!(played.refuses_of(1, "write", "session.json", 900_000), "", "LeafPeek's own small files still have room");
+    let shows = || {
+        played.step();
+        for channel in [1, 2] {
+            played.draws(channel, "x");
+        }
+        [no_room("own"), no_room("one")]
+    };
+    assert_eq!(shows(), [false, true]);
+    // What it takes away itself has room, and the page still says so, since the file that it wanted has none
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 800), "");
+    assert_eq!(shows(), [false, true]);
+    // By itself, once there is room, and before the plugin asks again
+    played.files.write(Path::new(STORE), &[0; 10]).unwrap();
+    assert_eq!(shows(), [false, false]);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 101), "");
+}
+
+#[test]
+fn a_store_that_the_page_holds_back_counts_as_it_is_kept() {
+    let played = beside_a_store(230_000_000);
+    assert_eq!(played.refuses_of(1, "write", "session.json", 100), "no room");
+    let holds = |kept: Json| played.call(vec!["hold_back".into(), Json::from(vec![Json::from("plugin-data/market_analyzer/scans.sqlite3"), kept])]);
+    let rest = 230_000_000 - played.files.walk(Path::new("/leafpeek-data")).iter().find(|file| STORE.ends_with(&file.path)).unwrap().size;
+    assert_eq!(holds(((179_000_000 - rest) as i64).into()), "");
+    assert_eq!([played.refuses_of(1, "write", "session.json", 100), played.refuses_of(2, "write", "a.txt", 999_900)], ["", ""]);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 1), "no room");
+    holds(Json::Null);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 1), "");
+}
+
+#[test]
+fn the_guard_is_told_how_much_has_room_and_may_ask_before_it_hands_over_more() {
+    let played = Played::with(&[file("own", ""), file("one", "")], 1, false);
+    let begun = played.step();
+    let most: Vec<_> = begun.plugins.iter().filter_map(|one| one.get("most").and_then(Json::whole)).collect();
+    assert_eq!(most, [1_000_000, 1_000_000]);
+    let most = |channel: i64, name: &str, size: usize| {
+        let text = wanted("write", name, Some(size));
+        let told = played.told(&played.page.borrow().file_heard(channel, &[text.as_bytes(), &vec![0; size]].concat(), text.len()).unwrap());
+        told.plugins.iter().find_map(|one| one.get("most").and_then(Json::whole)).unwrap()
+    };
+    fills(&played, 180_000_000 - 1000);
+    // 600 of the 1,000 are left then, and a write can also take the place of the 400
+    assert_eq!([most(2, "a.txt", 400), most(1, "a.txt", 400)], [1000, 1_000_000]);
+    let asks = |does: &str, name: &str, size: usize| {
+        let told = played.told(&played.call(vec!["room_asked".into(), 2.into(), wanted(does, name, Some(size)).into()]));
+        told.plugins.iter().map(|one| one.get("text").and_then(Json::text).map_or_else(|| format!("{one:?}"), str::to_owned)).collect::<Vec<_>>()
+    };
+    let may = [format!("{:?}", Json::from(Object::new().with("hand_over", 2)))];
+    assert_eq!(asks("write", "a.txt", 600), may); // 400 of the own plugin's lie there too
+    assert_eq!(asks("append", "a.txt", 201), [r#"{"refused": "no room"}"#]);
+    assert_eq!(asks("write", "a.txt", 1_000_001), [r#"{"refused": "too large"}"#]);
+    assert_eq!(asks("write", "../a.txt", 1), [r#"{"refused": "no name"}"#]);
+    assert_eq!(played.lies(), [("a.txt".to_owned(), 400)]);
+    // A channel that is over is told nothing
+    played.gone(2, "ended", "made up", &[]);
+    assert_eq!(asks("write", "a.txt", 1), [""; 0]);
+}
+
+/// Each of them may have as many by itself. All of them together would end the saving of everybody's files.
+#[test]
+fn ten_plugins_that_want_200_files_each_do_not_end_the_saving() {
+    let names: Vec<String> = ('a'..='j').map(|letter| format!("p_{letter}")).collect();
+    let played = running(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut answers = Vec::new();
+    for channel in 1..=10 {
+        answers.extend((0..200).map(|number| played.refuses_of(channel, "write", &format!("{number}.txt"), 1)));
+    }
+    let (taken, refused): (Vec<_>, Vec<_>) = answers.iter().partition(|why| why.is_empty());
+    assert_eq!((taken.len(), refused.len(), refused.iter().all(|why| *why == "no room")), (200, 1800, true));
+    let kept = played.files.walk(Path::new("/leafpeek-data")).len();
+    assert!(kept < 300, "{kept} files, and at 2,200 nothing is saved any more");
 }
 
 #[test]

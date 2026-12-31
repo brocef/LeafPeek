@@ -8,6 +8,7 @@ mod manifest;
 mod package;
 mod portion;
 mod program;
+pub mod room;
 mod run;
 mod running;
 mod threads;

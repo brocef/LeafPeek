@@ -70,6 +70,7 @@ impl Page {
         let reader = BrowserReader::new(Within {
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
+            room: None,
             manifests: manifests("plugins").into_iter().filter(|one| ["debugger", "progression_tracker"].contains(&one.name.as_str())).collect(),
             makes: Box::new(|manifest, around| {
                 Some(match manifest.name.as_str() {

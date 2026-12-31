@@ -11,6 +11,7 @@ use types::{Json, Object};
 
 use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
+use super::room::LOADED;
 use super::{Drawing, Manifest, PART, Portion, Run, Start, Starts, VERSION, locked, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
@@ -312,6 +313,11 @@ impl Running {
     pub fn shown_problem(&self) -> String {
         let problem = locked(&self.state).problem.clone();
         if problem.is_empty() { self.process().map(|process| process.intake().refused()).unwrap_or_default() } else { problem }
+    }
+
+    /// Whether it wanted to keep a file for which there is no room.
+    pub fn no_room(&self) -> bool {
+        self.process().is_some_and(|process| process.no_room())
     }
 
     /// How often it was started again after an end that was not the player's doing, since the host was made. Always 0 for a program, as displays know those.
@@ -797,7 +803,9 @@ impl Plugins {
     pub fn new(manifests: Vec<Manifest>, data_folder: &Path, given: Given, held: bool) -> Self {
         let clock = given.clock.clone();
         let all = manifests.into_iter().map(|manifest| {
-            let folder = data_folder.join(&manifest.name);
+            // In a page a stranger's plugin has a place of its own: there one that stands in for another gets at nothing of that one, and its room is counted apart (`room.rs`)
+            let is_loaded = given.starts.shuts_in(&manifest) && !manifest.own;
+            let folder = if is_loaded { data_folder.with_file_name(LOADED).join(&manifest.name).join("data") } else { data_folder.join(&manifest.name) };
             Running::new(manifest, folder, given.clone(), held)
         });
         Self { all: all.collect(), clock, closed: Mutex::new(false) }
