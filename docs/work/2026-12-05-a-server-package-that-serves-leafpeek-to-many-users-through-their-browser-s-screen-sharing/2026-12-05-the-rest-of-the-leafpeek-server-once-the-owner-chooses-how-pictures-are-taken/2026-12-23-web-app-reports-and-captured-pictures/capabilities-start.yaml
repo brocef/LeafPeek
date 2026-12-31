@@ -1,0 +1,7 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/tools/development-tasks: 66e95679de1bef82
+  leafpeek.capabilities/tools/development-reports: dab59519d8d01ce8
+  leafpeek.capabilities/tools/browser-reader-files: f53d220326f1492b
+  leafpeek.taxonomy/frame/recording/collection-task: 91cf551e68aca31f
+  leafpeek.taxonomy/frame/recording/report: 3acfbbed2a939a72
