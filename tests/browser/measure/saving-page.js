@@ -31,6 +31,13 @@ try {
     const told = await asks({ asks: "opening" });
     if (what === "save") Object.assign(told, await asks({ asks: "saves", path, parts, saves }));
     const { state, why, bytes } = reader.current().keeping;
+    // An orderly end, so that both copies have the last save. A browser that ends between the two leaves one behind, and the next visit would write that one whole in the middle of what is measured
+    const refused = await reader.finish(), counts = await Promise.all(copiesOf(PART).map(async (copy) => {
+      const store = await copy.find(), { count } = await store.list();
+      store.close();
+      return count;
+    }));
+    if (refused !== null || counts[0] !== counts[1]) throw new Error(`the visit left the two copies at the saves ${counts.join(" and ")}: ${refused}`);
     await tell("/told", { ...told, keeping: { state, why, bytes } });
   }
 } catch (error) {

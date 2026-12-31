@@ -55,7 +55,7 @@ function written(write) {
   if (open === null) return void (open = write);
   const [one, two] = [open, write];
   open = null;
-  if (one.walked !== two.walked || one.parts !== each || two.parts !== each) return void channel.postMessage({ failed: `a save put ${one.parts} and ${two.parts} parts in place of ${each}` });
+  if (one.walked !== two.walked || one.parts !== each || two.parts !== each) return void channel.postMessage({ failed: `a save put ${one.parts} and ${two.parts} parts in place of ${each}. So many more mean that one copy was written whole, since it was behind` });
   saves.push({ took: two.end - one.walked, still: one.from + one.still - one.walked + two.still, bytes: [one.bytes, two.bytes] });
   left -= 1;
   setTimeout(left > 0 ? change : () => channel.postMessage({ saves, looks }));
