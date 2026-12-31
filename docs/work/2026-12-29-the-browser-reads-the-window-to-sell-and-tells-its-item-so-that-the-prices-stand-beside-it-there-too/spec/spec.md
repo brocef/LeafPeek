@@ -45,11 +45,12 @@ The same question as today: could this slot's item, half see-through, be what is
 
 - The right slot was at most 2.1 outside, in real and in made pictures. Another item was at least 166 outside at its worst pixel.
 - The limit is on the generous side on purpose. A slot that fits too much costs only an answer. One ruled out wrongly could give a wrong one.
+- *Corrected after the review:* **with 1 to 4 pixels outside nobody knows it,** and the slot is neither fitting nor ruled out. Before, an Orihalcon Ingot whose own slot was ruled out was taken for a Silver Ingot that had been described before it.
 - **Items that differ in colour alone now fit each other.** Then the hand must be seen on the slot, as with a Red and an Orange Potion today.
 
 **What is left out:** the hand with one pixel round it, and pixels near the slot's empty colour or its shadow, within 20 in a channel.
 
-*Corrected while building:* it was 14. Off the blocks of colour an item's strong colour runs into the empty ground beside it. Such a pixel passed for the item's own, and ruled the item's own slot out in 17 of 808 made drags of the shipped items. With 20 it is 4, at the price of one more look-alike that fits. Lined up, none was ruled out either way.
+*Corrected while building:* it was 14. Off the blocks of colour an item's strong colour runs into the empty ground beside it. Such a pixel passed for the item's own, and ruled the item's own slot out in 17 of 808 made drags of the shipped items. With 20 it is 4, at the price of one more look-alike that fits. Lined up, none was ruled out either way. With the correction above, those 4 are unknown and none is ruled out.
 
 **A slot in plain sight:** its four corners, within 3 in brightness and 24 in a channel.
 
@@ -93,6 +94,8 @@ So this goes wrong: A's window is open; the player cancels it and picks up B, wh
 
 **The mend, for both:** a closed hand with a description in sight ends the known item as well. A closed hand with neither is a click, as on the window's own buttons, and ends nothing.
 
+*Corrected after the review:* a closed hand on a slot of the inventory ends it too. Such a hand covers the slot that it picked from, so no slot fits, and a description need not stand. The price: a click where the window lies over a slot ends the lines.
+
 ### Time
 
 What counts is the time in a web page. It was measured there, in the reader built for the web. Where the hand is looked for decides it:
@@ -128,9 +131,10 @@ Made pictures are the owner's recordings or drawn windows, sent as Chrome on Win
 
 ## Risks
 
-- **Too few pictures.** At 2 a second, today's usual number, one late picture ends a drag, and half of the lines or more stay away. At 4 a second nearly all are there. So this is worth little before `2026-12-29-the-browser-reads-4-pictures-a-second-as-the-usual-number`, unless the player raises the number. It is no blocker: nothing wrong is shown. The release note promises no more than this. How evenly real pictures come was not measured.
+- **Too few pictures.** At 2 a second, today's usual number, one late picture ends a drag, and half of the lines or more stay away. At 4 a second all 6 were there in the made recordings; no drag was followed in play. So this is worth little before `2026-12-29-the-browser-reads-4-pictures-a-second-as-the-usual-number`, unless the player raises the number. It is no blocker: nothing wrong is shown. The release note promises no more than this. How evenly real pictures come was not measured.
 - **Chrome on a Mac was never seen with a player's shop.** If its pictures differ from the made ones, the likeliest result is no lines. A wrong item would need a wrong name too.
 - **A slot that fits by brightness and not by colour.** Named above: it costs answers.
-- **The limits come from one evening on one PC,** and from made pictures.
+- **The limits come from one evening on one PC,** and from made pictures. They were set and proved on the same pictures, so how they do on others is not known.
+- **A picture without a shop pays for the search too:** the window's title, and the words beside its box, are looked for in the whole picture there, 0.7 ms in half of the pictures.
 - **A slower computer.** The limits leave room for one that is three times slower: 90 ms of the 250 between two pictures at 4 a second.
 - **The Market Analyzer moves to TypeScript** (`2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit`). The comparison of the two pictures moves with it. It is one function, with criterion 5 as its test.

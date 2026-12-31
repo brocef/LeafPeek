@@ -46,7 +46,7 @@ const NEAR_SHADED: f64 = 1.5;
 
 // From a browser
 /// The same two for the empty colour and its shadow. Off the blocks of colour a strong colour runs into the empty ground beside it. Under 14 such a pixel passed for the
-/// item's own and ruled its own slot out, for 17 of 808 made drags of the shipped items; under 20 for 4, at the price of one more item that fits.
+/// item's own and ruled its own slot out, for 17 of 808 made drags of the shipped items; under 20 for 4, at the price of one more item that fits. `FEW` is for those.
 const SHADED_THERE: std::ops::RangeInclusive<f64> = 0.38..=1.03;
 const NEAR_SHADED_THERE: f64 = 20.0;
 /// How far a slot's corner may be from its colour, in a channel and in brightness.
@@ -54,6 +54,9 @@ const NEAR_CORNER: (u8, f32) = (24, 3.0);
 /// How far the brightness of what would have to lie behind an item may be outside 0 to 255. The right slot's was at most 2.1 outside, in real pictures and in made ones,
 /// and another item's at least 166 at its worst pixel. In single channels the right one is up to 65 outside, so they are not asked.
 const BEHIND: f32 = 6.0;
+/// With no more pixels than these outside, nobody knows whether the slot's item is the one at the hand. An item's strong colours can run into a few pixels of the empty ground,
+/// also in its own slot, and an item whose own slot is ruled out can be taken for another one that fits.
+const FEW: usize = 4;
 /// The size of the inventory's window and of a player's shop, and so far round them, or round a hand, it is looked for: its picture begins left of and above its tip.
 const INVENTORY: (i64, i64) = (174, 276);
 const SHOP: (i64, i64) = (512, 440);
@@ -269,10 +272,9 @@ fn in_sight(slot: View, browser: bool) -> bool {
     CORNERS.iter().all(|(row, column, colour)| slot.pixel(*row, *column).is_some_and(|seen| same(seen, *colour)))
 }
 
-/// Whether what is drawn here can be the slot's item over something, with the hand over a part of it; None with too few pixels to tell. `solid`: the hand's pixels.
+/// Whether what is drawn here can be the slot's item over something, with the hand over a part of it; None where nobody can tell. `solid`: the hand's pixels.
 fn fits(slot: View, drawn: View, solid: View<1>, (down, right): (i64, i64), browser: bool) -> Option<bool> {
-    let mut compared = 0;
-    let mut possible = true;
+    let (mut compared, mut impossible) = (0, 0);
     for (row, (own, drawn)) in slot.rows().zip(drawn.rows()).enumerate().skip(OWN.top).take(OWN.height) {
         for (column, (own, drawn)) in own.iter().zip(drawn).enumerate().skip(OWN.left).take(OWN.width) {
             let hand = usize::try_from(row as i64 + down).ok().zip(usize::try_from(column as i64 + right).ok());
@@ -280,13 +282,15 @@ fn fits(slot: View, drawn: View, solid: View<1>, (down, right): (i64, i64), brow
                 continue;
             }
             compared += 1;
-            possible &= if browser {
+            let possible = if browser {
                 let light = |pixel: &[u8; 3]| pixel.iter().zip(LIGHT).map(|(value, weight)| f32::from(*value) * weight).sum::<f32>();
                 (-BEHIND..=255.0 + BEHIND).contains(&(2.0 * light(drawn) - light(own)))
             } else {
                 own.iter().zip(drawn).all(|(own, drawn)| (-1..=256).contains(&(2 * i16::from(*drawn) - i16::from(*own))))
             };
+            impossible += usize::from(!possible);
         }
     }
-    (compared >= LEAST).then_some(possible)
+    let nobody_knows = compared < LEAST || browser && (1..=FEW).contains(&impossible);
+    (!nobody_knows).then_some(impossible == 0)
 }

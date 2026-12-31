@@ -291,24 +291,32 @@ fn it_is_found_in_the_owner_s_recordings_and_nowhere_else() {
     }
 }
 
-/// Every picture that `leafpeek browser-check` kept on this computer of players' shops: those from Chrome on Windows of 19 December 2026 and before. Nobody knew that the
-/// window is in some of them.
+/// Every picture that `leafpeek browser-check` kept on this computer, whose names are numbers. LeafPeek's own captures can lie beside them under other names. How many show
+/// the window is known only where all 400 pictures of one evening are there: the 49 are of 19 December 2026, from Chrome on Windows, and nobody knew that the window is in them.
 #[test]
 #[ignore = "it needs the owner's pictures from a browser, player-shops-20261219-*"]
 fn it_is_found_in_the_owner_s_pictures_from_a_browser_and_nowhere_else() {
     let folders = std::fs::read_dir(data_folder().join("browser-check")).unwrap().map(|one| one.unwrap().path()).filter(|path| path.is_dir());
-    let (mut all, mut open, mut told_of_the_box) = (0, 0, 0);
+    let (mut all, mut open, mut told_of_the_box, mut counted) = (0, 0, 0, false);
     for folder in folders {
         let files = std::fs::read_dir(&folder).unwrap().map(|one| one.unwrap().path());
-        for path in files.filter(|path| path.extension().is_some_and(|end| end == "png")) {
-            all += 1;
+        let is_numbered = |path: &PathBuf| path.file_stem().and_then(|name| name.to_str()).is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()));
+        let files: Vec<_> = files.filter(|path| path.extension().is_some_and(|end| end == "png") && is_numbered(path)).collect();
+        counted |= folder.ends_with("player-shops-20261219-123426") && files.len() == 400;
+        all += files.len();
+        for path in files {
             let Ok((_, value)) = told(&read_with(&opened(&path), true, WITH_THE_BAR)) else { continue };
             open += 1;
             told_of_the_box += usize::from(value.bundle.is_some());
         }
     }
     println!("{all} pictures, {open} with the window, its box told in {told_of_the_box}");
-    assert_eq!((open, told_of_the_box), (49, 49));
+    assert!(all > 0 && open == told_of_the_box);
+    if counted {
+        assert_eq!(open, 49);
+    } else {
+        println!("the 400 pictures of 19 December 2026 are not here, so nobody knows how many it should be");
+    }
 }
 
 /// Counts for other recordings of the window, whose names stand in `LEAFPEEK_TO_SELL` with commas between:

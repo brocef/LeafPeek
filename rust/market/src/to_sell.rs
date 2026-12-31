@@ -260,9 +260,9 @@ impl Following {
         if let Some(ticked) = *window {
             if !self.was_open {
                 self.item = note.and_then(|note| note.known(ticked));
-            } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && (!inventory.fits.is_empty() || *description)) {
-                // Something is dragged, so by the next picture this can be another window. While a description still stands no slot is tried, but then something was just
-                // picked up. A closed hand alone is a click, as on the window's own buttons
+            } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && (!inventory.fits.is_empty() || *description || inventory.mouse.is_some())) {
+                // Something is dragged, so by the next picture this can be another window. While a description still stands no slot is tried, and a hand that is still on the
+                // slot covers it, but then something was just picked up. A closed hand anywhere else is a click, as on the window's own buttons
                 self.item = None;
             }
         } else if *description {
@@ -526,7 +526,11 @@ mod tests {
         assert_eq!(each(&pictures).iter().map(Option::as_deref).collect::<Vec<_>>(), [None, None, None, FOUND, FOUND, None, None, None]);
         // One that does not read counts as well
         assert_eq!(with(|all| all.push(closed(Picture { description: true, ..nothing() }))), None);
-        // The open hand over an item is no drag, and a closed one alone is a click
+        // Nor does a description have to stand, where the hand is still on the slot that it picked from
+        let mut pictures = a_drag();
+        pictures.extend([Picture { window: Some(Some(true)), ..dragged("equip", Some(3), &[], &[2, 3, 4]) }, window(Some(true)), window(Some(true))]);
+        assert_eq!(each(&pictures).iter().map(Option::as_deref).collect::<Vec<_>>(), [None, None, None, FOUND, FOUND, None, None, None]);
+        // The open hand over an item is no drag, and a closed one beside every slot is a click
         assert_eq!(with(|all| all.push(Picture { window: Some(Some(true)), ..described("Bazlud", RED, 3) })).as_deref(), FOUND);
         assert_eq!(with(|all| all.push(closed(nothing()))).as_deref(), FOUND);
     }

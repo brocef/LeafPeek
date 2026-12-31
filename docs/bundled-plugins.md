@@ -83,7 +83,7 @@ NPC 100
 - **`yours`** is the last price you listed it for, before this shop. It is not there once your shop is open, nor for equipment that takes scrolls: that price depends on the piece's stats, and the last one may have been for another piece.
 - **All prices are for one item.** With "SELL IN A BUNDLE" ticked, or while the mouse hides that, they say `each`. Equipment and throwing stars never say it.
 - **While you move the window** the lines are gone, and they go a moment after it closes.
-- **From a browser** they come with the game's interface at double size. LeafPeek must see your drag: at 4 pictures a second it knows the item nearly every time, at 2 about every second time or less. Hold the mouse on the item for a moment before you drag it. Where LeafPeek is not certain, nothing stands there.
+- **From a browser** they come with the game's interface at double size. LeafPeek must see your drag: with 4 pictures a second or more it can know the item, with 2 often not. No drag was followed in play yet: this comes from recordings made to look as a browser sends them. Hold the mouse on the item for a moment before you drag it. Where LeafPeek is not certain, nothing stands there.
 - **To hide them on the game,** turn off "Values" (market and NPC) or "Own prices" (`yours`).
 
 The game does not write which item the window is for, so LeafPeek follows your drag. Where it is not certain, it shows nothing rather than another item's prices. If no lines come:

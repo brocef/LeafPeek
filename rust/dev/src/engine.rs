@@ -88,8 +88,8 @@ fn without_the_dragged_item(python: &[Value], rust: &mut [Value]) -> usize {
             && let Some(areas) = looked.get_mut("areas").and_then(Value::as_array_mut)
         {
             areas.retain(|area| area.get(0).and_then(Value::as_str) != Some(NAME));
-            // A step has them only where they are otherwise than in the one before
-            if last.replace(areas.clone()).as_ref() == Some(areas) {
+            // A step has them only where they are otherwise than in the one before. Before the dragged item was read once, one that repeats them is a fault
+            if last.replace(areas.clone()).as_ref() == Some(areas) && read {
                 looked.remove("areas");
             }
         }
@@ -129,6 +129,10 @@ mod tests {
         other[1]["looked"]["areas"][1][1] = json!(8);
         without_the_dragged_item(&python, &mut other);
         assert!(other[0] != python[0] && other[1] != python[1]);
+        // Areas told again before one was read are a fault of Rust's
+        let once = || step(json!([["shop", 1]]), json!([[1, 2]]), json!([{"shop": 5}, ["shop"]]));
+        let mut again = [once(), once()];
+        assert_eq!((without_the_dragged_item(&[once(), once()], &mut again), &again), (0, &[once(), once()]));
         // One place more says nothing where no such item was read
         let mut place = [step(json!([["shop", 1]]), json!([[1, 2], [3, 4]]), json!([{"shop": 5}, ["shop"]]))];
         assert_eq!(without_the_dragged_item(&python, &mut place), 0);
