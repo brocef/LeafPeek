@@ -48,7 +48,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - An empty file has one piece without bytes, which is its first and its last.
   - One file comes at a time. A piece at 0 always begins anew and lets go of what is unfinished, also when it is for the same path. Any other piece that does not follow the one before is refused.
   - New: `let_go()` gives back what is unfinished, and the start of LeafPeek does so too. `Keeping` calls it after a damaged file, and `clear` includes it. Step 5a of the kit calls it when a plugin ends in the middle of a file.
-- The rule of `all()` stays: nothing is asked for while the lock is held that can end the program.
+- The rule of `all()` stays: nothing is asked for while the lock is held that can end the program. For that, `Pieces::ask` also sees that 64 KB are left behind the bytes (spec, Design 5).
 
 ### Between the program and the worker
 
@@ -67,6 +67,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - `tests/reader_page/broken.js`, which waits for a break inside `page_file`: now inside `page_piece`
   - `official-web-app/test/real-reader.ts`, which calls `page_put_back`: now `page_take`
   - `web/library/test/reader/rust.test.ts`, whose made-up program has both names
+  - `tests/reader_page/full.mjs`, which fills the program's memory with files of five sizes, all but a little, and then does something. The test wants at least 40 cases in which the program really breaks, so that it cannot pass by looking at almost nothing. With files in pieces only 24 were left: one of 100,000 bytes now takes two whole pieces of 64 KB, and after those no smaller file fitted any more, so there were fewer cases. The sizes below 1,000,000 are now 20,000, 2,000, 200 and 20 in place of 100,000, 10,000, 1,000 and 100, which gave 47 in a trial. The 40 stays. No file was lost with either.
 - **Tests in Rust:**
   - `rust/files/tests/both.rs` goes on as it is: memory and disk behave alike.
   - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13); a refused piece of memory leaves the file as it was.
