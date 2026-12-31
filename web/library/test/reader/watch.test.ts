@@ -332,6 +332,7 @@ test("that a frame does not seem to start ends nothing sooner, and one that is t
   const [first, without] = told(false), [second, withIt] = told(true);
   expect([first, second]).toEqual([[[15_000, "one", true]], [[5000, "one", true]]]);
   expect(withIt).toEqual(without);
+  expect(without).toEqual([[[82_000, ["one"], ""]], 5]); // as before there was such a word
 });
 
 test("of two that do not seem to start, one that is taken away over the word on the other is not told of", () => {
