@@ -45,10 +45,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// b5b4611fdf7e3095bf0a07146af6034d042845dd1a0b75349fba5646aa5b0bee web/plugin-kit/src/shut-in/worker.ts
+// e8d17b5e6a036f00ca4e0d69e72c44ec14e88537f2ba080f26381d686d29b2a3 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 94e0588f2acf5a9d2d2d30fce8ec53284424efbae9a59bdb396b83ae8bcf6696 the rest of this file
+// 47dcedf16125c899d462f693dd39f375665d8f9ef8f0ed415db1463d523c40f9 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4964,7 +4964,7 @@
 	});
 	/** @param load imports a module of this address. Only a script itself can say `import()` */
 	function pluginIn(scope, load) {
-		const { Blob, URL, performance, setTimeout, console: browsers } = scope;
+		const { Blob, TextDecoder, URL, performance, setTimeout, console: browsers } = scope;
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
 		const send = (message) => post(JSON.stringify(message));
 		const log = new Log((line) => send({
@@ -4972,7 +4972,7 @@
 			line
 		}), now);
 		const waiting = [];
-		let plugin, running, given, files, over = false;
+		let plugin, running, manifest, tables, files, over = false;
 		/** Whether the plugin's function is over, which may be async. Until then every message waits. */
 		let ready = false;
 		const fail = (error) => {
@@ -5004,7 +5004,6 @@
 		function take(text) {
 			const message = JSON.parse(text);
 			if (!running) {
-				const { manifest, tables } = given;
 				running = new Running(plugin, message, {
 					where: "page",
 					clock: COMPUTERS_CLOCK,
@@ -5050,8 +5049,10 @@
 				if (plugin) takeAll();
 				return;
 			}
-			if (given) return files.answered(data);
-			const its = given = data;
+			if (files) return files.answered(data);
+			const given = data;
+			manifest = given.manifest;
+			tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
 			files = new FilesOfLeafPeek({
 				send(message, bytes) {
 					post(JSON.stringify(message));
@@ -5059,10 +5060,10 @@
 				},
 				now,
 				after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds),
-				room: its.room,
+				room: given.room,
 				log: log.write
 			});
-			const address = URL.createObjectURL(new Blob([its.file, `\n//# sourceURL=${its.name}.js`], { type: "text/javascript" }));
+			const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
 			load(address).then((file) => {
 				URL.revokeObjectURL(address);
 				if (typeof file.default !== "function") throw new TypeError("the plugin's file gives no function as its default");

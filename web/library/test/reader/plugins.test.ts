@@ -7,11 +7,12 @@ import { PluginFiles } from "../../src/reader/plugins/files.js";
 import { Frames } from "../../src/reader/plugins/frames.js";
 import { oneLine } from "../../src/reader/plugins/one-line.js";
 import { keepsPluginsApart } from "../../src/reader/plugins/keeps-apart.js";
-import type { Handed } from "../../src/reader/plugins/handed.js";
+import { type Handed, bytesOf } from "../../src/reader/plugins/handed.js";
 import type { FromReader } from "../../src/reader/messages.js";
 import { BrowserReader } from "../../src/reader/reader.js";
 
 const HANDED: Handed = { guard: "the guard", plugin: null };
+const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer;
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
 describe("the page", () => {
@@ -40,6 +41,14 @@ describe("the page", () => {
     expect(second.sent.mock.calls).toEqual([[HANDED, { targetOrigin: "*", transfer: [two] }]]);
     hears(first.frame.contentWindow);
     expect(first.sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands over a plugin's kit and tables and copies none of them", () => {
+    const handed = { guard: "the guard", plugin: { kit: bytes("the kit"), given: { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5, tables: { "items.json": bytes("a table") } } } }, one = port();
+    new Frames("about:blank").start(1, handed, one);
+    const { frame, sent } = shown()[0]!;
+    hears(frame.contentWindow);
+    expect(sent.mock.calls).toEqual([[handed, { targetOrigin: "*", transfer: [one, handed.plugin.kit, handed.plugin.given.tables["items.json"]] }]]);
   });
 
   it("removes a frame, and hears nothing more of it", () => {
@@ -249,14 +258,26 @@ describe("the files for a frame", () => {
   it("are loaded once, and again after a failure", async () => {
     const asked: string[] = [];
     let fails = true;
-    const files = new PluginFiles("https://example.org/r/", async (address) => { asked.push(address.split("/r/")[1]!); if (fails) throw new Error("away"); return `text of ${address.split("/").at(-1)}`; });
+    const files = new PluginFiles("https://example.org/r/", async (address) => { asked.push(address.split("/r/")[1]!); if (fails) throw new Error("away"); return bytes(`text of ${address.split("/").at(-1)}`); });
     await expect(files.forGuard()).rejects.toThrow("away");
     fails = false;
     asked.length = 0;
     const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 };
-    expect(await files.forPlugin(plugin, ["equipment", "items"])).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: "text of plugin-kit.js", given: { ...plugin, tables: Object.fromEntries(["equipment.json", "items.json", "shared-icons.json", "pictures.json"].map((name) => [name, `text of table-${name}`])) } } });
+    expect(await files.forPlugin(plugin, ["equipment", "items"])).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: bytes("text of plugin-kit.js"), given: { ...plugin, tables: Object.fromEntries(["equipment.json", "items.json", "shared-icons.json", "pictures.json"].map((name) => [name, bytes(`text of table-${name}`)])) } } });
     expect(await files.forGuard()).toEqual({ guard: "text of plugin-guard.js", plugin: null });
     expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
+  });
+
+  it("are there whole for each plugin and each new start of one, also after those before were handed over and are gone", async () => {
+    const files = new PluginFiles("https://example.org/r/", async (address) => bytes(`text of ${address.split("/").at(-1)}`));
+    const handed = async () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }, ["items"]);
+    const text = (its: ArrayBuffer) => new TextDecoder().decode(its), together = await Promise.all([handed(), handed()]);
+    for (const { plugin } of [...together, await handed()]) {
+      expect([text(plugin!.kit), text(plugin!.given.tables["items.json"]!)]).toEqual(["text of plugin-kit.js", "text of table-items.json"]);
+      const moved = structuredClone(plugin, { transfer: bytesOf(plugin) }); // as each of those who pass it on does
+      expect(bytesOf(plugin).map(({ byteLength }) => byteLength)).toEqual([0, 0, 0, 0]);
+      expect(text(moved!.given.tables["items.json"]!)).toBe("text of table-items.json");
+    }
   });
 
   /** A page of an older version, whose files the site no longer has: the guard and the kit are kept here, and the frame would load nothing and say nothing. */

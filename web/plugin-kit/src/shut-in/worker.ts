@@ -11,12 +11,13 @@ import { Running } from "../kit.js";
 import { LANGUAGE, PROMISED } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
 import type { Draw, FromPlugin, Hello, ToPlugin } from "../protocol.js";
+import type { TableTexts } from "../tables.js";
 import type { Browser, Mishap, Port } from "./browser.js";
 import { FilesOfLeafPeek } from "./files.js";
 import { Log } from "./log.js";
 import { takeAway } from "./take-away.js";
 
-export type Scope = Browser & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
+export type Scope = Browser & { TextDecoder: new () => { decode(bytes: ArrayBuffer): string } } & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
 
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
 const whole = (error: unknown): string => textOr(() => {
@@ -28,12 +29,12 @@ const whole = (error: unknown): string => textOr(() => {
 /** @param load imports a module of this address. Only a script itself can say `import()` */
 export function pluginIn(scope: Scope, load: (address: string) => Promise<{ default?: unknown }>): void {
   // All that is used later is taken from the scope here, before the names go
-  const { Blob, URL, performance, setTimeout, console: browsers } = scope;
+  const { Blob, TextDecoder, URL, performance, setTimeout, console: browsers } = scope;
   const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
   const log = new Log((line) => send({ type: "log", line }), now);
   const waiting: string[] = [];
-  let plugin: Plugin | undefined, running: Running | undefined, given: Given | undefined, files: FilesOfLeafPeek | undefined, over = false;
+  let plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, over = false;
   /** Whether the plugin's function is over, which may be async. Until then every message waits. */
   let ready = false;
 
@@ -59,7 +60,6 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   function take(text: string): void {
     const message = JSON.parse(text) as ToPlugin;
     if (!running) {
-      const { manifest, tables } = given!;
       running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, files: files!.folder, log: log.write });
       if (running.starting) void running.starting.then(() => { begins(); takeAll(); }, fail);
       else begins();
@@ -99,17 +99,19 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
       if (plugin) takeAll();
       return;
     }
-    if (given) return files!.answered(data as FileAnswer);
-    const its = given = data as Given;
+    if (files) return files.answered(data as FileAnswer);
+    const given = data as Given;
+    manifest = given.manifest;
+    tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
     files = new FilesOfLeafPeek({
       send(message, bytes) {
         post(JSON.stringify(message));
         if (bytes) post(bytes, [bytes]);
       },
-      now, after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds), room: its.room, log: log.write,
+      now, after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds), room: given.room, log: log.write,
     });
     // The browser names the file so in the trace of an error, and not by an address that says nothing
-    const address = URL.createObjectURL(new Blob([its.file, `\n//# sourceURL=${its.name}.js`], { type: "text/javascript" }));
+    const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
     load(address).then((file) => {
       URL.revokeObjectURL(address);
       if (typeof file.default !== "function") throw new TypeError("the plugin's file gives no function as its default");

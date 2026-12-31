@@ -1,11 +1,12 @@
 // The guard of a plugin. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
+// 3c8ce39e80acd1a92dd24c927865be08c23b7247941d02b1553b96e4a318838d web/library/src/reader/plugins/handed.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
-// 812ee02be01815d8e968c9ad118920cae12a221f6cfd868a8ea6759a83931752 web/plugin-kit/src/shut-in/browser.ts
+// c5f39da70570d15dce369c0554ba79b38467f0fbba89c6b7495cfc891d3ab400 web/plugin-kit/src/shut-in/browser.ts
 // 79368729de3e37b609eafdb84ccf65c7208c7ce627a7e16cb12d924caa7d943f web/plugin-kit/src/shut-in/guard-script.ts
-// ab2aa417e5d14593055f90a6783791a8ead9f847617dc8393d594011d759869a web/plugin-kit/src/shut-in/guard.ts
-// 8a21be850b50c0d428bf80fdbf10829c72bdb6f9eda43390b0ce82e1bc060cb3 the rest of this file
+// f5ef6dc15c745852610d6937c81c7e38d8083d92566c0cdf9e83932cc58cf5fd web/plugin-kit/src/shut-in/guard.ts
+// 97dca1d5b00c5a8ac92d2b9904d87c5ab0c81d055795ed0d37e5ee56666362af the rest of this file
 (function() {
 	/** Letters of such a text. The kit's longest has some 250. */
 	var LONGEST_FILE_TEXT = 1e3;
@@ -94,8 +95,10 @@
 			return;
 		}
 	}
+	// ../library/src/reader/plugins/handed.ts
+	var tablesOf = ({ tables }) => Object.values(tables);
 	// src/shut-in/browser.ts
-	/** A script that is there as text, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
+	/** A script that is there as text or its bytes, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
 	var workerFrom = ({ Worker, Blob, URL }, script, name) => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });
 	// src/shut-in/guard.ts
 	/** @param worker the plugin's, or null for a guard alone, which only answers questions
@@ -144,7 +147,7 @@
 			scope.onmessage = null;
 			const plugin = data, worker = plugin && workerFrom(scope, plugin.kit, "LeafPeek plugin");
 			guard(ports[0], worker, () => scope.performance.now(), plugin?.given.room);
-			worker?.postMessage(plugin.given);
+			worker?.postMessage(plugin.given, tablesOf(plugin.given));
 		};
 	}
 	// src/shut-in/guard-script.ts

@@ -11,7 +11,7 @@ import { BetweenSteps } from "./plugins/between-steps.js";
 import { READY } from "./plugins/allowed.js";
 import { type Channel, Channels } from "./plugins/channels.js";
 import { PluginFiles } from "./plugins/files.js";
-import type { Given } from "./plugins/handed.js";
+import { type Given, bytesOf } from "./plugins/handed.js";
 import type { TableName } from "./plugins/tables.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
@@ -66,9 +66,9 @@ export interface Program {
 }
 
 const page = globalThis as unknown as { postMessage(message: FromReader, handedOver?: Transferable[]): void; onmessage: (event: MessageEvent<ToReader>) => void };
-/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
+/** The pixels of a picture for the page are handed over and not copied, and so are a plugin's end of its channel, its tables and the kit. */
 const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
-  : message.type === "start_plugin" ? [message.port] : []);
+  : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
 /** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
 const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) }, () => pluginFiles().forGuard());
 const loading = (part: Loading): void => tell({ type: "loading", part });

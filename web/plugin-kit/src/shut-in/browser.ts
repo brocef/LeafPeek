@@ -28,11 +28,11 @@ export interface MadeWorker extends Port {
 
 export interface Browser {
   Worker: new (address: string, options?: { name: string }) => MadeWorker;
-  Blob: new (parts: string[], options?: { type: string }) => object;
+  Blob: new (parts: (string | ArrayBuffer)[], options?: { type: string }) => object;
   URL: { createObjectURL(blob: object): string; revokeObjectURL(address: string): void };
   performance: { now(): number };
   setTimeout(does: () => void, milliseconds: number): number;
 }
 
-/** A script that is there as text, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
-export const workerFrom = ({ Worker, Blob, URL }: Browser, script: string, name: string): MadeWorker => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });
+/** A script that is there as text or its bytes, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
+export const workerFrom = ({ Worker, Blob, URL }: Browser, script: string | ArrayBuffer, name: string): MadeWorker => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });

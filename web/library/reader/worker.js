@@ -11,7 +11,8 @@
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
 // f5e9d4d0ef6a996e1a6fce8c1d6cf72778a62aa0f7a1b2ffd71e8d080f74ee45 web/library/src/reader/plugins/channels.ts
-// 2fe26dbc065b70581892c9b11431c5b1b17cff714e48f03104fe164991f3523b web/library/src/reader/plugins/files.ts
+// 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
+// 3c8ce39e80acd1a92dd24c927865be08c23b7247941d02b1553b96e4a318838d web/library/src/reader/plugins/handed.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
@@ -19,11 +20,11 @@
 // 2147b0c0807ee2c437a49cddb3d4124f45d4e03d7db0ef88fd3fc8f8c4774ee6 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// 22219b3c0dfcaff636478659b23908492335ad69dcecf75031060bacd25a0b6e web/library/src/reader/work.ts
+// 9b8d401d48dcffe076820bae7d2f7ae7456c2428703e659f18ae5f605466580d web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 800769d02692c7e8996915e22b46a0dc3d0ec45bd40a116587126f7d91ae5fc4 the rest of this file
+// 55d4feb0fe5f669cc6b86879c4bddbd967297422b21a542e2d8f8a7ec3bba3cb the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -2206,10 +2207,11 @@ var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))
 var LONGEST = 6e4;
 /** The page's frame loads this one, and says nothing when it is not there. */
 var FRAME = "plugin-frame.html";
+var textOf = (bytes) => new TextDecoder().decode(bytes);
 var PluginFiles = class {
 	#folder;
 	#load;
-	#texts = /* @__PURE__ */ new Map();
+	#files = /* @__PURE__ */ new Map();
 	/** @param folder the address of the folder, with a slash at its end */
 	constructor(folder, load = loaded) {
 		[this.#folder, this.#load] = [folder, load];
@@ -2218,27 +2220,27 @@ var PluginFiles = class {
 	* @param tables what the manifest names under `tables` */
 	async forPlugin(plugin, tables = []) {
 		const files = filesOf(tables);
-		const [, guard, kit, ...texts] = await Promise.all([this.#frame(), ...[
+		const [, guard, kit, ...its] = await Promise.all([this.#frame(), ...[
 			"plugin-guard.js",
 			"plugin-kit.js",
 			...files.map((file) => `table-${file}`)
-		].map((name) => this.#text(name))]);
+		].map((name) => this.#file(name))]);
 		return {
-			guard,
+			guard: textOf(guard),
 			plugin: {
-				kit,
+				kit: kit.slice(0),
 				given: {
 					...plugin,
-					tables: Object.fromEntries(files.map((file, at) => [file, texts[at]]))
+					tables: Object.fromEntries(files.map((file, at) => [file, its[at].slice(0)]))
 				}
 			}
 		};
 	}
 	/** What the frame of a guard alone gets. */
 	async forGuard() {
-		const [, guard] = await Promise.all([this.#frame(), this.#text("plugin-guard.js")]);
+		const [, guard] = await Promise.all([this.#frame(), this.#file("plugin-guard.js")]);
 		return {
-			guard,
+			guard: textOf(guard),
 			plugin: null
 		};
 	}
@@ -2250,11 +2252,11 @@ var PluginFiles = class {
 			if (!(error instanceof TypeError)) throw error;
 		}
 	}
-	#text(name) {
-		const text = this.#texts.get(name) ?? this.#load(this.#folder + name, false);
-		this.#texts.set(name, text);
-		text.catch(() => this.#texts.delete(name));
-		return text;
+	#file(name) {
+		const file = this.#files.get(name) ?? this.#load(this.#folder + name, false);
+		this.#files.set(name, file);
+		file.catch(() => this.#files.delete(name));
+		return file;
 	}
 };
 async function loaded(address, anew) {
@@ -2265,12 +2267,17 @@ async function loaded(address, anew) {
 			...anew && { cache: "no-store" }
 		});
 		if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
-		return await answer.text();
+		return await answer.arrayBuffer();
 	} catch (error) {
 		if (error.name !== "TimeoutError") throw error;
 		throw new Error(`${name} did not come within ${LONGEST / 1e3} seconds.`);
 	}
 }
+// ../library/src/reader/plugins/handed.ts
+/** The large ones of what a plugin gets. Whoever passes them on hands them over by this list, so that they are moved and not copied. As texts the reader's page, the frame, the guard and the plugin each kept a copy, and the browser one more
+* for each message, for as long as they lived: some 5 MB for the item table. */
+var bytesOf = (plugin) => plugin ? [plugin.kit, ...tablesOf(plugin.given)] : [];
+var tablesOf = ({ tables }) => Object.values(tables);
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -2807,8 +2814,8 @@ var Reading = class {
 };
 // ../library/src/reader/work.ts
 var page = globalThis;
-/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
-var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port] : []);
+/** The pixels of a picture for the page are handed over and not copied, and so are a plugin's end of its channel, its tables and the kit. */
+var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
 /** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
 var plugins = new Channels({
 	start: (id, handed, port) => tell({

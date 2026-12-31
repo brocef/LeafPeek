@@ -66,6 +66,19 @@ try {
   does("send", { name: "table", text: '{"type":"goodbye"}' });
   const goodbye = [JSON.parse(await next("table", "said")), JSON.parse(await next("table", "said"))];
 
+  // The kit and the table are handed over and not copied, so what one plugin got is gone for all others
+  await step("runs two more with a table at once, and one again after its end");
+  const tables = [], knows = (name) => does("start", { name, tables: ["items"], file: 'export default (leafpeek) => leafpeek.draw(() => [{ type: "notice", text: leafpeek.items.named("Red Potion")?.name }]);' });
+  const draws = async (name) => { await next(name, "ready"); does("send", { name, text: state }); tables.push(JSON.parse(await next(name, "said")).panel[0].text); };
+  knows("second");
+  knows("third");
+  await draws("second");
+  await draws("third");
+  does("end", { name: "second" });
+  knows("second again");
+  await draws("second again");
+  for (const name of ["third", "second again"]) does("end", { name });
+
   await step("starts some that cannot start");
   const failures = {};
   for (const [name, file] of Object.entries({
@@ -112,7 +125,7 @@ try {
   await next("x", "sync");
   const oneLess = frames();
   reader.end();
-  await tell("/told", { counter, uncaught, table: table.at(-1), goodbye, failures, lines, answers, guarded, unguarded, frames: [open, oneLess, frames()], left: told.filter(({ what }) => what !== "said") });
+  await tell("/told", { counter, uncaught, table: table.at(-1), tables, goodbye, failures, lines, answers, guarded, unguarded, frames: [open, oneLess, frames()], left: told.filter(({ what }) => what !== "said") });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }
