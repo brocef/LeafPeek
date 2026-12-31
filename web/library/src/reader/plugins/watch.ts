@@ -54,6 +54,7 @@ interface Trial<One> {
   /** The silent ones that are asked with it. */
   old: Set<One>;
   answers: number;
+  began: number;
   /** It has answered the last question, and the next look asks the next. */
   goesOn: boolean;
   /** Looks since it last answered or was started, and when that was. */
@@ -127,14 +128,20 @@ export class Watch<One extends Asked> {
 
   #begins(silent: One[], now: number): void {
     const guard = this.#newGuard(() => this.#answers(trial), (why) => { trial.why = why; trial.guard.end(); });
-    const trial: Trial<One> = { guard, old: new Set(silent), answers: 0, goesOn: false, looks: 1, since: now, why: "" };
+    const trial: Trial<One> = { guard, old: new Set(silent), answers: 0, began: now, goesOn: false, looks: 1, since: now, why: "" };
     this.#trial = trial;
     guard.ask();
   }
 
   /** The old ones have been asked in this look already. So what the new one answers was asked after them. */
   #goesOn(trial: Trial<One>, silent: One[], now: number, counts: boolean): void {
-    if (trial.answers === 0) for (const one of silent) trial.old.add(one); // later it would not be asked as often as the new guard
+    // What ends together does not fall silent together: one that had just answered a question does so a look later. It is judged with the others, and as strictly: the new guard answers three times more. Otherwise it would get a trial of
+    // its own after theirs, three seconds later. One that has answered since the beginning waits for the next trial, so nobody can put this one off again and again.
+    for (const one of silent) {
+      if (trial.old.has(one) || (trial.answers > 0 && this.#seen.get(one)!.answeredAt >= trial.began)) continue;
+      trial.old.add(one);
+      trial.answers = 0;
+    }
     if (trial.goesOn) {
       trial.goesOn = false;
       return trial.guard.ask();
