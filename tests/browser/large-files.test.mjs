@@ -69,6 +69,19 @@ test("records are kept until all has exactly 180,000,000 bytes, and other files 
   for (const [where, bytes] of [...Object.entries(most), ...Object.entries(next.most).filter(([way]) => way !== "put")]) assert.ok(bytes > 0 && bytes <= AT_ONCE, `${where}: ${bytes}`);
 });
 
+test("the most that there can be, 270,000,000 bytes in 2,400 files with those of plugins from files, is saved, opens whole at the next visit, and a setting is still saved then", { skip }, async (t) => {
+  const own = { bytes: MOST, files: 2200 }, on = { state: "on", why: null, lost: [], empty: false, heldBack: [], ...own };
+  for (const theirs of [{ bytes: 50_000_000, files: 200 }, ...(process.env.LEAFPEEK_MEASURE ? [{ bytes: 0, files: 0 }] : [])]) {
+    const plays = await aPage(t), given = { records: RECORDS, own, theirs }, all = [own.files + theirs.files, own.bytes + theirs.bytes, []];
+    const { took, memory, ...filled } = await plays("fills every row", given);
+    assert.deepEqual(filled, { told: on, copies: TWICE(all), more: theirs.files ? [{ what: "from files", plugin: "a" }] : [] });
+    const { opened, took: again, memory: its, ...next } = await plays("opens every row", given);
+    assert.deepEqual(next, { told: on, wrong: [], puts: TWICE({ "settings/0.yaml": "one" }), after: [[], []] });
+    const MB = (bytes) => `${(bytes / 1e6).toFixed(0)} MB`;
+    t.diagnostic(`${MB(all[1])} in ${all[0]} files: written and saved in ${took.toFixed(0)} ms, opened with the program in ${opened.toFixed(0)} ms, one setting saved in ${again.toFixed(1)} ms; the program's memory ${MB(memory)}, after the opening ${MB(its)}`);
+  }
+});
+
 test("of 110 MB in which 40 parts have changed, a save puts these 40 and the list into each copy, and reads nothing", { skip }, async (t) => {
   const count = pages(110_000_000), numbers = [0, ...Array.from({ length: 38 }, (_, n) => 331 + 677 * n), count - 1];
   const seen = await (await aPage(t))("changes some parts", { bytes: count * PAGE, numbers });

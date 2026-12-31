@@ -993,10 +993,10 @@ describe("with two copies", () => {
       const files = { "settings/core.yaml": "one", ...Object.fromEntries(Array.from({ length: 201 }, (_, n) => [`loaded/a/data/${n}`, "x"])) };
       holds([7, files], [count, files]);
       await begin();
-      expect(state()).toMatchObject({ state: "on", files: 202 });
+      expect(state()).toMatchObject({ state: "on", files: 1 }); // without the 201 of a plugin from a file
       folder.put("settings/core.yaml", "two");
       expect(await keeping.last()).toBeNull(); // so many files take more turns than a step waits for
-      expect(state()).toMatchObject({ state: "on", heldBack: [], files: 202 });
+      expect(state()).toMatchObject({ state: "on", heldBack: [], files: 1 });
       for (const copy of copies()) expect(copy.all()).toEqual({ ...files, "settings/core.yaml": "two" });
       expect(given(copies()[count - 7])).toEqual({ "settings/core.yaml": "all" }); // the other one gets all when it was behind
     });

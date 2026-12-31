@@ -19,6 +19,16 @@ pub struct Most {
     pub files: u64,
 }
 
+impl Most {
+    fn and(self, other: Self) -> Self {
+        Self { bytes: self.bytes + other.bytes, files: self.files + other.files }
+    }
+
+    fn is_within(self, most: Self) -> bool {
+        self.bytes <= most.bytes && self.files <= most.files
+    }
+}
+
 /// The rows of the order. The first gives up room first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Row {
@@ -35,6 +45,8 @@ pub enum Row {
 
 /// What all plugins from files may have together, besides the limits of their row.
 pub const FROM_FILES: Most = Most { bytes: 50_000_000, files: 200 };
+/// The most of everything, whatever its row. The rows do not reach it by themselves: it is there so that a fault in one of them cannot fill the browser without end.
+pub const ALL: Most = Most { bytes: 270_000_000, files: 2400 };
 /// What one plugin may have, whether it is from a file or LeafPeek's own that a page shuts in. A manifest has no field for it yet.
 pub const EACH: Most = Most { bytes: 5_000_000, files: 200 };
 /// Bytes of one file of such a plugin.
@@ -45,7 +57,7 @@ pub const LOADED: &str = "loaded";
 const LOGS: &str = "logs/";
 
 impl Row {
-    /// It may grow only as long as all of LeafPeek's files together stay within this.
+    /// It may grow only as long as all of LeafPeek's own files stay within this, as if there were no plugin from a file. What such plugins have may grow only as long as everything together does.
     pub const fn most(self) -> Most {
         match self {
             Self::FromFiles => Most { bytes: 180_000_000, files: 1800 },
@@ -74,6 +86,14 @@ impl Row {
 
 fn is_loaded(path: &str) -> bool {
     path.strip_prefix(LOADED).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// What LeafPeek's own files have, and what those of plugins from files have.
+fn sums(all: &BTreeMap<String, u64>) -> (Most, Most) {
+    all.iter().fold((Most::default(), Most::default()), |(own, theirs), (path, size)| {
+        let one = Most { bytes: *size, files: 1 };
+        if is_loaded(path) { (own, theirs.and(one)) } else { (own.and(one), theirs) }
+    })
 }
 
 /// The folder of the plugin that a path lies in, with its stroke, such as `plugin-data/market_analyzer/`.
@@ -133,24 +153,20 @@ impl Room {
         if old.is_some_and(|old| size <= old) {
             return true;
         }
-        let within = |all: &mut dyn Iterator<Item = u64>, most: Most| {
-            let sum = all.fold(Most::default(), |sum, size| Most { bytes: sum.bytes + size, files: sum.files + 1 });
-            let then = Most { bytes: sum.bytes - old.unwrap_or_default() + size, files: sum.files + u64::from(old.is_none()) };
-            then.bytes <= most.bytes && then.files <= most.files
-        };
-        within(&mut all.values().copied(), row.most()) && (row != Row::FromFiles || within(&mut all.iter().filter(|(path, _)| is_loaded(path)).map(|(_, size)| *size), FROM_FILES))
+        let (own, theirs) = sums(&all);
+        let then = |sum: Most| Most { bytes: sum.bytes - old.unwrap_or_default() + size, files: sum.files + u64::from(old.is_none()) };
+        let both = then(own.and(theirs));
+        both.is_within(ALL) && if row == Row::FromFiles { both.is_within(row.most()) && then(theirs).is_within(FROM_FILES) } else { then(own).is_within(row.most()) }
     }
 
     /// What is missing before the plugin from a file with this folder, such as `loaded/kill_counter`, may have so much more than now. None: there is room.
     pub fn lacks(&self, folder: &Path, more: Most) -> Option<Most> {
         let its = self.below(folder).map(|path| format!("{path}/")).unwrap_or_default();
         let all = self.kept(Some(&its));
-        let missing = |sizes: &mut dyn Iterator<Item = u64>, most: Most| {
-            let sum = sizes.fold(more, |sum, size| Most { bytes: sum.bytes + size, files: sum.files + 1 });
-            Most { bytes: sum.bytes.saturating_sub(most.bytes), files: sum.files.saturating_sub(most.files) }
-        };
-        let of_all = missing(&mut all.values().copied(), Row::FromFiles.most());
-        let theirs = missing(&mut all.iter().filter(|(path, _)| is_loaded(path)).map(|(_, size)| *size), FROM_FILES);
+        let missing = |sum: Most, most: Most| Most { bytes: sum.bytes.saturating_sub(most.bytes), files: sum.files.saturating_sub(most.files) };
+        let (own, theirs) = sums(&all);
+        let of_all = missing(own.and(theirs).and(more), Row::FromFiles.most());
+        let theirs = missing(theirs.and(more), FROM_FILES);
         let lacks = Most { bytes: of_all.bytes.max(theirs.bytes), files: of_all.files.max(theirs.files) };
         (lacks != Most::default()).then_some(lacks)
     }
@@ -160,10 +176,9 @@ impl Room {
         let Some(path) = self.below(folder).map(|path| format!("{path}/")) else { return u64::MAX };
         let row = if is_loaded(&path) { Row::FromFiles } else { Row::Small };
         let all = self.kept(folder_of(&path).filter(|_| row == Row::FromFiles));
-        let left = row.most().bytes.saturating_sub(all.values().sum());
-        if row != Row::FromFiles {
-            return left;
-        }
-        left.min(FROM_FILES.bytes.saturating_sub(all.iter().filter(|(path, _)| is_loaded(path)).map(|(_, size)| *size).sum()))
+        let (own, theirs) = sums(&all);
+        let left = |most: Most, sum: Most| most.bytes.saturating_sub(sum.bytes);
+        let both = own.and(theirs);
+        if row == Row::FromFiles { left(row.most(), both).min(left(FROM_FILES, theirs)) } else { left(row.most(), own).min(left(ALL, both)) }
     }
 }
