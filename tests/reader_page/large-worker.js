@@ -167,7 +167,7 @@ const CASES = {
     const left = JSON.stringify(await look(files, copies)), says = [];
     const reader = new OldKeeping(new OldPair(oldCopies), { walk: () => [], read() { throw new Error("nothing is there"); }, write(path) { says.push(`writes ${path}`); } }, 1, ({ state }) => {
       says.push(state);
-      if (state === "newer") reader.goOn("without the lost files");
+      if (["newer", "damaged"].includes(state)) reader.goOn("without the lost files");
     });
     await reader.load();
     reader.soon();
