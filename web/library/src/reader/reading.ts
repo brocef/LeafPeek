@@ -4,7 +4,7 @@ import { NewestPicture } from "../share/newest.js";
 import type { Surface } from "../share/share.js";
 import { Broke, RESTARTS } from "./broke.js";
 import type { TakenPixels } from "./covering.js";
-import type { FromReader, NoPicture } from "./messages.js";
+import type { FromReader, NoPicture, NotHanded } from "./messages.js";
 import { median, Pace } from "./pace.js";
 
 /** What one step of LeafPeek's host gave (`BrowserReader` in rust/host/src/in_browser.rs). */
@@ -39,7 +39,8 @@ export interface Core {
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
   /** Hands a plugin something to show, as JSON text. False when it did not get it. */
-  hand(plugin: string, data: string): boolean;
+  /** Null when the plugin has it. */
+  hand(plugin: string, data: string): NotHanded | null;
   /** The view as it is now, whatever it waited for. */
   view(): Step;
   /** Tells the plugins that run shut in that they end. Kept once all have saved, or after 2 seconds; null when none runs. It fails when LeafPeek breaks over it. */
@@ -134,6 +135,11 @@ export class Reading {
     if (this.core) this.try(() => this.core!.sharedFrom(browser, surface));
   }
 
+  /** Whether this LeafPeek is there and does what it is asked. */
+  runs(core: Core): boolean {
+    return this.core === core && !this.failed;
+  }
+
   send(ask: number, message: unknown): void {
     if (!this.core || this.failed) return; // the page answers for a reader that does not run
     this.try(() => {
@@ -149,14 +155,17 @@ export class Reading {
     });
   }
 
-  /** Something for a plugin to show, which is drawn at once. */
-  hand(plugin: string, data: string): void {
-    if (!this.core || this.failed) return;
-    this.try(() => {
-      if (!this.core!.hand(plugin, data)) return;
-      this.pass(this.core!.handle());
-      if (this.recovery) this.handed.set(plugin, data);
+  /** Something for a plugin to show, which is drawn at once. The page is told whether the plugin has it. */
+  hand(ask: number, plugin: string, data: string): void {
+    let why: NotHanded | null = "not running"; // also when LeafPeek breaks over it: it is not handed over again then
+    if (this.core && !this.failed) this.try(() => {
+      const refused = this.core!.hand(plugin, data);
+      if (refused === null) this.pass(this.core!.handle());
+      if (refused === "not running") this.handed.delete(plugin); // what it had before is out of date
+      else if (this.recovery) this.handed.set(plugin, data); // with "names" LeafPeek keeps it for its own plugin, which can get its place back
+      why = refused;
     });
+    this.tell({ type: "handed", ask, why });
   }
 
   /** Lets the plugins of a reader that checks start: now, or as soon as LeafPeek is there. */

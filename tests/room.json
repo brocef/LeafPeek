@@ -1,5 +1,5 @@
 {
-  "about": "Who may use how much of the room that LeafPeek has in a player's browser. The program (rust/host/tests/room.rs) and the page's worker (web/library/test/reader/room.test.ts) are held to this. `rows`: the most that all files together may have for one of the row to grow. `belongs`: the row of a file; null for one that is not kept. In `folders`: `files` are the sizes of the files that LeafPeek has, and `#` in a path stands for so many numbers from 0: [how many, the size of each]. `held` are those that are held back, with the size that is kept, or null. Each of `writes` is tried by itself: a path, the size that the file would have, and whether there is room for it. A fourth word, where there is one, says what the next save does with it, which can differ: the program judges the one write, and the save all that there is.",
+  "about": "Who may use how much of the room that LeafPeek has in a player's browser. The program (rust/host/tests/room.rs) and the page's worker (web/library/test/reader/room.test.ts) are held to this. `rows`: for one of the row to grow, LeafPeek's own files may have at most so much, as if there were no plugin from a file; for \"from files\" it is all files together that may, and theirs at most `all_from_files`. `all`: the most of everything, whatever its row. `belongs`: the row of a file; null for one that is not kept. In `folders`: `files` are the sizes of the files that LeafPeek has, and `#` in a path stands for so many numbers from 0: [how many, the size of each]. `held` are those that are held back, with the size that is kept, or null. Each of `writes` is tried by itself: a path, the size that the file would have, and whether there is room for it. A fourth word, where there is one, says what the next save does with it, which can differ: the program judges the one write, and the save all that there is.",
   "rows": {
     "from files": {"bytes": 180000000, "files": 1800},
     "databases": {"bytes": 180000000, "files": 2200},
@@ -7,6 +7,7 @@
     "small": {"bytes": 220000000, "files": 2200}
   },
   "all_from_files": {"bytes": 50000000, "files": 200},
+  "all": {"bytes": 270000000, "files": 2400},
   "belongs": [
     ["settings/core.yaml", "small"],
     ["settings/plugins/market_analyzer.yaml", "small"],
@@ -28,6 +29,68 @@
     ["logs/leafpeek.log", null]
   ],
   "folders": [
+    {
+      "what": "what plugins from files have takes nothing from LeafPeek's own rows, in bytes",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 130000000], "loaded/one/data/a.bin": [1, 50000000]},
+      "writes": [
+        ["plugin-data/market_analyzer/scans.sqlite3", 180000000, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 180000001, false],
+        ["plugin-data/progression_tracker/sessions.jsonl", 90000000, true],
+        ["plugin-data/progression_tracker/sessions.jsonl", 90000001, false],
+        ["loaded/one/data/a.bin", 50000001, false],
+        ["loaded/two/data/a.txt", 1, false]
+      ]
+    },
+    {
+      "what": "and in files",
+      "files": {"items/#.png": [1999, 900], "loaded/one/data/#.txt": [200, 10]},
+      "writes": [
+        ["items/new.png", 900, true],
+        ["loaded/one/data/0.txt", 11, false],
+        ["loaded/one/data/0.txt", 9, true]
+      ]
+    },
+    {
+      "what": "both have all that they may, 270 MB and 2,400 files: what is there may get smaller, and nothing larger",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 180000000], "settings/#.yaml": [2199, 18190], "loaded/one/data/#.txt": [200, 250000]},
+      "writes": [
+        ["settings/0.yaml", 18190, true],
+        ["settings/0.yaml", 18000, true],
+        ["settings/0.yaml", 18200, true],
+        ["settings/0.yaml", 28000, false],
+        ["settings/new.yaml", 1, false],
+        ["loaded/one/data/0.txt", 250001, false]
+      ]
+    },
+    {
+      "what": "the most of everything holds by itself, also where a row would still allow it",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 170000000], "loaded/one/data/a.bin": [1, 99999000]},
+      "writes": [
+        ["settings/core.yaml", 1000, true],
+        ["settings/core.yaml", 1001, false],
+        ["plugin-data/market_analyzer/scans.sqlite3", 170001000, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 170001001, false],
+        ["items/a.png", 1001, false]
+      ]
+    },
+    {
+      "what": "and so in files",
+      "files": {"settings/#.yaml": [1900, 10], "loaded/one/data/#.txt": [500, 10]},
+      "writes": [
+        ["settings/new.yaml", 1, false],
+        ["items/new.png", 1, false],
+        ["settings/0.yaml", 11, true]
+      ]
+    },
+    {
+      "what": "an older store above its row is not cut, only not grown, and what is small goes on beside it",
+      "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 195000000], "loaded/one/data/a.bin": [1, 50000000]},
+      "writes": [
+        ["plugin-data/market_analyzer/scans.sqlite3", 195000000, true],
+        ["plugin-data/market_analyzer/scans.sqlite3", 195004096, false],
+        ["plugin-data/progression_tracker/sessions.jsonl", 25000000, true]
+      ]
+    },
     {
       "what": "a store of 199 MB, as version 0.4.0 can have kept it",
       "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 199000000], "settings/core.yaml": [1, 300], "plugin-data/progression_tracker/current.json": [1, 2000]},

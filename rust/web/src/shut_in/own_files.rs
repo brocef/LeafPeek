@@ -11,15 +11,15 @@ use std::sync::Arc;
 
 use files::{Files, Found, Memory};
 use host::plugins::is_of_windows;
-use host::plugins::room::Room;
+use host::plugins::loaded::is_file_name;
+use host::plugins::room::{self, Room};
 use types::{Json, Object};
 
 /// Bytes of one file. `rust.ts` hands over no more either.
-const LARGEST: usize = 1_000_000;
+const LARGEST: usize = room::LARGEST as usize;
 /// Bytes that a plugin's files may have together, and how many files there may be. The guard goes by the first too.
-pub const ROOM: usize = 5_000_000;
-const MOST: usize = 200;
-const LONGEST_NAME: usize = 100;
+pub const ROOM: usize = room::EACH.bytes as usize;
+const MOST: usize = room::EACH.files as usize;
 
 /// Why nothing came of it, in the words by which the kit knows it.
 type Refused = &'static str;
@@ -49,17 +49,8 @@ pub struct Folder {
     pub room: Arc<Room>,
 }
 
-fn is_name(name: &str) -> bool {
-    let plain = |letter: char| matches!(letter, 'a'..='z' | '0'..='9' | '_' | '-');
-    let mut words = name.split('.');
-    let first = words.next().unwrap_or_default();
-    let mut endings = words.peekable();
-    let begins = first.starts_with(|letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit()) && first.chars().all(plain);
-    name.len() <= LONGEST_NAME && begins && endings.peek().is_some() && endings.all(|word| !word.is_empty() && word.chars().all(plain))
-}
-
 fn looked_at(name: Option<&Json>) -> Result<&str, Refused> {
-    let name = name.and_then(Json::text).filter(|name| is_name(name)).ok_or("no name")?;
+    let name = name.and_then(Json::text).filter(|name| is_file_name(name)).ok_or("no name")?;
     if is_of_windows(name.split('.').next().unwrap_or_default()) { Err("name of Windows") } else { Ok(name) }
 }
 
@@ -114,7 +105,7 @@ impl Folder {
         let told = |told: Object, settled: Option<&str>| Ok(Came { told: told.into(), read: None, lacks: None, settled: settled.map(str::to_owned) });
         if does == "list" {
             let one = |file: Found| Json::from(Object::new().with("name", file.path).with("size", file.size as i64));
-            return told(Object::new().with("files", self.there().into_iter().filter(|file| is_name(&file.path)).map(one).collect::<Json>()), None);
+            return told(Object::new().with("files", self.there().into_iter().filter(|file| is_file_name(&file.path)).map(one).collect::<Json>()), None);
         }
         let name = looked_at(wanted.get("name"))?;
         let path = self.path.join(name);

@@ -59,6 +59,8 @@ pub trait Starts: Send + Sync {
     fn ready(&self, _: &Manifest) -> bool {
         true
     }
+    /// Ends every run of the plugin from a file with this name that is still there, also one that was told goodbye and saves. Nothing that it wrote comes into its folder from here on.
+    fn end_at_once(&self, _name: &str) {}
     /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ". None too while that is not known.
     fn barred(&self, _: &Manifest) -> Option<String> {
         None

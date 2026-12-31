@@ -71,6 +71,7 @@ impl Page {
         let now = Arc::new(Mutex::new(1000.0));
         let clock = now.clone();
         let reader = BrowserReader::new(Within {
+            loaded: None,
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
             room: None,

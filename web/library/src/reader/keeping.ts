@@ -1,7 +1,7 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
 import { Broke } from "./broke.js";
 import type { Keeping as Told } from "./messages.js";
-import { isKept, type Plan, plan, ROWS, sumOf } from "./room.js";
+import { isKept, ownOf, type Plan, plan, ROWS } from "./room.js";
 import { unlessSilent } from "./silent.js";
 import { type Changed, IN_ONE, lengthOf, type List, PART, partsIn, type Store } from "./store.js";
 
@@ -52,9 +52,10 @@ export interface Stores {
   find(): Promise<Store | null>;
 }
 
-/** The most that is kept for one player: beyond it nothing at all is saved. A page can say so before it is reached. Large things and those that can be had again stop earlier (room.ts). */
+/** The most that is kept of LeafPeek's own for one player: beyond it nothing at all is saved. A page can say so before it is reached. Large things and those that can be had again stop earlier, and plugins from files have a room of their own
+ * (room.ts). */
 export const MOST_KEPT = ROWS.small;
-/** Bytes of all files together above which the databases of LeafPeek's own plugins get nothing new. */
+/** Bytes of LeafPeek's own files together above which the databases of LeafPeek's own plugins get nothing new. */
 export const MOST_FOR_RECORDS = ROWS.databases.bytes;
 
 export const OPENING: Told = { state: "opening", why: null, lost: [], empty: false, heldBack: [], files: 0, bytes: 0, savedAt: null };
@@ -188,7 +189,7 @@ export class Keeping {
     } catch (error) {
       return stop(notLoaded(error));
     }
-    this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...sumOf(whole.values()) });
+    this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...ownOf(whole) });
   }
 
   /** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
@@ -283,7 +284,7 @@ export class Keeping {
       const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store!.asOneValue();
       const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
       this.tellHeld(planned);
-      const size = sumOf(planned.files.values());
+      const size = ownOf(planned.files);
       if (planned.full) {
         this.due = began + EVERY;
         return this.say({ state: "full", why: "it holds as much as LeafPeek keeps in a browser", heldBack, ...size });

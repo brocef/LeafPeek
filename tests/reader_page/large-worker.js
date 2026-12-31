@@ -1,6 +1,6 @@
 // Files as large as LeafPeek keeps at most, with the real program's folder and a real browser's storage, for tests/browser/large-files.test.mjs. The worker's name says which case, and with which numbers: `[case, given]`.
 // The files are the beginning of the test's made-up database, which lies beside this one, and a small one.
-import { countAnew, counted, most, puts } from "./counted.js";
+import { countAnew, counted, most, offered, puts } from "./counted.js";
 import { copiesOf } from "./lib/reader/store.js";
 import { visit } from "./visits.js";
 import { writeWhole } from "./whole-files.mjs";
@@ -45,6 +45,15 @@ const look = (files, copies = copiesOf(NAME)) => Promise.all(copies.map(async (c
   store.close();
   return { format: list.format, savedAt: list.savedAt, listed, wrong, one };
 }));
+/** As many files and bytes as LeafPeek's own rows and that of plugins from files allow together: a full store, large and small files, and so many of a plugin from a file. */
+async function everyRow({ records, own, theirs }) {
+  const large = await database(Infinity), files = new Map([[LARGE, large]]), little = own.files - 2, bytes = 1000, [count, size] = [theirs.files, theirs.bytes / Math.max(1, theirs.files)];
+  for (let n = 0; n < little; n += 1) files.set(`settings/${n}.yaml`, small(bytes, "a"));
+  files.set(OTHER, large.slice(0, own.bytes - large.length - little * bytes));
+  if (large.length > records) throw new Error("the store is too large");
+  for (let n = 0; n < count; n += 1) files.set(`loaded/a/data/${n}`, large.slice(n * PART, n * PART + size));
+  return files;
+}
 const without = ({ savedAt, ...rest }) => rest;
 
 /** Asks the test for something that only it can do, and waits until it is done. */
@@ -115,6 +124,35 @@ const CASES = {
     countAnew();
     await saved();
     return { ...seen, then: without(told()), puts: [...puts.values()], after: (await look(files)).map(({ wrong }) => wrong) };
+  },
+  /** Saves as much as there may be in all, and one byte more of each kind, which is not kept. */
+  async "fills every row"(given) {
+    const files = await everyRow(given), { folder, keeping, saved, told } = await visit(copiesOf(NAME));
+    // In the order in which each still may grow: what plugins from files have, then the store, then what is small
+    const from = performance.now();
+    for (const row of [(path) => path.startsWith("loaded/"), (path) => path === LARGE, (path) => path !== LARGE && !path.startsWith("loaded/")]) {
+      const its = [...files].filter(([path]) => row(path));
+      if (its.length === 0) continue;
+      for (const [path, bytes] of its) writeWhole(folder, path, bytes);
+      await saved();
+    }
+    const took = performance.now() - from, seen = { told: without(told()), copies: (await look(files)).map(({ listed, wrong }) => [Object.keys(listed).length, Object.values(listed).reduce((sum, size) => sum + size, 0), wrong]) };
+    if (given.theirs.files) writeWhole(folder, "loaded/a/data/more", small(1, "b"));
+    if (given.theirs.files) keeping.soon(); // told at once: nothing else has changed, so nothing is written
+    seen.more = told().heldBack;
+    return { ...seen, took, memory: offered.memory.buffer.byteLength };
+  },
+  /** The next visit: all of it opens, and a setting that changes is saved. */
+  async "opens every row"(given) {
+    const files = await everyRow(given), from = performance.now(), { folder, saved, told } = await visit(copiesOf(NAME)), opened = performance.now() - from;
+    const seen = { told: without(told()), wrong: wrongInFolder(folder, files) }, path = "settings/0.yaml";
+    files.set(path, small(1000, "z"));
+    writeWhole(folder, path, files.get(path));
+    countAnew();
+    const began = performance.now();
+    await saved();
+    const took = performance.now() - began;
+    return { ...seen, puts: [...puts.values()], after: (await look(files)).map(({ wrong }) => wrong), opened, took, memory: offered.memory.buffer.byteLength };
   },
   /** Changes one byte in each of these parts, writes the whole file again, as SQLite's owner does, and saves. */
   async "changes some parts"({ bytes, numbers }) {

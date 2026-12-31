@@ -64,6 +64,7 @@ fn host() -> Arc<Host> {
     let places = Places { files: files.clone(), now, clock: Arc::new(|| 0.0), home: None, version: "0".to_owned(), system: "a test".to_owned(), hiding: None };
     let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|_| ())));
     let options = Options {
+        loaded: None,
         folder: PathBuf::from("/data"),
         settings_folder: None,
         home: PathBuf::from("/home"),

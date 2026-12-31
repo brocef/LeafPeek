@@ -5,7 +5,7 @@ import type { Share } from "../share/share.js";
 import { RESTARTED, RESTARTS } from "./broke.js";
 import { type Answer, OPENING } from "./keeping.js";
 import type { TakenPixels } from "./covering.js";
-import type { FromReader, Keeping, Loading, Look, NoPicture, Slow, ToReader } from "./messages.js";
+import type { FromReader, Keeping, Loading, Look, NoPicture, NotHanded, Slow, ToReader } from "./messages.js";
 import { Frames } from "./plugins/frames.js";
 
 export interface ReaderState {
@@ -111,6 +111,7 @@ export class BrowserReader {
   private readonly asked = new Map<number, (answer: SendAnswer) => void>();
   private asks = 0;
   private readonly wanted = new Map<number, { due: number; settle: (answer: PictureAnswer) => void }>(); // the pictures that were asked for
+  private readonly handed = new Map<number, (why: NotHanded | null) => void>();
   private pending = false; // a `finish` waits for its answer
   private heard = 0; // when the reader last said something
   private log: string[] = [];
@@ -252,11 +253,14 @@ export class BrowserReader {
 
   /** Hands a plugin something to show that the page has from elsewhere: any value that JSON can hold, of at most 4,000 bytes as JSON text. The plugin draws it wherever it draws, also on an overlay. It lies in
    * memory alone: LeafPeek writes it into no log and no file, and keeps it nowhere. A plugin gets it only while it runs, so hand it over again after `begin()` and when the plugin is turned on.
-   * False when it was not handed over: it is too large, or the reader is not ready. */
-  hand(plugin: string, data: unknown): boolean {
+   * @param answered is called once with whether the plugin has got it: null, or why not (`NotHanded`). A plugin that shows nothing because it never gets anything can so be told from one that is only off
+   * @returns false when it was not handed over: it is too large, or the reader is not ready. Then `answered` is not called. */
+  hand(plugin: string, data: unknown, answered?: (why: NotHanded | null) => void): boolean {
     const text = JSON.stringify(data) ?? "null";
     if (this.state.stage !== "ready" || this.ending || new TextEncoder().encode(text).length > MOST_HANDED) return false;
-    this.post({ type: "hand", plugin, data: text });
+    const ask = (this.asks += 1);
+    if (answered) this.handed.set(ask, answered);
+    this.post({ type: "hand", ask, plugin, data: text });
     return true;
   }
 
@@ -324,6 +328,12 @@ export class BrowserReader {
         this.asked.get(message.ask)?.(message.reason === null ? { taken: true } : { taken: false, reason: message.reason });
         this.asked.delete(message.ask);
         break;
+      case "handed": {
+        const answered = this.handed.get(message.ask);
+        this.handed.delete(message.ask);
+        answered?.(message.why);
+        break;
+      }
       case "look": {
         const { type: _, ...look } = message, restarted = this.state.restarted && this.heard - this.restartedAt < RESTARTS.within;
         const over = this.state.restarted && !restarted;
@@ -376,6 +386,9 @@ export class BrowserReader {
     this.set({ stage, why });
     for (const settle of this.asked.values()) settle({ taken: false, reason: NOT_RUNNING });
     this.asked.clear();
+    const handed = [...this.handed.values()];
+    this.handed.clear();
+    for (const answered of handed) answered("not running");
     for (const ask of [...this.wanted.keys()]) this.answer(ask, { taken: false, why: "not running" });
     if (this.pending) this.ending!.settle(why ?? NOT_RUNNING);
     this.pending = false;

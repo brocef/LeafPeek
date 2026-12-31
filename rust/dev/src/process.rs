@@ -122,6 +122,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
     });
     let (starts_log, starts_folder) = (logs.clone(), folder.join("logs"));
     let options = Options {
+        loaded: None,
         settings_folder: None,
         home: home.unwrap_or_default(),
         manifests,

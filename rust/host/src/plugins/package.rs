@@ -19,6 +19,9 @@ use crate::settings::{self, ADDED, KEPT_BACK, LONGEST_DESCRIPTION, YAML_WORDS};
 pub const KIT: i64 = 1;
 /// Bytes of such a file.
 pub const LONGEST_FILE: usize = 2_000_000;
+/// How many settings such a plugin may declare, and how many letters a text among their defaults may have. Each step and each view carries them all: 30,000 settings took 320 ms a step.
+const MOST_SETTINGS: usize = 200;
+const LONGEST_DEFAULT: usize = 10_000;
 /// The game's tables that a manifest can name. Which files belong to each is said in `web/plugin-kit/src/tables.ts`.
 const TABLES: [&str; 3] = ["items", "equipment", "maps"];
 /// The kinds of events, in the order in which the kit lists them.
@@ -253,6 +256,9 @@ impl<'a> Looked<'a> {
         if !fits {
             return Err(format!("{place}its \"default\" has to be {takes}"));
         }
+        if matches!(usual, Item::Text(text) if text.chars().count() > LONGEST_DEFAULT) {
+            return Err(format!("{place}its \"default\" has to have at most {LONGEST_DEFAULT} letters"));
+        }
         self.truth(self.field(its, "local"), "local", false, place).map(drop)
     }
 }
@@ -311,6 +317,9 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     }
     for (_, its, place) in &groups {
         looked.truth(looked.field(*its, "shown"), "shown", true, place)?;
+    }
+    if data.value(root, "settings").is_some_and(|settings| data.pairs(settings).len() > MOST_SETTINGS) {
+        return Err(format!("it has more than {MOST_SETTINGS} \"settings\""));
     }
     for (name, its, place) in looked.declarations(root, "settings", &OF_A_SETTING, LONGEST_DESCRIPTION)? {
         looked.setting(&name, its, &place)?;
@@ -394,6 +403,16 @@ mod tests {
             let manifest = case.get("manifest").and_then(Json::text).unwrap();
             assert_eq!(read(manifest, Path::new("/a.js")).err().as_deref(), case.get("why").and_then(Json::text), "{manifest}");
         }
+        let most = |of: &str| {
+            let most = cases.get("most").and_then(|most| most.get(of)).unwrap();
+            (most.get("count").and_then(Json::whole).unwrap() as usize, most.get("why").and_then(Json::text).unwrap())
+        };
+        let looked_at = |settings: String| read(&format!("name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\nsettings:\n{settings}"), Path::new("/a.js")).map(drop);
+        let many = |count: usize| looked_at((0..count).map(|number| format!("  s{number}: {{type: boolean, default: true, description: x}}\n")).collect());
+        let long = |count: usize| looked_at(format!("  a: {{type: text, default: \"{}\", description: x}}\n", "\u{1d11e}".repeat(count)));
+        let ((count, too_many), (letters, too_long)) = (most("settings"), most("default"));
+        assert_eq!([many(count), many(count + 1)], [Ok(()), Err(too_many.to_owned())]);
+        assert_eq!([long(letters), long(letters + 1)], [Ok(()), Err(too_long.to_owned())]);
         for case in list("unread") {
             assert!(read(case.text().unwrap(), Path::new("/a.js")).is_err(), "{case:?}");
         }

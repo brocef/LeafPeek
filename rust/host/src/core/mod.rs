@@ -32,7 +32,7 @@ use crate::data_folder;
 use crate::following::Following;
 use crate::given::{Clock, Hide, Level, Log, Pause, PluginLog, say};
 use crate::held::{self, Problem, Shelf};
-use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts, ToShow};
+use crate::plugins::{self, Events, Loaded, Manifest, News, PANELS, Plugins, Running, Starts, ToShow};
 use crate::settings::{self, Changed, File, Group, SETTLED, Setting, TURNED_OFF_ONCE, Value};
 
 pub use crate::plugins::CORE;
@@ -101,6 +101,8 @@ pub struct Options {
     pub collector: Option<Arc<dyn Reporting>>,
     pub icons: Option<Arc<dyn Icons>>,
     pub starts: Arc<dyn Starts>,
+    /// The plugins that a player loads from files, which a web page has. Those of them that take their places at the start are among `manifests`.
+    pub loaded: Option<Arc<Loaded>>,
     /// The log of a plugin, by its name and the sizes that hold for all logs.
     pub plugin_log: PluginLogs,
     pub saying: Arc<dyn Saying>,
@@ -122,6 +124,19 @@ pub enum Refused {
     Wrong(String),
     /// Another program keeps the core's settings file open: `leafpeek.held.StillHeld`.
     StillHeld(PathBuf, String),
+}
+
+/// What an owner's file can hold, and where it lies.
+struct Declared {
+    owner: String,
+    settings: Vec<Setting>,
+    path: PathBuf,
+}
+
+impl Declared {
+    fn of(owner: &str, file: &File) -> Self {
+        Self { owner: owner.to_owned(), settings: file.settings().to_vec(), path: file.path().to_path_buf() }
+    }
 }
 
 /// What the host holds of one owner's file, for any thread. Replaced whole.
@@ -203,10 +218,13 @@ pub struct Host {
     saying: Arc<dyn Saying>,
     plugins: Arc<Plugins>,
     news: Arc<dyn Subscribed>,
-    /// Each owner's settings, the core's first, then in the order of the plugins.
-    declared: Vec<(String, Vec<Setting>)>,
-    paths: Vec<(String, PathBuf)>,
+    /// Each owner's settings, the core's first, then in the order of the plugins. Replaced whole when a plugin takes another's place.
+    declared: Mutex<Arc<Vec<Declared>>>,
     files: Mutex<Vec<(String, File)>>,
+    loaded: Option<Arc<Loaded>>,
+    starts: Arc<dyn Starts>,
+    local: bool,
+    pause: Pause,
     owned: Arc<Mutex<BTreeMap<String, Owned>>>,
     moving: Mutex<Moving>,
     messages: Mutex<Messages>,
@@ -283,7 +301,9 @@ impl Host {
         if let Some(development) = &development {
             manifests = allow_development(manifests, development, options.collector.is_some(), &options.shelf, &options.log);
         }
-        let opening = Opening { folder: &settings_folder, home: &home, local, icons: options.icons.is_some(), usual_rate: options.usual_rate };
+        let loaded = options.loaded;
+        let places = Places { folder: &settings_folder, local, loaded: loaded.as_deref(), starts: options.starts.as_ref() };
+        let opening = Opening { places, home: &home, icons: options.icons.is_some(), usual_rate: options.usual_rate };
         let (files, mut problems) = opening.open(&manifests, &options.shelf, &options.pause, &options.opening_pause)?;
         let Some((_, core)) = files.first() else { return Err(Refused::Wrong("there are no settings of the core".to_owned())) };
         let kept = (size_of(core, "log_file_kb"), size_of(core, "log_files_kept"));
@@ -312,8 +332,9 @@ impl Host {
             plugin_log: Arc::new(move |name| plugin_log(name, log_sizes)),
             collector: options.collector.clone().map(|collector| collector as Arc<dyn plugins::Collector>),
             hide: options.hide.as_ref().map(|hide| hide.clean.clone()),
-            starts: options.starts,
+            starts: options.starts.clone(),
             files: options.shelf.files.clone(),
+            loaded: loaded.clone(),
             log: options.log.clone(),
             clock: options.clock.clone(),
             shown: Arc::new(move |path| logs.shown(path)),
@@ -325,9 +346,12 @@ impl Host {
         }
         let news = engine.subscribe(&["problem", "capture_resumed", "game_window_found", "game_window_lost"].map(str::to_owned));
         let host = Self {
-            declared: files.iter().map(|(owner, file)| (owner.clone(), file.settings().to_vec())).collect(),
-            paths: files.iter().map(|(owner, file)| (owner.clone(), file.path().to_path_buf())).collect(),
+            declared: Mutex::new(Arc::new(files.iter().map(|(owner, file)| Declared::of(owner, file)).collect())),
             files: Mutex::new(files),
+            loaded,
+            starts: options.starts,
+            local,
+            pause: options.pause,
             moving: Mutex::new(Moving {
                 told: Vec::new(),
                 notice: String::new(),
@@ -380,8 +404,12 @@ impl Host {
     }
 
     /// The settings file of an owner, "core" or a plugin's name, which "Configure" opens.
-    pub fn settings_file(&self, owner: &str) -> Option<&Path> {
-        self.paths.iter().find(|(own, _)| own == owner).map(|(_, path)| path.as_path())
+    pub fn settings_file(&self, owner: &str) -> Option<PathBuf> {
+        self.declared().iter().find(|one| one.owner == owner).map(|one| one.path.clone())
+    }
+
+    fn declared(&self) -> Arc<Vec<Declared>> {
+        locked(&self.declared).clone()
     }
 
     /// The current values of the core, or of a plugin.
@@ -473,7 +501,7 @@ impl Host {
             }
         };
         self.logs.open(&self.folder.join("logs").join("core.log"), self.log_sizes, self.hide.as_ref().map(|hide| hide.clean.clone()), &first);
-        for plugin in self.plugins.all.iter().filter(|plugin| !plugin.manifest().says_reads) {
+        for plugin in self.plugins.all().iter().filter(|plugin| !plugin.manifest().says_reads) {
             let name = &plugin.manifest().name;
             self.say(Level::Info, format!("the plugin {name} does not say in its plugin.yaml which panels it uses (`reads`), so everything is read while it is on"));
         }
@@ -571,7 +599,8 @@ impl Host {
 
     /// What somebody did at a display: see `Sent`. The error says why it is refused. What is taken is handled, also when the host stops right after.
     pub fn send(&self, message: &Json) -> Result<(), String> {
-        let declared = |owner: &str| self.declared.iter().find(|(own, _)| own == owner).map(|(_, settings)| settings.as_slice());
+        let all = self.declared();
+        let declared = |owner: &str| all.iter().find(|one| one.owner == owner).map(|one| one.settings.as_slice());
         self.queue(check(message, |name| self.knows(name), declared)?)
     }
 
@@ -605,8 +634,92 @@ impl Host {
         self.plugins.rest();
     }
 
-    pub(crate) fn plugin(&self, name: &str) -> Option<&Arc<Running>> {
-        self.plugins.all.iter().find(|plugin| plugin.manifest().name == name)
+    pub(crate) fn plugin(&self, name: &str) -> Option<Arc<Running>> {
+        self.plugins.all().iter().find(|plugin| plugin.manifest().name == name).cloned()
+    }
+
+    /// Puts a plugin in the place of the one that has its name, or adds it, while LeafPeek runs. The one before it has 2 seconds to save, and the new one starts after that, at one of the next steps. Its settings file is
+    /// opened now. `settings_from`: another file of settings, of which it takes those that have the same name and kind, but not whether it is on.
+    pub fn put(&self, manifest: Manifest, settings_from: Option<&Manifest>) {
+        let name = manifest.name.clone();
+        let places = Places { folder: &self.settings_folder, local: self.local, loaded: self.loaded.as_deref(), starts: self.starts.as_ref() };
+        // Its file may have changed when it saved, so the one before leaves first; and a file with that name opens anew
+        let (mut file, mut problems) = places.file_of(&manifest, &self.shelf, &self.pause);
+        problems.extend(file.open(held::TRIES, None));
+        if let Some(from) = settings_from {
+            let (mut its, _) = places.file_of(from, &self.shelf, &self.pause);
+            _ = its.open(held::TRIES, None);
+            for setting in its.settings().iter().filter(|setting| setting.name != settings::ADDED) {
+                let value = file.setting(&setting.name).filter(|new| new.kind == setting.kind).and_then(|new| new.fit(its.value(&setting.name)?));
+                if let Some(value) = value.filter(|value| file.value(&setting.name) != Some(value)) {
+                    problems.extend(file.set(&setting.name, value).1);
+                }
+            }
+        }
+        let (declared, owned) = (Declared::of(&name, &file), Owned::of(&name, &file, &manifest.groups));
+        locked(&self.owned).insert(name.clone(), owned);
+        self.plugins.put(manifest);
+        // In the order of the plugins, as at the start
+        let order: Vec<String> = self.plugins.all().iter().map(|plugin| plugin.manifest().name.clone()).collect();
+        let place = |owner: &str| order.iter().position(|name| name == owner).map_or(0, |at| at + 1); // the core's is the first
+        let mut files = locked(&self.files);
+        files.retain(|(owner, _)| *owner != name);
+        files.push((name.clone(), file));
+        files.sort_by_key(|(owner, _)| place(owner));
+        drop(files);
+        self.change_declared(|all| {
+            all.retain(|one| one.owner != name);
+            all.push(declared);
+            all.sort_by_key(|one| place(&one.owner));
+        });
+        self.report(problems, Level::Warning);
+        self.need();
+    }
+
+    /// Takes a plugin away while LeafPeek runs. It has 2 seconds to save, unless it was ended (`end_at_once`). Whether there was one.
+    pub fn take_away(&self, name: &str) -> bool {
+        let found = self.plugins.take_away(name);
+        if found {
+            locked(&self.files).retain(|(owner, _)| owner != name);
+            locked(&self.owned).remove(name);
+            self.change_declared(|all| all.retain(|one| one.owner != name));
+            self.need();
+        }
+        found
+    }
+
+    /// Nothing of a plugin from a file saves any more, also of one that has left its place.
+    pub fn end_at_once(&self, name: &str) {
+        self.starts.end_at_once(name);
+    }
+
+    /// Whether a plugin from a file runs, or would, under this name.
+    pub fn is_from_a_file(&self, name: &str) -> bool {
+        self.plugin(name).is_some_and(|plugin| !plugin.manifest().own)
+    }
+
+    fn change_declared(&self, change: impl FnOnce(&mut Vec<Declared>)) {
+        let mut declared = locked(&self.declared);
+        let mut all: Vec<Declared> = declared.iter().map(|one| Declared { owner: one.owner.clone(), settings: one.settings.clone(), path: one.path.clone() }).collect();
+        change(&mut all);
+        *declared = Arc::new(all);
+    }
+
+    /// LeafPeek's own plugin runs again in the place of one from a file, which keeps what it has. `why`: empty when the player wants it. False when no such one stands in for it.
+    pub fn go_back(&self, name: &str, why: &str) -> bool {
+        let Some((loaded, own)) = self.loaded.as_ref().filter(|_| self.is_from_a_file(name)).and_then(|loaded| Some((loaded, loaded.own(name)?.clone()))) else { return false };
+        loaded.steps_aside(name, why);
+        self.put(own, None);
+        true
+    }
+
+    /// One from a file that LeafPeek has turned off, for whatever reason, would leave the player without LeafPeek's own as well. So that one runs again.
+    fn put_back_failed(&self) {
+        for (name, why) in self.plugins.given_up() {
+            if self.go_back(&name, &why) {
+                self.report(vec![format!("{}. LeafPeek's own runs again in its place.", why.trim_end_matches('.'))], Level::Warning);
+            }
+        }
     }
 
     /// One step, for a host that its owner steps in place of `start`. Nothing that breaks down in it ends the host.
@@ -645,7 +758,7 @@ impl Host {
 
     fn step(&self, now: f64) {
         self.handle_messages();
-        for number in 0..self.declared.len() {
+        for number in 0..self.declared().len() {
             let checked = locked(&self.files).get_mut(number).map(|(owner, file)| {
                 let (changed, problems) = file.check(now);
                 self.take_over(owner, file);
@@ -666,6 +779,7 @@ impl Host {
         let (picture_time, new_picture_time) = (*picture_time, *new_picture_time);
         let state = send::State { time: now, picture_time, new_picture_time, values, areas: &looked.areas, scale, text_size, unread: &looked.unread };
         self.plugins.step_with(now, &state, &seen.to_show(now, scale, text_size));
+        self.put_back_failed();
     }
 
     /// The scale of the picture, or without a status bar the last one known, and the overlay's size of text. The log is told of each new size.
@@ -763,7 +877,8 @@ impl Host {
 
     /// Holds the present values of a file for every thread.
     fn take_over(&self, owner: &str, file: &File) {
-        let groups = self.plugin(owner).map(|plugin| plugin.manifest().groups.as_slice()).unwrap_or_default();
+        let plugin = self.plugin(owner);
+        let groups = plugin.as_ref().map(|plugin| plugin.manifest().groups.as_slice()).unwrap_or_default();
         let found = Owned::of(owner, file, groups);
         locked(&self.owned).insert(owner.to_owned(), found);
     }
@@ -775,7 +890,7 @@ impl Host {
         }
         let new = |name: &str| changed.iter().find(|(own, _)| own == name).map(|(_, value)| value);
         if owner == CORE {
-            let restart = |name: &str| self.declared.iter().find(|(own, _)| own == CORE).is_some_and(|(_, settings)| settings.iter().any(|one| one.name == name && one.restart));
+            let restart = |name: &str| self.declared().iter().find(|one| one.owner == CORE).is_some_and(|one| one.settings.iter().any(|one| one.name == name && one.restart));
             let later: Vec<&str> = changed.iter().map(|(name, _)| name.as_str()).filter(|name| restart(name)).collect();
             if !later.is_empty() {
                 self.report(vec![format!("settings/core.yaml: {} applies when LeafPeek next starts", later.join(", "))], Level::Info);
@@ -882,11 +997,35 @@ impl Owned {
     }
 }
 
+/// Where the settings files of plugins lie, and what they can hold.
+struct Places<'a> {
+    folder: &'a Path,
+    local: bool,
+    loaded: Option<&'a Loaded>,
+    starts: &'a dyn Starts,
+}
+
+impl Places<'_> {
+    /// The settings file of a plugin, not opened yet, and which of its declarations are left out. One from a file has its own beside it, so that one that stands in for another changes nothing of that one's.
+    fn file_of(&self, manifest: &Manifest, shelf: &Shelf, pause: &Pause) -> (File, Vec<String>) {
+        let name = &manifest.name;
+        let (own, mut problems) = settings::declarations(&manifest.settings.0, manifest.settings.1, name, false);
+        problems.extend(manifest.group_problems.iter().cloned());
+        let own = settings::for_plugin(manifest.on, own.into_iter().filter(|one| self.local || !one.local).collect());
+        let loaded = self.loaded.filter(|_| !manifest.own && self.starts.shuts_in(manifest));
+        let (path, label) = match loaded {
+            Some(loaded) => (loaded.settings(name), format!("loaded/{name}/settings.yaml")),
+            None => (self.folder.join("plugins").join(format!("{name}.yaml")), format!("settings/plugins/{name}.yaml")),
+        };
+        let off_once = loaded.is_none() && TURNED_OFF_ONCE.contains(&name.as_str());
+        (File::new(&path, &label, &manifest.title, own, shelf.clone(), pause.clone(), off_once), problems)
+    }
+}
+
 /// How the settings files are opened. Follows `Host._open_settings`.
 struct Opening<'a> {
-    folder: &'a Path,
+    places: Places<'a>,
     home: &'a Path,
-    local: bool,
     icons: bool,
     usual_rate: Option<i64>,
 }
@@ -901,25 +1040,20 @@ impl Opening<'_> {
     fn open(&self, manifests: &[Manifest], shelf: &Shelf, pause: &Pause, opening_pause: &Pause) -> Result<Opened, Refused> {
         let wait = |seconds: f64| opening_pause(seconds);
         let (core, mut problems) = settings::core_declarations();
-        let core = core.into_iter().filter(|one| (self.local || !one.local) && (one.name != "item_icons" || self.icons)).filter_map(|mut one| {
+        let core = core.into_iter().filter(|one| (self.places.local || !one.local) && (one.name != "item_icons" || self.icons)).filter_map(|mut one| {
             if one.name == RATE_SETTING {
                 one.default = Value::Whole(self.usual_rate?.into());
                 one.automatic = true;
             }
             Some(one)
         });
-        let path = self.folder.join("core.yaml");
+        let path = self.places.folder.join("core.yaml");
         let core = File::new(&path, "settings/core.yaml", "LeafPeek's core", core.collect(), shelf.clone(), pause.clone(), false);
         let mut files = vec![(CORE.to_owned(), core)];
         for manifest in manifests {
-            let name = &manifest.name;
-            let (own, refused) = settings::declarations(&manifest.settings.0, manifest.settings.1, name, false);
+            let (file, refused) = self.places.file_of(manifest, shelf, pause);
             problems.extend(refused);
-            problems.extend(manifest.group_problems.iter().cloned());
-            let own = settings::for_plugin(manifest.on, own.into_iter().filter(|one| self.local || !one.local).collect());
-            let (path, label) = (self.folder.join("plugins").join(format!("{name}.yaml")), format!("settings/plugins/{name}.yaml"));
-            let off_once = TURNED_OFF_ONCE.contains(&name.as_str());
-            files.push((name.clone(), File::new(&path, &label, &manifest.title, own, shelf.clone(), pause.clone(), off_once)));
+            files.push((manifest.name.clone(), file));
         }
         let mut tries = held::TRIES;
         for (owner, file) in &mut files {
@@ -935,7 +1069,7 @@ impl Opening<'_> {
                 tries = 1; // one second in all, also when a program holds the whole folder
             }
         }
-        let folder = files.first().and_then(|(_, core)| data_folder_problem(core.value("data_folder"), self.folder, self.home, shelf));
+        let folder = files.first().and_then(|(_, core)| data_folder_problem(core.value("data_folder"), self.places.folder, self.home, shelf));
         problems.extend(folder);
         Ok((files, problems))
     }

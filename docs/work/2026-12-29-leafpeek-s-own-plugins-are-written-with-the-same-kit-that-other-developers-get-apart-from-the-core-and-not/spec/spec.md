@@ -190,23 +190,29 @@ Below stands: "LeafPeek does not know who wrote this. It cannot reach your accou
 
 **Keeping.** Everything of a plugin from a file has one place, apart from ours: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`. The folders and settings files of LeafPeek's own plugins (`plugin-data/<name>/`, `settings/plugins/<name>.yaml`) are never given to it. "Delete my data" takes both, and both count in the limits of section 6. The next visit starts it if it was on.
 
-**Other players' names.** Two values hold them: a player's shop (its seller and its title) and "Character Info". Whether a plugin from a file may see them is open for the owner. The core has one list of these fields and one switch, so either answer fits:
+**Other players' names.** Two values hold them: a player's shop (its seller and its title) and "Character Info". Whether a plugin from a file may see them is open for the owner. The core has one list of these fields and one switch, so either answer fits.
+
+They reach a plugin by three ways, and the switch turns all three (the third was found while 7a was built, 31 December 2026):
+
+1. what LeafPeek reads: the state, and the event `value_changed`;
+2. the copy of what the built-in plugin has kept, for a stand-in;
+3. what a page hands a plugin (`reader.hand`). LeafPeek does not know what is in it, and the official site hands Party Quester the names of the party.
 
 | The answer | What happens |
 |---|---|
 | Yes, if the player allows it | A plugin that reads one of the two gets it whole. The list at loading says: "It sees the names of other players, as in their shops." |
-| No | Such a plugin gets the shop's rows, items and prices, with seller and title as if they did not read, and never "Character Info". A stand-in for the Market Analyzer begins empty, since the store holds sellers' names |
+| No | Such a plugin gets the shop's rows, items and prices, with seller and title as if they did not read, and never "Character Info". A stand-in for the Market Analyzer begins empty, since the store holds sellers' names. Nothing that a page hands over is passed on: the page is told so, and the plugin's own log says it once |
 
 **Updating.** The player loads the newer file. LeafPeek says from which version to which, and asks again only for what was not in the list before. The data stay. Where the browser allows it (Chrome and Edge), "Load again" reads the same file once more with one press, for the developer who has just changed it.
 
-**Removing** takes the file at once, and asks whether its data go too.
+**Removing** takes the file at once, and asks whether its data go too. If they stay, its title stays with them. Another plugin of the same name would get them, so the list then says whose data they are, and the player has to agree to that as to anything else that is new.
 
 **In the place of a built-in one.** A file with the name of one of LeafPeek's plugins takes its place. The two never run at the same time.
 
-- **The stand-in begins with a copy of the built-in one's data and settings,** if the player ticks that (it is ticked at first). The copy goes into the stand-in's own place. Where it does not fit (section 6), the tick is missing and a line says why. Settings are copied where the name and the kind are the same.
+- **The stand-in begins with a copy of the built-in one's data and settings,** if the player ticks that (it is ticked at first). The copy goes into the stand-in's own place. Where it does not fit (section 6), the tick is missing and a line says why. Settings are copied where the name and the kind are the same. The copy is offered only while nothing of the stand-in is there, neither files nor settings: it would take the place of what the stand-in has kept.
 - **The place belongs to the channel and not to the name.** When the reader starts a plugin, it ties the channel to one place. No message names a place or a plugin, so a forged one cannot reach another.
 - **A save that comes after "Go back"** still goes into the stand-in's place, during its 2 seconds to end. After that its channel is closed and nothing of it is read. The built-in one starts only then.
-- **"Go back to LeafPeek's own"** starts the built-in one with its data as they were. What the stand-in kept stays until the player deletes it.
+- **"Go back to LeafPeek's own"** starts the built-in one with its data as they were. What the stand-in kept stays until the player deletes it. The own one also gets what the page had last handed over meanwhile, such as a party. The stand-in was never told of that where it may not have it.
 - **The two are not merged.** That would need knowledge of what each has done.
 - **`Party Quester`** has one more line in the list: the numbers that this plugin gives go to the player's party.
 
@@ -284,13 +290,15 @@ The kit is the folder `web/plugin-kit/`, in TypeScript, with its types as one fi
 
 Today all of LeafPeek may keep 200 MB and 2,000 files, and **when that is passed nothing at all is saved any more** (`web/library/src/reader/keeping.ts:190`). A single store or plugin must not bring that about. So what is given up first has an order:
 
-| | What | Stops when all of LeafPeek's files together would pass |
+| | What | Stops when LeafPeek's own files together would pass |
 |---|---|---|
-| 1 | Plugins from files: their code, their data, and copies for a stand-in | 180 MB or 1,800 files. Besides, all of them together have at most 50 MB and 200 files |
+| 1 | Plugins from files: their code, their data, and copies for a stand-in | at most 50 MB and 200 files for all of them, and nothing new once everything together, LeafPeek's own included, would pass 180 MB or 1,800 files |
 | 2 | A database of LeafPeek's own plugins, when it grows | 180 MB |
 | 3 | New small pictures of items, by which LeafPeek knows them again | 200 MB or 2,000 files |
 | 4 | Settings, sessions and other files of LeafPeek and its own plugins, of at most 1 MB each | 220 MB or 2,200 files |
 
+- **What plugins from files have takes nothing from rows 2 to 4** (decided on 31 December 2026, plan 7a): those count LeafPeek's own files alone.
+- **Everything together has a limit of its own,** 270 MB (270,000,000 bytes) and 2,400 files. The rows do not reach beyond it by themselves. It is there so that a fault in one of them cannot fill the browser without end.
 - **Small files go on being saved** when a store is over its limit. Only the store that does not fit is held back. What was kept of it last stays, whole.
 - **The player is told which one:** "The Market Analyzer's records are full and get no new ones. Everything else is saved."
 - **Only LeafPeek's own small files can reach the last line.** Then it is as today: nothing more is saved, and the page says so.
@@ -353,6 +361,8 @@ There are two steps, and the kit has a word for each:
 **The reader never waits for a plugin.** It sends the state and goes on. States that wait are replaced by the newest, as for programs today (`host/src/plugins/run.rs`, `send_state`). Events are never dropped before a plugin counts as hanging.
 
 **Who watches:** the reader's worker. It counts questions without an answer and not seconds, so that a computer that slept should end nothing. (Tried by stopping the browser's processes, not yet with real sleep.) The browser itself gives no sign: the channel's `close` event did not come when the process ended (tried in Chromium 159).
+
+**A stand-in that LeafPeek turns off gives its place back,** whatever the reason: an error at its start, three ends in 10 minutes, silence, or the end of another plugin that it may have caused. LeafPeek's own runs again, and the list says why the other one stands aside. Without this the player would have neither of the two. It is not tried again until the player loads it. One that the *player* turns off stays where it is, turned off. *(Decided on 2026-12-31.)*
 
 #### What counts as hanging
 
@@ -432,7 +442,7 @@ All plugins' frames share a process, so one can end all.
 
 1. All plugins from files are stopped first.
 2. Then ours that ended start again, at once.
-3. The ones from files stay off until the player starts them again. Their page says: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it."
+3. The ones from files stay off until the player starts them again, and a stand-in gives its place back. Their page says: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it."
 
 This can stop a plugin from a file that did nothing wrong. The player can start it again, and nothing of its data is lost but what was not handed over.
 
@@ -442,7 +452,7 @@ This can stop a plugin from a file that did nothing wrong. The player can start 
 
 **What a new run gets** (after the review of step 3c): the events of the pause, up to the limits of any subscription, and what the page handed the plugin last, such as a party. None of these events was sent to the run before, so nothing is counted twice. What was on its way to the old run when it ended is lost.
 
-**A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
+**A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. The 45 seconds belong to the name and not to the file: whoever goes back or removes it and then loads it again waits for the rest of them. LeafPeek's own never waits for them. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
 
 **The page says how often** a plugin was started again since the reader began: "Started again 6 times." The log says why each time: silent, hanging, or what the guard ended it for. Without this nobody would learn of a real fault, since silence turns off none of ours.
 
@@ -647,7 +657,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 20. The answer for `plugin-frame.html` has one policy and not two, from the site's own server and with the Caddyfile.
 21. A frame that gets a second message, or one from another window than its parent, does nothing. A page that gets "ready" from another window, or twice, does nothing.
 22. A second `leafpeek run` on the same folder does not start and says why. On a disk without locks no plugin that keeps data starts.
-23. The switch for other players' names is tested in both positions: with "no", no message to a plugin from a file holds a seller, a shop's title or "Character Info", and the copy of the Market Analyzer's store is not offered.
+23. The switch for other players' names is tested in both positions: with "no", no message to a plugin from a file holds a seller, a shop's title or "Character Info", nothing that a page hands over reaches it, and the copy of the Market Analyzer's store is not offered.
 24. The numbers of the trial of section 12 stand in the Market Analyzer's item.
 25. **A hidden page on a busy computer.** Ours and a harmless plugin from a file run, and nothing is ended by the test. No plugin is started again, and none is off.
     - *A test that repeats exactly:* the page lies behind another tab. The test stops the plugins' process by its number for 1 to 6 seconds, 20 times, while the reader goes on. As a control, the same with the new guard switched off has to show false ends.

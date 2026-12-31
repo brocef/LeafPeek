@@ -1,11 +1,14 @@
 //! The test plays the page's worker, and the plugins too: it takes what is to be done for them, and answers at once, late or not at all.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+mod loaded;
+
 use std::cell::RefCell;
 use std::path::Path;
 
 use files::{Files, Memory};
 use host::given::{CoreLog, Line, Log};
+use host::plugins::{NAMES_OF_OTHERS, NamesOfOthers};
 
 use super::*;
 use crate::page::{Page, Surroundings, look_at_file};
@@ -40,7 +43,12 @@ impl Played {
 
     /// The first `ours` of them come with LeafPeek. `anew`: this one takes the place of one that broke.
     fn with(plugins: &[String], ours: i64, anew: bool) -> Self {
-        let (time, files, console) = (Arc::new(Mutex::new(100.0)), Arc::new(Memory::new(|| 0.0)), Arc::<Mutex<Vec<String>>>::default());
+        Self::among(Arc::new(Memory::new(|| 0.0)), NAMES_OF_OTHERS, plugins, ours, anew)
+    }
+
+    /// The same with files that LeafPeek had kept before.
+    fn among(files: Arc<Memory>, names: NamesOfOthers, plugins: &[String], ours: i64, anew: bool) -> Self {
+        let (time, console) = (Arc::new(Mutex::new(100.0)), Arc::<Mutex<Vec<String>>>::default());
         let (clock, lines) = (time.clone(), console.clone());
         let around = Surroundings {
             steady: Arc::new(move || *locked(&clock)),
@@ -48,7 +56,9 @@ impl Played {
             ahead: Arc::new(|_| 0),
             console: Arc::new(move |_, line| locked(&lines).push(line.to_owned())),
         };
-        let page = RefCell::new(Page::new(files.clone(), around));
+        let mut page = Page::new(files.clone(), around);
+        page.names = names;
+        let page = RefCell::new(page);
         let played = Self { page, files, time, console, view: RefCell::new(Json::Null), waits: RefCell::new(false) };
         let plugins: Vec<Json> = plugins.iter().map(|one| one.as_str().into()).collect();
         played.call(vec!["start".into(), "a test".into(), false.into(), plugins.into(), (0..ours).map(Json::from).collect::<Json>(), anew.into()]);
@@ -195,15 +205,33 @@ fn running(names: &[&str]) -> Played {
 
 /// The same, where the first `ours` come with LeafPeek.
 fn running_with(names: &[&str], ours: i64) -> Played {
-    let played = Played::with(&names.iter().map(|name| file(name, "")).collect::<Vec<_>>(), ours, false);
-    let first = played.step();
-    assert!(first.view && !played.waits(), "a plugin that only starts holds up no view");
+    running_where(NAMES_OF_OTHERS, names, ours)
+}
+
+/// The same, where this is what plugins from files get of other players' names.
+fn running_where(shown: NamesOfOthers, names: &[&str], ours: i64) -> Played {
+    let files: Vec<String> = names.iter().map(|name| file(name, "")).collect();
+    let played = Played::among(Arc::new(Memory::new(|| 0.0)), shown, &files, ours, false);
     let channels: Vec<i64> = (1..).take(names.len()).collect();
-    assert_eq!(starts(&first), names.iter().map(|&name| name.to_owned()).zip(channels.clone()).collect::<Vec<_>>());
-    for &channel in &channels {
-        assert_eq!(sent(&first, channel), ["hello", "state 100.2"]);
-        played.says(channel, READY);
-        played.draws(channel, "first");
+    let all: Vec<(String, i64)> = names.iter().map(|&name| name.to_owned()).zip(channels.clone()).collect();
+    // Those from files start once ours have drawn
+    let ours = all.iter().take(ours as usize).cloned().collect::<Vec<_>>();
+    let mut begun: Vec<(String, i64)> = Vec::new();
+    for starting in [ours.as_slice(), all.get(ours.len()..).unwrap_or_default()].into_iter().filter(|starting| !starting.is_empty()) {
+        let step = played.step();
+        for (_, channel) in &begun {
+            played.draws(*channel, "first");
+        }
+        assert!(!played.waits(), "a plugin that only starts holds up no view");
+        assert_eq!(starts(&step), starting);
+        for (name, channel) in starting {
+            assert_eq!(sent(&step, *channel).first().map(String::as_str), Some("hello"));
+            assert!(sent(&step, *channel).get(1).is_some_and(|sent| sent.starts_with("state")), "{name}");
+            played.says(*channel, READY);
+            played.draws(*channel, "first");
+        }
+        played.time_is_over();
+        begun.extend(starting.iter().cloned());
     }
     assert_eq!((played.waits(), played.panel(names[0]).as_str()), (false, "first"));
     assert!(!played.step().view && played.waits());
@@ -339,7 +367,9 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
     held.write(Path::new("/files/0.js"), file("one", "").as_bytes()).unwrap();
     let manifest = host::plugins::find(&held, &["/files".into()], Path::new("python"), &log).remove(0);
     let files = Arc::new(Memory::new(|| 0.0));
-    let shut_in = ShutIn::new([("one".to_owned(), 0)].into(), files.clone(), Arc::new(AllRoom::new(files, Path::new("/"))), clock.clone());
+    let room = Arc::new(AllRoom::new(files.clone(), Path::new("/")));
+    let loaded = Arc::new(Loaded::new(files.clone(), Path::new("/"), room.clone(), NAMES_OF_OTHERS, Vec::new()));
+    let shut_in = ShutIn::new([(("one".to_owned(), false), 0)].into(), loaded, files, room, clock.clone());
     let start = Start {
         manifest: &manifest,
         data_folder: Path::new("/data"),
@@ -536,8 +566,10 @@ fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_thi
     {
         assert!(log.lines().any(|its| its.ends_with(line)), "{line}\n{log}");
     }
-    // The player turns it on, and it counts anew
-    assert_eq!(starts(&played.turns("one", true)), [("one".to_owned(), 5)]);
+    // The player turns it on, and it counts anew. What is left of the run that was ended just now has its 45 seconds first
+    assert_eq!(starts(&played.turns("one", true)), []);
+    played.later(45.0);
+    assert_eq!(starts(&played.step()), [("one".to_owned(), 5)]);
 }
 
 #[test]
@@ -810,7 +842,7 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
             .filter_map(|one| Some(one.get("data").filter(|_| one.get("type").and_then(Json::text) == Some("handed"))?.written()))
             .collect()
     };
-    let played = running(&["one"]);
+    let played = running_where(NamesOfOthers::Shown, &["one"], 0);
     assert_eq!(hands(&played, "1"), "true");
     assert_eq!(hands(&played, "2"), "true");
     played.gone(1, "ended", "made up", &[]);
@@ -834,7 +866,7 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
 /// A page hands the same thing once. What came while the plugin was behind would be missing until something changes, as it never was for a plugin inside the program.
 #[test]
 fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
-    let played = running(&["one"]);
+    let played = running_where(NamesOfOthers::Shown, &["one"], 0);
     let hands = |number: usize| played.call(vec!["hand".into(), "one".into(), number.to_string().into()]);
     let handed = |told: &Told| -> Vec<String> {
         let sent = told.plugins.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok());
@@ -850,7 +882,7 @@ fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
 /// Both go to it by the same way. What is handed over waits only where a plugin has too much before it, and an answer about a file never does.
 #[test]
 fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
-    let played = running(&["one"]);
+    let played = running_where(NamesOfOthers::Shown, &["one"], 0);
     let is_handed = |one: &Json, number: &str| one.get("text").and_then(Json::text).is_some_and(|text| text.contains("handed") && text.contains(number));
     (0..30).for_each(|number| assert_eq!(played.call(vec!["hand".into(), "one".into(), (1000 + number).to_string().into()]), "true"));
     assert!(!played.step().plugins.iter().any(|one| is_handed(one, "1029")), "it was not behind");
@@ -878,9 +910,7 @@ fn own(name: &str, title: &str) -> [String; 3] {
 #[test]
 fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
     let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
-    let mut starting = starts(&played.step());
-    starting.sort();
-    assert_eq!(starting.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["other", "party_quester"]);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
     let others = ["other", "Title of other", "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),
@@ -1214,7 +1244,7 @@ fn what_comes_of_a_file_is_what_the_kit_says() {
 
 #[test]
 fn a_plugin_has_200_files_at_most() {
-    let played = running(&["one"]);
+    let played = running_with(&["one"], 1); // all from files together have as many, with their settings
     for number in 0..200 {
         assert_eq!(played.refuses(&wanted("write", &format!("{number}.txt"), Some(1)), b"x"), "");
     }
@@ -1358,7 +1388,7 @@ fn party_quester_has_room_as_leafpeek_s_own_and_a_stranger_s_file_in_its_place_h
             .into_iter()
             .map(|file| file.path)
             .filter(|path| path.contains("party_quester/"))
-            .filter(|path| !path.starts_with("logs/"))
+            .filter(|path| !path.starts_with("logs/") && !path.ends_with("settings.yaml"))
             .collect();
         assert_eq!(its, [lies]);
         played.step();
@@ -1375,13 +1405,15 @@ fn the_smaller_of_a_plugin_s_own_limit_and_leafpeek_s_decides() {
         (0..5).for_each(|number| assert_eq!(played.refuses_of(channel, "write", &format!("{number}.txt"), 1_000_000), ""));
         assert_eq!(played.refuses_of(channel, "write", "more.txt", 1), "no room");
     }
-    // The plugin has nothing, but LeafPeek is full
-    let played = beside_a_store(220_000_000 - 1000);
+    // The plugin has nothing, but LeafPeek's own are full, for which the file that the other plugin came from does not count
+    let theirs: u64 = running_with(&["own", "one"], 1).files.walk(Path::new("/leafpeek-data")).iter().filter(|file| file.path.starts_with("loaded/")).map(|file| file.size).sum();
+    assert!(theirs > 0);
+    let played = beside_a_store(220_000_000 - 1000 + theirs);
     assert_eq!([played.refuses_of(1, "write", "a.txt", 1001), played.refuses_of(1, "write", "a.txt", 1000)], ["no room", ""]);
-    // The plugin has as many files as it may, and all strangers' have so together: the first is told its own limit, and the second that there is no room, since it has no files that count
+    // All strangers' files together are as many as they may be, with the settings of each: neither has had its own 200
     let played = running(&["one", "two"]);
-    (0..200).for_each(|number| assert_eq!(played.refuses_of(1, "write", &format!("{number}.txt"), 1), ""));
-    assert_eq!([played.refuses_of(1, "write", "more.txt", 1), played.refuses_of(2, "write", "more.txt", 1)], ["too many", "no room"]);
+    (0..198).for_each(|number| assert_eq!(played.refuses_of(1, "write", &format!("{number}.txt"), 1), ""));
+    assert_eq!([played.refuses_of(1, "write", "more.txt", 1), played.refuses_of(2, "write", "more.txt", 1)], ["no room", "no room"]);
 }
 
 #[test]
@@ -1400,8 +1432,11 @@ fn a_store_that_the_page_holds_back_counts_as_it_is_kept() {
 #[test]
 fn the_guard_is_told_how_much_has_room_and_may_ask_before_it_hands_over_more() {
     let played = Played::with(&[file("own", ""), file("one", "")], 1, false);
-    let begun = played.step();
-    let most: Vec<_> = begun.plugins.iter().filter_map(|one| one.get("most").and_then(Json::whole)).collect();
+    let mut begun = played.step().plugins;
+    played.says(1, READY);
+    played.draws(1, "x");
+    begun.extend(played.step().plugins);
+    let most: Vec<_> = begun.iter().filter_map(|one| one.get("most").and_then(Json::whole)).collect();
     assert_eq!(most, [1_000_000, 1_000_000]);
     let most = |channel: i64, name: &str, size: usize| {
         let text = wanted("write", name, Some(size));
@@ -1436,7 +1471,7 @@ fn ten_plugins_that_want_200_files_each_do_not_end_the_saving() {
         answers.extend((0..200).map(|number| played.refuses_of(channel, "write", &format!("{number}.txt"), 1)));
     }
     let (taken, refused): (Vec<_>, Vec<_>) = answers.iter().partition(|why| why.is_empty());
-    assert_eq!((taken.len(), refused.len(), refused.iter().all(|why| *why == "no room")), (200, 1800, true));
+    assert_eq!((taken.len(), refused.len(), refused.iter().all(|why| *why == "no room")), (190, 1810, true), "200 with the settings of each");
     let kept = played.files.walk(Path::new("/leafpeek-data")).len();
     assert!(kept < 300, "{kept} files, and at 2,200 nothing is saved any more");
 }

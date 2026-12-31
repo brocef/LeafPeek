@@ -107,7 +107,7 @@ A copy takes a moment in which the worker goes on: a click is handled, but no ot
 
 ## How a plugin is shut in
 
-Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **So far Party Quester does,** since 31 December 2026. LeafPeek's other plugins are still inside its program, and no page can load a stranger's yet.
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **So far Party Quester does,** since 31 December 2026. LeafPeek's other plugins are still inside its program. The reader's worker can load a stranger's ([below](#plugins-from-files)), but no page has a button for it yet.
 
 ```
 the page ── hidden frame, sandbox="allow-scripts"
@@ -205,16 +205,54 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 
 - **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
 
+### Plugins from files
+
+The reader's worker looks at such a file, loads it, goes back from it and removes it (`web/library/src/reader/plugins/loading.ts`). What becomes of it is decided in LeafPeek's program (`rust/host/src/plugins/loaded.rs`). LeafPeek goes on meanwhile, and so do its other plugins.
+
+**All of one plugin lies in one folder,** `loaded/<name>/`:
+
+| | What |
+|---|---|
+| `plugin.js` | its file, as the player chose it |
+| `settings.yaml` | its settings |
+| `data/` | what it keeps |
+| `copy` | only until a copy of LeafPeek's own plugin's files is made for it (below) |
+| `title` | the title of a plugin that was removed and whose data stayed |
+
+The name is the one in its manifest, of `a` to `z`, digits, `_` and `-`. So no name leads to another folder, and no two differ only by capitals.
+
+1. **The browser is asked first** whether it keeps such plugins apart ([In which browsers](#in-which-browsers)): before a file is taken, and before a kept one is started. A yes holds until the page is loaded again. After a no it is asked again when the player tries again.
+2. **Looking at a file runs none of its code.** The answer has what the player is to be told: its name and title, what it reads, whose place it takes, and what it asks for beyond the version that is there.
+3. **Loading takes only the file that was looked at,** by its checksum, and only when everything new in it was agreed to. Everything that can be wrong is found before anything is changed. There has to be room for the file and for the 5 MB that it may keep. If there is not, the refusal says so and how much is missing.
+4. **The one before it has 2 seconds to save,** and the new one starts after that.
+
+**One with the name of one of LeafPeek's own plugins stands in for it.** It has that one's title and its place in the list, and nothing of its files or settings is touched.
+
+- **A copy** of the own plugin's files and settings can be made for it, while nothing of it is there yet, neither files nor settings. The copy is made right before its first start, when the own one has ended. Until then a file `copy` in its folder says that it is still to be made, so a page that closes in the middle spoils nothing: the next start makes it anew. No copy is offered where it would not fit, or where it could hold other players' names.
+- **"Go back"** starts the own one again, with everything as it was, and with what the page last handed over (`reader.hand`) while the other one had its place. The other one keeps what it has, and goes on with that when its file is loaded again.
+- **One that LeafPeek turns off gives the place back by itself,** whatever the reason: it cannot start, it ended too often, it is silent, or another plugin ended while it ran. The player is told why. It is not tried again until the player loads it. One that the player turns off keeps the place.
+- **A kept file that a newer LeafPeek refuses** does not run. The own one does, and the list says why.
+
+**Removing** takes the file away, and with it all that the plugin has kept if the player wants that. Then every run of it is ended at once, also one that was turned off just before and still saves, and only then its folder goes. If the data stay, another plugin of that name would get them. So a look at its file names the earlier one (`left_by`), and the player has to agree to it.
+
+- **After an end that was forced or not asked for, the next plugin of that name waits 45 seconds,** also when its file was removed or gone back from meanwhile: what is left of the old run may still keep a processor core busy. LeafPeek's own never waits for that.
+- **What was stopped stays off,** also when the page is loaded again or LeafPeek is made anew after a fault, until the player starts it. This is noted in `settings/loaded.json`, a small file of LeafPeek's own, so that a plugin which has used up its room cannot keep the note from being saved. When that file cannot be read, no plugin from a file starts by itself.
+- **When LeafPeek starts, its own plugins come first.** Those from files start once LeafPeek's own have drawn, or after 5 seconds.
+- **Two of strangers with the same title** both get their name behind it, as in "Kill Counter (kills_2)". A short title that two have is left out.
+- **Other players' names** stand in a shop (its seller and its title) and in "Character Info". A plugin from a file gets neither: `NAMES_OF_OTHERS` in `rust/host/src/plugins/names_of_others.rs` says so, until it is decided whether one may that says it reads them. Nor does it get what a page hands over (`reader.hand`), since LeafPeek cannot know whether names are in it. The page is told so ([displays.md](displays.md)), and the plugin's own log says it once, so that nobody wonders why a copy of Party Quester shows no party.
+
 ### Who gives up room first
 
-All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Each may grow only while all files together stay within its numbers:
+All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Rows 2 to 4 may grow only while **LeafPeek's own files** together stay within their numbers. What plugins from files have takes nothing from them:
 
-| | What | May grow while all is within |
+| | What | May grow while LeafPeek's own files are within |
 |---|---|---|
-| 1 | What plugins from files have, everything below `loaded/` | 180 MB and 1,800 files; besides, all of them together have at most 50 MB and 200 files |
+| 1 | What plugins from files have, everything below `loaded/` | 50 MB and 200 files for all of them together, the plugins themselves and their settings among them; and only while **everything**, LeafPeek's own files included, is within 180 MB and 1,800 files |
 | 2 | Databases of LeafPeek's own plugins, by their names (`*.sqlite3`, and what SQLite lays beside them) | 180 MB |
 | 3 | New small pictures of items | 200 MB and 2,000 files |
 | 4 | Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size | 220 MB and 2,200 files. Beyond that nothing at all is saved |
+
+**Everything together** has at most 270 MB (270,000,000 bytes) and 2,400 files. The rows do not pass that by themselves. This limit holds even if one of them has a fault.
 
 - **What does not grow is always saved,** also where there is too much already. So nobody is kept from making something smaller.
 - **What an older version kept is opened whole,** however large it is. Only what is new has to fit.
@@ -242,6 +280,7 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 
 - **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends with its guard while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
 - **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing after such an end and the pause does not grow.
+- **The 45 seconds hold whatever the player does.** Turning a plugin from a file off and on, or loading it again, does not start it earlier when a run of it was ended, or did not end by itself within the 2 seconds that it has to save.
 - **A new run gets** the events that came in the pause, and what your page handed the plugin last.
 - **An end counts from the plugin's last answer,** not from when it was noticed.
 - **A plugin's page says how often it was started again,** and its log says why each time.
@@ -290,7 +329,7 @@ So the sentence is there after about 5 seconds, and where the table says "nothin
 
 **Why not in Safari:** in WebKit, its engine, all plugins share the browser's `caches`. What one writes there another can read, also after the browser was started anew, and it stays when the player deletes LeafPeek's data. So a plugin could keep something that nobody knows of, or hand it to another plugin. LeafPeek's own do not use `caches`.
 
-**The browser is asked, and not its name:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. Nothing uses it yet, since no plugin can be loaded from a file so far.
+**The browser is asked, and not its name:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. Where the answer is no, no plugin from a file runs: LeafPeek's own run in their places, and one that stands in for none says why it is off. Nothing of them is lost.
 
 ### The tests
 
@@ -299,7 +338,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
-- **`tests/browser/built-as-a-strangers.test.mjs`** has Party Quester draw beside a copy of its built file that counts as a stranger's: both draw the same.
+- **`tests/browser/built-as-a-strangers.test.mjs`** has Party Quester draw beside a copy of its built file that counts as a stranger's: both draw the same, and only LeafPeek's own gets the names of a party.
 - **`tests/browser/party-quester-in-a-page.test.mjs`** has all that a page, an overlay and a player do with it, a new version on the site while a page is open, and a browser that shows no frame.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 - **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.

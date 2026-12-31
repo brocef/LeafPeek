@@ -2,7 +2,7 @@
 // Who may use how much of the room in a player's browser (src/reader/room.ts): tests/room.json, which LeafPeek's program is held to as well (rust/host/tests/room.rs), and what a save does when several things grow at once.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FROM_FILES, isKept, plan, rowOf, ROWS } from "../../src/reader/room.js";
+import { ALL, FROM_FILES, isKept, ownOf, plan, rowOf, ROWS } from "../../src/reader/room.js";
 
 interface Case {
   what: string;
@@ -11,11 +11,11 @@ interface Case {
   /** `saved`: what the save does with it, where that differs from what the program says of the write. */
   writes: [path: string, size: number, fits: boolean, saved?: boolean][];
 }
-const cases = JSON.parse(readFileSync(new URL("../../../../tests/room.json", import.meta.url), "utf8")) as { rows: typeof ROWS; all_from_files: typeof FROM_FILES; belongs: [string, string | null][]; folders: Case[] };
+const cases = JSON.parse(readFileSync(new URL("../../../../tests/room.json", import.meta.url), "utf8")) as { rows: typeof ROWS; all_from_files: typeof FROM_FILES; all: typeof ALL; belongs: [string, string | null][]; folders: Case[] };
 const folder = (files: Case["files"]) => new Map(Object.entries(files).flatMap(([path, [count, size]]) => Array.from({ length: count }, (_, number): [string, number] => [path.replace("#", String(number)), size])));
 
 describe("the table of both languages", () => {
-  it("has these numbers", () => expect([ROWS, FROM_FILES]).toEqual([cases.rows, cases.all_from_files]));
+  it("has these numbers", () => expect([ROWS, FROM_FILES, ALL]).toEqual([cases.rows, cases.all_from_files, cases.all]));
   it.each(cases.belongs)("%s: %s", (path, row) => expect(isKept(path) ? rowOf(path) : null).toBe(row));
   it.each(cases.folders)("$what", ({ files, held = {}, writes }) => {
     const now = new Map([...folder(files)].filter(([path]) => isKept(path))), kept = new Map(now);

@@ -182,6 +182,7 @@ fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, A
     });
     let subscribed = makes.subscribed.clone();
     let given = Given {
+        loaded: None,
         subscribe: Arc::new(move |_| {
             subscribed.fetch_add(1, Ordering::SeqCst);
             Arc::new(NoEvents(no_more_events.clone()))
@@ -199,8 +200,8 @@ fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, A
     (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, held)), makes)
 }
 
-fn only(plugins: &Plugins) -> &Arc<Running> {
-    plugins.all.first().unwrap_or_else(|| unreachable!("there is one plugin"))
+fn only(plugins: &Plugins) -> Arc<Running> {
+    plugins.all().first().cloned().unwrap_or_else(|| unreachable!("there is one plugin"))
 }
 
 fn nothing() -> Hook {

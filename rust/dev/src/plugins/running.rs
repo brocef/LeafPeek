@@ -312,6 +312,7 @@ pub fn plugins(given: &Json) -> Result<Json, String> {
     let (subscribing, settings, logging, logs) = (case.clone(), own.clone(), case.clone(), truth(given, "logs"));
     let hide: host::given::Hide = Arc::new(|text, theirs| text.replace("secret", if theirs { "theirs" } else { "ours" }));
     let all = Given {
+        loaded: None,
         subscribe: Arc::new(move |kinds| {
             let kinds = list(kinds.iter().map(String::as_str));
             subscribing.tell(vec!["events".into(), "subscribed".into(), kinds.clone()]);
@@ -332,7 +333,7 @@ pub fn plugins(given: &Json) -> Result<Json, String> {
     for step in given.get("steps").and_then(Json::list).ok_or("no steps")? {
         let step = step.list().unwrap_or_default();
         let (what, one, other) = (step.first().and_then(Json::text).ok_or("a step without a name")?, step.get(1).unwrap_or(&Json::Null), step.get(2).unwrap_or(&Json::Null));
-        let named = || plugins.all.iter().find(|plugin| Some(plugin.manifest().name.as_str()) == one.text()).ok_or("no such plugin");
+        let named = || plugins.all().iter().find(|plugin| Some(plugin.manifest().name.as_str()) == one.text()).cloned().ok_or("no such plugin");
         let word = other.text().unwrap_or_default();
         let mut gave = Json::Null;
         match what {
@@ -378,7 +379,7 @@ pub fn plugins(given: &Json) -> Result<Json, String> {
         let one = |one: &Arc<host::plugins::Running>| Json::List(vec![one.on().into(), one.shown_problem().into(), one.drawing().to_json()]);
         let reports: Object = plugins.reports().into_iter().collect();
         let shown = Object::new().with("needed", plugins.needed().map(list)).with("silent", texts(plugins.silent())).with("reports", reports);
-        let shown = Json::from(shown.with("plugins", plugins.all.iter().map(one).collect::<Json>()));
+        let shown = Json::from(shown.with("plugins", plugins.all().iter().map(one).collect::<Json>()));
         let answer = Object::new().with("gave", gave).with("did", taken(&case.did)).with("log", taken(&told));
         answers.push(Json::from(answer.with("shown", if shown == before { "as before".into() } else { shown.clone() })));
         before = shown;

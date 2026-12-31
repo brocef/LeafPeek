@@ -117,7 +117,8 @@ impl Host {
             (notices, moving.scale, moving.text_size, moving.not_needed.clone().unwrap_or_default())
         };
         // Each drawing once, so that `icons` is about the drawings given
-        let plugins: Vec<(&Arc<Running>, Arc<Drawing>)> = self.plugins.all.iter().map(|plugin| (plugin, plugin.drawing())).collect();
+        let all = self.plugins.all();
+        let plugins: Vec<(&Arc<Running>, Arc<Drawing>)> = all.iter().map(|plugin| (plugin, plugin.drawing())).collect();
         let area = |name| looked.area(name);
         let mut view = Object::new();
         view.set("elements", ELEMENTS); // which parts, shapes, fields and words may be in it
@@ -156,7 +157,10 @@ impl Host {
             view.set("silent", self.plugins.silent());
         }
         if wants("declarations") {
-            view.set("declarations", Json::Object(self.declared.iter().map(|(owner, own)| (owner.as_str(), own.iter().map(|one| declaration(owner, one)).collect())).collect()));
+            view.set(
+                "declarations",
+                Json::Object(self.declared().iter().map(|own| (own.owner.as_str(), own.settings.iter().map(|one| declaration(&own.owner, one)).collect())).collect()),
+            );
         }
         view.set("plugins", plugins.iter().map(|(plugin, drawing)| self.plugin_view(plugin, drawing, whole)).collect::<Json>());
         let items: BTreeSet<i64> = plugins.iter().flat_map(|(_, drawing)| drawing.items.iter().copied()).collect();
@@ -178,7 +182,7 @@ impl Host {
     fn kept(&self) -> (Object, Object) {
         let owned = locked(&self.owned);
         let (mut earlier, mut unsaved) = (Object::new(), Object::new());
-        for (owner, found) in self.declared.iter().filter_map(|(owner, _)| Some((owner.as_str(), owned.get(owner)?))) {
+        for (owner, found) in self.declared().iter().filter_map(|own| Some((own.owner.as_str(), owned.get(&own.owner)?))) {
             if !found.earlier.is_empty() {
                 earlier.set(owner, found.earlier.clone());
             }
@@ -225,8 +229,9 @@ impl Host {
             let found = Object::new().with("name", group.name.as_str()).with("description", group.description.as_str()).with("shown", group.shown);
             Json::Object(found)
         });
-        let mut found = Object::new().with("name", manifest.name.as_str()).with("title", manifest.title.as_str());
-        found.set("short_title", manifest.short_title.clone());
+        let (title, short_title) = plugin.titles();
+        let mut found = Object::new().with("name", manifest.name.as_str()).with("title", title);
+        found.set("short_title", short_title);
         found.set("from", if manifest.own { "leafpeek" } else { "file" });
         found.set("on", plugin.on());
         found.set("problem", self.for_player(&plugin.shown_problem()));

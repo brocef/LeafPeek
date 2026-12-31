@@ -96,6 +96,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let (echoes, lines) = (heard.clone(), console.clone());
     let nobody: host::given::Log = Arc::new(super::collecting::Lines::default());
     let reader = BrowserReader::new(Within {
+        loaded: None,
         folder: top.join("host"),
         files: files.clone(),
         room: None,

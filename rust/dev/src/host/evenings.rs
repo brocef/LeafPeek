@@ -446,6 +446,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let collector = (option("collects") == Some(&Json::Bool(true))).then(|| Arc::new(Answers { folder: top.join("tasks"), noted: noted.clone() }) as Arc<dyn Reporting>);
     let icons = option("icons").map(|there| Arc::new(SomeIcons { there: wholes(there), noted: noted.clone(), on: Mutex::default() }) as Arc<dyn Icons>);
     let options = Options {
+        loaded: None,
         folder: folder.clone(),
         settings_folder: None,
         home: PathBuf::from("/home"),

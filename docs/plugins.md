@@ -75,7 +75,7 @@ export default (leafpeek) => {
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files).
-- **It has at most 2 MB.**
+- **It has at most 2 MB,** at most 200 settings, and in a text among their defaults at most 10,000 letters. A file with more is refused, and the function for tests says so too.
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
 
@@ -316,7 +316,7 @@ Each gives a promise.
 - **It is the plugin's alone.** No other plugin can read it, and there is no way to a folder or to another file.
 - **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
-- **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
+- **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
 
 **Saving.**
 
@@ -891,7 +891,7 @@ The values of a panel that nobody needed before come with the next picture after
 
 `title` is text of 1 to 40 letters, of which at least one can be seen, without a line break or a hidden sign, such as one that turns the writing direction. It may not be `LeafPeek` or the title of a plugin that comes with
 LeafPeek, whatever its capitals and spaces. `short_title` keeps to the same, and may not be such a plugin's short title either. On the overlay your plugin's title has the word "file" before it, since it did not come with
-LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it.
+LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it. When two plugins from files have the same title, each is shown with its name behind it, and a short title that two have is left out.
 
 `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text, is over 16 letters or breaks the rules above is left out
@@ -1629,6 +1629,7 @@ def handed(data):                # any value that JSON can hold, of at most 4,00
 
 The plugin is drawn at once afterwards. **Believe nothing in it:** it comes from the page, and perhaps from strangers. Keep it in memory alone, and let no error quote it, since an error stands in your plugin's log; LeafPeek itself writes it nowhere. A plugin
 that was off or has just started has nothing until the page hands it over again. Nothing hands over anything in `leafpeek run`.
+**A plugin that a player loads from a file gets nothing from a page so far,** since other players' names can be in it (whether that changes is not decided). Its log says so once when the page had something for it. So draw something useful without it, and do not wait for it.
 
 Party Quester takes `{"party": {"members": [{"name": "Ann", "you": true, "counts": [{"item": 4001024, "count": 12, "age": 3, "how": "read", "at_least": false}]}], "ends_in": 3600}, "note": null}`: at most 4 members, `age` and `ends_in` in whole seconds, `how` as `read` or `typed`. `note` is a sentence of the page's for the
 card, or null. Without a party, `party` is null. The numbers grow old by themselves, and once `ends_in` has passed nothing of the party is shown.

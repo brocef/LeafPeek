@@ -86,6 +86,7 @@ impl Shown {
         let clocks = Clocks { date: Arc::new(|| now().iso()), seconds: Arc::new(|| now().seconds), web_page: false };
         let (plugin_logs, logs_folder) = (logs.clone(), folder.join("logs"));
         let options = Options {
+            loaded: None,
             folder: folder.to_owned(),
             settings_folder: None,
             home: folder.to_owned(),

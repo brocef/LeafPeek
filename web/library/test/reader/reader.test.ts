@@ -55,9 +55,22 @@ describe("BrowserReader", () => {
     tell({ type: "ready" });
     expect([reader.hand("x", { a: "\u00e4" }), reader.hand("x", undefined), reader.hand("x", "a".repeat(3998))]).toEqual([true, true, true]);
     expect([reader.hand("x", "a".repeat(3999)), reader.hand("x", "\u00e4".repeat(2000))]).toEqual([false, false]);
-    expect(sent("hand")).toEqual([{ type: "hand", plugin: "x", data: '{"a":"\u00e4"}' }, { type: "hand", plugin: "x", data: "null" }, { type: "hand", plugin: "x", data: `"${"a".repeat(3998)}"` }]);
+    expect(sent("hand")).toEqual(['{"a":"\u00e4"}', "null", `"${"a".repeat(3998)}"`].map((data, n) => ({ type: "hand", ask: n + 1, plugin: "x", data })));
     void reader.finish();
     expect(reader.hand("x", 1)).toBe(false);
+  });
+
+  it("tells the page once whether the plugin has got it, and that nothing is running when the reader ends before", () => {
+    const { reader, tell, sent } = started(), [first, second, third, late] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    expect(reader.hand("x", 0, late)).toBe(false);
+    tell({ type: "ready" });
+    for (const answered of [first, second, undefined, third]) expect(reader.hand("x", 1, answered)).toBe(true);
+    const [one, two, three] = sent("hand").map(({ ask }) => ask);
+    tell({ type: "handed", ask: two!, why: "names" }, { type: "handed", ask: one!, why: null }, { type: "handed", ask: three!, why: null }, { type: "handed", ask: two!, why: null });
+    expect([first.mock.calls, second.mock.calls, third.mock.calls]).toEqual([[[null]], [["names"]], []]);
+    reader.end();
+    reader.end();
+    expect([first.mock.calls.length, second.mock.calls.length, third.mock.calls, late.mock.calls]).toEqual([1, 1, [["not running"]], []]);
   });
 
   it("asks the page for its mark whenever the worker does, and not before", () => {

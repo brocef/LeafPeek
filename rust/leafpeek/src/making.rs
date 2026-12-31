@@ -158,6 +158,7 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         Ok(reader as Arc<_>)
     };
     let options = Options {
+        loaded: None,
         folder: wants.folder,
         settings_folder: wants.settings,
         home: around.home.clone(),
