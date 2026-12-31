@@ -108,6 +108,7 @@ fn without_the_dragged_item(python: &[Value], rust: &mut [Value]) -> usize {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use serde_json::json;
