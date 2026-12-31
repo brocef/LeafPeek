@@ -95,8 +95,9 @@ export function wrongIn(files, state) {
 export const look = (part, of = stateOf) => Promise.all(copiesOf(part).map(async (copy) => {
   const store = await copy.find(), list = await store?.list();
   if (!list) {
+    const left = await store?.paths() ?? [];
     store?.close();
-    return { number: null, wrong: [], large: [] };
+    return { number: null, wrong: left.map((path) => `${path} is there without a list`), large: [] };
   }
   const paths = await store.paths(), files = new Map(await Promise.all(paths.map(async (path) => [path, await wholeOf(store, path, list.files.get(path) ?? NaN)]))), one = store.asOneValue();
   store.close();

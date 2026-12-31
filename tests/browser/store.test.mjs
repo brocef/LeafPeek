@@ -280,8 +280,8 @@ for (const what of Object.keys(SAVED)) {
     await started("log", async () => assert.deepEqual(await page.get(LIMIT), { where: "/kill", what: "in the middle" }));
     const { where, what: left } = await started("later.log", () => page.get(LIMIT));
     assert.equal(where, "/left");
-    if (before[first] === null) assert.equal(left[first].number, null); // files without any list, which a copy never has else
-    else assert.ok(left[first].wrong.length > 0, JSON.stringify(left));
+    assert.ok(left[first].wrong.length > 0, JSON.stringify(left));
+    if (before[first] === null) assert.ok(left[first].wrong.every((one) => one.endsWith(" is there without a list")), JSON.stringify(left));
     assert.deepEqual(left[1 - first].wrong, []);
   });
 }
