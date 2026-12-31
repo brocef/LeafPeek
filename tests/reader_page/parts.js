@@ -90,6 +90,74 @@ const CASES = {
     }
     return told;
   },
+  async "one value of another size"() {
+    const told = {};
+    for (const [name, size, now] of [["a large one is shorter", LARGE, LARGE - 1], ["a large one is longer", LARGE, LARGE + 1], ["a small one is shorter", 300, 299], ["a small one is longer", 300, 301], ["a small one is empty", 300, 0]]) {
+      await savesInOneCopy(name, 1, { [PATH]: made(size, 1), good: made(3, 1) });
+      await by(name, async (files) => void files.put(made(now, 1), PATH));
+      const store = await openStore(name), folder = { walk: () => [], read: () => null, write: () => undefined }, whole = await wholeOf(store, PATH, size);
+      const { state, lost } = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, folder, 2, tell).load());
+      told[name] = { whole, state, lost };
+      store.close();
+    }
+    return told;
+  },
+  async "a mistake of the caller"() {
+    const size = LARGE, old = made(size, 1), store = await new Pair(copiesOf("mistakes")).open(), told = {}, sizes = { [PATH]: size, other: LARGE };
+    await store.save(new Map([[PATH, cut(old)], ["other", cut(old)]]), [], listOf(sizes));
+    const grown = made(120_000, 1), little = made(101_000, 1), less = made(90_000, 1), small = [["new", cut(made(3, 1))]];
+    const tries = {
+      "it grows, and not all new parts are given": [[[PATH, some(grown, 24, 25, 26, 28)]], { ...sizes, [PATH]: 120_000 }],
+      "it grows, and its part that was the last is not given": [[[PATH, some(grown, 25, 26, 27, 28, 29)]], { ...sizes, [PATH]: 120_000 }],
+      "it grows inside its last part, which is not given": [[[PATH, some(little, 3)]], { ...sizes, [PATH]: 101_000 }],
+      "it is cut inside a part, which is not given": [[[PATH, some(less)]], { ...sizes, [PATH]: 90_000 }],
+      "some parts of a file that is not there": [[["another", some(old, 3)]], { ...sizes, another: size }],
+      "the list has another size than the file": [[[PATH, some(old, 3)]], { ...sizes, [PATH]: size + 1 }],
+      "the list has another size for a file that did not change": [small, { ...sizes, new: 3, other: LARGE - 1 }],
+      "the list lacks a file that is given": [small, sizes],
+      "the list names a file that was never given": [[], { ...sizes, "never given": 5 }],
+      "a file is listed and is to go": [[], sizes, ["other"]],
+    };
+    const both = () => Promise.all(copiesOf("mistakes").map(async (copy) => {
+      const one = await copy.find(), list = await one.list(), files = await Promise.all([PATH, "other"].map((path) => wholeOf(one, path, LARGE)));
+      one.close();
+      return [list.count, list.files.size, ...files.map((bytes) => alike(bytes, old))];
+    }));
+    for (const [name, [changed, files, gone = []]] of Object.entries(tries)) {
+      // Each by a store of its own: after a refusal the second copy counts as behind for a minute, and is not asked again
+      const next = await new Pair(copiesOf("mistakes")).open();
+      const { puts } = await counted(async () => { told[name] = await next.save(new Map(changed), gone, listOf(files)).then(() => "saved", ({ message }) => message); });
+      told[name] = { why: told[name], puts: puts.length, both: await both() };
+      next.close();
+    }
+    // And right ones pass: the first save after an opening, with a cut, a growth, and another file left as it is
+    const steps = [[some(less, 21), less], [some(grown, 21, 22, 23, 24, 25, 26, 27, 28, 29), grown], [some(grown.slice(0, 81_920)), grown.slice(0, 81_920)]];
+    const right = [];
+    for (const [file, bytes] of steps) {
+      const next = await new Pair(copiesOf("mistakes")).open();
+      await next.save(new Map([[PATH, file]]), [], listOf({ ...sizes, [PATH]: bytes.length }));
+      right.push([alike(await wholeOf(next, PATH, bytes.length), bytes), next.behind()]);
+      next.close();
+    }
+    store.close();
+    return { told, right };
+  },
+  async "saves over an old value, and without a list"() {
+    await savesInOneCopy("old and large", 1, { [PATH]: made(LARGE, 1) }); // its list has no count
+    const store = await openStore("old and large");
+    await store.save(new Map([["small", cut(made(3, 1))]]), [], listOf({ [PATH]: LARGE, small: 3 }));
+    const seen = { lies: await lies("old and large"), one: [...store.asOneValue()].sort() };
+    store.close();
+    for (const [name, list] of [["no list", null], ["a list that is none", { format: 1, savedAt: 1, files: "?" }]]) {
+      await savesInOneCopy(name, 1, { left: made(3, 1) });
+      await by(name, async (files) => void (list ? files.put(list, "/list") : files.delete("/list")));
+      const store = await openStore(name);
+      await store.save(new Map([[PATH, cut(made(LARGE, 1))]]), await store.paths(), listOf({ [PATH]: LARGE }));
+      seen[name] = await lies(name);
+      store.close();
+    }
+    return { ...seen, full: full(LARGE) };
+  },
   async "deleted in both forms"() {
     await savesInOneCopy("gone", 1, { old: made(LARGE, 1), small: made(3, 1) });
     const store = await openStore("gone");

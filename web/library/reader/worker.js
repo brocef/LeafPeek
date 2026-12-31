@@ -16,12 +16,12 @@
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
 // 3e86ad13886b320dba23011333cce2529adef5e92ade6aa7e188d5c6366d3b43 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 517dc3569f6aa0ed1d895d4dd297da2c693920b932272a3aa8bf574e9597025f web/library/src/reader/store.ts
+// b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
 // 9d8969a9a355dff6cf2ec997eef65bd46a116fb69d4f505b8f8028b48192b636 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// bff3097f043e8f4579f0eb66b47c8776ba9e370d670a072b77d62fffa522de7f the rest of this file
+// 4c1c652f73b761f5796a380f1bd3ccb3c27a70056aceb3c808a5bfbbad9bfc74 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -475,11 +475,21 @@ function opened(part, make, browsers) {
 var PATHS = () => IDBKeyRange.bound("", [], false, true);
 /** The keys of a file's parts from this number on. */
 var partsFrom = (path, number) => IDBKeyRange.bound([path, number], [path, 1e400]);
-/** Fails when what goes into a save cannot be a file, or would make a damaged one of what lies there. */
-function checked(changed, one) {
+/** The sizes that a list names. Null for no list, or one that is none. */
+var sizesIn = (list) => list?.files instanceof Map ? list.files : null;
+/** Fails when a save would leave a file that is not whole, before anything of it is put. What it cannot know is that a part has other bytes and was not given.
+* @param one the files that lie there as one value
+* @param before the sizes of the last confirmed save, or null without one */
+function checked(changed, gone, list, one, before) {
+	for (const [path, size] of list.files) if (!changed.has(path) && before?.get(path) !== size) throw new Error(`${path} is listed with another size than it has, or is not there`);
+	for (const path of gone) if (list.files.has(path)) throw new Error(`${path} is listed and is to go`);
 	for (const [path, { size, parts, all }] of changed) {
-		const count = partsIn(size);
-		if (all ? parts.size !== count : size <= 65536 || one.has(path)) throw new Error(`${path} was not given whole`);
+		const count = partsIn(size), old = before?.get(path);
+		if (list.files.get(path) !== size) throw new Error(`${path} is listed with another size than was given`);
+		if (all ? parts.size !== count : size <= 65536 || one.has(path) || old === void 0) throw new Error(`${path} was not given whole`);
+		if (!all) {
+			for (let number = Math.floor(Math.min(size, old) / PART); number < count; number++) if (!parts.has(number) && lengthOf(number, size) !== lengthOf(number, old)) throw new Error(`part ${number} of ${path} has another length and was not given`);
+		}
 		for (const [number, { length }] of parts) if (!(Number.isInteger(number) && number >= 0 && number < count && length === lengthOf(number, size))) throw new Error(`part ${number} of ${path} does not fit`);
 	}
 }
@@ -501,8 +511,9 @@ async function storeOf(database) {
 		request.onsuccess = () => done(request.result);
 		request.onerror = () => fail(request.error);
 	});
-	let one;
+	let one, sizes;
 	try {
+		sizes = sizesIn(await asked((files) => files.get(LIST)));
 		one = new Set((await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST));
 	} catch (error) {
 		database.close();
@@ -546,7 +557,8 @@ async function storeOf(database) {
 		},
 		asOneValue: () => one,
 		save: (changed, gone, list) => new Promise((done, fail) => {
-			checked(changed, one);
+			checked(changed, gone, list, one, sizes);
+			const next = new Map(list.files);
 			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
 			let thrown = null;
 			/** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
@@ -555,7 +567,7 @@ async function storeOf(database) {
 				const now = new Set(one);
 				for (const [path, { size }] of changed) size <= 65536 ? now.add(path) : now.delete(path);
 				for (const path of gone) now.delete(path);
-				one = now;
+				[one, sizes] = [now, next];
 				done();
 			};
 			change.onabort = () => fail(reason());

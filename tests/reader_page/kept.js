@@ -85,6 +85,21 @@ async function harm(how, only) {
   }
 }
 
+/** Takes a file away and leaves it in the list, which the store itself refuses to do. */
+async function loses(path, only) {
+  does(`takes ${path} away by hand`);
+  const bucket = await navigator.storageBuckets.open("leafpeek-second");
+  for (const [n, browsers] of [indexedDB, bucket.indexedDB].entries()) {
+    if (only !== undefined && n !== only) continue;
+    const asked = browsers.open(`leafpeek:${PART}`);
+    await new Promise((done, fail) => Object.assign(asked, { onsuccess: done, onerror: fail }));
+    const change = asked.result.transaction("files", "readwrite");
+    change.objectStore("files").delete(path);
+    await new Promise((done, fail) => Object.assign(change, { oncomplete: done, onabort: fail }));
+    asked.result.close();
+  }
+}
+
 const SETTINGS = "settings/plugins/market_analyzer.yaml", DEBUGGER = "settings/plugins/debugger.yaml";
 async function kept(path) {
   does(`reads ${path}`);
@@ -235,7 +250,8 @@ async function second() {
   }
 
   begins("the new copy is damaged, and the other one still as version 0.4 left it");
-  await harm(async (store, list) => store.save(new Map(), [SETTINGS], { ...list, count: list.count + 1 }), 0);
+  await harm(async (store, list) => store.save(new Map(), [], { ...list, count: list.count + 1 }), 0);
+  await loses(SETTINGS, 0);
   await harm(async (store, list) => store.save(new Map(), [], { ...list, format: 1 }), 1);
   reader = made(versions[1]);
   const passed = [], end = reader.subscribe(() => passed.push(reader.current().keeping.state));
@@ -245,7 +261,7 @@ async function second() {
 
   begins("one file is gone");
   // One file is gone, from both copies.
-  await harm(async (store, list) => store.save(new Map(), [SETTINGS], list));
+  await loses(SETTINGS);
   const harmed = await stored();
   reader = made(versions[1]);
   const { keeping, stage } = await until(reader, (state) => state.keeping.state === "damaged" && state);

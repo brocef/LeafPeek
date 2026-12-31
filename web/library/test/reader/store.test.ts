@@ -10,7 +10,9 @@ const TOO_LARGE = new DOMException("The serialized keys and/or value are too lar
 
 vi.stubGlobal("IDBKeyRange", { bound: () => null });
 /** What answers when the store asks for the keys that are there: there are none. */
-const EMPTY = { objectStore: () => ({ getAllKeys: () => { const asked = { result: [], onsuccess: () => undefined }; queueMicrotask(() => asked.onsuccess()); return asked; } }) };
+const answers = (result: unknown) => () => { const asked = { result, onsuccess: () => undefined }; queueMicrotask(() => asked.onsuccess()); return asked; };
+const fails = (error: Error) => () => { const asked = { error, onerror: () => undefined }; queueMicrotask(() => asked.onerror()); return asked; };
+const EMPTY = { objectStore: () => ({ getAllKeys: answers([]), get: answers(undefined) }) };
 
 /** A transaction that still runs. `ends` is what the browser does when it ends it by itself: from then on each call throws that it has finished. */
 class MadeUpTransaction {
@@ -37,6 +39,23 @@ async function saving(change: MadeUpTransaction) {
   const settled = async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve(); return end; };
   return settled;
 }
+
+it.each([["the names of the files", { getAllKeys: fails(new Error("no names")), get: answers(undefined) }, "no names"], ["the list", { getAllKeys: answers([]), get: fails(new Error("no list")) }, "no list"]])(
+  "does not open without %s, since a save could not be checked, and lets the database go", async (_, files, why) => {
+    const close = vi.fn(), opening = { result: { transaction: () => ({ objectStore: () => files }), close }, onsuccess: () => undefined };
+    const opened = openStore("part", { open: () => opening } as unknown as IDBFactory);
+    opening.onsuccess();
+    await expect(opened).rejects.toThrow(why);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+it("asks the browser to have a save on the disk before it is confirmed", async () => {
+  const transaction = vi.fn((_: string, how: string) => (how === "readonly" ? EMPTY : new MadeUpTransaction()));
+  const opening = { result: { transaction }, onsuccess: () => undefined }, opened = openStore("part", { open: () => opening } as unknown as IDBFactory);
+  opening.onsuccess();
+  void (await opened).save(TWO, [], LIST);
+  expect(transaction).toHaveBeenLastCalledWith("files", "readwrite", { durability: "strict" });
+});
 
 it("tells why the put failed, and not what `abort` throws after it", async () => {
   const change = new MadeUpTransaction(), refused = new DOMException("The value could not be cloned.", "DataCloneError");

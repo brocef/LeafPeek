@@ -635,7 +635,7 @@ describe("large files, of which a save has only the changed parts", () => {
     [second.there!.refuses, now] = [null, 60_000];
     const before = second.there!.bytesOf("x"), grown = made(...PLAIN, 77, 78), hole: Changed = { size: grown.length, parts: new Map([[26, new Uint8Array(PART)]]), all: false };
     second.there!.save.mockClear();
-    await store.save(new Map([["x", hole]]), [], list({ x: grown, z: Z, gone: Z }));
+    await expect(store.save(new Map([["x", hole]]), [], list({ x: grown, z: Z, gone: Z }))).rejects.toThrow("part 25 of x is not known"); // and the good one refuses it by itself
     expect([second.there!.save.mock.calls.length, second.there!.bytesOf("x")]).toEqual([0, before]);
     expect(warn.mock.calls.length).toBe(1);
   });
@@ -645,7 +645,7 @@ describe("large files, of which a save has only the changed parts", () => {
     await store.save(new Map([["z", other(Z, { 3: never })[1]]]), [], list({ x: X, z: Z, gone: Z }));
     [second.there!.refuses, now] = [null, 60_000];
     second.there!.save.mockClear();
-    await store.save(new Map(), [], list({ x: X.slice(0, 20 * PART), z: Z, gone: Z }));
+    await expect(store.save(new Map(), [], list({ x: X.slice(0, 20 * PART), z: Z, gone: Z }))).rejects.toThrow("x could not be read");
     expect(second.there!.save).not.toHaveBeenCalled();
   });
 
