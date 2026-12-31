@@ -1,0 +1,8 @@
+name: party_quester
+title: Party Quester
+short_title: Party
+version: 1.0.0
+kit: 1
+events: [stint_ended]
+reads: [inventory, shop, descriptions]  # the pictures of items get their names from NPC shops and descriptions
+tables: [items]

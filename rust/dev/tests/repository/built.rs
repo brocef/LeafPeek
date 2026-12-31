@@ -210,3 +210,29 @@ fn a_plugin_s_frame_its_guard_and_the_kit_are_built_from_their_sources_and_load_
         }
     }
 }
+
+/// LeafPeek's own plugins: each folder below `plugins/` with a manifest has its one file in `plugins/built/`, and nothing else lies there.
+#[test]
+fn leafpeek_s_own_plugins_are_built_from_their_sources_and_their_manifests() {
+    let names = tracked(&top(), &["plugins"]);
+    let plugins: BTreeSet<&str> = names.iter().filter_map(|path| path.strip_prefix("plugins/")?.strip_suffix("/plugin.yaml")).collect();
+    let built: BTreeSet<&str> = names.iter().filter_map(|path| path.strip_prefix("plugins/built/")?.strip_suffix(".js")).collect();
+    assert!(plugins.contains("party_quester"));
+    assert_eq!(plugins, built, "run npm run build:plugins, and add what it writes");
+    for name in plugins {
+        let file = source(&format!("plugins/built/{name}.js"));
+        let begins = |manifest: &str| file.starts_with(&format!("/* leafpeek-plugin\n{manifest}*/\n// "));
+        let manifest = source(&format!("plugins/{name}/plugin.yaml"));
+        assert!(begins(&manifest), "run npm run build:plugins: {name} has another manifest now");
+        assert!(!begins(&format!("{manifest}on: false\n")));
+        assert_eq!(changed(&file, source), Vec::<String>::new(), "run npm run build:plugins");
+        let own = format!("plugins/{name}/");
+        for path in names.iter().filter(|path| path.starts_with(&own) && path.ends_with(".ts")) {
+            assert!(file.contains(&format!(" {path}\n")), "{path} is not in the built file: take it out, or run npm run build:plugins");
+        }
+        for its in [&format!("{own}index.ts"), "plugins/scripts/build.mjs", "tools/made-of.mjs"] {
+            assert_eq!(changed(&file, |path| source(path) + if path == its { "//" } else { "" }), [its.to_owned()]);
+        }
+        assert_eq!(changed(&format!("{file}\n"), source), [ITSELF]);
+    }
+}

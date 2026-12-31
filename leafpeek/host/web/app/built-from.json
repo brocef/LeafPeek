@@ -2,8 +2,8 @@
  "rules": "8b4cce7196a768956f64741a4ed8ff25dbdb403fe1c9c14ef20ba729f07707b9",
  "inputs": {
   "docs/brand/leafpeek-icon-256.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "package-lock.json": "86cae527738fb9b6015087edf1d7016d4c6424db7850e4bae74f2a3ff70625bf",
-  "package.json": "a31efd4e3c967bb2e7947b057afbc2c906f5be5f0f6cc60669066a4943b3cbac",
+  "package-lock.json": "6c969d87044415851f0e9da98b1fff598935e46d544dbf955b5f7a4556419db9",
+  "package.json": "2f0b8d9e45fff0aebd8eb039f5d5bad608a749b5aa4d05cac553de18e2c447d9",
   "web/library/package.json": "dac056198e12a4ec47ecda3e3610e3b1495e3d62a564417740ef124cb8c90b81",
   "web/library/reader/worker.js": "39d2d6b0f29348ed1694d2b9c48350c503da19e4fa205f9bad488ad560ee81e9",
   "web/library/scripts/clean.mjs": "a1b68a518945911fc8f954fc50520b686ba949ef6a7a9c4cc141f19fedecfde3",
