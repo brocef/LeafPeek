@@ -62,6 +62,8 @@ try {
   const channel = new BroadcastChannel("breaks"), heard = new Promise((done) => channel.addEventListener("message", done, { once: true })), before = told(viewed, "times");
   channel.postMessage({ inside: "page_heard", at: 0, how: "stack" });
   await heard;
+  await until(() => reader.current().restarted);
+  channel.postMessage({ forward: 45_000 }); // milliseconds: a stranger's plugin waits so long after any end
   const after = await until((view) => reader.current().restarted && told(view, "times")?.run !== before.run && told(view, "times"));
   seen.anew = { count: after.count <= 3, back: after.back || before.back, frames: frames(), broke: reader.lines().filter((line) => line.includes("LeafPeek broke")).length };
 

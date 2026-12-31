@@ -90,6 +90,7 @@ export const KINDS = {
   sent: "Handing messages for the plugins to the browser",
   heard: "The plugins' answers: taking and checking them, without the view",
   view: "The last answer that the view waited for, and making the view",
+  lives: "Asking each guard once a second whether it lives, and its answers",
   texts: "Reading and writing JSON between LeafPeek's program and its worker",
   page: "Telling the page",
   other: "All other calls",

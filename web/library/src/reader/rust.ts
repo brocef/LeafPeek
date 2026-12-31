@@ -3,6 +3,7 @@
 import { Broke } from "./broke.js";
 import type { Found } from "./keeping.js";
 import type { Loading } from "./messages.js";
+import { LONGEST } from "./plugins/allowed.js";
 import type { Called, Program } from "./work.js";
 
 /** What the program offers. An address or a length comes as a signed number, so one above 2 GB would be below zero without `>>> 0`. */
@@ -62,9 +63,15 @@ export class Running {
     return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
   }
 
-  /** What a plugin that runs shut in said. */
+  /** What a plugin that runs shut in said. A text can have as many letters as LeafPeek reads bytes, and three times as many bytes. What is more is not even made: LeafPeek refuses a text that is longer. */
   heard(channel: number, text: string): string {
-    return this.asked(new TextEncoder().encode(text), () => this.offered.page_heard(channel));
+    if (this.broken) throw this.broken;
+    return decoded(this.answer(this.unlessItBreaks(() => {
+      const most = Math.min(3 * text.length, LONGEST + 4); // four more, so that one that is cut before a letter is still too long
+      const { written } = new TextEncoder().encodeInto(text, this.at(this.offered.page_room(most), most));
+      this.offered.page_room(written); // the room stays where it is when it needs less
+      return this.offered.page_heard(channel);
+    })));
   }
 
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
@@ -189,22 +196,23 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
   };
 }
 
-/** @param plugins the files of the plugins that are not in the program. They run shut in */
-export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = []): Promise<Program> {
+/** @param plugins the files of the plugins that are not in the program. They run shut in
+ * @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
+export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = [], ours: readonly number[] = []): Promise<Program> {
   loading("leafpeek");
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  return programOf(await WebAssembly.compileStreaming(answer), plugins);
+  return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
 }
 
-export function programOf(module: WebAssembly.Module, plugins: readonly string[] = []): Program {
+export function programOf(module: WebAssembly.Module, plugins: readonly string[] = [], ours: readonly number[] = []): Program {
   let running = new Running(module);
   return {
     format: running.format,
     folder: { walk: () => running.walk(), read: (path) => running.readFile(path), write: (path, bytes) => running.writeFile(path, bytes) },
     plugins,
-    make: (checking) => made(running, checking, plugins),
+    make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
     anew() {
       const next = new Running(module);
       for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
@@ -213,8 +221,8 @@ export function programOf(module: WebAssembly.Module, plugins: readonly string[]
   };
 }
 
-function made(running: Running, checking: boolean, plugins: readonly string[]): Called {
-  running.call("start", "a web page", checking, ...(plugins.length > 0 ? [plugins] : []));
+function made(running: Running, checking: boolean, plugins: readonly string[], ours: readonly number[], anew: boolean): Called {
+  running.call("start", "a web page", checking, ...(plugins.length > 0 ? [plugins, ours, anew] : []));
   return {
     shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
     picture: (pixels, width, height) => running.picture(pixels, width, height),
@@ -234,7 +242,8 @@ function made(running: Running, checking: boolean, plugins: readonly string[]): 
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
     view: () => running.call("view"),
     heard: (channel, text) => running.heard(channel, text),
-    plugin_gone: (channel, how, why, log) => running.call("plugin_gone", channel, how, why, log),
+    guard_answered: (channel) => void running.call("guard_answered", channel),
+    plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
     close: () => void running.call("close"),
   };
 }

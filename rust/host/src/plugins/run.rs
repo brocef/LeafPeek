@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use types::protocol::{Hello, send};
 use types::{Json, Object};
 
-use super::{Intake, Manifest, VERSION};
+use super::{End, Intake, Manifest, VERSION};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Log, PluginLog};
 use crate::settings::Value;
@@ -48,6 +48,10 @@ pub type OnCollect = Arc<dyn Fn(&Json) + Send + Sync>;
 
 /// The kind of run that plugins are started as: a program of its own, or a direct call where no program can be started.
 pub trait Starts: Send + Sync {
+    /// Whether a page shuts this plugin in. Then it shares a process with others of its kind, and is started again by another rule (`blame.rs`).
+    fn shuts_in(&self, _: &Manifest) -> bool {
+        false
+    }
     /// The run, or why it could not be started.
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String>;
     /// Whether it is known by now how this plugin is started, and so whether it may run here. Until then it is on and waits, with its events; it is asked at each step, and
@@ -70,8 +74,24 @@ pub trait Run: Send + Sync {
     fn never_began(&self) -> Option<String> {
         None
     }
+    /// Whether it has said that it runs, where a run says so.
+    fn has_begun(&self) -> bool {
+        true
+    }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
+    /// How it ended, once it does not run any more.
+    fn end_of_it(&self) -> End {
+        End::Itself
+    }
+    /// When it gave its last answer, on the host's clock, where that is known.
+    fn last_answer(&self) -> Option<f64> {
+        None
+    }
+    /// The plugin's own words for why it did not start, on one line.
+    fn why_not_started(&self) -> Option<String> {
+        None
+    }
     /// Messages on their way to it.
     fn waiting(&self) -> usize;
     fn send(&self, message: &Json);

@@ -11,8 +11,8 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,7 @@ use commands::ports::Own;
 use commands::program;
 use files::{About, Disk, Files, Hold, Open};
 use host::held::Shelf;
+use market::proof::folder;
 use picture::Pixels;
 use plugin::{Plugin, Runner};
 use system::web::{Answer, Web};
@@ -260,6 +261,8 @@ pub struct Director {
     changed: Condvar,
     asked: &'static AtomicBool,
     begun: Instant,
+    /// Nothing is sent. That the other end hears of no sender any more says that nobody holds the director.
+    _goes: Sender<()>,
 }
 
 thread_local! {
@@ -437,15 +440,15 @@ impl Director {
         }
     }
 
-    /// Waits for a report that was asked for: it is written on a thread of its own, and its answer is to come at the same step in every run.
+    /// Waits until the plugin has heard the answer to each report that it asked for. A report is written on a thread of its own, which writes its line first and answers
+    /// then, and the answer is to come at the same step in every run.
     fn lets_report(&self) {
         let asked = |inner: &Inner| inner.left.sent.get(DEVELOPMENT).map_or(0, |sent| sent.iter().filter(|(_, line)| line.contains("\"kind\": \"report\"")).count());
-        let told = || std::fs::read_to_string(self.folder.0.join(EVENTS)).map_or(0, |lines| lines.lines().filter(|line| line.contains("\"report\"")).count());
-        let (begun, wanted) = (Instant::now(), asked(&self.held()));
-        while told() < wanted {
-            assert!(begun.elapsed() < PATIENCE, "the report is not written");
-            std::thread::yield_now();
-        }
+        let answer = |line: &str| line.contains("\"type\": \"collected\"") && line.contains("\"kind\": \"report\"");
+        let answered = |inner: &Inner| inner.left.told.get(DEVELOPMENT).map_or(0, |told| told.iter().filter(|(_, line)| answer(line)).count());
+        let held = self.held();
+        let wanted = asked(&held);
+        drop(self.until(held, "a report is not answered", |inner| answered(inner) >= wanted));
     }
 
     fn keep_files(&self, looks: usize) {
@@ -616,16 +619,12 @@ impl StopRequests for Nobody {
     }
 }
 
-/// The run's own folder, which goes away with it.
+/// Where the run's own folder is.
 struct Folder(PathBuf);
 
 impl Folder {
-    fn new() -> Self {
-        static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let name = format!("leafpeek-between-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
-        let path = std::env::temp_dir().canonicalize().unwrap().join(name);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+    fn of(made: &folder::Folder) -> Self {
+        Self(made.path().canonicalize().unwrap())
     }
 
     /// The text with the folder's name made alike for all runs, as it is written plainly and in JSON.
@@ -653,12 +652,6 @@ impl Folder {
             }
         }
         found
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -904,7 +897,8 @@ reads: all
 /// Runs `leafpeek run` with these words over these looks at this pace, and gives what it left. A first word `DEVELOPMENT` is development mode.
 pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
     let (plugins, words) = words.strip_prefix(&[DEVELOPMENT]).map_or((ALL - 1, words), |words| (ALL, words));
-    let folder = Folder::new();
+    let made = folder::Folder::new("between").unwrap(); // removed at the end of this function, on this thread, where a failure fails the test
+    let folder = Folder::of(&made);
     for (path, text) in [
         ("settings/core.yaml", format!("pictures_per_second: {}\nfont_set: windows\n", pace.setting)),
         ("settings/plugins/debugger.yaml", "started: true\n".to_owned()),
@@ -935,6 +929,7 @@ pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
         handled: BTreeMap::new(),
         left: Left::default(),
     };
+    let (goes, gone) = channel();
     let director = Arc::new(Director {
         asks: asks(looks, pace),
         pace,
@@ -945,6 +940,7 @@ pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
         changed: Condvar::new(),
         asked,
         begun: Instant::now(),
+        _goes: goes,
     });
     let around = around(&director, director.folder.0.clone(), plugins == ALL, asked);
     let words: Vec<String> = ["run", "--port", "0"].iter().chain(words).map(|word| (*word).to_owned()).collect();
@@ -962,6 +958,11 @@ pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
     left.looks = director.asks.iter().filter(|ask| ask.look.is_some()).map(|ask| ask.at).collect();
     left.answers = director.asks.iter().map(|ask| (ask.at, ask.answered)).collect();
     (left.all, left.lasted) = (all, director.begun.elapsed().as_secs_f64());
+    drop(held);
+    drop((around, director));
+    // LeafPeek has ended, so nothing of it holds the clock, the capture or the disk that it was handed. A thread that is just ending may do so for a moment
+    let after = gone.recv_timeout(PATIENCE);
+    assert_eq!(after, Err(RecvTimeoutError::Disconnected), "{}: something of LeafPeek is still there after its end, in development mode: {}", pace.setting, plugins == ALL);
     left
 }
 

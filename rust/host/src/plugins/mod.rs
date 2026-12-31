@@ -1,5 +1,6 @@
 //! Starting plugins, talking to them, and surviving them. Follows `leafpeek/host/plugins.py`.
 
+mod blame;
 mod drawing;
 mod flag;
 mod intake;
@@ -13,6 +14,7 @@ mod threads;
 
 use reader::analysis::ALL;
 
+pub use blame::{End, Ended, Past, Stands, Then, Whose, Why, judge};
 pub use drawing::{Drawing, Told};
 pub use intake::{Intake, MOST_SHARE};
 pub use manifest::{Manifest, find, told_apart};

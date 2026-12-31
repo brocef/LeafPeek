@@ -9,10 +9,10 @@ const AHEAD = 3; // pictures that are decoded beforehand
 const early = [];
 self.onmessage = ({ data }) => early.push(data);
 
-const looks = [], ports = new Set();
+const looks = [], ports = new Map(); // to each plugin, with who waits for its times
 const run = await (await fetch(beside("run.json"), { cache: "no-store" })).json();
 const TURN = 1000 / run.pace; // milliseconds from one picture to the next
-let now = null, running = null, firstView = null, asks = null, finished = null;
+let now = null, running = null, firstView = null, finished = null, started = 0, alone = 0;
 
 /** The calls that hand LeafPeek a picture. In them it reads the picture, and its plugins in Rust work. */
 const READS = new Set(["picture", "copied", "as_it_is"]);
@@ -46,10 +46,18 @@ JSON.parse = timed((...given) => {
   if (found && typeof found === "object" && "per_second" in found && "view" in found) stepped(found);
   return found;
 }, "texts");
-MessagePort.prototype.postMessage = timed(post, "sent");
+// Texts are for a plugin. All else is the question whether its guard lives, once a second, which a guard without a plugin is asked too
+const sends = timed(post, "sent"), questions = timed(post, "lives");
+MessagePort.prototype.postMessage = function (message, ...more) {
+  if (typeof message !== "string") return questions.call(this, message, ...more);
+  if (!ports.has(this)) ports.set(this, null);
+  return sends.call(this, message, ...more);
+};
 const tells = self.postMessage.bind(self);
 self.postMessage = timed((message, ...more) => {
   tells(message, ...more);
+  if (message.type === "start_plugin" && message.handed.plugin) started += 1;
+  else if (message.type === "start_plugin") alone += 1;
   if (message.type === "view" && now) now.whole = clock();
 }, "page");
 
@@ -70,12 +78,14 @@ const heard = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage"
 Object.defineProperty(MessagePort.prototype, "onmessage", {
   ...heard,
   set(hears) {
-    if (hears === null) ports.delete(this);
-    else ports.add(this);
-    const its = hears && timed(hears, "heard");
+    if (hears === null) { // it was ended, and answers no more
+      ports.get(this)?.([]);
+      ports.delete(this);
+    }
+    const its = hears && timed(hears, "heard"), lives = hears && timed(hears, "lives");
     heard.set.call(this, its && function (event) {
-      if (typeof event.data === "string" && event.data.startsWith("MEASURED")) asks?.(parse(event.data.slice(8)));
-      else its.call(this, event);
+      if (typeof event.data === "string" && event.data.startsWith("MEASURED")) ports.get(this)?.(parse(event.data.slice(8)));
+      else (typeof event.data === "string" ? its : lives).call(this, event);
     });
   },
 });
@@ -83,7 +93,7 @@ Object.defineProperty(MessagePort.prototype, "onmessage", {
 /** Asks each plugin's worker for the times that it noted since the last time (gate-parts.mjs). */
 async function ofPlugins() {
   const found = [];
-  for (const port of [...ports]) found.push(await new Promise((settle) => { asks = settle; post.call(port, "MEASURE"); }));
+  for (const port of [...ports.keys()]) if (ports.has(port)) found.push(await new Promise((settle) => { ports.set(port, settle); post.call(port, "MEASURE"); }));
   return found;
 }
 
@@ -130,7 +140,7 @@ async function play(into) {
   }
   await whole();
   const plugins = await ofPlugins();
-  channel.postMessage({ looks, plugins, firstView, ways: [...ways] });
+  channel.postMessage({ looks, plugins, started, alone, firstView, ways: [...ways] });
 }
 
 // LeafPeek says in its console by which way it gets the pixels. Two runs can only be compared when it is the same
@@ -143,8 +153,9 @@ console.log = (...words) => {
 
 const { rust } = await import("./lib/reader/rust.js"), { work } = await import("./lib/reader/work.js");
 work(async (loading) => {
-  const program = await rust(loading, await Promise.all(run.plugins.map(async (name) => (await fetch(beside(name), { cache: "no-store" })).text())));
-  const make = (checking) => Object.fromEntries(Object.entries(program.make(checking)).map(([name, one]) => [name, timed(one, READS.has(name) ? "reading" : name === "heard" ? afterAnswer : name === "view" ? "view" : "other")]));
+  const program = await rust(loading, await Promise.all(run.plugins.map(async (name) => (await fetch(beside(name), { cache: "no-store" })).text())), run.plugins.map((_, at) => at)); // all of them as LeafPeek's own
+  const kinds = { heard: afterAnswer, view: "view", guard_answered: "lives" };
+  const make = (...given) => Object.fromEntries(Object.entries(program.make(...given)).map(([name, one]) => [name, timed(one, READS.has(name) ? "reading" : kinds[name] ?? "other")]));
   return { ...program, make };
 });
 // The shared window is this script's own pictures. What the page hands over only tells that the share has begun

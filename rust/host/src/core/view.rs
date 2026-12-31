@@ -230,6 +230,11 @@ impl Host {
         found.set("from", if manifest.own { "leafpeek" } else { "file" });
         found.set("on", plugin.on());
         found.set("problem", self.for_player(&plugin.shown_problem()));
+        let again = plugin.started_again();
+        // Only in a view that is not for drawing. It is not in the list above, since most entries have none
+        if again > 0 && whole {
+            found.set("started_again", i64::from(again));
+        }
         if wants("started") || wants("settings") {
             let values = self.values(&manifest.name);
             found.set("started", values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value)));

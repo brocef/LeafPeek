@@ -45,6 +45,11 @@ pub fn settings(settings: Object) -> Json {
     of("settings").with("settings", settings).into()
 }
 
+/// Why its drawing was refused, for whoever writes the plugin. Only one that a page shuts in gets it.
+pub fn refused(why: &str) -> Json {
+    of("refused").with("why", why).into()
+}
+
 pub fn goodbye() -> Json {
     of("goodbye").into()
 }

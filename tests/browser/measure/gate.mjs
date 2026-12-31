@@ -111,6 +111,8 @@ class Asks {
       await mark("gate-plugins", sessionId);
       await this.ask("Target.detachFromTarget", { sessionId });
     }
+    // One more than there are plugins: a guard was started beside a silent one, and is in the numbers (web/library/src/reader/plugins/watch.ts)
+    const { result: { value: frames } } = await this.ask("Runtime.evaluate", { expression: 'document.querySelectorAll("iframe").length', returnByValue: true }, session);
     await this.ask("Tracing.end");
     await done;
     this.#hears.delete(hear);
@@ -129,7 +131,7 @@ class Asks {
       }
       return { size: sum / MB, parts, processes: of.size, shared: [...of].some((pid) => of === plugins && page.has(pid)) };
     };
-    return { page: own(page), plugins: own(plugins) };
+    return { page: own(page), plugins: own(plugins), frames };
   }
 }
 
@@ -266,10 +268,12 @@ async function main() {
         const { where, what } = await page.get(many * turn * 3 + 60);
         if (where !== "/told") throw new Error(`the page told ${where}`);
         const unfinished = many > START && variant !== "empty" ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
-        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
+        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > copies && "a plugin was ended and started again",
+          what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
           what.firstView === null && "not every plugin drew", ...what.problems].filter(Boolean);
         if (wrong.length > 0) throw new Stop(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: ${wrong.join("; ")}.`);
         const memory = many > START ? await asks.memory(sessionId) : null;
+        if (memory && memory.frames !== copies) throw new Stop(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: while its memory was counted, the page had ${memory.frames} frames for ${copies} plugins.`);
         if (memory && copies && memory.plugins.processes === 0) throw new Error("the browser did not say in which process the plugins run");
         runs.push({ variant, many, memory, ...what });
         say(`${at + 1} of ${plan.length}: ${VARIANTS[variant].words}`);
