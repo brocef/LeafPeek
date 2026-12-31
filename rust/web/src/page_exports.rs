@@ -186,6 +186,12 @@ pub extern "C" fn page_file_heard(channel: u32, length: usize) -> usize {
     answered(with_the_room(|given| PAGE.with(|page| page.borrow().file_heard(channel.into(), given, length))).map(String::into_bytes))
 }
 
+/// A plugin's file that the player chose (`Page::plugin_file`): in the room stands a text, `length` bytes long, and then the file, at most 2 MB. Without a text it is only looked at.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_plugin_file(length: usize) -> usize {
+    answered(with_the_room(|given| PAGE.with(|page| page.borrow().plugin_file(given, length))).map(String::into_bytes))
+}
+
 /// A step with the picture that stands in the room.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_picture(width: usize, height: usize) -> usize {

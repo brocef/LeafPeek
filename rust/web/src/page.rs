@@ -12,6 +12,7 @@ use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
 use host::plugins::room::Room;
+use host::plugins::{Loaded, NAMES_OF_OTHERS, NamesOfOthers};
 use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
@@ -49,7 +50,8 @@ pub struct Page {
     room: Arc<Room>,
     around: Surroundings,
     reader: Option<BrowserReader>,
-    /// Only for a page that has plugins to shut in.
+    /// Whether plugins from files get other players' names. Always `NAMES_OF_OTHERS`, but in tests.
+    pub names: NamesOfOthers,
     shut_in: Option<Arc<ShutIn>>,
 }
 
@@ -60,7 +62,7 @@ fn text(given: &[Json], at: usize) -> Result<&str, String> {
 impl Page {
     pub fn new(files: Arc<Memory>, around: Surroundings) -> Self {
         let room = Arc::new(Room::new(files.clone(), Path::new(FOLDER)));
-        Self { files, room, around, reader: None, shut_in: None }
+        Self { files, room, around, reader: None, names: NAMES_OF_OTHERS, shut_in: None }
     }
 
     fn started(&self) -> Result<&BrowserReader, String> {
@@ -90,13 +92,15 @@ impl Page {
             seconds: Arc::new(move || date() / 1000.0),
             web_page: true,
         };
-        let (manifests, numbers) = plugins::with_files(plugins, ours, &log)?;
-        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, self.files.clone(), self.room.clone(), steady.clone())));
+        let found = plugins::with_files(plugins, ours, &log)?;
+        let loaded = Arc::new(Loaded::new(self.files.clone(), Path::new(FOLDER), self.room.clone(), self.names, found.own));
+        self.shut_in = Some(Arc::new(ShutIn::new(found.numbers, loaded.clone(), self.files.clone(), self.room.clone(), steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),
             room: Some(self.room.clone()),
-            manifests,
+            loaded: Some(loaded),
+            manifests: found.all,
             outside: self.shut_in.clone().map(|shut_in| shut_in as Arc<dyn Outside>),
             makes: Box::new(move |manifest, around| plugins::made(&manifest.name, around, &clocks)),
             console,
@@ -140,6 +144,11 @@ impl Page {
             "showable" => Ok(self.started()?.showable()),
             "send" => Ok(self.started()?.send(text(given, 0)?)),
             "hand" => Ok(self.started()?.hand(text(given, 0)?, text(given, 1)?).to_string()),
+            // Plugins from files
+            "apart" => self.started()?.apart(given.first() == Some(&Json::Bool(true))).and_then(|()| nothing()),
+            "go_back" => self.started()?.go_back(text(given, 0)?).and_then(|()| nothing()),
+            "remove_plugin" => self.started()?.remove_plugin(text(given, 0)?, given.get(1) == Some(&Json::Bool(true))).and_then(|()| nothing()),
+            "plugins_from_files" => self.started()?.plugins_from_files(),
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
             "guard_answered" => self.guard_answered(given),
@@ -175,6 +184,17 @@ impl Page {
     pub fn file_heard(&self, channel: i64, given: &[u8], length: usize) -> Result<String, String> {
         let (text, bytes) = given.split_at_checked(length).ok_or("the text is longer than what was given")?;
         self.after(|shut_in| shut_in.file_heard(channel, text, bytes))
+    }
+
+    /// A plugin's file, right after a text of so many bytes. Without a text it is only looked at (`BrowserReader::look_at_plugin`). Else the text says what the player agreed to, and it is loaded (`load_plugin`).
+    pub fn plugin_file(&self, given: &[u8], length: usize) -> Result<String, String> {
+        let (asked, content) = given.split_at_checked(length).ok_or("the text is longer than what was given")?;
+        let reader = self.started()?;
+        if asked.is_empty() {
+            return reader.look_at_plugin(content);
+        }
+        let asked = std::str::from_utf8(asked).map_err(|_| "the text is no text")?;
+        reader.load_plugin(asked, content).map(|()| "null".to_owned())
     }
 
     /// The guard of such a plugin has answered since it was last asked: the number of its channel.

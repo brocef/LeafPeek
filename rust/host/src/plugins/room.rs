@@ -35,6 +35,10 @@ pub enum Row {
 
 /// What all plugins from files may have together, besides the limits of their row.
 pub const FROM_FILES: Most = Most { bytes: 50_000_000, files: 200 };
+/// What one plugin may have, whether it is from a file or LeafPeek's own that a page shuts in. A manifest has no field for it yet.
+pub const EACH: Most = Most { bytes: 5_000_000, files: 200 };
+/// Bytes of one file of such a plugin.
+pub const LARGEST: u64 = 1_000_000;
 /// The folder of plugins from files, one for each, below LeafPeek's own.
 pub const LOADED: &str = "loaded";
 /// They can hold other players' names, so they are not kept.
@@ -135,6 +139,20 @@ impl Room {
             then.bytes <= most.bytes && then.files <= most.files
         };
         within(&mut all.values().copied(), row.most()) && (row != Row::FromFiles || within(&mut all.iter().filter(|(path, _)| is_loaded(path)).map(|(_, size)| *size), FROM_FILES))
+    }
+
+    /// What is missing before the plugin from a file with this folder, such as `loaded/kill_counter`, may have so much more than now. None: there is room.
+    pub fn lacks(&self, folder: &Path, more: Most) -> Option<Most> {
+        let its = self.below(folder).map(|path| format!("{path}/")).unwrap_or_default();
+        let all = self.kept(Some(&its));
+        let missing = |sizes: &mut dyn Iterator<Item = u64>, most: Most| {
+            let sum = sizes.fold(more, |sum, size| Most { bytes: sum.bytes + size, files: sum.files + 1 });
+            Most { bytes: sum.bytes.saturating_sub(most.bytes), files: sum.files.saturating_sub(most.files) }
+        };
+        let of_all = missing(&mut all.values().copied(), Row::FromFiles.most());
+        let theirs = missing(&mut all.iter().filter(|(path, _)| is_loaded(path)).map(|(_, size)| *size), FROM_FILES);
+        let lacks = Most { bytes: of_all.bytes.max(theirs.bytes), files: of_all.files.max(theirs.files) };
+        (lacks != Most::default()).then_some(lacks)
     }
 
     /// Bytes by which small files in this folder may grow, whatever becomes of their number.

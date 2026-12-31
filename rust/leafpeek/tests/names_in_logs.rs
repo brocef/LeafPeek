@@ -293,6 +293,7 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     let manifests = manifests(&folder.0, &log);
     let plugins = manifests.len();
     let options = Options {
+        loaded: None,
         folder: folder.0.clone(),
         settings_folder: None,
         home: folder.0.clone(),

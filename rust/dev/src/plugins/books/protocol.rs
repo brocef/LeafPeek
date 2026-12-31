@@ -289,6 +289,7 @@ pub fn sent(given: &Json) -> Result<Json, String> {
     let (settings, subscribed) = (own.clone(), queue.clone());
     let pictures_from = given.get("pictures_from").and_then(Json::text).map(str::to_owned);
     let all = Given {
+        loaded: None,
         subscribe: Arc::new(move |kinds| {
             let mut queue = locked(&subscribed);
             queue.push((kinds.to_vec(), Vec::new()));
@@ -305,7 +306,7 @@ pub fn sent(given: &Json) -> Result<Json, String> {
         shown: Arc::new(|path| path.display().to_string()),
     };
     let plugins = Plugins::new(vec![Manifest { events, collects, ..tester(Path::new("{folder}")) }], Path::new("{folder}/data"), all, false);
-    let plugin = plugins.all.first().ok_or("no plugin")?;
+    let plugin = plugins.all().first().cloned().ok_or("no plugin")?;
     let taken = || locked(&runs.0).iter().flat_map(|run| run.taken()).collect::<Json>();
     let mut answers = Vec::new();
     for step in given.get("steps").and_then(Json::list).ok_or("no steps")? {
