@@ -46,6 +46,15 @@ Each large piece of memory that the program asked for was written down. With a f
 
 A program in the browser never gives memory back, so holes stay until the page is closed.
 
+## Why now
+
+- **The kit allows a store of 180 MB** (its spec, section 6). Such a store cannot be saved today.
+- **The kit hands over whole files.** Each time, today's way would write all of the file twice.
+- **The kit's steps 5a and 5b change the same code.** After them this change would be made twice.
+- **Few people use LeafPeek yet,** so a new form of what is kept troubles few.
+
+**A smaller version was not taken:** the plain words of Design, 9, and a single file above some 125 MB is held back while the rest is saved. The large file would no longer stop the others. But the records themselves would still end there, and each save would still write everything.
+
 ## Goals
 
 1. Files are saved up to LeafPeek's own limit of 200 MB, in Chromium, Firefox and WebKit.
@@ -120,10 +129,21 @@ A save knows the files that changed, and of each large one the parts that change
 | The copy | What is put into it |
 |---|---|
 | It has the last confirmed save, and the file lies there in parts | the changed parts |
-| It has the last confirmed save, and the file lies there as one value | the whole file: the copy's own old value with the changed parts over it |
+| It has the last confirmed save, and the file lies there as one value | all parts of the file, from LeafPeek's folder |
 | It is behind | every file whole: what the other copy holds, with the waiting changes over it |
 
-**One value in place of parts.** The store of that one copy (`store.ts`) sees it and makes the file whole. It asks the browser in the save's own transaction whether a value lies under the file's name, and remembers no answer. If the browser refuses the save, the old value still lies there, so the next try is again a whole one. This also covers a file that grows beyond 64 KB, and a browser with one copy only.
+**One value in place of parts.** LeafPeek's folder has the whole file anyway, so the old value need not be read:
+
+1. The store of each copy knows which files lie in it as one value. It asks the browser for their names once, when it is opened, and brings them up to date with each confirmed save.
+2. Before the reader takes the state for a save, it asks the store for these names, of every copy that has the last confirmed save.
+3. Of a changed file with such a name the reader gives all parts.
+
+- **Nothing in the save's transaction waits for an answer.** All its writes and deletions are asked for at once, as today, so the browser cannot end it too early.
+- **A refused save** leaves the names as they are, so the next try is a whole one again.
+- **A file that grows beyond 64 KB** lay there as one value too, and a browser with one copy asks the same store. Neither needs a rule of its own.
+- **Two copies in different forms** both get all parts, once.
+- **A copy that is behind does not count here.** It is made whole anyway. If it counted, the good copy would get the whole file with each save for as long as the other one refuses.
+- **As a guard,** a store that is given only some parts of a file that it holds as one value refuses the save before it puts anything.
 
 **A copy that is behind.** `pair.ts` sees it and makes it whole, as today. An example shows why the changed parts are not enough:
 
@@ -131,7 +151,7 @@ A save knows the files that changed, and of each large one the parts that change
 2. The next save changes only part Y.
 3. With Y alone, B would have the right list and the right lengths, and the old X.
 
-So B gets the whole of A, and over it all that waits: changed parts, new lengths, new files and deletions. The size that A's file must have is the one in A's own list, since the new list already has the new size. B is written before A, as today, so A still holds the last confirmed save then.
+So B gets the whole of A, and over it all that waits: changed parts, new lengths, new files and deletions. The size that A's file must have is the one in A's own list, since the new list already has the new size. B is written before A, as today, so A still holds the last confirmed save then. All reading from A ends before the transaction for B begins, as today.
 
 ### 4. How it is known what has changed
 
@@ -151,7 +171,8 @@ So B gets the whole of A, and over it all that waits: changed parts, new lengths
 
 #### How the numbers are set
 
-- **A write compares** the new bytes with the old ones, part by part, and takes over only those that differ. So a program that writes a whole file again, as the Market Analyzer does, costs only its real changes.
+- **The counter goes up first,** and the change gets the number that it then has. So "newer than a save" means greater, and never equal.
+- **A write compares** the new bytes with the old ones, part by part, and takes over only those that differ. So a program that writes a whole file again, as the Market Analyzer does, costs only its real changes. A write of the same bytes changes no number. It does move the file's time, as today, but the time no longer decides anything.
 - **There is one place for this.** Every way to change a file goes through it: write, append, rename, take back. A rename over another file compares too, and that path keeps its "made".
 
 #### Which number counts as saved
@@ -169,12 +190,17 @@ Comparing 136 MB in the program takes no longer than copying it did: the middle 
 ### 5. Memory
 
 - **Files lie in pieces of 64 KB** and not in one. A file that grows gets one more piece. Nothing is moved, and no hole is left.
-- **Kept files come in and go out piece by piece,** at most 1 MB at a time. So the room for them in the program never has the file's size, and the worker holds no second copy of a file while it opens.
+- **Files are handed over piece by piece,** at most 1 MB at a time, to and from the program and the browser's database. So the room for them in the program never has the file's size, and the worker holds no second copy of a file while it opens. One exception: the browser gives out what 0.4.0 kept as one value only whole, as today.
+- **A new file is laid beside the old one** and takes its place in one step, with its last piece. Any call can end the program when its memory is full, also one for a later piece. Then the old file is still there, whole, and the next program and both copies get that one. Until its last piece a file is in no list.
+- **For that time an old file and the new one both take room.** That happens only when a plugin of the kit hands a file over. The pieces are all of one size, so the next file uses the room again. Whether that is too much is for the kit's step 5a to measure.
+- **Each part that is stored has memory of its own.** The browser stores all the memory that lies behind a piece of bytes: a part that is only a view of a piece of 64 KB would take 64 KB.
 - **While it saves, the worker holds copies of what is written,** outside the program's memory, until both copies have it. The second copy is written after the first, and the folder can have changed by then. For most saves that is a few parts. It is the file's whole size when a file is written whole, as today.
 
 A trial with both had 686 MB after the start, in place of 821, and still 686 after 50 seconds with a shop open, in place of 1,364. What is left is one file, SQLite's two, and holes of two from opening the database.
 
 **So five of the ten belong here,** because the same lines are rewritten anyway. One is the file itself, and four are SQLite's.
+
+**A file that proves damaged while it is loaded** never gets its last piece, so it is never in the folder, and nothing has to be taken out again. The store gives the last piece only when it knows that the file is whole. What came of it before goes when the next file begins, or when LeafPeek starts. The good files are in the folder by then, but nothing is written into the browser before the player has decided. If the player chooses to keep nothing, or if loading stops, the folder is emptied.
 
 ### 6. How it fits the plugin kit
 
@@ -182,7 +208,7 @@ A trial with both had 686 MB after the start, in place of 821, and still 686 aft
 
 | Step of the kit's plan | What it uses from here |
 |---|---|
-| 5a, a plugin's files | A file that a plugin hands over is taken in piece by piece, with the function that takes kept files back. The comparison happens there. The kit needs to know nothing of parts |
+| 5a, a plugin's files | A file that a plugin hands over is taken in piece by piece, with the function that takes kept files back. It compares, and lets the file take its place, with the last piece. The kit needs to know nothing of parts |
 | 5b, room | To hold back one store means to leave out its parts, to list the size that was kept last, and to leave the number of its last save as it was. The list, the save and those numbers know files one by one |
 | 5c | nothing |
 | The kit's database | It hands over the whole file at most every 5 seconds, as planned |
@@ -201,8 +227,8 @@ A store of SQLite's pages in pieces would avoid both. Whether the kit does so is
 ### 8. Older and newer versions
 
 - **0.4.0's data open** without a step of their own. Nothing is moved until a file changes or a copy is behind.
-- **The first save after that** writes the large file once whole, in parts: 1.3 to 2.5 s for 110 MB, during which the reader goes on but for some 0.13 s. The old value is read before, which comes on top and was not measured.
-- **Each copy changes its form by itself** (Design, 3). If the browser ends after only one copy was changed, or refuses one of them, both forms lie side by side in the two copies. Each is read as it lies, and the next save brings the other one up.
+- **The first save after that** writes the large file once whole, in parts: 1.3 to 2.5 s for 110 MB, during which the reader goes on but for some 0.13 s. No old value is read for it, and the worker holds the file once beside the program, as with each save today. It was tried only with new data, so it is measured with a file of 0.4.0 before the change is done.
+- **Each copy changes its form by itself** (Design, 3). If the browser ends after only one copy was changed, or refuses one of them, both forms lie side by side in the two copies. Each is read as it lies, and the next save makes the one that is behind whole.
 - **`KEPT_FORMAT` becomes 2, always:** also for a player without a single large file. That was decided on 30 December 2026. Only the empty save that comes before a deletion keeps its 1 (`deleteKept` in `store.ts`): it holds no file, and every version can read it.
 - **Why another number:** an older LeafPeek would take a file in parts for a damaged one. With the number it says "newer", as it does today, and changes nothing.
 - **An older page can still count and delete** what is kept: the names of the databases and the sizes in the list stay.
@@ -253,23 +279,25 @@ A disk of 300 MB was filled with databases of 40 MB, in both places in turn:
 
 Numbers 1 to 8 are tests in Chromium in `tests/browser/`, unless they say otherwise. Times hold on the development Mac with nothing else running, and are looked at by hand; the tests check bytes and content. "Made-up database" is an SQLite file with made-up names that the test makes, whose pages do not repeat each other.
 
-1. **Size.** A made-up database of 195 MB beside a small settings file is saved in both copies, and a new reader gets the same bytes. In Firefox and WebKit the same by hand, with one copy.
-2. **What is written.** With a file of 110 MB of which 40 scattered pages change, one save puts exactly those 40 parts and the list into each copy. Counted at `IDBObjectStore.put`.
+1. **Size.** A made-up database and a small settings file that together have exactly 200,000,000 bytes are saved in both copies, and a new reader gets the same bytes. With one byte more nothing is saved: the state is `full`, `why` says so, and what was kept stays. In Firefox and WebKit the same by hand, with one copy.
+2. **What is written.** With a file of 110 MB of which 40 scattered pages change, one save puts exactly those 40 parts and the list into each copy. Counted at `IDBObjectStore.put`, with the memory behind each value (`value.buffer.byteLength`), which is no larger than the part.
 3. **A shop.** With the made-up database of 110 MB and the 157 seconds of the recorded shop, at most 25 MB are handed to each copy (today 3,756). By hand, since the recording stays out of the repository.
 4. **Time.** In number 3 a save into both copies takes at most 20 ms in the middle and 60 ms at 95 of 100 (today 501 and 542).
-5. **Killed at any point.** 100 kills at moments left to chance, during saves of a file in parts. Beside them one kill at each of the moments in the table below, for which the page itself asks. Each time the last confirmed save or a later one is there. The test fails when a planted fault leaves out one part, or writes the list in a transaction of its own.
-6. **Both copies.** Today's tests of two copies pass, with files in parts. When one copy is deleted by the browser, the next save makes it whole from the other. A copy that has refused a change of part X, a cut and a deletion, and then gets a save that changes only part Y, is afterwards the same as the other one.
-7. **Two tabs.** A tab that asks for the player's part gets the first one's last save, with a file in parts. Without the lock nothing is written.
+5. **Killed at any point.** 100 kills at moments left to chance, during saves of a file in parts. Beside them one kill at each of the moments in the table below, for which the page itself asks. Each time the last confirmed save or a later one is there. The test fails for certain with each of two planted faults: one part is left out; the list is written in a transaction of its own. In the second the planted code stops between the two transactions and asks for the kill there.
+6. **Both copies.** Today's tests of two copies pass, with files in parts. A copy that is missing or empty when a visit begins is made whole by the next save. One that is deleted during a visit is not made anew, on purpose (`pair.ts`): the player may just be clearing the site's data. A copy that has refused a change of part X, a cut and a deletion, and then gets a save that changes only part Y, is afterwards the same as the other one.
+7. **Two tabs.** A tab that asks for the player's part gets the first one's last save, with a file in parts. Without the lock nothing is written. In one test a tab of 0.4.0 saves, the new version takes over, changes a part and saves, and the old tab asks again: it says `newer`, and both copies stay as they were.
 8. **No room.** This is about a browser that refuses, not about one that deletes or gives no answer (Design, 10). With the site's room limited by the browser's test interface, and with copies that refuse: the state before stays whole, the state is `failing`, and `why` is the sentence of Design, 9, with neither "abort" nor "QuotaExceededError" in it. When there is room again, the next save is made and holds everything.
-9. **The reason.** A put that throws after the browser has ended the transaction tells the put's reason (Vitest).
-10. **0.4.0's data.** What 0.4.0 wrote, with a file of 5 MB as one value, opens with the same bytes. After one change it lies in parts and no longer as one value, in both copies. The same holds after the browser ended when only one copy was changed, and after one copy refused its change: its next try is again a whole one. 0.4.0's reader on the new data says `newer` and changes nothing.
-11. **What has changed is never missed.** What the memory files name, put over the state of the last save, gives the whole folder: which files there are, their sizes and their bytes. This holds for 10,000 random writes, appends, cuts, renames and removals (Rust, with a set start for the random numbers). It also holds for each of these by itself: a cut at the end of a part, an emptied file, a cut that is grown again with the same bytes, a deletion, a file deleted and made again with the same bytes, a new name for a file and for its folder, a rename over a file. A write of the same bytes names nothing.
-12. **After a fault.** The program breaks during an open shop. The next save holds all files, and a new reader gets them whole. The same when the program breaks while a save is under way.
-13. **Memory.** With a file of 136 MB the program has at most 750 MB after the start, and after 50 seconds of the recorded shop not more than 20 MB above that. By hand. In Rust: a file that grows 1,000 times by one page never asks for a piece of memory above 1 MB.
-14. **Opening.** A reader with 110 MB in two copies has its files at most 1.5 s after it holds the lock.
+9. **The reason** (Vitest). A put that throws after the browser has ended the transaction tells the put's reason. Each row of the table in Design, 9, has its case, with and without words of the browser's own. A save that gets no answer says after 30 seconds that it has not ended, and when it ends after all, the state is `on` again.
+10. **0.4.0's data.** What 0.4.0 wrote as one value opens with the same bytes, with a file of 5 MB and with one of 130 MB. After one change it lies in parts and no longer as one value, in both copies, and no old value was read for that save. With the file of 5 MB the same holds after the browser ended when only one copy was changed, and after one copy refused its change: its next try is again a whole one. It holds with one copy alone, too. 0.4.0's reader on the new data says `newer` and changes nothing.
+11. **What has changed is never missed.** What the memory files name, put over the state of the last save, gives the whole folder: which files there are, their sizes and their bytes. This holds for 10,000 random writes, appends, cuts, renames and removals (Rust, with a set start for the random numbers). It also holds for each of these by itself: a cut at the end of a part, an emptied file, a cut that is grown again with the same bytes, a deletion, a file deleted and made again with the same bytes, a new name for a file and for its folder, a rename over a file. A write of the same bytes names nothing, though the file's time moves.
+12. **After a fault.** The program breaks during an open shop. The next save holds all files, and a new reader gets them whole. The same when the program breaks while a save is under way. When it breaks between two pieces of a file that is to replace an old one, the old file is whole in the next program, and in both copies after the next save.
+13. **Memory.** With a file of 136 MB the program has at most 750 MB after the start, and after 50 seconds of the recorded shop not more than 20 MB above that. By hand. In Rust: a file that grows 1,000 times by one page never asks for a piece of memory above 1 MB. In the tests of 1, 12 and 18 no piece of a file that is handed over is larger than 1 MB: into the program, out of it, or in one answer of the browser. Only the one value of 0.4.0 is.
+14. **Opening.** A reader with 110 MB in two copies has its files at most 1.5 s after it holds the lock. By hand. The first save after the update, of a file of 110 MB that 0.4.0 kept, is measured too: its time, the pause of the reader, and the memory.
 15. **A small player.** With files of at most 64 KB a save puts the same values as 0.4.0 did, but for the format's number.
 16. **Only what was taken counts as saved.** A file changes while the browser writes the first copy, and again between the two copies. Both copies then have the state that was taken, and the next save brings the changes. The same with a cut at the end of a part and with a deletion (Vitest, with a store that waits until the test lets it go).
 17. **A failed save loses nothing.** A file is cut at the end of a part and another one is deleted, the save fails, and the next try brings both. When the failed save did reach the disk, everything is written anew.
+18. **The whole chain.** The real program, `Keeping` and `Pair` make 200 partial saves in Chromium: writes, appends, cuts, deletions, renames, a file that goes from large to small to large, and one replaced by a shorter one with the same beginning. After each save each copy is read by itself and is the same as the program's folder, byte by byte. No part is put that was not touched since the save before, but where a file gets another form or name. A planted fault in the boundary of `page_changed` fails it both ways: "newer or equal" puts too much, and one number too far loses a change.
+19. **Damage that shows late.** A file in parts whose last part has a wrong length, in both copies: the page names that file alone, the good ones are kept, and nothing is written before the player has decided. "Without the lost files" goes on with the good ones, and the next save takes the damaged one away. "Keep nothing" leaves the folder empty and the browser's data as they are.
 
 **The moments of criterion 5.** Each row is killed before the first write, during it, between the two copies, and during the second write:
 
@@ -279,15 +307,16 @@ Numbers 1 to 8 are tests in Chromium in `tests/browser/`, unless they say otherw
 | a file in parts that gets shorter, at the end of a part, and another one that is deleted |
 | a copy that was behind and is written whole |
 
-**What is compared** in 5, 6, 10, 16 and 17: every file with the state that belongs to the save named by the list, with its length, and that a deleted file is absent. The parts are not asked for the number of that save, since a part that did not change rightly comes from an earlier one.
+**What is compared** in 5, 6, 10, 16 and 17: in each copy by itself, every file with the state that belongs to the save named by that copy's list, with its length, and that a deleted file is absent. The parts are not asked for the number of that save, since a part that did not change rightly comes from an earlier one.
 
 ## Risks
 
-- **A changed part that is not saved** would damage a database without a sound, in both copies. Three things guard against it. The numbers are kept in one place and set by comparing the bytes themselves (criterion 11). Only the state that was taken counts as saved (16, 17). And a copy gets changed parts alone only if it has the last confirmed save, in parts (6, 10).
+- **A changed part that is not saved** would damage a database without a sound, in both copies. Three things guard against it. The numbers are kept in one place and set by comparing the bytes themselves (criterion 11). Only the state that was taken counts as saved (16, 17). And a copy gets changed parts alone only if it has the last confirmed save, in parts (6, 10). Criterion 18 tries all of them together.
 - **Very many entries:** 200 MB are 48,829 parts. Opening is slower than today: 0.2 to 0.3 s for one copy of 110 MB. At the start each copy is read once to see whether it is whole, and the better one once more.
 - **A damaged database after a kill was not seen with parts.** In 150 kills Chromium deleted nothing. In December it did so in 68 of 1,800. So the second copy did not have to prove itself in my trial. Criterion 6 has a damage done by hand for that.
 - **A copy that is behind is written whole,** which takes 1.3 to 2.5 s at 110 MB. It happens after a kill between the two copies, and at most once a minute while one copy fails. For that time the worker holds all files in its own memory, as today.
 - **Chromium's database tidies up later.** In a longer trial of 600 saves it wrote 365 MB, which is 0.6 MB for each save, where 40 saves gave 0.5. Longer than that was not tried.
+- **The first save after the update on a computer with little memory** was not tried. It needs no more than a save of the same file today. If the browser refuses it, what was kept stays, and it is tried again.
 - **Windows was not measured.**
 
 ## What was tried
