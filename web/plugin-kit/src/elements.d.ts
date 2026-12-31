@@ -475,7 +475,7 @@ export interface Limits {
   fewest_spark: number;
   /** Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. */
   shapes: number;
-  /** Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. */
+  /** Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. An entry of `explains` counts as many as its `of` has, and one when that is empty. */
   entries: number;
   /** Each series point, each band's point and each spark number. */
   points: number;
