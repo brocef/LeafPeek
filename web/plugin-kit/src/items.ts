@@ -76,8 +76,8 @@ function same<T>(values: readonly (T | null | undefined)[]): T | null {
 }
 
 /** The form in which `leafpeek/tables/items.json` promises its items: one on each line, with its ID and its name first (docs/game-data.md). */
-const [LIST, LINE, NAME, END] = ['"items": [\n', '  {"id": ', ', "name": ', " ]"];
-const [QUOTE, BACKSLASH, ZERO, CURLY, STRAIGHT] = ['"', "\\", "0", "\u2019", "'"].map((letter) => letter.charCodeAt(0)) as [number, number, number, number, number];
+const [LIST, LINE, NAME, END] = ['"items": [\n', '  {"id": ', ', "name": ', " ]\n}\n"];
+const [QUOTE, BACKSLASH, CLOSES, ZERO, CURLY, STRAIGHT] = ['"', "\\", "}", "0", "\u2019", "'"].map((letter) => letter.charCodeAt(0)) as [number, number, number, number, number, number];
 
 /** A number made of a name, the same for one with straight and with curly apostrophes. Two names can have the same. */
 function sumOf(text: string, from = 0, end = text.length): number {
@@ -97,6 +97,18 @@ interface Places {
   ends: Int32Array;
   ids: Float64Array;
   sums: Int32Array;
+}
+
+/** Where the item ends that begins before `from`: at the first `}` that stands in no text. */
+function closes(text: string, from: number): number {
+  let quoted = false;
+  for (let at = from; at < text.length; at += 1) {
+    const letter = text.charCodeAt(at);
+    if (letter === QUOTE) quoted = !quoted;
+    else if (quoted && letter === BACKSLASH) at += 1;
+    else if (!quoted && letter === CLOSES) return at;
+  }
+  return -1;
 }
 
 /** Looks at each line once and makes no objects. null where the text has another form. */
@@ -120,12 +132,12 @@ function placesIn(text: string): Places | null {
     let escaped = false;
     for (letter = from + 1; letter < end && text.charCodeAt(letter) !== QUOTE; letter += 1) if (text.charCodeAt(letter) === BACKSLASH) [escaped, letter] = [true, letter + 1];
     // Every line but the last has a comma, and holds one item to its end
-    if (letter >= end || text.indexOf("}", letter) !== end - 1 || (end === next) !== (n === count - 1)) return null;
+    if (letter >= end || closes(text, letter + 1) !== end - 1 || (end === next) !== (n === count - 1)) return null;
     [places.starts[n], places.ends[n], places.ids[n]] = [at, end, id];
     places.sums[n] = escaped ? sumOf(JSON.parse(text.slice(from, letter + 1)) as string) : sumOf(text, from + 1, letter);
     at = next + 1;
   }
-  return text.startsWith(END, at) ? places : null;
+  return text.slice(at) === END ? places : null; // else something is cut off, or more follows
 }
 
 /** The same items in the promised form. It reads all of them into objects, which takes a plugin more than 10 MB for as long as the browser does not tidy up. */
@@ -142,7 +154,7 @@ function laidOut(text: string): string {
 export function namedItems(given: string): Named {
   // In another form it is read as a whole, so that the answers are right all the same
   const places = placesIn(given) ?? placesIn(laidOut(given));
-  if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, or whose fields hold more than texts and numbers");
+  if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, one without a name, or one with an object in a field");
   const { text, starts, ends, ids, sums } = places;
   const lineOf = (n: number): Line => JSON.parse(text.slice(starts[n], ends[n])) as Line;
 
@@ -192,7 +204,7 @@ export function namedItems(given: string): Named {
   return {
     allNamed,
     byId: (id) => {
-      const n = ids.indexOf(id);
+      const n = ids.indexOf(id); // no ID stands twice in the table (rust/dev/tests/repository/tables.rs)
       return n < 0 ? undefined : allNamed(lineOf(n).name).find((item) => item.ids.includes(id));
     },
   };

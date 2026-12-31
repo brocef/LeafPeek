@@ -143,6 +143,8 @@ caffeinate -i node tests/browser/measure/gate.mjs        # the measurement, some
   On another computer than the first they have to be copied there by hand, since recordings are not in the repository.
 - **The browser** is the newest Chromium of Playwright's, or else Chrome or Edge, with a profile of its own that is thrown away. `LEAFPEEK_CHROMIUM` names another.
 - **It ends with 0** when every limit holds, with 1 when one does not, and with 2 when it could not measure. The answer holds numbers alone and nothing that was read, so it can go into the work item.
+- **Where the reader's own work goes** stands in a table of its own: reading, messages to the plugins, their answers, the view. When that limit is missed, look there first.
+- **A run with an unfinished picture** does not count and ends the measurement: else just the slowest pictures would be missing. The first ten pictures of a run count for the first drawing alone.
 - **To see that it notices a fault,** `--plant slow`, `large`, `late` or `heavy` with `--trial` makes the plugin too slow, too large, late to start, or its data too much for the reader.
 - **"Cannot be told"** stands where a number is above its limit by no more than the Rust version differs from itself in the same measurement. Measure again with more rounds (`--rounds 9`) or on a quieter computer.
 

@@ -26,7 +26,7 @@
 // ced021819264aa6b8440a86834bd48baed23c3d0b3ff790880e33756324677b0 web/plugin-kit/src/helpers/stretches.ts
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
-// 166a428602cb59f992d392c9acc560a99c494c6bbc175da342e9e7c9a2fd1c37 web/plugin-kit/src/items.ts
+// 16c5fac377b6345f75ac232b25bad96dc3f68e75de94542962251183db17bda5 web/plugin-kit/src/items.ts
 // ba8932610fff2295ffa7006f75b6964d1c151c9cddc16a1f56867dbdfd57a19b web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
@@ -43,7 +43,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 8f5258d49d26d94787154cf14375e5225d735f7d607e1932d46d0553b5a0fafe the rest of this file
+// 5c5b387e8300e9e227d3f92f590626ac4b03b0e9a0a00730aa793d511289766d the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -3986,11 +3986,12 @@ var [LIST, LINE, NAME, END] = [
 	"\"items\": [\n",
 	"  {\"id\": ",
 	", \"name\": ",
-	" ]"
+	" ]\n}\n"
 ];
-var [QUOTE, BACKSLASH, ZERO, CURLY, STRAIGHT] = [
+var [QUOTE, BACKSLASH, CLOSES, ZERO, CURLY, STRAIGHT] = [
 	"\"",
 	"\\",
+	"}",
 	"0",
 	"’",
 	"'"
@@ -4003,6 +4004,17 @@ function sumOf(text, from = 0, end = text.length) {
 		sum = Math.imul(sum, 31) + (letter === CURLY ? STRAIGHT : letter) | 0;
 	}
 	return sum;
+}
+/** Where the item ends that begins before `from`: at the first `}` that stands in no text. */
+function closes(text, from) {
+	let quoted = false;
+	for (let at = from; at < text.length; at += 1) {
+		const letter = text.charCodeAt(at);
+		if (letter === QUOTE) quoted = !quoted;
+		else if (quoted && letter === BACKSLASH) at += 1;
+		else if (!quoted && letter === CLOSES) return at;
+	}
+	return -1;
 }
 /** Looks at each line once and makes no objects. null where the text has another form. */
 function placesIn(text) {
@@ -4030,7 +4042,7 @@ function placesIn(text) {
 		const from = letter + NAME.length;
 		let escaped = false;
 		for (letter = from + 1; letter < end && text.charCodeAt(letter) !== QUOTE; letter += 1) if (text.charCodeAt(letter) === BACKSLASH) [escaped, letter] = [true, letter + 1];
-		if (letter >= end || text.indexOf("}", letter) !== end - 1 || end === next !== (n === count - 1)) return null;
+		if (letter >= end || closes(text, letter + 1) !== end - 1 || end === next !== (n === count - 1)) return null;
 		[places.starts[n], places.ends[n], places.ids[n]] = [
 			at,
 			end,
@@ -4039,7 +4051,7 @@ function placesIn(text) {
 		places.sums[n] = escaped ? sumOf(JSON.parse(text.slice(from, letter + 1))) : sumOf(text, from + 1, letter);
 		at = next + 1;
 	}
-	return text.startsWith(END, at) ? places : null;
+	return text.slice(at) === END ? places : null;
 }
 /** The same items in the promised form. It reads all of them into objects, which takes a plugin more than 10 MB for as long as the browser does not tidy up. */
 function laidOut(text) {
@@ -4053,7 +4065,7 @@ function laidOut(text) {
 */
 function namedItems(given) {
 	const places = placesIn(given) ?? placesIn(laidOut(given));
-	if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, or whose fields hold more than texts and numbers");
+	if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, one without a name, or one with an object in a field");
 	const { text, starts, ends, ids, sums } = places;
 	const lineOf = (n) => JSON.parse(text.slice(starts[n], ends[n]));
 	const words = /* @__PURE__ */ new Map(), alone = /* @__PURE__ */ new Map();

@@ -12,7 +12,7 @@ const parts = (name, work) => (...given) => { const began = clock(); try { retur
 JSON.parse = parts("reads", parse);
 JSON.stringify = parts("writes", stringify);
 hears("message", (event) => {
-  if (event.data === "MEASURE") { event.stopImmediatePropagation(); post("MEASURED" + stringify(noted)); return; }
+  if (event.data === "MEASURE") { event.stopImmediatePropagation(); post("MEASURED" + stringify(noted.splice(0))); return; }
   const text = typeof event.data === "string" ? event.data : null;
   one = { kind: text === null ? "given" : /^\\{"type": ?"(\\w+)"/.exec(text)?.[1] ?? "another", letters: text?.length ?? 0, open: text !== null && /"inventory": ?\\{"value"/.test(text), took: 0, reads: 0, writes: 0, answer: 0 };
   one.began = clock();
@@ -71,15 +71,39 @@ export function of100(list, many) {
 }
 export const median = (list) => of100(list, 50);
 
-/** For each picture the median over the runs, or what `takes` makes of them. A picture that one run did not look at to its end counts in none. */
+/** For each picture the median over the runs, or what `takes` makes of them. Each run looked at every one to its end, else gate.mjs refused it. */
 export function perPicture(runs, of, takes = median) {
   const all = new Map();
-  for (const run of runs) for (const look of run.looks) if (look.whole !== null) all.set(look.number, [...(all.get(look.number) ?? []), of(look)]);
-  return new Map([...all].filter(([, times]) => times.length === runs.length).map(([number, times]) => [number, takes(times)]));
+  for (const run of runs) for (const look of run.looks) all.set(look.number, [...(all.get(look.number) ?? []), of(look)]);
+  return new Map([...all].map(([number, times]) => [number, takes(times)]));
 }
 
 /** How much more each picture took in `runs` than in `than`. */
 export function added(runs, than, of, takes) {
   const [one, other] = [perPicture(runs, of, takes), perPicture(than, of, takes)];
   return [...one].flatMap(([number, time]) => (other.has(number) ? [time - other.get(number)] : []));
+}
+
+/** What the reader's own work consists of, as gate-worker.js tells it apart. */
+export const KINDS = {
+  reading: "The calls that read the picture. With Rust the plugins' work and the view are in them",
+  sent: "Handing messages for the plugins to the browser",
+  heard: "The plugins' answers: taking and checking them, without the view",
+  view: "The last answer that the view waited for, and making the view",
+  texts: "Reading and writing JSON between LeafPeek's program and its worker",
+  page: "Telling the page",
+  other: "All other calls",
+};
+
+const mean = (list) => list.reduce((sum, one) => sum + one, 0) / list.length;
+
+/** For each kind of work: its time and its calls for each picture, how much more it is than in `than`, and the same in the twentieth of the pictures to which the most was added. That is where the number at 95 of 100 comes from. */
+export function kindsOf(runs, than) {
+  const [work, usual] = [runs, than].map((some) => perPicture(some, (look) => look.work)), more = (number) => work.get(number) - usual.get(number);
+  const all = [...work.keys()].sort((one, other) => more(other) - more(one)), most = all.slice(0, Math.ceil(all.length / 20));
+  return Object.keys(KINDS).map((kind) => {
+    const [took, before, calls] = [[runs, "took"], [than, "took"], [runs, "calls"]].map(([some, what]) => perPicture(some, (look) => look.kinds[kind]?.[what] ?? 0));
+    const added = (numbers) => mean(numbers.map((number) => took.get(number) - before.get(number)));
+    return { kind, took: mean([...took.values()]), calls: mean([...calls.values()]), added: added(all), most: added(most) };
+  });
 }

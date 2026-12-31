@@ -14,7 +14,7 @@ import { parseArgs } from "node:util";
 import * as browsers from "../../../tools/browser.mjs";
 import { Stop, TREE } from "../../../tools/program-parts.mjs";
 import { filesOf, givenOut, noLibrary, pageWith, reader } from "../page.mjs";
-import { EMPTY, FAULTS, added, median, named, of100, perPicture, planted, withClock } from "./gate-parts.mjs";
+import { EMPTY, FAULTS, KINDS, added, kindsOf, median, named, of100, perPicture, planted, withClock } from "./gate-parts.mjs";
 
 const FOLDER = "reader/1-0/";
 const WARM = 10; // the first pictures of a run, in which the reader chooses its way to the pixels and the plugins load. They count for the first drawing alone
@@ -137,7 +137,7 @@ class Asks {
 function counted(runs, starts) {
   const of = (variant) => runs.filter((run) => run.variant === variant), later = (run) => ({ ...run, looks: run.looks.filter((look) => look.number >= WARM) });
   const [rust, again, one, four] = ["rust", "again", "one", "four"].map((variant) => of(variant).map(later));
-  const work = (look) => look.work, view = (look) => look.whole - look.began;
+  const work = (look) => look.work, view = (look) => look.whole - look.began, reading = (look) => look.kinds.reading?.took ?? 0;
   const states = (some) => some.flatMap((run) => run.plugins.flat().filter(({ kind }) => kind === "state" || kind === "now"));
   const first = (variant) => [...starts, ...runs].filter((run) => run.variant === variant).map((run) => run.firstView - run.began);
   const rusts = [...first("rust"), ...first("again")], memory = (some) => median(some.map((run) => run.memory.plugins.size));
@@ -157,12 +157,13 @@ function counted(runs, starts) {
   const noise = { work: more(again, work), view: more(again, view) };
   for (const row of rows) row.verdict = row.holds ? "holds" : row.value - noise[row.limit] <= row.most ? "cannot be told" : "does not hold";
   const spread = (list) => [50, 95, 99].map((many) => number(of100(list, many), 2)).join(" / ");
-  const table = [["Rust", rust], ["Rust, a second time", again], ["TypeScript", one], ["four in TypeScript", four]].map(([words, some]) => ({ words, work: spread([...perPicture(some, work).values()]), view: spread([...perPicture(some, view).values()]), read: spread([...perPicture(some, (look) => look.read).values()]), rest: spread([...perPicture(some, (look) => look.work - look.read).values()]),
+  const table = [["Rust", rust], ["Rust, a second time", again], ["TypeScript", one], ["four in TypeScript", four]].map(([words, some]) => ({ words, work: spread([...perPicture(some, work).values()]), view: spread([...perPicture(some, view).values()]), read: spread([...perPicture(some, reading).values()]), rest: spread([...perPicture(some, (look) => look.work - reading(look)).values()]),
     late: some.flatMap((run) => run.looks).filter((look) => look.views > 1).length, page: number(median(some.map((run) => run.memory.page.size)), 0) }));
   const own = (part) => states(one).reduce((sum, state) => sum + state[part], 0) / states(one).length, all = states(one);
   const inside = { took: spread(all.map(({ took }) => took)), reads: own("reads"), writes: own("writes"), letters: own("letters"), answer: own("answer"), states: all.length, open: all.filter(({ open }) => open).length };
+  const kinds = { rust: kindsOf(rust, rust), one: kindsOf(one, rust), four: kindsOf(four, rust) };
   const times = { rust: rusts, one: first("one"), four: first("four") };
-  return { rows, table, noise, best, inside, times, parts: { empty: of("empty")[0].memory.plugins, one: one[0].memory.plugins, four: four[0].memory.plugins } };
+  return { rows, table, kinds, noise, best, inside, times, parts: { empty: of("empty")[0].memory.plugins, one: one[0].memory.plugins, four: four[0].memory.plugins } };
 }
 
 function computer() {
@@ -170,7 +171,7 @@ function computer() {
   return `${model.trim()}, ${cpus().length} cores, ${Math.round(totalmem() / MB / 1024)} GB, ${{ darwin: "macOS", win32: "Windows" }[process.platform] ?? process.platform} (${release()})`;
 }
 
-function told({ rows, table, noise, best, inside, times, parts }, { browser, date, load, notes }) {
+function told({ rows, table, kinds, noise, best, inside, times, parts }, { browser, date, load, notes }) {
   say(`\n${date}. ${browser}. ${computer()}.`);
   if (load) say(`Load average before and after: ${load}.`);
   notes.forEach((note) => say(note));
@@ -180,6 +181,10 @@ function told({ rows, table, noise, best, inside, times, parts }, { browser, dat
   say(`Of each picture's own work the quickest round in place of the middle one, which leaves out what interrupted it: one plugin ${number(best.one, 2)} ms more, four ${number(best.four, 2)}, Rust against itself ${number(best.again, 2)}.`);
   say("\nFor each picture, in ms: the middle, 95 and 99 of 100.\n\n| | The reader's own work | Of it the reading of the picture | The rest, such as messages with plugins | From the picture to the finished view | Views that came a second time | The page's process |\n|---|---|---|---|---|---|---|");
   for (const { words, work, read, rest, view, late, page } of table) say(`| ${words} | ${work} | ${read} | ${rest} | ${view} | ${late} | ${page} MB |`);
+  say("\nWhat the reader's own work consists of, in ms for each picture in the mean, and how often. \"Added\" is how much more than with Rust. The slowest are the twentieth of the pictures to which the most was added, from where the numbers at 95 of 100 above come." +
+    "\n\n| | Rust | TypeScript | Added | Added in the slowest | Four in TypeScript | Added | Added in the slowest |\n|---|---|---|---|---|---|---|---|");
+  const often = ({ took, calls }) => `${number(took, 2)} (${number(calls)} times)`, more = ({ added, most }) => `${number(added, 2)} | ${number(most, 2)}`;
+  Object.values(KINDS).forEach((words, at) => say(`| ${words} | ${often(kinds.rust[at])} | ${often(kinds.one[at])} | ${more(kinds.one[at])} | ${often(kinds.four[at])} | ${more(kinds.four[at])} |`));
   say(`\nParty Quester's worker, for each of ${inside.states} states: ${inside.took} ms. In the mean ${number(inside.reads, 2)} ms are for reading the state (${Math.round(inside.letters / 1000)} KB) and ${number(inside.writes, 2)} ms for writing the drawing (${number(inside.answer / 1000)} KB). ` +
     `The inventory was in ${inside.open} of the states${inside.open === 0 ? ", **so these pictures say little about Party Quester: choose a recording with an open inventory**" : ""}.`);
   const list = ({ size, parts, processes }) => `${number(size)} MB in ${processes} ${processes === 1 ? "process" : "processes"} (${Object.entries(parts).map(([name, part]) => `${name} ${number(part)}`).join(", ")})`;
@@ -255,14 +260,15 @@ async function main() {
       files["index.html"] = real;
       for (const [at, { variant, many }] of plan.entries()) {
         const { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
-        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : copies ? list.map((one) => (one === 1 ? "party_quester" : `party_quester_${one}`)) : ["party_quester"],
+        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : copies ? list.map((one) => (one === 1 ? "party_quester" : `party_quester_${one}`)) : ["party_quester"],
           pictures: Array.from({ length: many }, (_, one) => `pictures/${one}.png`) });
         await asks.ask("Page.navigate", { url: `${page.address}index.html` }, sessionId);
         const { where, what } = await page.get(many * turn * 3 + 60);
         if (where !== "/told") throw new Error(`the page told ${where}`);
-        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
+        const unfinished = many > START && variant !== "empty" ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
+        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
           what.firstView === null && "not every plugin drew", ...what.problems].filter(Boolean);
-        if (wrong.length > 0) throw new Error(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: ${wrong.join("; ")}.`);
+        if (wrong.length > 0) throw new Stop(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: ${wrong.join("; ")}.`);
         const memory = many > START ? await asks.memory(sessionId) : null;
         if (memory && copies && memory.plugins.processes === 0) throw new Error("the browser did not say in which process the plugins run");
         runs.push({ variant, many, memory, ...what });
@@ -287,7 +293,8 @@ async function main() {
 try {
   await main();
 } catch (error) {
-  if (!(error instanceof Stop) && !(error instanceof browsers.Failed) && !error.code?.startsWith?.("ERR_PARSE_ARGS")) throw error;
-  process.stderr.write(`${error.message}\n`);
+  // Whatever ended it, nothing was measured: 1 would say that a limit does not hold
+  const known = error instanceof Stop || error instanceof browsers.Failed || error.code?.startsWith?.("ERR_PARSE_ARGS");
+  process.stderr.write(`${known ? error.message : error.stack ?? error}\n`);
   process.exitCode = 2;
 }

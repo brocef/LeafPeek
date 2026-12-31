@@ -51,7 +51,8 @@ const OTHERWISE: Record<string, string> = {
   "two items on some lines": TABLE.replaceAll(/("cash": false\}),\n  (\{"id": 2)/g, "$1, $2"),
   "the name after the other fields": TABLE.replaceAll(/("name": "(?:[^"\\]|\\.)*"), ("category": "\w+")/g, "$2, $1"),
   "Windows' ends of lines": TABLE.replaceAll("\n", "\r\n"),
-  "more behind the list's end": TABLE.replace(/\n \]\n\}\n$/, "]}"),
+  "another end": TABLE.replace(/\n \]\n\}\n$/, "]}"),
+  "more behind the list": TABLE.replace(/\n \]\n\}\n$/, '\n ],\n "more": [1]\n}\n'),
 };
 test.each(Object.entries(OTHERWISE))("a table in another form gives the same answers: %s", (_, other) => {
   expect(other).not.toBe(TABLE);
@@ -61,8 +62,22 @@ test.each(Object.entries(OTHERWISE))("a table in another form gives the same ans
 test("a table that is cut off, or holds what is no item, is an error and no wrong answer", () => {
   expect(() => namedItems(TABLE.slice(0, TABLE.length / 2))).toThrow();
   expect(() => namedItems(TABLE.slice(0, TABLE.lastIndexOf("\n ]")))).toThrow();
+  for (const end of ["\n ]", "\n ]\n"]) expect(() => namedItems(TABLE.slice(0, TABLE.lastIndexOf("\n ]")) + end)).toThrow(); // the list is whole, and the table is not
+  expect(() => namedItems(`${TABLE}x`)).toThrow();
+  expect(() => namedItems('{"items": [{"id": 5, "category": "Use", "sub_category": "x"}]}')).toThrow("one without a name");
+  expect(() => namedItems('{"items": [{"id": 5, "name": "A", "category": "Use", "sub_category": "x", "more": {}}]}')).toThrow("an object in a field");
   expect(() => namedItems('{"items": [{"id": -5, "name": "A", "category": "Use", "sub_category": "x"}]}')).toThrow("whose ID is no whole number");
   expect(namedItems('{"items": []}').allNamed("A")).toEqual([]);
+});
+
+test("a bracket, a quotation mark or a backslash in any text ends no item", () => {
+  const all = ["}", "{", '"}', "\\", '\\"}, {', "},"].map((one, at) => ({ id: at + 1, name: `A${one}`, category: "Use", sub_category: `x${one}`, cash: false }));
+  const lines = `{\n "items": [\n${all.map((one) => `  {"id": ${one.id}, "name": ${JSON.stringify(one.name)}, "category": "Use", "sub_category": ${JSON.stringify(one.sub_category)}, "cash": false}`).join(",\n")}\n ]\n}\n`;
+  for (const text of [lines, JSON.stringify({ items: all })]) {
+    const table = namedItems(text);
+    expect(all.map(({ id }) => table.byId(id))).toMatchObject(all.map(({ id, name, sub_category }) => ({ id, name, sub_category })));
+  }
+  expect(lettersRead(() => namedItems(lines))).toBeLessThan(lines.length / 2); // the promised form, so it is not read as a whole
 });
 
 test("two names with the same sum are told apart", () => {
