@@ -230,6 +230,7 @@ In `official-web-app/` alone.
 - **The links lead to the newest release,** and no more to the README's "Install" and "Updating", which step 14 rewrites. The page itself says what to press at the first start.
 - **The privacy page got a part "The overlay on your computer",** by the spec's tables. The day at its top is set when the site goes online, as `docs/official-site.md` says.
 - **`shared/feedback.ts`** names the package `overlay-program`, which step 9 had left out. Without it a problem report would drop places in that package.
+- **The link "LeafPeek installed on the computer is faster." is gone** from the warning of a computer that is too slow (`ShareStrip.tsx`), since no such program is given out any more. The warning stays as it is. No other sentence of the site sends a player to the installed program.
 - **For step 11:** the program that is given out has to be built with `--site https://leafpeek.app`, or the double click that the page names ends with an error.
 - **For step 12:** the page names the zips' endings `mac-arm64.zip` and `windows-x64.zip`, and the files `Start the overlay` and `leafpeek-overlay`.
 - **For step 14:** the README has to name the same line, `./leafpeek-overlay --page https://leafpeek.app`. The test that compared the two now compares the page with the program's source.

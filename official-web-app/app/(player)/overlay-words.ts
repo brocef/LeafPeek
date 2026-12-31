@@ -1,7 +1,6 @@
 // Every text about the overlay on the game that a player reads on the site, apart from the parts that draw them. What went wrong is mostly told in the library's own words (`SAYS`).
 import { SAYS, type OverlayState, type Why } from "@leafpeek/web/overlay";
 import { JOINS_ANEW, type OverlayNow, type Refusal } from "./overlay.ts";
-import { LEAFPEEK_ITSELF } from "./sharing-words.ts";
 
 export const TO_THE_OVERLAY = "Overlay on the game";
 export const TITLE = "Overlay";
@@ -10,7 +9,7 @@ export const WHERE_IT_GOES = "Your browser hands what it reads to the overlay on
 
 export const DOWNLOAD_IT = "Download the newest version";
 /** The newest release, whatever its number. */
-export const DOWNLOAD = `${LEAFPEEK_ITSELF}/releases/latest`;
+export const DOWNLOAD = "https://github.com/brocef/LeafPeek/releases/latest";
 export const getIt = (onMac: boolean): string => (onMac
   ? "For macOS 27 or later, on a Mac with an M1 processor or later. Take the file whose name ends in mac-arm64.zip, and open it. A folder appears beside it. Keep it where you like."
   : "For Windows 11, on a PC with an Intel or AMD processor. Take the file whose name ends in windows-x64.zip. Right-click it, choose Extract All, and keep the new folder where you like.");
