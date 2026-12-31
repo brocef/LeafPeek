@@ -46,9 +46,11 @@ One branch and one merge. All paths without a folder in front lie in `official-w
 ### 5. Every sentence once more
 
 - Go through the spec's table "What shows each sentence" line by line on the finished branch. Open each file and test that it names, correct the lines that have moved, and take away each "not yet" that is now shown.
+- **For chat and logins no test exists:** search `../rust/reader/src/` for a reader of the chat, and look through every field in which a player can type.
 - **A sentence that nothing shows** is taken out or changed, and the owner is told.
 - The result is written as a comment on the item.
-- **Proof:** the comment, with the commit it was made at.
+- **It is done a second time before the page goes online,** against the finished overlay that is given out, with the version's number that the page names.
+- **Proof:** the two comments, each with the commit it was made at.
 
 ## Every criterion
 
@@ -65,6 +67,6 @@ One branch and one merge. All paths without a folder in front lie in `official-w
 
 - **At the end, once:** `npm test` and `npm run test:full` in `official-web-app/`, `cargo dev test dev` in `../rust/` (its test that the library does not name the app), and `tcw validate`.
 - **By the owner:** the text, and the QA plan's scenarios.
-- **By the owner's specialist,** if the owner wants it: the page beside the Terms and the Privacy Policy.
-- **Not deployed** before the owner says so.
+- **By the owner's specialist,** before it goes online: the page beside the Terms and the Privacy Policy.
+- **Going online:** the spec's four conditions, "When it may go online". The branch may be merged before them only if the site is not brought online from `main` until they are met. Otherwise it waits.
 - **No test can show** that a sentence is true in every case. Step 5 is a person's or an agent's look at it.
