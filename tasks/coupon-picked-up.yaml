@@ -5,6 +5,7 @@ title: "Right after picking up a Coupon"
 work: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items/2026-12-26-party-quester-the-player-s-own-count
 kind: capture          # recording or capture
 platform: any          # mac, windows or any
+pictures: any          # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
 instructions: |

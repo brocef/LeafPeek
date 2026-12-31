@@ -9,6 +9,7 @@ title: "Browser: a selected row, a cooldown, cloth and dye"
 work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-npc-shop-read-the-selected-row-from-a-browser-s-screen-sharing
 kind: capture          # recording or capture
 platform: any          # mac, windows or any
+pictures: exact        # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
 instructions: |

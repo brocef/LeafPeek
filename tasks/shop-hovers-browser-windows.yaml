@@ -8,6 +8,7 @@ title: Ordinary shopping in players' shops, through the browser
 work: leafpeek.work/2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and
 kind: recording        # recording or capture
 platform: windows      # mac, windows or any
+pictures: exact        # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 seconds: 180           # the longest one recording lasts
 instructions: |
