@@ -83,7 +83,7 @@ const CASES = {
       await store.save(new Map([[PATH, cut(bytes)], ["good", cut(made(3, 1))]]), [], listOf({ [PATH]: size, good: 3 }));
       await by(name, async (files) => void harm(files));
       const pieces = [], whole = await store.read(PATH, size, (at, piece) => pieces.push([at, piece.length]));
-      const folder = { walk: () => [], read: () => null, write: () => undefined };
+      const folder = { program: 1, walk: () => ({ version: 0, files: [] }), take() {}, letGo() {}, clear() {} };
       const state = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, folder, 2, tell).load());
       told[name] = { whole, pieces, state: state.state, lost: state.lost };
       store.close();

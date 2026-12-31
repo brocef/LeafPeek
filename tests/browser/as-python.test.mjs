@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { OTHERS } from "./other-browsers.mjs";
-import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, TESTS } from "./page.mjs";
+import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, scripts, TESTS } from "./page.mjs";
 import { rowsOf } from "./records.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
@@ -16,9 +16,9 @@ const PICTURES = ["shop", "npc", "channels", "description", "more", "windows", "
 
 /** What each step gave, for each run. Everything lies in one folder, since the worker may load nothing from elsewhere. */
 function playedBy(t, runs, how) {
-  const inside = { "leafpeek.wasm": reader().files["leafpeek.wasm"], "both-worker.js": script("both-worker.js"), ...filesOf("lib/") }; // rust.js looks beside the worker's own file
+  const inside = { "leafpeek.wasm": reader().files["leafpeek.wasm"], ...scripts("both-worker.js", "whole-files.mjs"), ...filesOf("lib/") }; // rust.js looks beside the worker's own file
   return played(t, {
-    "index.html": pageWith("/both.js"), "both.js": script("both.js"), ...Object.fromEntries(PICTURES.map((name) => [name, picture(name)])),
+    "index.html": pageWith("/both.js"), ...scripts("both.js"), ...Object.fromEntries(PICTURES.map((name) => [name, picture(name)])),
     "what.json": JSON.stringify({ worker: "/reader/1-0/both-worker.js", runs }), ...Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data])),
   }, folderFor(t), LIMIT, how);
 }

@@ -1,6 +1,6 @@
 // Stores without a browser, for keeping.test.ts, pair.test.ts and deleting.test.ts.
 import { type Mock, vi } from "vitest";
-import { type Changed, type Copy, IN_ONE, type List, partsIn, type Store } from "../../src/reader/store.js";
+import { type Changed, type Copy, IN_ONE, lengthOf, type List, PART, partsIn, type Store } from "../../src/reader/store.js";
 
 export const bytes = (text: string) => new TextEncoder().encode(text);
 export const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
@@ -27,7 +27,16 @@ export class MadeUpStore implements Store {
   }
   read: Store["read"] = async (path, size, take) => {
     if (this.unreadable.has(path)) throw new Error("NotReadableError");
-    const data = this.bytesOf(path);
+    const data = this.files.get(path), parts = this.parts.get(path);
+    if (!data && parts) { // as the real one, which finds a part of a wrong length only when it comes to it
+      if (parts.size !== partsIn(size)) return false;
+      for (let number = 0; number < parts.size; number++) {
+        const part = parts.get(number);
+        if (part?.length !== lengthOf(number, size)) return false;
+        take(number * PART, part);
+      }
+      return true;
+    }
     if (data?.length !== size) return false;
     take(0, data);
     return true;

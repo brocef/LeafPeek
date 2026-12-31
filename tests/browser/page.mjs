@@ -51,6 +51,9 @@ export function noReader() {
 let made;
 /** The version of the reader for web pages, and its files, built once for each file of tests. */
 export const reader = () => (made ??= make());
+let tried;
+/** The same with one function more, `page_tried`, which changes a file as LeafPeek does while it runs. */
+export const triedReader = () => (tried ??= make(TREE, ["tried"]));
 
 /** What the test's own folders hold: a script of tests/reader_page/, or a made-up picture. */
 export const script = (name) => readFileSync(join(TESTS, "reader_page", name));
