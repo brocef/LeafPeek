@@ -6,26 +6,30 @@ One branch and one merge. All paths without a folder in front lie in `official-w
 
 ## Steps
 
-### 1. Which version is how old
+### 1. Which version is older
 
-- **New: `app/(player)/overlay-age.ts`.** `GIVEN_OUT` with `newest` and `safeFrom`, and `ageOf(version, givenOut = GIVEN_OUT)`, which gives `"older"`, `"unsafe"` or null by the spec's table. `newest` is the last release at that time. Above the two values a comment says who sets them and when, and names `docs/official-site.md`.
-- **New: `test/plain/overlay-age.test.ts`.** Criteria 1 and 6. For 6 it reads the names in `../docs/release-notes/`, and fails when it finds none.
-- **Proof:** the new test passes. Set `newest` to another version, and `safeFrom` to one above it: it fails each time.
+- **New: `app/(player)/overlay-age.ts`.** `NEWEST`, the last release at that time, and `isOlder(version, newest = NEWEST)` by the spec's table. Above `NEWEST` a comment says when it is set, and names `../CONTRIBUTING.md`.
+- **New: `test/plain/overlay-age.test.ts`.** Criteria 1 and 5. For 5 it reads `../docs/release-notes/`, and fails when it finds no notes there.
+- **Proof:** the new test passes, and fails when `NEWEST` is set to another version.
 
 ### 2. What the page says
 
-- **`app/(player)/overlay-words.ts`:** the sentence for an older overlay, the warning, the strip's sentence, and the link `DOWNLOAD` with its words. `overlaySays` and `stripSays` get `givenOut` as a last parameter with `GIVEN_OUT` as its usual value, so that tests can give made-up versions. In `overlaySays` only the plain "joined" case changes; in `stripSays` a joined link whose overlay is unsafe comes first.
+- **`app/(player)/overlay-words.ts`:** the sentence, and the link `DOWNLOAD` with its words. `overlaySays` gets `newest` as a last parameter with `NEWEST` as its usual value, so that tests can give a made-up one. Only the plain "joined" case changes.
 - **`app/(player)/OverlayPage.tsx`:** the second link in the passage that `updates` shows.
 - **`test/overlay-program.ts`:** the made-up overlay's version becomes a field, 9.8.7 at first.
-- **`test/plain/overlay.test.ts`:** criteria 2, 3 and 4. The tests that are there stay as they are.
-- **`test/browser/overlay.test.ts`:** criterion 5.
-- **Proof:** these tests. Planted faults, each of which a test must notice: the versions compared as text (0.10.0 before 0.9.0); the older one told in the strip too; the warning left out of the strip; the sentence shown for `0.5.0-dev`.
+- **`test/plain/overlay.test.ts`:** criteria 2 and 3. The tests that are there stay as they are.
+- **`test/browser/overlay.test.ts`:** criterion 4.
+- **Proof:** these tests. Planted faults, each of which a test must notice: the versions compared as text (0.10.0 before 0.9.0); the sentence shown for `0.5.0-dev`; the link left out of the page.
 
-### 3. Who sets the version
+### 3. The steps of a release
 
-- **`docs/official-site.md`,** a new part after "Bringing a new version": "When a new overlay is given out". In this order: the release is there with its downloads; set `newest`; set `safeFrom` to this version if it mends a fault that matters for players' safety; `npm test`; bring the site online.
-- **`../CONTRIBUTING.md`,** "Making a version": one line at the end of step 10 that leads there.
-- **Proof:** read by the reviewer; no test can.
+- **`../CONTRIBUTING.md`,** "Making a version":
+  - Step 2: set `NEWEST` in the same commit as the notes.
+  - Step 4: `npm test` in `official-web-app/` is one of the checks.
+  - Step 10: at its end, open `https://github.com/brocef/LeafPeek/releases/tag/v<version>` in a private window. When it shows the downloads, bring the site online, and not before.
+  - Where it speaks of a bad download: write `**Withdrawn on <day>.**` and the reason into its notes, here and on GitHub, set `NEWEST` back, and bring the site online.
+- **`docs/official-site.md`,** "Bringing a new version": not between a version's notes and its release.
+- **Proof:** criterion 6, read by the reviewer; no test can.
 
 ### 4. Documentation Sync
 
@@ -41,8 +45,9 @@ One branch and one merge. All paths without a folder in front lie in `official-w
 
 | Criterion | Step |
 |---|---|
-| 1, 6 | 1 |
-| 2, 3, 4, 5 | 2 |
+| 1, 5 | 1 |
+| 2, 3, 4 | 2 |
+| 6 | 3 |
 | 7 | before the merge: `git diff --stat main -- rust web`, and the two tests named there |
 
 ## Verification

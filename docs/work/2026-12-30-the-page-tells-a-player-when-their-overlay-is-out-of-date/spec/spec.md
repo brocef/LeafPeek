@@ -1,10 +1,10 @@
 # Spec: the page tells a player when their overlay is out of date
 
-Written on 30 December 2026 from commit cb5c018c2. Paths without a folder in front lie in `official-web-app/`. "The browser-only item" is `2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer`.
+Written on 30 December 2026 from commit cb5c018c2, and corrected the same day after two reviews. Paths without a folder in front lie in `official-web-app/`. "The browser-only item" is `2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer`.
 
 ## Capability changes
 
-One record changes, `official-web-app/overlay`: the page about the overlay says when a newer one is out, and says it clearly on every page when the player's overlay has a fault that matters for their safety.
+One record changes, `official-web-app/overlay`: the page about the overlay says when a newer one is out, and leads to it.
 
 ## Problem
 
@@ -24,14 +24,15 @@ A version that only mends faults changes neither number.
 ## Goals
 
 1. On the page about the overlay, a player reads that a newer one is out, and gets to the download.
-2. A player whose overlay has a known fault that matters for their safety reads it wherever they are on the site while the game is read.
-3. A player whose overlay is older but works is not disturbed.
+2. A player whose overlay is older but connects is not disturbed anywhere else.
+
+**A part of the request is answered later:** the clear word for a version that mends something about safety. Why stands under "Rejected".
 
 ## Non-goals
 
 - An overlay that updates itself, or asks anywhere for a newer version.
 - Any change in `rust/` or `web/`, the connection with the page included.
-- Refusing an overlay with a fault. The connection's number exists for that.
+- A warning about a fault that matters for safety, and refusing an overlay for one.
 - A word on the overlay itself, or on LeafPeek's local page.
 - Remembering what the player has read or put away.
 - Telling players whose overlay never connects.
@@ -40,21 +41,21 @@ A version that only mends faults changes neither number.
 
 ### How the page knows the newest version
 
-**It stands in the site's own code,** in a new file `app/(player)/overlay-age.ts`:
-
-| Name | What it is | At first |
-|---|---|---|
-| `newest` | the newest overlay that is given out | the last release, 0.4.0 today |
-| `safeFrom` | the oldest version without a known fault that matters for safety; null while none is known | null |
+**It stands in the site's own code,** as `NEWEST` in a new file `app/(player)/overlay-age.ts`: the newest overlay that is given out, 0.4.0 today.
 
 It comes to the browser with the page. Nothing is asked of GitHub or of anybody else, by the page, the server or the overlay. A page that was open before learns of it as of every new version of the site: it is told to reload.
 
-**Whoever makes a release sets it,** and then brings the site online, after the download is there. `docs/official-site.md` gets these steps. A test compares `newest` with the release notes, so that it is not forgotten.
+**It is set in the same commit as the release notes** (`../CONTRIBUTING.md`, "Making a version", step 2). A test compares the two, so that it is not forgotten, and would fail on `main` in between.
+
+**The site goes online only once the release is there.** Until then `main` names a version that nobody can get. So step 10 there gets two lines at its end: look that the release page of this version answers to somebody who is not signed in, and only then bring the site online. `docs/official-site.md`, "Bringing a new version", says the same.
+
+**A release that is withdrawn** (`../CONTRIBUTING.md`, end of step 10) gets a line in its notes that begins with `**Withdrawn`. The test passes over notes with such a line, and `NEWEST` goes back to the version before. No list of such versions is needed, and whoever reads the notes sees it too. An overlay of the withdrawn version is then newer than `NEWEST`, and nothing is said of it.
 
 Rejected:
 
 - *The version of the reader that the site gives out* (`leafpeekVersion()` in `shared/version.ts`). It is that of the source, which can be ahead of the last release. The page would tell of a download that is not there.
 - *A setting at Vercel.* It could change without a new version of the site, but no test could compare it, and nobody would see it in the repository.
+- *A second value for faults that matter for safety, with a warning on every page.* The first version of this spec had it (`safeFrom`). No such fault is known. On the day that one is, the site needs a new version anyway, and the warning can then name the real fault and the versions that have it. One threshold cannot: it would accuse versions from before the fault came in, and pass over a fault in the newest one. Nothing has to be prepared in the overlay for that day, since it says its version already.
 - *A question to GitHub.* The site's rules for the browser allow no such connection, and LeafPeek asks nobody by itself.
 
 ### What is compared
@@ -63,24 +64,21 @@ A version counts only when it is three numbers with dots, such as `0.4.0`. They 
 
 | The overlay's version | Result |
 |---|---|
-| older than `safeFrom` | unsafe |
-| else older than `newest` | older |
+| older than `NEWEST` | older |
 | the same or newer | nothing |
 | anything else, such as `0.5.0-dev`, or none | nothing |
+
+**Why nothing is said of a missing or odd version:** every overlay that was given out and can join says three numbers. Whoever has another built it themselves. The sentence is only a help, and no word on safety hangs on it, so a needless one would be the worse mistake.
 
 The version is what the overlay says of itself, after it has proved that it knows the key.
 
 ### What the player sees
 
-| | Page about the overlay | Strip at the top of the other pages |
-|---|---|---|
-| **Older** | after "Joined. …", as ordinary text: "A newer overlay is out: LeafPeek 0.5.0. Yours still works with this page." Then how to update, and the download | nothing |
-| **Unsafe** | as a warning: "This overlay has a fault that matters for your safety. Close it, and get LeafPeek 0.5.0." Then the same | "Your overlay has a fault that matters for your safety." with the link "What to do" |
-| **Nothing** | as today | as today |
+**For an older overlay,** after "Joined. …" on the page about the overlay, as ordinary text: "A newer overlay is out: LeafPeek 0.5.0. Yours still connects, but it may not show everything." Then how to update, and the download. The overlay goes on drawing.
+
+**For every other,** the page is as today.
 
 - **"Calmly and once"** means: in one place, to which the player goes by themselves. No other page speaks of it, there is nothing to put away, and nothing is kept in the browser.
-- **The strip** is the one that is there today. It stands only while the game is read, and not on the page about the overlay.
-- **The overlay goes on drawing** in both cases.
 - **How to update** is the passage that "This overlay is too old for this site." has today (`UPDATE_IT` and its link). It gets one more link, "Download the newest version", to `https://github.com/brocef/LeafPeek/releases/latest`. That address always leads to the newest release, so it names no number.
 - **While a code waits** or a connection is being made, the page says what it says today. The sentence comes back with the plain "Joined."
 
@@ -90,20 +88,20 @@ After step 13 of the browser-only item, which rewrites the same texts for the pr
 
 ## Acceptance criteria
 
-1. A test gives the table of "What is compared" with `newest` 0.10.0 and `safeFrom` 0.9.1: 0.9.0 is unsafe; 0.9.1 and 0.9.12 are older; 0.10.0 and 0.11.0 give nothing; `0.9.0-dev`, `1.0`, an empty text and null give nothing. With `safeFrom` null, 0.4.0 is older.
-2. For an older overlay `overlaySays` gives the sentence with the newest number, no warning, and `updates`; `stripSays` gives null.
-3. For an unsafe one `overlaySays` gives the warning and `updates`, and `stripSays` its sentence.
-4. For one that gives nothing, both answer word for word as before. The tests that are there today pass unchanged; their made-up overlay is version 9.8.7.
-5. In a real browser a made-up overlay of version 0.0.1 joins. The page about the overlay shows the sentence and the link with the address above. The Overview shows no word of it.
-6. A test fails when `newest` is not the highest version among `docs/release-notes/v*.md`, or when `safeFrom` is neither null nor a version up to `newest`.
+1. A test gives the table of "What is compared" with 0.10.0 as the newest: 0.9.0, 0.9.12 and 0.4.0 are older; 0.10.0, 0.10.1 and 0.11.0 give nothing; `0.9.0-dev`, `1.0`, an empty text and null give nothing.
+2. For an older overlay `overlaySays` gives the sentence with the newest number, no warning, and `updates`. `stripSays` is not changed.
+3. For every other `overlaySays` answers word for word as before. The tests that are there today pass unchanged; their made-up overlay is version 9.8.7.
+4. In a real browser a made-up overlay of version 0.0.1 joins. The page about the overlay shows the sentence, and the link with the address above. The Overview shows no word of it.
+5. A test fails when `NEWEST` is not the highest version among `../docs/release-notes/v*.md` whose notes have no line that begins with `**Withdrawn`. It is tried on made-up notes too, of which the highest is withdrawn.
+6. `../CONTRIBUTING.md` and `docs/official-site.md` say when `NEWEST` is set, that the release page is looked at before the site goes online, and what is done when a release is withdrawn.
 7. `git diff --stat` of the change names nothing in `rust/` and `web/`. `test/plain/kept.test.ts` and `test/plain/policy.test.ts` pass unchanged: nothing more is kept, and no other place is reached.
 
 ## Risks
 
-- **The number is set, but the download is not there yet.** The release notes reach `main` shortly before the release. If the site goes online in between, it tells of a version that nobody can get. The steps say "after the download is there"; no test sees it.
-- **A fault that matters for safety is not marked as one.** Whoever makes the release decides that, and no test can.
-- **The sentence reaches only players who open the page about the overlay,** as long as nothing is unsafe. That is wanted.
+- **The site goes online between the release notes and the release.** Then it tells of a version that nobody can get. The steps forbid it, and no test sees it. A repair of the site that is urgent on that day has to wait, or be made without the release's commit.
+- **The sentence reaches only players who open the page about the overlay.** That is wanted.
+- **A fault that matters for safety is found.** Then a warning has to be written that day (above).
 
 ## Open for the owner
 
-Nothing holds up the building. To be confirmed: that an ordinary newer version is told on the page about the overlay alone.
+Nothing.
