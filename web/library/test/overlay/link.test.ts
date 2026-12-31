@@ -448,6 +448,7 @@ describe("the browser's question", () => {
   it("has a sentence for every end", () => {
     for (const says of Object.values(SAYS)) expect(says).toMatch(/^[A-Z].*\.$/);
     expect(new Set(Object.values(SAYS)).size).toBe(Object.keys(SAYS).length);
+    expect(SAYS["overlay too old"]).toContain("Update the overlay"); // it is a program of its own, and LeafPeek itself is not on the player's computer
   });
 });
 

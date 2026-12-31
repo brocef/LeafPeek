@@ -1,6 +1,5 @@
-//! What Windows says of windows. Every call only asks, and nothing is sent to any window: the title is read with `InternalGetWindowText`, which reads what
-//! Windows keeps, while the usual function may send the window a message. Nothing asks which program owns a window. Follows the second half of
-//! `leafpeek/platform/win/windows.py`.
+//! What Windows says of windows. Every call only asks, and nothing is sent to any window. No title is read, and nothing asks which
+//! program owns a window. Follows the second half of `leafpeek/platform/win/windows.py`.
 
 use std::io;
 
@@ -8,7 +7,7 @@ use system::{GameWindow, Rect, WindowFinder};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, MONITOR_DEFAULTTONULL, MonitorFromRect};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetClientRect, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetClientRect, IsIconic, IsWindow, IsWindowVisible};
 use windows::core::BOOL;
 
 use crate::choose::{GAME_CLASS, Seen, choose, refreshed, window_from};
@@ -80,7 +79,6 @@ pub(crate) fn look(handle: HWND) -> Option<Seen> {
         Some(Seen {
             handle: handle.0 as usize as u64,
             class: class_of(handle),
-            title: text(|letters| InternalGetWindowText(handle, letters)),
             visible: IsWindowVisible(handle).as_bool(),
             minimized: IsIconic(handle).as_bool(),
             cloaked: cloaked != 0,
@@ -92,13 +90,9 @@ pub(crate) fn look(handle: HWND) -> Option<Seen> {
 }
 
 pub(crate) fn class_of(handle: HWND) -> String {
-    // SAFETY: the call writes no more letters than there are places.
-    text(|letters| unsafe { GetClassNameW(handle, letters) })
-}
-
-fn text(read: impl FnOnce(&mut [u16]) -> i32) -> String {
     let mut letters = [0; 512];
-    let length = read(&mut letters);
+    // SAFETY: the call writes no more letters than there are places.
+    let length = unsafe { GetClassNameW(handle, &mut letters) };
     String::from_utf16_lossy(letters.get(..length.max(0) as usize).unwrap_or_default())
 }
 

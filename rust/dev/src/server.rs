@@ -58,7 +58,7 @@ pub fn answer(function: &str, given: &Json) -> Answer {
         }
         "network" => network(of)?,
         "link request" => link_request(of)?,
-        "page address" => page_link::page_address(of.text("given")?).map_or_else(|| error(page_link::NOT_A_PAGE), Json::from),
+        "page address" => page_link::page_address(of.text("given")?).map_or_else(|| error(&page_link::NOT_A_PAGE.replace("leafpeek-overlay:", "leafpeek overlay:")), Json::from), // the program has a name of its own now
         "proofs" => proofs(of)?,
         "written" => of.text("given").is_ok_and(page_link::is_written).into(),
         "message" => message(of)?,

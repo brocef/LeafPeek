@@ -10,7 +10,7 @@ use host::targets::Answer;
 use overlay::Ask;
 use overlay::settings::OverlaySettings;
 use picture::{Area, Pixels};
-use system::desktop::Target;
+use system::place::Target;
 use system::{Action, Event, Face, Shape};
 use types::Json;
 

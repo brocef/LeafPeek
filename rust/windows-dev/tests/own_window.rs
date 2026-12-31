@@ -9,6 +9,7 @@ mod made;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use leafpeek_windows_dev::titled::TitledFinder;
 use leafpeek_windows_dev::{WinWindowFinder, frame_source};
 use system::{CaptureReason, Clock, Frame, FrameSource, GameWindow, Peeked, WindowFinder};
 
@@ -47,6 +48,8 @@ fn the_inside_is_pictured_also_after_a_move_and_another_size() {
     with_window("LeafPeekOwnPlace", |own, finder, source| {
         let window = finder.find_game_window().unwrap().unwrap();
         assert_eq!((window.screen.x, window.screen.y, window.drawing.width, window.drawing.height), (300.0, 200.0, 1000, 700));
+        let titled = TitledFinder(WinWindowFinder { class: finder.class.clone() }).find_game_window().unwrap().unwrap();
+        assert_eq!((window.title.as_str(), titled.title.as_str()), ("", "LeafPeek own-window test"));
         is_whole(source, &window, (1000, 700));
         for (x, y, width, height) in [(340, 230, 1000, 700), (340, 230, 1200, 800), (100, 100, 801, 603)] {
             own.does(Do::Place(x, y, width, height));

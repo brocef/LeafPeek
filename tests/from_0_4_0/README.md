@@ -12,6 +12,7 @@ Every name is made up: the player is "Hero A", the sellers are "Seller A" to "Se
 | `views.jsonl.gz` | 110 messages from the page to the overlay, one a line, as `viewMessage` of 0.4.0 made them. |
 | `drawings.jsonl.gz` | What the overlay of 0.4.0 drew for them, in the same order, and 4 lines more. |
 | `folder/` | What the core and the four plugins had kept at the end, without the logs, as a browser keeps it. |
+| `overlay/` | `overlay.json` and `overlay-page.json`, the two files that a player's overlay keeps from one run to the next. |
 
 ## How they were made
 
@@ -24,6 +25,8 @@ Every name is made up: the player is "Hero A", the sellers are "Seller A" to "Se
 **The drawings** came from `host::screen::Screen`, with nothing chosen by the player and the mouse nowhere. A text was as wide as its letters times its size times 0.6, as on the made-up canvas of `rust/leafpeek/tests/overlay.rs`. Each view was drawn every 0.05 seconds until the next one came, for 3 seconds at most. The last of these drawings is kept.
 
 **The files** in `folder/` lay on a disk and not in memory. Only in a browser does 0.4.0 keep a database among the files in memory, and this program ran on a Mac. The code for its tables and rows is the same. The copy was made while everything still ran.
+
+**The files** in `overlay/` were written by `overlay::settings::OverlaySettings` and `server::page_link::Keys` of 0.4.0, in a test in a copy of its source (30 December 2026). The places, the text size, the folded card and the group that is not shown are made up, and so are both keys: 32 bytes of the number 7 for `https://example.org`, and of 8 for `http://localhost:3000`.
 
 The program itself is a comment on the work item "The overlay only draws what a fixed, checked description says" (2026-12-29).
 

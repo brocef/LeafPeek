@@ -8,17 +8,7 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
 }
 
 fn game() -> Seen {
-    Seen {
-        handle: 0x207BC,
-        class: GAME_CLASS.to_owned(),
-        title: "MapleStory".to_owned(),
-        visible: true,
-        minimized: false,
-        cloaked: false,
-        inside: rect(0.0, 0.0, 2560.0, 1440.0),
-        on_screen: true,
-        frame: None,
-    }
+    Seen { handle: 0x207BC, class: GAME_CLASS.to_owned(), visible: true, minimized: false, cloaked: false, inside: rect(0.0, 0.0, 2560.0, 1440.0), on_screen: true, frame: None }
 }
 
 fn inside(width: f64, height: f64) -> Seen {
@@ -32,7 +22,7 @@ fn is_chosen(seen: Seen) -> bool {
 #[test]
 fn only_a_visible_window_of_the_game_s_class_and_size_is_chosen() {
     assert!(is_chosen(game()) && is_chosen(inside(800.0, 600.0)));
-    let discord = Seen { class: "Chrome_WidgetWin_1".to_owned(), title: "MapleStory Classic World - Discord".to_owned(), ..game() };
+    let discord = Seen { class: "Chrome_WidgetWin_1".to_owned(), ..game() };
     for wrong in [Seen { visible: false, ..game() }, Seen { minimized: true, ..game() }, inside(799.0, 600.0), inside(800.0, 599.0), discord.clone()] {
         assert!(!is_chosen(wrong.clone()), "{wrong:?}");
     }
@@ -68,9 +58,9 @@ fn a_window_is_followed_and_keeps_its_place_while_minimized() {
     let seen = Seen { inside: rect(-2560.0, 31.0, 1366.0, 768.0), frame, ..game() };
     let window = window_from(&seen);
     let (screen, drawing) = (rect(-2560.0, 31.0, 1366.0, 768.0), Size { width: 1366, height: 768 });
-    assert_eq!(window, GameWindow { id: 0x207BC, owner: GAME_CLASS.to_owned(), title: "MapleStory".to_owned(), screen, drawing, frame });
-    let small = Seen { minimized: true, inside: rect(0.0, 0.0, 0.0, 0.0), frame: Some(rect(-32000.0, -32000.0, 160.0, 28.0)), title: "other".to_owned(), ..game() };
-    assert_eq!(refreshed(&window, Some(&small), GAME_CLASS), Some(GameWindow { title: "other".to_owned(), ..window.clone() }));
+    assert_eq!(window, GameWindow { id: 0x207BC, owner: GAME_CLASS.to_owned(), title: String::new(), screen, drawing, frame });
+    let small = Seen { minimized: true, inside: rect(0.0, 0.0, 0.0, 0.0), frame: Some(rect(-32000.0, -32000.0, 160.0, 28.0)), ..game() };
+    assert_eq!(refreshed(&window, Some(&small), GAME_CLASS), Some(window.clone()));
     assert_eq!(refreshed(&window, Some(&game()), GAME_CLASS), Some(window_from(&game())));
     assert_eq!(refreshed(&window, Some(&Seen { class: "Notepad".to_owned(), ..game() }), GAME_CLASS), None);
     assert_eq!(refreshed(&window, None, GAME_CLASS), None);

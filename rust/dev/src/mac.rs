@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use mac_dev::choose::{self, WindowInfo};
 use mac_dev::grab::{self, Asks, Screen, Shot};
+use mac_dev::titled::Titled;
 use picture::Pixels;
 use serde_json::{Value, json};
 use system::{
     Action, Button, CaptureFailure, CaptureReason, Colour, Dialog, Dot, Face, GameWindow, Line, Outline, Picture, Place, Rect, RoundedBox, ScrollArea, Shape, Size, Text, Wheel,
+    WindowFinder,
 };
 use web::proof::arrays::{Array, fraction, number};
 
@@ -136,12 +138,34 @@ fn info(value: &Value) -> Option<WindowInfo> {
         number: whole("kCGWindowNumber"),
         owner: text("kCGWindowOwnerName"),
         process: whole("kCGWindowOwnerPID"),
-        title: text("kCGWindowName"),
         layer: whole("kCGWindowLayer"),
         alpha: number_of(value, "kCGWindowAlpha"),
         on_screen: value.get("kCGWindowIsOnscreen").and_then(Value::as_bool).unwrap_or(false),
         bounds: value.get("kCGWindowBounds").and_then(bounds),
     })
+}
+
+/// The list of windows that a case makes up, and what macOS would say of a title: the players' finder reads none, so the developers' finder is asked.
+struct Listed(Vec<WindowInfo>);
+
+impl WindowFinder for Listed {
+    fn find_game_window(&self) -> std::io::Result<Option<GameWindow>> {
+        Ok(choose::choose(&self.0))
+    }
+
+    fn refresh(&self, window: &GameWindow) -> std::io::Result<Option<GameWindow>> {
+        Ok(self.0.iter().filter_map(choose::window_from_info).find(|one| one.id == window.id))
+    }
+
+    fn backing_scale(&self, _window: &GameWindow) -> Option<f64> {
+        None
+    }
+}
+
+fn finder(entries: &[&Value]) -> Option<Titled<Listed, impl Fn(u64) -> Option<String> + Send + Sync + use<>>> {
+    let titles: Vec<(u64, String)> = entries.iter().filter_map(|entry| Some((whole(entry, "kCGWindowNumber")?, text_of(entry, "kCGWindowName")?.to_owned()))).collect();
+    let title = move |id| titles.iter().find(|(number, _)| *number == id).map(|(_, title)| title.clone());
+    Some(Titled { plain: Listed(entries.iter().map(|entry| info(entry)).collect::<Option<_>>()?), title })
 }
 
 fn game_window(value: &Value) -> Option<GameWindow> {
@@ -348,8 +372,16 @@ fn grabbed(given: &Value) -> Option<Value> {
 /// What Rust gives, in the book's form.
 fn answer(function: &str, given: &Value) -> Option<Value> {
     Some(match function {
-        "choose" => json!(choose::choose(&list(given, "infos", info)?).as_ref().map(written_window)),
-        "window_from_info" => json!(choose::window_from_info(&info(given.get("info")?)?).as_ref().map(written_window)),
+        "choose" => {
+            let entries: Vec<&Value> = given.get("infos")?.as_array()?.iter().collect();
+            json!(finder(&entries)?.find_game_window().ok()?.as_ref().map(written_window))
+        }
+        "window_from_info" => {
+            let entry = given.get("info")?;
+            let plain = choose::window_from_info(&info(entry)?);
+            let titled = plain.map(|window| finder(&[entry])?.refresh(&window).ok()?);
+            json!(titled.flatten().as_ref().map(written_window))
+        }
         "is_covered" => json!(choose::is_covered(&info(given.get("game")?)?, &list(given, "above", info)?, given.get("own")?.as_i64()?)),
         "backing_scale" => {
             let screens = list(given, "screens", |screen| {

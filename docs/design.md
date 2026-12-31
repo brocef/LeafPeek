@@ -34,7 +34,7 @@ deaths and rates per hour. An **EXP tracker** ships as the first example program
 the framework, not the framework's purpose, and nothing in the framework's core is specific to it.
 
 **What LeafPeek is not.** The framework (this repository without `official-web-app/`) is not a hosted service and has no
-users, accounts or storage of its own. For the framework, where
+users, accounts or storage of its own. Players use it in a browser (12.5). For the framework, where
 frames come from, who may connect, what is kept and for how long, and how programs are distributed are the
 responsibility of whoever runs LeafPeek: a person on their own computer, or a web application built on it.
 LeafPeek provides the pieces (section 5.5, section 12) and works the same whether everything runs on one
@@ -114,14 +114,17 @@ pointer is on the screen is allowed too, so that the overlay can show a faint ca
 `GetCursorPos` on Windows). The pointer is never moved, nothing is sent to the game or any window, and the game is not
 touched.
 
-**Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
+**Who takes the pictures** (decided by the owner, 2026-12-29). For a player, the browser does, and only after the player has chosen what to share in the browser's own window. LeafPeek reads them inside that page. The one program for a player's
+computer is the overlay, which is optional. It holds no code that takes pictures, records, reads the game or contacts the internet, and tests check this in its source and in the finished program. LeafPeek's own capture is for people who develop LeafPeek, on their
+own computer, and is not given out.
+
+**Sending pictures and results elsewhere.** **Nothing that LeafPeek gives out sends pictures of the game to another computer.** A web application built on the library is a separate program, and what it sends is for its maker to say. LeafPeek's own code that takes pictures in a browser
+is reviewed like the platform layer. For developers, pictures of the game, and the values read from them, may travel
 between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
 user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
-service on its own, with one exception, item icons (below). A web application built on the framework is a separate program that
-somebody runs on purpose, and what else it contacts is for its maker to say. The rules about the
-game above apply to it unchanged. LeafPeek's own code that takes pictures in a browser is reviewed like the platform
-layer. By default everything listens only on the same computer
-(`127.0.0.1`). `leafpeek browser-share --network ADDRESS ...` and `leafpeek browser-app --network [ADDRESS ...]` also
+service on its own, with one exception, item icons (below). The rules about the
+game above apply to a web application unchanged. By default everything listens only on the same computer
+(`127.0.0.1`). For developers, and until they are taken out (item `2026-12-29-take-out-browser-share-browser-app-and-host-process`), `leafpeek browser-share --network ADDRESS ...` and `leafpeek browser-app --network [ADDRESS ...]` also
 listen on the home network, for that run only, and let in only the home-network addresses the user typed (for
 `browser-app`, also the computer its `--share` names, which the user typed too); every other computer's connection is
 closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
@@ -129,7 +132,7 @@ computer only. That is how "addresses that the user … has configured" holds fo
 item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
 
 **The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). While the setting `item_icons`
-is on, as it is at first, LeafPeek's host may download the icon of an item that a table shows, keep it, and renew it after 30 days. It asks only
+is on, as it is at first, the host in LeafPeek's program for developers may download the icon of an item that a table shows, keep it, and renew it after 30 days. It asks only
 `https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png`, only for IDs in LeafPeek's own item table, and sends
 nothing about the player or the game. That site can see the internet address that asks and which icons it asks for. What arrives is checked and
 written again before use. Any other address or use needs a new decision by the owner.
@@ -140,8 +143,8 @@ anything but pictures and the window list. Plugins and extensions receive values
 pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
-on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
+on the same computer (`leafpeek-overlay`, a program of its own since 2026-12-30, in `rust/overlay-program/`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
+already allowed, and no window's title. It sends no pictures and no values, and opens two addresses alone, both in the player's browser: its own file for joining, and LeafPeek's issues page. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -165,6 +168,8 @@ reviewed by a person like the platform layer. How the two know each other is in 
   an early warning, not proof: it reads only the Rust and Python files in the folder it is given, not packages installed outside that
   folder. A package or command not on the list, a name built at run time, `ps` as the first item of a tuple, or an import
   split over two lines slips past it.
+- **The overlay for players is checked by itself** (2026-12-31). `rust/dev/tests/repository/overlay_alone/` compares the packages that it is built from with a list, and looks in their source for what it may not name. `npm run test:program` builds the program as it is given out, and compares what it takes
+  from the system with `tools/what-it-asks.txt`; the developers' program, which takes pictures, has to be found out by the same search. The builder makes no zip without that check. A name that somebody hides on purpose is found only by a review.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged. So is every change to the share kit (`web/library/src/share/`, section 12.5), the only code of
   the web library that touches a shared window: the owner reviews it (2026-12-23). A test finds in it the names of the browser's usual ways to
@@ -267,7 +272,7 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https, starting programs in general, and window titles. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -426,6 +431,10 @@ assume the picture is clean.
   taken for the game). The window layer is not used (it changes between runs),
   and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
   out.
+- **No titles are read for the overlay** (2026-12-30). `rust/mac` asks for no window's title, and `GameWindow.title` is empty from it. For developers' commands such as `doctor`, the finder in
+  `rust/mac-dev/src/titled.rs` asks the plain one, and then macOS for the title of the one window that it found. A picture keeps the title of the window that it was asked for.
+- **When macOS names no program at all,** the game's window cannot be told from others. `list::nameless` says so: the list holds windows of other programs, and none has its program's name. LeafPeek's own windows
+  do not count. A list with names but no game only means that the game is not open.
 - **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own, as have a text's width and the screen's scale (a scope at whose end macOS frees what it
   handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25). The overlay still grew by about 30 MB an hour with the first two pools: about 4 to 6 come from
   its `wait`, and where the rest comes from isn't known. The overlay holds each font it uses: macOS sometimes gives
@@ -439,6 +448,9 @@ assume the picture is clean.
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
   reference project uses (`CGWindowListCreateImage`). Milestone 0 found that it still works on macOS 26, but ScreenCaptureKit
   works too, so it is not used.
+- **Opening an address** in the player's browser, for the overlay: `open_address` (`rust/mac/src/open.rs`, 2026-12-30) starts `/usr/bin/open` with the address as its
+  only word and no shell between, and gives back the first line that it printed when it failed. It is the only program that `rust/mac` starts. A word that begins with "-" is refused, since `open`
+  would take it for an option, and some options start any program. Which addresses may be opened is for the overlay's program to decide.
 - **Permissions**: macOS requires Screen Recording permission, given to the application that starts LeafPeek. That is the terminal application, not LeafPeek itself. `Permissions.missing()` says so in plain
   words and names the exact System Settings page. How recent macOS versions repeat the permission reminder is not recorded yet.
 - **Hotkeys**: deferred. Not needed for the first milestones.
@@ -451,7 +463,8 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
   minimized, with a drawing area of at least 800 × 600; the largest wins. The game's title is "MapleStory", but titles are not
   used to match (as on Mac). Nothing asks which process owns a window: the class name stands in for the Mac's owning
-  application, and `GameWindow.owner` holds it. The title is read with `InternalGetWindowText`, which sends the window no
+  application, and `GameWindow.owner` holds it. The title is read only by the programs for
+  developers, for `doctor` (`rust/windows-dev/src/titled.rs`), with `InternalGetWindowText`, which sends the window no
   message. The drawing area is the window's inside (`GetClientRect`, placed with `ClientToScreen`). A handle whose class has
   changed is gone, since Windows reuses handles; while minimized the window keeps its last geometry. In full screen the game
   is a borderless window covering the monitor (style `WS_POPUP`), not exclusive full screen.
@@ -509,7 +522,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
-    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
+    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek-overlay` beside `leafpeek run --overlay`) covers nothing and is
     never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
     when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
     that opened over them without covering the game; alone they do, where it touches the game. One older LeafPeek, which does not know this, comes to rest too: it
@@ -565,6 +578,8 @@ told them, `PushInput(pictures_from=...)`, which can change while it runs, or th
 message `B`, with the share page's own text and the same rule (decided 2026-12-22; `docs/displays.md`).
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 Beside it, an input whose pictures come through a browser says what the browser shares, in the browser's own word (`surface`), with each picture, and the view tells displays that of the picture that was read last as `share` (12.8).
+
+**What the decision of 2026-12-29 ends** (12.5): a server that reads for its players, and so the frame stream and the capture agent, are not to be built. What follows on them stays until the work items on them are closed. `browser-share`, `browser-app` and `host-process` are for developers and will be taken out.
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
 found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be
@@ -2405,7 +2420,7 @@ against when it is known, and any credit required. The framework fetches nothing
 ## 12. Developer interface
 
 **What holds from version 0.4 on** (27 December 2026). LeafPeek is written in Rust and is no Python package any more. So of the three ways below the **plugin** stays, in any language and without the Python kit; an **embedding application** starts
-`leafpeek host-process` (`docs/displays.md`), in any language too; and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
+`leafpeek host-process` (`docs/displays.md`), in any language too, until that is taken out (12.5); and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
 sections 12.2 to 12.8 is the interface of version 0.3, kept for the reasons behind what follows it. Its code is at the tag `last-python`. The plugin protocol, the host's rules and the overlay's are the same in both.
 
 ### 12.1 Three ways to build on LeafPeek
@@ -2668,8 +2683,8 @@ when no picture is certain, so no display guesses or holds a table of names.
 - **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
   missing ID at most once a minute, and at once after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
 - **On the overlay** the place is 20 interface pixels, growing with the text size, and a row with one is that high. It asks only for icons of rows it draws: not
-  for what is behind a card's "more", or in a folded or hidden card. It takes the pixels from memory. `leafpeek overlay`, whose host is on another computer,
-  has no way to get them yet and shows names alone.
+  for what is behind a card's "more", or in a folded or hidden card. It takes the pixels from memory. The overlay for a page in the browser
+  gets no pictures and shows names alone.
 - **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
   meanwhile, and LeafPeek does not wait for them when it ends.
 - **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
@@ -3329,7 +3344,7 @@ matches an answer to its waiting state by kind, task and result name, without a 
 run of the plugin: a mismatch it cannot tell apart (a late capture answer for a task with a newer capture waiting) only offers
 Discard Last early, and the host refuses a discard while a result of its task is being written.
 
-`leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
+`leafpeek run` is the program that a developer runs on their own computer, much like RuneLite's client (section 16.2). Until version 0.4.0 it was for players too.
 It runs an engine with local capture (receiving a frame stream is **planned, not built**, milestone 4) and manages plugins while
 it runs:
 
@@ -3409,34 +3424,30 @@ folder's. The host starts the command in that folder.
 LeafPeek is marked "file". What such a plugin shows can still be wrong. How plugins of others are looked at before players get them belongs to the item that lets them onto the official site, which is not built. In local
 development the host runs what the developer adds, with the developer's own rights on their computer. A web application that embeds engines (12.2) does not need the host at all.
 
-**The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
-run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
-game. Running many of them, consent, accounts and privacy are up to whoever makes the server. `docs/displays.md` says how to build one.
+**The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
+game. Consent, accounts and privacy are up to whoever makes a site. `docs/displays.md` says how to build one.
 
-**Three ways of deploying** (decided 2026-12-15, plugin-architecture item; web-first, as the owner directed). The same parts
-run in each:
+**Two ways to run LeafPeek** (decided by the owner, 2026-12-29, for security and simplicity). The same core and plugins run in each:
 
-| Way | Player installs | Runs on the server | Recommended |
-|---|---|---|---|
-| Server only | nothing | core, plugins, web app | yes |
-| Local overlay only | the overlay | core, plugins, web app | yes, for drawings on the game |
-| All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
+| | The browser reads | All local |
+|---|---|---|
+| **For** | players | developers |
+| **On the player's computer** | nothing to install; `leafpeek-overlay`, for drawings on the game | the program `leafpeek`, built from the source |
+| **Takes the pictures** | the browser, by screen sharing | LeafPeek itself |
+| **The core and the plugins run** | in a worker of a web page, compiled to WebAssembly (`DrivenHost`, below) | in the program |
+| **Saved data** | in the browser | in the data folder |
+| **On a server** | nothing of LeafPeek: it gives out the files | nothing |
 
-All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
-the player shares the game's window with a web app that somebody hosts, and runs the overlay on the same computer. The overlay draws every plugin's
-shapes and cards, and sends clicks and settings back; it takes no pictures. Whoever makes such a server connects the two themselves ([displays.md](displays.md), "The overlay for a host somewhere else").
-
-**A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, compiled to WebAssembly (`DrivenHost`, below).
-The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
-
-| Way | Player installs | Runs in the player's browser | Runs on the server |
-|---|---|---|---|
-| Browser reads | nothing; the overlay, for drawings on the game | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
-
-- **The overlay** draws what such a page reads when both run on the same computer and the player has joined them once (`leafpeek overlay --page`; decided 2026-12-23). Nothing of it goes through the server. The official web app
-  takes part.
+- **Why:** some people were worried about running software on their computer. A program that takes pictures of the screen asks for much trust, and on a Mac for a permission that every other program in the Terminal then has too.
+- **No longer for players:** `leafpeek run`, whose last version given out is 0.4.0, and a server that reads the players' pictures. This ends the ways "Server only", "Local overlay only" and "All local" for players, decided on 2026-12-15 and 2026-12-22.
+- **The official web app** works by the first way. It gets a picture only when a player adds one to a problem report.
+- **The overlay** draws what such a page reads when both run on the same computer and the player has joined them once (decided 2026-12-23). Nothing of it goes through the server. It is a program of its own since 2026-12-30: with one program for everything, a player who wanted only the overlay had to trust all of it.
+  Up to 0.4.0 it could also draw views from standard input, for a host on a server. Nobody used that, and it is gone.
 - **Why a program and not the browser's own small window** (Document Picture-in-Picture): that window cannot be see-through, a page cannot lay it on the game, and it takes clicks. So it could show cards, and never a mark on a shop's row.
-- **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)).
+- **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)), and the player has to choose the game's window anew each time: no browser lets a page keep that.
+
+**The local web app** is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). It is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every
+input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output. A test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3).
 
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
 the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), and
@@ -3468,7 +3479,7 @@ What it asks of the browser and what it never does stands at the top of `share.t
 - **The page stays in front** after the choice, as in the first trial, because the check of what is read comes next.
 - **Turned down:** a way for browsers without `MediaStreamTrackProcessor` on the page. It would double the code to review, for browsers in which LeafPeek was never seen working.
 
-**The page's end of the overlay's connection** (`@leafpeek/web/overlay`, in `web/library/src/overlay/`; decided 2026-12-23) lets a page that reads the game in the browser draw on it through `leafpeek overlay --page`.
+**The page's end of the overlay's connection** (`@leafpeek/web/overlay`, in `web/library/src/overlay/`; decided 2026-12-23) lets a page that reads the game in the browser draw on it through `leafpeek-overlay`.
 The messages and the proofs are in [displays.md](displays.md), "The overlay for a page in your browser".
 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
@@ -3765,11 +3776,11 @@ computer, all plugins share the host's overlay.
 - **Any other share leaves the dock alone,** with a warning that says what to share: no shapes, no cards, and no account of what was read. A drawing in the wrong place marks the wrong thing, so it is hidden and not stretched. The
   cards go too, since they would move back and forth with areas that lie somewhere else.
 - **A size that does not fit is told after 2 seconds,** because a window that is being resized does not fit for a moment. The drawings go at once.
-- **Only `leafpeek overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
+- **Only `leafpeek-overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
 - **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame. If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+**The overlay for a page in the browser** (decided 2026-12-23; the program is `rust/overlay-program/`, its side of the connection `rust/link/src/page_link.rs`). `leafpeek-overlay` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
@@ -3848,14 +3859,14 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 
 ## 13. Tools for program and extension authors
 
-The commands of `leafpeek` are for everybody. Those of `cargo dev` are for LeafPeek's own developers, in a working copy (CONTRIBUTING.md), and no player gets them.
+`leafpeek-overlay` is for players, and the only program that is given out. The commands of `leafpeek` are for people who build on LeafPeek or develop it: they build it from the source. Those of `cargo dev` are for work on this repository, in a working copy (CONTRIBUTING.md).
 
+- `leafpeek-overlay`: shows on top of the game what a page in the browser on the same computer reads (`docs/displays.md`). It has no command, and five options. `tools/build-program.mjs` builds it for a site.
 - `leafpeek run`: the host (section 12.5).
-- `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
   runs, and told by a message which system the player's browser runs on (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
-  its plugins on that, and check what is read from it.
+  its plugins on that, and check what is read from it. `browser-check` stays; the other two and `host-process` will be taken out.
 - `leafpeek doctor`: checks the permission, finds the window, prints its drawing size and the font set, takes one frame and says
   whether its size matches, and times 20 captures. It saves nothing unless asked to.
 - `leafpeek read [recording]`: prints what the built-in readers read from the running game or a recording, whenever it
@@ -4065,11 +4076,12 @@ LeafPeek/
     link/                  # the overlay's connection with a page in the browser, and taking a port
     server/                # the local page's server, and item icons
     overlay/               # where everything on the overlay stands, without a call to the system
+    overlay-program/       # the program `leafpeek-overlay`, which draws what a page in the browser reads. It uses no package that takes pictures or starts programs
     system/                # what LeafPeek asks of an operating system (section 5)
     mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
     mac-dev/  windows-dev/ # the same for developers' programs: taking pictures, https, starting programs. These four are the only places with system calls
     frames/                # recordings, clips, labels, and pictures sent as differences
-    leafpeek/              # the program: its commands (section 13)
+    leafpeek/              # the developers' program: its commands (section 13)
     web/                   # the entry points for the worker of a web page
     python/                # what Python does differently, where an answer of LeafPeek depends on it
     dev/                   # the developers' commands and the comparison with the answer books
@@ -4086,10 +4098,10 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`: the overlay is to be a program without them.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
-`rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.
+`rust/Cargo.lock`, and their licences go out with the overlay, for the packages that it holds. Whoever only plays needs none of this, and no Rust.
 
 **In a browser** the same packages run as WebAssembly, in one file ([docs/browser-reader.md](browser-reader.md)). LeafPeek itself fetches nothing for it, so section 2 holds.
 
@@ -4778,5 +4790,9 @@ the button "BUY ITEM", once seen, had vouched for rows of the player's own shop 
 **A seller's name from Character Info, spec reviews (2026-12-28)**: two rounds. They struck the joining of a name from the two windows, corrected the count of wrong windows that pass, which had taken a cover's white for ink, and found that the open visit's seller would pass to the next shop all the same, so the refusal holds everywhere (sections 6.5 and 12.5).
 
 **The overlay is drawn anew only when something changed, spec review (2026-12-29)**: one round. It shortened the time between two drawings of the same shapes in any case from 10 seconds to 2, and added three reasons to draw again on a Mac: a window that macOS put elsewhere than it was asked to, a picture that macOS says it did not draw, and a window that has not drawn yet. It also found two tests that could not have failed (sections 5, 5.3a and 12.8).
+
+**The overlay as the one program for players, spec reviews (2026-12-29)**: two reviews made the item smaller. The cut of the packages, the program with its tests, its zips and the documents come first; taking out `browser-share`, `browser-app` and `host-process` is an item of its own. They also asked how it is shown that the code is not there: by three
+tests, on the packages, the source and the finished program. The review of these tests (2026-12-31) built an overlay that ran any line of the shell, fetched an address, clicked the mouse and loaded a library, and all three let it pass. So the finished program is now held to a list of what it may take from the system, and the source may name no function past its packages
+(sections 2, 5, 12.5, 13 and 15).
 
 **"To sell" from a browser, code review (2026-12-31)**: two reviews. One proved a wrong item: a dragged item's own slot was ruled out for a few pixels, and a look-alike described before was named. Such a slot is unknown now. The other found that an item could outlive its window under a hand still on the slot that it picked from. The release note no longer reads as if the counts came from play.

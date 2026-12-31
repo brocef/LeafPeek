@@ -61,8 +61,6 @@ fn every_command_that_runs_until_it_is_stopped_hears_ctrl_c() {
     for words in [
         &["run", "--port", "0"][..],
         &["run", "--overlay", "--port", "0"],
-        &["overlay"],
-        &["overlay", "--page", "https://example.org", "--port", "0"],
         &["browser-share", "--port", "0"],
         &["browser-app", "--share", "127.0.0.1:9", "--port", "0"],
         &["browser-check", "--port", "0"],

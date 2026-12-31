@@ -2,11 +2,11 @@
 
 LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. On the computer with the game there must be only what takes or shares its pictures, and the overlay, which is optional.
 
-The core and the plugins can run in three places:
+The core and the plugins can run in these places:
 
-- **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
-- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
-- **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page, and can send the views to an overlay ([below](#the-overlay-for-a-host-somewhere-else)).
+- **In the player's browser:** a web page runs both. This is the way for players. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
+- **On a developer's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
+- **On a server,** from pictures that the player's browser shares, with `leafpeek host-process`. This way will be taken out (decided on 29 December 2026).
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
@@ -125,7 +125,7 @@ its `started` setting, `started_again` (how often it was started again since Lea
 - `share` says what the pictures show: `null` when they come from no browser, so that a picture is the game's drawing area. From a browser it is `{"surface": "window"}`,
   `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"` (the browser did not say, or said something else). A browser's picture of a window holds its **title bar**,
   whose height nobody tells. The kind is that of the picture that `picture` and `areas` come from, and `"unknown"` before the first. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
-  ("The overlay for a host somewhere else", below). A web page can ignore it.
+  ("Where it draws", below). A web page can ignore it.
 - `before_play` is true while the game shows the login, "Select a world/channel" or "Select a character", and until your character stands in the game. Only the world and the channel are read on these screens (`server` and `channel` in `values`), and the game has buttons of
   its own there, so a display that draws on the game should make itself small. They are recognised only at some window sizes ([compatibility.md](compatibility.md)); at any other it stays false. An older host does not send it. A web page can ignore it.
 
@@ -257,7 +257,7 @@ off forgets what was asked for. So does a restart of LeafPeek, so send it again 
 **The web library does this.** `App` shows the icons, and a page made from `Parts` alone does with `ItemIconsProvider` around it, given `readView(view).icons` and
 a way to send. Without one, names show alone.
 
-**The overlay of `leafpeek run` does this too,** with the pixels from its own host's memory. `leafpeek overlay`, for a host somewhere else, has only the views, which hold
+**The overlay of `leafpeek run` does this too,** with the pixels from its own host's memory. The overlay for a page has only the views, which hold
 no pictures: it shows names alone and asks for nothing.
 
 **On `leafpeek run`'s page** an icon is at `/item-icons/<ID>-<version>.png`, and any other address there is 404. A browser may keep it for good. Requests
@@ -549,6 +549,8 @@ pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything in
 
 ## A host in a process of its own
 
+**`leafpeek host-process` is for developers, and will be taken out,** since LeafPeek runs in the browser for players.
+
 A program in any language, such as a web server in Node, can run each player's host as a process of its own:
 
 ```bash
@@ -801,8 +803,8 @@ text is then read with the letters of the system it runs on:
 - **`R` keeps the letters its picture was first read with**, so that no message is counted twice. New letters begin with the next `P` or `H`: a
   `B` sent late, while the game's window does not change, shows its effect only when it changes.
 
-**No message says what the browser shares,** so the view's `share` is `{"surface": "unknown"}` with `--browser`. If you give such views to `leafpeek overlay`, write
-`share` into each yourself, from what the player's page says (`share.source().surface` of the share kit). Else the overlay draws only its dock.
+**No message says what the browser shares,** so the view's `share` is `{"surface": "unknown"}` with `--browser`. A display that draws on the game needs to know it, so write
+`share` into each view yourself, from what the player's page says (`share.source().surface` of the share kit).
 
 **Update the process first.** One from before this message ends with 2 when it gets a `B`, so LeafPeek must be updated before the server
 that sends it.
@@ -855,6 +857,8 @@ through at all.
 
 ## Sharing the game once, for readers that come and go
 
+**`leafpeek browser-share` and `browser-app` are for developers, and will be taken out.**
+
 While LeafPeek is being changed, sharing the game again for every run is tiresome. `leafpeek browser-share` keeps one share
 running instead:
 
@@ -880,11 +884,10 @@ With each picture the page tells the share how it made it, which readers get in 
 milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms` and `send_ms` (sending the picture before).
 The page says how many pictures are read each second.
 
-`browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
+`browser-app` reads the pictures as a browser's, draws no overlay, and uses the owner's plugins, but
 writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. It also reads
 the items that `leafpeek run` learned, in `<data>/items`, to name them in the inventory, and never changes anything there
-(docs/items.md). A program of your own does the same with `Host(..., browser=True, learned=FOLDER)`. Without `learned`, as in
-`leafpeek host-process`, only the pictures that come with LeafPeek are used. Never give one player's folder to another player's
+(docs/items.md). `leafpeek host-process` does not read them: it has the pictures that come with LeafPeek, and what it learned in its own folder. Never give one player's folder to another player's
 host: what one player has seen would show to the other. The page of `browser-app` is
 `rust/server/src/web_page.rs`, the same as `leafpeek run` shows. Like the browser check, everything stays on this
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
@@ -997,15 +1000,34 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
   from the file. Neither ever leaves half a file.
 - **Earlier choices.** At first start it takes over what an older LeafPeek kept in the settings files (the view's `earlier`), and says nothing more about it.
   The old names stay in those files, under "Not a setting of this version". Who deletes `overlay.json` gets them again.
-- **The text size** is the only one of these that the host is told, since plugins place their labels by it. `leafpeek overlay` also tells it when it goes,
+- **The text size** is the only one of these that the host is told, since plugins place their labels by it. The overlay for a page also tells it when it goes,
   after Close overlay or Ctrl+C.
 
-## The overlay for a host somewhere else
+## The overlay for a page in your browser
 
-`leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
-For a host in a page of a browser on the same computer, see the next section.
+`leafpeek-overlay` draws what a page reads that is open in a browser on the same computer. The page is the host, and
+speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
+end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below). The official web app, https://leafpeek.app, takes part.
 
-**Where it draws** follows from the view's `share`:
+It is a program of its own, in [`rust/overlay-program/`](../rust/overlay-program/src/lib.rs). It takes no picture, reads nothing of the game but where its window is, and speaks with no other computer. From a working copy it
+is started with `cargo run -p leafpeek-overlay-program -- --page https://example.org`, in `rust/`. (Up to version 0.4.0 it was a command of `leafpeek`, which also drew views from standard input, for a host on
+another computer. Nobody used that, and it is gone.)
+
+| Option | What it does |
+|---|---|
+| `--page ADDRESS` | The one page that this overlay serves. `https`, or `http` at `localhost` and `127.0.0.1`. Only its scheme, name and port count. Without it, the page that this copy was built for (`LEAFPEEK_SITE` while building); a copy built for none ends and says that `--page` is needed |
+| `--join` | Joins the page anew: for another browser, or when the page does not know this overlay any more. The last browser that joined counts |
+| `--port NUMBER` | Another port, for tests |
+| `--version`, `--help` | Prints that and ends |
+
+**Its files** lie in the LeafPeek folder (`~/LeafPeekData`, or the folder that `LEAFPEEK_DATA` names): `overlay.json`, `overlay-page.json`, for a moment `overlay-join.html`, and its log `logs/overlay.log` with three older parts. It reads no other file there, so the
+core's setting `data_folder` does not move its log any more. An overlay that was joined with version 0.4.0 stays joined.
+
+**What it opens** in the player's browser is its own `overlay-join.html` and, after a press on Report issue, LeafPeek's issues page. It opens nothing else, whatever the page sends.
+
+### Where it draws
+
+This follows from the view's `share`:
 
 | `share` | What the overlay does |
 |---|---|
@@ -1013,34 +1035,18 @@ For a host in a page of a browser on the same computer, see the next section.
 | `{"surface": "window"}`, and the picture has the size of the game's whole window with its title bar | The picture lies on the whole window |
 | Anything else | The dock alone, with a line that says what to share. Nothing is drawn on the game, and no card |
 
-**Before play** (the view's `before_play` is true) only the dock's mark and its Show button are drawn, until the player presses Show or the game is in sight.
-
-**A server that hands on a browser's pictures** writes `share` into each view itself, such as `{"surface": "window"}`, from what the player's page says (`share.source().surface` of the share kit): with the `{"surface": "unknown"}` of
-`leafpeek host-process --browser` the overlay shows only its dock, and with no `share` at all it would lay the picture on the drawing area, which is the wrong place.
-
 - **The size fits** when each side is within 2 pixels of the window's, times 2 on a Retina screen.
 - **While the window is being resized** it does not fit for a moment. The drawings go at once, and the line comes only after 2 seconds.
 - **`overlay.log`** then has one line with the picture's size, the window's and the screen's scale.
 - **Before the first picture** nothing is said.
+- **Before play** (the view's `before_play` is true) only the dock's mark and its Show button are drawn, until the player presses Show or the game is in sight.
+- **While the game's window is not found** nothing is drawn at all. macOS before version 27 can keep the programs' names from the overlay, so that it cannot tell the game's window from others. It then says so once where it was started, and in its log.
 
-The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
-never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start and Stop send `setting` messages on standard output, as every display does, and the text size a `text_size` message, also at the first view and, with `null`, when the overlay goes; the overlay's own settings stay on this computer. An overlay that is stopped by force, or whose connection is lost, cannot say that it goes, so when others stay, send `{"type": "text_size", "size": null}` to the host for it. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
+**The mouse pointer's place,** which fades a card only while the pointer is not over it, is only read, and never sent anywhere.
 
-Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
-`data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the
-core, so "Open logs" in the settings window cannot reach `overlay.log`; open it there.
-
-## The overlay for a page in your browser
-
-`leafpeek overlay --page https://example.org` draws what a page reads that is open in a browser on the same computer. The page is the host, and
-speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
-end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below). The official web app, https://leafpeek.app, takes part.
-
-| Option | What it does |
-|---|---|
-| `--page ADDRESS` | The one page that this overlay serves. `https`, or `http` at `localhost` and `127.0.0.1`. Only its scheme, name and port count |
-| `--join` | Joins the page anew: for another browser, or when the page does not know this overlay any more. The last browser that joined counts |
-| `--port NUMBER` | Another port, for tests |
+**Its settings window** works as that of `leafpeek run`, except where the core is needed. Configure and Open logs say where these are on the page. There is no Capture, View screenshots or Open web UI. Start and Stop send `setting` messages, as every display does, and
+the text size a `text_size` message, also at the first view and, with `null`, when the overlay goes. The overlay's own settings stay in its file. The last button reads Close overlay and, after a second click, ends only this program. When an address cannot be opened, the
+window says why, and so does the log.
 
 ### Joining
 
@@ -1108,7 +1114,7 @@ the code or the key.
 - **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
 - **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
 
-Without a view the overlay shows its dock and one line that says what to do. When its port fails while it runs, that line says to start the overlay again; a page that is connected still draws. Configure and Open logs say where these are on the page.
+Without a view the overlay shows its dock and one line that says what to do. When its port fails while it runs, that line says to start the overlay again; a page that is connected still draws.
 
 ### The page's end: `@leafpeek/web/overlay`
 

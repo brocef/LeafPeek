@@ -36,7 +36,7 @@ export const SAYS: Readonly<Record<Why, string>> = {
   none: "LeafPeek's overlay does not run on this computer, or it was started for another page.",
   stranger: "What answers on this computer does not know this page. Close the overlay and start it with --join. If that does not help, another program uses its port.",
   "not taken": "The overlay did not take this page. Close the overlay and start it with --join.",
-  "overlay too old": "This overlay is too old for this page. Update LeafPeek on this computer.",
+  "overlay too old": "This overlay is too old for this page. Update the overlay on this computer.",
   "page too old": "This overlay is newer than the site. Load the page again.",
   replaced: "Another tab or browser has the overlay now.",
   lost: "The overlay was closed. This page looks for it again while it reads the game.",

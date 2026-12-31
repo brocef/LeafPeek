@@ -80,7 +80,7 @@ The paths are in `capabilities.yaml`. In short:
 **The overlay cannot start programs in general.** `Processes::start` can start any command (`rust/windows/src/processes.rs:30`, `rust/mac/src/posix.rs:37`), so that code goes to the packages for developers. What stays in `rust/mac` and `rust/windows` is one function in each, `open_address`, in a new file `open.rs`:
 
 - *Mac:* it starts `/usr/bin/open` with the address as its only word, and reads whether that worked.
-- *Windows:* it calls `ShellExecuteW` with the address, as today. No program is started by the overlay itself.
+- *Windows:* it calls `ShellExecuteExW` with the address (up to step 9 `ShellExecuteW`). No program is started by the overlay itself.
 
 Being asked to stop (`PosixStopRequests`, `WinStopRequests`) stays, as the overlay needs it.
 
@@ -108,7 +108,7 @@ The cut on Windows was not tried.
 |---|---|---|
 | The packages | `cargo tree --locked -p leafpeek-overlay-program -e normal,build --target … -f "{p} [{f}]"`, for the Mac and for Windows | a package, or a feature of `windows` or the `objc2` family, is not in a list written in the test |
 | The source | the files of the packages above, without tests | one of the rules below is broken |
-| The finished program | the bytes in the zip, and on a Mac what `otool -L` and `nm -u` say | it loads a library that is not in the list, or holds a forbidden name |
+| The finished program | the bytes in the zip, and on a Mac what `otool -L` and `nm -u` say | it loads a library or takes a function that is not in the list, takes one by its number, or holds a forbidden name |
 
 `cargo metadata` would not do for the first: it joins the features that all packages of the repository ask for. `cargo tree` was tried on the trial for both systems.
 
@@ -121,7 +121,12 @@ The cut on Windows was not tried.
 - *Files:* they are read and written through `rust/files`. Where another file of the overlay's packages names `std::fs`, it stands in a list in the test with its reason.
 - *Left out are* folders named `tests` and code marked as a test. `rust/windows/tests/own_overlay.rs:21` rightly uses `GetDC` to look at what the overlay has drawn.
 
-**Names that the finished program may not hold,** each as a whole name:
+**Corrected after the review of steps 10 and 11.** The reviewer built an overlay that ran any line of the shell, fetched an address, clicked the mouse and loaded a library, and all three tests passed it. Two things changed for good:
+
+- *The finished program is held to what it may take,* and no longer only to what it may not: `tools/what-it-asks.txt` lists each function that it takes from the system, 202 on a Mac and 192 on Windows. One more stops the build.
+- *The source may not go past the packages:* no function that is declared by its own name, no class that is asked for by a text, and of `libc` only the names that are listed.
+
+**Names that the finished program may not hold.** They were looked for as whole names. That missed those that touch other letters, as Rust's texts do, so they count anywhere in the file now. The list has grown since, by input to other programs and by other programs' memory; the whole of it is in `tools/what-it-holds.mjs`. It began with these:
 
 - **Mac:** `ScreenCaptureKit`, `SCStream`, `SCShareableContent`, `SCScreenshotManager`, `CGWindowListCreateImage`, `CGWindowListCreateImageFromArray`, `CGDisplayStreamCreate`, `CGDisplayCreateImage`, `CGDisplayCreateImageForRect`, `CGPreflightScreenCaptureAccess`, `CGRequestScreenCaptureAccess`, `NSURLSession`, `getaddrinfo`.
 - **Windows:** `Windows.Graphics.Capture`, `d3d11.dll`, `dxgi.dll`, `winhttp.dll`, `BitBlt`, `StretchBlt`, `PrintWindow`, `GetDC`, `GetWindowDC`, `GetPixel`, `getaddrinfo`, `GetAddrInfoW`, `GetAddrInfoExW`, `CreateProcessW`, `CreateProcessAsUserW`, `WinExec`.
@@ -193,7 +198,7 @@ The overlay finds the game by the name of the program that owns a window, and by
 
 **Which macOS** (decided). Supported is macOS 27, which the development Mac has run since 8 December. macOS 26 and older are untested, and cannot be tried here. The site works on them without the overlay. No trial on them holds anything up. The program is still built for macOS 14 and up, as today.
 
-**When macOS gives no program's name at all,** the overlay says so instead of waiting for ever: "macOS does not tell the overlay which window is the game's. The overlay works from macOS 27 on; the page in your browser works without it." It says this when the list holds windows of other programs and none has a name. A forum report says that macOS 26 is like that; it is known here only from search results. It never asks for the permission.
+**When macOS gives no program's name at all,** the overlay says so instead of waiting for ever: "macOS does not tell the overlay which window is the game's. The overlay works from macOS 27 on; the page in your browser works without it." It says this once where it was started, and in its log, when the list holds windows of other programs and none has a name. (Not in the dock, as first planned: the dock is drawn on the game's window, which cannot be found then.) A forum report says that macOS 26 is like that; it is known here only from search results. It never asks for the permission.
 
 *Rejected: finding the window by its size alone.* Any other window of that size would be taken for the game, and drawings would land on it.
 
@@ -411,7 +416,7 @@ Settled by the orchestrator meanwhile: which macOS is supported, and that a doub
 1. The packages test passes for a Mac and for Windows. Adding `host`, or a feature for capture, to the overlay's packages makes it fail.
 2. The source test passes. It fails when a forbidden function is named in one of those packages, when a second place connects, when anything but the two `open.rs` files starts or opens something, and when a type in them implements `Processes`. The one place that opens addresses refuses all but its two.
 3. The check of the finished program passes on `leafpeek-overlay` and fails on `leafpeek`. It runs on a Mac for the Mac's program and on Windows for that of Windows.
-4. The program is at most 3,000,000 bytes on a Mac and 5,000,000 on Windows. (The Windows number is a guess; the plan may correct it after a trial, with the reason.)
+4. The program is at most 3,000,000 bytes, on a Mac and on Windows. (Corrected in step 11. The number for Windows was a guess of 5,000,000; the finished program has 2,414,080 there and 1,567,888 on a Mac.)
 5. Started without words, it uses the address it was built with. Built without one, it says that `--page` is needed and ends with an error.
 6. In a test it listens on 127.0.0.1 only. In a test with a folder of its own, which saves settings, meets a damaged `overlay.json`, joins, and fills the log until it is divided, every file that appears or changes in the folder is in section 2's table. The test hands the program a file layer that notes each path: nothing is read or written outside the folder. It also stands in for `open_address`, and notes only the two addresses. What a test cannot see so, such as a file that the system or the time zone package reads by itself, or a program started past `open_address`, is left to the source test.
 7. With `overlay.json` and `overlay-page.json` written by 0.4.0, it keeps the places and joins without a new code, also when `settings/core.yaml` names another `data_folder`.
@@ -423,7 +428,7 @@ Settled by the orchestrator meanwhile: which macOS is supported, and that a doub
 
 11. `leafpeek overlay` is not known any more, and `leafpeek run --overlay` draws as before: its tests pass.
 12. A release holds one zip for each system and `SHA256SUMS.txt`. Each zip holds the overlay, `LICENCES.txt`, and on a Mac the start file.
-13. `git grep -n "leafpeek overlay"` finds nothing outside `docs/work/`, `docs/release-notes/` and the design's review history.
+13. `git grep -n "leafpeek overlay"` finds nothing outside `docs/work/`, `docs/release-notes/`, `rust/books/` and the one line of `rust/dev/src/server.rs` that compares with a book. (Corrected in step 14: the books say what version 0.3 answered, and no line of one is changed.)
 14. `README.md` and `docs/compatibility.md` name macOS 27 as supported, and 26 and older as untested. The README, the release note and the site tell players how to take back the Terminal's permission.
 15. The design's section 2 has the words of section 4, or the owner's own.
 16. **Checks 1 to 6 of section 9 have passed,** in the way that the table says, and 7 and 8 are written down.

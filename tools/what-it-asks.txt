@@ -1,0 +1,53 @@
+# Every function that the finished overlay may take from the system when it is loaded: these and no others (tools/what-it-holds.mjs). One that is new here gives the overlay something that it could not do before. Find out
+# which code asks for it, and what it can do, before you write it down: this list is what players were promised (docs/design.md, section 2). One that is gone is told by `npm run test:program`; take it out.
+#
+# LeafPeek's own code, the packages from outside and Rust's library ask for these. Rust's library brings some that LeafPeek never calls, among them those that start a program (posix_spawnp, fork, execvp).
+
+[mac]
+__error __sincos_stret _dyld_get_image_header _dyld_get_image_name _dyld_get_image_vmaddr_slide _dyld_image_count _exit _NSGetArgc _NSGetArgv _NSGetEnviron _tlv_atexit _tlv_bootstrap _Unwind_Backtrace
+_Unwind_DeleteException _Unwind_GetDataRelBase _Unwind_GetIP _Unwind_GetIPInfo _Unwind_GetLanguageSpecificData _Unwind_GetRegionStart _Unwind_GetTextRelBase _Unwind_RaiseException _Unwind_Resume
+_Unwind_SetGR _Unwind_SetIP abort accept bind bzero calloc CCRandomGenerateBytes CFArrayCreate CFArrayGetCount CFArrayGetValueAtIndex CFRelease CFRetain CGContextConvertRectToDeviceSpace
+CGContextConvertRectToUserSpace CGWindowListCopyWindowInfo CGWindowListCreateDescriptionFromArray chdir chroot class_addIvar class_addMethod class_addProtocol class_getInstanceVariable class_getName
+class_isMetaClass clock_gettime close closedir connect dirfd dispatch_release dispatch_semaphore_create dispatch_semaphore_signal dispatch_semaphore_wait dispatch_time dlsym dup dup2 execvp exit fcntl
+fdopendir flock fork free fstat fstatat fsync ftruncate getcwd getenv getpid getpwuid_r getsockname getsockopt getuid ioctl ivar_getOffset kCGWindowAlpha kCGWindowBounds kCGWindowIsOnscreen
+kCGWindowLayer kCGWindowNumber kCGWindowOwnerName kCGWindowOwnerPID linkat listen lseek lstat malloc memcmp memcpy memmove memset mkdir mmap mprotect munmap NSBackgroundColorAttributeName
+NSCalibratedRGBColorSpace NSDefaultRunLoopMode NSFontAttributeName NSFontWeightBold NSFontWeightMedium NSFontWeightRegular NSFontWeightSemibold NSForegroundColorAttributeName NSFrameRect
+NSImageHintInterpolation NSRectFill objc_alloc objc_allocateClassPair objc_autoreleasePoolPop objc_autoreleasePoolPush objc_disposeClassPair objc_getClass objc_getProtocol objc_msgSend
+objc_msgSendSuper objc_registerClassPair objc_release objc_retain objc_retainAutoreleasedReturnValue object_getClass open openat opendir pause pipe poll posix_memalign posix_spawn_file_actions_adddup2
+posix_spawn_file_actions_destroy posix_spawn_file_actions_init posix_spawnattr_destroy posix_spawnattr_init posix_spawnattr_setflags posix_spawnattr_setpgroup posix_spawnattr_setsigdefault
+posix_spawnp pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize pthread_cond_broadcast pthread_cond_destroy pthread_cond_timedwait_relative_np pthread_create pthread_detach
+pthread_get_stackaddr_np pthread_get_stacksize_np pthread_join pthread_main_np pthread_mutex_destroy pthread_mutex_init pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock
+pthread_mutexattr_destroy pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np pthread_threadid_np read readdir readlink readv realloc realpath$DARWIN_EXTSN recv rename
+rmdir sched_yield sel_getName sel_registerName send setgid setgroups setpgid setsid setsockopt setuid shutdown sigaction sigaddset sigaltstack sigemptyset signal socket stat strerror_r strlen sysconf
+sysctlbyname uname unlink unlinkat waitpid write writev
+
+# Of each library its functions. The library's name counts in any capitals, since the file has kernel32.dll twice, as kernel32.dll and KERNEL32.dll.
+[windows]
+api-ms-win-core-synch-l1-2-0.dll: WaitOnAddress WakeByAddressAll WakeByAddressSingle
+bcryptprimitives.dll: ProcessPrng
+dwmapi.dll: DwmGetWindowAttribute
+gdi32.dll: CreateCompatibleDC CreateDIBSection CreateFontW DeleteDC DeleteObject GdiFlush GetGlyphIndicesW GetTextExtentPoint32W GetTextMetricsW SelectObject SetBkMode SetTextColor TextOutW
+kernel32.dll: AddVectoredExceptionHandler CloseHandle CreateDirectoryW CreateFileW CreateHardLinkW CreateMutexA CreateThread DeleteFileW EncodePointer ExitProcess FindClose FindFirstFileExW
+  FindNextFileW FlsAlloc FlsFree FlsSetValue FlushFileBuffers FormatMessageW FreeEnvironmentStringsW FreeLibrary GetCommandLineW GetConsoleMode GetConsoleOutputCP GetConsoleProcessList
+  GetConsoleWindow GetCurrentDirectoryW GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId GetDynamicTimeZoneInformation GetEnvironmentStringsW GetEnvironmentVariableW
+  GetFileInformationByHandle GetFileInformationByHandleEx GetFileType GetFinalPathNameByHandleW GetFullPathNameW GetLastError GetLogicalDrives GetModuleFileNameW GetModuleHandleA GetModuleHandleExW
+  GetModuleHandleW GetProcAddress GetProcessHeap GetStdHandle GetSystemTimeAsFileTime GetSystemTimePreciseAsFileTime HeapAlloc HeapFree HeapReAlloc IsThreadAFiber LoadLibraryA LoadLibraryExA
+  LockFileEx lstrlenW MoveFileExW MultiByteToWideChar QueryDosDeviceW QueryPerformanceCounter QueryPerformanceFrequency ReadConsoleW ReleaseMutex RemoveDirectoryW RtlCaptureContext
+  RtlLookupFunctionEntry RtlVirtualUnwind SetConsoleCtrlHandler SetEnvironmentVariableW SetFileInformationByHandle SetFilePointerEx SetFileTime SetHandleInformation SetLastError SetStdHandle
+  SetThreadStackGuarantee SwitchToThread TerminateProcess WaitForSingleObject WaitForSingleObjectEx WideCharToMultiByte WriteConsoleW
+ntdll.dll: NtOpenFile NtQueryVolumeInformationFile NtReadFile NtWriteFile RtlGetVersion RtlNtStatusToDosError
+ole32.dll: CoInitializeEx CoUninitialize
+oleaut32.dll: GetErrorInfo SysFreeString SysStringLen
+shell32.dll: ShellExecuteExW
+user32.dll: ClientToScreen CreateWindowExW DefWindowProcW DestroyWindow DispatchMessageW EnumWindows GetClassNameW GetClientRect GetCursorPos GetMessagePos GetMessageW GetWindow GetWindowLongPtrW
+  GetWindowRect IsIconic IsWindow IsWindowVisible LoadCursorW MonitorFromRect MsgWaitForMultipleObjectsEx PeekMessageW PostQuitMessage RegisterClassExW ReleaseCapture SetCapture
+  SetProcessDpiAwarenessContext SetThreadDpiAwarenessContext SetWindowPos ShowWindow TranslateMessage UpdateLayeredWindowIndirect
+userenv.dll: GetUserProfileDirectoryW
+ws2_32.dll: accept bind closesocket connect getsockname getsockopt ioctlsocket listen recv select send setsockopt shutdown WSAGetLastError WSASocketW WSAStartup
+
+# Microsoft's C library, which is linked into the program, asks for these; neither LeafPeek's code nor Rust's library names them. They can change with the version of Microsoft's build tools, without a change here. So
+# one of these that is gone is no fault. LoadLibraryExW stands here, and LoadLibraryA and GetProcAddress above: what is asked for with them by name is in no list, and the finished file is searched for forbidden names too.
+[windows, Microsoft's C library]
+kernel32.dll: CompareStringW DeleteCriticalSection EnterCriticalSection FlsGetValue GetACP GetCommandLineA GetCPInfo GetOEMCP GetStartupInfoW GetStringTypeW HeapSize
+  InitializeCriticalSectionAndSpinCount InitializeCriticalSectionEx InitializeSListHead IsDebuggerPresent IsProcessorFeaturePresent IsValidCodePage LCMapStringW LeaveCriticalSection LoadLibraryExW
+  RaiseException RtlPcToFileHeader RtlUnwindEx SetUnhandledExceptionFilter TlsAlloc TlsFree TlsGetValue TlsSetValue UnhandledExceptionFilter VirtualProtect WriteFile

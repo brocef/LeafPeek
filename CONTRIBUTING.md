@@ -47,9 +47,17 @@ LeafPeek is written in Rust, and its web pages in TypeScript.
 Run every command of this page **in the folder `rust/`**, unless it says otherwise. Only there do cargo and rustup see which compiler and which options count.
 
 ```sh
-cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source
+cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source, which takes its own pictures of the game
 cargo dev                                            # lists the developers' commands
 ```
+
+**To try what players get,** start the official web app on your computer with `npm run dev` in `official-web-app/` ([its guide](official-web-app/docs/development.md) says what it needs, and how to sign in by a name alone), open http://localhost:3000 in Chrome, and start the overlay for it:
+
+```sh
+cargo run --release -p leafpeek-overlay-program -- --page http://localhost:3000
+```
+
+**Which package may hold what:** all that takes pictures, starts programs, reads titles of windows or uses https is in `rust/mac-dev/` and `rust/windows-dev/`, and the overlay uses neither. `rust/mac/` and `rust/windows/` hold only what the overlay needs too ([design, section 5](docs/design.md#5-platform-layer)).
 
 `cargo dev` stands for `cargo run --profile books -p leafpeek-dev --`. That build is nearly as fast as the one that is given out, and takes a fraction of its time.
 
@@ -325,9 +333,29 @@ settings window, and it stays on.
 
 ## Building LeafPeek as it is given out
 
-`node tools/build-program.mjs`, at the repository's top, builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
-program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
-code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
+`node tools/build-program.mjs --site https://example.org`, at the repository's top, builds the overlay for the computer it runs on, from the commit that is checked out, into `build/release/<version>/`: a zip with
+`leafpeek-overlay`, `LICENCES.txt` and, for a Mac, `Start the overlay.command`; and `SHA256SUMS.txt`. `--site` names the page that this copy draws for when it is started without `--page`, as by a double click. The program
+`leafpeek` is for developers, and is not given out.
+
+It takes about a minute, and publishes nothing. It stops when
+
+- a built file would tell of this computer's folders or user. So no code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`;
+- the overlay loads a library or takes a function from the system that is not in `tools/what-it-asks.txt`, or holds a name by which it could take pictures, ask another computer, send input or read another program;
+- it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`);
+- `LICENCES.txt` does not fit what the program holds.
+
+**At its end it says why what it made is no release,** as long as it knows of a reason, and the zip then goes into `build/no-release/<version>/`. So a zip in `build/release/` had no such reason when it was built. The reasons:
+the number ends in `-dev`, there is no `--site`, something is not committed, the commit is not in `origin/main` (or in `main`, where there is no `origin/main`), the release notes are missing or some still wait, or a line stands in `tools/no-release-yet.txt`. When a change must not be released before another one, add a line there, and delete it with the change that it waits for.
+
+**The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
+
+- **What it is built from:** `cargo dev test` compares its packages, and the features of those that speak with the system, with a list (`rust/dev/tests/repository/overlay_alone/packages.rs`).
+- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why. Each function of `libc` that is used is listed there too.
+- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It fails
+  too when the other system's packages were never fetched (`cargo fetch`, in `rust/`), and on a computer that LeafPeek is not given out for. It is apart from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
+
+Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review. On Windows, a new version of Microsoft's build tools can bring a new function without any change here; those of
+its C library stand in a part of their own in `tools/what-it-asks.txt`. None of the tests sees a name that somebody hides on purpose, by putting it together while the program runs: only a review does.
 
 ## Making a version
 
@@ -350,21 +378,21 @@ part to raise:
    `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
    them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
    (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
-3. **The README.** Change the version and the link to its notes under "Status and limitations". A test of `leafpeek-dev` fails
+3. **The README.** Change the version and the link to its notes under "Status and limitations", and delete the paragraph that says that the overlay "is not out yet as a program of its own". A test of `leafpeek-dev` fails
    until steps 1 to 3 agree, once the number has no `-dev`.
-4. **The checks.** All of these must pass: `cargo dev test` on a Mac and on Windows, `npm test`, and `tcw validate`.
+4. **The checks.** All of these must pass: `cargo dev test` and `npm run test:program` on a Mac and on Windows, `npm test`, and `tcw validate`.
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Name the site with `--site https://leafpeek.app`. Neither may say "This is no release", so run `git fetch` first, and take the zips from `build/release/`. Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
-   shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt
+   shasum -a 256 leafpeek-overlay-*.zip > SHA256SUMS.txt
    ```
 8. **A draft of the release** with these three files. Only those who can write to the repository see a draft. In the folder of the files, with the commit's full number:
 
    ```sh
-   gh release create v<version> --draft --target <commit> --title "LeafPeek <version>" --notes-file <repository>/docs/release-notes/v<version>.md leafpeek-<version>-mac-arm64.zip leafpeek-<version>-windows-x64.zip SHA256SUMS.txt
+   gh release create v<version> --draft --target <commit> --title "LeafPeek <version>" --notes-file <repository>/docs/release-notes/v<version>.md leafpeek-overlay-<version>-mac-arm64.zip leafpeek-overlay-<version>-windows-x64.zip SHA256SUMS.txt
    ```
 
    If there is a draft already, as from a trial, delete that one first. A second one would stand beside it.
@@ -391,10 +419,10 @@ Nothing is published to a package registry such as PyPI or npm. Never move a tag
 ## Reporting problems
 
 Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report
-issue** button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you
+issue** button opens the same page. Say which version you have (it stands under LeafPeek's name on the page; for the overlay, `leafpeek-overlay --version`) and which system you use, what you
 did, what you expected and what happened.
 
-Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
+Attach the relevant part of the log: on the site "Save the log", for the overlay `logs/overlay.log` in the LeafPeek folder, and for `leafpeek run` `logs/core.log`, or `logs/plugins/<name>.log`, in the data folder. Do not attach whole
 pictures of the game: crop and blur other players' names first.
 
 ## License

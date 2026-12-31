@@ -22,6 +22,7 @@
     "build:reader-page": "npm run build:reader-page -w @leafpeek/local-app",
     "test": "npm run build && npm run build:kit && npm run test --workspaces --if-present && npm run typecheck --workspaces --if-present && node web/library/scripts/import-check.mjs && node --test \"tests/node/*.test.mjs\"",
     "test:browser": "node --test --test-concurrency=3 \"tests/browser/*.test.mjs\"",
+    "test:program": "node --test \"tests/program/*.test.mjs\"",
     "check:next": "npm run build && npm run build -w @leafpeek/next-check"
   }
 }

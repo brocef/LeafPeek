@@ -194,10 +194,10 @@ fn who_does_not_read_the_answer_is_given_up() {
 fn a_port_that_another_program_serves_is_refused_for_every_address_too() {
     let other = TcpListener::bind((HERE, 0)).unwrap();
     let port = other.local_addr().unwrap().port();
-    for (address, own) in [(HERE, None), (EVERYWHERE, None), (EVERYWHERE, Some(HERE))] {
-        assert_eq!(listen(&Here, address, port, own).err().unwrap().kind(), ErrorKind::AddrInUse);
+    for address in [HERE, EVERYWHERE] {
+        assert_eq!(listen(&Here, address, port).err().unwrap().kind(), ErrorKind::AddrInUse);
     }
-    listen(&Here, HERE, 0, None).unwrap();
+    listen(&Here, HERE, 0).unwrap();
 }
 
 #[test]

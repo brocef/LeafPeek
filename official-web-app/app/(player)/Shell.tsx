@@ -136,7 +136,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} />}
       top={top} overlayTooOldForFiles={overlayNow.link?.leavesOutFiles}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
-      {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}
+      {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} official={official} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>

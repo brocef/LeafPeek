@@ -440,20 +440,6 @@ fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_bef
     assert!(lines[2].contains("LEAFPEEK_DEVELOPMENT") && lines.last().unwrap().ends_with("LeafPeek shut down"), "{log}");
 }
 
-#[test]
-fn a_port_that_is_taken_ends_the_overlay_in_one_line_and_leaves_the_first_ones_file() {
-    let folder = Folder::new();
-    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let port = taken.local_addr().unwrap().port();
-    std::fs::write(folder.0.join("overlay-join.html"), "the first overlay's").unwrap();
-    let words = ["overlay", "--page", "https://example.org", "--port", &port.to_string()];
-    let run = run(&folder.0, &words);
-    assert_eq!(run.ended.join().unwrap(), 1);
-    let says = format!("Port {port} is taken: LeafPeek's overlay already runs, or another program uses it.\n");
-    assert!(run.errors.lock().unwrap().ends_with(&says), "{}", run.errors.lock().unwrap());
-    assert!(folder.0.join("overlay-join.html").exists());
-}
-
 fn set(port: u16, setting: &str) {
     assert_eq!(asked(port, "POST /send", setting).0, "HTTP/1.0 204 No Content");
 }

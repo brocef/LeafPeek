@@ -20,7 +20,7 @@ use hosted::Played;
 use overlay::Ask;
 use overlay::settings::OverlaySettings;
 use system::Shape;
-use system::desktop::Target;
+use system::place::Target;
 use types::{Accepted, Description, DraggedItem, EquipmentNumbers, Fitting, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, ToSell, Value};
 
 const ITEMS: [&str; 6] = ["Red Potion", "Blue Potion", "Leaf", "Tree Branch", "White Potion", "Orange Potion"];

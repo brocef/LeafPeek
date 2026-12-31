@@ -1,1 +1,1 @@
-Finding the game window and taking pictures of it on the same computer, through the platform layer.
+Finding the game window and taking pictures of it on the same computer, through the platform layer. It is for people who develop LeafPeek, and is not given out: for players the browser takes the pictures.

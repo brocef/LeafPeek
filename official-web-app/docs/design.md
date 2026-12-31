@@ -12,8 +12,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek is a general library for developers. This app is LeafPeek's own live site, which others may host or run on their own computer. It is nothing to
   build on.
-- **The app uses the library through what the library offers everyone**: the package `@leafpeek/web`, and later the command `leafpeek host-process` and the
-  share page's code. It imports no other file of the repository (`test/plain/imports.test.ts`).
+- **The app uses the library through what the library offers everyone**: the package `@leafpeek/web`. It imports no other file of the repository (`test/plain/imports.test.ts`).
 - **The library never uses or names the app's code.** A test of the library fails when it does, and when the root's npm files hold the app.
 - **It serves few players.** One modest computer, later with a limit and a queue. What pays off only for many players is left out.
 
@@ -121,7 +120,7 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 
 ## The overlay on the game
 
-Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player's computer, draws on the game what the page reads. The spec is that of `2026-12-22-the-overlay-beside-the-web-app-on-the` under `docs/work/`.
+Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player's computer (`leafpeek-overlay`, `rust/overlay-program/` in the repository), draws on the game what the page reads. The spec is that of `2026-12-22-the-overlay-beside-the-web-app-on-the` under `docs/work/`.
 
 **The library has the connection** (`@leafpeek/web/overlay`; the messages and the proofs are in the repository's `docs/displays.md`, "The overlay for a page in your browser"). The class `Overlay` in `app/(player)/overlay.ts`, without React, says when it is used.
 
@@ -157,10 +156,13 @@ Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player'
 - Another tab hears of a new key, or that it was deleted, by the event `storage`.
 - "Forget the overlay", on the page about it, takes away the key alone and ends the connection. Deleting the account, one's own data, or all data on `/privacy` takes it away too.
 
-**The page `#/overlay`** says how the overlay is started, with this site's own address in the line, how it stands with it, and what helps. The texts are in `overlay-words.ts`, and most of what went wrong is told in the library's words.
+**The page `#/overlay`** says where the overlay is found, how it is started, how it stands with it, and what helps. The texts are in `overlay-words.ts`, and most of what went wrong is told in the library's words.
 
+- **On the official site a double click comes first,** and a line to type second. The program that LeafPeek gives out is built for that site, so on any other the page names the line alone. The line always holds this site's own address, so it is right for every copy of the program.
+- **A browser without a key also reads where the download is** and what the system says at the first start. The download is the newest release, and the page names no number.
+- **On a Mac it says how to take back the Terminal's permission to record the screen.** LeafPeek up to 0.4.0 needed that, and the overlay does not.
 - **The line ends in `--join` as long as this browser has no key,** and from when the overlay has refused the key until it takes one: only then does an overlay that has a key of its own make a new code. `refused` in `overlay.ts` remembers it, since the player closes the overlay in between.
-- **It names the program by its place in LeafPeek's folder,** since a new window does not know `leafpeek` alone. A test compares it with the README.
+- **It names the program by its place in the overlay's folder,** since a new window does not know `leafpeek-overlay` alone. A test compares the line with the program's own source.
 - **The strip has one line,** only while the page reads, when this browser is joined and something is wrong that the player can mend. An overlay that does not run is nothing wrong.
 
 ## The pages' policy

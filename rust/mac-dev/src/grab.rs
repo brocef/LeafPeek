@@ -58,6 +58,8 @@ impl Placed {
         let gone = || CaptureFailure::new(CaptureReason::WindowGone, "");
         let info = info.ok_or_else(gone)?;
         let (bounds, current) = (info.bounds.ok_or_else(gone)?, window_from_info(&info).ok_or_else(gone)?);
+        // A title is read when the window is looked for, and not for each picture.
+        let current = GameWindow { title: window.title.clone(), ..current };
         Ok(Self { bounds, current, scale: scale_at(bounds, &screens) })
     }
 
@@ -67,13 +69,13 @@ impl Placed {
         (side(self.bounds.width), side(self.bounds.height))
     }
 
-    #[cfg(all(target_os = "macos", feature = "lasting"))] // for `stream` alone
+    #[cfg(target_os = "macos")] // for `stream` alone
     pub(crate) fn window(&self) -> &GameWindow {
         &self.current
     }
 
     /// Whether a picture of the window has the same size as at another moment, and the game's drawing the same place and size in it.
-    #[cfg(all(target_os = "macos", feature = "lasting"))]
+    #[cfg(target_os = "macos")]
     pub(crate) fn is_as_large_as(&self, other: &Self) -> bool {
         let inside = |placed: &Self| (placed.size(), placed.current.drawing, placed.current.screen.y - placed.bounds.y);
         self.scale == other.scale && inside(self) == inside(other)

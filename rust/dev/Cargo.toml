@@ -19,7 +19,7 @@ files.workspace = true
 helpers.workspace = true
 host.workspace = true
 frames.workspace = true
-mac-dev = { workspace = true, features = ["lasting"] }
+mac-dev.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 overlay.workspace = true

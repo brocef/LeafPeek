@@ -14,7 +14,7 @@ use types::{Json, Object};
 
 use super::menu::{Menu, whole_seconds};
 use super::tasks::{Computer, Kind, Task, read_all, steps};
-use crate::events::general;
+use python::general;
 
 /// Seconds for which the last answer is shown.
 const SHOWN: f64 = 10.0;

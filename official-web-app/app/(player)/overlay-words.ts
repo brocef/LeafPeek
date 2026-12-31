@@ -1,19 +1,35 @@
 // Every text about the overlay on the game that a player reads on the site, apart from the parts that draw them. What went wrong is mostly told in the library's own words (`SAYS`).
 import { SAYS, type OverlayState, type Why } from "@leafpeek/web/overlay";
 import { JOINS_ANEW, type OverlayNow, type Refusal } from "./overlay.ts";
-import { LEAFPEEK_ITSELF } from "./sharing-words.ts";
 
 export const TO_THE_OVERLAY = "Overlay on the game";
 export const TITLE = "Overlay";
-export const WHAT_IT_IS = "The overlay is a LeafPeek program on your computer. It draws on top of the game what this page reads, so that you see it while you play.";
-export const WHERE_IT_GOES = "Your browser hands it to the overlay on this computer. It does not go over the internet.";
-export const startIt = (onMac: boolean): string => `To start the overlay, open ${onMac ? "Terminal" : "PowerShell"} in LeafPeek's folder, and type this line:`;
-export const UPDATE_IT = "To update LeafPeek, stop it and close the overlay. Download the new version, unpack it, and then start the overlay again in the new folder.";
-export const HOW_TO_UPDATE = "How to update LeafPeek";
-/** What its README says under "Updating". */
-export const UPDATING = `${LEAFPEEK_ITSELF}#updating`;
-export const HOW_TO_INSTALL = "How to install LeafPeek";
-export const INSTALL = `${LEAFPEEK_ITSELF}#install`;
+export const WHAT_IT_IS = "The overlay is a small program for your computer. It draws on top of the game what this page reads, so that you see it while you play. You can use this site without it.";
+export const WHERE_IT_GOES = "Your browser hands what it reads to the overlay on this computer. That does not go over the internet. The overlay itself takes no pictures of your screen.";
+
+export const DOWNLOAD_IT = "Download the newest version";
+/** The newest release, whatever its number. */
+export const DOWNLOAD = "https://github.com/brocef/LeafPeek/releases/latest";
+export const getIt = (onMac: boolean): string => (onMac
+  ? "For macOS 27 or later, on a Mac with an M1 processor or later. Take the file whose name ends in mac-arm64.zip, and open it. A folder appears beside it. Keep it where you like."
+  : "For Windows 11, on a PC with an Intel or AMD processor. Take the file whose name ends in windows-x64.zip. Right-click it, choose Extract All, and keep the new folder where you like.");
+/** What the system says at the first start of a file from the internet that nobody has paid Apple or Microsoft to vouch for. */
+export const warned = (onMac: boolean): string => `${onMac
+  ? "The first time, macOS refuses to open it, because LeafPeek is not signed: Apple cannot say who made it. Open System Settings > Privacy & Security, scroll down and press Open Anyway. macOS may ask a second time."
+  : "The first time, Windows says \"Windows protected your PC\", because LeafPeek is not signed: Microsoft cannot say who made it. Press More info, then Run anyway."} Do this only for a file from LeafPeek's release page.`;
+/** The file for a double click, as Finder and Windows' Explorer show it. */
+export const doubleClick = (onMac: boolean): string => `Double-click "${onMac ? "Start the overlay" : "leafpeek-overlay"}" in the overlay's folder. A ${onMac ? "Terminal " : ""}window opens. Leave it open while you play. Closing it ends the overlay.`;
+/** Above the line for the Terminal. The program that LeafPeek gives out is built for the official site, so a double click serves no other. And it opens no tab where it has a key for the site already, from another browser for example.
+ * @param joins as for `startLine` */
+export const typeIt = (official: boolean, joins: boolean, onMac: boolean): string => `${
+  !official ? "Start the overlay with a line that you type. A double click would start it for LeafPeek's own site, and not for this one."
+    : joins ? "If no new tab opens in your browser, close that window, and start the overlay with a line that you type."
+      : "You can also start it with a line that you type."} ${onMac
+  ? "Open Terminal, type cd and a space, drag the overlay's folder into the window, and press Return. Then type this line:"
+  : "Right-click an empty place in the overlay's folder, and choose Open in Terminal. Then type this line:"}`;
+/** For players of version 0.4.0 and before, on a Mac: that program took pictures of the screen itself. */
+export const TAKE_BACK = "Did you allow Terminal to record your screen for an earlier LeafPeek? The overlay does not need that. If you need it for nothing else, turn Terminal off under System Settings > Privacy & Security > Screen & System Audio Recording.";
+export const UPDATE_IT = "To update the overlay, close it. Download the newest version, unpack it, and start the overlay in the new folder. Its settings stay. You can delete the old folder.";
 export const CONNECT = "Connect the overlay";
 export const CONNECT_WITH = "Connect with this address";
 export const NOT_NOW = "Not now";
@@ -22,8 +38,8 @@ export const FORGET = "Forget the overlay";
 export const NOT_HERE = "The overlay works together with Chrome and Edge. If it has opened this page, open the address that it printed in one of them.";
 
 /** Above the field for the address that the overlay printed. */
-export const PASTE_IT = "Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed where you started it. It works once, and for 10 minutes.";
-/** On Windows. PowerShell copies what is marked with Ctrl+C, and without a mark that closes the overlay. */
+export const PASTE_IT = "Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, for at most 10 minutes, and only while the overlay that printed it runs.";
+/** On Windows. Its window copies what is marked with Ctrl+C, and without a mark that closes the overlay. */
 export const HOW_TO_COPY = "To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay.";
 export const ADDRESS = "Address from the overlay";
 /** What is said of a pasted text with which nothing was done.
@@ -33,15 +49,15 @@ export const REFUSED: Readonly<Record<Refusal, (site: string) => string>> = {
   "another site": () => "This address is for another site. Start the overlay with the line above, and paste the address that it prints then.",
 };
 
-/** The line that starts the overlay for this site, typed in LeafPeek's folder: a terminal does not look there for `leafpeek` alone.
+/** The line that starts the overlay for this site, typed in the overlay's folder: a terminal does not look there for `leafpeek-overlay` alone. It names the site also where a double click would do, so it is right for every copy of the program.
  * @param joins whether the two have to be joined anew: only so does an overlay that still has a key of its own make a new code */
-export const startLine = (site: string, joins: boolean, onMac: boolean): string => `.${onMac ? "/" : "\\"}leafpeek overlay --page ${site}${joins ? " --join" : ""}`;
+export const startLine = (site: string, joins: boolean, onMac: boolean): string => `.${onMac ? "/" : "\\"}leafpeek-overlay --page ${site}${joins ? " --join" : ""}`;
 
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const ALLOW = "If your browser asks whether this site may access other apps on this device, choose Allow.";
-const NOT_JOINED = "This browser and the overlay are not joined. Start the overlay with the line above. It opens this site in a new tab: press Connect the overlay there. If you share the game in this tab, this tab then connects by itself.";
+const NOT_JOINED = "This browser and the overlay are not joined. Start the overlay as it says above. It opens this site in a new tab: press Connect the overlay there. If you share the game in this tab, this tab then connects by itself.";
 /** Whoever has an address to paste must not read this as "close it": the address works only while that overlay runs. */
-const RUNS_ALREADY = "Does an overlay run already that printed no address? Close it first: press Ctrl+C where you started it.";
+const RUNS_ALREADY = "Does an overlay run already that printed no address? Close its window first.";
 const WAITS = "This browser and the overlay know each other. They connect by themselves while the overlay runs and this page reads the game.";
 const TAKE_IT_BACK = "To have it here, share the game here again.";
 /** The usual end of a joining: the tab that reads the game has got the key and the overlay. */
@@ -55,7 +71,7 @@ const NOT_READING = "Share the game, and it draws. If LeafPeek is open in anothe
 
 /** The overlay opens the computer's usual browser, which need not be the one that shares the game. Told only where this page does not read it: before the press, and after it. */
 const DO_NOT_PRESS = "If you share the game in another browser, do not press here. Paste the address there, under Overlay on the game.";
-const WRONG_BROWSER = "If you share the game in another browser, close the overlay and start it again with --join at the end of the line. Then paste the new address there, under Overlay on the game.";
+const WRONG_BROWSER = "If you share the game in another browser, close the overlay and start it again with the line above and --join at its end. Then paste the new address there, under Overlay on the game.";
 const NOTHING_TO_DO = "If the overlay works with another browser already, you need nothing here.";
 
 /** Here a press can help. After a refusal too: the player has changed it in the browser meanwhile. */
@@ -79,7 +95,7 @@ export type Said = {
   field: boolean;
   /** Whether the line to start the overlay ends in `--join`. */
   joins: boolean;
-  /** Whether it stands there how LeafPeek is updated. */
+  /** Whether it stands there how the overlay is updated. */
   updates: boolean;
 };
 
