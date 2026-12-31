@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { manifestOf } from "@leafpeek/plugin-kit/running";
-import { event, play, state, tableTexts } from "@leafpeek/plugin-kit/testing";
+import { event, play, playInTurn, state, tableTexts } from "@leafpeek/plugin-kit/testing";
 
 const TREE = join(import.meta.dirname, "..", "..");
 const EXAMPLES = join(TREE, "examples", "plugins");
@@ -34,6 +34,15 @@ const SHOWN = {
     check: ({ panel, shapes }) => {
       assert.deepEqual(shapes, [{ shape: "outline", x: 320, y: 210, width: 200, height: 40, tone: "good" }]);
       assert.deepEqual(panel.map(({ rows }) => rows.map(({ cells }) => cells.slice(0, 2))), [[["Red Potion", { price: 90 }], ["Leaf", { price: 5 }]]]);
+    },
+  },
+  "shopping-list.js": {
+    settings: { count: 1500 },
+    files: { "list.json": '[{"name":"Leaf","left":2000},{"name":"Red Potion","left":7}]' },
+    told: [["Leaf", 1200], ["Red Potion", 9], ["Opal", 1]].map(([item, count]) => event("item_gained", { item, count })),
+    check: ({ panel }, files) => {
+      assert.deepEqual(panel[1].rows.map(({ cells }) => cells.slice(0, 2)), [["Leaf", "800"], ["Red Potion", "done"]]);
+      assert.deepEqual(files, { "list.json": '[{"name":"Leaf","left":800},{"name":"Red Potion","left":0}]' });
     },
   },
   "npc-value.js": {
@@ -64,29 +73,29 @@ function folderFor(t) {
   return folder;
 }
 
-function runs(file) {
+async function runs(file) {
   const name = file.split(/[/\\]/).at(-1);
   assert.ok(SHOWN[name], `${name} is new: say in SHOWN what it has to show`);
   const manifest = said(read(file));
   for (const needed of ["name", "title", "version", "kit", "reads"]) assert.ok(needed in manifest, `${name} has no ${needed}`);
-  const { last, log } = play(pathToFileURL(file), [...EVENING, ...(SHOWN[name].told ?? []), NOW], { settings: SHOWN[name].settings, tables: tablesOf(read(file)) });
+  const { last, log, files } = await playInTurn(pathToFileURL(file), [...EVENING, ...(SHOWN[name].told ?? []), NOW], { settings: SHOWN[name].settings, files: SHOWN[name].files, tables: tablesOf(read(file)) });
   assert.deepEqual(log, []);
-  SHOWN[name].check(last);
+  SHOWN[name].check(last, files);
 }
 
-test("each plugin in examples/plugins/ draws", () => {
+test("each plugin in examples/plugins/ draws", async () => {
   const files = readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"));
   assert.ok(files.length > 0);
   for (const name of files) {
-    runs(join(EXAMPLES, name));
+    await runs(join(EXAMPLES, name));
     assert.ok(read(join(EXAMPLES, "README.md")).includes(`\`${name}\``), `the README does not name ${name}`);
   }
 });
 
-test("each plugin in the guide draws", (t) => {
-  assert.equal(plugins.length, 4);
+test("each plugin in the guide draws", async (t) => {
+  assert.equal(plugins.length, 5);
   const folder = folderFor(t);
-  for (const code of plugins) runs(join(folder, fileOf(code)));
+  for (const code of plugins) await runs(join(folder, fileOf(code)));
   for (const name of readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"))) assert.equal(`${plugins.find((code) => fileOf(code) === name)?.trimEnd()}\n`, read(join(EXAMPLES, name)), "the guide shows the file as it is");
 });
 
@@ -105,6 +114,15 @@ test("what the price watch found stays after the shop has closed, and its marks 
   const { drawings, last, log } = play(pathToFileURL(join(EXAMPLES, "price-watch.js")), [NOW, closed, { type: "click", id: "delete Red Potion" }]);
   assert.deepEqual([log, drawings[1].shapes, drawings[1].panel[0].rows.length], [[], [], 2]);
   assert.deepEqual(last.panel[0].rows.map(({ cells }) => cells[0]), ["Leaf"]);
+});
+
+test("what the player puts on the shopping list is there the next time, and what is no item is not", async () => {
+  const file = join(EXAMPLES, "shopping-list.js"), given = { tables: tablesOf(read(file)) }, types = (text) => ({ type: "input", id: "add", text });
+  const { last, files, log } = await playInTurn(pathToFileURL(file), [NOW, types(" Brown Skullcap "), types("Brown Skullcap"), types("Red Potion"), types("Made Up")], given);
+  assert.deepEqual([last.panel[1], log], [{ type: "notice", text: "No item has this name" }, []]);
+  assert.deepEqual(files, { "list.json": '[{"name":"Brown Skullcap","left":100},{"name":"Red Potion","left":100}]' });
+  const next = await playInTurn(pathToFileURL(file), [NOW, { type: "click", id: "delete Brown Skullcap" }], { ...given, files });
+  assert.deepEqual([next.drawings[0].panel[1].rows.length, next.files], [2, { "list.json": '[{"name":"Red Potion","left":100}]' }]);
 });
 
 test("the guide's tests run, and its line for types is one", (t) => {

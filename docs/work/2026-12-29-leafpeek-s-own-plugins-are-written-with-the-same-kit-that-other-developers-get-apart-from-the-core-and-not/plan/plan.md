@@ -30,6 +30,7 @@ The spec beside this says what and why. Here is in which order, in which files, 
 | 5b | Room, and one store that is full | 5a | after 5a | better after |
 | 5c | One LeafPeek for each data folder, also on a disk without locks | – | **yes** | yes |
 | 7a | The core keeps, starts and removes plugins from files | 2, 3c, 5b, O 4a | no | no |
+| 7a+ | A player soon reads that the browser starts no frame | 4d | no | no |
 | 7b | The library's functions and pages | 7a | no | no |
 | 7c | The whole in a real browser | 7b, O 4b, and 4d if the gate holds | no | no |
 
@@ -254,10 +255,10 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - **The kit reads an item only when it is asked for** (`web/plugin-kit/src/items.ts`), and a web page gets the tables' texts in letters of one byte (`oneByte` in `tools/plugin-files.mjs`). Two trials of the gate then gave 35 and 37 MB for one plugin, and 85 and 84 for four. What a plugin asks for and gets is the same.
   - **The table's file now promises one item on each line** (docs/game-data.md). The kit gives the same answers for another form, with the memory of before.
   - **The kit and the tables are handed over as bytes and moved** (`bytesOf` in `web/library/src/reader/plugins/handed.ts`). As texts the frame, the guard and the browser each kept a copy.
-- **Measured on the Mac on 31 December 2026:** every limit of time holds, and that for four plugins' memory. **The one for a single plugin's memory does not:** 40.7 MB in the middle of a run, where 40 are allowed. The script counted once after 240 pictures before, which gave 42.06 without the bytes.
+- **Measured on the Mac on 31 December 2026:** every limit of time holds, and that for four plugins' memory. **The one for a single plugin's memory did not:** 40.7 MB in the middle of a run, where 40 were allowed. The script counted once after 240 pictures before, which gave 42.06 without the bytes.
   - What lies above some 30 MB is waste that the browser clears up every two or three minutes. It does not grow without end. An empty plugin comes to 34.7 in the middle.
   - What was tried against it and left out, with the reasons and all numbers, stands in the item's comments of that day. A shorter table is not expected to help, since the table is not what fills the memory.
-  - The limit is for the owner to decide.
+  - **The owner decided on 31 December 2026:** one plugin may take up to 45 MB in the middle of a run, in place of 40. An empty plugin already takes 34.7, and the memory does not go on growing. With that every limit of the gate holds, and 4d can begin.
 - **Where:** the Mac and the Windows PC, in Chrome, with the window behind another one.
 - **The numbers of the spec's section 11,** with the computers and the date, are a comment on this item.
 - **If all hold:** 4d, the trial for the Market Analyzer, and the other plugins can go on.
@@ -287,6 +288,16 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **A page that is older than the site** tells the player when it cannot start a plugin: built in 3c (found in the review of 4c).
 - **Before it goes online: criterion 25 on a page that really records,** on the Mac and on Windows (decided on 2026-12-31, when 3c was accepted without it). It needs a person who allows the browser to record a window. The steps are in the comment `20261231T040357Z`.
 - **After B 12,** so that no player of a new version runs it outside the browser and would need Node.
+- **As it was built** (31 December 2026), beside what stands above:
+  - **How the page gets the file:** `tools/plugin-files.mjs` adds it to the reader's files as `own-party_quester.js`. The reader's worker loads it together with `leafpeek.wasm`, by the names in `web/library/src/reader/plugins/own.ts`. When one of the two is missing, nothing of that version starts.
+  - **Changed in the host:** what a page hands a plugin that is behind is sent once it has caught up (`rust/host/src/plugins/running.rs`). Only ten messages may wait for a plugin, and more were dropped. Inside the program nothing ever waited.
+  - **What can still be lost:** a press, a typed number, or the turn of a table's page is still dropped while ten messages wait for the plugin, or in the moment between its end and its new start. It is rare, since a plugin that does not answer is ended after some seconds, and the player can press again. Only what a page hands over is sent later.
+  - **Typed and read numbers are gone** when the browser ends the plugins' process, since Party Quester keeps them in memory alone. 5a says where that ends.
+  - **A page in the place of its file:** many web servers answer so where a file is missing. LeafPeek then says so and does not start (`with_files` in `rust/web/src/plugins.rs`).
+  - **One more test:** `tests/browser/party-quester-in-a-page.test.mjs`, for every way by which something reaches Party Quester in a page, a new version on the site, a fault of LeafPeek's, and a browser that shows no frame.
+  - **The comparison with Python** (`tests/browser/as-python.test.mjs`) still compares whole views. The kit runs Party Quester in the same worker there.
+  - **The gate** has no version in Rust to compare with any more. It now compares with LeafPeek without the plugin. The limit of 2 ms for each picture stays.
+  - **The README's pictures** of the pages are made without Party Quester from now on, since the program that makes them runs no JavaScript (`rust/dev/src/making/readme/shown.rs`). The pictures that are there stay until somebody makes them anew.
 - **Meets:** criterion 7 whole, for Party Quester.
 
 ## 5. Files, room and saving
@@ -301,7 +312,14 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `web/library/src/reader/rust.ts`: hands the bytes over beside the text
 - **At its end** a plugin has 2 seconds, and then the reader makes its last save (`web/library/src/reader/work.ts`).
 - **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5, the honest plugin with 200 small files among them; a worker ended in the middle of handing over 100 MB; two tabs.
+- **After this step: Party Quester keeps its numbers in a file,** so that they are there again when the browser has ended the plugins' process (found in the review of 4d). They still go when the player leaves the quest, changes the character or stops LeafPeek.
 - **Meets:** criterion 5 whole, criterion 18 but for the database, criterion 19.
+- **As built** (31 December 2026), where it differs from the above:
+  - The guard lies in `web/plugin-kit/src/shut-in/guard.ts`, and the budget in `allowed.ts`, which the guard and the reader both use. The core's part is `rust/web/src/shut_in/own_files.rs`.
+  - The store of 120 MB is played for the guard's and the reader's check alone, with a clock of the test's own. LeafPeek's program takes no file above 1 MB before the database is there, so the whole way has to be measured in that item.
+  - "Ended in the middle" is a plugin that announced 1 MB and was ended before the bytes came. A message of bytes itself arrives whole or not at all.
+  - The two tabs are two readers in one page, each with a worker of its own, as in the other test of a data part that goes over.
+  - `tests/plugin-files.json` holds the kit and the core to the same names, limits and answers.
 
 ### 5b. Room, and one store that is full
 
@@ -316,6 +334,14 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **The same table in both languages:** `tests/room.json` holds made-up folders and what may be kept. `rust/host/tests/room.rs` and `web/library/test/reader/keeping.test.ts` both use it.
 - **Tests in a real browser:** `tests/browser/room.test.mjs`: the folders of criterion 17, but for "not let in", which 7a brings.
 - **Meets:** criterion 17 in part.
+- **To heed** (from the review of 5a, 31 December 2026): each plugin may keep 200 files so far, so ten plugins together reach the 2,000 files at which nothing at all is saved any more. The order of who gives up room first has to count files as well as bytes, and has to be there before a player can load plugins.
+- **As built** (31 December 2026), where it differs from the above:
+  - The order stands in two functions, one for each language. `room.rs` judges one write, and `web/library/src/reader/room.ts` decides what a save holds back. The table's test for the page is `web/library/test/reader/room.test.ts`.
+  - In a browser a plugin from a file has its folder at `loaded/<name>/data/` from now on, and not at `plugin-data/<name>/`. So its row follows from the path alone, and one that stands in never touches the own plugin's folder. No player has such a plugin yet. Its settings stay where they are until 7a.
+  - A plugin's databases are held back together, and so is all that one plugin from a file has.
+  - Row 2 has databases alone, by their names. The spec leaves open where a file of LeafPeek's own above 1 MB belongs that is none: it stays in row 4, whatever its size. Else a finished session could be lost once the list of sessions is that long (found in the review).
+  - The guard does not refuse by itself, since its number can be old. It asks with the text alone, and hands the bytes over once it may.
+  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had.
 
 ### 5c. One LeafPeek for each data folder, also on a disk without locks
 
@@ -331,6 +357,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 - **New:** `rust/host/src/plugins/loaded.rs`: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`; what is new against the version before; the copy for a stand-in; "Go back".
 - **New:** `rust/host/src/plugins/names_of_others.rs`: the one list of fields with other players' names, and the switch in its two positions. **The switch stands at "no" until the owner has answered,** since that position gives a plugin less.
+- **To decide before this step:** what plugins from files may take from the room of the records. As 5b built it, by the spec's numbers, their files can stop the Market Analyzer's records up to 50 MB earlier. The player's own records come first.
 - **First of all it asks `keepsPluginsApart`** (`web/library/src/reader/plugins/keeps-apart.ts`, there since 3a) whether this browser may load a stranger's plugin. In Safari it may not. It is asked before a file is taken, and before one that is kept is started, since a browser can change. The page then says why, and LeafPeek's own go on.
 - **Changed:**
   - `rust/web/src/page.rs`: the calls `look_at_package`, `load`, `remove`, `go_back`
@@ -338,8 +365,29 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `rust/host/src/plugins/room.rs`: whether it is let in, for its code, what it asks to keep, and the copy
   - `rust/host/src/plugins/portion.rs`: leaves out what the switch says
   - `rust/host/src/plugins/running.rs`: ours start first; `from` is `file` for these, by the field of O 4a
+- **Two strangers with one title** must be told apart on the page and on the overlay. Today only a title of LeafPeek's own is guarded (found in the review of 4d).
 - **Tests:** `rust/host/tests/loaded.rs`: criterion 12 with bytes compared, a save that comes after "Go back", names with `../`, a file that asks for more than before; `rust/host/tests/names_of_others.rs`: both positions of the switch.
 - **Meets:** criteria 12 and 23.
+
+### 7a+. A player soon reads that the browser starts no frame
+
+A small step of its own beside 7a, found in the review of 4d and not built yet.
+
+**Today it takes 83 seconds.** Until then the plugin's page is empty and the plugin counts as on. The time is LeafPeek's own patience (`web/library/src/reader/plugins/watch.ts`): after 3 seconds it starts new guards to compare with, five in a row, which get 3, 6, 12, 24 and 30 seconds. A slow computer must not count as an end.
+
+**Measured on 31 December 2026,** in Chromium on the Mac, with the frame refused once by the page's policy and once by its own:
+
+- The frame's `load` came within 2 ms of its making, also when it was refused.
+- "ready" came with it only when the frame really ran, and then just after `load`. So `load` alone says nothing.
+- When the page's policy refuses, the browser also reports `securitypolicyviolation` at that moment.
+
+**What to build:**
+
+1. The page tells the reader when a frame has loaded and when it has said "ready" (`frames.ts`, and the message to the reader).
+2. When a frame has loaded and "ready" has not come after 5 looks that were on time, the plugin's page says: "The browser does not seem to start it. LeafPeek goes on trying." Late looks do not count.
+3. The sentence goes when the frame answers. Nothing ends earlier than today, so a wrong guess costs one sentence for a moment.
+
+**Open:** Firefox, WebKit, and an extension that blocks frames. In each of them it has to be measured first whether `load` comes at all.
 
 ### 7b. The library's functions and pages
 

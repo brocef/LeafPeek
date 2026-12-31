@@ -27,11 +27,14 @@ leafpeek-dev test --books
 /// The mark of a test of a time, anywhere in its name.
 const TIMING: &str = "timing_";
 
+/// The books of plugins that are written in TypeScript, each with the test that plays it: `npm test` runs that one.
+const IN_TYPESCRIPT: [(&str, &str); 1] = [("quester.jsonl", "plugins/test/books.test.ts")];
+
 /// The test program that compares books, for whoever runs `cargo test` alone. It is left out where all books are compared anyway.
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 42] = [
+const BOOKS: [(&str, &str, Option<&str>); 41] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -63,7 +66,6 @@ const BOOKS: [(&str, &str, Option<&str>); 42] = [
     ("panels.jsonl", "books", Some("")),
     ("player-shop.jsonl", "functions", None),
     ("plugin-protocol.jsonl.gz", "host-books", None),
-    ("quester.jsonl", "small-plugins", None),
     ("recordings.jsonl.gz", "recordings", None),
     ("rules.jsonl", "rules", None),
     ("server.jsonl", "server", None),
@@ -202,7 +204,7 @@ fn books(top: &Path, own: &Path) -> Result<Vec<Job>, String> {
     let folder = top.join("rust/books");
     let entries = std::fs::read_dir(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let there: BTreeSet<String> = entries.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| is_book(name)).collect();
-    let listed: BTreeSet<String> = BOOKS.iter().map(|(name, ..)| (*name).to_owned()).collect();
+    let listed: BTreeSet<String> = BOOKS.iter().map(|(name, ..)| *name).chain(IN_TYPESCRIPT.iter().map(|(name, _)| *name)).map(str::to_owned).collect();
     if there != listed {
         let wrong: Vec<&str> = there.symmetric_difference(&listed).map(String::as_str).collect();
         return Err(format!("the list of books in rust/dev/src/testing.rs and the folder rust/books differ: {}", wrong.join(", ")));
@@ -367,6 +369,10 @@ mod tests {
     fn every_book_is_on_the_list() -> Result<(), String> {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         assert_eq!(books(&top, Path::new("leafpeek-dev"))?.len(), BOOKS.len());
+        for (book, test) in IN_TYPESCRIPT {
+            let text = std::fs::read_to_string(top.join(test)).map_err(|error| format!("{test}: {error}"))?;
+            assert!(text.contains(&format!("rust/books/{book}")), "{test} does not play {book}");
+        }
         Ok(())
     }
 

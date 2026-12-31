@@ -83,27 +83,38 @@ async function rawly() {
 }
 
 const CASES = {
-  /** Saves so many bytes in all, tries it with one more, and goes on with as many as before. */
-  async "saves the most"({ all }) {
-    const large = await database(Infinity), files = new Map([[LARGE, large], [SMALL, small(all - large.length, "a")]]), copies = copiesOf(NAME);
+  /** Saves records up to the most at which they may grow, first with one byte too many beside them, and then other files up to the most of all. With one more it tries again, and goes on with as many as before. */
+  async "saves the most"({ records, all }) {
+    const large = await database(Infinity), rest = records - large.length, files = new Map([[LARGE, large], [SMALL, small(rest + 1, "a")]]), copies = copiesOf(NAME);
     const { folder, saves, saved, told } = await visit(copies);
     for (const [path, bytes] of files) writeWhole(folder, path, bytes);
-    await saved();
-    const seen = { first: without(told()), copies: await look(files) };
-    writeWhole(folder, SMALL, small(all - large.length + 1, "b"));
+    const seen = { held: without(await saves()), alone: (await look(new Map([[SMALL, files.get(SMALL)]]))).map(without) };
+    const next = async (path, bytes) => {
+      files.set(path, bytes);
+      writeWhole(folder, path, bytes);
+      await saved();
+      return without(told());
+    };
+    seen.records = await next(SMALL, small(rest, "a"));
+    seen.first = await next(OTHER, large.slice(0, all - records));
+    seen.copies = await look(files);
+    writeWhole(folder, SMALL, small(rest + 1, "b"));
     countAnew();
     seen.more = without(await saves());
     seen.putThen = [puts.size, counted.lists];
     seen.stay = JSON.stringify(await look(files)) === JSON.stringify(seen.copies);
-    files.set(SMALL, small(all - large.length, "c"));
-    writeWhole(folder, SMALL, files.get(SMALL));
-    await saved();
-    return { ...seen, again: without(told()), after: (await look(files)).map(({ wrong }) => wrong), copies: seen.copies.map(without), most };
+    seen.again = await next(SMALL, small(rest, "c"));
+    return { ...seen, after: (await look(files)).map(({ wrong }) => wrong), copies: seen.copies.map(without), most };
   },
-  /** The next visit, in another browser with the same profile. */
-  async "opens the most"({ all }) {
-    const large = await database(Infinity), { folder, told } = await visit(copiesOf(NAME));
-    return { told: without(told()), wrong: wrongInFolder(folder, new Map([[LARGE, large], [SMALL, small(all - large.length, "c")]])), most };
+  /** The next visit, in another browser with the same profile. There is more by then than that at which records may grow, and a setting changes. */
+  async "opens the most"({ records, all }) {
+    const large = await database(Infinity), rest = records - large.length, files = new Map([[LARGE, large], [OTHER, large.slice(0, all - records)], [SMALL, small(rest, "c")]]);
+    const { folder, saved, told } = await visit(copiesOf(NAME)), seen = { told: without(told()), wrong: wrongInFolder(folder, files), most: { ...most } };
+    files.set(SMALL, small(rest, "d"));
+    writeWhole(folder, SMALL, files.get(SMALL));
+    countAnew();
+    await saved();
+    return { ...seen, then: without(told()), puts: [...puts.values()], after: (await look(files)).map(({ wrong }) => wrong) };
   },
   /** Changes one byte in each of these parts, writes the whole file again, as SQLite's owner does, and saves. */
   async "changes some parts"({ bytes, numbers }) {

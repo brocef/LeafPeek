@@ -10,14 +10,15 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 
 | File | What it is | Who loads it |
 |---|---|---|
-| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the plugins, the tables and the small pictures of letters | every player's browser |
+| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Debugger, the Market Analyzer and the Progression Tracker, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
-| `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | nobody yet: LeafPeek's own plugins are still in `leafpeek.wasm` |
-| `table-….json`, five files | the game's tables for plugins that ask for them | nobody yet |
+| `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | every player's browser |
+| `own-party_quester.js` | Party Quester, which is written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
+| `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for Party Quester |
 | `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |
 | `licences.txt` | every part of that list, and below it the text of its licence | nobody by itself |
 
-- **To download:** 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without.
+- **To download:** 2.2 MB when the web server compresses with brotli, 3.1 MB with gzip and 9.6 MB without. Party Quester and what shuts it in are 0.1 MB of that with either, and 0.8 MB without (31 December 2026).
 - **Only the computer that makes the files** contacts anything, when cargo fetches its packages once. A player's browser gets everything from the site it is on.
 - **Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, and the Development plugin.
 
@@ -105,7 +106,7 @@ A copy takes a moment in which the worker goes on: a click is handled, but no ot
 
 ## How a plugin is shut in
 
-Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page has one yet:** the reader can run them, and only the tests give it any.
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **So far Party Quester does,** since 31 December 2026. LeafPeek's other plugins are still inside its program, and no page can load a stranger's yet.
 
 ```
 the page ── hidden frame, sandbox="allow-scripts"
@@ -135,7 +136,7 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 
 **Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it. One thing stays possible: a browser does not count what stands behind a `?`, so the frame's document could load its own file again with something there, and your server would get that request. Only the script in that document could do it, which is LeafPeek's: a plugin runs in a worker, and a worker can lead nothing to another address.
 
-**What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
+**What the guard does.** It stands between the plugin and the reader, and passes on texts, and the bytes of [a file](#a-plugins-files) that a text has announced. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
 
 **How much is too much:** 200 messages or 4,000,000 letters a second. The guard counts them over 10 seconds and the reader over 20. Both can stand still for a while in a hidden page on a busy computer, and what an honest plugin said meanwhile then comes all at once. `allowed.ts` works the numbers out: a plugin that writes 100 lines a second, the most that the kit lets out, and draws 25 times a second is not ended when each of the two stands still for 5 seconds. LeafPeek asks for 5 drawings a second at most.
 
@@ -180,6 +181,51 @@ These times are from a Mac that was busy with other work. On the same Mac with l
 - It can draw wrong numbers.
 - With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
 
+### A plugin's files
+
+A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They lie among LeafPeek's files and are saved, taken out and deleted with them: those of LeafPeek's own plugins in `plugin-data/<name>/`, those of a plugin from a file in `loaded/<name>/data/`. So one that stands in for a plugin of LeafPeek's gets at nothing of that one.
+
+**How one goes over.** The plugin says in a text what it wants: `{"type":"file","does":"write","name":"list.json","bytes":120}`. When it writes, the bytes come right after that as a message of their own, which is handed over and not copied. LeafPeek answers with what came of it, and with the bytes of a file that is read.
+
+| What | Who looks |
+|---|---|
+| Bytes come only right after a text that announced them, and are just as many | the guard and the reader (`allowed.ts`), then LeafPeek's program |
+| One thing at a time: the next only after the answer | the guard and the reader |
+| In 10 seconds at most three times the room, which is 15 MB. Each time counts as 65,536 bytes at least | the guard and the reader |
+| The name, the size of a file, the room and the number of files | the kit, so that the plugin's author is told; then LeafPeek's program (`rust/web/src/shut_in/own_files.rs`), as if nobody had looked |
+
+- **Whose file it is** goes by the channel, as with a drawing. A name can hold no folder, so there is no way to another's.
+- **A plugin that breaks one of the first three** is ended, since the kit never does. One that asks for a wrong name or too much is told so, and goes on.
+- **The kit waits by itself** before the third is reached. So a plugin that saves very often gets slower, and is not ended for it. Only one whose own `async` function needs more than 10 seconds because of this is ended as hanging, as with any other start that takes too long.
+- **1 MB of the 15 is kept back until the plugin is told goodbye,** so that there is room for what it saves at its end. What does not fit then either is given up at once, and the plugin's log says so.
+- **Whole or not at all:** LeafPeek touches the file only once all its bytes are there, in one step. A worker that ends meanwhile leaves the old one.
+- **What is added to a file** of more than 65,536 bytes changes only its last parts of 4,096 bytes, so only those are saved in the player's browser. A smaller file is saved whole.
+- **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. What there was to save before that is saved meanwhile, so one that is slow to end puts off nobody else's. One that has not ended by then is ended, and its log says so. A tab that is closed may give them less.
+
+- **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
+
+### Who gives up room first
+
+All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Each may grow only while all files together stay within its numbers:
+
+| | What | May grow while all is within |
+|---|---|---|
+| 1 | What plugins from files have, everything below `loaded/` | 180 MB and 1,800 files; besides, all of them together have at most 50 MB and 200 files |
+| 2 | Databases of LeafPeek's own plugins, by their names (`*.sqlite3`, and what SQLite lays beside them) | 180 MB |
+| 3 | New small pictures of items | 200 MB and 2,000 files |
+| 4 | Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size | 220 MB and 2,200 files. Beyond that nothing at all is saved |
+
+- **What does not grow is always saved,** also where there is too much already. So nobody is kept from making something smaller.
+- **What an older version kept is opened whole,** however large it is. Only what is new has to fit.
+- **A plugin from a file is refused** before anything is touched: its write fails with "there is no room for it", and its page tells the player, until there is room or the plugin has written that file smaller, or removed it.
+- **A store of LeafPeek's own is held back by itself.** The save leaves it as it was last, and saves everything else. `current().keeping.heldBack` names it, and the page tells the player ([displays.md](displays.md)). What is new in it stays in memory. Once there is room, the next save has it, with all that changed meanwhile.
+- **What belongs together is held back together,** so that what is kept of it is of one moment: all databases of one plugin, with the files that SQLite lays beside them; or all that a plugin from a file has. With a picture of an item the list `items/seen.json` is held back too, since it would name a picture that is not there.
+- **What one step changes in two files has to lie in one row.** When a session ends, the Tracker adds it to `sessions.jsonl` and removes `current.json`. Were the first held back and the second not, the session would be in neither. So a list of sessions stays in row 4 however long it is. A plugin of LeafPeek's own that moves something from a file into its database, or the other way, must not remove the old before the new is saved: nothing here guards that, and no plugin does it today.
+- **A store that is held back counts as it is kept,** not as large as it has become in memory. So it takes no room from the others.
+- **Only sizes are looked at,** so this makes a save no slower, however much there is.
+
+`web/library/src/reader/room.ts` decides it for a save, and `rust/host/src/plugins/room.rs` for a single write. `tests/room.json` holds both to the same cases.
+
 ### When a plugin goes wrong
 
 `rust/host/src/plugins/blame.rs` holds the rule as one function. `web/library/src/reader/plugins/watch.ts` finds out what has ended.
@@ -209,7 +255,7 @@ A question that the reader itself asked more than half a second late does not co
 
 **A plugin that cannot be loaded** is on, says so on its page, and is tried again after 10, 20, 40, 80 and then always 160 seconds. This is so when
 
-- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps;
+- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps. One that runs already goes on;
 - no guard answers, neither its own nor five new ones, or ten for a plugin that had answered before. Your page's policy may forbid the frame then.
 
 ### In which browsers
@@ -230,7 +276,11 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
+- **`tests/browser/built-as-a-strangers.test.mjs`** has Party Quester draw beside a copy of its built file that counts as a stranger's: both draw the same.
+- **`tests/browser/party-quester-in-a-page.test.mjs`** has all that a page, an overlay and a player do with it, a new version on the site while a page is open, and a browser that shows no frame.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
+- **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
+- **`tests/browser/room.test.mjs`** has a store of 199 MB that version 0.4.0 kept, 1,995 files, and a plugin from a file that writes until it is refused. Each time settings and the running session are saved, and are there after a reload.
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
 - **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
 

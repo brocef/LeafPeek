@@ -57,6 +57,7 @@ type Options = {
 /** Puts the canvas into every page that this context opens from now on. */
 export async function standIn(context: BrowserContext, { shows = "double", pictures = [GAME], platform = "MacIntel", without }: Options = {}): Promise<void> {
   await context.addInitScript(({ pictures, shows, platform, without }) => {
+    if (window !== window.top) return; // a plugin's frame, which this script reaches too: nothing is shared there, and its policy allows no picture
     Object.defineProperty(navigator, "platform", { get: () => platform });
     delete (window as { MediaDevices?: { prototype: { getDisplayMedia?: unknown } } }).MediaDevices?.prototype.getDisplayMedia;
     if (without === "MediaStreamTrackProcessor") delete (window as { MediaStreamTrackProcessor?: unknown }).MediaStreamTrackProcessor;

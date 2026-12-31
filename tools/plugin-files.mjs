@@ -1,11 +1,11 @@
-// The files among the reader's by which a plugin runs shut in a page (docs/browser-reader.md, "How a plugin is shut in"), and the policy of its frame.
+// The files among the reader's by which a plugin runs shut in a page (docs/browser-reader.md, "How a plugin is shut in"), LeafPeek's own plugins among them, and the policy of its frame.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { withoutHead } from "./made-of.mjs";
 import { TREE } from "./program-parts.mjs";
 
-const KIT = "web/plugin-kit", TABLES = "leafpeek/tables";
+const KIT = "web/plugin-kit", TABLES = "leafpeek/tables", OWN = "plugins/built";
 export const FRAME = "plugin-frame.html";
 /** Of the game's tables those that a plugin can ask for (web/library/src/reader/plugins/tables.ts). */
 export const TABLE_FILES = ["equipment.json", "items.json", "maps.json", "pictures.json", "shared-icons.json"];
@@ -39,6 +39,8 @@ export function pluginFiles(tree = TREE) {
   return {
     [FRAME]: Buffer.from(frameOf(text(`${KIT}/${FRAME}`), withoutHead(built("plugin-frame.js")))),
     ...Object.fromEntries(["plugin-guard.js", "plugin-kit.js"].map((name) => [name, Buffer.from(built(name))])),
+    // LeafPeek's own, whole: such a file has to begin with its manifest (web/library/src/reader/plugins/own.ts)
+    ...Object.fromEntries(readdirSync(join(tree, OWN)).filter((name) => name.endsWith(".js")).sort().map((name) => [`own-${name}`, Buffer.from(text(`${OWN}/${name}`))])),
     ...Object.fromEntries(TABLE_FILES.map((name) => [`table-${name}`, Buffer.from(oneByte(text(`${TABLES}/${name}`)))])),
   };
 }

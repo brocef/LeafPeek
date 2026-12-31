@@ -72,7 +72,7 @@ struct Evening {
 impl Evening {
     fn begun(market: bool) -> Self {
         let mut evening = Self { played: Played::beside(&[], Some(Vec::new())), time: 1000.0, market, item: None };
-        for (plugin, on) in [("debugger", false), ("party_quester", false), ("market_analyzer", market), ("progression_tracker", true)] {
+        for (plugin, on) in [("debugger", false), ("market_analyzer", market), ("progression_tracker", true)] {
             evening.send(&format!(r#"{{"type": "turn", "plugin": "{plugin}", "on": {on}}}"#));
         }
         evening.show(20, Some(0), 1);

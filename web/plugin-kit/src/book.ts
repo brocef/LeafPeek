@@ -113,7 +113,7 @@ export function playBook(plugin: Plugin | PluginFile, text: string, { sha256, ..
     const line = JSON.parse(one) as Line;
     const number = at + 2;
     if (line.run === undefined || line.given === undefined || line.answer === undefined) throw new Error(`line ${number} lacks run, given or answer`);
-    for (const name of ["laid", "files", "database"]) if (name in line) throw new Error(`line ${number} has ${name}, and the kit has no files yet`);
+    for (const name of ["laid", "files", "database"]) if (name in line) throw new Error(`line ${number} has ${name}: playBook cannot play a book with files yet`);
     if (line.run !== run || !stage) {
       run = line.run;
       found.runs += 1;

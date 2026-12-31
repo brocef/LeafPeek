@@ -1,6 +1,6 @@
 // LeafPeek's own scripts in a plugin's frame, with a made-up browser: what each takes, and what it never does. A real one is asked in tests/browser/plugin-channel.test.mjs and plugin-ways-out.test.mjs.
 import { describe, expect, test, vi } from "vitest";
-import { Allowed, FAILED, GUARD_COUNTS_OVER, READER_COUNTS_OVER, READY } from "../../library/src/reader/plugins/allowed.js";
+import { Allowed, FAILED, GUARD_COUNTS_OVER, LEAST, READER_COUNTS_OVER, READY, ROOM } from "../../library/src/reader/plugins/allowed.js";
 import type { MadeWorker } from "../src/shut-in/browser.js";
 import { frame } from "../src/shut-in/frame.js";
 import { guard, guardIn } from "../src/shut-in/guard.js";
@@ -16,7 +16,7 @@ describe("the frame", () => {
   function made(origin = "null") {
     const listeners: ((event: never) => void)[] = [], workers: { script: object; worker: ReturnType<typeof port> }[] = [], page = { postMessage: vi.fn() };
     frame({
-      origin, parent: page, performance,
+      origin, parent: page, performance, setTimeout: undefined as never,
       Worker: class { constructor(script: string) { const worker = port(); workers.push({ script: JSON.parse(script), worker }); return worker; } } as never,
       Blob: class { constructor(readonly parts: string[]) {} } as never,
       URL: { createObjectURL: (blob) => JSON.stringify(blob), revokeObjectURL: () => undefined },
@@ -148,6 +148,142 @@ describe("the guard", () => {
   });
 });
 
+describe("the guard of a plugin with files", () => {
+  const wants = (bytes?: number, does = "write") => JSON.stringify({ type: "file", does, name: "a.txt", bytes });
+  function made(room?: number, most?: number) {
+    const reader = port(), worker = port(), clock = { now: 0 };
+    guard(reader, worker, () => clock.now, room, most);
+    const ended = () => (said(reader).at(-1) as { ended?: string }).ended;
+    /** Hands so many bytes over, and gets the answer. */
+    const hands = (bytes: number) => { says(worker, wants(bytes)); if (ended() === undefined) says(worker, new ArrayBuffer(bytes)); says(reader, { file: "{}" }); };
+    return { reader, worker, clock, ended, hands };
+  }
+
+  test("passes on what was announced, also before the plugin is ready, and the answer with its bytes", () => {
+    const { reader, worker } = made(), bytes = new ArrayBuffer(3), read = new ArrayBuffer(5);
+    for (const data of [wants(3), bytes]) says(worker, data);
+    says(reader, { file: "{}" });
+    says(worker, wants(undefined, "read"));
+    says(reader, { file: "a", bytes: read });
+    says(worker, READY);
+    expect(reader.postMessage.mock.calls).toEqual([[wants(3), []], [bytes, [bytes]], [wants(undefined, "read"), []], [READY, []]]);
+    expect(worker.postMessage.mock.calls).toEqual([[{ file: "{}" }, []], [{ file: "a", bytes: read }, [read]]]);
+  });
+
+  test("answers a question also between a text and its bytes", () => {
+    const { reader, worker } = made();
+    says(worker, wants(3));
+    says(reader, { ask: 7 });
+    says(worker, new ArrayBuffer(3));
+    expect(said(reader)).toEqual([wants(3), { answer: 7 }, new ArrayBuffer(3)]);
+  });
+
+  const announced = "announced a file and sent something else", nobody = "nobody can read";
+  test.each<[string, unknown[], string]>([
+    ["bytes that nothing announced", [new ArrayBuffer(3)], "no text"], ["more bytes than announced", [wants(3), new ArrayBuffer(4)], announced], ["fewer", [wants(3), new ArrayBuffer(2)], announced], ["a text in their place", [wants(3), "x"], announced],
+    ["a view of bytes", [wants(3), new Uint8Array(3)], announced], ["bytes that can grow", [wants(3), new (ArrayBuffer as never as new (size: number, how: object) => ArrayBuffer)(3, { maxByteLength: 1_000_000 })], announced], ["bytes after a text that announced none", [wants(undefined, "read"), new ArrayBuffer(3)], "no text"],
+    ["a number that is none", [wants(1.5)], nobody], ["a negative number", [wants(-1)], nobody], ["a text for a number", [wants("3" as never)], nobody], ["what is no JSON", ['{"type":"file",'], nobody], ["a very long text", [`{"type":"file","name":"${"x".repeat(1000)}"}`], nobody],
+    ["a second one before the answer", [wants(undefined, "list"), wants(undefined, "list")], "before the last was done"], ["more than it may in one", [wants(3 * ROOM + 1)], "three times the room"],
+  ])("ends a plugin for %s", (_, sends, why) => {
+    const { worker, ended } = made();
+    for (const data of [READY, ...sends]) says(worker, data);
+    expect(ended()).toContain(why);
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  test("ends one that hands over more than three times its room within any 10 seconds, however small each is", () => {
+    const large = made();
+    for (let n = 0; n < 3; n += 1) large.hands(ROOM);
+    expect(large.ended()).toBeUndefined();
+    large.clock.now = 9999;
+    large.hands(1);
+    expect(large.ended()).toContain("three times the room");
+    const small = made(), many = Math.floor((3 * ROOM) / LEAST);
+    for (let n = 0; n < many; n += 1) small.hands(0);
+    expect([many, small.ended()]).toEqual([228, undefined]);
+    small.hands(0);
+    expect(small.ended()).toContain("three times the room");
+    const slow = made();
+    for (let n = 0; n < 20; n += 1) { slow.clock.now = n * 10_000; for (let of = 0; of < 3; of += 1) slow.hands(ROOM); }
+    expect(slow.ended()).toBeUndefined();
+  });
+
+  describe("when there may be no room", () => {
+    test("asks first and hands over nothing, and hands it over once it may", () => {
+      const { reader, worker } = made(undefined, 2), bytes = new ArrayBuffer(3);
+      says(worker, READY);
+      says(worker, wants(3));
+      expect(said(reader)).toEqual([READY]); // the plugin may still send something else than it announced
+      says(worker, bytes);
+      says(worker, "a drawing");
+      expect(reader.postMessage.mock.calls).toEqual([[READY, []], [{ holds: wants(3) }, []], ["a drawing", []]]);
+      says(reader, { hand_over: true });
+      says(reader, { hand_over: true }); // there is nothing any more
+      expect(reader.postMessage.mock.calls.slice(3)).toEqual([[{ held: bytes }, [bytes]]]);
+      says(reader, { file: "{}", most: 2 });
+      expect(said(worker)).toEqual([{ file: "{}", most: 2 }]);
+    });
+
+    test("lets the bytes go when the reader refuses, and the plugin goes on", () => {
+      const { reader, worker, ended } = made(undefined, 2);
+      for (const data of [READY, wants(3), new ArrayBuffer(3)]) says(worker, data);
+      says(reader, { file: '{"refused": "no room"}', most: 2 });
+      says(reader, { hand_over: true });
+      for (const data of [wants(2), new ArrayBuffer(2)]) says(worker, data);
+      expect(said(reader)).toEqual([READY, { holds: wants(3) }, wants(2), new ArrayBuffer(2)]);
+      expect([said(worker), ended()]).toEqual([[{ file: '{"refused": "no room"}', most: 2 }], undefined]);
+    });
+
+    test("goes by what the reader said last", () => {
+      const { reader, worker } = made(undefined, 2);
+      const kinds = () => said(reader).map((one) => (typeof one === "string" ? "text" : one instanceof ArrayBuffer ? "bytes" : "asks"));
+      const writes = () => { for (const data of [wants(3), new ArrayBuffer(3)]) says(worker, data); };
+      writes();
+      says(reader, { file: "{}", most: 3 });
+      writes();
+      says(reader, { file: "{}" }); // says nothing of it, so what was said stays
+      writes();
+      says(reader, { file: "{}", most: 0 });
+      writes();
+      expect(kinds()).toEqual(["asks", "text", "bytes", "text", "bytes", "asks"]);
+    });
+
+    test("ends a plugin that sends something else than it announced, or more after that, as at any time", () => {
+      const other = made(undefined, 2), second = made(undefined, 2);
+      for (const data of [READY, wants(3), new ArrayBuffer(4)]) says(other.worker, data);
+      expect(said(other.reader)).toEqual([READY, { ended: expect.stringContaining(announced) }]);
+      for (const data of [READY, wants(3), new ArrayBuffer(3), wants(3)]) says(second.worker, data);
+      expect(second.ended()).toContain("before the last was done");
+      says(second.reader, { hand_over: true });
+      expect(said(second.reader)).toHaveLength(3);
+    });
+  });
+
+  /** The size and the pace of the Market Analyzer's store, for whose kind a larger room is to come. */
+  test("lets one through that has a large room and hands over 120 MB every 5 seconds for ten minutes, while the reader checks it too", () => {
+    const clock = { now: 0 }, SIZE = 120_000_000, bytes = new ArrayBuffer(SIZE);
+    const sees = [GUARD_COUNTS_OVER, READER_COUNTS_OVER].map((seconds) => new Allowed(seconds, () => clock.now, 180_000_000));
+    for (const one of sees) {
+      one.refuses(READY, 0);
+      for (clock.now = 0; clock.now <= 600_000; clock.now += 5000) {
+        expect([one.refuses(wants(SIZE), 0), one.refuses(bytes, 0)]).toEqual([null, null]);
+        one.answered();
+      }
+    }
+  });
+
+  test("has the room that LeafPeek says, and asks above what may be had at its start", () => {
+    const scope = { onmessage: null as never, performance, Blob: class {}, URL: { createObjectURL: () => "", revokeObjectURL: () => undefined }, Worker: class { constructor() { return worker; } } }, reader = port(), worker = port();
+    guardIn(scope as never);
+    (scope.onmessage as (event: object) => void)({ data: { kit: "", given: { room: 100_000, most: 10, tables: {} } }, ports: [reader] });
+    for (const data of [wants(11), new ArrayBuffer(11)]) says(worker, data);
+    expect(said(reader)).toEqual([{ holds: wants(11) }]);
+    says(reader, { file: "{}", most: 1_000_000 });
+    says(worker, wants(300_001));
+    expect(said(reader).at(-1)).toMatchObject({ ended: expect.stringContaining("three times the room") });
+  });
+});
+
 describe("an honest plugin", () => {
   /** When a plugin sends what, in milliseconds: every line that the kit lets out, each as long as it may be, and `drawings` a second, with these letters a second. */
   function sends(drawings: number, letters: number): { at: number; text: string }[] {
@@ -190,18 +326,54 @@ describe("the plugin's worker", () => {
   const browsers = vi.fn();
   /** The kit with a plugin whose file gives this, after LeafPeek's first messages. */
   async function made(plugin: unknown, ...messages: object[]) {
-    const sent: { type: string; [name: string]: unknown }[] = [], hears = new Map<string, (event: object) => void>();
+    const sent: { type: string; [name: string]: unknown }[] = [], handed: unknown[] = [], hears = new Map<string, (event: object) => void>();
     const scope = {
-      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (text: string) => void sent.push(JSON.parse(text)), performance: { now: () => 0 }, console: { error: browsers },
+      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (data: unknown) => void (typeof data === "string" ? sent.push(JSON.parse(data)) : handed.push(data)), performance: { now: () => 0 }, setTimeout: () => { throw new Error("it waits"); }, console: { error: browsers },
       Blob: class {}, TextDecoder, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
     };
     pluginIn(scope as never, async () => ({ default: plugin }));
     const says = (data: unknown) => hears.get("message")!({ data });
-    says({ file: "", name: "made_up", manifest: { events: [], reads: [], localSettings: [] }, tables: {} });
+    says({ file: "", name: "made_up", manifest: { events: [], reads: [], localSettings: [] }, tables: {}, room: ROOM });
     for (const message of [HELLO, ...messages]) says(JSON.stringify(message));
     await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
-    return { sent, hears };
+    return { sent, hears, handed, says };
   }
+
+  test("starts a plugin that waits for its files, which can be had before it is ready, and hands it nothing meanwhile", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    const { sent, says } = await made(async ({ files, draw }: Kit) => { const text = await files.read("a.txt"); draw(() => [{ type: "stat", label: text!, value: { number: 1 } }]); }, STATE);
+    await Promise.resolve();
+    expect(sent).toEqual([{ type: "file", does: "read", name: "a.txt" }]);
+    says({ file: '{"there":true}', bytes: new Uint8Array([104, 105]).buffer });
+    await vi.waitFor(() => expect(sent.map(({ type }) => type)).toEqual(["file", "ready", "draw"]));
+    expect(sent[2]).toMatchObject({ panel: [{ label: "hi" }] });
+  });
+
+  test("says why an async plugin could not start, with what it wrote", async () => {
+    const { sent } = await made(async ({ log }: { log(text: string): void }) => { log("a line"); await null; throw new Error("made up"); }, STATE);
+    expect(sent).toEqual([{ type: "failed", why: expect.stringContaining("Error: made up"), log: ["a line"] }]);
+  });
+
+  test("hands over what is written right after its text, and says its last word only when that is saved", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    const { sent, says, handed } = await made(({ files, end }: Kit) => end(() => { void files.write("a.txt", "hi"); }), { type: "goodbye" });
+    await vi.waitFor(() => expect(handed).toHaveLength(1));
+    expect([sent.slice(-1), new Uint8Array(handed[0] as ArrayBuffer)]).toEqual([[{ type: "file", does: "write", name: "a.txt", bytes: 2 }], new Uint8Array([104, 105])]);
+    says({ file: "{}" });
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: "bye" }));
+  });
+
+  test("has the room that was kept back for its end only once it is told goodbye", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    let count = 0;
+    const { sent, says } = await made(({ files, end }: Kit) => { void (async () => { for (; count < 213; count += 1) await files.write("a.txt", ""); })(); end(() => files.write("last.txt", "")); });
+    const answers = () => says({ file: "{}" }), files = () => sent.filter(({ type }) => type === "file");
+    for (let number = 1; number <= 213; number += 1) { while (files().length < number) await new Promise((over) => setImmediate(over)); answers(); }
+    says(JSON.stringify({ type: "goodbye" })); // a wait would be an error here
+    await vi.waitFor(() => expect(files().at(-1)).toMatchObject({ name: "last.txt" }));
+    answers();
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: "bye" }));
+  });
 
   test.each([["an object without anything", Object.create(null)], ["an error whose trace fails", Object.defineProperty(new Error("x"), "stack", { get() { throw new Error("no trace"); } })]])("says that a plugin could not start that throws %s", async (_, thrown) => {
     const { sent } = await made(() => { throw thrown; });

@@ -29,6 +29,14 @@ export interface Look {
  * other program lies over the game. `none`: no picture came yet, or the newest was refused or not read to its end, or LeafPeek could not look for its panels. */
 export type NoPicture = "cancelled" | "share over" | "not a window" | "none";
 
+/** Something that has no room left and is held back, while everything else is saved. What was kept of it last stays, whole.
+ * `databases`: the records of one of LeafPeek's own plugins, or without a plugin large files of LeafPeek itself. `from files`: all that a plugin from a file has. `pictures`: new small pictures of items. */
+export interface HeldBack {
+  what: "databases" | "from files" | "pictures";
+  /** The plugin's name, or null for LeafPeek itself. */
+  plugin: string | null;
+}
+
 /** How it stands with what the reader keeps in the browser. */
 export interface Keeping {
   /** `opening`: it waits for the lock, or loads. `elsewhere`: another reader has the part, and this one waits on. With `waits`: `waiting` until `take`, then `asking` the other reader to let go, and
@@ -41,7 +49,9 @@ export interface Keeping {
   lost: string[];
   /** Nothing was there, and nothing has been saved since. */
   empty: boolean;
-  /** How much there is to keep. In `damaged`, how many files there were. */
+  /** What gets nothing new for want of room. All else is saved, so `state` can be `on` meanwhile. It is saved again by itself once there is room. */
+  heldBack: HeldBack[];
+  /** How much is kept, once all but `heldBack` is saved. In `full`, how much there is to keep. In `damaged`, how many files there were. */
   files: number;
   bytes: number;
   /** When the newest save was made, in milliseconds since 1970: everything up to then is safe. Null before the first. */

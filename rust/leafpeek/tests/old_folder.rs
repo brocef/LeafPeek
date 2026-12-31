@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::{Folder, Given, PATIENCE, asked, run, run_on, when};
+use common::{Folder, Given, PATIENCE, asked, complaints, run, run_on, when};
 use overlay::settings::OverlaySettings;
 use server::page_link::Keys;
 use system::{Action, Canvas, Event, GameWindow, Shape, Size};
@@ -147,7 +147,7 @@ fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
     send(r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 950}"#);
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0, "{}", run.errors.lock().unwrap());
-    assert_eq!(*run.errors.lock().unwrap(), "");
+    assert_eq!(complaints(&run.errors), "");
 
     // What is there now
     let mut now = BTreeMap::new();

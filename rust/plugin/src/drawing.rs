@@ -315,8 +315,8 @@ impl<A: Clone + PartialEq> Drawing<A> {
         }
     }
 
-    /// The message, with the data as `last` leaves it, and every id that it can send.
-    pub fn finish(self, last: impl FnOnce(Json) -> Json) -> (Json, Vec<Known<A>>) {
-        (self.message.with("data", last(self.data)).into(), self.actions)
+    /// The message, and every id that it can send.
+    pub fn finish(self) -> (Json, Vec<Known<A>>) {
+        (self.message.with("data", self.data).into(), self.actions)
     }
 }

@@ -123,7 +123,8 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
         None => (false, None, None, None, None),
     };
     let itself = Itself::new(around);
-    let own = move |manifest: &Manifest| if manifest.own { itself.as_plugin(&manifest.name).map(Some) } else { with_node.command(manifest) };
+    // One of LeafPeek's own can be a file too
+    let own = move |manifest: &Manifest| if manifest.own && manifest.package.is_none() { itself.as_plugin(&manifest.name).map(Some) } else { with_node.command(manifest) };
     let starts = Programs {
         processes: around.processes.clone(),
         files: around.shelf.files.clone(),

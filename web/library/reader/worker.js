@@ -3,28 +3,30 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 76fe9a4a4e39ed9d667a7fb46d16ad89076f8068ea9bd96f0166a7660881e915 web/library/src/reader/keeping.ts
+// eb397a35d25fe4d8191841884a2855e3c097677622d9e6defaf6f6ef24ac96bf web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // b5877f4a4d68dd2eedbcaf757d000aaac392c3e6badc069c18a782d80ffbe86e web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
-// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
+// 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
-// fd077135104572d53a5e869ece11e237b1a6a79d115e9d55315f719eacabfd92 web/library/src/reader/plugins/channels.ts
+// d607073a5db40a0ee50c5790a55153c9759f304c848d90e5241dd3d5128dd28a web/library/src/reader/plugins/channels.ts
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
-// db4b6bacb096ac392c9df39193d69736938459aa87ef994c2860c51ea5203d24 web/library/src/reader/plugins/handed.ts
+// 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
+// 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 665cce17de5eed8e062f1b8c7085e8449e322dde1710c64a5e2577a64a03b1ca web/library/src/reader/plugins/watch.ts
-// 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
-// 125c8d3a499010b986c59468f1255c63b363d50710d32da62384458707f82092 web/library/src/reader/rust.ts
+// 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
+// 40875f427b8f3312c66e5c15d15aae79a15d5f1d1185b20db7775e0f4d11e94b web/library/src/reader/room.ts
+// 5b892844a1852a654c980d7317e470406483e2813cd2373aa2d41cebf14b8a1a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// dcdad30cbbc5694ae13d28dda1382689904364a0e62d5ac71dd8fecc61ed7371 web/library/src/reader/work.ts
+// daf101ae2a7c4245fab8dbe044283413148b6705d55a0a23d5b43f804fd7b557 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 1f43e0c308bdb2e45715ea3637c0daa155c75206f6ed6f4e9162100c02a4b569 the rest of this file
+// 90dc4e781ad2fa35711180d8ea0a452d767b625d507f05abad05a5e4e1cb9752 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -44,6 +46,13 @@ var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in t
 // ../library/src/reader/plugins/allowed.ts
 /** The first message of a plugin that runs. The guard knows it by these very letters. */
 var READY = "{\"type\":\"ready\"}";
+/** Letters of such a text. The kit's longest has some 250. */
+var LONGEST_FILE_TEXT = 1e3;
+/** Bytes that a plugin's files may have together. The core says it for each plugin that it starts (`ROOM` in rust/web/src/shut_in/own_files.rs), and gives every one the same so far. */
+var ROOM = 5e6;
+var LEAST = 65536;
+/** What it counts. */
+var costOf = (bytes) => Math.max(LEAST, bytes);
 /** Of one text, in letters as JavaScript counts them. */
 var LONGEST$2 = 1e6;
 /** Why a plugin was ended for what it sent. */
@@ -55,19 +64,31 @@ var WHY = [
 	"it sent more than 4,000,000 letters a second",
 	"it sent something before it was ready",
 	"it said twice that it is ready",
-	"its worker broke"
+	"its worker broke",
+	"it announced a file and sent something else",
+	"it wanted something of its files that nobody can read",
+	"it wanted something of its files before the last was done",
+	"it handed over more than three times the room of its files within 10 seconds"
 ];
 /** The messages of one plugin from its start on. */
 var Allowed = class {
 	/** `no`: only its first message is taken. `failed`: that said why the plugin could not start, and nothing may follow. */
 	ready = "no";
+	/** The number of bytes that have to come next, once a file was announced. */
+	awaits = null;
+	#room;
+	/** What it did with its files lately, and whether the last of it is not answered yet. */
+	#files = [];
+	#busy = false;
 	#within;
 	#now;
 	#recent = [];
 	#letters = 0;
 	/** @param seconds over how many seconds the pace is counted
-	* @param now a clock in milliseconds that never goes back */
-	constructor(seconds, now) {
+	* @param now a clock in milliseconds that never goes back
+	* @param room bytes that the plugin's files may have */
+	constructor(seconds, now, room = ROOM) {
+		this.#room = room;
 		this.#within = seconds;
 		this.#now = now;
 	}
@@ -76,8 +97,14 @@ var Allowed = class {
 	* @param ports how many channels were handed along */
 	refuses(data, ports) {
 		if (ports > 0) return "it handed something along with a message";
+		if (this.awaits !== null) {
+			const right = isBytes(data) && data.byteLength === this.awaits;
+			this.awaits = null;
+			return right ? null : "it announced a file and sent something else";
+		}
 		if (typeof data !== "string") return "it sent something that is no text";
 		if (data.length > 1e6) return "it sent a text of more than 1,000,000 letters";
+		if (this.ready !== "failed" && data.startsWith("{\"type\":\"file\",")) return this.#wants(data);
 		const at = this.#now();
 		this.#recent.push({
 			at,
@@ -93,13 +120,48 @@ var Allowed = class {
 		this.ready = data === "{\"type\":\"ready\"}" ? "yes" : "failed";
 		return null;
 	}
+	/** The plugin gets an answer: it may want something of its files again. */
+	answered() {
+		this.#busy = false;
+	}
+	/** It wants something of its files, which it may also do before it is ready. That counts against a budget of its own and not among the messages: 200 small files one after the other are nothing wrong. */
+	#wants(text) {
+		const bytes = text.length > LONGEST_FILE_TEXT ? void 0 : bytesIn(text);
+		if (bytes === void 0) return "it wanted something of its files that nobody can read";
+		if (this.#busy) return "it wanted something of its files before the last was done";
+		const at = this.#now(), cost = costOf(bytes ?? 0);
+		this.#files = [...this.#files.filter((one) => one.at > at - 1e4), {
+			at,
+			cost
+		}];
+		if (this.#files.reduce((sum, one) => sum + one.cost, 0) > 3 * this.#room) return "it handed over more than three times the room of its files within 10 seconds";
+		[this.#busy, this.awaits] = [true, bytes];
+		return null;
+	}
 };
+/** Bytes of a fixed number. Those that can grow would come with room for more than was announced. */
+var isBytes = (data) => data instanceof ArrayBuffer && !data.resizable;
+/** How many bytes a text about a file announces: null for none, and undefined where that cannot be read. */
+function bytesIn(text) {
+	try {
+		const { bytes = null } = JSON.parse(text);
+		return bytes === null || Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : void 0;
+	} catch {
+		return;
+	}
+}
+// ../library/src/reader/plugins/own.ts
+/** Their names. tests/node/plugin-files.test.mjs holds them to what is built. */
+var OWN = ["party_quester"];
+var fileOf = (name) => `own-${name}.js`;
 // ../library/src/reader/rust.ts
 var CONSOLE = [
 	"log",
 	"warn",
 	"error"
 ];
+/** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
+var LARGEST = 1e6;
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
 function whole(most, ...numbers) {
 	for (const number of numbers) if (!Number.isSafeInteger(number) || number < 0 || number > most) throw new RangeError(`${number} is no whole number from 0 to ${most}`);
@@ -141,6 +203,11 @@ var Running = class {
 			this.offered.page_room(written);
 			return this.offered.page_heard(channel);
 		})));
+	}
+	/** What such a plugin wants of its files, and the bytes that it hands over for it. */
+	fileHeard(channel, text, bytes) {
+		const wanted = utf8(text), given = bytes && bytes.byteLength <= LARGEST ? new Uint8Array(bytes) : /* @__PURE__ */ new Uint8Array();
+		return this.asked([wanted, given], () => this.offered.page_file_heard(channel, wanted.length));
 	}
 	picture(pixels, width, height) {
 		return this.asked(pixels, () => this.offered.page_picture(width, height));
@@ -193,6 +260,10 @@ var Running = class {
 	clear() {
 		this.answer(this.unlessItBreaks(() => this.offered.page_clear()));
 	}
+	/** A program that broke writes nothing more, and the next one is told anew. */
+	holdBack(files) {
+		if (!this.broken) this.call("hold_back", ...files);
+	}
 	/** Each piece of a file in its turn, and one without bytes for an empty file. What `take` gets of them holds until the next call. */
 	eachPiece(path, take) {
 		for (let at = 0;;) {
@@ -230,7 +301,7 @@ var Running = class {
 	/** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
 	asked(given, call) {
 		if (this.broken) throw this.broken;
-		return decoded(this.answer(given ? this.given([given], call) : this.unlessItBreaks(call)));
+		return decoded(this.answer(given ? this.given(Array.isArray(given) ? given : [given], call) : this.unlessItBreaks(call)));
 	}
 	/** Every call that can break goes through this, also those for the files. */
 	unlessItBreaks(call) {
@@ -271,14 +342,19 @@ function forSqlite(memory) {
 		}
 	};
 }
-/** @param plugins the files of the plugins that are not in the program. They run shut in
+/** Loads LeafPeek's program, and with it the files of LeafPeek's own plugins that are not in it. They belong together: when one is missing, nothing of this version runs.
+* @param plugins others in their place. They run shut in too
 * @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
-async function rust(loading, plugins = [], ours = []) {
+async function rust(loading, plugins, ours = []) {
 	loading("leafpeek");
 	const here = new URL(".", location.href).href;
-	const answer = await fetch(`${here}leafpeek.wasm`);
-	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-	return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
+	const loaded = async (name) => {
+		const answer = await fetch(here + name);
+		if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
+		return answer;
+	};
+	const [program, files] = await Promise.all([WebAssembly.compileStreaming(loaded("leafpeek.wasm")), plugins ?? Promise.all(OWN.map(async (name) => (await loaded(fileOf(name))).text()))]);
+	return programOf(program, files, plugins ? ours : [...OWN.keys()]);
 }
 function programOf(module, plugins = [], ours = []) {
 	let running = new Running(module), program = 1;
@@ -293,7 +369,8 @@ function programOf(module, plugins = [], ours = []) {
 			read: (path, at, length) => running.piece(path, at).slice(0, length),
 			take: (path, size, at, bytes) => running.take(path, size, at, bytes),
 			letGo: () => running.letGo(),
-			clear: () => running.clear()
+			clear: () => running.clear(),
+			holdBack: (files) => running.holdBack(files)
 		},
 		plugins,
 		make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
@@ -330,6 +407,14 @@ function made(running, checking, plugins, ours, anew) {
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
 		view: () => running.call("view"),
 		heard: (channel, text) => running.heard(channel, text),
+		file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
+		file(path, size) {
+			const whole = new Uint8Array(size);
+			running.eachPiece(path, (at, bytes) => whole.set(bytes, at));
+			return whole.buffer;
+		},
+		room_asked: (channel, text) => running.call("room_asked", channel, text),
+		goodbye: () => running.call("goodbye"),
 		guard_answered: (channel) => void running.call("guard_answered", channel),
 		plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
 		close: () => void running.call("close")
@@ -360,7 +445,7 @@ function cover(pixels, width, height, { shown, hidden, cover: colour }) {
 }
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
-var PATIENCE$1 = 5e3;
+var PATIENCE$2 = 5e3;
 /** How long one that asks for the lock waits before it says that the other one does not answer. */
 var ANSWER = 1e4;
 /** The name of the lock, and of the channel on which the tabs speak about it. */
@@ -396,7 +481,7 @@ var Hold = class {
 				const tell = () => void heldElsewhere(this.part, this.locks).then((held) => {
 					if (held && !mine) late();
 				}, () => void 0);
-				if (enough || !asking) timer = setTimeout(tell, enough ? ANSWER : PATIENCE$1);
+				if (enough || !asking) timer = setTimeout(tell, enough ? ANSWER : PATIENCE$2);
 				channel.onmessage = ({ data }) => {
 					if (mine && data === "let go") this.told.letGo();
 					if (!mine && enough && data === "mine") channel.postMessage("let go");
@@ -443,12 +528,134 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 	const { held = [] } = await locks.query();
 	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
 }
+// ../library/src/reader/room.ts
+/** The rows of the order. The first gives up room first. Each may grow only as long as all files together stay within its numbers. */
+var ROWS = {
+	/** What plugins from files have, their code too. */
+	"from files": {
+		bytes: 18e7,
+		files: 1800
+	},
+	/** The databases of LeafPeek's own plugins, by their names. */
+	databases: {
+		bytes: 18e7,
+		files: 2200
+	},
+	/** New small pictures of items, by which LeafPeek knows them again. */
+	pictures: {
+		bytes: 2e8,
+		files: 2e3
+	},
+	/** Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size. Beyond this nothing at all is saved.
+	*
+	* What one step changes in two files must lie in one row. Else a save could keep one half of it, such as that the running session is gone, and hold back the other, that it is in the list of ended ones. */
+	small: {
+		bytes: 22e7,
+		files: 2200
+	}
+};
+/** What all plugins from files may have together, besides. */
+var FROM_FILES = {
+	bytes: 5e7,
+	files: 200
+};
+/** They can hold other players' names, so they are not kept. */
+var LOGS = "logs/";
+var isKept = (path) => !path.startsWith(LOGS);
+var DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
+var PICTURE = /^items\/.+\.png$/;
+var LIST_OF_PICTURES = "items/seen.json";
+function rowOf(path) {
+	if (path.startsWith("loaded/")) return "from files";
+	if (DATABASE.test(path)) return "databases";
+	return PICTURE.test(path) ? "pictures" : "small";
+}
+/** The folder of the plugin that a path lies in, such as `plugin-data/market_analyzer`, or null. */
+var folderOf = (path) => /^(?:plugin-data|loaded)\/[^/]+(?=\/)/.exec(path)?.[0] ?? null;
+var plus = (one, other) => ({
+	bytes: one.bytes + other.bytes,
+	files: one.files + other.files
+});
+var less = (one, other) => ({
+	bytes: one.bytes - other.bytes,
+	files: one.files - other.files
+});
+var within = (one, most) => one.bytes <= most.bytes && one.files <= most.files;
+var NOTHING$1 = {
+	bytes: 0,
+	files: 0
+};
+var sumOf = (sizes) => {
+	const sum = { ...NOTHING$1 };
+	for (const size of sizes) [sum.bytes, sum.files] = [sum.bytes + size, sum.files + 1];
+	return sum;
+};
+/** What a save may keep. Only sizes are looked at. What does not grow is always kept as it is now, also where there is too much already: whoever takes something away must never be held back.
+* @param now the files that LeafPeek has
+* @param kept those of the last save */
+function plan(now, kept) {
+	const wholes = /* @__PURE__ */ new Map();
+	for (const path of /* @__PURE__ */ new Set([...now.keys(), ...kept.keys()])) {
+		const has = now.get(path), had = kept.get(path), row = rowOf(path), folder = folderOf(path);
+		const name = `${row} ${row === "from files" || row === "databases" ? folder : path}`;
+		const whole = wholes.get(name) ?? {
+			row,
+			plugin: folder && folder.slice(folder.indexOf("/") + 1),
+			paths: [],
+			now: NOTHING$1,
+			kept: NOTHING$1
+		};
+		whole.paths.push(path);
+		if (has !== void 0) whole.now = plus(whole.now, {
+			bytes: has,
+			files: 1
+		});
+		if (had !== void 0) whole.kept = plus(whole.kept, {
+			bytes: had,
+			files: 1
+		});
+		wholes.set(name, whole);
+	}
+	const all = [...wholes.values()], growing = new Set(all.filter((one) => !within(one.now, one.kept))), strangers = (one) => one.row === "from files";
+	const before = (one) => growing.has(one) ? one.kept : one.now, add = (ones) => ones.map(before).reduce(plus, NOTHING$1);
+	let sum = add(all), ofStrangers = add(all.filter(strangers));
+	const small = [...growing].filter(({ row }) => row === "small").map(({ now, kept }) => less(now, kept)).reduce(plus, NOTHING$1);
+	sum = plus(sum, small);
+	const full = !within(small, NOTHING$1) && !within(sum, ROWS.small), held = /* @__PURE__ */ new Map(), heldBack = [];
+	const hold = (path) => held.set(path, kept.get(path) ?? null);
+	for (const row of [
+		"pictures",
+		"databases",
+		"from files"
+	]) for (const one of [...growing].filter((one) => one.row === row).sort((one, other) => one.paths[0] < other.paths[0] ? -1 : 1)) {
+		const more = less(one.now, one.kept), then = plus(sum, more), theirs = plus(ofStrangers, more);
+		if (within(then, ROWS[row]) && (!strangers(one) || within(theirs, FROM_FILES))) {
+			sum = then;
+			if (strangers(one)) ofStrangers = theirs;
+			continue;
+		}
+		one.paths.forEach(hold);
+		if (!heldBack.some(({ what, plugin }) => what === row && plugin === one.plugin)) heldBack.push({
+			what: row,
+			plugin: one.plugin
+		});
+	}
+	if (heldBack.some(({ what }) => what === "pictures")) hold(LIST_OF_PICTURES);
+	const files = new Map([...now].filter(([path]) => !held.has(path)));
+	for (const [path, size] of held) if (size !== null) files.set(path, size);
+	return {
+		full,
+		files,
+		held,
+		heldBack
+	};
+}
 // ../library/src/reader/silent.ts
 /** Milliseconds for the answer to one question: an opening, a list, the paths. */
-var PATIENCE = 1e4;
+var PATIENCE$1 = 1e4;
 /** The browser gave no answer to a question. Whether it still will is not known. */
 var Silent = class extends Error {
-	constructor(milliseconds = PATIENCE) {
+	constructor(milliseconds = PATIENCE$1) {
 		super(`the browser gave no answer for ${milliseconds / 1e3} seconds`);
 	}
 };
@@ -457,7 +664,7 @@ var timer = (milliseconds, call) => {
 	return () => clearTimeout(id);
 };
 /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-function answered(asked, after, limit = PATIENCE, late = () => void 0) {
+function answered(asked, after, limit = PATIENCE$1, late = () => void 0) {
 	return new Promise((done, fail) => {
 		let over = false;
 		const stop = after(limit, () => {
@@ -699,17 +906,14 @@ async function storeOf(database) {
 		close: () => database.close()
 	};
 }
-// ../library/src/reader/keeping.ts
-/** The most that is kept for one player. A page can say so before it is reached. */
-var MOST_KEPT = {
-	bytes: 2e8,
-	files: 2e3
-};
+ROWS.small;
+ROWS.databases.bytes;
 var OPENING = {
 	state: "opening",
 	why: null,
 	lost: [],
 	empty: false,
+	heldBack: [],
 	files: 0,
 	bytes: 0,
 	savedAt: null
@@ -719,7 +923,6 @@ var TIMES = 10;
 var LONGEST$1 = 3e4;
 var STUCK = 3e4;
 var AGAIN$2 = 1e4;
-var LEFT_OUT$2 = "logs/";
 /** The reason of a save when the browser takes no file of that size. More room on the disk does not help then, so a page can compare `why` with it. */
 var FILE_TOO_LARGE = "a file is too large for this browser";
 /** Why something failed, for the player. Chromium gives no words of its own when there is no room, and for what is too large it tells only numbers of bytes. */
@@ -744,6 +947,11 @@ var Keeping = class {
 	told = OPENING;
 	/** What the store holds: of each file the number that the folder had when the state of its last confirmed save was taken. Null for one of which only the path is known, so that it is written anew or taken away. */
 	saved = /* @__PURE__ */ new Map();
+	/** The files of that save, with their sizes. Of one that is held back it is the size that was kept last. */
+	kept = /* @__PURE__ */ new Map();
+	/** What the program was told of files that are held back, and which program that was. */
+	heldBack = "[]";
+	toldTo = 0;
 	/** The program whose numbers these are. Those of another one say nothing. */
 	program = null;
 	/** The save, or the search for a store that was lost, that is under way. */
@@ -839,6 +1047,7 @@ var Keeping = class {
 		try {
 			const { version } = this.folder.walk();
 			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, whole.has(path) ? version : null]));
+			this.kept = whole;
 			this.program = this.folder.program;
 		} catch (error) {
 			return stop(notLoaded(error));
@@ -848,7 +1057,7 @@ var Keeping = class {
 			lost: [],
 			empty: list === null && paths.length === 0,
 			savedAt: list?.savedAt ?? null,
-			...sum([...whole.values()])
+			...sumOf(whole.values())
 		});
 	}
 	/** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
@@ -936,34 +1145,41 @@ var Keeping = class {
 		const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
 		try {
 			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
-			const found = files.filter(({ path }) => !path.startsWith(LEFT_OUT$2)), size = sum(found.map((file) => file.size));
-			if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
+			const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
+			this.tellHeld(planned);
+			const size = sumOf(planned.files.values());
+			if (planned.full) {
 				this.due = began + EVERY$1;
 				return this.say({
 					state: "full",
 					why: "it holds as much as LeafPeek keeps in a browser",
+					heldBack,
 					...size
 				});
 			}
 			const changed = /* @__PURE__ */ new Map();
 			for (const file of found) {
+				if (held.has(file.path)) continue;
 				const since = (program === this.program ? this.saved.get(file.path) : null) ?? null;
 				if (since === null || file.version > since) changed.set(file.path, this.partsOf(file, one.has(file.path) ? null : since));
 			}
-			const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
+			const gone = [...this.saved.keys()].filter((path) => !planned.files.has(path));
 			if (changed.size === 0 && gone.length === 0 && !this.store.behind()) return this.say({
 				state: "on",
 				why: null,
+				heldBack,
 				...size
 			});
 			const list = {
 				format: this.format,
 				savedAt: now,
-				files: new Map(found.map(({ path, size }) => [path, size]))
+				files: planned.files
 			};
 			this.tried.add(now);
 			this.saving = this.store.save(changed, gone, list).then(() => {
-				this.saved = new Map(found.map(({ path }) => [path, version]));
+				const before = (path) => (program === this.program ? this.saved.get(path) : null) ?? null;
+				this.saved = new Map([...planned.files.keys()].map((path) => [path, held.has(path) ? before(path) : version]));
+				this.kept = planned.files;
 				this.program = program;
 				this.tried.clear();
 				const ended = this.clock();
@@ -973,6 +1189,7 @@ var Keeping = class {
 					why: null,
 					empty: false,
 					savedAt: now,
+					heldBack,
 					...size
 				});
 			}).catch((error) => this.failed(error)).then(() => void (this.saving = null));
@@ -980,6 +1197,13 @@ var Keeping = class {
 			if (error instanceof Broke) throw error;
 			this.failed(error);
 		}
+	}
+	/** A program that is told anew counts these files as they are kept, and not as they lie in its memory. */
+	tellHeld({ held }) {
+		const files = [...held].sort(([one], [other]) => one < other ? -1 : 1), said = JSON.stringify(files), { program } = this.folder;
+		if (said === (program === this.toldTo ? this.heldBack : "[]")) return;
+		this.folder.holdBack(files);
+		[this.heldBack, this.toldTo] = [said, program];
 	}
 	/** What a save gets of a file that has changed since this number, with copies of the bytes. Null: all of it, whatever has changed. */
 	partsOf({ path, size }, since) {
@@ -1026,10 +1250,11 @@ var Keeping = class {
 		return true;
 	}
 	async isNewest(store) {
-		const savedAt = (await store.list())?.savedAt ?? null;
+		const list = await store.list(), savedAt = list?.savedAt ?? null;
 		if (savedAt === this.told.savedAt) return true;
 		if (savedAt === null || !this.tried.has(savedAt)) return false;
 		this.saved = new Map((await store.paths()).map((path) => [path, null]));
+		this.kept = new Map(list.files);
 		this.say({
 			empty: false,
 			savedAt
@@ -1052,19 +1277,19 @@ var Keeping = class {
 		});
 	}
 	say(change) {
-		const told = {
+		const all = {
 			...this.told,
 			...change
+		};
+		const told = all.state === "on" ? all : {
+			...all,
+			heldBack: []
 		};
 		if (JSON.stringify(told) === JSON.stringify(this.told)) return;
 		this.told = told;
 		this.tell(told);
 	}
 };
-var sum = (sizes) => ({
-	files: sizes.length,
-	bytes: sizes.reduce((all, one) => all + one, 0)
-});
 // ../library/src/reader/lines.ts
 var HOWS = [
 	"log",
@@ -1125,7 +1350,7 @@ var Pair = class {
 	* @param into gets the first copy's files while they are looked at, since that copy is taken nearly always */
 	async both(ask, starts = false, into) {
 		const get = async (copy, how = ask) => {
-			const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
+			const store = await answered(how(copy), this.after, PATIENCE$1, (late) => late?.close());
 			return store && this.patient(store);
 		};
 		/** Surely nothing lies there, as in a browser that refuses buckets. */
@@ -1984,6 +2209,14 @@ function ofGuard(data) {
 		const { answer } = data;
 		return Number.isSafeInteger(answer) ? { answer } : null;
 	}
+	if (Object.hasOwn(data, "holds")) {
+		const { holds } = data;
+		return typeof holds === "string" && holds.startsWith("{\"type\":\"file\",") ? { holds } : null;
+	}
+	if (Object.hasOwn(data, "held")) {
+		const { held } = data;
+		return isBytes(held) ? { held } : null;
+	}
 	if (!Object.hasOwn(data, "ended")) return null;
 	const ended = WHY.find((why) => why === data.ended);
 	return ended === void 0 ? null : { ended };
@@ -1998,20 +2231,42 @@ var Channel = class {
 	/** The numbers of the questions, and how often anything was answered. */
 	#asked = 0;
 	#answers = 0;
-	constructor(port, hears, now, answered, ended) {
+	/** The text that announced the bytes that come next. */
+	#announced = "";
+	/** How many bytes the guard holds back, and whether they may come. */
+	#holds = null;
+	constructor(port, hears, now, room, answered, ended) {
 		[this.#port, this.#hears, this.#answered, this.#ended] = [
 			port,
 			hears,
 			answered,
 			ended
 		];
-		this.#allowed = new Allowed(20, now);
+		this.#allowed = new Allowed(20, now, room);
 		port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
 		port.onmessageerror = () => this.#stop("it sent something that is no text");
 	}
 	/** Sends the plugin a message. It waits in the browser until the plugin takes it. */
 	send(text) {
 		if (!this.#over) this.#port.postMessage(text);
+	}
+	/** Tells the plugin what came of the last thing that it wanted of its files. `bytes` are gone here afterwards.
+	* @param most the most bytes with which its next write may have room. The guard asks before it hands over more */
+	answer(text, bytes, most) {
+		if (this.#over) return;
+		this.#holds = null;
+		this.#allowed.answered();
+		this.#port.postMessage({
+			file: text,
+			...bytes && { bytes },
+			...most !== void 0 && { most }
+		}, bytes ? [bytes] : []);
+	}
+	/** There is room for what the guard holds back. */
+	handOver() {
+		if (this.#over || !this.#holds) return;
+		this.#holds.may = true;
+		this.#port.postMessage({ hand_over: true });
 	}
 	/** Asks the guard, and not the plugin, for an answer. */
 	ask(question) {
@@ -2032,20 +2287,42 @@ var Channel = class {
 		this.end();
 		this.#hears.ended(why);
 	}
+	/** The text counts as if the bytes had come with it. Whatever else the plugin says meanwhile comes between, so the bytes are not waited for as the next message. */
+	#asks(text) {
+		const why = this.#allowed.refuses(text, 0), bytes = this.#allowed.awaits;
+		if (why !== null || bytes === null) return this.#stop(why ?? "it announced a file and sent something else");
+		this.#allowed.awaits = null;
+		[this.#announced, this.#holds] = [text, {
+			bytes,
+			may: false
+		}];
+		this.#hears.asksForRoom?.(text);
+	}
+	#comes(bytes) {
+		if (!this.#holds?.may || this.#holds.bytes !== bytes.byteLength) return this.#stop("it announced a file and sent something else");
+		this.#holds = null;
+		this.#hears.file?.(this.#announced, bytes);
+	}
 	#hear(data, ports) {
 		if (this.#over) return;
-		if (typeof data !== "string" && ports === 0) {
+		if (typeof data !== "string" && ports === 0 && !(data instanceof ArrayBuffer)) {
 			const said = ofGuard(data);
 			if (said === null) this.#stop("it sent something that is no text");
 			else if ("ended" in said) this.#stop(said.ended);
+			else if ("holds" in said) this.#asks(said.holds);
+			else if ("held" in said) this.#comes(said.held);
 			else if ((this.#answers += 1) > this.#asked + 1) this.#stop("it sent something that is no text");
 			else this.#answered(said.answer);
 			return;
 		}
 		const why = this.#allowed.refuses(data, ports);
 		if (why !== null) return this.#stop(why);
+		if (typeof data !== "string") return this.#hears.file?.(this.#announced, data);
 		const text = data;
-		if (text === "{\"type\":\"ready\"}") this.#hears.ready();
+		if (text.startsWith("{\"type\":\"file\",")) {
+			this.#announced = text;
+			if (this.#allowed.awaits === null) this.#hears.file?.(text, null);
+		} else if (text === "{\"type\":\"ready\"}") this.#hears.ready();
 		else if (this.#allowed.ready === "failed" && text.startsWith("{\"type\":\"failed\",")) {
 			this.end();
 			this.#hears.failed(...failure(text));
@@ -2095,11 +2372,12 @@ var Channels = class {
 		});
 	}
 	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
-	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
-	start(handed, hears) {
+	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it
+	* @param room bytes that the plugin's files may have */
+	start(handed, hears, room = ROOM) {
 		const id = this.#last += 1, { port1, port2 } = new MessageChannel();
 		let begun = false, question = 0;
-		const channel = new Channel(port1, hears, () => this.#clock.now(), (which) => {
+		const channel = new Channel(port1, hears, () => this.#clock.now(), room, (which) => {
 			this.#watch.answered(watched, which === question);
 			hears.answered?.(which);
 		}, () => {
@@ -2509,7 +2787,7 @@ var Reading = class {
 		if (hidden && this.share) this.share.minute.hidden = true;
 	}
 	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
-	finish() {
+	async finish() {
 		const { core, share } = this;
 		if (!core || this.failed) return "did not run";
 		this.halt();
@@ -2518,6 +2796,8 @@ var Reading = class {
 			error: null
 		});
 		try {
+			const plugins = core.goodbye();
+			if (plugins) await plugins;
 			core.close();
 		} catch (error) {
 			console.error(error);
@@ -2761,7 +3041,7 @@ var Reading = class {
 var page = globalThis;
 /** The pixels of a picture for the page are handed over and not copied, and so are a plugin's end of its channel, its tables and the kit. */
 var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
-/** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
+/** The plugins that run shut in: those of LeafPeek's own that have a file (plugins/own.ts). The others are in the program. */
 var plugins = new Channels({
 	start: (id, handed, port) => tell({
 		type: "start_plugin",
@@ -2878,9 +3158,11 @@ async function finish() {
 	if (why === null) self.close();
 }
 var finishing = false;
+/** Milliseconds that plugins which run shut in have to save when LeafPeek ends, as when one is turned off (`PATIENCE` in rust/host/src/plugins/running.rs). */
+var PATIENCE = 2e3;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
-	const end = reading.finish();
+	const end = await reading.finish();
 	plugins.close();
 	try {
 		pixels?.end();
@@ -2920,19 +3202,33 @@ function coreOf(reader, texts = []) {
 		}
 		return steps(asks());
 	};
+	/** While LeafPeek ends: settles the wait for the plugins, or fails it with what LeafPeek broke over. */
+	let ending = null;
 	/** Something came from outside of LeafPeek's program. */
-	const comes = (asks) => reading.heard(core, () => {
-		const said = asks();
-		return said === "" ? null : steps(said);
-	});
+	const comes = (asks) => {
+		const does = () => {
+			const said = asks();
+			return said === "" ? null : steps(said);
+		};
+		if (!ending) return reading.heard(core, does);
+		try {
+			does();
+			if (open.size === 0) ending.over();
+			else keeping?.look();
+		} catch (error) {
+			ending.fails(error);
+		}
+	};
 	function does(one) {
 		if ("to" in one) open.get(one.to)?.send(one.text);
+		else if ("answers" in one) open.get(one.answers)?.answer(one.text, one.read === void 0 ? void 0 : reader.file(one.read, one.size), one.most);
+		else if ("hand_over" in one) open.get(one.hand_over)?.handOver();
 		else if ("end" in one) {
 			open.get(one.end)?.end();
 			open.delete(one.end);
 			says.delete(one.end);
 		} else {
-			const { start: id, name, manifest, tables } = one;
+			const { start: id, name, manifest, tables, room, most } = one;
 			const gone = (how, why, log = [], seconds = 0) => {
 				open.delete(id);
 				says.delete(id);
@@ -2943,13 +3239,17 @@ function coreOf(reader, texts = []) {
 			open.set(id, plugins.start(pluginFiles().forPlugin({
 				name,
 				file: texts[one.file],
-				manifest
+				manifest,
+				room,
+				most
 			}, tables), {
 				ready: () => comes(() => reader.heard(id, READY)),
 				said(text) {
 					const now = its.takes(text);
 					if (now !== null) comes(() => reader.heard(id, now));
 				},
+				file: (text, bytes) => comes(() => reader.file_heard(id, text, bytes)),
+				asksForRoom: (text) => comes(() => reader.room_asked(id, text)),
 				failed: (why, log) => gone("could not start", why, log),
 				notLoaded: (why) => gone("not loaded", why),
 				ended: (why) => gone("ended", why),
@@ -2957,7 +3257,7 @@ function coreOf(reader, texts = []) {
 					if (!its.waits) comes(() => (reader.guard_answered(id), ""));
 				},
 				silent: (seconds) => gone("silent", "", [], seconds)
-			}));
+			}, room));
 		}
 	}
 	const its = pixels = new Pixels(reader);
@@ -2989,6 +3289,19 @@ function coreOf(reader, texts = []) {
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
 		hand: (plugin, data) => reader.hand(plugin, data),
 		view: () => steps(reader.view()),
+		goodbye() {
+			if (open.size === 0) return null;
+			let late;
+			return new Promise((settle, fail) => {
+				ending = {
+					over: settle,
+					fails: fail
+				};
+				comes(() => reader.goodbye());
+				late = setTimeout(settle, PATIENCE);
+				keeping?.soon();
+			}).finally(() => clearTimeout(late));
+		},
 		close: () => reader.close()
 	};
 	return core;

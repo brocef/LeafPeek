@@ -123,6 +123,12 @@ pub struct Run {
     pub ended: Ending,
 }
 
+/// What the console was told as errors, without the line that a test always gets whose words name no `PATH`: Party Quester is a file for Node, and no Node is found then.
+pub fn complaints(errors: &Mutex<String>) -> String {
+    let without = "the plugin party_quester is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again\n";
+    errors.lock().unwrap().replace(without, "")
+}
+
 /// How a test makes a canvas.
 pub type MakesCanvas = fn() -> Result<Box<dyn system::Canvas>, String>;
 

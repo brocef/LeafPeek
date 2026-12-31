@@ -235,6 +235,9 @@ impl Host {
         if again > 0 && whole {
             found.set("started_again", i64::from(again));
         }
+        if whole && plugin.no_room() {
+            found.set("no_room", true);
+        }
         if wants("started") || wants("settings") {
             let values = self.values(&manifest.name);
             found.set("started", values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value)));

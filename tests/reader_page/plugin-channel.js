@@ -83,7 +83,7 @@ try {
   const failures = {};
   for (const [name, file] of Object.entries({
     "no function": "export default 5;", "no default": "", "no JavaScript": "export default (", "an error": `console.log("a line"); export default () => { throw new Error("made up"); };`,
-    "a function that is async": "export default async () => {};", "an import": 'import "/x.js"; export default () => {};',
+    "a function that is async and fails": "export default async () => { await null; throw new Error('made up later'); };", "an import": 'import "/x.js"; export default () => {};',
   })) {
     does("start", { name, file });
     failures[name] = (await endOf(name)).how;

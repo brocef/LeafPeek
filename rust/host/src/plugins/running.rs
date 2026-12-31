@@ -11,6 +11,7 @@ use types::{Json, Object};
 
 use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
+use super::room::LOADED;
 use super::{Drawing, Manifest, PART, Portion, Run, Start, Starts, VERSION, locked, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
@@ -191,6 +192,8 @@ struct State {
     /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
     /// in a browser a fault of one ends them all.
     handed: Option<Json>,
+    /// The last of that came while too much waited for the plugin, and is still to be sent.
+    hand_waits: bool,
     /// How often it was started again, for one that a page shuts in.
     again: u32,
     start_at: f64,
@@ -244,6 +247,7 @@ impl Running {
             comes_back: false,
             in_vain: 0,
             handed: None,
+            hand_waits: false,
             again: 0,
             start_at: 0.0,
             started_at: 0.0,
@@ -312,6 +316,11 @@ impl Running {
     pub fn shown_problem(&self) -> String {
         let problem = locked(&self.state).problem.clone();
         if problem.is_empty() { self.process().map(|process| process.intake().refused()).unwrap_or_default() } else { problem }
+    }
+
+    /// Whether it wanted to keep a file for which there is no room.
+    pub fn no_room(&self) -> bool {
+        self.process().is_some_and(|process| process.no_room())
     }
 
     /// How often it was started again after an end that was not the player's doing, since the host was made. Always 0 for a program, as displays know those.
@@ -463,14 +472,15 @@ impl Running {
             }
             state.process.is_some()
         };
-        self.pass(&send::handed(data));
+        let passed = self.pass(&send::handed(data));
+        locked(&self.state).hand_waits = !passed; // a page hands it once, so it would be missing until something changes
         runs || self.whose != Whose::Program && self.on()
     }
 
-    fn pass(&self, message: &Json) {
-        if let Some(process) = self.process().filter(|process| process.waiting() < MOST_CLICKS) {
-            process.send(message); // with more waiting, the goodbye would come too late
-        }
+    /// Whether it was sent: with more waiting, the goodbye would come too late.
+    fn pass(&self, message: &Json) -> bool {
+        let process = self.process().filter(|process| process.waiting() < MOST_CLICKS);
+        process.inspect(|process| process.send(message)).is_some()
     }
 
     /// From now on `step` touches nothing, and no more events wait for it. The subscription is only ended, not forgotten, since a step that the host stopped
@@ -637,7 +647,12 @@ impl Running {
             process.send_state(&told.look.0.of(&self.portion));
         }
         // Nothing can be handed over between the start above and this, which would come twice or before something older: only a page shuts plugins in, and there the program does one call at a time to its end
-        let handed = if begins { locked(&self.state).handed.clone() } else { None };
+        let handed = {
+            let mut state = locked(&self.state);
+            let sends = begins || state.hand_waits && process.waiting() < MOST_CLICKS;
+            state.hand_waits &= !sends;
+            state.handed.clone().filter(|_| sends)
+        };
         if let Some(data) = handed {
             process.send(&send::handed(data)); // after the first state, as when it came
         }
@@ -797,7 +812,9 @@ impl Plugins {
     pub fn new(manifests: Vec<Manifest>, data_folder: &Path, given: Given, held: bool) -> Self {
         let clock = given.clock.clone();
         let all = manifests.into_iter().map(|manifest| {
-            let folder = data_folder.join(&manifest.name);
+            // In a page a stranger's plugin has a place of its own: there one that stands in for another gets at nothing of that one, and its room is counted apart (`room.rs`)
+            let is_loaded = given.starts.shuts_in(&manifest) && !manifest.own;
+            let folder = if is_loaded { data_folder.with_file_name(LOADED).join(&manifest.name).join("data") } else { data_folder.join(&manifest.name) };
             Running::new(manifest, folder, given.clone(), held)
         });
         Self { all: all.collect(), clock, closed: Mutex::new(false) }

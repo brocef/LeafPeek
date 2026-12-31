@@ -44,7 +44,7 @@ describe("the page", () => {
   });
 
   it("hands over a plugin's kit and tables and copies none of them", () => {
-    const handed = { guard: "the guard", plugin: { kit: bytes("the kit"), given: { name: "one", file: "code", manifest: { events: [], reads: [] }, tables: { "items.json": bytes("a table") } } } }, one = port();
+    const handed = { guard: "the guard", plugin: { kit: bytes("the kit"), given: { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5, tables: { "items.json": bytes("a table") } } } }, one = port();
     new Frames("about:blank").start(1, handed, one);
     const { frame, sent } = shown()[0]!;
     hears(frame.contentWindow);
@@ -262,7 +262,7 @@ describe("the files for a frame", () => {
     await expect(files.forGuard()).rejects.toThrow("away");
     fails = false;
     asked.length = 0;
-    const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] } };
+    const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 };
     expect(await files.forPlugin(plugin, ["equipment", "items"])).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: bytes("text of plugin-kit.js"), given: { ...plugin, tables: Object.fromEntries(["equipment.json", "items.json", "shared-icons.json", "pictures.json"].map((name) => [name, bytes(`text of table-${name}`)])) } } });
     expect(await files.forGuard()).toEqual({ guard: "text of plugin-guard.js", plugin: null });
     expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
@@ -270,7 +270,7 @@ describe("the files for a frame", () => {
 
   it("are there whole for each plugin and each new start of one, also after those before were handed over and are gone", async () => {
     const files = new PluginFiles("https://example.org/r/", async (address) => bytes(`text of ${address.split("/").at(-1)}`));
-    const handed = async () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] } }, ["items"]);
+    const handed = async () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }, ["items"]);
     const text = (its: ArrayBuffer) => new TextDecoder().decode(its), together = await Promise.all([handed(), handed()]);
     for (const { plugin } of [...together, await handed()]) {
       expect([text(plugin!.kit), text(plugin!.given.tables["items.json"]!)]).toEqual(["text of plugin-kit.js", "text of table-items.json"]);
@@ -293,7 +293,7 @@ describe("the files for a frame", () => {
       page.start.mockImplementationOnce(() => settle("started"));
       channels.start(handed, new Proxy({}, { get: (_, name) => (name === "silent" || name === "lives" ? undefined : (why: unknown) => { page.start.mockReset(); settle(`${String(name)}: ${String(why)}`); }) }) as Hears);
     });
-    const plugin = () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] } }), gone = "notLoaded: plugin-frame.html could not be loaded (404).";
+    const plugin = () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }), gone = "notLoaded: plugin-frame.html could not be loaded (404).";
     expect(await starts(plugin())).toBe("started");
     status = 404;
     expect([await starts(plugin()), await starts(files.forGuard())]).toEqual([gone, gone]);

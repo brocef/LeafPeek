@@ -1,5 +1,5 @@
 // The way of the player from "Share the game" to reading (app/(player)/sharing.ts), with a made-up reader and chooser and a clock that the test moves.
-import { BROKE_AT_ITS_END, FILE_TOO_LARGE, MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, FILE_TOO_LARGE, MOST_FOR_RECORDS, MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mustBeSeen, Sharing } from "../../app/(player)/sharing.ts";
@@ -1122,10 +1122,16 @@ describe("what is kept in this browser", () => {
     expect(keepingWords(kept({ state: "failing", why: "No room" }))).toEqual(["LeafPeek cannot save: No room. What is new is lost when this page closes. Free some space on the disk."]);
     expect(keepingWords(kept({ state: "failing", why: FILE_TOO_LARGE }))).toEqual(["LeafPeek cannot save: a file is too large for this browser. What is new is lost when this page closes."]); // more room would not help
     expect(keepingWords(kept({ state: "off", why: "The browser refused." }))).toEqual(["LeafPeek keeps nothing in this browser now: The browser refused."]);
-    expect(keepingWords(kept({ state: "full", bytes: 201_000_000 }))).toEqual(["LeafPeek keeps at most 200 MB in this browser, and there are 201 MB now. Nothing new is kept."]);
-    expect(keepingWords(kept({ state: "on", bytes: MOST_KEPT.bytes * 0.74, files: 9 }))).toEqual([]);
-    expect(keepingWords(kept({ state: "on", bytes: MOST_KEPT.bytes * 0.75, files: 9 }))).toEqual(["LeafPeek keeps 150 MB in this browser. At 200 it can save no more."]);
-    expect(keepingWords(kept({ state: "on", files: 1500 }))).toEqual(["LeafPeek keeps 1,500 files in this browser. At 2,000 it can save no more."]);
+    expect(keepingWords(kept({ state: "full", bytes: 221_000_000 }))).toEqual(["LeafPeek keeps at most 220 MB in this browser, and there are 221 MB now. Nothing new is kept."]);
+    expect(keepingWords(kept({ state: "on", bytes: MOST_FOR_RECORDS * 0.74, files: 9 }))).toEqual([]);
+    expect(keepingWords(kept({ state: "on", bytes: MOST_FOR_RECORDS * 0.75, files: 9 }))).toEqual(["LeafPeek keeps 135 MB in this browser. At 180 it can save no new shop visits."]);
+    expect(keepingWords(kept({ state: "on", files: 1650 }))).toEqual(["LeafPeek keeps 1,650 files in this browser. At 2,200 it can save no more."]);
+    // Of what is full it says that alone, and what the player can do about it
+    const heldBack = [{ what: "databases", plugin: "market_analyzer" }, { what: "pictures", plugin: null }] as const;
+    expect(keepingWords(kept({ state: "on", bytes: 199_000_000, heldBack: [...heldBack] }))).toEqual([
+      "The Market Analyzer's records are full and get no new ones. What is new counts only until this page closes. The old ones stay. Only deleting LeafPeek's data in this browser makes room now, and that takes your settings and sessions too. The button for that is in your profile.",
+      "LeafPeek has no room for new small pictures of items, so it may not know some items again. Everything else is saved.",
+    ]);
     expect(keepingWords(null)).toEqual([]);
   });
 });

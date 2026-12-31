@@ -3,7 +3,7 @@
 //     node tools/build-reader.mjs                  into build/reader/<version>/
 //     node tools/build-reader.mjs --to FOLDER      into FOLDER/<version>/
 //
-// Every player's browser loads two: leafpeek.wasm, which cargo builds here, and worker.js. Those of tools/plugin-files.mjs are for plugins that run shut in. Beside them lie packages.json and licences.txt.
+// Every player's browser loads leafpeek.wasm, which cargo builds here, worker.js, and those of tools/plugin-files.mjs: LeafPeek's own plugins that have a file, and what shuts them in. Beside them lie packages.json and licences.txt.
 // docs/browser-reader.md says what is in them and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
 // This needs Node and Rust, and no package of npm's.
 import { createHash, randomUUID } from "node:crypto";
