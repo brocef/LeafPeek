@@ -70,7 +70,7 @@ describe("the page", () => {
 describe("the reader", () => {
   function made() {
     const clock = { now: 0 }, page = { start: vi.fn(), end: vi.fn() };
-    const channels = new Channels(page, () => clock.now);
+    const channels = new Channels(page, async () => HANDED, { now: () => clock.now, after: () => () => undefined });
     const start = async (handed = Promise.resolve(HANDED)) => {
       const heard: unknown[][] = [];
       const hears: Hears = { ready: () => heard.push(["ready"]), said: (text) => heard.push(["said", text]), failed: (...why) => heard.push(["failed", ...why]), notLoaded: (why) => heard.push(["not loaded", why]), ended: (why) => heard.push(["ended", why]), answered: (question) => heard.push(["answered", question]) };
@@ -93,6 +93,7 @@ describe("the reader", () => {
   it("hears texts, answers and why a plugin failed", async () => {
     const { start, page } = made(), one = await start(), two = await start();
     expect(two.id).not.toBe(one.id);
+    one.channel.ask(4);
     for (const data of [READY, "a drawing", { answer: 4 }]) one.other.postMessage(data);
     two.other.postMessage(JSON.stringify({ type: "failed", why: "x".repeat(3000), log: ["a line", 5] }));
     two.other.postMessage("later");
@@ -111,6 +112,13 @@ describe("the reader", () => {
     one.other.postMessage(READY);
     await vi.waitFor(() => expect(one.heard).toEqual([["ended", expect.stringContaining(why)]]));
     expect(page.end.mock.calls).toEqual([[one.id]]);
+  });
+
+  it("ends one that answers more than it was asked, which no guard does", async () => {
+    const { start } = made(), one = await start();
+    one.channel.ask(1);
+    for (let n = 0; n < 5; n += 1) one.other.postMessage({ answer: n }); // one unasked is the trial of a browser (keeps-apart.ts)
+    await vi.waitFor(() => expect(one.heard).toEqual([["answered", 0], ["answered", 1], ["ended", "it sent something that is no text"]]));
   });
 
   it("does not end a plugin for what gathered while the reader stood still, and does for more than that", async () => {
@@ -186,7 +194,7 @@ describe("whether a browser keeps plugins apart", () => {
   /** What the answer comes to when the frame says this, or nothing. */
   async function answered(says: unknown, longest?: number) {
     const page = { start: vi.fn((_id: number, _handed: Handed, port: MessagePort) => { if (says !== undefined) port.postMessage(says); }), end: vi.fn() };
-    const does = await keepsPluginsApart(new Channels(page), longest);
+    const does = await keepsPluginsApart(new Channels(page, async () => HANDED), longest);
     expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([1, 1]);
     return does;
   }
@@ -202,7 +210,7 @@ describe("whether a browser keeps plugins apart", () => {
 
   it("takes nothing for a refusal but what the browser says when it refuses", async () => {
     const page = { start: vi.fn(), end: vi.fn() };
-    void keepsPluginsApart(new Channels(page), 1);
+    void keepsPluginsApart(new Channels(page, async () => HANDED), 1);
     await vi.waitFor(() => expect(page.start).toHaveBeenCalled());
     const words = (page.start.mock.calls[0]![1] as Handed).guard;
     const fails = (name: string) => () => { throw Object.assign(new Error("made up"), { name }); };

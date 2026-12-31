@@ -9,19 +9,21 @@
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
-// 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
+// b537af3e47b3f957177e273ad717a2e29d343ef92479730483d426d3cd975651 web/library/src/reader/plugins/between-steps.ts
+// 1d05dfe8b892463eadd785008f99265e269aee1f63a58da266244453f4a87af1 web/library/src/reader/plugins/channels.ts
 // 67602401bdbf7d907644509314d937975f2fcd9fa73a262fb8bb86855571416e web/library/src/reader/plugins/files.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
+// 47bbda765575161f07805f21b52a390d90b6a6d78e1d7e7a7a8d974216ddb719 web/library/src/reader/plugins/watch.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
-// 3e86ad13886b320dba23011333cce2529adef5e92ade6aa7e188d5c6366d3b43 web/library/src/reader/rust.ts
+// 4dbe6ed593c49455d422e16b0a548d99ec8f2e1b3790de7c8186aa01277dc462 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// a4d67a11be25ace5587a6a629d3f6fe25fc5115b1bbeed8e7c6a61b307ecce54 web/library/src/reader/work.ts
+// 1473e50a86799802b8d035359eb4b99ede4628565f7d837c318b0533309df5a6 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// c055fa0daaa1645596578dc93b368fb8f8ba2f1d1eb722477486b5aa730fba9f the rest of this file
+// 02755d06a46fd1ec21efea75a8eb4e26118c06e7a79f3c629900485b0059d650 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -38,6 +40,59 @@ var RESTARTS = {
 };
 /** What `finish()` answers once when LeafPeek broke while it closed: all that it had written is saved then. */
 var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.";
+// ../library/src/reader/plugins/allowed.ts
+/** The first message of a plugin that runs. The guard knows it by these very letters. */
+var READY = "{\"type\":\"ready\"}";
+/** Of one text, in letters as JavaScript counts them. */
+var LONGEST$1 = 1e6;
+/** Why a plugin was ended for what it sent. */
+var WHY = [
+	"it sent something that is no text",
+	"it handed something along with a message",
+	"it sent a text of more than 1,000,000 letters",
+	"it sent more than 200 messages a second",
+	"it sent more than 4,000,000 letters a second",
+	"it sent something before it was ready",
+	"it said twice that it is ready",
+	"its worker broke"
+];
+/** The messages of one plugin from its start on. */
+var Allowed = class {
+	/** `no`: only its first message is taken. `failed`: that said why the plugin could not start, and nothing may follow. */
+	ready = "no";
+	#within;
+	#now;
+	#recent = [];
+	#letters = 0;
+	/** @param seconds over how many seconds the pace is counted
+	* @param now a clock in milliseconds that never goes back */
+	constructor(seconds, now) {
+		this.#within = seconds;
+		this.#now = now;
+	}
+	/** Why the plugin has to end because of this message, or null when it may pass.
+	* @param data what came, as the browser copied it: it holds no function and nothing that runs when it is looked at
+	* @param ports how many channels were handed along */
+	refuses(data, ports) {
+		if (ports > 0) return "it handed something along with a message";
+		if (typeof data !== "string") return "it sent something that is no text";
+		if (data.length > 1e6) return "it sent a text of more than 1,000,000 letters";
+		const at = this.#now();
+		this.#recent.push({
+			at,
+			letters: data.length
+		});
+		this.#letters += data.length;
+		while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
+		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
+		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
+		if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
+		if (this.ready === "failed") return "it sent something before it was ready";
+		if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
+		this.ready = data === "{\"type\":\"ready\"}" ? "yes" : "failed";
+		return null;
+	}
+};
 // ../library/src/reader/rust.ts
 var CONSOLE = [
 	"log",
@@ -71,9 +126,15 @@ var Running = class {
 	call(name, ...given) {
 		return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
 	}
-	/** What a plugin that runs shut in said. */
+	/** What a plugin that runs shut in said. A text can have as many letters as LeafPeek reads bytes, and three times as many bytes. What is more is not even made: LeafPeek refuses a text that is longer. */
 	heard(channel, text) {
-		return this.asked(new TextEncoder().encode(text), () => this.offered.page_heard(channel));
+		if (this.broken) throw this.broken;
+		return decoded(this.answer(this.unlessItBreaks(() => {
+			const most = Math.min(3 * text.length, LONGEST$1 + 4);
+			const { written } = new TextEncoder().encodeInto(text, this.at(this.offered.page_room(most), most));
+			this.offered.page_room(written);
+			return this.offered.page_heard(channel);
+		})));
 	}
 	picture(pixels, width, height) {
 		return this.asked(pixels, () => this.offered.page_picture(width, height));
@@ -179,15 +240,16 @@ function forSqlite(memory) {
 		}
 	};
 }
-/** @param plugins the files of the plugins that are not in the program. They run shut in */
-async function rust(loading, plugins = []) {
+/** @param plugins the files of the plugins that are not in the program. They run shut in
+* @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
+async function rust(loading, plugins = [], ours = []) {
 	loading("leafpeek");
 	const here = new URL(".", location.href).href;
 	const answer = await fetch(`${here}leafpeek.wasm`);
 	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-	return programOf(await WebAssembly.compileStreaming(answer), plugins);
+	return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
 }
-function programOf(module, plugins = []) {
+function programOf(module, plugins = [], ours = []) {
 	let running = new Running(module);
 	return {
 		format: running.format,
@@ -197,7 +259,7 @@ function programOf(module, plugins = []) {
 			write: (path, bytes) => running.writeFile(path, bytes)
 		},
 		plugins,
-		make: (checking) => made(running, checking, plugins),
+		make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
 		anew() {
 			const next = new Running(module);
 			for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
@@ -205,8 +267,12 @@ function programOf(module, plugins = []) {
 		}
 	};
 }
-function made(running, checking, plugins) {
-	running.call("start", "a web page", checking, ...plugins.length > 0 ? [plugins] : []);
+function made(running, checking, plugins, ours, anew) {
+	running.call("start", "a web page", checking, ...plugins.length > 0 ? [
+		plugins,
+		ours,
+		anew
+	] : []);
 	return {
 		shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
 		picture: (pixels, width, height) => running.picture(pixels, width, height),
@@ -226,7 +292,8 @@ function made(running, checking, plugins) {
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
 		view: () => running.call("view"),
 		heard: (channel, text) => running.heard(channel, text),
-		plugin_gone: (channel, how, why, log) => running.call("plugin_gone", channel, how, why, log),
+		guard_answered: (channel) => void running.call("guard_answered", channel),
+		plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
 		close: () => void running.call("close")
 	};
 }
@@ -388,12 +455,12 @@ var OPENING = {
 	bytes: 0,
 	savedAt: null
 };
-var EVERY = 1e3;
+var EVERY$1 = 1e3;
 var TIMES = 10;
-var LONGEST$1 = 3e4;
+var LONGEST = 3e4;
 var STUCK = 3e4;
 var AGAIN$2 = 1e4;
-var LEFT_OUT = "logs/";
+var LEFT_OUT$2 = "logs/";
 var words$1 = (error) => {
 	const { name, message } = error ?? {};
 	return message || name || String(error);
@@ -554,7 +621,7 @@ var Keeping = class {
 		try {
 			const found = this.kept(), size = sum(found.map((file) => file.size));
 			if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
-				this.due = began + EVERY;
+				this.due = began + EVERY$1;
 				return this.say({
 					state: "full",
 					why: "it holds as much as LeafPeek keeps in a browser",
@@ -579,7 +646,7 @@ var Keeping = class {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
 				this.tried.clear();
 				const ended = this.clock();
-				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
+				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST));
 				this.say({
 					state: "on",
 					why: null,
@@ -639,7 +706,7 @@ var Keeping = class {
 		return true;
 	}
 	kept() {
-		return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT));
+		return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT$2));
 	}
 	ask(told) {
 		const answered = new Promise((answer) => this.answer = answer);
@@ -1037,7 +1104,7 @@ var MATRICES = [
 * (2560 x 1440, Apple M5 Max), which is one look in 120 or more and holds up no other; and wrong colours last about two minutes at most. */
 var AGAIN = 12e7;
 var SOON = 1e7;
-var LATE$1 = 5e3;
+var LATE$2 = 5e3;
 var DEARER = 1.5;
 var COLOURED = .01;
 var PALE = 32;
@@ -1417,7 +1484,7 @@ var Pixels = class {
 		if (this.lost) throw new Error("an earlier copy never answered");
 		const into = this.reads.room(bytes);
 		let timer;
-		const late = new Promise((settle) => timer = setTimeout(() => settle(null), LATE$1));
+		const late = new Promise((settle) => timer = setTimeout(() => settle(null), LATE$2));
 		let layout;
 		this.copying = true;
 		try {
@@ -1428,62 +1495,36 @@ var Pixels = class {
 			this.copying = false;
 			if (this.over && !this.lost) this.reads.forget_room();
 		}
-		if (!layout) throw new Error(`the browser did not finish within ${LATE$1 / 1e3} seconds`);
+		if (!layout) throw new Error(`the browser did not finish within ${LATE$2 / 1e3} seconds`);
 		return into.length > 0 ? {
 			bytes: into,
 			layout
 		} : null;
 	}
 };
-// ../library/src/reader/plugins/allowed.ts
-/** The first message of a plugin that runs. The guard knows it by these very letters. */
-var READY = "{\"type\":\"ready\"}";
-/** Why a plugin was ended for what it sent. */
-var WHY = [
-	"it sent something that is no text",
-	"it handed something along with a message",
-	"it sent a text of more than 1,000,000 letters",
-	"it sent more than 200 messages a second",
-	"it sent more than 4,000,000 letters a second",
-	"it sent something before it was ready",
-	"it said twice that it is ready",
-	"its worker broke"
-];
-/** The messages of one plugin from its start on. */
-var Allowed = class {
-	/** `no`: only its first message is taken. `failed`: that said why the plugin could not start, and nothing may follow. */
-	ready = "no";
-	#within;
-	#now;
-	#recent = [];
+/** How a line of a plugin's log begins, by these very letters. LeafPeek takes all else for a drawing. */
+var LINE = "{\"type\":\"log\",";
+/** In the place of each line beyond that. LeafPeek counts it among those that it leaves out, or writes it. */
+var LEFT_OUT$1 = `${LINE}"line":"(a line that came with too much else)"}`;
+/** Texts up to so many letters always go through, such as the word that it has ended. */
+var SHORT = 1e3;
+/** What one plugin says. */
+var BetweenSteps = class {
 	#letters = 0;
-	/** @param seconds over how many seconds the pace is counted
-	* @param now a clock in milliseconds that never goes back */
-	constructor(seconds, now) {
-		this.#within = seconds;
-		this.#now = now;
-	}
-	/** Why the plugin has to end because of this message, or null when it may pass.
-	* @param data what came, as the browser copied it: it holds no function and nothing that runs when it is looked at
-	* @param ports how many channels were handed along */
-	refuses(data, ports) {
-		if (ports > 0) return "it handed something along with a message";
-		if (typeof data !== "string") return "it sent something that is no text";
-		if (data.length > 1e6) return "it sent a text of more than 1,000,000 letters";
-		const at = this.#now();
-		this.#recent.push({
-			at,
-			letters: data.length
-		});
-		this.#letters += data.length;
-		while (this.#recent[0].at <= at - this.#within * 1e3) this.#letters -= this.#recent.shift().letters;
-		if (this.#recent.length > 200 * this.#within) return "it sent more than 200 messages a second";
-		if (this.#letters > 4e6 * this.#within) return "it sent more than 4,000,000 letters a second";
-		if (this.ready === "yes") return data === "{\"type\":\"ready\"}" ? "it said twice that it is ready" : null;
-		if (this.ready === "failed") return "it sent something before it was ready";
-		if (data !== "{\"type\":\"ready\"}" && !data.startsWith("{\"type\":\"failed\",")) return "it sent something before it was ready";
-		this.ready = data === "{\"type\":\"ready\"}" ? "yes" : "failed";
+	#newest = null;
+	/** The text to hand over now, or null for a drawing that waits for the next step. A newer one takes its place. */
+	takes(text) {
+		this.#letters += text.length;
+		if (this.#letters <= 8e6 || text.length <= SHORT) return text;
+		if (text.startsWith(LINE)) return LEFT_OUT$1;
+		this.#newest = text;
 		return null;
+	}
+	/** A step begins: the drawing that waited. */
+	next() {
+		const newest = this.#newest;
+		[this.#letters, this.#newest] = [0, null];
+		return newest;
 	}
 };
 // ../library/src/reader/plugins/one-line.ts
@@ -1493,6 +1534,137 @@ var CONTROLS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 /** The same text on one line. With a line's end a plugin could write a line that looks like LeafPeek's own, and with such a mark words that read otherwise than they are. A space stands for a line's end with what is empty around it,
 * and for a tab; U+FFFD stands for everything else that is taken out. */
 var oneLine = (text) => text.split(ENDS).map((line, at) => at === 0 ? line.trimEnd() : line.trim()).filter((line, at) => at === 0 || line !== "").join(" ").replaceAll("	", " ").replace(CONTROLS, "�");
+// ../library/src/reader/plugins/watch.ts
+/** Milliseconds between two questions. */
+var EVERY = 1e3;
+/** A look that comes so much later than it should does not count: the reader itself stood still, and answers may still wait to be heard. */
+var LATE$1 = 500;
+/** So many questions in a row without an answer, and a new guard is started. */
+var LEFT_OUT = 2;
+/** Milliseconds without an answer after which it is started in any case, however late the looks are. */
+var LONGEST_SILENCE = 3e4;
+/** How often the new guard has to answer. */
+var ROUNDS = 3;
+/** Looks for which a new guard has time to answer, at first and at most. After that another takes its place, with twice as long: the process can end with the new one already in it. */
+var [FIRST_PATIENCE, LONGEST_PATIENCE] = [3, 30];
+var Watch = class {
+	#clock;
+	#newGuard;
+	#ended;
+	#seen = /* @__PURE__ */ new Map();
+	#trial = null;
+	#patience = FIRST_PATIENCE;
+	#due = 0;
+	#forget = null;
+	/** @param newGuard starts a guard without a plugin. `fails`: it could not be started
+	* @param ended is told of all that ended together, at once. They are watched no more */
+	constructor(clock, newGuard, ended) {
+		[this.#clock, this.#newGuard, this.#ended] = [
+			clock,
+			newGuard,
+			ended
+		];
+	}
+	add(one) {
+		this.#seen.set(one, {
+			waits: false,
+			leftOut: 0,
+			answeredAt: this.#clock.now(),
+			spoke: false
+		});
+		if (this.#forget === null) this.#next();
+	}
+	remove(one) {
+		this.#seen.delete(one);
+		this.#clears(one);
+		if (this.#seen.size > 0) return;
+		this.#forget?.();
+		this.#forget = null;
+	}
+	/** @param last whether it was the answer to the last question */
+	answered(one, last) {
+		const seen = this.#seen.get(one);
+		if (!seen) return;
+		Object.assign(seen, {
+			waits: seen.waits && !last,
+			leftOut: 0,
+			answeredAt: this.#clock.now(),
+			spoke: true
+		});
+		this.#clears(one);
+	}
+	#next() {
+		this.#due = this.#clock.now() + EVERY;
+		this.#forget = this.#clock.after(EVERY, () => this.#look());
+	}
+	#look() {
+		const now = this.#clock.now(), counts = now - this.#due <= LATE$1, live = [];
+		this.#next();
+		for (const [one, seen] of this.#seen) {
+			if (counts && seen.waits) seen.leftOut += 1;
+			if (counts && seen.spoke) live.push(one);
+			if (counts) seen.spoke = false;
+			seen.waits = true;
+			one.ask();
+			if (seen.leftOut >= LEFT_OUT || now - seen.answeredAt >= LONGEST_SILENCE) this.#suspects(one);
+		}
+		if (this.#trial && counts) this.#hurries(this.#trial);
+		for (const one of live) one.lives();
+	}
+	#suspects(one) {
+		if (this.#trial) {
+			if (this.#trial.answers === 0) this.#trial.old.add(one);
+			return;
+		}
+		const trial = {
+			guard: this.#newGuard(() => this.#answers(trial), () => {
+				if (this.#trial === trial) this.#over();
+			}),
+			old: /* @__PURE__ */ new Set([one]),
+			answers: 0,
+			looks: 0
+		};
+		this.#trial = trial;
+		this.#asks(trial);
+	}
+	/** The silent ones first: so what the new one answers was asked after them. */
+	#asks(trial) {
+		if (trial.answers >= ROUNDS) return this.#judges(trial);
+		for (const one of trial.old) one.ask();
+		trial.guard.ask();
+	}
+	#answers(trial) {
+		if (this.#trial !== trial) return;
+		Object.assign(trial, {
+			answers: trial.answers + 1,
+			looks: 0
+		});
+		this.#patience = FIRST_PATIENCE;
+		this.#asks(trial);
+	}
+	#judges({ old }) {
+		this.#over();
+		const now = this.#clock.now(), silent = [...old].map((one) => ({
+			one,
+			since: now - this.#seen.get(one).answeredAt
+		}));
+		for (const one of old) this.remove(one);
+		this.#ended(silent);
+	}
+	/** This one lives, or is gone. When no other is silent, nothing has happened. */
+	#clears(one) {
+		if (this.#trial?.old.delete(one) && this.#trial.old.size === 0) this.#over();
+	}
+	#hurries(trial) {
+		if ((trial.looks += 1) <= this.#patience) return;
+		this.#patience = Math.min(2 * this.#patience, LONGEST_PATIENCE);
+		this.#over();
+	}
+	#over() {
+		this.#trial?.guard.end();
+		this.#trial = null;
+	}
+};
 // ../library/src/reader/plugins/channels.ts
 var [LONGEST_WHY, MOST_LINES] = [2e3, 100];
 /** A plugin's reason for not starting, whatever it wrote there. */
@@ -1519,12 +1691,17 @@ var Channel = class {
 	#port;
 	#allowed;
 	#hears;
+	#answered;
 	#ended;
 	#over = false;
-	constructor(port, hears, now, ended) {
-		[this.#port, this.#hears, this.#ended] = [
+	/** The numbers of the questions, and how often anything was answered. */
+	#asked = 0;
+	#answers = 0;
+	constructor(port, hears, now, answered, ended) {
+		[this.#port, this.#hears, this.#answered, this.#ended] = [
 			port,
 			hears,
+			answered,
 			ended
 		];
 		this.#allowed = new Allowed(20, now);
@@ -1537,7 +1714,9 @@ var Channel = class {
 	}
 	/** Asks the guard, and not the plugin, for an answer. */
 	ask(question) {
-		if (!this.#over) this.#port.postMessage({ ask: question });
+		if (this.#over) return;
+		this.#asked += 1;
+		this.#port.postMessage({ ask: question });
 	}
 	/** Ends the plugin with its guard and its frame, at once. Nothing more is heard of it, also not what was on its way. */
 	end() {
@@ -1558,7 +1737,8 @@ var Channel = class {
 			const said = ofGuard(data);
 			if (said === null) this.#stop("it sent something that is no text");
 			else if ("ended" in said) this.#stop(said.ended);
-			else this.#hears.answered(said.answer);
+			else if ((this.#answers += 1) > this.#asked + 1) this.#stop("it sent something that is no text");
+			else this.#answered(said.answer);
 			return;
 		}
 		const why = this.#allowed.refuses(data, ports);
@@ -1571,30 +1751,69 @@ var Channel = class {
 		} else this.#hears.said(text);
 	}
 };
+var COMPUTERS = {
+	now: () => performance.now(),
+	after(milliseconds, does) {
+		const timer = setTimeout(does, milliseconds);
+		return () => clearTimeout(timer);
+	}
+};
 /** All plugins of one reader. */
 var Channels = class {
 	#page;
-	#now;
+	#clock;
 	#open = /* @__PURE__ */ new Map();
+	#watch;
 	#last = 0;
 	#closed = false;
-	constructor(page, now = () => performance.now()) {
-		[this.#page, this.#now] = [page, now];
+	/** @param guardAlone what the frame of a guard without a plugin gets. It is asked for only when a guard is silent */
+	constructor(page, guardAlone, clock = COMPUTERS) {
+		[this.#page, this.#clock] = [page, clock];
+		this.#watch = new Watch(clock, (answers, fails) => {
+			const guard = this.start(guardAlone(), {
+				answered: answers,
+				ready: fails,
+				said: fails,
+				failed: fails,
+				notLoaded: fails,
+				ended: fails
+			});
+			let question = 0;
+			return {
+				ask: () => guard.ask(question += 1),
+				lives: () => void 0,
+				end: () => guard.end()
+			};
+		}, (silent) => {
+			for (const { one } of silent) one.channel.end();
+			for (const { one, since } of silent) one.hears.silent?.(since / 1e3);
+		});
 	}
 	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
 	* @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
 	start(handed, hears) {
 		const id = this.#last += 1, { port1, port2 } = new MessageChannel();
-		let begun = false;
-		const channel = new Channel(port1, hears, this.#now, () => {
+		let begun = false, question = 0;
+		const channel = new Channel(port1, hears, () => this.#clock.now(), (which) => {
+			this.#watch.answered(watched, which === question);
+			hears.answered?.(which);
+		}, () => {
 			this.#open.delete(id);
+			this.#watch.remove(watched);
 			if (begun) this.#page.end(id);
 		});
+		const watched = {
+			channel,
+			hears,
+			ask: () => channel.ask(question += 1),
+			lives: () => hears.lives?.()
+		};
 		this.#open.set(id, channel);
 		handed.then((all) => {
 			if (!this.#open.has(id)) return;
 			begun = true;
 			this.#page.start(id, all, port2);
+			if (hears.silent) this.#watch.add(watched);
 		}, (error) => {
 			if (!this.#open.has(id)) return;
 			channel.end();
@@ -2221,7 +2440,7 @@ var plugins = new Channels({
 		type: "end_plugin",
 		id
 	})
-});
+}, () => pluginFiles().forGuard());
 var loading = (part) => tell({
 	type: "loading",
 	part
@@ -2233,6 +2452,7 @@ var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
 /** What goes to the plugins' frames. It lies beside this worker's own file. */
 var files;
+var pluginFiles = () => files ??= new PluginFiles(new URL("./", location.href).href);
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
@@ -2289,7 +2509,7 @@ async function load(checking, keep, waits = false) {
 			loaded.anew();
 			keeping?.soon();
 		},
-		make: (checks) => coreOf(loaded.make(checks), loaded.plugins),
+		make: (checks) => coreOf(loaded.make(checks, true), loaded.plugins),
 		async last() {
 			ended = true;
 			plugins.close();
@@ -2349,10 +2569,20 @@ var pixels;
 function coreOf(reader, texts = []) {
 	/** The plugins of this LeafPeek that run, by the numbers that it gave them. Another one, made anew, counts from the beginning and has its own. */
 	const open = /* @__PURE__ */ new Map();
+	/** What each of them says, by the same numbers. */
+	const says = /* @__PURE__ */ new Map();
 	const steps = (text) => {
 		const { plugins: list, ...step } = JSON.parse(text);
 		list?.forEach(does);
 		return step;
+	};
+	/** A step begins. Before it come the drawings that waited for it; the view is the step's. */
+	const begins = (asks) => {
+		for (const [id, its] of says) {
+			const drawing = its.next(), said = drawing === null ? "" : reader.heard(id, drawing);
+			if (said !== "") steps(said);
+		}
+		return steps(asks());
 	};
 	/** Something came from outside of LeafPeek's program. */
 	const comes = (asks) => reading.heard(core, () => {
@@ -2364,24 +2594,31 @@ function coreOf(reader, texts = []) {
 		else if ("end" in one) {
 			open.get(one.end)?.end();
 			open.delete(one.end);
+			says.delete(one.end);
 		} else {
 			const { start: id, name, manifest, tables } = one;
-			const gone = (...how) => {
+			const gone = (how, why, log = [], seconds = 0) => {
 				open.delete(id);
-				comes(() => reader.plugin_gone(id, how[0], how[1], how[2] ?? []));
+				says.delete(id);
+				comes(() => reader.plugin_gone(id, how, why, log, seconds));
 			};
-			files ??= new PluginFiles(new URL("./", location.href).href);
-			open.set(id, plugins.start(files.forPlugin({
+			const its = new BetweenSteps();
+			says.set(id, its);
+			open.set(id, plugins.start(pluginFiles().forPlugin({
 				name,
 				file: texts[one.file],
 				manifest
 			}, tables), {
 				ready: () => comes(() => reader.heard(id, READY)),
-				said: (text) => comes(() => reader.heard(id, text)),
+				said(text) {
+					const now = its.takes(text);
+					if (now !== null) comes(() => reader.heard(id, now));
+				},
 				failed: (why, log) => gone("could not start", why, log),
 				notLoaded: (why) => gone("not loaded", why),
 				ended: (why) => gone("ended", why),
-				answered: () => void 0
+				lives: () => comes(() => (reader.guard_answered(id), "")),
+				silent: (seconds) => gone("silent", "", [], seconds)
 			}));
 		}
 	}
@@ -2393,13 +2630,13 @@ function coreOf(reader, texts = []) {
 			const { displayWidth, displayHeight } = picture, read = await its.of(picture);
 			return () => {
 				size = null;
-				const step = steps(read());
+				const step = begins(read);
 				size = [displayWidth, displayHeight];
 				return step;
 			};
 		},
-		again: () => steps(reader.again()),
-		step: () => steps(reader.step()),
+		again: () => begins(() => reader.again()),
+		step: () => begins(() => reader.step()),
 		handle: () => steps(reader.handle()),
 		covered() {
 			const places = size && JSON.parse(reader.showable());

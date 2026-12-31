@@ -119,6 +119,15 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   await until(() => heard.length === 2);
   expect(heard).toEqual([[1, 1, '{"type":"ready"}'], [1, 1, "a drawing"]]);
 
+  // Of a flood of drawings the first 8 are handed over at once, and of the others the newest with the next step
+  const drawing = (number: number) => String(number).padEnd(900_000, "x");
+  for (let number = 10; number < 30; number += 1) first.port.postMessage(drawing(number));
+  first.port.postMessage("short");
+  const numbers = () => heard.map(([, , text]) => text.slice(0, 5)).slice(2);
+  await until(() => heard.length === 12);
+  expect(numbers()).toEqual([...["10", "11", "12", "13", "14", "15", "16", "17"].map((number) => `${number}xxx`), "short", "29xxx"]);
+  heard.length = 2;
+
   // LeafPeek breaks over the next one. What the old plugin sent after it is dropped, and the new one has the same number
   breaks = true;
   for (const text of ["breaks it", "of the old one", "of the old one"]) first.port.postMessage(text);
@@ -158,5 +167,5 @@ test("LeafPeek is told how a plugin went that did not run any more", async () =>
     await next(() => say({ type: "send", ask: at, message: {} }), () => frames().length === at + 1);
     await next(() => words.forEach((word) => frames()[at]!.port.postMessage(word)), () => gone.length === at + 2);
   }
-  expect(gone).toEqual([[1, "not loaded", "plugin-guard.js could not be loaded (404).", []], [2, "could not start", "its own words", ["a line"]], [3, "ended", "it sent something before it was ready", []]]);
+  expect(gone).toEqual([[1, "not loaded", "plugin-guard.js could not be loaded (404).", [], 0], [2, "could not start", "its own words", ["a line"], 0], [3, "ended", "it sent something before it was ready", [], 0]]);
 });

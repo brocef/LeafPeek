@@ -7,6 +7,7 @@ import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
 import { Pixels, type Reads } from "./pixels.js";
+import { BetweenSteps } from "./plugins/between-steps.js";
 import { READY } from "./plugins/allowed.js";
 import { type Channel, Channels } from "./plugins/channels.js";
 import { PluginFiles } from "./plugins/files.js";
@@ -32,8 +33,10 @@ export interface Called extends Reads {
   view(): string;
   /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
   heard(channel: number, text: string): string;
-  /** Such a plugin does not run any more. `log`: what it had written before it was ready. */
-  plugin_gone(channel: number, how: "could not start" | "not loaded" | "ended", why: string, log: readonly string[]): string;
+  /** The guard of such a plugin has answered since it was last asked, a second ago. */
+  guard_answered(channel: number): void;
+  /** Such a plugin does not run any more. `log`: what it had written before it was ready. `seconds`: for how long nobody had answered, when it is silent. */
+  plugin_gone(channel: number, how: "could not start" | "not loaded" | "ended" | "silent", why: string, log: readonly string[], seconds: number): string;
   close(): void;
 }
 
@@ -46,7 +49,8 @@ export interface Program {
   format: number;
   /** Its folder. What was kept is put there before `make`. */
   folder: Folder;
-  make(checking: boolean): Called;
+  /** @param anew it takes the place of one that broke */
+  make(checking: boolean, anew?: boolean): Called;
   /** The files of the plugins that are not in the program. LeafPeek names each by its number here. */
   plugins?: readonly string[];
   /** For a program that can break off (broke.ts): another one takes its place, with a copy of its files. Then `make` makes LeafPeek anew. */
@@ -58,7 +62,7 @@ const page = globalThis as unknown as { postMessage(message: FromReader, handedO
 const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
   : message.type === "start_plugin" ? [message.port] : []);
 /** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
-const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) });
+const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) }, () => pluginFiles().forGuard());
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
 let take: () => void;
@@ -68,6 +72,7 @@ tellLines(console, tell); // before anything is loaded, so that LeafPeek's lines
 
 /** What goes to the plugins' frames. It lies beside this worker's own file. */
 let files: PluginFiles | undefined;
+const pluginFiles = (): PluginFiles => (files ??= new PluginFiles(new URL("./", location.href).href));
 
 let hold: Hold | undefined;
 let keeping: Keeping | undefined;
@@ -115,7 +120,7 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
       loaded.anew!();
       keeping?.soon();
     },
-    make: (checks) => coreOf(loaded.make(checks), loaded.plugins),
+    make: (checks) => coreOf(loaded.make(checks, true), loaded.plugins),
     async last() {
       ended = true;
       plugins.close(); // LeafPeek failed for good: no plugin goes on while the last save is made
@@ -178,10 +183,21 @@ let pixels: Pixels | undefined;
 function coreOf(reader: Called, texts: readonly string[] = []): Core {
   /** The plugins of this LeafPeek that run, by the numbers that it gave them. Another one, made anew, counts from the beginning and has its own. */
   const open = new Map<number, Channel>();
+  /** What each of them says, by the same numbers. */
+  const says = new Map<number, BetweenSteps>();
   const steps = (text: string): Step => {
     const { plugins: list, ...step } = JSON.parse(text) as Step & { plugins?: ToDo[] };
     list?.forEach(does);
     return step;
+  };
+
+  /** A step begins. Before it come the drawings that waited for it; the view is the step's. */
+  const begins = (asks: () => string): Step => {
+    for (const [id, its] of says) {
+      const drawing = its.next(), said = drawing === null ? "" : reader.heard(id, drawing);
+      if (said !== "") steps(said);
+    }
+    return steps(asks());
   };
 
   /** Something came from outside of LeafPeek's program. */
@@ -195,20 +211,27 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     else if ("end" in one) {
       open.get(one.end)?.end();
       open.delete(one.end);
+      says.delete(one.end);
     } else {
       const { start: id, name, manifest, tables } = one;
-      const gone = (...how: [how: Parameters<Called["plugin_gone"]>[1], why: string, log?: string[]]): void => {
+      const gone = (how: Parameters<Called["plugin_gone"]>[1], why: string, log: string[] = [], seconds = 0): void => {
         open.delete(id);
-        comes(() => reader.plugin_gone(id, how[0], how[1], how[2] ?? []));
+        says.delete(id);
+        comes(() => reader.plugin_gone(id, how, why, log, seconds));
       };
-      files ??= new PluginFiles(new URL("./", location.href).href);
-      open.set(id, plugins.start(files.forPlugin({ name, file: texts[one.file]!, manifest }, tables), {
+      const its = new BetweenSteps();
+      says.set(id, its);
+      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest }, tables), {
         ready: () => comes(() => reader.heard(id, READY)),
-        said: (text) => comes(() => reader.heard(id, text)),
+        said(text) {
+          const now = its.takes(text);
+          if (now !== null) comes(() => reader.heard(id, now));
+        },
         failed: (why, log) => gone("could not start", why, log),
         notLoaded: (why) => gone("not loaded", why),
         ended: (why) => gone("ended", why),
-        answered: () => undefined, // nobody asks yet
+        lives: () => comes(() => (reader.guard_answered(id), "")),
+        silent: (seconds) => gone("silent", "", [], seconds),
       }));
     }
   }
@@ -222,13 +245,13 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       const { displayWidth, displayHeight } = picture, read = await its.of(picture);
       return () => {
         size = null;
-        const step = steps(read());
+        const step = begins(read);
         size = [displayWidth, displayHeight];
         return step;
       };
     },
-    again: () => steps(reader.again()),
-    step: () => steps(reader.step()),
+    again: () => begins(() => reader.again()),
+    step: () => begins(() => reader.step()),
     handle: () => steps(reader.handle()),
     covered() {
       const places = size && JSON.parse(reader.showable());
