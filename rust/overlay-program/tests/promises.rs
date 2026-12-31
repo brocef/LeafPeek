@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 
 use files::{About, Disk, Files, Hold, Kind, Open};
 use made::page::{PAGE, Page, code_in};
@@ -178,9 +178,9 @@ fn it_listens_here_alone_touches_only_its_own_files_and_opens_only_two_addresses
     assert_eq!(page.hears().written(), r#"{"type": "text_size", "size": 1.15}"#);
     run.screen.press("Report issue");
     assert_eq!(run.opened.recv_timeout(PATIENCE).as_deref(), Ok("https://github.com/brocef/LeafPeek/issues"));
-    let (opened, port_again) = (run.opened.try_recv(), run.listens.try_recv());
-    assert!(opened.is_err() && port_again.is_err(), "{opened:?} {port_again:?}");
-    run.stop();
+    // Until the overlay has ended, and every thread of its own that could open something
+    let (opened, listened) = run.stop_and_tell_the_rest();
+    assert!(opened.is_empty() && listened.is_empty(), "{opened:?} {listened:?}");
 
     assert!(folder.text("overlay.json").contains(r#""text_size": 1.15"#), "{}", folder.text("overlay.json"));
     assert_eq!(folder.text("overlay-damaged-2.json"), "{\"places\"");
@@ -256,8 +256,8 @@ fn a_player_of_0_4_0_keeps_the_places_and_need_not_join_again() {
     // Something is saved, and the rest of the file stays as it was
     run.screen.act(system::Action::Fold("tracker".to_owned()));
     run.screen.until("the card is not folded", |shapes| !words(shapes).contains("a line"));
-    assert!(run.opened.try_recv().is_err(), "it opened something");
-    run.stop();
+    let (opened, _) = run.stop_and_tell_the_rest();
+    assert!(opened.is_empty(), "{opened:?}");
 
     let saved = folder.text("overlay.json");
     let was = std::fs::read_to_string(old.join("overlay.json")).unwrap();
@@ -271,12 +271,23 @@ fn a_player_of_0_4_0_keeps_the_places_and_need_not_join_again() {
 #[derive(Default)]
 struct Later {
     there: AtomicBool,
-    looks: AtomicU32,
+    looks: Mutex<u32>,
+    looked: Condvar,
+}
+
+impl Later {
+    /// Waits until the overlay looked so many times.
+    #[track_caller]
+    fn looked_for(&self, times: u32) {
+        let (looks, late) = self.looked.wait_timeout_while(self.looks.lock().unwrap(), PATIENCE, |looks| *looks < times).unwrap();
+        assert!(!late.timed_out(), "the overlay looked for the game {looks} times alone");
+    }
 }
 
 impl WindowFinder for Later {
     fn find_game_window(&self) -> io::Result<Option<GameWindow>> {
-        self.looks.fetch_add(1, Ordering::SeqCst);
+        *self.looks.lock().unwrap() += 1;
+        self.looked.notify_all();
         if self.there.load(Ordering::SeqCst) { Game.find_game_window() } else { Ok(None) }
     }
 
@@ -295,9 +306,7 @@ fn where_the_system_names_no_program_it_says_so_once_and_goes_on() {
     let run = run_on(&folder.0, &WORDS, given);
     assert!(run.line().contains("press Connect the overlay"));
     assert_eq!(run.line(), format!("{NAMELESS}\n"));
-    while windows.looks.load(Ordering::SeqCst) < 4 {
-        std::thread::yield_now();
-    }
+    windows.looked_for(4);
     windows.there.store(true, Ordering::SeqCst);
     run.screen.sees("Settings");
     let errors = run.errors.clone();
@@ -312,9 +321,7 @@ fn where_programs_have_names_and_none_is_the_game_it_waits() {
     let windows = Arc::new(Later::default());
     let run = run_on(&folder.0, &WORDS, Given { windows: windows.clone(), each_look: Some(1.0), ..Given::default() });
     run.line();
-    while windows.looks.load(Ordering::SeqCst) < 4 {
-        std::thread::yield_now();
-    }
+    windows.looked_for(4);
     windows.there.store(true, Ordering::SeqCst);
     run.screen.sees("Settings");
     assert_eq!(run.stop(), "");

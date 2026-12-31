@@ -187,7 +187,7 @@ impl FromPage {
 
     /// After the last drawing, when the screen has said its last word.
     fn end(&mut self) {
-        self.join.drop();
+        self.join.drop(); // once is enough (`JoinFile::drop`)
         self.link.borrow_mut().close();
     }
 }

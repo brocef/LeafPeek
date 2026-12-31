@@ -33,8 +33,9 @@ impl JoinFile {
         Ok(())
     }
 
-    /// Deletes it, and what an overlay that was stopped while writing left. Called again until it works: on Windows a program that reads the file keeps it for
-    /// a moment.
+    /// Deletes it, and what an overlay that was stopped while writing left. Called again before each drawing until it works: on Windows a program that reads the file
+    /// keeps it for a moment. At the end it is tried once. A file that stays then does no harm: only the program that made its code takes it, and that has ended. The
+    /// next start deletes the file.
     pub fn drop(&mut self) {
         if !self.there {
             return;
@@ -44,6 +45,7 @@ impl JoinFile {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             name.strip_prefix(&begins).is_some_and(|rest| rest.ends_with(".tmp"))
         };
+        // Where the folder cannot be listed, only the file itself goes now. What was left beside it holds the code of an overlay that has ended, and waits for the next start
         let beside = self.file.parent().and_then(|folder| self.files.list(folder).ok()).unwrap_or_default();
         let gone = |path: &Path| self.files.remove(path).map_or_else(|error| files::meant(&error) == ErrorKind::NotFound, |()| true);
         self.there = !(gone(&self.file) && beside.iter().filter(|path| left(path)).all(|path| gone(path)));

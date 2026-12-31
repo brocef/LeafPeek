@@ -8,7 +8,7 @@ pub mod page;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -312,6 +312,19 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
     Run { lines, errors, opened, listens, screen, asked, code, thread }
 }
 
+/// All that still comes, until nobody is left who could send.
+#[track_caller]
+fn rest<T>(from: &Receiver<T>) -> Vec<T> {
+    let mut all = Vec::new();
+    loop {
+        match from.recv_timeout(PATIENCE) {
+            Ok(one) => all.push(one),
+            Err(RecvTimeoutError::Disconnected) => return all,
+            Err(RecvTimeoutError::Timeout) => panic!("something of the overlay still runs after its end"),
+        }
+    }
+}
+
 impl Run {
     #[track_caller]
     pub fn line(&self) -> String {
@@ -330,6 +343,15 @@ impl Run {
         self.thread.join().unwrap();
         let errors = held(&self.errors).clone();
         (code, self.lines.iter().collect(), errors)
+    }
+
+    /// Stops it, and gives what else it handed to the system, and where else it listened, up to its very end: both channels close with the last who could use them.
+    #[track_caller]
+    pub fn stop_and_tell_the_rest(mut self) -> (Vec<String>, Vec<SocketAddrV4>) {
+        let opened = std::mem::replace(&mut self.opened, channel().1);
+        let listens = std::mem::replace(&mut self.listens, channel().1);
+        self.stop();
+        (rest(&opened), rest(&listens))
     }
 
     /// Asks it to stop, as Ctrl+C does, and waits for its end in order.

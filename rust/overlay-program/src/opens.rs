@@ -58,20 +58,24 @@ impl Browser {
 
     /// Opens the address, if it is one of the two, and comes back at once.
     fn open(&self, address: &str, told: Tells) {
+        self.open_on(address, told, |opens| std::thread::Builder::new().name("leafpeek opening".to_owned()).spawn(opens).map(|_| ()));
+    }
+
+    /// The same. `starts` runs what it is given on a thread of its own, or says why there is none.
+    fn open_on(&self, address: &str, told: Tells, starts: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>) {
         let Some(own) = [ISSUES, &self.join].into_iter().find(|own| *own == address) else {
             say(&self.log, Level::Error, PART, "something else than the overlay's two addresses was to be opened, and was not");
             return told(REFUSED.to_owned());
         };
         let (open, own, log) = (self.open.clone(), own.to_owned(), self.log.clone());
-        let opens = move || {
-            if let Err(error) = open(&own) {
-                let why = format!("Your browser could not be opened: {}", files::reason(&error));
-                say(&log, Level::Warning, PART, why.as_str());
-                told(why);
-            }
+        let failed = move |error: &io::Error| {
+            let why = format!("Your browser could not be opened: {}", files::reason(error));
+            say(&log, Level::Warning, PART, why.as_str());
+            told(why);
         };
-        if let Err(error) = std::thread::Builder::new().name("leafpeek opening".to_owned()).spawn(opens) {
-            say(&self.log, Level::Warning, PART, format!("Your browser could not be opened: {}", files::reason(&error)));
+        let fails = failed.clone();
+        if let Err(error) = starts(Box::new(move || _ = open(&own).inspect_err(fails))) {
+            failed(&error);
         }
     }
 }
@@ -226,6 +230,16 @@ mod tests {
         let why = "Your browser could not be opened: no program is set for it";
         assert_eq!(told.recv_timeout(LONG).as_deref(), Ok(why));
         assert_eq!(*log.0.lock().unwrap(), [why]);
+    }
+
+    #[test]
+    fn a_thread_that_cannot_be_started_is_told_and_logged_too() {
+        let Tried { browser, handed, told, tells, log } = tried(true);
+        browser.open_on(ISSUES, tells, |_| Err(io::Error::other("no more threads")));
+        let why = "Your browser could not be opened: no more threads";
+        assert_eq!(told.try_recv().as_deref(), Ok(why));
+        assert_eq!(*log.0.lock().unwrap(), [why]);
+        assert!(handed.try_recv().is_err());
     }
 
     #[test]
