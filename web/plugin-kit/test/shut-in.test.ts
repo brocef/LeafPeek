@@ -50,7 +50,8 @@ describe("the frame", () => {
   test.each<[string, unknown, unknown[]]>([
     ["nothing", undefined, []], ["null", null, ["a channel"]], ["a text", "ready", ["a channel"]], ["an object of somebody else's", { type: "hello" }, ["a channel"]], ["no channel", HANDED, []], ["two channels", HANDED, ["one", "two"]],
     ["a guard that is no text", { ...HANDED, guard: 5 }, ["a channel"]], ["no word on a plugin", { guard: "the guard" }, ["a channel"]], ["a plugin without a kit", { guard: "the guard", plugin: { given: { tables: {} } } }, ["a channel"]], ["a kit that is a text", { guard: "the guard", plugin: { kit: "the kit", given: { tables: {} } } }, ["a channel"]],
-    ["a plugin without tables", { guard: "the guard", plugin: { kit: KIT, given: {} } }, ["a channel"]],
+    ["a plugin without tables", { guard: "the guard", plugin: { kit: KIT, given: {} } }, ["a channel"]], ["null for the tables", { guard: "the guard", plugin: { kit: KIT, given: { tables: null } } }, ["a channel"]],
+    ["a table that is a text", { guard: "the guard", plugin: { kit: KIT, given: { tables: { "maps.json": TABLE, "items.json": "a table" } } } }, ["a channel"]],
   ])("passes over %s from the page, and still waits", (_, data, ports) => {
     const { page, workers, hears } = made();
     hears({ source: page, data, ports });

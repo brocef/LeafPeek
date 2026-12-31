@@ -4,8 +4,8 @@
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
 // eb569a5fc813b39289729b90779996355f390a7fb8e9b24eb402642eda7344e3 web/plugin-kit/src/shut-in/browser.ts
 // 4a07587065248386bff8a8c90c8d0b6bddc2b17f2e95b4e1ebd6d9f81b5fb927 web/plugin-kit/src/shut-in/frame-script.ts
-// 067567b63b3bf91749b13d608ac5d364344e6e3c6e901c4f0c2e9bfd61e923db web/plugin-kit/src/shut-in/frame.ts
-// 5649275849be325f3b5e2831f6ea8598dbf6bac0556a1a04e1165e419baecf3e the rest of this file
+// 463ab908c10febaacef91c5f191359b729cc33118691449740a50d06f555476b web/plugin-kit/src/shut-in/frame.ts
+// 2577c9e8dfa0a08e5968837825ea61746f4189212ec592a3cbf3a20807b5fe45 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/handed.ts
 	/** The large ones of what a plugin gets. Whoever passes them on hands them over by this list, so that they are moved and not copied. As texts the reader's page, the frame, the guard and the plugin each kept a copy, and the browser one more
@@ -18,8 +18,8 @@
 	// src/shut-in/frame.ts
 	/** Whether this is what the frame waits for: the scripts, and one channel. Something else in the page, such as an extension of the browser, may send its windows other messages. */
 	function isHanded(data, ports) {
-		const { guard, plugin } = data ?? {};
-		return ports.length === 1 && typeof guard === "string" && (plugin === null || plugin?.kit instanceof ArrayBuffer && typeof plugin.given?.tables === "object");
+		const { guard, plugin } = data ?? {}, tables = plugin?.given?.tables;
+		return ports.length === 1 && typeof guard === "string" && (plugin === null || plugin?.kit instanceof ArrayBuffer && typeof tables === "object" && tables !== null && Object.values(tables).every((one) => one instanceof ArrayBuffer));
 	}
 	function frame(window) {
 		if (window.origin !== "null") return;

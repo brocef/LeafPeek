@@ -5,8 +5,8 @@ import { type Browser, type Heard, type Port, workerFrom } from "./browser.js";
 
 /** Whether this is what the frame waits for: the scripts, and one channel. Something else in the page, such as an extension of the browser, may send its windows other messages. */
 function isHanded(data: unknown, ports: readonly unknown[]): data is Handed {
-  const { guard, plugin } = (data ?? {}) as Partial<Handed>;
-  return ports.length === 1 && typeof guard === "string" && (plugin === null || (plugin?.kit instanceof ArrayBuffer && typeof plugin.given?.tables === "object"));
+  const { guard, plugin } = (data ?? {}) as Partial<Handed>, tables: unknown = plugin?.given?.tables;
+  return ports.length === 1 && typeof guard === "string" && (plugin === null || (plugin?.kit instanceof ArrayBuffer && typeof tables === "object" && tables !== null && Object.values(tables).every((one) => one instanceof ArrayBuffer)));
 }
 
 type FromAWindow = Heard & { source: unknown };

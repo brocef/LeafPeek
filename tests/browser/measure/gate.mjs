@@ -288,13 +288,14 @@ async function main() {
         }
         const { where, what } = await page.get(many * turn * 3 + 60);
         if (where !== "/told") throw new Error(`the page told ${where}`);
-        const unfinished = many > START && !every ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
+        const unfinished = many > START ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
         const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > copies && "a plugin was ended and started again",
           what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
           what.firstView === null && "not every plugin drew", ...what.problems].filter(Boolean);
         const memory = many > START && wrong.length === 0 ? await asks.memory(sessionId) : null;
         if (memory) counts.push(memory);
         const other = counts.find(({ frames }) => frames !== copies);
+        if (copies && counts.some(({ plugins }) => plugins.processes === 0)) wrong.push("the browser did not say each time in which process the plugins run, so a count would be 0");
         if (other) wrong.push(`while its memory was counted, the page had ${other.frames} frames for ${copies} plugins`);
         if (wrong.length > 0) {
           refused.push(`run ${at + 1} (${VARIANTS[variant].words}): ${wrong.join("; ")}`);
@@ -302,7 +303,6 @@ async function main() {
           if (refused.length > AGAIN) throw new Stop(`${refused.length} runs did not count, and at most ${AGAIN} are done again. Nothing was measured.`);
           continue;
         }
-        if (memory && copies && memory.plugins.processes === 0) throw new Error("the browser did not say in which process the plugins run");
         runs.push({ variant, many, memory, counts: every ? counts : null, ...what });
         say(`${at + 1} of ${plan.length}: ${VARIANTS[variant].words}${every ? ", for its memory" : ""}`);
       }
