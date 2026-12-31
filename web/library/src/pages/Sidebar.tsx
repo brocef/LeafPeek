@@ -33,6 +33,9 @@ export function Brand({ version, pace }: { version?: string | null; pace?: strin
   );
 }
 
+/** The page for plugins from files, wherever a link leads to it. */
+export const MANAGE = "Manage plugins";
+
 export function ConnectionLine({ sentence }: { sentence: Sentence }) {
   const mark = markOf(useContext(LookContext), sentence.tone, "auto");
   return (
@@ -43,9 +46,11 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
   );
 }
 
-export function Sidebar({ plugins, route, sentence, controls, foot, version, pace }: {
+export function Sidebar({ plugins, manages = false, route, sentence, controls, foot, version, pace }: {
   /** Null while no game is shared, when nobody knows them. */
-  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null; pace: string | null;
+  plugins: ViewPlugin[] | null;
+  /** Whether there is a page on which plugins are loaded from files. */
+  manages?: boolean; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null; pace: string | null;
 }) {
   const entry = (to: Route, current: boolean, children: ReactNode, label?: string, title?: string) => (
     <Link to={to} className={`lp-nav${current ? " lp-nav-current" : ""}`} current={current} label={label} title={title}>{children}</Link>
@@ -67,6 +72,7 @@ export function Sidebar({ plugins, route, sentence, controls, foot, version, pac
           </span>
         );
       })}
+      {manages && entry({ page: "plugins" }, route?.page === "plugins", MANAGE)}
       <div className="lp-nav-head">You</div>
       {entry({ page: "settings" }, route?.page === "settings", "Settings")}
       {controls !== null && entry({ page: "controls" }, route?.page === "controls", "Controls")}

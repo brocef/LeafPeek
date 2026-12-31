@@ -268,6 +268,26 @@
 .lp-read-note { margin: var(--s4) 0 0; color: var(--lichen); font-size: var(--type-small-size); }
 .lp-read-state { display: grid; padding-left: var(--s4); color: var(--lichen); font-size: var(--type-small-size); }
 
+/* Plugins from files. What a stranger wrote, such as a title, stands in a frame, so that it is never taken for LeafPeek's own words. */
+.lp-stranger { padding: 0 var(--s2); border: var(--border) dashed var(--moss); border-radius: var(--leaf-chip); color: var(--vellum); overflow-wrap: anywhere;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.lp-told { display: grid; gap: var(--s4); min-width: 0; }
+.lp-told > p { margin: 0; }
+.lp-ask-title { font-size: var(--type-title-size); line-height: var(--type-title-line); }
+.lp-facts { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: var(--s2) var(--s6); margin: 0; }
+.lp-facts dt { color: var(--lichen); }
+.lp-facts dd { margin: 0; }
+.lp-asks-title { margin: 0 0 var(--s2); font-size: inherit; font-weight: var(--type-label-weight); }
+.lp-asks { display: grid; gap: var(--s2); margin: 0; padding-left: var(--s6); }
+.lp-kept { display: grid; gap: var(--s5); margin: 0; padding: 0; list-style: none; }
+.lp-warned { margin: 0; padding-left: var(--s4); border-left: var(--s1) solid var(--warning); overflow-wrap: anywhere; }
+.lp-honest { margin: 0; padding: var(--s4) var(--s5); background: var(--understory); border-radius: var(--leaf-btn); }
+.lp-tick { display: flex; gap: var(--s4); align-items: baseline; cursor: pointer; }
+.lp-tick input { accent-color: var(--lantern); }
+.lp-more summary { cursor: pointer; color: var(--lichen); }
+.lp-more[open] summary { margin-bottom: var(--s4); }
+.lp-card-actions[hidden] { display: none; }
+
 /* A switch. */
 .lp-switch { display: inline-flex; align-items: center; gap: var(--s4); padding: 0; border: 0; background: none; color: var(--lichen);
   font: inherit; cursor: pointer; }

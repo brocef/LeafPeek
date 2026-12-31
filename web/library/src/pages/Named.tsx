@@ -10,7 +10,7 @@ type Whose = Pick<ViewPlugin, "title" | "from">;
 export const LOADED = "Loaded from a file";
 
 /** A picture to a screen reader, so that it says these words and not the short one. The space keeps them apart from the title. */
-const Sign = () => <><span className="lp-from-file" role="img" aria-label="from a file">file</span>{" "}</>;
+export const Sign = () => <><span className="lp-from-file" role="img" aria-label="from a file">file</span>{" "}</>;
 
 export const Named = ({ plugin }: { plugin: Whose }) => <>{plugin.from === "file" && <Sign />}{plugin.title}</>;
 
