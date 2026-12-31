@@ -3,7 +3,8 @@
 //     npm run build
 //     node --test tests/browser/measure/hidden-under-load.mjs
 //
-// It takes 10 minutes; MINUTES=2 makes it shorter. ONLY_PLUGINS=1, on a Mac, slows down the plugins' process alone, by the system's priority for work in the background. It stops only programs that it has started.
+// It takes 10 minutes, since what it looks for is rare: in the first trials the rules that were given up ended up to 14 plugins wrongly in 10 minutes, and one of them only 4. So a run of 2 minutes without any says little. MINUTES=2
+// is for trying the script itself. ONLY_PLUGINS=1, on a Mac, slows down the plugins' process alone, by the system's priority for work in the background. It stops only programs that it has started.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { availableParallelism, constants, loadavg, setPriority } from "node:os";
