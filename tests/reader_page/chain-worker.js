@@ -159,6 +159,7 @@ async function visit() {
         heard = () => { if (said.state !== "on") fail(new Error(`${said.state}: ${said.why}`)); else if (said.savedAt !== before) done(); };
       });
       keeping.soon();
+      if (!keeping.saving) throw new Error(`no save began, though this was changed: ${JSON.stringify(what)}`); // else nothing would ever be told
       await told;
     },
   };

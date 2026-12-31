@@ -235,7 +235,8 @@ export class Keeping {
   }
 
   private save(): void {
-    const began = this.began = this.clock(), now = this.date();
+    // A save is known by its time (`isNewest`), so it never has that of the one before it, whatever becomes of the computer's clock
+    const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
     try {
       // All of this is taken in one go. LeafPeek goes on while the browser writes, and what changes then is not in this save.
       const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store!.asOneValue();

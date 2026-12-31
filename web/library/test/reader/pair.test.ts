@@ -144,6 +144,14 @@ describe("what is taken at the start", () => {
     await expect(pair.open()).rejects.toThrow("the list cannot be read");
   });
 
+  it("nothing, when the browser ends the first one's connection while it is looked at: it is not damaged, and the older second one must not stand in", async () => {
+    const newest = first.holds(8, { a: "new" });
+    second.holds(7, { a: "old" });
+    newest.read = async () => { newest.gone = "closed"; throw new DOMException("The database connection is closing.", "InvalidStateError"); };
+    await expect(pair.open()).rejects.toThrow("The database connection is closing.");
+    expect([newest.close, second.there!.close].map((close) => close.mock.calls.length > 0)).toEqual([true, false]); // the second was not opened yet
+  });
+
   it("the only one, where a browser has no second storage", async () => {
     first.holds(3, { a: "one" });
     const store = await new Pair([first], { after }).open();

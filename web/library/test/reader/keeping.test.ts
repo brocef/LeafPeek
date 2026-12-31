@@ -228,6 +228,16 @@ describe("saving", () => {
     expect(store.held).toEqual({ format: 1, savedAt: now, files: new Map([["b", 3], ["c", 5]]) });
   });
 
+  it("gives each save another time than the one before it, also when the computer's clock went back", async () => {
+    folder.put("a", "one");
+    await step(1);
+    const first = state().savedAt;
+    folder.put("a", "two");
+    keeping.soon(); // in the same millisecond
+    await settled();
+    expect([store.held!.savedAt, state().savedAt, store.all()]).toEqual([first! + 1, first! + 1, { a: "two" }]);
+  });
+
   it.each(["walk", "read"] as const)("lets whoever runs LeafPeek know when it breaks over a save, by its %s, and does not call the save a failed one", async (call) => {
     folder.put("a", "one");
     const broke = new Broke("a.rs:1:2", ""), told_before = told.length;
