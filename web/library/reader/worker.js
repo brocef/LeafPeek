@@ -21,14 +21,14 @@
 // 665cce17de5eed8e062f1b8c7085e8449e322dde1710c64a5e2577a64a03b1ca web/library/src/reader/plugins/watch.ts
 // 1c73f5538d21c6abe43d5a469d3e0512d47d34342a25ad3182c42702ccb24c8c web/library/src/reader/reading.ts
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
-// 265204bb18c33a14675b3471d4f78cfc6da1275a641027eb3b4036ee3f216142 web/library/src/reader/rust.ts
+// f4c282b9d9b9b98bacb975f4ce71db22a52ac08728607930e48d1828426caf80 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// e501b75b1270a752aa497632d097526e2c8d286376f5fe28778199330968579b web/library/src/reader/work.ts
+// e0772625f4757efb8dd13efaeb291673bff1716b32925ca0cd6ea580b1fe389e web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 1aa797a7a0bf88c8dc5eec0dd87c312113e4bac7fe03fa22114c6694286ae599 the rest of this file
+// 1a392eb3f9066c57a13c1799d41627860f2e6c271ee98ad43b3cbd3a0fb622f7 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -411,7 +411,8 @@ function made(running, checking, plugins, ours, anew) {
 		showable: () => running.call("showable"),
 		begin: () => running.call("begin"),
 		send: (message) => running.call("send", message),
-		hand: (plugin, data) => running.call("hand", plugin, data) || null,
+		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+		may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",
 		view: () => running.call("view"),
 		heard: (channel, text) => running.heard(channel, text),
 		file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
@@ -3437,7 +3438,7 @@ function coreOf(reader, texts = []) {
 		},
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
-		hand: (plugin, data) => reader.hand(plugin, data),
+		hand: (plugin, data) => reader.hand(plugin, data) ? null : reader.may_be_handed(plugin) ? "not running" : "names",
 		view: () => steps(reader.view()),
 		goodbye() {
 			if (open.size === 0) return null;

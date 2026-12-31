@@ -143,19 +143,8 @@ impl Page {
             }
             "showable" => Ok(self.started()?.showable()),
             "send" => Ok(self.started()?.send(text(given, 0)?)),
-            "hand" => {
-                let (plugin, reader) = (text(given, 0)?, self.started()?);
-                let handed = reader.hand(plugin, text(given, 1)?);
-                // One word of `NotHanded` in web/library/src/reader/messages.ts, or nothing when the plugin has it
-                Ok(if handed {
-                    ""
-                } else if reader.may_be_handed(plugin) {
-                    "not running"
-                } else {
-                    "names"
-                }
-                .to_owned())
-            }
+            "hand" => Ok(self.started()?.hand(text(given, 0)?, text(given, 1)?).to_string()),
+            "may_be_handed" => Ok(self.started()?.may_be_handed(text(given, 0)?).to_string()),
             // Plugins from files
             "apart" => self.started()?.apart(given.first() == Some(&Json::Bool(true))).and_then(|()| nothing()),
             "go_back" => self.started()?.go_back(text(given, 0)?).and_then(|()| nothing()),
@@ -409,7 +398,7 @@ mod tests {
         assert_eq!(asked(&mut page, r#"["start", "a test", true]"#), Ok(String::new()));
         assert_eq!(asked(&mut page, r#"["start", "a test", true]"#), Err("LeafPeek was started before".to_owned()));
         assert_eq!(asked(&mut page, r#"["fly"]"#), Err("LeafPeek knows no call \"fly\"".to_owned()));
-        assert_eq!(asked(&mut page, r#"["hand", "nobody", "1"]"#), Ok("not running".to_owned()));
+        assert_eq!(asked(&mut page, r#"["hand", "nobody", "1"]"#), Ok("false".to_owned()));
         assert_eq!(asked(&mut page, r#"["showable"]"#), Ok("null".to_owned()));
     }
 

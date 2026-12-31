@@ -321,6 +321,7 @@ test("a plugin that the player loaded runs with the text that lies in LeafPeek's
   let loaded = false;
   const start = { start: 1, kept: "/data/loaded/one/plugin.js", size: 7, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5, most: 5 };
   const make = () => ({ ...none, step: () => step(), apart: () => undefined, handle: () => step(loaded ? { plugins: [start] } : {}), plugin_file: () => ((loaded = true), ""), close: () => undefined,
+    hand: (plugin: string) => plugin === "own", may_be_handed: (plugin: string) => plugin !== "one",
     file: (...asked: unknown[]) => (files.push(asked), new TextEncoder().encode("its öde").buffer) }) as unknown as Called;
   work(async () => ({ format: 1, folder: {}, make, plugins: ["another file"] }) as unknown as Program);
   const say = (data: ToReader) => (globalThis as unknown as { onmessage(event: { data: ToReader }): void }).onmessage({ data });
@@ -332,5 +333,8 @@ test("a plugin that the player loaded runs with the text that lies in LeafPeek's
   expect(files).toEqual([["/data/loaded/one/plugin.js", 7]]);
   expect(told.find(({ type }) => type === "plugins")).toEqual({ type: "plugins", ask: 5, answer: { answer: null } });
   expect(apart).toHaveBeenCalledTimes(1);
+  // What the page hands over: LeafPeek's own gets it, one that is off or not there does not, and one from a file never does
+  ["own", "nobody", "one"].forEach((plugin, ask) => say({ type: "hand", ask, plugin, data: "1" }));
+  expect(told.filter(({ type }) => type === "handed")).toEqual([null, "not running", "names"].map((why, ask) => ({ type: "handed", ask, why })));
   vi.doUnmock("../../src/reader/plugins/keeps-apart.js");
 });

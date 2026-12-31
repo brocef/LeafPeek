@@ -4,7 +4,7 @@ import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
 import { type Folder, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
-import type { FromReader, Loading, NotHanded, ToReader } from "./messages.js";
+import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
 import { Pixels, type Reads } from "./pixels.js";
 import { BetweenSteps } from "./plugins/between-steps.js";
@@ -30,7 +30,9 @@ export interface Called extends Reads, LoadsPlugins {
   showable(): string;
   begin(): string;
   send(message: string): string;
-  hand(plugin: string, data: string): NotHanded | null;
+  hand(plugin: string, data: string): boolean;
+  /** Whether a plugin of this name gets anything at all from a page. */
+  may_be_handed(plugin: string): boolean;
   /** The view as it is now, for which a step waited that said so. */
   view(): string;
   /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
@@ -301,7 +303,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     },
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
-    hand: (plugin, data) => reader.hand(plugin, data),
+    hand: (plugin, data) => (reader.hand(plugin, data) ? null : reader.may_be_handed(plugin) ? "not running" : "names"),
     view: () => steps(reader.view()),
     goodbye() {
       if (open.size === 0) return null;
