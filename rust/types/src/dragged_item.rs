@@ -12,7 +12,8 @@ pub const PICTURE_COLUMNS: usize = 28;
 /// One picture of the open inventory, with the mouse. A slot is counted row by row from 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DraggedItem {
-    /// The form of the pointer's hand, such as "closed". None when no hand or several were found.
+    /// The form of the pointer's hand, such as "closed". None when no hand or several were found. From a browser only a closed one is
+    /// found, or with an open description one over the inventory or the player's shop.
     pub hand: Option<Word>,
     /// The slot that the mouse points at.
     pub mouse: Option<i64>,
@@ -27,9 +28,15 @@ pub struct DraggedItem {
     pub fits: Vec<Fitting>,
     /// Those of which that is not known, since something lies over them, or the item has too few pixels.
     pub unknown: Vec<i64>,
+    /// True where the colours of the pictures are only near the game's, as from a browser. Two pictures of one item then differ a little, so compare them by how far
+    /// they are off in the mean.
+    pub near: bool,
+    /// Whether the mouse is where the open description puts it. None without a description, without a hand, and in the game's own pictures, where `mouse` in
+    /// `equipment_numbers` says it.
+    pub at_description: Option<bool>,
 }
 
-record!(DraggedItem { hand, mouse, tab, part, description, described, fits, unknown });
+record!(DraggedItem { hand, mouse, tab, part, description, described, fits, unknown, near or false, at_description or None });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Fitting {

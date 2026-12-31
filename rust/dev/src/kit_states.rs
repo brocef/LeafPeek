@@ -84,6 +84,8 @@ fn full() -> Vec<(&'static str, Value)> {
         described: Some(text("------0a0b0c")),
         fits: vec![Fitting { slot: 3, picture: text("------0a0b0c") }],
         unknown: vec![4],
+        near: true,
+        at_description: Some(true),
     };
     vec![
         ("level", Value::Whole(12)),

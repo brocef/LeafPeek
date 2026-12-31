@@ -17,7 +17,7 @@ use types::{CharacterInfo, Reading, Value};
 
 use crate::name_box::{Fit, NameBox};
 use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
-use crate::player_shop::{self, whole_part};
+use crate::player_shop::{self, shop_in, whole_part};
 use crate::tables::templates;
 
 /// The name of the panel, of its reader and of its value.
@@ -229,11 +229,6 @@ impl Panel for CharacterInfoWindow {
     fn values(&self) -> &'static [ValueDefinition] {
         const { &[ValueDefinition::quiet(NAME)] }
     }
-}
-
-/// Where the player's shop is in the same picture. The shop's own panel is looked for before this one.
-fn shop_in(context: &Context) -> Option<PanelPlace> {
-    context.shop.get().now.unwrap_or_else(|| player_shop::PlayerShopWindow.locate(context).ok())
 }
 
 struct CharacterInfoReader;

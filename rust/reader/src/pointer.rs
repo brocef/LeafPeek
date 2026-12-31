@@ -78,7 +78,7 @@ impl Placed {
         Mask::by_rows(SIZE, SIZE, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [if within(row, column) { 255 } else { 0 }]))
     }
 
-    fn moved(self, down: i64, right: i64) -> Self {
+    pub(crate) fn moved(self, down: i64, right: i64) -> Self {
         Self { top: self.top + down, left: self.left + right, ..self }
     }
 }
@@ -401,6 +401,16 @@ fn counted(area: View, rows: Range<usize>, columns: Range<usize>) -> Vec<Placed>
 /// one with the largest share is kept, since another form fits the blurred hand nearly as well a few pixels away. Follows `_browser_placements`,
 /// whose tests are asked in another order.
 fn searched_near(area: View) -> Vec<Placed> {
+    searched_near_for(None, area)
+}
+
+/// The one form of this name in a browser's picture, which takes a third of the time that all forms take. Another form can look like it, so whoever finds one asks for all
+/// of them there.
+pub(crate) fn form_near(name: &str, area: View) -> Vec<Placed> {
+    searched_near_for(Some(name), area)
+}
+
+fn searched_near_for(only: Option<&str>, area: View) -> Vec<Placed> {
     let forms = &*FORMS;
     let near = |colour: [u8; 3]| marked(area, move |pixel| farthest(*pixel, colour) <= NEAR_HAND_PICTURE);
     let own = forms.near_own.mask(area);
@@ -413,7 +423,7 @@ fn searched_near(area: View) -> Vec<Placed> {
     // Dark and near white pixels, for the second test. Most windows without the pointer never need them
     let rough = LazyCell::new(|| (Bits::new(marked(area, |pixel| pixel.iter().all(|value| *value <= DARK_LIMIT)).view()), Bits::new(near(WHITE).view())));
     let mut found = Vec::new();
-    for (number, form) in forms.all.iter().enumerate().filter(|(_, form)| !form.covered) {
+    for (number, form) in forms.all.iter().enumerate().filter(|(_, form)| !form.covered && only.is_none_or(|only| only == form.name)) {
         let outline = Test { mask: &black, held: &black_held, shape: &form.outline, share: OUTLINE_SHARE, least: 0 };
         let its_own = Test { mask: &own, held: &own_held, shape: &form.own, share: HAND_SHARE, least: HAND_SEEN };
         for Counted { row, column, counts: [its_own, _] } in places_holding([its_own, outline]) {
