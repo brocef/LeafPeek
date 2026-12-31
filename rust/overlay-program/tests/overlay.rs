@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use made::page::{PAGE, Page, code_in};
 use made::{Folder, Given, PATIENCE, Run, run, run_on, words};
-use system::{GameWindow, Rect, Size, WindowFinder};
+use system::{Cover, GameWindow, Rect, Size, WindowFinder};
 
 const WORDS: [&str; 4] = ["--page", PAGE, "--port", "0"];
 const VIEW: &str = r#"{"scale": 1, "picture": [1366, 768], "text_size": null, "plugins": [{"name": "tracker", "title": "Tracker", "on": true, "problem": "it stopped", "panel": [], "shapes": []}]}"#;
@@ -79,6 +79,36 @@ fn a_page_that_joined_is_drawn_and_hears_what_is_clicked() {
     let (code, said, errors) = run.ended();
     assert!(code == 0 && said.is_empty(), "{said}{errors}");
     assert_eq!(page.rest(), [r#"{"type": "send", "message": {"type": "text_size", "size": null}}"#], "it says that it goes");
+}
+
+/// While no game is read the player has to be able to pick its window for the browser, and on a Mac they pick the topmost window under the mouse.
+#[test]
+fn it_covers_the_whole_game_only_while_the_page_reads_it() {
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &WORDS, Given { windows: Arc::new(Shared), ..Given::default() });
+    let covers = |part: &str| run.screen.sees_covering(part);
+    let code = code_in(&run.line());
+    assert_eq!(covers("Finish in your browser"), Cover::Shapes, "it waits for the page");
+    let mut page = Page::joins(run.port(), "code", &code);
+    assert_eq!(covers("Share the game on example.org to start."), Cover::Shapes, "the page shares nothing yet");
+    page.views(&shared("window", "one"));
+    assert_eq!(covers("one"), Cover::Game);
+    page.sends(r#"{"type": "nothing"}"#);
+    assert_eq!(covers("Share the game on example.org to start."), Cover::Shapes, "the share has ended");
+    page.views(&shared("monitor", "two"));
+    assert_eq!(covers("not the whole screen"), Cover::Shapes, "the wrong thing is shared");
+    page.views(&shared("window", "three"));
+    assert_eq!(covers("three"), Cover::Game);
+    drop(page);
+    assert_eq!(covers("Is its tab still open?"), Cover::Shapes, "the page is gone");
+    run.stop();
+}
+
+/// A view of a picture that fits the window of `Shared`, with a plugin of this title.
+fn shared(surface: &str, title: &str) -> String {
+    format!(
+        r#"{{"scale": 1, "picture": [2732, 1592], "text_size": 1, "share": {{"surface": "{surface}"}}, "plugins": [{{"name": "tracker", "title": "{title}", "on": true, "problem": "", "panel": [], "shapes": []}}]}}"#
+    )
 }
 
 /// The overlay is only being asked to stop at the very moment from which it listens for that: one that never listens does not end.

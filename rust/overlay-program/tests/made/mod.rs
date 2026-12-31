@@ -18,7 +18,7 @@ use link::port::Ports;
 use look::Face;
 use overlay_program::opens::OpenAddress;
 use overlay_program::start::{self, Around, Print};
-use system::{Action, Button, Canvas, Event, GameWindow, Rect, Shape, Size, StopRequests, WindowFinder};
+use system::{Action, Button, Canvas, Cover, Event, GameWindow, Rect, Shape, Size, StopRequests, WindowFinder};
 use telling::logs::Moment;
 
 /// A safety net: nothing here takes nearly so long.
@@ -50,6 +50,8 @@ impl Drop for Folder {
 #[derive(Default)]
 struct Shown {
     shapes: Vec<Shape>,
+    /// How much of the game the canvas may cover with them.
+    cover: Cover,
     press: Option<String>,
     act: Option<Action>,
 }
@@ -104,6 +106,16 @@ impl Screen {
         self.until(&format!("{part:?} is not drawn"), |shapes| words(shapes).contains(part))
     }
 
+    /// The same, and how much of the game the canvas may cover with what it then shows.
+    #[track_caller]
+    pub fn sees_covering(&self, part: &str) -> Cover {
+        let (shown, late) = self.changed.wait_timeout_while(held(&self.shown), PATIENCE, |shown| !words(&shown.shapes).contains(part)).unwrap();
+        let (words, cover) = (words(&shown.shapes), shown.cover);
+        drop(shown);
+        assert!(!late.timed_out(), "{part:?} is not drawn: {words}");
+        cover
+    }
+
     /// Presses the first button with this text, as soon as there is one.
     #[track_caller]
     pub fn press(&self, text: &str) {
@@ -135,11 +147,17 @@ impl Screen {
 }
 
 /// Notes what would be drawn.
-struct Noted(Arc<Screen>);
+struct Noted(Arc<Screen>, Cover);
 
 impl Canvas for Noted {
+    fn cover(&mut self, cover: Cover) {
+        self.1 = cover;
+    }
+
     fn show(&mut self, _: &GameWindow, shapes: &[Shape]) {
-        held(&self.0.shown).shapes = shapes.to_vec();
+        let mut shown = held(&self.0.shown);
+        (shown.shapes, shown.cover) = (shapes.to_vec(), self.1);
+        drop(shown);
         self.0.changed.notify_all();
     }
 
@@ -320,7 +338,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             input: Box::new(|| Box::new(std::io::empty())),
             on_the_game: Box::new(move || match nothing_drawn {
                 Some(why) => Err(why.to_owned()),
-                None => Ok((windows.clone(), Box::new(Noted(noted.clone())))),
+                None => Ok((windows.clone(), Box::new(Noted(noted.clone(), Cover::default())))),
             }),
             nameless,
             open_address: open,

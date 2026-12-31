@@ -106,6 +106,12 @@ fn size(text: &NSString, attributes: &Attributes) -> NSSize {
     unsafe { text.sizeWithAttributes(Some(attributes)) }
 }
 
+/// How wide and how high AppKit draws a text's letters, in points.
+pub fn text_size(shape: &Text, scale: f64) -> (f64, f64) {
+    let size = size(&NSString::from_str(&shape.text), &attributes(font(shape.face, shape.weight, shape.size * scale).as_deref(), None, None));
+    (size.width, size.height)
+}
+
 fn write(text: &NSString, x: f64, y: f64, attributes: &Attributes) {
     // SAFETY: as in `size`.
     unsafe { text.drawAtPoint_withAttributes(NSPoint::new(x, y), Some(attributes)) }

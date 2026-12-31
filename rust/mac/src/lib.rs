@@ -13,6 +13,7 @@
 //! and in the two for developers beside them alone, and beside each use stands why it is right.
 
 pub mod choose;
+pub mod covering;
 pub mod keeping;
 #[cfg(unix)]
 pub mod posix;
@@ -30,6 +31,8 @@ pub mod views;
 
 #[cfg(target_os = "macos")]
 pub use canvas::MacCanvas;
+#[cfg(target_os = "macos")]
+pub use draw::text_size;
 #[cfg(target_os = "macos")]
 pub use list::MacWindowFinder;
 #[cfg(target_os = "macos")]

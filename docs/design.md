@@ -293,6 +293,7 @@ pub trait Permissions {
 }
 
 pub trait Canvas {                         // the overlay's windows over the game (section 12.8)
+    fn cover(&mut self, cover: Cover);                                // how much of the game the next `show` may cover: all of it, or its shapes alone
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
     fn keep(&mut self, window: &GameWindow) -> bool;                  // nothing changed: looks at the game without drawing; false: show it again
     fn hide(&mut self);
@@ -3843,6 +3844,15 @@ computer, all plugins share the host's overlay.
 
 **The overlay for a page in the browser** (decided 2026-12-23; the program is `rust/overlay-program/`, its side of the connection `rust/link/src/page_link.rs`). `leafpeek-overlay` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
+
+**How much of the game the overlay's windows cover** (decided 2026-12-31, work item `2026-12-31-before-a-game-is-shared-the-overlay-covers-no-more-of-it-than-its-handle-so-that-the-game-can-be-picked-on-a`). When a browser asks for a window, macOS lets the player pick the topmost one
+under the mouse, also one that lets clicks through. So a drawing window over the whole game stands in the way of sharing the game.
+
+- **While `leafpeek-overlay` draws no view of the game,** its drawing window on a Mac is only as large as what it shows, the dock and the notices, with 2 points round them (`Cover::Shapes`, `rust/mac/src/covering.rs`). That is so before a game is shared, after a share has ended,
+  when the page is gone, and when something else than the game's window is shared, since the player then has to pick again. At 1366 × 768 it is about 4% of the game, and less than a third with the settings window open and the notice below that.
+- **While it draws a view,** the drawing window covers the whole game, as before (`Cover::Game`). Drawings come and go all the time in play, and a window that changes its size with each of them can show the old picture at a wrong place for a moment.
+- **One window is enough for both parts,** since the notice always stands beside the dock, wherever the player drags it.
+- **On Windows nothing changes:** both windows always cover the game. The browser shows pictures of the windows there to choose from, so nothing has to be picked under the mouse.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The

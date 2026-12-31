@@ -178,6 +178,7 @@ The program `leafpeek-overlay` draws on the game what a page in Chrome or Edge o
 | Situation | Mark | Note | Evidence |
 |---|---|---|---|
 | Beside the official web app in Chrome or Edge, with the game in full screen | Untested | The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. On 31 December 2026 the owner used it on Windows with the running game and a copy of the site on the same PC, and said that it all works. Whether the game was in full screen or in a window then is not on record. On a Mac that check is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [overlay.test.mjs][t-overlay-page], [the owner's try][overlay-tried] |
+| Sharing the game's window on a Mac while the overlay already runs | Untested | On 31 December 2026 the owner could not pick the game, since the overlay lay over all of it. Since then the overlay covers only its bar and its notice while no game is read. Not tried with the running game yet. Until it was, share the game first and start the overlay after it. | [design.md][design] (12.8), [covering.rs][t-covering] |
 | The same with the game in a window, on a Mac | Untested | As above, but not tried in Chrome or Edge themselves. | [overlay.test.ts][t-site-overlay] |
 | The same with the game in a window, on Windows | Untested | The overlay draws only when Chrome's picture has the size of the window's visible frame, within 2 pixels. Whether it has was not measured. If not, nothing is drawn on the game, and the overlay says that the picture does not fit. | [design.md][design] (12.8) |
 | Exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless. | [overlay][cap-overlay], [design.md][design] (5.3a) |
@@ -393,6 +394,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [overlay-tried]: work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/comments/20261231T154005Z.md
 [t-overlay-program]: ../rust/overlay-program/tests/
 [t-overlay-names]: ../rust/overlay-program/src/names.rs
+[t-covering]: ../rust/mac/src/covering.rs
 [t-overlay-computer]: ../rust/overlay-program/src/computer.rs
 [mac-trial]: work/2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible/comments/20261229T004214Z.md
 [m0]: findings-m0.md
