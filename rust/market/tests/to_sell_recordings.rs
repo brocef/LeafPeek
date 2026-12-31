@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use leafpeek_market::to_sell::{Following, Picture, same_item};
+use picture::sent::{Sender, WAYS, sent};
 use picture::{LetterSet, Pixels};
 use reader::analysis::{ALL, Asked, Wanted, analyse_wanted};
 use types::protocol::{Area, Current, State};
@@ -38,16 +39,19 @@ fn opened(path: &Path) -> Pixels {
     let mut reader = png::Decoder::new(BufReader::new(File::open(path).unwrap())).read_info().unwrap();
     let mut values = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut values).unwrap();
-    assert_eq!(info.color_type, png::ColorType::Rgb);
-    let pixels = values.as_chunks().0.iter().map(|[red, green, blue]| [*blue, *green, *red]).collect();
+    let pixels = match info.color_type {
+        png::ColorType::Rgb => values.as_chunks().0.iter().map(|[red, green, blue]| [*blue, *green, *red]).collect(),
+        png::ColorType::Rgba => values.as_chunks().0.iter().map(|[red, green, blue, _]| [*blue, *green, *red]).collect(), // from a browser
+        other => panic!("{other:?}"),
+    };
     Pixels::new(info.height as usize, info.width as usize, pixels).unwrap()
 }
 
 /// The state that the plugin gets after this picture. `times` gets how long the dragged item took to read, by the hand's form.
-fn state(pixels: &Pixels, letters: LetterSet, time: f64, times: &mut BTreeMap<String, Vec<f64>>) -> State {
+fn state(pixels: &Pixels, browser: bool, letters: LetterSet, time: f64, times: &mut BTreeMap<String, Vec<f64>>) -> State {
     let needed: BTreeSet<&'static str> = NEEDED.into();
     let (mut last, mut took) = (Instant::now(), 0.0);
-    let asked = Asked { browser: false, letters, kept: None, panels: ALL };
+    let asked = Asked { browser, letters, kept: None, panels: ALL };
     let found = analyse_wanted(pixels, &asked, Wanted { needed: Some(&needed), ..Wanted::default() }, &mut |step| {
         if step == "dragged_item" {
             took = last.elapsed().as_secs_f64() * 1000.0;
@@ -75,6 +79,14 @@ fn letters_of(first: &Json) -> LetterSet {
 }
 
 fn read(name: &str, times: &mut BTreeMap<String, Vec<f64>>) -> Vec<Seen> {
+    read_as(name, None, times)
+}
+
+/// A way in which a browser sends a picture (`picture::sent`).
+type Way = (Sender, (usize, usize));
+
+/// The same, or as if a browser had sent each picture this way, with the interface doubled.
+fn read_as(name: &str, way: Option<Way>, times: &mut BTreeMap<String, Vec<f64>>) -> Vec<Seen> {
     let folder = recording(name);
     let lines = std::fs::read_to_string(folder.join("recording.jsonl")).unwrap_or_else(|why| panic!("{name}: {why}"));
     let letters = letters_of(&Json::parse(lines.lines().next().unwrap()).unwrap());
@@ -82,7 +94,8 @@ fn read(name: &str, times: &mut BTreeMap<String, Vec<f64>>) -> Vec<Seen> {
     for line in lines.lines().map(|line| Json::parse(line).unwrap()) {
         let (Some(file), Some(time)) = (line.get("file").and_then(Json::text), line.get("t").and_then(Json::number)) else { continue };
         let file = folder.join("frames").join(Path::new(file).file_name().unwrap());
-        let state = state(&opened(&file), letters, time, times);
+        let pixels = way.map_or_else(|| opened(&file), |(sender, start)| sent(opened(&file).view(), sender, start));
+        let state = state(&pixels, way.is_some(), letters, time, times);
         let rows = state.value("player_shop").and_then(|shop| shop.get("rows")).and_then(Json::list);
         let rows = rows.and_then(|rows| rows.iter().map(|row| Some(row.get("name")?.text()?.to_owned())).collect());
         found.push(Seen {
@@ -108,12 +121,35 @@ fn play<'a>(pictures: impl IntoIterator<Item = &'a Seen>) -> Vec<(usize, Option<
     said
 }
 
+/// In these pictures the player clicks and types in the open window and drags it about, and picks nothing up. So once its item is known it stays known until the window is gone,
+/// and no hand is taken for one that drags.
+fn an_open_window_keeps_its_item<'a>(pictures: impl IntoIterator<Item = &'a Picture>, name: &str) {
+    let (mut following, mut before) = (Following::default(), None);
+    for (number, picture) in pictures.into_iter().enumerate() {
+        following.take(picture);
+        let item = following.item().map(leafpeek_market::to_sell::Item::title);
+        if picture.window.is_some() {
+            assert!(before.is_none() || item == before, "{name}, picture {number}: {before:?} is forgotten");
+            let hand = picture.inventory.as_ref().and_then(|inventory| inventory.hand.as_deref());
+            assert_ne!(hand, Some("closed"), "{name}, picture {number}");
+        }
+        before = item;
+    }
+}
+
 /// A recording of the Mac: the first picture of each opening, and what the owner dragged then.
 struct Known {
     name: &'static str,
     openings: &'static [(usize, &'static str)],
     pictures: Vec<Seen>,
 }
+
+/// The Mac's recordings, and in each the first picture of every opening with what was dragged.
+const OPENINGS: [(&str, &[(usize, &str)]); 3] = [
+    ("to-sell-items", &[(13, "Scimitar"), (47, "Lupin Doll"), (132, "Scimitar")]),
+    ("to-sell-bundle", &[(16, "Lupin Doll")]),
+    ("to-sell-equipment", &[(45, "Bazlud (+7)"), (141, "Bazlud")]),
+];
 
 impl Known {
     /// Right, none and wrong: of the openings, each by all its pictures, and of the pictures.
@@ -136,35 +172,12 @@ fn add(sum: &mut [[usize; 3]; 2], more: [[usize; 3]; 2]) {
     sum.iter_mut().flatten().zip(more.into_iter().flatten()).for_each(|(sum, more)| *sum += more);
 }
 
-#[test]
-fn a_recording_is_read_with_the_letters_of_its_own_computer() {
-    let of = |line: &str| letters_of(&Json::parse(line).unwrap());
-    assert_eq!(of(r#"{"type": "about", "platform": "windows"}"#), LetterSet::Windows);
-    assert_eq!([of(r#"{"type": "about", "platform": "mac"}"#), of("{}")], [LetterSet::Crossover; 2]);
-}
-
-#[test]
-#[ignore = "it needs the owner's recordings to-sell-items, to-sell-bundle and to-sell-equipment"]
-fn the_owner_s_drags_are_known_and_never_taken_for_another_item() {
-    let mut times = BTreeMap::new();
-    let mut of = |name, openings| Known { name, openings, pictures: read(name, &mut times) };
-    let recordings = [
-        of("to-sell-items", &[(13, "Scimitar"), (47, "Lupin Doll"), (132, "Scimitar")]),
-        of("to-sell-bundle", &[(16, "Lupin Doll")]),
-        of("to-sell-equipment", &[(45, "Bazlud (+7)"), (141, "Bazlud")]),
-    ];
-    // At every picture, every second one and so on, from each first picture
-    for (step, least) in [(1, 6), (2, 11), (3, 0), (4, 0)] {
-        let mut sum = [[0; 3]; 2];
-        for one in &recordings {
-            (0..step).for_each(|start| add(&mut sum, one.counts(&play(one.pictures.iter().skip(start).step_by(step)))));
-        }
-        println!("every {step}: right, none and wrong of the openings {:?}, of the pictures {:?}", sum[0], sum[1]);
-        assert!(sum[0][0] >= least && sum[1][2] == 0, "every {step}");
-    }
+/// Plays the recordings without any one picture, without any one stretch and without many at random, and fails where another item is named. How many single ones changed no
+/// opening, and how many stretches and runs that were.
+fn none_is_wrong_with_pictures_missed(recordings: &[Known]) -> (usize, usize, usize) {
     let (mut same, mut stretches, mut runs) = (0, 0, 0);
     let mut chance = 1_u64;
-    for one in &recordings {
+    for one in recordings {
         let (all, count) = (&one.pictures, one.pictures.len());
         let whole = one.counts(&play(all))[0];
         for first in 1..count {
@@ -189,6 +202,143 @@ fn the_owner_s_drags_are_known_and_never_taken_for_another_item() {
             assert_eq!(one.counts(&left)[1][2], 0, "{} in run {run}", one.name);
         }
     }
+    (same, stretches, runs)
+}
+
+/// A number from 0 to 1, the same ones each time. The numbers are Knuth's.
+fn by_chance(chance: &mut u64) -> f64 {
+    *chance = chance.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+    (*chance >> 33) as f64 / f64::from(1_u32 << 31)
+}
+
+/// The recording at so many pictures a second, each up to `off` seconds early or late, and showing what the recording had last. It begins at any moment.
+fn unevenly(one: &Known, rate: f64, off: f64, chance: &mut u64) -> Vec<Seen> {
+    let (first, end) = (one.pictures[0].picture.time, one.pictures.last().unwrap().picture.time);
+    let begin = first + by_chance(chance) / rate;
+    let times = (0..).map(|n| begin + f64::from(n) / rate).take_while(|time| *time <= end);
+    let mut taken = Vec::new();
+    for time in times {
+        let time = time + (2.0 * by_chance(chance) - 1.0) * off;
+        if let Some(seen) = one.pictures.iter().rfind(|seen| seen.picture.time <= time) {
+            taken.push(Seen { number: seen.number, picture: Picture { time, ..seen.picture.clone() }, rows: None, shop: seen.shop });
+        }
+    }
+    taken
+}
+
+/// Each slot that fits in LeafPeek's own capture fits from a browser too, or is unknown: one ruled out wrongly could give another item's prices. How many pictures of a drag
+/// the two have, and in how many the browser's has no hand.
+fn no_slot_is_ruled_out(own: &[Known], sent: &[Known], way: Way) -> (usize, usize) {
+    let (mut drags, mut without) = (0, 0);
+    for (own, sent) in own.iter().zip(sent) {
+        for (exact, near) in own.pictures.iter().zip(&sent.pictures) {
+            let at = format!("{way:?} {} {}", own.name, exact.number);
+            assert_eq!(exact.picture.window, near.picture.window, "{at}: the window");
+            let Some(exact) = exact.picture.inventory.as_ref().filter(|one| !one.fits.is_empty()) else { continue };
+            drags += 1;
+            let Some(near) = near.picture.inventory.as_ref().filter(|one| one.hand.is_some()) else {
+                without += 1;
+                continue;
+            };
+            let there = |slot: i64| near.unknown.contains(&slot) || near.fits.iter().any(|one| one.slot == slot);
+            assert!(exact.fits.iter().map(|one| one.slot).chain(exact.unknown.iter().copied()).all(there), "{at}: {:?} and {:?}", exact.unknown, near.unknown);
+        }
+    }
+    (drags, without)
+}
+
+/// Criteria 4 and 6. The eight ways are read side by side, since each reads 436 pictures.
+#[test]
+#[ignore = "it needs the owner's recordings to-sell-items, to-sell-bundle and to-sell-equipment"]
+fn as_a_browser_sends_them_the_owner_s_drags_are_known_and_never_taken_for_another_item() {
+    let all = |way| OPENINGS.map(|(name, openings)| Known { name, openings, pictures: read_as(name, way, &mut BTreeMap::new()) });
+    let own = all(None);
+    own.iter().for_each(|one| an_open_window_keeps_its_item(one.pictures.iter().map(|seen| &seen.picture), one.name));
+    std::thread::scope(|scope| {
+        for way in WAYS {
+            let (own, all) = (&own, &all);
+            scope.spawn(move || {
+                let recordings = all(Some(way));
+                let (drags, without) = no_slot_is_ruled_out(own, &recordings, way);
+                recordings.iter().for_each(|one| an_open_window_keeps_its_item(one.pictures.iter().map(|seen| &seen.picture), &format!("{way:?}, {}", one.name)));
+                let lined_up = way.1 == (0, 0);
+                let mut said = format!("{way:?}: {drags} pictures of a drag, {without} without a hand from a browser");
+                for (step, least) in [(1, if lined_up { 6 } else { 5 }), (2, if lined_up { 6 } else { 4 }), (3, 0), (4, 0)] {
+                    let mut sum = [[0; 3]; 2];
+                    for one in &recordings {
+                        (0..step).for_each(|start| add(&mut sum, one.counts(&play(one.pictures.iter().skip(start).step_by(step)))));
+                    }
+                    said += &format!("; every {step}: {:?}", sum[0]);
+                    assert!(sum[0][0] >= least && sum[1][2] == 0, "{said}");
+                }
+                let mut chance = 7;
+                for (rate, off, least) in [(4.0, 0.05, 0.95), (4.0, 0.1, 0.0), (3.0, 0.1, 0.0), (2.0, 0.0, 0.0), (2.0, 0.1, 0.0)] {
+                    let mut sum = [[0; 3]; 2];
+                    for one in &recordings {
+                        (0..200).for_each(|_| add(&mut sum, one.counts(&play(&unevenly(one, rate, off, &mut chance)))));
+                    }
+                    let share = sum[0][0] as f64 / sum[0].iter().sum::<usize>() as f64;
+                    said += &format!("; {rate} a second, up to {off} s off: {:.0} %", 100.0 * share);
+                    assert!(sum[1][2] == 0 && (share >= least || !lined_up), "{said}");
+                }
+                let (same, stretches, runs) = none_is_wrong_with_pictures_missed(&recordings);
+                println!("{said}; one picture missed: {same} of 436 as before; {stretches} stretches and {runs} runs, none wrong");
+            });
+        }
+    });
+}
+
+/// Criterion 7. The pictures of a player's own shop that `leafpeek browser-check` kept, from Chrome on Windows. They came every 2 seconds, and each description is given
+/// twice, as it would be in play. Of these openings the item is known from the row that the shop had more afterwards.
+#[test]
+#[ignore = "it needs the owner's pictures from a browser, player-shops-20261219-123426"]
+fn in_the_owner_s_pictures_from_a_browser_the_item_is_the_one_that_the_shop_got() {
+    let folder = recording("").join("../browser-check/player-shops-20261219-123426");
+    let (mut following, mut before, mut openings, mut known, mut all) = (Following::default(), false, 0, Vec::new(), Vec::new());
+    for number in 236..=400_u32 {
+        let time = f64::from(number) / 4.0;
+        let picture = Picture::of(&state(&opened(&folder.join(format!("{number:03}.png"))), true, LetterSet::Windows, time, &mut BTreeMap::new())).unwrap();
+        following.take(&picture);
+        if picture.description {
+            all.push(picture.clone());
+            following.take(&Picture { time: time + 0.1, ..picture.clone() });
+        }
+        if picture.window.is_some() && !before {
+            openings += 1;
+            known.extend(following.item().map(leafpeek_market::to_sell::Item::title));
+        }
+        before = picture.window.is_some();
+        all.push(Picture { time: time + if picture.description { 0.1 } else { 0.0 }, ..picture });
+    }
+    an_open_window_keeps_its_item(&all, "from Chrome on Windows");
+    println!("{openings} openings, known: {known:?}");
+    known.sort();
+    assert_eq!(known, ["Black Justice Cape", "Eagle Crow", "Emerald Earrings (+1)", "Steel Missel", "Stolen Fence", "Stolen Fence", "Titan"]);
+}
+
+#[test]
+fn a_recording_is_read_with_the_letters_of_its_own_computer() {
+    let of = |line: &str| letters_of(&Json::parse(line).unwrap());
+    assert_eq!(of(r#"{"type": "about", "platform": "windows"}"#), LetterSet::Windows);
+    assert_eq!([of(r#"{"type": "about", "platform": "mac"}"#), of("{}")], [LetterSet::Crossover; 2]);
+}
+
+#[test]
+#[ignore = "it needs the owner's recordings to-sell-items, to-sell-bundle and to-sell-equipment"]
+fn the_owner_s_drags_are_known_and_never_taken_for_another_item() {
+    let mut times = BTreeMap::new();
+    let mut of = |name, openings| Known { name, openings, pictures: read(name, &mut times) };
+    let recordings = OPENINGS.map(|(name, openings)| of(name, openings));
+    // At every picture, every second one and so on, from each first picture
+    for (step, least) in [(1, 6), (2, 11), (3, 0), (4, 0)] {
+        let mut sum = [[0; 3]; 2];
+        for one in &recordings {
+            (0..step).for_each(|start| add(&mut sum, one.counts(&play(one.pictures.iter().skip(start).step_by(step)))));
+        }
+        println!("every {step}: right, none and wrong of the openings {:?}, of the pictures {:?}", sum[0], sum[1]);
+        assert!(sum[0][0] >= least && sum[1][2] == 0, "every {step}");
+    }
+    let (same, stretches, runs) = none_is_wrong_with_pictures_missed(&recordings);
     println!("one picture missed: {same} of 436 as before; {stretches} stretches and {runs} runs with pictures missed at random, none wrong");
     assert!(same >= 435);
     tell(times);
@@ -260,7 +410,7 @@ fn every_picture_shows_what_the_script_wrote_down() {
         let inventory = seen.picture.inventory.as_ref().unwrap();
         assert_eq!(inventory.mouse, description.get("slot").and_then(Json::whole), "{at}");
         let shown = inventory.described.as_ref().unwrap();
-        let shows: Vec<i64> = looks.iter().filter(|(_, look)| same_item(shown, look)).map(|(number, _)| *number).collect();
+        let shows: Vec<i64> = looks.iter().filter(|(_, look)| same_item(shown, look, false)).map(|(number, _)| *number).collect();
         assert_eq!(shows, description.get("shows").and_then(Json::list).unwrap().iter().filter_map(Json::whole).collect::<Vec<_>>(), "{at}");
     }
     assert_eq!(left_out, 2, "pictures without a shop");
@@ -291,6 +441,7 @@ fn these_recordings_name_the_item_that_the_shop_has_more_afterwards() {
     let (mut openings, mut known, mut added, mut same, mut other, mut times) = (0, 0, 0, 0, 0, BTreeMap::new());
     for name in names.split(',') {
         let pictures = read(name.trim(), &mut times);
+        assert!(!pictures.is_empty(), "{name} has no pictures");
         let said: BTreeMap<usize, Option<String>> = play(&pictures).into_iter().collect();
         let open = |at: usize| pictures[at].picture.window.is_some();
         for start in (0..pictures.len()).filter(|at| open(*at) && !(*at > 0 && open(at - 1))) {
