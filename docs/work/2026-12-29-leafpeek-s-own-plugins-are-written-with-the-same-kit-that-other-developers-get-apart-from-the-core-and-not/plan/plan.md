@@ -341,7 +341,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - A plugin's databases are held back together, and so is all that one plugin from a file has.
   - Row 2 has databases alone, by their names. The spec leaves open where a file of LeafPeek's own above 1 MB belongs that is none: it stays in row 4, whatever its size. Else a finished session could be lost once the list of sessions is that long (found in the review).
   - The guard does not refuse by itself, since its number can be old. It asks with the text alone, and hands the bytes over once it may.
-  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had.
+  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had. **7a changed that.**
 
 ### 5c. One LeafPeek for each data folder, also on a disk without locks
 
@@ -375,8 +375,17 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - The copy for a stand-in is made at its first start and not at loading, since LeafPeek's own still saves until then.
   - A plugin's settings and its own file count among the 200 files that those from files have together.
   - The manifest has no field for how much a plugin wants to keep. So each needs room for the 5 MB that it may have.
-  - What a page hands over (`reader.hand`) does not reach a plugin from a file while the switch stands at "no": the official site hands Party Quester the names of the party. The spec does not name this way. **For the owner,** with the question of the switch.
-  - **Still open:** what plugins from files may take from the room of the records. The numbers are those of 5b.
+  - What a page hands over (`reader.hand`) does not reach a plugin from a file while the switch stands at "no": the official site hands Party Quester the names of the party. The spec now names this third way. **For the owner,** with the question of the switch.
+    - The page learns it: `reader.hand(plugin, data, answered)` calls `answered` with null, "not running" or "names". The plugin's own log says it once.
+    - A fourth way was looked for and none is open (the list stands in `names_of_others.rs`). One can come: once Party Quester keeps its numbers in a file, that file must hold nothing of the party that the page handed it, since a stand-in may get a copy.
+- **Decided: what plugins from files may take from the room of the records.** Three rules were weighed:
+  - **A, taken: nothing.** LeafPeek's own rows count LeafPeek's own files alone. Plugins from files have 50 MB and 200 files, and get nothing new once everything together would pass 180 MB or 1,800 files.
+  - **B, not taken: the records keep 50 MB free for them.** It would refuse a plugin, or stop the records at 130 MB, while most of the room is free.
+  - **C, not taken: the records push out what plugins from files have.** It would take from a player what was already kept.
+  - **The price of A** is that a browser can hold more: 270 MB in 2,400 files in place of 220 in 2,200. That is also the limit of everything together, which holds by itself.
+  - **Measured** in Chromium on the Mac on 31 December 2026 (`tests/browser/large-files.test.mjs`, with `LEAFPEEK_MEASURE=1`), with everything kept in two copies: 270 MB in 2,400 files open whole in 2.0 seconds, the program's loading included, and 220 MB in 2,200 files in 1.7. The program's memory is 287 MB then, against 234. One changed setting is saved in 10 ms with either.
+  - **What stays true from 5b:** what one step changes in two files lies in one row, and an older store above its row is not cut, only not grown.
+- **A stand-in's copy lies in the strangers' place too,** so it has to fit into the 5 MB of one plugin and the 50 MB of all. The records of most who have played for long are larger. They will meet the missing tick and the line that says why, and their stand-in for the Market Analyzer begins empty, also if the switch is turned to "yes".
 
 ### 7a+. A player soon reads that the browser starts no frame
 

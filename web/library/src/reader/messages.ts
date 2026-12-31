@@ -52,12 +52,16 @@ export interface Keeping {
   empty: boolean;
   /** What gets nothing new for want of room. All else is saved, so `state` can be `on` meanwhile. It is saved again by itself once there is room. */
   heldBack: HeldBack[];
-  /** How much is kept, once all but `heldBack` is saved. In `full`, how much there is to keep. In `damaged`, how many files there were. */
+  /** How much of LeafPeek's own is kept, once all but `heldBack` is saved; what plugins from files keep has a room of its own and is not counted. In `full`, how much there is to keep. In `damaged`, how many files there were, whosever they are. */
   files: number;
   bytes: number;
   /** When the newest save was made, in milliseconds since 1970: everything up to then is safe. Null before the first. */
   savedAt: number | null;
 }
+
+/** Why a plugin did not get what a page handed over. `not running`: no plugin of this name runs, or LeafPeek itself does not, so it can be tried again later. `names`: the plugin is from a file and gets nothing from a page,
+ * since other players' names may be in it. That does not change while this plugin is there. */
+export type NotHanded = "not running" | "names";
 
 export type ToReader =
   /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. With `waits`, the part
@@ -75,8 +79,8 @@ export type ToReader =
   /** `surface` as the share says it when it is handed over. A share of the page's own may leave it out. */
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string; surface?: Surface }
   | { type: "send"; ask: number; message: unknown }
-  /** Something for a plugin to show, as JSON text of at most 4,000 bytes. There is no answer. */
-  | { type: "hand"; plugin: string; data: string }
+  /** Something for a plugin to show, as JSON text of at most 4,000 bytes. The answer comes as `handed`. */
+  | { type: "hand"; ask: number; plugin: string; data: string }
   /** Asks something about plugins from files. The answer comes as `plugins`. */
   | { type: "plugins"; ask: number; asks: PluginAsk }
   /** Asks for a picture without the names that LeafPeek knows the place of, so many seconds from now. One at a time: a new one ends the one before. */
@@ -104,6 +108,8 @@ export type FromReader =
   | { type: "answer"; ask: number; reason: string | null }
   /** The answer to `plugins`. The view that shows what changed comes after it. */
   | { type: "plugins"; ask: number; answer: PluginAnswer }
+  /** The answer to `hand`: null when the plugin has it. */
+  | { type: "handed"; ask: number; why: NotHanded | null }
   | ({ type: "look" } & Look)
   /** The answer to `picture`, and the only message that holds pixels. The view and the look that belong to it were told just before. */
   | { type: "picture"; ask: number; picture: TakenPixels }

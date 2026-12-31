@@ -2,7 +2,7 @@
 // rust/web/src/page_exports.rs.
 import { Broke } from "./broke.js";
 import type { Folder } from "./keeping.js";
-import type { Loading } from "./messages.js";
+import type { Loading, NotHanded } from "./messages.js";
 import { LONGEST } from "./plugins/allowed.js";
 import { OWN, fileOf } from "./plugins/own.js";
 import type { Called, Program } from "./work.js";
@@ -318,7 +318,7 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     showable: () => running.call("showable"),
     begin: () => running.call("begin"),
     send: (message) => running.call("send", message),
-    hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+    hand: (plugin, data) => (running.call("hand", plugin, data) || null) as NotHanded | null,
     view: () => running.call("view"),
     heard: (channel, text) => running.heard(channel, text),
     file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),

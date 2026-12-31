@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Broke, RESTARTS } from "../../src/reader/broke.js";
 import { tellLines } from "../../src/reader/lines.js";
 import type { TakenPixels } from "../../src/reader/covering.js";
-import type { FromReader } from "../../src/reader/messages.js";
+import type { FromReader, NotHanded } from "../../src/reader/messages.js";
 import { type Core, Reading, type Step, WAITS } from "../../src/reader/reading.js";
 import type { Surface } from "../../src/share/share.js";
 
@@ -35,7 +35,7 @@ function made({ every = 100, reads = 60 } = {}) {
       return set.nothing ? null : { ...PIXELS };
     }),
     send: vi.fn((_message: unknown): string | null => null),
-    hand: vi.fn((_plugin: string, _data: string) => true),
+    hand: vi.fn((_plugin: string, _data: string): NotHanded | null => null),
   };
   const stepped = vi.fn();
   const reading = new Reading((message) => told.push(message), stepped);
@@ -231,17 +231,19 @@ describe("what the page is told", () => {
     expect([game.core.handle.mock.calls.length, game.core.step.mock.calls.length]).toEqual([1, 1]); // a click is handled without looking for a picture
   });
 
-  it("hands a plugin what the page has for it, and draws at once; nothing is drawn or told when it did not get it", async () => {
+  it("hands a plugin what the page has for it, draws at once and tells the page; nothing is drawn when it did not get it, and the page is told why", async () => {
     const game = made();
-    game.reading.hand("x", "1"); // LeafPeek is not there yet
+    game.reading.hand(1, "x", "1"); // LeafPeek is not there yet
     game.reading.start(game.core);
     const told = game.told.length;
     game.set.view = '{"plugins": []}';
-    game.reading.hand("x", "2");
-    game.core.hand.mockReturnValueOnce(false);
-    game.reading.hand("x", "3");
-    expect(game.core.hand.mock.calls).toEqual([["x", "2"], ["x", "3"]]);
-    expect([game.core.handle.mock.calls.length, game.told.slice(told)]).toEqual([1, [{ type: "view", view: '{"plugins": []}' }]]);
+    game.reading.hand(2, "x", "2");
+    game.core.hand.mockReturnValueOnce("not running").mockReturnValueOnce("names");
+    game.reading.hand(3, "x", "3");
+    game.reading.hand(4, "x", "4");
+    expect(game.core.hand.mock.calls).toEqual([["x", "2"], ["x", "3"], ["x", "4"]]);
+    expect(game.of("handed")).toEqual([[1, "not running"], [2, null], [3, "not running"], [4, "names"]].map(([ask, why]) => ({ type: "handed", ask, why })));
+    expect([game.core.handle.mock.calls.length, game.told.slice(told).filter(({ type }) => type !== "handed")]).toEqual([1, [{ type: "view", view: '{"plugins": []}' }]]);
   });
 
   it("answers a message also when LeafPeek broke over it", async () => {
@@ -604,8 +606,8 @@ describe("a program that breaks off", () => {
   it("is made anew over a picture, is told of the share and of what the page had handed over, and reads the next one", async () => {
     const game = breakable(), order: string[] = [];
     game.share("window");
-    game.reading.hand("party", "[1]");
-    game.reading.hand("party", "[2]");
+    game.reading.hand(1, "party", "[1]");
+    game.reading.hand(2, "party", "[2]");
     await game.run(600);
     game.recovery.rescue.mockImplementation(() => void order.push("rescue"));
     game.recovery.make.mockImplementation(() => { order.push("make"); game.set.throws = null; return game.core; });

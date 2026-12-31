@@ -263,3 +263,39 @@ fn a_plugin_that_does_not_name_them_gets_neither() {
         assert_eq!(names_in(&told(switch, "reads: [shop]").file), [""; 0]);
     }
 }
+
+/// Every value that a reader gives, once somebody has looked whether another player's name can be in it. A new one makes this fail: look, and where it can hold one, add it to `HOLD_NAMES` as well.
+#[test]
+fn every_value_that_is_read_was_looked_at_for_names() {
+    const HOLD_ONE: [&str; 2] = ["character_info", "player_shop"];
+    // Numbers, places, items and maps of LeafPeek's own tables, and the player's own name
+    const HOLD_NONE: [&str; 24] = [
+        "channel_window",
+        "character_name",
+        "character_name_folded",
+        "descriptions",
+        "dragged_item",
+        "equipment_numbers",
+        "exp",
+        "exp_format",
+        "exp_percent",
+        "gain_lines",
+        "gain_unread",
+        "hp",
+        "hp_max",
+        "inventory",
+        "inventory_part",
+        "job",
+        "level",
+        "map",
+        "minimap_bottom",
+        "minimap_edge",
+        "mp",
+        "mp_max",
+        "shop",
+        "to_sell",
+    ];
+    let all: std::collections::BTreeSet<&str> = reader::analysis::ALL.iter().flat_map(|panel| panel.readers()).flat_map(|reader| reader.produces()).copied().collect();
+    let known = HOLD_ONE.into_iter().chain(HOLD_NONE).collect();
+    assert_eq!(all, known);
+}

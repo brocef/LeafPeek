@@ -3,7 +3,7 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// eb397a35d25fe4d8191841884a2855e3c097677622d9e6defaf6f6ef24ac96bf web/library/src/reader/keeping.ts
+// 7ac4e81a19feaa745e310ded35f412bcaf4c5196dd8eb035cf3717b80a9b16f8 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // b5877f4a4d68dd2eedbcaf757d000aaac392c3e6badc069c18a782d80ffbe86e web/library/src/reader/pair.ts
@@ -19,16 +19,16 @@
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 665cce17de5eed8e062f1b8c7085e8449e322dde1710c64a5e2577a64a03b1ca web/library/src/reader/plugins/watch.ts
-// 09cb6c8b49d5a44bcc51629a479b144a50a704f11a4189991e678b47e834b4ad web/library/src/reader/reading.ts
-// 40875f427b8f3312c66e5c15d15aae79a15d5f1d1185b20db7775e0f4d11e94b web/library/src/reader/room.ts
-// 916b567733c8e7b2b0e8a4e12f6d888629346dd76c76cffffffd285996139f5c web/library/src/reader/rust.ts
+// 1c73f5538d21c6abe43d5a469d3e0512d47d34342a25ad3182c42702ccb24c8c web/library/src/reader/reading.ts
+// aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
+// 265204bb18c33a14675b3471d4f78cfc6da1275a641027eb3b4036ee3f216142 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// bb8d2d0bea2a7b45427a681c34dfceac9acf44d24f70461a9649a1243ad73914 web/library/src/reader/work.ts
+// e501b75b1270a752aa497632d097526e2c8d286376f5fe28778199330968579b web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 5302e55fa1bde23e2a0f05d4cc52de8cc22a7610af198622c13dfe31ff0806d4 the rest of this file
+// 1aa797a7a0bf88c8dc5eec0dd87c312113e4bac7fe03fa22114c6694286ae599 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -411,7 +411,7 @@ function made(running, checking, plugins, ours, anew) {
 		showable: () => running.call("showable"),
 		begin: () => running.call("begin"),
 		send: (message) => running.call("send", message),
-		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+		hand: (plugin, data) => running.call("hand", plugin, data) || null,
 		view: () => running.call("view"),
 		heard: (channel, text) => running.heard(channel, text),
 		file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
@@ -541,9 +541,9 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
 }
 // ../library/src/reader/room.ts
-/** The rows of the order. The first gives up room first. Each may grow only as long as all files together stay within its numbers. */
+/** The rows of the order. The first gives up room first. Those of LeafPeek's own may grow only as long as all of LeafPeek's own files stay within their numbers, as if there were no plugin from a file. */
 var ROWS = {
-	/** What plugins from files have, their code too. */
+	/** What plugins from files have, their code too. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
 	"from files": {
 		bytes: 18e7,
 		files: 1800
@@ -571,9 +571,16 @@ var FROM_FILES = {
 	bytes: 5e7,
 	files: 200
 };
+/** The most of everything, whatever its row. The rows do not reach it by themselves: it is there so that a fault in one of them cannot fill the browser without end. */
+var ALL = {
+	bytes: 27e7,
+	files: 2400
+};
 /** They can hold other players' names, so they are not kept. */
 var LOGS = "logs/";
 var isKept = (path) => !path.startsWith(LOGS);
+/** The sum of LeafPeek's own files, by which its rows are measured. */
+var ownOf = (files) => sumOf([...files].filter(([path]) => rowOf(path) !== "from files").map(([, size]) => size));
 var DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 var PICTURE = /^items\/.+\.png$/;
 var LIST_OF_PICTURES = "items/seen.json";
@@ -629,23 +636,26 @@ function plan(now, kept) {
 		wholes.set(name, whole);
 	}
 	const all = [...wholes.values()], growing = new Set(all.filter((one) => !within(one.now, one.kept))), strangers = (one) => one.row === "from files";
-	const before = (one) => growing.has(one) ? one.kept : one.now, add = (ones) => ones.map(before).reduce(plus, NOTHING$1);
-	let sum = add(all), ofStrangers = add(all.filter(strangers));
+	const already = (one) => growing.has(one) ? one.kept : one.now, add = (ones) => ones.map(already).reduce(plus, NOTHING$1);
+	let own = add(all.filter((one) => !strangers(one))), theirs = add(all.filter(strangers));
+	const fits = (row) => {
+		const both = plus(own, theirs);
+		return within(both, ALL) && (row === "from files" ? within(both, ROWS[row]) && within(theirs, FROM_FILES) : within(own, ROWS[row]));
+	};
 	const small = [...growing].filter(({ row }) => row === "small").map(({ now, kept }) => less(now, kept)).reduce(plus, NOTHING$1);
-	sum = plus(sum, small);
-	const full = !within(small, NOTHING$1) && !within(sum, ROWS.small), held = /* @__PURE__ */ new Map(), heldBack = [];
+	own = plus(own, small);
+	const full = !within(small, NOTHING$1) && !fits("small"), held = /* @__PURE__ */ new Map(), heldBack = [];
 	const hold = (path) => held.set(path, kept.get(path) ?? null);
 	for (const row of [
 		"pictures",
 		"databases",
 		"from files"
 	]) for (const one of [...growing].filter((one) => one.row === row).sort((one, other) => one.paths[0] < other.paths[0] ? -1 : 1)) {
-		const more = less(one.now, one.kept), then = plus(sum, more), theirs = plus(ofStrangers, more);
-		if (within(then, ROWS[row]) && (!strangers(one) || within(theirs, FROM_FILES))) {
-			sum = then;
-			if (strangers(one)) ofStrangers = theirs;
-			continue;
-		}
+		const more = less(one.now, one.kept), before = [own, theirs];
+		if (strangers(one)) theirs = plus(theirs, more);
+		else own = plus(own, more);
+		if (fits(row)) continue;
+		[own, theirs] = before;
 		one.paths.forEach(hold);
 		if (!heldBack.some(({ what, plugin }) => what === row && plugin === one.plugin)) heldBack.push({
 			what: row,
@@ -1069,7 +1079,7 @@ var Keeping = class {
 			lost: [],
 			empty: list === null && paths.length === 0,
 			savedAt: list?.savedAt ?? null,
-			...sumOf(whole.values())
+			...ownOf(whole)
 		});
 	}
 	/** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
@@ -1159,7 +1169,7 @@ var Keeping = class {
 			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
 			const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
 			this.tellHeld(planned);
-			const size = sumOf(planned.files.values());
+			const size = ownOf(planned.files);
 			if (planned.full) {
 				this.due = began + EVERY$1;
 				return this.say({
@@ -2834,13 +2844,21 @@ var Reading = class {
 			if (reason === null) this.pass(this.core.handle());
 		});
 	}
-	/** Something for a plugin to show, which is drawn at once. */
-	hand(plugin, data) {
-		if (!this.core || this.failed) return;
-		this.try(() => {
-			if (!this.core.hand(plugin, data)) return;
-			this.pass(this.core.handle());
-			if (this.recovery) this.handed.set(plugin, data);
+	/** Something for a plugin to show, which is drawn at once. The page is told whether the plugin has it. */
+	hand(ask, plugin, data) {
+		let why = "not running";
+		if (this.core && !this.failed) this.try(() => {
+			const refused = this.core.hand(plugin, data);
+			if (refused === null) {
+				this.pass(this.core.handle());
+				if (this.recovery) this.handed.set(plugin, data);
+			}
+			why = refused;
+		});
+		this.tell({
+			type: "handed",
+			ask,
+			why
 		});
 	}
 	/** Lets the plugins of a reader that checks start: now, or as soon as LeafPeek is there. */
@@ -3455,7 +3473,7 @@ function work(gets) {
 		else if (data.type === "take") take();
 		else if (data.type === "finish") finish();
 		else if (data.type === "send") reading.send(data.ask, data.message);
-		else if (data.type === "hand") reading.hand(data.plugin, data.data);
+		else if (data.type === "hand") reading.hand(data.ask, data.plugin, data.data);
 		else if (data.type === "plugins") fromFiles.ask(data.asks, (answer) => tell({
 			type: "plugins",
 			ask: data.ask,

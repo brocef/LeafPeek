@@ -23,6 +23,9 @@ const MOST_CLICKS: usize = 10;
 /// What the page of a plugin from a file says that was stopped because one of LeafPeek's own ended (design section 16.3).
 const OTHERS_ENDED: &str = "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.";
 /// What the page of a plugin from a file says that the player has turned on, and that still waits (`REST`).
+/// The line in the log of a plugin from a file for which a page has something. It says why the plugin shows nothing, such as a copy of Party Quester that waits for its party.
+const NOT_HANDED: &str =
+    "The page has something for this plugin, and LeafPeek does not pass it on: other players' names may be in it, and a plugin from a file does not get those.";
 const RESTS: &str = "It was ended just now, and starts again within 45 seconds.";
 /// Seconds a plugin has to end.
 pub const PATIENCE: f64 = 2.0;
@@ -205,6 +208,8 @@ struct State {
     handed: Option<Json>,
     /// The last of that came while too much waited for the plugin, and is still to be sent.
     hand_waits: bool,
+    /// Its log says already that a page has something for it which it does not get.
+    refusal_told: bool,
     /// How often it was started again, for one that a page shuts in.
     again: u32,
     start_at: f64,
@@ -267,6 +272,7 @@ impl Running {
             in_vain: 0,
             handed: None,
             hand_waits: false,
+            refusal_told: false,
             again: 0,
             start_at: 0.0,
             rests_until: 0.0,
@@ -553,7 +559,10 @@ impl Running {
 
     /// What a page hands the plugin to show. Whether it is taken: one that is off never gets it. One that ended and is started again gets the last of it then.
     pub fn hand(&self, data: Json) -> bool {
-        if !self.names.may_be_handed() {
+        if !self.may_be_handed() {
+            if !std::mem::replace(&mut locked(&self.state).refusal_told, true) {
+                self.say(vec![NOT_HANDED.to_owned()], None);
+            }
             return false;
         }
         let runs = {
@@ -566,6 +575,11 @@ impl Running {
         let passed = self.pass(&send::handed(data));
         locked(&self.state).hand_waits = !passed; // a page hands it once, so it would be missing until something changes
         runs || self.whose != Whose::Program && self.on()
+    }
+
+    /// Whether it gets anything that a page hands over: it can hold other players' names.
+    pub fn may_be_handed(&self) -> bool {
+        self.names.may_be_handed()
     }
 
     /// Whether it was sent: with more waiting, the goodbye would come too late.

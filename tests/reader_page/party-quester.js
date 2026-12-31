@@ -110,9 +110,12 @@ const VISITS = {
     told.look = [look.name, look.title, look.stands_in_for, look.new, look.before, look.copy];
     told.loaded = await loads("", look);
     told.title = await starts(1);
+    const hands = (name) => new Promise((settle) => { if (!reader.hand(name, party(...names), settle)) settle("refused at once"); });
+    told.handed = [await hands(NAME), await hands("nobody")];
     told.back = await seen.asks({ does: "go_back", name: NAME });
     await from("leafpeek");
     await seen.draws();
+    told.handed.push(await hands(NAME));
     await loads("", look);
     await starts(2);
     told.unsaid = (await seen.asks({ does: "load", file: bytes("shop"), checksum: (await seen.asks({ does: "look", file: bytes("shop") })).answer.checksum, agreed: [], copy: false })).why;

@@ -1629,6 +1629,7 @@ def handed(data):                # any value that JSON can hold, of at most 4,00
 
 The plugin is drawn at once afterwards. **Believe nothing in it:** it comes from the page, and perhaps from strangers. Keep it in memory alone, and let no error quote it, since an error stands in your plugin's log; LeafPeek itself writes it nowhere. A plugin
 that was off or has just started has nothing until the page hands it over again. Nothing hands over anything in `leafpeek run`.
+**A plugin that a player loads from a file gets nothing from a page so far,** since other players' names can be in it (whether that changes is not decided). Its log says so once when the page had something for it. So draw something useful without it, and do not wait for it.
 
 Party Quester takes `{"party": {"members": [{"name": "Ann", "you": true, "counts": [{"item": 4001024, "count": 12, "age": 3, "how": "read", "at_least": false}]}], "ends_in": 3600}, "note": null}`: at most 4 members, `age` and `ends_in` in whole seconds, `how` as `read` or `typed`. `note` is a sentence of the page's for the
 card, or null. Without a party, `party` is null. The numbers grow old by themselves, and once `ends_in` has passed nothing of the party is shown.

@@ -375,6 +375,11 @@ impl BrowserReader {
         self.host.hand(plugin, data)
     }
 
+    /// Whether a page may hand a plugin of this name anything at all, whether it runs or not. One that is not there counts as one that may.
+    pub fn may_be_handed(&self, plugin: &str) -> bool {
+        self.host.may_be_handed(plugin)
+    }
+
     // Plugins from files. What each of these changes shows after `handle`, or the next step
 
     fn loaded(&self) -> Result<&Arc<Loaded>, String> {

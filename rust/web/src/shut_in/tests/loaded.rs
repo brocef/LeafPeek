@@ -519,13 +519,17 @@ fn what_a_page_hands_over_reaches_one_from_a_file_only_where_the_switch_says_so(
         let played = Played::among(Arc::new(Memory::new(|| 0.0)), names, &own(), 1, false);
         played.call(vec!["apart".into(), true.into()]);
         played.begins(&played.step(), OWN);
-        assert_eq!(played.call(vec!["hand".into(), OWN.into(), r#"["Somebody"]"#.into()]), "true");
+        assert_eq!(played.call(vec!["hand".into(), OWN.into(), r#"["Somebody"]"#.into()]), "");
         played.loads(&file(OWN, ""), false);
         let step = played.leaves(1);
         let theirs = starts(&step)[0].1;
         assert_eq!(sent(&step, theirs).contains(&"handed".to_owned()), reaches);
         played.says(theirs, READY);
-        assert_eq!(played.call(vec!["hand".into(), OWN.into(), r#"["Somebody"]"#.into()]), reaches.to_string());
+        let hands = || played.call(vec!["hand".into(), OWN.into(), r#"["Somebody"]"#.into()]);
+        assert_eq!([hands(), hands()], [if reaches { "" } else { "names" }; 2], "the page learns why the plugin does not have it");
+        let told = played.log("plugins/party_quester").matches("The page has something for this plugin, and LeafPeek does not pass it on").count();
+        assert_eq!(told, usize::from(!reaches), "its log says so once");
+        assert!(!played.log("plugins/party_quester").contains("Somebody"));
         assert_eq!(sent(&played.step(), theirs).contains(&"handed".to_owned()), reaches);
         // The own one has it again
         if reaches {

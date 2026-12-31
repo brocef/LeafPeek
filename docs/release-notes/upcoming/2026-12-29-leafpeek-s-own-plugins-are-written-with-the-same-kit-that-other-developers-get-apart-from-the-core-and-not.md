@@ -6,7 +6,7 @@
 - In `leafpeek run` Party Quester needs Node 24, as every plugin that is written with the kit. Without it Party Quester is off, its page says why, and the other plugins run.
 - If you have LeafPeek's reader on a page of your own: give out `own-party_quester.js` with its other files, since LeafPeek does not start without it. If your page has a policy (`Content-Security-Policy`), it now needs `frame-src <host>/<folder>/plugin-frame.html`, and that file needs a policy of its own; else Party Quester does not start (docs/browser-reader.md, "How a plugin is shut in").
 
-- When the Market Analyzer's records are full in your browser, they alone get nothing new. Your settings, your sessions and everything else are still saved, and a line on every page says what is full. Until now nothing at all was saved any more once there was too much. The records stop at 180 MB, and all the rest goes on up to 220 MB. Records that are larger already open as before.
+- When the Market Analyzer's records are full in your browser, they alone get nothing new. Your settings, your sessions and everything else are still saved, and a line on every page says what is full. Until now nothing at all was saved any more once there was too much. The records stop at 180 MB, and your settings and sessions are still saved up to 220 MB of LeafPeek's own. Records that are larger already open as before.
 
 ## For plugin authors
 

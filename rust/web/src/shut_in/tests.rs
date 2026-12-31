@@ -797,8 +797,8 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
             .collect()
     };
     let played = running_where(NamesOfOthers::Shown, &["one"], 0);
-    assert_eq!(hands(&played, "1"), "true");
-    assert_eq!(hands(&played, "2"), "true");
+    assert_eq!(hands(&played, "1"), "");
+    assert_eq!(hands(&played, "2"), "");
     played.gone(1, "ended", "made up", &[]);
     played.step();
     played.later(45.0);
@@ -807,13 +807,13 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
     assert_eq!(handed(&played.step(), 2), [""; 0], "once");
     played.gone(2, "ended", "made up", &[]);
     played.step();
-    assert_eq!(hands(&played, "3"), "true", "it is on, and gets it when it starts");
+    assert_eq!(hands(&played, "3"), "", "it is on, and gets it when it starts");
     played.later(45.0);
     assert_eq!(handed(&played.step(), 3), ["3"]);
     // The player turns it off: nobody keeps it, and nobody takes it
     played.turns("one", false);
     played.says(3, BYE);
-    assert_eq!(hands(&played, "4"), "false");
+    assert_eq!(hands(&played, "4"), "not running");
     assert_eq!(handed(&played.turns("one", true), 4), [""; 0]);
 }
 
@@ -826,7 +826,7 @@ fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
         let sent = told.plugins.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok());
         sent.filter(|one| one.get("type").and_then(Json::text) == Some("handed")).map(|one| one.get("data").unwrap().written()).collect()
     };
-    (0..30).for_each(|number| assert_eq!(hands(number), "true"));
+    (0..30).for_each(|number| assert_eq!(hands(number), ""));
     let first = handed(&played.step());
     assert!(first.len() < 30 && !first.contains(&"29".to_owned()), "it was not behind: {first:?}");
     let later: Vec<String> = (0..first.len() + 3).flat_map(|_| [handed(&played.draws(1, "behind")), handed(&played.step())].concat()).collect();
@@ -838,7 +838,7 @@ fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
 fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
     let played = running_where(NamesOfOthers::Shown, &["one"], 0);
     let is_handed = |one: &Json, number: &str| one.get("text").and_then(Json::text).is_some_and(|text| text.contains("handed") && text.contains(number));
-    (0..30).for_each(|number| assert_eq!(played.call(vec!["hand".into(), "one".into(), (1000 + number).to_string().into()]), "true"));
+    (0..30).for_each(|number| assert_eq!(played.call(vec!["hand".into(), "one".into(), (1000 + number).to_string().into()]), ""));
     assert!(!played.step().plugins.iter().any(|one| is_handed(one, "1029")), "it was not behind");
     assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
     assert_eq!(played.wants(1, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"kept"[..]));
@@ -1359,8 +1359,10 @@ fn the_smaller_of_a_plugin_s_own_limit_and_leafpeek_s_decides() {
         (0..5).for_each(|number| assert_eq!(played.refuses_of(channel, "write", &format!("{number}.txt"), 1_000_000), ""));
         assert_eq!(played.refuses_of(channel, "write", "more.txt", 1), "no room");
     }
-    // The plugin has nothing, but LeafPeek is full
-    let played = beside_a_store(220_000_000 - 1000);
+    // The plugin has nothing, but LeafPeek's own are full, for which the file that the other plugin came from does not count
+    let theirs: u64 = running_with(&["own", "one"], 1).files.walk(Path::new("/leafpeek-data")).iter().filter(|file| file.path.starts_with("loaded/")).map(|file| file.size).sum();
+    assert!(theirs > 0);
+    let played = beside_a_store(220_000_000 - 1000 + theirs);
     assert_eq!([played.refuses_of(1, "write", "a.txt", 1001), played.refuses_of(1, "write", "a.txt", 1000)], ["no room", ""]);
     // All strangers' files together are as many as they may be, with the settings of each: neither has had its own 200
     let played = running(&["one", "two"]);

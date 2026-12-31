@@ -4,7 +4,7 @@ import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
 import { type Folder, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
-import type { FromReader, Loading, ToReader } from "./messages.js";
+import type { FromReader, Loading, NotHanded, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
 import { Pixels, type Reads } from "./pixels.js";
 import { BetweenSteps } from "./plugins/between-steps.js";
@@ -30,7 +30,7 @@ export interface Called extends Reads, LoadsPlugins {
   showable(): string;
   begin(): string;
   send(message: string): string;
-  hand(plugin: string, data: string): boolean;
+  hand(plugin: string, data: string): NotHanded | null;
   /** The view as it is now, for which a step waited that said so. */
   view(): string;
   /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
@@ -336,7 +336,7 @@ export function work(gets: typeof program): void {
     else if (data.type === "take") take();
     else if (data.type === "finish") void finish();
     else if (data.type === "send") reading.send(data.ask, data.message);
-    else if (data.type === "hand") reading.hand(data.plugin, data.data);
+    else if (data.type === "hand") reading.hand(data.ask, data.plugin, data.data);
     else if (data.type === "plugins") void fromFiles.ask(data.asks, (answer) => tell({ type: "plugins", ask: data.ask, answer }));
     else if (data.type === "picture") reading.picture(data.ask, data.seconds);
     else if (data.type === "no_picture") reading.noPicture(data.ask);

@@ -1,7 +1,14 @@
 //! What LeafPeek reads that holds other players' names, and the one switch that says whether a plugin from a file gets it (docs/design.md, section on plugins).
 //!
-//! **Two values hold such names:** a player's shop, with its seller and its title, and the window "Character Info". A plugin gets values by two ways, the state and the event `value_changed`, so whatever goes to a
-//! plugin from a file passes `NamesOfOthers::keep_out` first (`running.rs`). A third way is what a page hands a plugin: LeafPeek does not know what is in it, and the official site hands Party Quester the names of the party.
+//! **Two values hold such names:** a player's shop, with its seller and its title, and the window "Character Info". **They reach a plugin by three ways,** and whoever turns the switch turns all three:
+//!
+//! 1. What is read: the state and the event `value_changed`. Whatever goes to a plugin from a file passes `NamesOfOthers::keep_out_of_a_state` or `keep_out_of_an_event` first (`running.rs`).
+//! 2. What LeafPeek's own plugin has kept, of which one that stands in for it can get a copy: a store of the Market Analyzer's holds sellers. No copy is offered then (`Loaded::copying`), which goes by the panels that the own plugin reads.
+//! 3. What a page hands a plugin (`reader.hand`): LeafPeek does not know what is in it, and the official site hands Party Quester the names of the party. Nothing of it is passed on then. The page is told so, and so is the plugin's own log.
+//!
+//! **Looked at and without names** (2026-12-31): the texts of `problem`, which are LeafPeek's own; the settings that a stand-in takes over; places, the parts that do not read, and the game's tables. LeafPeek reads no chat and no guild, tells
+//! no plugin the title of a window or a share, and none what another one draws. A new value of a reader has to be sorted in `rust/host/tests/names_of_others.rs`. A plugin of LeafPeek's own must keep nothing of what a page handed it: the second way
+//! would not notice, since no panel tells of it.
 
 use std::collections::BTreeSet;
 

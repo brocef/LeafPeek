@@ -235,18 +235,20 @@ The name is the one in its manifest, of `a` to `z`, digits, `_` and `-`. So no n
 - **What was stopped stays off,** also when the page is loaded again or LeafPeek is made anew after a fault, until the player starts it. This is noted in `settings/loaded.json`, a small file of LeafPeek's own, so that a plugin which has used up its room cannot keep the note from being saved. When that file cannot be read, no plugin from a file starts by itself.
 - **When LeafPeek starts, its own plugins come first.** Those from files start once LeafPeek's own have drawn, or after 5 seconds.
 - **Two of strangers with the same title** both get their name behind it, as in "Kill Counter (kills_2)". A short title that two have is left out.
-- **Other players' names** stand in a shop (its seller and its title) and in "Character Info". A plugin from a file gets neither: `NAMES_OF_OTHERS` in `rust/host/src/plugins/names_of_others.rs` says so, until it is decided whether one may that says it reads them. Nor does it get what a page hands over (`reader.hand`), since LeafPeek cannot know whether names are in it.
+- **Other players' names** stand in a shop (its seller and its title) and in "Character Info". A plugin from a file gets neither: `NAMES_OF_OTHERS` in `rust/host/src/plugins/names_of_others.rs` says so, until it is decided whether one may that says it reads them. Nor does it get what a page hands over (`reader.hand`), since LeafPeek cannot know whether names are in it. The page is told so ([displays.md](displays.md)), and the plugin's own log says it once, so that nobody wonders why a copy of Party Quester shows no party.
 
 ### Who gives up room first
 
-All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Each may grow only while all files together stay within its numbers:
+All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Rows 2 to 4 may grow only while **LeafPeek's own files** together stay within their numbers. What plugins from files have takes nothing from them:
 
-| | What | May grow while all is within |
+| | What | May grow while LeafPeek's own files are within |
 |---|---|---|
-| 1 | What plugins from files have, everything below `loaded/` | 180 MB and 1,800 files; besides, all of them together have at most 50 MB and 200 files, the plugins themselves and their settings among them |
+| 1 | What plugins from files have, everything below `loaded/` | 50 MB and 200 files for all of them together, the plugins themselves and their settings among them; and only while **everything**, LeafPeek's own files included, is within 180 MB and 1,800 files |
 | 2 | Databases of LeafPeek's own plugins, by their names (`*.sqlite3`, and what SQLite lays beside them) | 180 MB |
 | 3 | New small pictures of items | 200 MB and 2,000 files |
 | 4 | Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size | 220 MB and 2,200 files. Beyond that nothing at all is saved |
+
+**Everything together** has at most 270 MB (270,000,000 bytes) and 2,400 files. The rows do not pass that by themselves. This limit holds even if one of them has a fault.
 
 - **What does not grow is always saved,** also where there is too much already. So nobody is kept from making something smaller.
 - **What an older version kept is opened whole,** however large it is. Only what is new has to fit.
