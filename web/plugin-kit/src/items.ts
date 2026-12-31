@@ -75,37 +75,80 @@ function same<T>(values: readonly (T | null | undefined)[]): T | null {
   return values.every((other) => (other ?? null) === first) ? first : null;
 }
 
-/** @internal */
+/** Items of one name in one category, as one record. Frozen: two plugins of one test have the same ones. */
+function recordOf(lines: readonly Line[]): ItemRecord {
+  const [{ name, category, sub_category }] = lines as readonly [Line], ids = lines.map(({ id }) => id);
+  return Object.freeze(RECORDS.item.alone({
+    name,
+    category,
+    ids: Object.freeze(ids),
+    id: ids.length === 1 ? (ids[0] ?? null) : null,
+    sub_category,
+    sub_categories: Object.freeze([...new Set(lines.map((line) => line.sub_category))].sort()),
+    cash: lines.some((line) => line.cash === true),
+    one_item: lines.every((line) => line.one_item === true),
+    npc_price: same(lines.map((line) => line.npc_price)),
+  }));
+}
+
+const [ITEM, NAME] = ['\n  {"id": ', '"name": "'];
+const [QUOTE, BACKSLASH, CURLY, STRAIGHT] = [34, 92, 0x2019, 39];
+const mixed = (sum: number, letter: number): number => (Math.imul(sum, 31) + (letter === CURLY ? STRAIGHT : letter)) | 0;
+function sumOf(name: string): number {
+  let sum = 0;
+  for (let at = 0; at < name.length; at += 1) sum = mixed(sum, name.charCodeAt(at));
+  return sum;
+}
+
+/**
+ * Finds items in the text of items.json, which has one on each line. Only where each line begins, its ID and a checksum of its name are kept for all of them; an item is read when somebody asks for it. All of them as
+ * objects took each plugin more than 10 MB, of which it uses a few.
+ * @internal
+ */
 export function namedItems(text: string): Named {
-  const groups = new Map<string, Line[]>();
-  for (const line of (JSON.parse(text) as { items: Line[] }).items) {
-    const key = `${line.category} ${line.name}`;
-    const group = groups.get(key);
-    if (group) group.push(line);
-    else groups.set(key, [line]);
+  let count = 0;
+  for (let at = text.indexOf(ITEM); at >= 0; at = text.indexOf(ITEM, at + 1)) count += 1;
+  const [starts, ids, sums] = [new Int32Array(count), new Int32Array(count), new Int32Array(count)];
+  for (let n = 0, at = text.indexOf(ITEM); at >= 0; n += 1, at = text.indexOf(ITEM, at + 1)) {
+    let id = 0, letter = at + ITEM.length;
+    for (let digit = text.charCodeAt(letter) - 48; digit >= 0 && digit <= 9; digit = text.charCodeAt(letter) - 48) [id, letter] = [10 * id + digit, letter + 1];
+    const from = letter = text.indexOf(NAME, letter) + NAME.length;
+    let sum = 0, escaped = false;
+    for (let code = text.charCodeAt(letter); code !== QUOTE; code = text.charCodeAt(letter)) {
+      if (code === BACKSLASH) [escaped, letter] = [true, letter + 1];
+      sum = mixed(sum, code);
+      letter += 1;
+    }
+    [starts[n], ids[n], sums[n]] = [at + 1, id, escaped ? sumOf(JSON.parse(text.slice(from - 1, letter + 1)) as string) : sum];
   }
-  const byName = new Map<string, ItemRecord[]>(), byId = new Map<number, ItemRecord>();
-  for (const lines of groups.values()) {
-    const [{ name, category, sub_category }] = lines as [Line];
-    const ids = lines.map(({ id }) => id);
-    // Frozen: two plugins of one test have the same ones
-    const item: ItemRecord = Object.freeze(RECORDS.item.alone({
-      name,
-      category,
-      ids: Object.freeze(ids),
-      id: ids.length === 1 ? (ids[0] ?? null) : null,
-      sub_category,
-      sub_categories: Object.freeze([...new Set(lines.map((line) => line.sub_category))].sort()),
-      cash: lines.some((line) => line.cash === true),
-      one_item: lines.every((line) => line.one_item === true),
-      npc_price: same(lines.map((line) => line.npc_price)),
-    }));
-    for (const id of ids) byId.set(id, item);
-    byName.set(straight(name), [...(byName.get(straight(name)) ?? []), item]);
-  }
-  for (const items of byName.values()) Object.freeze(items);
-  const none: readonly ItemRecord[] = Object.freeze([]);
-  return { allNamed: (name) => byName.get(straight(name)) ?? none, byId: (id) => byId.get(id) };
+  const line = (n: number): Line => {
+    const end = text.indexOf("\n", starts[n]!), found = text.slice(starts[n], end);
+    return JSON.parse(found.endsWith(",") ? found.slice(0, -1) : found) as Line;
+  };
+  const read = new Map<string, readonly ItemRecord[]>(), none: readonly ItemRecord[] = Object.freeze([]);
+  const allNamed = (asked: string): readonly ItemRecord[] => {
+    const name = straight(asked), known = read.get(name);
+    if (known) return known;
+    const groups = new Map<string, Line[]>(), sum = sumOf(name);
+    for (let n = sums.indexOf(sum); n >= 0; n = sums.indexOf(sum, n + 1)) {
+      const one = line(n), key = `${one.category} ${one.name}`;
+      if (straight(one.name) !== name) continue;
+      const group = groups.get(key);
+      if (group) group.push(one);
+      else groups.set(key, [one]);
+    }
+    if (groups.size === 0) return none; // not kept: there is no end of names that no item has
+    const found = Object.freeze([...groups.values()].map(recordOf));
+    read.set(name, found);
+    return found;
+  };
+  return {
+    allNamed,
+    byId: (id) => {
+      const n = ids.indexOf(id);
+      return n < 0 ? undefined : allNamed(line(n).name).find((item) => item.ids.includes(id));
+    },
+  };
 }
 
 /** The category of the items that a tab holds. The Cash Shop's equipment is in the decoration tab. Any other tab, such as "cash", can hold every kind. */

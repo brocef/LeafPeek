@@ -30,12 +30,15 @@ export function framePolicy(file) {
   return `${loads(script)}; frame-ancestors 'self'; sandbox allow-scripts`;
 }
 
+/** The same JSON with every letter beyond Latin-1 as an escape. The browser keeps a text with one such letter at two bytes for each of its letters, and several copies of it. */
+export const oneByte = (json) => json.replace(/[\u0100-\uffff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 /** The files, by their names beside worker.js. */
 export function pluginFiles(tree = TREE) {
   const text = (path) => readFileSync(join(tree, path), "utf8").replaceAll("\r\n", "\n"), built = (name) => text(`${KIT}/built/${name}`);
   return {
     [FRAME]: Buffer.from(frameOf(text(`${KIT}/${FRAME}`), withoutHead(built("plugin-frame.js")))),
     ...Object.fromEntries(["plugin-guard.js", "plugin-kit.js"].map((name) => [name, Buffer.from(built(name))])),
-    ...Object.fromEntries(TABLE_FILES.map((name) => [`table-${name}`, Buffer.from(text(`${TABLES}/${name}`))])),
+    ...Object.fromEntries(TABLE_FILES.map((name) => [`table-${name}`, Buffer.from(oneByte(text(`${TABLES}/${name}`)))])),
   };
 }
