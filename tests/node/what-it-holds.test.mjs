@@ -190,6 +190,17 @@ test("the list of what may be asked for is read under its heads, and a line that
   for (const text of ["CloseHandle", "[windows]\nCloseHandle", "[mac]\nopen\n[windows]\nCloseHandle"]) assert.throws(() => allowed(text), says("under what does this stand?"));
 });
 
+test("a forbidden name within a longer word is told with that word", () => {
+  assert.throws(() => holdsNoCapture(forWindows(RIGHT, ["\0GetDCBrushColor\0"]), "windows-x64"), says("It names GetDC (in GetDCBrushColor)."));
+  assert.throws(() => holdsNoCapture(forWindows(RIGHT, ["\0GetDC\0"]), "windows-x64"), says("It names GetDC."));
+});
+
+test("a system that LeafPeek is not given out for is an error, and is not taken for a Mac", () => {
+  for (const system of ["linux-x64", "mac-x64", "windows-arm64", "windows", "", undefined]) {
+    for (const look of [asksOf, holdsNoCapture, notNeeded]) assert.throws(() => look(KINDS["mac-arm64"].makes([]), system), says(`No program for ${system} can be looked at here`));
+  }
+});
+
 test("the overlay may not grow past its limit", () => {
   assert.equal(isSmall(Buffer.alloc(MOST_BYTES)).length, MOST_BYTES);
   assert.throws(() => isSmall(Buffer.alloc(MOST_BYTES + 1)), says("What came into it?"));

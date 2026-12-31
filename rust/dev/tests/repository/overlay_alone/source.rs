@@ -4,7 +4,8 @@
 //!
 //! **What this cannot see:** it goes by names, in LeafPeek's own packages. A name that is put together, by a macro or while the program runs, slips past it, though `leafpeek check-rules` finds the usual ways to call by an
 //! address or a number. Neither does it see what a macro from outside or a build script writes, nor what the packages from outside do: which of these there are, and with which features, is `packages.rs`'s. Of the functions
-//! that the package `windows` offers it knows those in `names.txt` alone; which ones the program takes is in the finished file (tools/what-it-asks.txt). Whoever wants to hide something from all of this can, and only a
+//! that the package `windows` offers it knows those in `names.txt` alone; which ones the program takes is in the finished file (tools/what-it-asks.txt). At which address the port is open the
+//! overlay's own test asks the system (rust/overlay-program/tests/promises.rs): here only the words of the call are held. Whoever wants to hide something from all of this can, and only a
 //! review finds that: whoever reviews a new `unsafe` call still has to look what it does.
 
 use std::collections::{BTreeMap, BTreeSet};

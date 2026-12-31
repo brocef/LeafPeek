@@ -146,6 +146,18 @@ fn name(top: &Path, path: &Path) -> String {
     rest.components().map(|part| part.as_os_str().to_str().unwrap()).collect::<Vec<_>>().join("/")
 }
 
+/// The port as the program itself takes it on this computer, and where the system says that it is open: at 127.0.0.1, which no other computer reaches. The tests of the source hold the words of these calls alone, and there
+/// is always another way to write one.
+#[test]
+fn its_own_port_is_open_to_this_computer_alone() {
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &WORDS, Given { real_ports: true, ..Given::default() });
+    let listens = run.listens.recv_timeout(PATIENCE).unwrap();
+    assert_eq!(*listens.ip(), Ipv4Addr::LOCALHOST);
+    let _page = Page::joins(listens.port(), "code", &code_in(&run.line())); // it is the overlay that listens there
+    run.stop_and_tell_the_rest();
+}
+
 /// Criterion 6 of the spec, all in one run: a damaged `overlay.json`, a joining, settings that are saved, a log that is divided, and both addresses.
 #[test]
 fn it_listens_here_alone_touches_only_its_own_files_and_opens_only_two_addresses() {

@@ -5,7 +5,7 @@
 
 pub mod page;
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -201,6 +201,26 @@ impl Ports for Tells {
     }
 }
 
+/// The ports as the program itself takes them on this computer. Tells at which address the system says that it then listens.
+struct Real(Arc<dyn Ports>, Mutex<Sender<SocketAddrV4>>);
+
+impl Ports for Real {
+    fn listen(&self, address: SocketAddrV4) -> std::io::Result<TcpListener> {
+        let listener = self.0.listen(address)?;
+        let SocketAddr::V4(at) = listener.local_addr()? else { panic!("it listens at {:?}", listener.local_addr()) };
+        _ = held(&self.1).send(at);
+        Ok(listener)
+    }
+
+    fn can_be_shared(&self) -> bool {
+        self.0.can_be_shared()
+    }
+
+    fn served(&self, port: u16) -> bool {
+        self.0.served(port)
+    }
+}
+
 /// Hears nobody who wants to stop the overlay, or somebody at once.
 struct Stops(bool);
 
@@ -229,6 +249,8 @@ pub struct Given {
     pub opens: bool,
     /// Ctrl+C is pressed at the very moment from which the overlay listens for it.
     pub stopped_at_once: bool,
+    /// Whether the port is taken as the program does it, and not by the test.
+    pub real_ports: bool,
     pub hear_breaks: fn(types::broke::Say),
 }
 
@@ -243,6 +265,7 @@ impl Default for Given {
             each_look: None,
             opens: true,
             stopped_at_once: false,
+            real_ports: false,
             hear_breaks: |_| (),
         }
     }
@@ -268,7 +291,7 @@ pub fn run(folder: &Path, words: &[&str]) -> Run {
 }
 
 pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
-    let Given { site, files, windows, nothing_drawn, nameless, each_look, opens, stopped_at_once, hear_breaks } = given;
+    let Given { site, files, windows, nothing_drawn, nameless, each_look, opens, stopped_at_once, real_ports, hear_breaks } = given;
     let ((send, lines), (hands, opened), (listening, listens), (ends, code)) = (channel(), channel(), channel(), channel());
     let (errors, screen, asked) = (Arc::new(Mutex::new(String::new())), Arc::new(Screen::default()), &*Box::leak(Box::new(AtomicBool::new(false))));
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
@@ -302,7 +325,7 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
             nameless,
             open_address: open,
             details: "a test".to_owned(),
-            ports: Arc::new(Tells(Mutex::new(listening))),
+            ports: if real_ports { Arc::new(Real(overlay_program::computer::around().ports, Mutex::new(listening))) } else { Arc::new(Tells(Mutex::new(listening))) },
             stops: Arc::new(Stops(stopped_at_once)),
             alone: false,
             asked,

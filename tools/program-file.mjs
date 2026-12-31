@@ -118,7 +118,12 @@ function ofWindows(data) {
   return { libraries, functions, odd: [] };
 }
 
-export const kindOf = (system) => (system.startsWith("windows") ? "windows" : "mac");
+/** Which of the two forms a program for this system has. Any other system is an error: nobody has looked at what its programs may hold. */
+export function kindOf(system) {
+  const kind = new Map([["mac-arm64", "mac"], ["windows-x64", "windows"]]).get(system);
+  if (!kind) throw new Stop(`No program for ${system} can be looked at here: LeafPeek is not given out for it.`);
+  return kind;
+}
 
 /** The libraries as they are written there, the functions with their library, and what else nobody looked at. `system`: as in the name of a zip, such as "mac-arm64". */
 export function asksOf(data, system) {
