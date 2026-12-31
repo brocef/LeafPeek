@@ -1,12 +1,12 @@
 // Builds what is given out of LeafPeek for the computer that this runs on, and says what it built:
 //
-//     node tools/build-program.mjs --site https://example.org        into build/release/<version>/
+//     node tools/build-program.mjs --site https://example.org        into build/release/<version>/, or build/no-release/<version>/
 //
 // That is the overlay, `leafpeek-overlay`, for the page at --site: the one program for a player's computer (docs/design.md, section 2). It is searched for what it may not hold (tools/what-it-holds.mjs). `leafpeek` itself is for
 // developers and not given out; tests/program/ builds it to see that this search finds something.
 //
-// It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. At the end it says why this is no
-// release, as long as anything is missing that it knows of (`missing`). The files for web pages are made by
+// It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. As long as anything is
+// missing for a release that it knows of (`missing`), it says so at the end, and the zip goes into the folder `no-release`: what lies in `release` had no such reason. The files for web pages are made by
 // tools/build-reader.mjs. No built file may tell who built it or where: each is searched for this computer's folders and the user's name. Nothing is published here.
 // docs/work/2026-12-27-build-and-give-out-leafpeek-as-single-programs/spec/spec.md says why it is so. This needs Node, Rust and Git, and no package of npm's.
 import { spawnSync } from "node:child_process";
@@ -24,7 +24,9 @@ export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "rust", "tools"];
 /** The two programs: cargo's name for the package, the program's own, and what Windows calls it where it lists programs. */
 export const WHOLE = { crate: "leafpeek", name: "leafpeek", title: "LeafPeek" }, OVERLAY = { crate: "leafpeek-overlay-program", name: "leafpeek-overlay", title: "LeafPeek overlay" };
 export const SYSTEMS = { "darwin arm64": "mac-arm64", "win32 x64": "windows-x64" }; // what is given out, by the names that Node has for a computer
-const OLDEST_MAC = "14.0"; // the first with SCScreenshotManager, by which rust/mac-dev takes its pictures
+// What the programs are built for, and written in them. `leafpeek`, which tests/program/ builds in the same way, needs it: 14 is the first with SCScreenshotManager, by which rust/mac-dev takes its pictures. The overlay takes
+// none, and may start on an older one, which nobody has tried. A start is not enough: it finds the game's window from macOS 27 on, and says so on an older one (rust/overlay-program/src/names.rs).
+const OLDEST_MAC = "14.0";
 const SUMS = "SHA256SUMS.txt", LICENCES = "LICENCES.txt", START = "Start the overlay.command";
 const REASONS = "tools/no-release-yet.txt", NOTES = "docs/release-notes"; // of the commit
 
@@ -193,27 +195,31 @@ export function filesFor(copy, target, system, data) {
   return files;
 }
 
-/** Why what was built is no release, each in a sentence. None: the command knows of nothing, and the owner still decides. */
-export function missing({ version, site, changed, inMain, notes, reasons }) {
+/** Why what is built is no release, each in a sentence. None: the command knows of nothing, and the owner still decides. `main`: the branch that was asked; `inMain`: what it answered. */
+export function missing({ version, site, changed, main, inMain, notes, reasons }) {
   const waiting = notes.filter((name) => name.startsWith(`${NOTES}/upcoming/`) && !name.endsWith("/README.md")).length;
   return [
     version.includes("-") && `The number ${version} is one between two versions.`,
     !site && "The overlay was built for no page, so a double click ends with an error: name the page with --site.",
     changed && "There are changes here that are not committed, and so not in what was built.",
-    !inMain && "The commit is not in main.",
+    !inMain && `The commit is not in ${main}${main === "main" ? " of this computer, which was asked since there is no origin/main" : ", as this computer fetched it last"}.`,
     !version.includes("-") && !notes.includes(`${NOTES}/v${version}.md`) && `There are no release notes, ${NOTES}/v${version}.md.`,
     waiting && `${waiting} release notes still wait in ${NOTES}/upcoming/.`,
     ...reasons.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#")),
   ].filter(Boolean);
 }
 
-/** The same for a commit. */
-function missingAt(tree, commit, version, site) {
-  const inside = (branch) => spawnSync("git", ["merge-base", "--is-ancestor", commit, branch], { cwd: tree, stdio: "ignore" }).status === 0;
+/** The same for a commit. What others can fetch counts, and so `origin/main` where there is one: a commit can be in this computer's `main` alone. */
+export function missingAt(tree, commit, version, site) {
+  const well = (...words) => spawnSync("git", words, { cwd: tree, stdio: "ignore" }).status === 0;
+  const main = well("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") ? "origin/main" : "main", inMain = well("merge-base", "--is-ancestor", commit, `refs/${main === "main" ? "heads" : "remotes"}/${main}`);
   const notes = git(tree, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit, "--", `${NOTES}/`]).toString().split("\0").filter(Boolean);
-  const [changed, inMain] = [git(tree, ["status", "--porcelain"]).length > 0, ["main", "origin/main"].some(inside)];
-  return missing({ version, site, changed, inMain, notes, reasons: git(tree, ["show", `${commit}:${REASONS}`]).toString() });
+  const changed = git(tree, ["status", "--porcelain", "--untracked-files=normal"]).length > 0; // said here, since a person's own setting can leave new files out
+  return missing({ version, site, changed, main, inMain, notes, reasons: git(tree, ["show", `${commit}:${REASONS}`]).toString() });
 }
+
+/** The folder for a version's zip: one that says so, when there is any reason against a release. */
+export const folderOf = (to, why, version) => join(to, why.length ? "no-release" : "release", version);
 
 /** Writes the zip and its checksum, in the form that `shasum -c` reads, and says what they are. */
 export function put(folder, name, data, files, say = (line) => process.stdout.write(`${line}\n`)) {
@@ -244,13 +250,13 @@ function build(tree, to, workIn, jobs, site) {
   const work = mkdtempSync(join(madeFolder(workIn), "leafpeek-js"));
   try {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);
+    const why = missingAt(tree, commit, version, site); // before anything is written: a zip has to lie where it says what it is
     process.stdout.write(`LeafPeek's overlay ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes about a minute.\n`);
     const files = filesFor(copy, target, system, overlay(copy, target, system, { jobs, site })), tells = telling(homedir(), userName(), [tree, work]);
     // Licences name their authors, one of whom may be called as this computer's user
     for (const [file, [data]] of Object.entries(files)) check(file, data, tells.filter(([what]) => !(file === LICENCES && what.startsWith("the user name"))));
     const whole = `${OVERLAY.name}-${version}-${system}`;
-    put(join(to, version), `${whole}.zip`, zipped(whole, files, commit, when), files);
-    const why = missingAt(tree, commit, version, site);
+    put(folderOf(to, why, version), `${whole}.zip`, zipped(whole, files, commit, when), files);
     process.stdout.write(why.length ? `This is no release:\n${why.map((one) => `- ${one}\n`).join("")}` : "This command knows of nothing that keeps it from being a release. The owner decides (CONTRIBUTING.md, \"Making a version\").\n");
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10 });
@@ -258,9 +264,9 @@ function build(tree, to, workIn, jobs, site) {
 }
 
 function main() {
-  // --to: where the version's folder is put. --work: where the copy is built, about 2 GB; on Windows a short path. --jobs: how many things cargo does at once. --site: the page
+  // --to: where the folder `release` or `no-release` is put, with the version's in it. --work: where the copy is built, about 2 GB; on Windows a short path. --jobs: how many things cargo does at once. --site: the page
   // that the overlay draws for when it is started without --page. Without it the overlay asks for --page
-  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build", "release") }, work: { type: "string", default: tmpdir() }, jobs: { type: "string" }, site: { type: "string" } } });
+  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build") }, work: { type: "string", default: tmpdir() }, jobs: { type: "string" }, site: { type: "string" } } });
   if (values.jobs !== undefined && !/^[1-9]\d*$/.test(values.jobs)) throw new Stop(`--jobs takes a whole number, and not ${JSON.stringify(values.jobs)}.`);
   build(TREE, resolve(values.to), resolve(values.work), values.jobs, values.site === undefined ? "" : siteOf(values.site));
 }

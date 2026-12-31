@@ -230,7 +230,7 @@ Built on the Windows PC, by the list that T1 left.
 - **The licences** name the overlay's packages, Unicode's data and Rust's own library. The finished program holds none of the game's letters and none of the item data, so neither is named; the builder compares
   that with the file's own bytes (`licencesFit` in `tools/what-it-holds.mjs`). PyYAML goes too: `rust/yaml` only helps to build the overlay.
 - **"This is no release":** the builder says so at its end, with every reason that it knows of (`missing` in `tools/build-program.mjs`). What it cannot find out by itself stands in `tools/no-release-yet.txt`. Step 14 deletes the
-  line on the documents, and the checks V the line on the real game.
+  line on the documents, and the checks V the line on the real game. The reasons are worked out before anything is written, and with any of them the zip goes into `build/no-release/` and not into `build/release/`.
 
 ### 13. The site's words
 
@@ -257,6 +257,8 @@ In `official-web-app/` alone.
 | `docs/release-notes/upcoming/<this item>.md` [User-Visible] | what is new, what is lost, the choice of the window at each share, the Terminal's permission |
 | Not touched | `examples/`, `docs/plugins.md`, `docs/bundled-plugins.md`, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`: nothing in them changes |
 
+- **macOS 27 for the overlay, added after the review of step 12:** the overlay finds the game's window from macOS 27 on; the page in the browser does not need it. `README.md` names macOS 26 as supported in two places ("Supported",
+  and the line on what a Mac needs, which also calls macOS 27 untested). Both change, and `docs/compatibility.md` and the release notes get the new line too.
 - **Records:** those of `capabilities.yaml`, by the `capabilities-create` and `taxonomy-create` skills.
 - **Other items:** discard, close and unblock as the spec's section 3 says, after a look at whether a newer comment changed one.
 - **For the release page of 0.4.0:** the spec's words, put there by the owner or with their yes.

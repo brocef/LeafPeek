@@ -302,7 +302,7 @@ settings window, and it stays on.
 
 ## Building LeafPeek as it is given out
 
-`node tools/build-program.mjs --site https://example.org`, at the repository's top, builds the overlay for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with
+`node tools/build-program.mjs --site https://example.org`, at the repository's top, builds the overlay for the computer it runs on, from the commit that is checked out, into `build/release/<version>/`: a zip with
 `leafpeek-overlay`, `LICENCES.txt` and, for a Mac, `Start the overlay.command`; and `SHA256SUMS.txt`. `--site` names the page that this copy draws for when it is started without `--page`, as by a double click. The program
 `leafpeek` is for developers, and is not given out.
 
@@ -313,8 +313,8 @@ It takes about a minute, and publishes nothing. It stops when
 - it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`);
 - `LICENCES.txt` does not fit what the program holds.
 
-**At its end it says why what it made is no release,** as long as it knows of a reason: the number ends in `-dev`, there is no `--site`, something is not committed, the commit is not in `main`, the release notes are missing or
-some still wait, or a line stands in `tools/no-release-yet.txt`. When a change must not be released before another one, add a line there, and delete it with the change that it waits for.
+**At its end it says why what it made is no release,** as long as it knows of a reason, and the zip then goes into `build/no-release/<version>/`. So a zip in `build/release/` had no such reason when it was built. The reasons:
+the number ends in `-dev`, there is no `--site`, something is not committed, the commit is not in `origin/main` (or in `main`, where there is no `origin/main`), the release notes are missing or some still wait, or a line stands in `tools/no-release-yet.txt`. When a change must not be released before another one, add a line there, and delete it with the change that it waits for.
 
 **The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
 
@@ -353,7 +353,7 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Name the site with `--site https://leafpeek.app`. Neither may say "This is no release". Put both zips into one new folder, and make the common file of checksums there:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Name the site with `--site https://leafpeek.app`. Neither may say "This is no release", so run `git fetch` first, and take the zips from `build/release/`. Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
    shasum -a 256 leafpeek-overlay-*.zip > SHA256SUMS.txt
