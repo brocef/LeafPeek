@@ -126,6 +126,28 @@ look of the web app, or the page of `leafpeek browser-share`.
 - **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
 - **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 
+### Measuring the gate
+
+`tests/browser/measure/gate.mjs` measures whether LeafPeek's own plugins in TypeScript are fast and small enough to take the place of those in Rust. The limits stand in the plugin kit's spec
+([section 11](docs/work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not/spec/spec.md)). No test runs it: somebody starts it by hand, on a computer that does nothing else.
+
+```sh
+npm ci && npm run build                                  # once
+node tests/browser/measure/gate.mjs --trial              # about a minute: does it work here? Its numbers decide nothing
+caffeinate -i node tests/browser/measure/gate.mjs        # the measurement, some 20 minutes. It says first how long
+```
+
+- **On Windows** leave out `caffeinate -i`, and see that the computer does not go to sleep. Rust, Clang and Node are needed as for the tests in a browser.
+- **Two windows open,** one in front of the other. Leave them as they are, keep the screen on and unlocked, and use nothing else meanwhile. A run in which the measured window came to the front ends the measurement.
+- **The recordings** are those of LeafPeek's data folder. `--recordings FOLDER` takes others, a single one or a folder of them, and can be given several times. It takes a stretch of the four longest. Choose ones with an open inventory: Party Quester has little to do without.
+  On another computer than the first they have to be copied there by hand, since recordings are not in the repository.
+- **The browser** is the newest Chromium of Playwright's, or else Chrome or Edge, with a profile of its own that is thrown away. `LEAFPEEK_CHROMIUM` names another.
+- **It ends with 0** when every limit holds, with 1 when one does not, and with 2 when it could not measure. The answer holds numbers alone and nothing that was read, so it can go into the work item.
+- **Where the reader's own work goes** stands in a table of its own: reading, messages to the plugins, their answers, the view. When that limit is missed, look there first.
+- **A run with an unfinished picture** does not count and ends the measurement: else just the slowest pictures would be missing. Nor does one in which a plugin was started again, or a second guard beside a silent one. The first ten pictures of a run count for the first drawing alone.
+- **To see that it notices a fault,** `--plant slow`, `large`, `late` or `heavy` with `--trial` makes the plugin too slow, too large, late to start, or its data too much for the reader.
+- **"Cannot be told"** stands where a number is above its limit by no more than the Rust version differs from itself in the same measurement. Measure again with more rounds (`--rounds 9`) or on a quieter computer.
+
 ### On Windows
 
 The commands are the same. In PowerShell an environment variable is set by putting `$env:NAME = "value";` before the command.
