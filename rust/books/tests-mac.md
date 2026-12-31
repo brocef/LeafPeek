@@ -70,7 +70,7 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 
 ## tests/test_processes.py
 
-| Python | Rust, in `mac/tests/processes.rs` |
+| Python | Rust, in `mac-dev/tests/processes.rs`; on being asked to stop, on files and on the system's name in `mac/tests/posix.rs` |
 |---|---|
 | `test_end_all_then_wait_ends_and_reaps_the_program_and_what_it_started` | `ending_a_program_ends_what_it_started_and_may_be_repeated` |
 | `test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_end_all_still_ends_what_it_started` | `a_program_that_ended_by_itself_keeps_its_exit_code_and_its_group_can_still_be_ended` |
@@ -133,17 +133,17 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 | `test_a_frame_must_match_its_drawing_size` | `system/tests/kinds.rs`, `a_frame_must_have_the_size_of_the_drawing` |
 | `test_a_capture_result_holds_a_frame_or_a_reason_never_both` | the type `Result` says so |
 | `test_local_reasons_match_the_design` | `kinds.rs`, `the_reasons_have_the_words_of_the_design` |
-| `test_current_refuses_an_unknown_platform` | later, with the program: which package a system uses is decided when it is built |
+| `test_current_refuses_an_unknown_platform` | not needed: which package a system uses is decided when the program is built |
 | `test_current_on_windows_without_the_windows_packages_names_the_extra` | not needed: there are no packages to install |
 | `test_current_on_windows_does_not_prepare_the_process` | Windows only |
 | `test_the_windows_platform_does_not_prepare_the_process_and_makes_its_overlay_only_when_asked` | Windows only |
-| `test_each_system_has_its_opener_and_any_other_none` | later, with the program, as above |
+| `test_each_system_has_its_opener_and_any_other_none` | `leafpeek/src/computer.rs`: `a_place_is_opened_with_the_mac_s_own_program`; another system has none, as above |
 | `test_here_names_mac_and_windows_and_nothing_else` | `kinds.rs`, `only_mac_and_windows_have_a_name_in_collection_tasks` |
 | `test_here_asks_the_operating_system_when_not_told` | the same: it is known when the program is built |
 
 ## tests/platform_contract/test_contract.py
 
-| Python | Rust, in `mac/tests/live.rs`, all by hand with the game open |
+| Python | Rust, in `mac-dev/tests/live.rs`, all by hand with the game open |
 |---|---|
 | `test_a_frame_has_the_drawing_size_and_three_channels` | `a_picture_has_the_size_and_the_colours_of_the_game` |
 | `test_colours_are_blue_green_red` | `a_picture_has_the_size_and_the_colours_of_the_game` |
@@ -162,7 +162,7 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 
 ## tests/test_item_icons_fetching.py, what macOS does of it
 
-The rest is in `rust/server`. These are in `mac/src/web.rs`, and ask a server on this computer alone.
+The rest is in `rust/server`. These are in `mac-dev/src/web.rs`, and ask a server on this computer alone.
 
 | Python | Rust |
 |---|---|

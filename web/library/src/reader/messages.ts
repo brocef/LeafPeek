@@ -1,9 +1,10 @@
 // What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
 import type { Surface } from "../share/share.js";
 import type { TakenPixels } from "./covering.js";
+import type { Handed } from "./plugins/handed.js";
 
-/** What the reader loads, in this order. */
-export type Loading = "python" | "packages" | "leafpeek";
+/** What is loading: first the worker itself, which then tells that LeafPeek's program is. */
+export type Loading = "worker" | "leafpeek";
 
 /** How a computer is too slow, once it was so for a minute (pace.ts). */
 export type Slow = "fewer" | "too slow";
@@ -51,7 +52,7 @@ export type ToReader =
   /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. With `waits`, the part
    * is asked for only after `take`. */
   | { type: "load"; checking: boolean; keep?: string; waits?: true }
-  /** Asks whoever has the part to let it go, as soon as Python is loaded. */
+  /** Asks whoever has the part to let it go, as soon as LeafPeek is loaded. */
   | { type: "take" }
   /** The answer to the reader's `marked`: `marked` of `ReaderOptions` as it is at that moment. */
   | { type: "marked"; is: boolean | undefined }
@@ -96,4 +97,7 @@ export type FromReader =
   | { type: "line"; how: "log" | "warn" | "error"; text: string }
   /** The share's pictures are over, and none is being read any more. */
   | { type: "ended"; error: string | null }
+  /** Starts a plugin in a frame of its own, and hands it all this with its end of the channel. The page keeps nothing of either. */
+  | { type: "start_plugin"; id: number; handed: Handed; port: MessagePort }
+  | { type: "end_plugin"; id: number }
   | { type: "failed"; why: string };

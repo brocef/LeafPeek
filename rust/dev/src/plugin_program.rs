@@ -1,4 +1,4 @@
-//! `leafpeek-dev plugin <name>`: a Rust plugin as a program of its own, which any host can start, Python's too (`tests/test_answers_host_plugins.py`).
+//! `leafpeek-dev plugin <name>`: a Rust plugin as a program of its own, as `host-process` starts it (process.rs).
 
 use std::io;
 use std::sync::Arc;
@@ -13,10 +13,9 @@ use tracker::{Outside, Progression};
 /// The plugins that `run` knows.
 pub const NAMES: [&str; 4] = ["debugger", "market_analyzer", "party_quester", "progression_tracker"];
 
-/// Seconds since 1970. A test can write them into the file that LEAFPEEK_TEST_CLOCK names, as for the plugins in Python (`tests/clock/sitecustomize.py`).
+/// Seconds since 1970.
 fn clock() -> f64 {
-    let played = std::env::var_os("LEAFPEEK_TEST_CLOCK").and_then(|file| std::fs::read_to_string(file).ok()?.trim().parse().ok());
-    played.unwrap_or_else(|| SystemTime::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_secs_f64()))
+    SystemTime::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_secs_f64())
 }
 
 pub fn run(name: &str) -> Result<(), String> {

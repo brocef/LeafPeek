@@ -71,7 +71,7 @@ fn state(given: &Json) -> Option<Json> {
     let values = Snapshot(given.get("values")?.object()?.iter().map(accepted).collect::<Option<_>>()?);
     let areas = given.get("areas")?.object()?.iter().map(|(own, one)| Some((name(own), area(one)?))).collect::<Option<Vec<_>>>()?;
     let unread = given.get("unread")?.list()?.iter().map(unread).collect::<Option<Vec<_>>>()?;
-    Some(send::state(&send::State {
+    let told = send::State {
         time: number("time")?,
         picture_time: number("picture_time"),
         new_picture_time: number("new_picture_time"),
@@ -80,7 +80,8 @@ fn state(given: &Json) -> Option<Json> {
         scale: given.get("scale")?.whole()?,
         text_size: number("text_size")?,
         unread: &unread,
-    }))
+    };
+    Some(send::state(&told, &send::Everything))
 }
 
 fn made(given: &Json) -> Option<Json> {
@@ -94,6 +95,7 @@ fn made(given: &Json) -> Option<Json> {
             settings: settings(),
             tasks_folder: owned("tasks_folder"),
             pictures_from: owned("pictures_from"),
+            development: false,
         }),
         "click" => send::click(text("id")?),
         "input" => send::input(text("id")?, text("text")?),

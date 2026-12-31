@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use types::ui::check::{LONGEST_GROUP, MOST_GROUPS, steers};
 use yaml::{Data, Id, Item};
 
 use super::write::{digits, excerpt, shape, too_long};
@@ -11,14 +12,11 @@ const TYPES: [(&str, Type); 4] = [("boolean", Type::Boolean), ("integer", Type::
 const KEYS: [&str; 7] = ["type", "default", "description", "minimum", "maximum", "restart", "local"];
 /// Letters.
 const LONGEST_NAME: usize = 40;
-const LONGEST_DESCRIPTION: usize = 200;
-/// Groups of a plugin, which is what the overlay's settings window has room for, and letters of a group's description.
-const MOST_GROUPS: usize = 8;
-const LONGEST_GROUP: usize = 120;
+pub(crate) const LONGEST_DESCRIPTION: usize = 200;
 /// YAML reads these as true, false or nothing.
-const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
+pub(crate) const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /// Was one that every plugin had, until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's.
-const KEPT_BACK: &str = "shown";
+pub(crate) const KEPT_BACK: &str = "shown";
 
 /// The settings an owner declares, in the order declared, and why any were left out. `block` is None where there is none.
 pub fn declarations(data: &Data, block: Option<Id>, owner: &str, core: bool) -> (Vec<Setting>, Vec<String>) {
@@ -36,6 +34,9 @@ pub fn groups(data: &Data, block: Option<Id>, owner: &str) -> (Vec<Group>, Vec<S
             return Err("a group has only a description and shown".to_string());
         }
         let description = described(data, entry, LONGEST_GROUP)?;
+        if steers(&description) {
+            return Err("its description has a hidden sign, such as one that turns the writing direction".to_string());
+        }
         let shown = truth(data, entry, "shown", true)?;
         if before == MOST_GROUPS {
             return Err(format!("a plugin has at most {MOST_GROUPS}"));
@@ -44,30 +45,21 @@ pub fn groups(data: &Data, block: Option<Id>, owner: &str) -> (Vec<Group>, Vec<S
     })
 }
 
-/// The setting for how many pictures are read each second, and what it takes and says here. Python's LeafPeek 0.3 reads the same `settings.yaml` and would run
-/// without a pause at -1, so its own limits stay in that file until Python is gone. Then these move there.
+/// The setting for how many pictures are read each second. It alone takes a number outside its limits, which means that there is none. No declaration in a file can
+/// say that, so that a plugin's cannot either.
 const PACE: &str = "pictures_per_second";
-const FASTEST: i64 = 20;
 const NO_LIMIT: i64 = -1;
-const PACE_SAYS: &str = "The most pictures read each second. -1 reads as many as the computer can, and a higher number uses more of the processor. \
-                         Without a choice: 10, or 2 in a browser, where 5 is the most.";
 
 /// The core's own, from its `settings.yaml`.
 pub fn core_declarations() -> (Vec<Setting>, Vec<String>) {
-    let (mut found, problems) = declared_in_the_file();
-    if let Some(pace) = found.iter_mut().find(|one| one.name == PACE) {
-        (pace.maximum, pace.no_limit) = (Some(Value::Whole(FASTEST.into())), Some(Value::Whole(NO_LIMIT.into())));
-        pace.description = PACE_SAYS.to_string();
-    }
-    (found, problems)
-}
-
-/// The same with the limits and the words of the file, as Python's LeafPeek has them: for comparing with Python alone.
-pub fn declared_in_the_file() -> (Vec<Setting>, Vec<String>) {
-    match yaml::load(include_str!("../../../../leafpeek/host/settings.yaml")) {
+    let (mut found, problems) = match yaml::load(include_str!("../../../../leafpeek/host/settings.yaml")) {
         Ok(data) => declarations(&data, Some(data.root), "core", true),
         Err(error) => (Vec::new(), vec![error.to_string()]), // a test sees that this never is
+    };
+    if let Some(pace) = found.iter_mut().find(|one| one.name == PACE) {
+        pace.no_limit = Some(Value::Whole(NO_LIMIT.into()));
     }
+    (found, problems)
 }
 
 /// One of the core's declared settings, so that its limits are written in one place only.

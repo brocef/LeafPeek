@@ -1,7 +1,7 @@
-// One reader of LeafPeek takes a player's data over from another, for tests/test_kept_in_browser.py. The readers are whole, each with Python in a worker of its own.
+// One reader of LeafPeek takes a player's data over from another, for tests/browser/reader.test.mjs. The readers are whole, each in a worker of its own.
 import { BrowserReader } from "/lib/reader/index.js";
 
-const LIMIT = 60_000; // milliseconds, in which Python loads too
+const LIMIT = 60_000; // milliseconds, in which LeafPeek loads too
 const PART = "a-made-up-part", LOCK = `leafpeek:${PART}`; // the names of the locks are those of web/library/src/reader/hold.ts
 const { version } = await (await fetch("/visit.json")).json();
 const notes = [], heard = new Set();

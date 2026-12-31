@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+around.workspace = true
 engine.workspace = true
 files.workspace = true
 frames.workspace = true
@@ -19,10 +20,11 @@ look.workspace = true
 overlay.workspace = true
 python.workspace = true
 reader.workspace = true
+screen.workspace = true
 system.workspace = true
 telling.workspace = true
 types.workspace = true
 yaml.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
-mac.workspace = true
+mac-dev.workspace = true

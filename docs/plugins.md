@@ -4,7 +4,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 
 A plugin is one of several ways to build on LeafPeek; [for-developers.md](for-developers.md) compares them. What the Progression Tracker, the Market Analyzer and Party Quester show is explained in [bundled-plugins.md](bundled-plugins.md).
 
-`leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below), whose Controls page captures the game's picture and shuts LeafPeek down, and whose Settings open each plugin's settings file and log. `leafpeek run --overlay`, or a double click, also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge), the cards also of the minimap's map picture, and all of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
+`leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below), whose Controls page captures the game's picture and shuts LeafPeek down, and whose Settings open each plugin's settings file and log. `leafpeek run --overlay`, or a double click, also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), for each plugin a dot for its state, a power sign that turns it off and on, and its name (a click hides all that it draws on the game, its card and its marks, and another shows it; for a plugin that is off it opens the settings window at it), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge), the cards also of the minimap's map picture, and all of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
 game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. Under **On this overlay** stand the overlay's own settings: Show on game shows or hides the chosen plugin while it keeps running, a switch for each group of its drawings hides that group alone, and the text size and Hide all drawings are for all plugins. For LeafPeek itself the window saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The overlay's own settings are in `~/LeafPeekData/overlay.json`, with the places the player dragged things to, for each resolution of the game, and the folded cards, for every resolution (docs/displays.md, "The overlay's own settings").
@@ -35,17 +35,727 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 `leafpeek check-rules <your plugin's folder>` finds system functions, packages and commands that break them: packages made to read memory, send input or read network traffic (pymem, pyautogui, pynput, scapy and others), and commands that list processes or connections or capture traffic (tasklist, Get-Process, netstat, lsof, tcpdump and others). It reads only the `.py` and `.rs` files in that folder, not packages installed outside it. Packages and commands with ordinary names are found only where they can mean nothing else: keyboard, mouse, wmi and ahk where an import names them, and ps where it is run (`["ps", "-A"]`, `"ps aux"`). Command words are found in any capitals (`NETSTAT`, `get-process`, PowerShell's `gps`). A package or command not on its list, a name built while your plugin runs, `ps` as the first item of a tuple, or an import split over two lines slips past it. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
 
+## With the kit
+
+A plugin can be **one file in JavaScript.** It needs no build step and imports nothing: LeafPeek hands it everything it uses, the plugin kit.
+
+**The kit is being built.** So far `leafpeek run` starts such a file on a developer's own computer (["Trying it with LeafPeek"](#trying-it-with-leafpeek)). In the players' browsers LeafPeek cannot start one yet.
+
+This is a whole plugin, [`examples/plugins/kill-counter.js`](../examples/plugins/kill-counter.js):
+
+```js
+/* leafpeek-plugin
+name: kill_counter
+title: Kill Counter
+version: 1.2.0
+kit: 1
+events: [exp_received]
+reads: []
+*/
+
+// LeafPeek calls this function once, when the plugin starts.
+export default (leafpeek) => {
+  let kills = 0;
+
+  // The game told of EXP that the character received.
+  leafpeek.on("exp_received", () => {
+    kills += 1;
+  });
+
+  // What the plugin shows. LeafPeek asks for it several times a second.
+  leafpeek.draw(() => [{ type: "stat", label: "Kills", value: { number: kills } }]);
+};
+```
+
+- **The comment at the top is the manifest.** LeafPeek reads it before any of your code runs. It holds what `plugin.yaml` holds ("Writing one", below), without `command`, and besides:
+  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`, and not `core` or a name that Windows keeps for itself, such as `con`, `nul` or `com1`;
+  - `version`: three numbers;
+  - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
+  - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
+  - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
+- **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
+- **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+- **It has at most 2 MB.**
+
+**Besides `leafpeek` a plugin has these, and nothing else is promised:**
+
+- the JavaScript language itself, such as `Map`, `Math`, `Date` and `Intl`;
+- `setTimeout`, `setInterval`, `clearTimeout` and `clearInterval`. What such a function changes is seen at the next drawing;
+- `structuredClone`, for a copy of a state that you want to keep;
+- `console`, which writes into the plugin's log, as `leafpeek.log` does.
+
+LeafPeek takes away what a browser or Node has besides, such as `fetch` or `process`. An `import` fails.
+
+**What stays as it is.** The number under `kit` grows only when something is taken away from the kit or changes its meaning, and not when something is added. A LeafPeek with a lower number refuses the plugin, and says that it needs a newer LeafPeek.
+
+**What is newer than some players' LeafPeek.** Since the number stays the same when something is added, ask for it with `in` before you read it. `"party_bonus" in event.data && event.data.party_bonus` works with every LeafPeek, and so does `"helpers" in leafpeek`. To read it without asking is an error in a LeafPeek that does not have it yet. `leafpeek.version` says which one it is, such as `"0.5.0"`.
+
+**A wrong input is an error.** A time of the wrong clock or a word that LeafPeek does not know gives no empty answer: the error names the place and, where it can, the right word.
+
+**A misspelt name is an error too,** in everything that LeafPeek gives: `state.vales`, `state.areas.player_shpo`, `state.values.level.vale`, `event.tiem`, `settings.gaol`.
+
+- **What is not there now is no mistake.** A value that was not read yet, or the area of a closed window, is `undefined`: write `state.values.level?.value`.
+- **It is an ordinary object otherwise.** `structuredClone`, `{ ...state.values }`, `JSON.stringify` and `console.log` work on it. In a copy a misspelt name is `undefined` again.
+
+### What it draws
+
+`draw` gives a list of parts of the panel and shapes on the game, in any order. ["UI parts"](#ui-parts) lists them with their fields. An entry that is `false`, `null`, `undefined`, `0` or empty is left out, so `shop && { … }` can stand in the list. It is the same in `pieces`, `parts` and `detail`.
+
+**What the player can use has a function beside it:**
+
+```js
+/* leafpeek-plugin
+name: kill_list
+title: Kill List
+version: 1.0.0
+kit: 1
+events: [exp_received]
+reads: []
+settings:
+  goal: {type: integer, default: 100, minimum: 1, description: Kills after which the counter turns green.}
+*/
+export default (leafpeek) => {
+  let kills = [];
+  let first = 0; // of the rows of the table that are shown now
+  let note = "";
+
+  leafpeek.on("exp_received", (event) => {
+    kills.unshift(event.data.amount);
+  });
+
+  const reset = () => {
+    kills = [];
+    first = 0;
+  };
+
+  leafpeek.draw((state) => {
+    const level = state.values.level?.value;
+    const place = state.areas.exp_text;
+    return [
+      { type: "stat", label: "Kills", value: { number: kills.length }, tone: kills.length >= leafpeek.settings.goal ? "good" : "neutral" },
+      level && { type: "row", pieces: [{ text: `at level ${level}` }] },
+      { type: "row", pieces: [{ button: "Reset", action: reset }] },
+      {
+        type: "table",
+        columns: ["Kill", "EXP"],
+        rows: kills.slice(first, first + 5).map((amount, at) => ({ cells: [{ number: kills.length - first - at }, { number: amount }] })),
+        id: "kills",
+        total: kills.length,
+        offset: first,
+        page: (offset) => { first = Math.min(offset, kills.length); },
+      },
+      { type: "input", id: "note", button: "Save", placeholder: "A note", action: (text) => { note = text; } },
+      note && { type: "notice", text: note },
+      place && { shape: "outline", x: place.x, y: place.y, width: place.width, height: place.height, tone: "good" },
+    ];
+  });
+};
+```
+
+| On | The function | It gets |
+|---|---|---|
+| a button, in a row or in a value | `action` | nothing |
+| a table's row, with an `id` | `action` | nothing |
+| `chips` | `action` | the `id` of the choice |
+| `input`, with an `id` | `action` | the text that was typed |
+| a table with `id`, `total` and `offset` | `page` | the row, from 0, that the player wants to see first |
+
+- **The plugin is drawn again** right after one of these functions.
+- **Give the function itself:** `action: () => remove(row)`. With `action: remove(row)` it would be called while the plugin draws, and the kit says so.
+- **An id can stand without a function** if the plugin has `clicked`, which then gets it. Without either it is an error, since the click would go nowhere. An `input` and a table with an `id` always need their own function.
+- **A click on something that is no longer drawn** is dropped.
+- **Do not change `state`.** Its lists stay the same until the next state comes, so `rows.reverse()` turns them round at each drawing. Write `[...rows].reverse()`.
+- **`when` and `explains`** are fields of a part at the top of the list: ["Groups of drawings"](#groups-of-drawings), and ["Saying yourself what does not read"](#saying-yourself-what-does-not-read), where `explains` is a list of entries of `state.unread`, or of `[reader, part, code]`.
+
+### Marking a row, and buttons beside rows
+
+This plugin outlines the cheap rows of a player's shop, and lists what it found, [`examples/plugins/price-watch.js`](../examples/plugins/price-watch.js):
+
+```js
+/* leafpeek-plugin
+name: price_watch
+title: Price Watch
+version: 1.0.0
+kit: 1
+events: []
+reads: [player_shop]
+settings:
+  most: {type: integer, default: 5000, minimum: 1, description: "Rows up to this price for one piece get an outline."}
+*/
+
+// Outlines the cheap rows of an open shop, and lists their items until the player removes them.
+export default ({ draw, settings }) => {
+  const prices = new Map(); // the lowest price of each item
+
+  draw(({ values, areas }) => {
+    const shop = values.player_shop;
+    const area = areas.player_shop;
+    // LeafPeek keeps the last value after the shop has closed, so ask `visible` before you draw on the game
+    const rows = shop?.visible && area ? shop.value.rows : [];
+    const cheap = rows.filter((row) => row && !row.sold && row.price / row.per_bundle <= settings.most);
+    for (const { name, price, per_bundle } of cheap) prices.set(name, Math.min(price / per_bundle, prices.get(name) ?? Infinity));
+
+    return [
+      // A row's place is counted from the corner of its panel, in pixels of the game's interface
+      ...cheap.filter((row) => row.place).map(({ place: [x, y, width, height] }) => ({
+        shape: "outline",
+        x: area.x + x * area.scale,
+        y: area.y + y * area.scale,
+        width: width * area.scale,
+        height: height * area.scale,
+        tone: "good",
+      })),
+      prices.size > 0 && {
+        type: "table",
+        columns: ["Item", "Price", ""],
+        rows: [...prices].slice(0, 20).map(([name, price]) => ({
+          // Every button here says "Delete". Its id names the item, and not the number of the row
+          cells: [name, { price }, { button: { text: "Delete", id: `delete ${name}`, action: () => prices.delete(name) } }],
+        })),
+      },
+    ];
+  });
+};
+```
+
+**Where something is.** A shape's place is in pixels of the game's picture.
+
+- An area, such as `state.areas.player_shop`, is in the same pixels.
+- A `place` inside of a value is counted from the corner of its panel, in pixels of the game's interface. So `x` becomes `area.x + x * area.scale`, and a width `width * area.scale`.
+- `follows` moves a shape along with its row (["UI parts"](#ui-parts), "Shapes that go along").
+
+**A value stays after its panel has closed.** `state.values.player_shop` still holds the last shop then. Ask its `visible` before you draw on the game.
+
+**Ids.** What the player uses comes back to the plugin by its id.
+
+- **A button's id is its text,** unless you give it an `id`. No two things in a drawing may have the same, so buttons "Delete" beside rows need one each.
+- **An id names the thing, and not its place in the list.** With `id: "delete 2"` a click could remove another item than the one that the player saw, when the list changed just before it.
+- **A button whose text changes needs an `id` too,** such as `Reset (${count})`. Otherwise a click on the old text finds nothing.
+
+### When something goes wrong
+
+| Where the error is | Where it is told |
+|---|---|
+| in `draw`, `webPanel` or `overview` | in the panel, in place of the list, and in the plugin's log |
+| in `data` or `report` | only in the log. The panel is drawn without them |
+| in the function of an event, in an `action`, `page` or `clicked`, in `handed`, `settingsChanged` or `end` | only in the log. The plugin goes on |
+
+- **A mistake is told with its place,** such as `item 2 of draw, row 14, cell 3, number is NaN`: the second entry of the list that `draw` gave. Entries that are left out count too.
+- **The same error is written once** for each function, and then counted.
+- **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place, and call a field that LeafPeek does not know `field 2`. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
+  keys of objects, and use a `Map`.
+- **`play` says more** (below): also why LeafPeek would refuse a drawing.
+
+### What the kit has
+
+| | |
+|---|---|
+| `on(kind, does)` | calls `does(event)` at each event of this kind (["The events"](#the-events)). The manifest has to name the kind under `events` |
+| `draw(gives)` | `gives(state)` is the panel and the shapes |
+| `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"). With `null` they show the panel; an empty list is a page with nothing on it |
+| `data(gives)` | whatever JSON can hold, for pages that want more. Asked before `draw` |
+| `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is there only in local development, and to read it in a web page is an error: ask `"folder" in settings` first |
+| `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
+| `clicked(does)` | a click on what has an `id` and no function |
+| `end(does)` | the plugin ends, and has 2 seconds at most. `does` may be `async`. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go |
+| `where` | `"page"` in a web page, `"program"` on a developer's computer |
+| `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
+| `clock.secondsOf(time)` | the seconds since 1970 of a state's or an event's `time`, or of a value's `read_at`. Those are on LeafPeek's own clock, which is no date: write `{ time: clock.secondsOf(event.time) }` in a drawing. LeafPeek has every time in seconds, and refuses the milliseconds of `Date.now()` |
+| `version` | LeafPeek's version |
+| `helpers` | answers to questions that many plugins have, such as how much EXP an hour brings (["The kit's helpers"](#the-kits-helpers)) |
+| `items`, `equipment`, `maps` | what LeafPeek knows of the game (["The game's tables"](#the-games-tables)) |
+| `format` | numbers, prices and times as texts: `number`, `price`, `exactPrice`, `priceRange`, `age` and `clock` (["Texts and colours"](#texts-and-colours)) |
+| `look` | the colours of LeafPeek's look (the same) |
+| `limits`, `room(list)` | the ["limits"](#ui-parts) of a drawing, and how much of them this list takes. Both have the names of the table there: `room(list).entries` is at most `limits.entries` |
+| `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
+| `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. It is asked only in that mode, after `draw`; `null` says that there is nothing. So far LeafPeek takes it from its own plugins alone |
+
+**Call these while the plugin starts,** in its own function: `on`, `draw`, and all that take a function of yours. Later, such as inside of `draw`, they are an error. The plugin's function itself cannot be `async` yet.
+
+**Types.** `npm run build:kit` writes them into one file, `web/plugin-kit/dist/plugin-kit.d.ts`. With it beside your plugin an editor knows every field, in plain JavaScript too:
+
+```js
+/** @type {import("./plugin-kit.js").Plugin} */
+export default (leafpeek) => {};
+```
+
+### The events
+
+What `event.data` holds, for each `event.kind`. When each comes is said in [design.md](design.md), sections 7.5 and 8. Every event has besides `time`, `stint` and `sequence`.
+
+| Kind | `data` |
+|---|---|
+| `stint_started` | a character came into sight. `size`: the picture's width and height |
+| `stint_ended` | `reason`: `character_changed`, `character_unknown`, `another_window` or `window_gone`; `character_name` or `null` |
+| `game_window_found` | `size` |
+| `game_window_lost` | nothing |
+| `capture_paused` | no pictures come. `reason`: `window_gone`, `minimized`, `off_screen`, `permission_missing`, `timed_out`, `failed` or `stream_lost` |
+| `capture_resumed` | they come again. `reason`; `length`: how many seconds there were none |
+| `identity_check_started` | nothing. LeafPeek is not sure whether it is still the same character |
+| `identity_check_ended` | `outcome`: `same_character`. If it is another one, `stint_ended` comes in place of this |
+| `problem` | `text`: what keeps LeafPeek from reading; `panel`, if it is about one |
+| `problem_ended` | `text`, `panel` |
+| `events_dropped` | the plugin was too slow. `kinds`: how many of each kind are gone |
+| `value_changed` | `old` and `new`: the values that are read together, by name; `first`: there were none before, and `old` is `null`; `across_gap` |
+| `whereabouts_changed` | `server`, `channel`, each `null` if it is not known; `since`: from when on it was surely so |
+| `level_up` | `old`, `new`, each `null` if it did not read; `across_gap` |
+| `exp_progress` | `amount`: below 0 for a loss, and `null` if it cannot be told, for the `reason` (`table_missing`, `level_unknown`); `estimated`; `across_gap`; `gained`, `lost` and `net` of the whole stint |
+| `died` | `exp_lost` or `null`; `across_gap` |
+| `death_updated` | `exp_lost`: the loss became known, or grew |
+| `revived` | nothing |
+| `exp_received` | the game's message. `amount`; `party_bonus` |
+| `mesos_gained` | `amount` |
+| `item_gained` | `item`: its name; `count`; `category`; `id`, which is `null` when several items have the name; `ids`: all of them |
+| `item_not_in_table` | `item`, `count`, `category`: LeafPeek does not know the name |
+| `new_item` | `item`, `category` or `null`, `seen_in`: an item that the tables do not have was seen for the first time |
+
+- **`across_gap`** is `true` when no pictures came meanwhile, so that it can have happened at any time in between.
+- **One value alone:** `on("value_changed:level", …)` is called only when the level is another one than before. `on("value_changed", …)` comes for every change, with `old` and `new` of all values that are read together, also of those that stayed the same.
+- **For a new level take `level_up`.** `value_changed:level` also comes when the level is read for the first time, and with another character.
+- **Changes are told of** `level`, `exp`, `exp_percent`, `exp_format`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `job` and `map`. At any other value look in `draw`, in `state.values`.
+- **In TypeScript** `event.data` has the type that belongs to the kind.
+
+### The game's tables
+
+LeafPeek comes with tables of the game's items, equipment and maps. **A plugin gets those that its manifest names under `tables`.** Then they are simply there: no file to open, and nothing to wait for.
+
+This plugin adds up what an NPC would pay for everything that was picked up:
+
+```js
+/* leafpeek-plugin
+name: npc_value
+title: NPC Value
+version: 1.0.0
+kit: 1
+events: [item_gained]
+reads: []
+tables: [items]
+*/
+export default (leafpeek) => {
+  let mesos = 0;
+  let unknown = 0;
+
+  leafpeek.on("item_gained", ({ data }) => {
+    const price = leafpeek.items.npcPrice(data.item);
+    if (price === null) unknown += data.count;
+    else mesos += price * data.count;
+  });
+
+  leafpeek.draw(() => [
+    { type: "stat", label: "An NPC pays", value: { price: mesos } },
+    unknown && { type: "notice", text: `and ${leafpeek.format.number(unknown)} without a known price` },
+  ]);
+};
+```
+
+**`leafpeek.items`**, with `tables: [items]`:
+
+| | |
+|---|---|
+| `named(name)`, `named(name, "Use")` | the item of this full name, or `null`. The second looks in one category alone: `Equip`, `Use`, `Setup`, `Etc` or `Cash` |
+| `allNamed(name)` | a list, since a name can be in several categories |
+| `byId(id)` | the item with the game's ID, or `null` |
+| `several(name)` | whether several items have this name |
+| `npcPrice(name)` | what an NPC's shop pays for one. `null` where that is not known, or where items of the name differ in it |
+| `lookAlikes(name, tab)` | the names that an item can have which LeafPeek knew by its picture, in this tab of the inventory: `equip`, `use`, `setup`, `etc`, `cash` or `deco`, as `state.values.inventory` has it. Empty when the picture tells which it is |
+| `pictureKnown(name)` | whether LeafPeek knows the item's picture |
+| `straight(name)` | the name with straight apostrophes, to compare names yourself. The functions here take both kinds |
+
+An item has `name`, `category`, `ids`, `id` (`null` when several have the name), `sub_category`, `sub_categories`, `cash`, `one_item` and `npc_price`.
+
+**`leafpeek.equipment`**, with `tables: [equipment]`:
+
+| | |
+|---|---|
+| `of(name, gender, kind)` | every piece with this full name. `gender` (`"F"`, `"M"`) and `kind` can be left out |
+| `byId(id)` | the piece with the game's ID, or `null` |
+| `sameBuild(one, other)` | whether two pieces have the same standard stats, slots and kind |
+| `kindOfType("Outfit")`, `typeOfKind(105)` | from the type in a description to the kind, and back; `null` for none |
+| `scrollsFor(kind)` | the scrolls for this kind, each with `name`, `kind`, `tier`, `success`, `destroy` (chances from 0 to 1) and `adds` |
+| `shared(name)` | of a name that several of the game's IDs have: `"one item"`, `"different items"` or `"not known"`; `null` for any other |
+| `statNames` | the names of all stats |
+
+A piece has `id`, `name`, `gender`, `kind` (the first three digits of its ID), `slots` and `stats`, such as `{ "Weapon Def.": 5 }`.
+
+**`leafpeek.maps`**, with `tables: [maps]`: `byId(id)`, and `titled(street, name)`, a list, since several maps can have one title. A map has `id`, `name`, `street`, `region` and `town`.
+
+- **Nobody can change a table.** What the functions give is LeafPeek's own.
+- **A name that did not read is `null`,** and these functions refuse it: `slot.name && leafpeek.items.npcPrice(slot.name)`.
+- **A word that is none of those here,** or a number as a text, is an error too: `named(name, "use")`, `byId("2000000")`. A name that no item has is no mistake, and gives `null` or an empty list.
+- **A table that the manifest does not name** gives an error that says how to name it.
+- Where the tables come from, and what is not in them: [docs/game-data.md](game-data.md).
+
+### Texts and colours
+
+A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by LeafPeek itself. **`leafpeek.format`** is for a number inside a text:
+
+| | |
+|---|---|
+| `number(1234.5)`, `number(1234.5, 2)` | `1,235`, `1,234.50` |
+| `price(1380000)`, `price(1380000, true)` | `1.38M`, `~1.38M` |
+| `exactPrice(1380000)` | `1,380,000` |
+| `priceRange(744000, 1380000)` | `744K – 1.38M` |
+| `age(53)` | `53 s ago` |
+| `clock(time)`, `clock(time, "UTC")` | `2026-12-15 14:03`, in the player's time zone or in the one named. `time` is in seconds since 1970: for an event write `clock(leafpeek.clock.secondsOf(event.time))` |
+
+**`leafpeek.look`** has the colours of LeafPeek's look, for a shape that needs a colour of its own: `look.colours.canopy`, and for each `tone` its `colour`, its `mark` and its `chip` with `fill` and `text`, such as
+`look.tones.warning.chip.fill`. Where a `tone` will do, take that ([docs/look.md](look.md)).
+
+### Trying it with LeafPeek
+
+`leafpeek run` starts a plugin's file on your own computer. It needs:
+
+- **a copy of LeafPeek's repository,** and a LeafPeek that was built in it and lies there: `cargo run --release -p leafpeek -- run`, in `rust/`;
+- **Node 24 or newer,** in a folder that `PATH` names. One that is too old may stand before it. Without it the plugin is off, and its page says so.
+
+Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins. Its own name does not matter, as long as it ends in `.js`: the plugin is called what `name` in the manifest says. Then start LeafPeek.
+
+**This is no protection.** The file is a program with all your own rights here. LeafPeek takes the names of Node away, as it takes away those of a browser, so that you notice what a plugin will not have. A file that wants to can get at them all the same. So start only files that you trust.
+
+- **After a change of the code** turn the plugin off and on, on its page under Settings: each start reads the file anew.
+- **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
+- **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
+- **An error while the plugin starts** stands in its panel and in its log.
+- **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
+- **An error in a timer** or in a promise is told in the log, and the plugin goes on.
+- **One that ends or hangs** is started again, and is turned off after five times in 10 minutes, as any plugin. Nothing else stops for it.
+- **It ends with LeafPeek,** also when LeafPeek itself is ended without a word while the plugin loops.
+- **A name can be there once.** Of two files with one name the second is left out, and so is one with the name of a plugin of LeafPeek's. The log says so.
+
+### Trying it without the game
+
+The kit's function for tests hands a plugin messages and says what it drew:
+
+```js
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { event, play, state } from "@leafpeek/plugin-kit/testing";
+
+const plugin = new URL("./kill-counter.js", import.meta.url);
+
+test("two kills are counted", () => {
+  const { last, log } = play(plugin, [event("exp_received", { amount: 40 }), event("exp_received", { amount: 55 }), state({ level: 12 })]);
+  assert.deepEqual(last.panel, [{ type: "stat", label: "Kills", value: { number: 2 } }]);
+  assert.deepEqual(log, []); // nothing failed, and LeafPeek would take the drawing
+});
+```
+
+- **So far this works only in a copy of LeafPeek's repository,** after `npm install` and `npm run build:kit`: the kit is not published yet. Your file and its test can lie in any folder of it.
+- **`play` takes the plugin's file,** so that the manifest at its head counts too. It looks at the manifest as LeafPeek does, fills in the settings' defaults, and leaves out the panels that the manifest does not name. It also takes the function alone: then it knows no manifest, and no defaults.
+- **It says the words of LeafPeek's log** for a manifest that LeafPeek would not take. It reads only plain YAML: an unusual form, such as `010`, `1:30` or a date without quotes, is an error in a test alone.
+- **It can be in TypeScript,** `kill-counter.ts`, as far as that adds only types: Node takes them away, and refuses an `enum`. LeafPeek itself takes JavaScript alone.
+- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust. It also cannot wait with `await` outside of a function.
+- **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
+- **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
+- **The log says what went wrong,** and why LeafPeek would refuse a drawing: `LeafPeek would refuse this drawing. panel 2, stat: it has no value.` LeafPeek itself has the last word; `play` goes by the same description of the parts.
+- **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
+- **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
+- **A third object** says what is around the plugin: `settings` that are others than the defaults, `date` at LeafPeek's time 0, `where`, and `development` for `report`. The clock goes on with the `time` of the messages.
+- **`ended`** is a promise that is kept once the plugin's `end` is over, after `{ type: "goodbye" }`.
+- **The game's tables** a test hands over itself. In LeafPeek's repository they lie in `leafpeek/tables/`:
+
+```js
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { event, play, state, tableTexts } from "@leafpeek/plugin-kit/testing";
+
+const plugin = new URL("./npc-value.js", import.meta.url);
+
+test("two caps are worth 600 mesos", () => {
+  const tables = tableTexts(["items"], (file) => readFileSync(`leafpeek/tables/${file}`, "utf8"));
+  const { last, log } = play(plugin, [event("item_gained", { item: "Brown Skullcap", count: 2 }), state()], { tables });
+  assert.deepEqual(last.panel, [{ type: "stat", label: "An NPC pays", value: { price: 600 } }]);
+  assert.deepEqual(log, []);
+});
+```
+
+- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
+
+## The kit's helpers
+
+`leafpeek.helpers` answers questions that many plugins have, as LeafPeek's own plugins answer them:
+
+| Question | Helper |
+|---|---|
+| How much EXP does an hour bring? | [`RateTracker`](#a-rate-and-time-that-does-not-count) |
+| How long did the player really play? | [`Stretches`](#a-rate-and-time-that-does-not-count) |
+| Is the player there? | [`Presence`](#whether-the-player-is-there) |
+| Which row of a shop is this, also on its second page? | [`ShopSlots`, `slotOf`](#the-rows-of-a-players-shop) |
+| What stands in the rows that the mouse covers? | [`RememberedShop`](#the-rows-of-a-players-shop) |
+| The same for another list, such as the inventory? | [`covered`](#any-other-list-under-the-mouse) |
+| Where in the window is a row, and where is the mouse? | [`shopWindow`, `hoveredPoints`](#places-in-the-shops-window) |
+| Is this a new look at the game, or the last one again? | [`lookedAt`](#whether-a-look-is-new) |
+| Which world and channel is it now? | [`whereaboutsInWords`](#the-world-and-the-channel-in-words) |
+| Is this shop the player's own? Whose is it? | [`sameName`, `compareLetters`](#names-of-players) |
+
+- **Those with a capital letter are made with `new`,** once, where your plugin starts. They remember what you give them. The others are plain functions and numbers.
+- **All times are in seconds, on the clock of `state.time`** and of an event's `time`. `leafpeek.clock.seconds()` is another clock. A helper that is given a time refuses one of that clock. One that is given a whole state, such as `RememberedShop`, `ShopSlots`, `lookedAt` and `Presence.see`, takes the times in it as they are: hand it the state that `draw` got, unchanged. To show such a time as a date, take `leafpeek.clock.secondsOf(time)`.
+- **`null` means that it is not known.** No helper guesses.
+
+### A rate, and time that does not count
+
+This shows the EXP per hour. While no pictures come the rate stands still, and afterwards it goes on from there:
+
+```js
+export default (leafpeek) => {
+  const { RateTracker, Stretches } = leafpeek.helpers;
+  const leftOut = new Stretches();
+  let exp;
+  const reset = () => { exp = new RateTracker({ minutes: 10, leftOut }); };
+  reset();
+
+  leafpeek.on("exp_progress", ({ time, data }) => {
+    if (data.amount > 0) exp.add(time, data.amount);
+  });
+  leafpeek.on("capture_paused", ({ time }) => leftOut.begin("no pictures", time));
+  leafpeek.on("capture_resumed", ({ time }) => leftOut.end("no pictures", time));
+
+  leafpeek.draw(({ time }) => {
+    const rate = exp.perHour(time);
+    return [
+      { type: "stat", label: "EXP per hour", value: rate === null ? "not yet" : { number: Math.round(rate) } },
+      { type: "row", pieces: [{ button: "Reset", action: reset }] },
+    ];
+  });
+};
+```
+
+The manifest needs `events: [exp_progress, capture_paused, capture_resumed]` and `reads: []`.
+
+**`RateTracker`** looks back over the last `minutes` that count, 10 if you do not say.
+
+- **`add(time, amount)`** takes in an amount. The first one only starts the clock, since nobody knows how long it took to gain.
+- **`perHour(time)`** is `null` until 30 seconds count (`RateTracker.shortest`).
+- **To begin anew** make a new `RateTracker`, and keep the old `Stretches`, as `reset` does here. A new `Stretches` would not know of a pause that goes on just then.
+- **`add` takes the time first, and then the amount.** An event has the time of its picture, so it may come late: an amount from before the last one still counts, and one from before the start does not. Only a time more than a day before the last one is refused.
+- **An amount that is `null`** cannot be told, as `exp_progress` has it sometimes. It changes nothing.
+- **Without `leftOut`** the tracker keeps the time that it leaves out itself. `skip(start, end)` then tells it of a stretch.
+
+**`Stretches`** is time that does not count. Each second is left out once, however many reasons there are.
+
+- **`begin(reason, time)` and `end(reason, time)`** are for what goes on, such as a pause. Time counts again once no reason is open. `cancel(reason)` says that there was no such stretch after all.
+- **`add(start, end)`** is for a stretch that is over.
+- **`seconds(start, end)`** says how much between two times is left out: `end - start - leftOut.seconds(start, end)` is how long the player really played.
+- **`since`** is when time stopped counting, or `null`. `goesOn(reason)` and `begun(reason)` say it for one reason, and `all()` lists every stretch.
+- **`forget(before)`** drops what is long over.
+
+### Whether the player is there
+
+`Presence` tells it from the pictures alone, never from the keys or the mouse. A sign is what seldom happens unless somebody plays: EXP that rises, a gain message, HP that falls, another map, a window that opens.
+
+```js
+export default (leafpeek) => {
+  let presence = null;
+  let away = 0;
+
+  const ended = (silence) => {
+    if (silence?.away) away += silence.end - silence.start;
+  };
+  for (const kind of ["exp_progress", "exp_received", "mesos_gained", "item_gained", "stint_started", "game_window_found", "capture_resumed"]) {
+    leafpeek.on(kind, (event) => ended(presence?.hear(event)));
+  }
+
+  leafpeek.draw((state) => {
+    presence ??= new leafpeek.helpers.Presence(state.time);
+    ended(presence.see(state));
+    return [
+      presence.awaySince !== null && { type: "notice", text: "Nobody seems to be there" },
+      { type: "stat", label: "Away", value: `${Math.round(away)} s` },
+    ];
+  });
+};
+```
+
+The manifest needs `events: [exp_progress, exp_received, mesos_gained, item_gained, stint_started, game_window_found, capture_resumed]` and `reads: []`.
+
+- **It begins with the `time` of a state.**
+- **Give it every state and every event** that can hold a sign, in the order in which they come.
+- **`awaySince`** is the time of the last sign once the player is away, after 120 seconds without one. `new Presence(time, { awayAfter: 300 })` waits longer.
+- **`see` and `hear` give the silence that a sign has just ended,** or `null`: its `start`, `end`, `sign` (such as `"another map"`), and `away`, whether it was long enough.
+- **`sign(time, words)`** is for a sign that only your plugin knows, such as a click on its button.
+- **It knows only what your plugin gets.** Windows count without being named in `reads`; EXP, HP and the map are always read.
+
+### The rows of a player's shop
+
+The mouse and the description of an item cover some rows, and those are `null` in `state.values.player_shop`. The window shows six rows at a time, so a row on the second page looks like one on the first. Two helpers mend that:
+
+```js
+export default (leafpeek) => {
+  const { RememberedShop, ShopSlots } = leafpeek.helpers;
+  const shop = new RememberedShop({ isItem: (name) => leafpeek.items.allNamed(name).length > 0 });
+  const slots = new ShopSlots();
+
+  leafpeek.draw((state) => {
+    shop.follow(state);
+    slots.follow(state);
+    if (!state.values.player_shop?.visible) return []; // no shop is in sight
+    return [
+      { type: "row", pieces: [{ text: slots.pageText() }] },
+      ...shop.rows.map(({ entry, remembered }, at) => ({
+        type: "row",
+        pieces: [{ text: `${slots.rowText(at)}: ${entry?.name ?? "covered"}` }],
+        tone: remembered ? "remembered" : "neutral",
+      })),
+    ];
+  });
+};
+```
+
+The manifest needs `reads: [player_shop, descriptions]` and `tables: [items]`.
+
+Give both every state, also those without a shop: so they know when it was closed. `RememberedShop` keeps its rows for 2 seconds more, since a picture can miss the window.
+
+**`RememberedShop`** is **for showing only.** A covered row can have been sold meanwhile. What you save, count or compare must come from `state.values.player_shop`.
+
+- **`rows`** are the places of the list, from the top. Each has its `entry` (the row, or `null`), `remembered`, `readAt`, `coveredSince`, `left` (its page was turned away since) and `byBar` (the scroll bar said which page it is on).
+- **`page` and `pages`** say which page is in sight and how many there are. A page is `"top"`, `"bottom"`, or the bar's `scroll_position` between them.
+- **`underMouse`** is the place whose description is open, where that is certain.
+- **`isItem`** says whether an item has a name. With it, a row that was sold is forgotten as soon as the description over its place names another item. `movedFrom` is then the first place that is no longer as it was. Without it, `new RememberedShop()`, such a row
+  stays until its place reads again.
+
+**`ShopSlots`** knows the true place of a row.
+
+- **`rowText(at)`** is `7`; `7?` where that is only likely, since a longer list is still possible; and `?+1` where the page is not known. `pageText()` is `page 2 of 3`.
+- **`spot(at)`** is what to keep of a row. `slotOf(spot, slots.pages)` gives its `number` and whether it is `certain`, also later, when more pages were seen.
+- **`number`** grows when the list is another one: what you kept by page is then of the old one.
+- **`length`** says how many of the rows in sight belong to the list. The others are empty places below it.
+
+### Any other list under the mouse
+
+`covered.remember` does the same for a list of your own choice. This one is the inventory:
+
+```js
+export default (leafpeek) => {
+  const { covered } = leafpeek.helpers;
+  let memory = null;
+
+  leafpeek.draw(({ values }) => {
+    const inventory = values.inventory;
+    if (!inventory?.visible) {
+      memory = null; // another window may open next
+      return [];
+    }
+    const { tab, slots } = inventory.value;
+    const picture = slots.map((slot) => ({ entry: slot.name && { name: slot.name, count: slot.count }, place: slot.place }));
+    const found = covered.remember(memory, [tab, values.inventory_part?.value], picture, inventory.read_at);
+    memory = found.memory;
+    return found.places.filter(({ entry }) => entry).map(({ entry, remembered }) => ({
+      type: "row",
+      pieces: [{ text: `${entry.count} ${entry.name}` }],
+      tone: remembered ? "remembered" : "neutral",
+    }));
+  });
+};
+```
+
+The manifest needs `reads: [inventory]`.
+
+- **You hand it** the memory of the picture before, a key, the list as it reads now, and when it was read. The key is what says which part of the list is in sight, with `null` for what does not read.
+- **You get** the `memory` to keep, and the `places` to show. Each has `entry`, `place`, `readAt` and `remembered`.
+- **Something old is shown only while the list has surely not moved:** the key is the same, at least one place reads as before and none otherwise, and the entries would fit at no other place of the list.
+- **A fifth argument changes how lists are compared:** `same(now, before)`; `complete(now, before)`, which fills an entry that reads in part; `shifts`, by how many places the list can scroll; and `unknownDiffers: true`, for which a key that does not read counts as a change.
+- **`covered.unmoved(memory, key, picture, rule)`** only asks whether the list has moved. **`covered.pairs(memory.places, picture)`** lists the entries that read in both.
+
+### Places in the shop's window
+
+`shopWindow` has the numbers of the window of a player's shop, in pixels of the game's interface. `state.areas` says where the window is and how large such a pixel is. This draws a line beside the third row:
+
+```js
+export default (leafpeek) => {
+  const { firstRow, pitch } = leafpeek.helpers.shopWindow;
+
+  leafpeek.draw(({ areas, values }) => {
+    const window = areas.player_shop;
+    if (!window || !values.player_shop?.visible) return [];
+    const x = window.x + firstRow.x * window.scale;
+    const y = window.y + (firstRow.y + 2 * pitch) * window.scale;
+    return [{ shape: "line", x1: x, y1: y, x2: x, y2: y + firstRow.height * window.scale, tone: "good" }];
+  });
+};
+```
+
+The manifest needs `reads: [player_shop]`.
+
+- **`rows`** is 6, how many are in sight at once. **`pitch`** is from the top of one row to the top of the next. **`scrollEnd`** is the `scroll_position` of a list scrolled to its end.
+- **`hoveredPoints(place)`** gives the two points where the mouse can be while a description shows, from the `place` of an entry in `state.values.descriptions`. They are in pixels of `state.areas.descriptions`.
+
+### Whether a look is new
+
+While the game stands still, a browser sends its last picture again. `read_at` goes on then, though nobody looked anew. `lookedAt(state, name)` is when a value was last read in a new look, or `null` when it never was. This counts each look at a shop once:
+
+```js
+export default (leafpeek) => {
+  let last = null;
+  let looks = 0;
+
+  leafpeek.draw((state) => {
+    const looked = leafpeek.helpers.lookedAt(state, "player_shop");
+    if (looked !== null && looked !== last) looks += 1;
+    last = looked;
+    return [{ type: "stat", label: "Looks at the shop", value: { number: looks } }];
+  });
+};
+```
+
+The manifest needs `reads: [player_shop]`.
+
+### The world and the channel in words
+
+```js
+export default (leafpeek) => {
+  let world = null;
+  let text = "";
+
+  leafpeek.on("whereabouts_changed", ({ data }) => {
+    text = leafpeek.helpers.whereaboutsInWords(data, world);
+    world = data.server;
+  });
+  leafpeek.draw(() => [text && { type: "notice", text }]);
+};
+```
+
+The manifest needs `events: [whereabouts_changed]` and `reads: []`.
+
+It says `world Windia, channel 3`, and `channel 5` when only the channel is another one. The second argument is the world that was known before.
+
+### Names of players
+
+```js
+export default (leafpeek) => {
+  const { sameName, compareLetters } = leafpeek.helpers;
+  let seller = null; // the last one that read
+
+  leafpeek.draw(({ values }) => {
+    if (!values.player_shop?.visible) return [];
+    const shop = values.player_shop.value;
+    if (shop.seller) seller = shop.seller;
+    else if (seller && compareLetters(seller, shop.seller_letters).against.length > 0) seller = null; // it is somebody else's shop
+    const own = sameName(seller, values.character_name_folded?.value);
+    return [{ type: "notice", text: own === null ? "Whose shop is this?" : own ? "Your own shop" : "Somebody else's shop" }];
+  });
+};
+```
+
+The manifest needs `reads: [player_shop]`.
+
+- **`sameName(one, other)`** takes a capital I and a small l for the same letter, since the status bar draws them alike. It is `null` when a name is missing.
+- **`compareLetters(name, letters)`** is for a seller's name of which a part is covered. `player_shop.seller_letters` has the letters that still read. It gives the places in the name, from 0, that `agree`, and those that they are `against`. One letter against a
+  name is enough to rule it out. Letters that agree prove little, since many names have an `e` in the same place.
+- **Names are other players' own.** Never write one into the log or into a report.
+
 ## Writing one
 
 **From version 0.4 on a plugin speaks LeafPeek's messages itself,** in any language: one JSON object a line, as ["In another language"](#in-another-language) says. [for-developers.md](for-developers.md#as-a-plugin) has a whole one of 15 lines.
 
 **The kit for Python (`from leafpeek.plugin import …`) belongs to version 0.3** and does not come with 0.4: LeafPeek is no Python package any more. This page still shows most things with it, since each part, setting and limit is the same in the messages. `state.values` in an example is `values` in the message `state`, `Row(…)` is `{"type": "row", …}`, and so on.
 
-A plugin is a folder with two files. `plugin.yaml`:
+A plugin is a folder with two files. The folder's name is the plugin's: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`, such as `kill-counter`. LeafPeek
+leaves out a plugin with any other name, with a line in the log saying why. `plugin.yaml`:
 
 ```yaml
 title: Kill Counter
-short_title: Kills               # optional: its name on the dock's chip, at most 16 letters
+short_title: Kills               # optional: its name in the dock, at most 16 letters
 command: [python, main.py]       # "python" is the player's own: python3 on a Mac, python.exe on Windows; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
 reads: []                        # which panels of the game it takes values from ("What your plugin reads", below)
@@ -69,8 +779,12 @@ that needs to know where things stand reads the state, and does not wait for `st
 events that wait for a slow plugin are in docs/design.md, section 7.6.
 The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
-`title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
-plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
+`title` is text of 1 to 40 letters, of which at least one can be seen, without a line break or a hidden sign, such as one that turns the writing direction. It may not be `LeafPeek` or the title of a plugin that comes with
+LeafPeek, whatever its capitals and spaces. `short_title` keeps to the same, and may not be such a plugin's short title either. On the overlay your plugin's title has the word "file" before it, since it did not come with
+LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it.
+
+`command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
+plugin out, with a line in the log saying why. `short_title` is optional; one that is not text, is over 16 letters or breaks the rules above is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.
 
 `main.py`, drawn with UI parts and tones:
@@ -248,7 +962,7 @@ plugin.run()
   - `answer`: `"same"` where the name in the window is proved to be the shop's seller, `"other"` where it is another one, `"not_enough"` where too little of it can be seen, and `"in_part"` where the window is there and cannot be read, as when something covers a part of it, or when there are two.
   - `seller`: the name, with `"same"` alone. The name of another player is never given out.
   - It speaks of its own picture. A window that was open before the shop can be that of a player with a name much alike, so the Market Analyzer takes the name only when it saw the shop without the window first, and in two new pictures in a row.
-- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 - The game's window "To sell" is open while `state.areas` has `to_sell`. Its value `state.values["to_sell"]` counts only while it is `visible`: LeafPeek keeps the last one after the window has closed, as it does every value. The window opens when the player lets go of an item over their own shop. The game does not write which item it is for (see `dragged_item`), and LeafPeek does not read the numbers typed there.
   - `bundle`: `True` while the box "SELL IN A BUNDLE" is ticked, `False` while it is not, `None` while the pointer covers the words that tell it.
@@ -266,7 +980,8 @@ plugin.run()
 
 ## What your plugin reads
 
-LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
+LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs.
+**Your plugin gets the values of those panels and of no other,** also while another plugin has more read:
 
 ```yaml
 reads: [player_shop, descriptions]
@@ -274,7 +989,7 @@ reads: [player_shop, descriptions]
 
 | Panel | Values | Events that are told from it |
 |---|---|---|
-| `status_bar` (always read) | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
+| `status_bar` (always read) | `level`, `exp`, `exp_percent`, `exp_format` (how the game writes the EXP), `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
 | `minimap` (always read) | `map`, `minimap_edge`, `minimap_bottom` (where it ends below) | `value_changed:map` |
 | `change_channel` (always read): the window "Change Channel" | `channel_window`, what the open window shows; take `server` and `channel` instead, which are kept while they can be right | `whereabouts_changed` |
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
@@ -286,14 +1001,15 @@ reads: [player_shop, descriptions]
 | `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 
-- **An event brings its panels.** A plugin with `events: [mesos_gained]` need not name `gain_messages`. Name what you take from `state.values` and `state.unread`.
+- **A value of a panel that you do not name** is not in `state.values`, and its parts that do not read are not in `state.unread`. It is as if the panel had never been read. LeafPeek 0.4.0 and earlier passed on whatever was read for any plugin.
+- **An event brings its panels to be read,** and not to your plugin: with `events: [mesos_gained]` and no `gain_messages` in `reads` you get the event, and no `gain_lines`. Name what you take from `state.values` and `state.unread`.
 - **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
-- **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
+- **Without the line everything is read** while your plugin is on, and your plugin gets all of it, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
 - **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
 - **The map is read during announcements too.** While one runs across the top of the game, `map`, `minimap_edge` and `minimap_bottom` stay as they are, and a map that the player comes to is told as always. A minimized minimap has no name then, and in a browser's pictures the minimap is not found.
-- **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
+- **You still know that a window is open.** `state.areas` has the place of each open panel, named or not. The `reason` of an area whose panel nobody needs is `not_needed`; where another plugin has it read, `reason` says how that went. Either way `state.values` has nothing of a panel that you do not name.
 - **The world and the channel are always read.** `server`, `channel` and the event `whereabouts_changed` come from the screen before the game and from the window "Change Channel", so `reads` need not name anything for them.
-- **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
+- **A panel that you forgot to name** is missing at once, whichever other plugins are on.
 
 ## Problems, and their end
 
@@ -416,21 +1132,32 @@ numbers that JavaScript and Python's floats hold exactly. `true` and `false` are
 places and sizes at most 20,000 pixels from 0.
 
 **Values** (`Cell` in the kit; a plain `str` is text and an `int` or `float` a number) are what a table cell, a pair's right
-side or a stat's figure holds. In JSON a value is a string or an object:
+side or a stat's figure holds. In JSON a value is a string or an object, whose fields may all be left out. What is drawn without one stands in round brackets:
+
+<!-- The values below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Field | What |
 |---|---|
 | `text` | text |
-| `number`, `decimals` | a number with thousands separators and 0 to 3 decimals (0) |
-| `price`, `approx` | mesos, at least 0, in a short form where space is tight (744K, 1.38M) and exact on hover; `approx` puts `~` before it |
-| `price_range` | `[low, high]` mesos, 0 ≤ low ≤ high: "744K – 1.38M"; `approx` applies |
-| `time`, `time_form` | a moment as UTC seconds since 1970, in the years 1 to 9999 (−62,135,596,800 to 253,402,300,799); `clock` (the default: date and time in the player's time zone) or `age` ("53 s ago") |
-| `button` | `{"text", "id"}`: a button; a click sends the `id` (in the kit, `Button(text, action, id=None)`) |
+| `number` | a number, with thousands separators |
+| `price` | a number from 0, of mesos, in a short form where space is tight (744K, 1.38M) and exact on hover |
+| `price_range` | `[low, high]`, two numbers, of mesos: "744K – 1.38M" |
+| `time` | a number from −62,135,596,800 to 253,402,300,799, a moment as UTC seconds since 1970, in the years 1 to 9999 |
+| `button` | a `button`, whose click sends its `id` |
+| `decimals` | a whole number from 0 to 3 (`0`), of a `number` |
+| `approx` | `true` or `false` (`false`), puts `~` before a `price` or `price_range` |
+| `time_form` | `clock` or `age` (`clock`), date and time in the player's time zone, or "53 s ago" |
 | `spark` | 2 to 200 numbers, evenly spaced: a small line chart; `text` with it describes it |
-| `unit`, `note` | short text after the figure; a second line under it |
-| `tone`, `strength`, `mark`, `chip` | the value's tone; `chip: true` fills it with the tone's colour |
-| `hint` | text shown on hover |
-| `item` | in a table's cell with a `text` or `button`: the game's item it is about, by its ID (a whole number from 1) or its exact name (text), to show the item's icon beside it |
+| `unit` | text, short, after the figure |
+| `note` | text, in a second line under it |
+| `tone` | a tone (`neutral`) |
+| `strength` | a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; 0 is drawn neutral |
+| `mark` | a mark (`auto`) |
+| `chip` | `true` or `false` (`false`), fills it with the tone's colour |
+| `hint` | text, shown on hover |
+| `item` | a whole number from 1, or text, in a table's cell with a `text` or `button`: the game's item it is about, by its ID or its exact name, to show the item's icon beside it |
+
+<!-- End of the values. -->
 
 A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
@@ -479,20 +1206,51 @@ in small letters.
 - **A section, table or chart does not pass its tone on.** The rows, series and parts inside look as they do in one with no tone.
 - **A toned input is not marked as wrong** for a screen reader, whatever its tone: the tone's word is read as the field's description.
 
-**Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
+**Parts.** Each is a JSON object with a `type`, and may have a `tone`. In square brackets are the fields that may be left out, in round ones what is drawn without them:
+
+<!-- The parts below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | `type` | Kit | Fields |
 |---|---|---|
-| `row` | `Row` | `pieces`: `{"text"}` or `{"button", "id"}`; [`mono`]: monospaced; [`wrap`]: drawn on as many lines as it needs; [`mark`] |
-| `pairs` | `Pairs` | `pairs`: `{"label", "value"}` lines, values right-aligned |
-| `stat` | `Stat` | `label`, `value` (its `unit` and `note` show under the figure) |
-| `progress` | `Progress` | `label`, `fraction` (0 to 1, or `null` when not known), [`text`] |
-| `notice` | `Notice` | `text` |
-| `table` | `Table`, `TableRow` | [`title`]; `columns` (1 to 12 titles); `rows`: `{"cells", [id], [detail], [tone]}`; [`sort`]: `{"column", "descending"}`, the column counted from 0; [`empty`]: shown when there are no rows; [`id`, `total`, `offset`]: paging |
-| `section` | `Section` | `title`, `parts`, [`folded`] |
-| `chart` | `Chart`, `Series`, `Band`, `Reference`, `TimeRange` | [`title`], [`kind`]: `price` or `number`, [`unit`], `series`, [`band`], [`references`], [`ranges`], [`range`], [`end`], [`empty`], [`clip`] |
-| `chips` | `Chips`, `Choice` | `choices`: `{"id", "text", [count]}`; [`chosen`]: an id |
-| `input` | `Input` | `id`, `button` (its text), [`placeholder`], [`value`] |
+| `row` | `Row` | `pieces`: a list of `piece`; [`mono`]: `true` or `false` (`false`), monospaced; [`wrap`]: `true` or `false` (`false`), drawn on as many lines as it needs; [`mark`]: a mark (`auto`) |
+| `pairs` | `Pairs` | `pairs`: a list of `pair`, whose values are right-aligned |
+| `stat` | `Stat` | `label`: text; `value`: a value, its `unit` and `note` show under the figure |
+| `progress` | `Progress` | `label`: text; `fraction`: a number from 0 to 1 or `null` when not known; [`text`]: text |
+| `notice` | `Notice` | `text`: text |
+| `table` | `Table` | [`title`]: text; `columns`: 1 to 12 texts, their titles; `rows`: a list of `table_row`; [`sort`]: a `sort`; [`empty`]: text, shown when there are no rows; [`id`]: an id, of a paged table; [`total`]: a whole number from 0, of a paged table: the rows in all; [`offset`]: a whole number from 0, of a paged table: where the rows sent start |
+| `section` | `Section` | `title`: text; `parts`: parts; [`folded`]: `true` or `false` (`false`) |
+| `chart` | `Chart` | [`title`]: text; [`kind`]: `price` or `number` (`number`); [`unit`]: text; `series`: a list of `series`; [`band`]: a `band`, a shaded usual range; [`references`]: a list of `reference`, level lines; [`ranges`]: a list of `range`, a choice of time spans; [`range`]: a whole number from 0 (`0`), the one chosen at first, 0 for the first of `ranges`; [`end`]: a number, the moment from which the ranges count back; [`empty`]: text, shown when there is nothing to draw; [`clip`]: a `clip`, limits the value axis |
+| `chips` | `Chips` | `choices`: a list of `choice`; [`chosen`]: an id, that of a choice |
+| `input` | `Input` | `id`: an id; `button`: text; [`placeholder`]: text; [`value`]: text |
+
+<!-- End of the parts. -->
+
+**What stands inside them.** The kit has a class for some of these too:
+
+<!-- The objects below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
+
+| What | Kit | Fields |
+|---|---|---|
+| `button`, in a value | `Button` | `text`: text; `id`: an id |
+| `piece`, of a row |  | a `text_piece` or a `button_piece` |
+| `text_piece`, of a row |  | `text`: text |
+| `button_piece`, of a row | `Button` | `button`: text; `id`: an id |
+| `pair`, in `pairs` |  | `label`: text; `value`: a value |
+| `table_row`, of a table | `TableRow` | `cells`: values, one for each column; [`id`]: an id, a click on the row sends it; [`detail`]: parts, shown under the row when it is clicked, on web pages; [`tone`]: a tone (`neutral`) |
+| `sort`, of a table |  | `column`: a whole number from 0, 0 for the first column; [`descending`]: `true` or `false` (`false`) |
+| `series`, of a chart | `Series` | `name`: text; `points`: a list of `point`; [`style`]: `line` or `dots` (`line`); [`tone`]: a tone (`neutral`); [`mark`]: a mark (`auto`) |
+| `point`, of a series |  | `[time, value]`, numbers |
+| `band`, of a chart | `Band` | `name`: text; `points`: a list of `band_point` |
+| `band_point`, of a band |  | `[time, low, high]`, numbers |
+| `reference`, of a chart | `Reference` | `name`: text; `value`: a number; [`tone`]: a tone (`neutral`) |
+| `range`, of a chart | `TimeRange` | `text`: text; `seconds`: a number above 0 or `null` for all of it |
+| `clip`, of a chart |  | [`low`]: a number; [`high`]: a number |
+| `choice`, of `chips` | `Choice` | `id`: an id; `text`: text; [`count`]: a number |
+| `follows`, of a shape: what it moves with |  | a `follows_row` or a `follows_description` |
+| `follows_row`, a row of a player's shop |  | `panel`: `"player_shop"`; `row`: a whole number from 0, among the rows in sight, 0 for the first; `read_at`: a number, that of the value that the shape was made from |
+| `follows_description`, the description under the mouse |  | `panel`: `"descriptions"`; `read_at`: a number, that of the value that the shape was made from |
+
+<!-- End of the objects. -->
 
 - **Table rows** have one value per column. A row with an `id` sends a click with it; its `detail` is parts shown under it
   when clicked (on the web; the overlay shows no details).
@@ -503,10 +1261,7 @@ in small letters.
   in all) and `offset` (where the rows sent start), with `offset` plus the rows sent at most `total`. A display shows a pager
   ("51–100 of 1,240"), and asking for another page sends the plugin a `page` message with the wanted offset; the plugin
   draws that page. Send it sorted, since a display does not sort a part of a table; an unpaged table is sorted by the display.
-- **Charts.** A series is `{"name", "points": [[time, value], …], [style]: "line" or "dots", [tone], [mark]}`; a `band` (a
-  shaded usual range) `{"name", "points": [[time, low, high], …]}`; a reference (a level line) `{"name", "value", [tone]}`;
-  a range (a choice of time span) `{"text", "seconds"}`, with `null` seconds for all of it, counted back from `end`.
-  `clip`, `{[low], [high]}`, limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
+- **Charts.** A range counts its seconds back from `end`. A `clip` limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
   sends nothing. The web page writes each reference's name beside the chart, at its line's height or as near as the other names
   allow. References of exactly one value share one name, with a figure they all end in written once: "Highest 45.82" and
   "Lowest 45.82" become "Highest and Lowest 45.82". A name longer than half the chart ends in "…", so keep names short.
@@ -514,13 +1269,17 @@ in small letters.
   Enter, sends an `input` message with the text; the overlay never draws an input, since that needs the keyboard.
 - **Nesting.** Parts hold parts only in a `section` and in a table row's `detail`, at most 3 levels deep.
 
-**Shapes on the game** (optional fields in brackets, defaults in round brackets):
+**Shapes on the game,** with the same brackets:
+
+<!-- The shapes below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Shape | Kit | Fields |
 |---|---|---|
-| `outline` | `Outline` | `x`, `y`, `width`, `height`, [`tone`], [`thickness`]: 1 or 2 (1), [`colour`] |
-| `label` | `Label` | `x`, `y`, `text`, [`tone`], [`strength`], [`mark`], [`style`]: `plain` or `chip` (`plain`), [`size`] (12), [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`), [`colour`], [`background`] (a chip's only) |
-| `line` | `Line` | `x1`, `y1`, `x2`, `y2`, [`tone`], [`thickness`], [`colour`] |
+| `outline` | `Outline` | `x`: pixels; `y`: pixels; `width`: pixels; `height`: pixels; [`tone`]: a tone (`neutral`); [`thickness`]: a whole number from 1 to 2 (`1`), nothing between them; [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, what it moves with: a row of a player's shop, or the description under the mouse |
+| `label` | `Label` | `x`: pixels; `y`: pixels; `text`: text; [`tone`]: a tone (`neutral`); [`strength`]: a whole number from 0 to 3 (`3`), only with the tones `good` and `bad`; [`mark`]: a mark (`auto`); [`style`]: `plain` or `chip` (`plain`); [`size`]: pixels from 4 (`12`), how high its letters are; the overlay draws them at most 40 times the scale of the interface high; [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`background`]: a colour such as `#00ff00`, a chip's only; [`follows`]: a `follows`, as an outline's |
+| `line` | `Line` | `x1`: pixels; `y1`: pixels; `x2`: pixels; `y2`: pixels; [`tone`]: a tone (`good`), unlike the other shapes, since a line without a colour was green before there were tones; [`thickness`]: a whole number from 1 to 2 (`1`); [`colour`]: a colour such as `#00ff00`, in place of a tone; [`follows`]: a `follows`, as an outline's |
+
+<!-- End of the shapes. -->
 
 `box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`. In Python a plugin may still
 yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); their other fields (a `thickness`, `dash`, `face`,
@@ -528,19 +1287,40 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
+**Shapes that go along.** Any shape may also have `follows`, which says what it belongs to. LeafPeek then moves it with each picture, also between two states, so
+your plugin need not draw anew when a window is dragged or a list is scrolled. Two things can be followed:
+
+| What | `follows` |
+|---|---|
+| a row of a player's shop | `{"panel": "player_shop", "row": 2, "read_at": 812.4}` |
+| the description of the item under the mouse | `{"panel": "descriptions", "read_at": 812.4}` |
+
+- **`row`** is the row's number among those in sight, from 0. **`read_at`** is that of the value in the state from which you made the shape.
+- **Give the place where the shape belongs in that state.** LeafPeek moves it from there.
+- **In doubt the shape is hidden,** so that no price stands beside the wrong item: when its row is gone, when another item's description stands there, or when nothing
+  shows any more where the row went. It comes back when the row reads again. A shape made from a value that is more than 2 seconds old, and no longer the last, is hidden too.
+- **Your plugin is not told** where its shape went, or that it is hidden.
+- With LeafPeek 0.4.0 and earlier only LeafPeek's own plugins could use it: a drawing with `follows` was refused there. The kit for Python has no field for it; in another
+  language it is a field of the shape.
+
 **Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
+
+<!-- The limits below are written by `cargo dev elements` from rust/types/src/ui/elements.json. -->
 
 | Limit | Value | What counts |
 |---|---|---|
-| shapes | 2,000 | shapes |
-| panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
-| shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
-| chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
-| ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
-| buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
-| button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
+| `shapes` | 2,000 | Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. |
+| panel entries, `entries` | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. |
+| chart points, `points` | 4,000 | Each series point, each band's point and each spark number. |
+| `letters` | 20,000 | Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice. |
+| `ids` | 200 | Everything that can be clicked, typed in or paged. |
+| buttons in rows, `buttons` | 30 | The buttons in `row` parts: each is a window of its own on the overlay. |
+| one text, `one_text` | 500 letters | Every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it. |
+| button text, `button_text` | 40 letters | A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range. |
+| one id, `one_id` | 500 letters | Its letters count among the letters of the drawing too. |
+| `data` | 200,000 bytes | The drawing's `data`, written as JSON. The overlay never gets it. |
+
+<!-- End of the limits. -->
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
 every id at its longest, is 992,282 bytes, under the 1 MB a message may be, and LeafPeek checks it in about 16 ms. Higher
@@ -554,29 +1334,26 @@ letters with buttons may now pass the limit.
 A **letter** is one Unicode code point, as Python's `len` counts. In JavaScript count `[...text].length`, not `.length`, which
 counts a letter outside the basic range (such as most emoji) twice.
 
-## NumPy's threads
+### What the overlay takes
 
-**With the kit of version 0.3 alone.**
+The host checks each drawing before it passes it on. The overlay is getting a check of its own, by the same description and with the same code, since a page in
+the browser may send it anything. The function for it is there (`rust/types/src/ui/check/view.rs`), but the overlay does not call it yet.
 
-Under `leafpeek run` (and `leafpeek browser-app`) your plugin starts with `OPENBLAS_NUM_THREADS=1`, unless the player set
-another value before starting LeafPeek. NumPy's OpenBLAS (on Windows and Linux, and on a Mac with macOS before 14 or NumPy
-before 2.0) reserves memory for each thread it starts (about 30 MB per logical processor, measured on Windows), on the computer the game runs on, as
-soon as NumPy is imported. NumPy 2.0 or later on macOS 14 or later uses Accelerate, and the setting does nothing there.
+It keeps to what `view` in `rust/types/src/ui/elements.json` says of each field: the least, the most, and what happens beyond. A mistake in one plugin's panel
+or shapes costs only that plugin's drawing. A mistake beside the drawings, such as a scale of 100, refuses the whole view. A key that nobody listed is dropped.
 
-A plugin doing heavy number work can raise it for itself, by assigning it before its first import of NumPy, of anything that
-imports NumPy (such as `cv2`), or of anything from `leafpeek` (the plugin kit imports NumPy):
+Some things are stricter than for a plugin:
 
-```python
-import os
-if os.environ.get("OPENBLAS_NUM_THREADS") == "1":  # LeafPeek's default; a value the player set, other than 1, is kept
-    os.environ["OPENBLAS_NUM_THREADS"] = "4"
+- **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row
+  keeps a colour that is no tone's, which the host leaves in it. A row without a type inside a section or a `detail` is drawn as the line "Needs a newer
+  LeafPeek", since the host passes it on as it came.
+- **A title** of which nobody sees anything, or one with a hidden sign or a line break, refuses the view, and so does a hidden sign in a group's description. Such a short title counts as not there.
+- **A label** is drawn at most 40 times the scale of the interface high. A larger one is made smaller.
+- **No plugin is named `core`,** and a view in which one is gets refused.
+- **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That
+  one, and each after it that draws something, is left out. What belongs to a hidden group counts too.
 
-from leafpeek.plugin import Plugin
-```
-
-OpenCV has its own thread pool, set with `cv2.setNumThreads`, which this setting does not control. A program that starts
-LeafPeek's host without the `leafpeek` command (building `leafpeek.Host`, or calling `leafpeek.tools.run.play` as
-`examples/web_page.py` does) gets no limit, for itself or its plugins, unless it sets one.
+A view at every limit, 925,168 bytes, is checked in about 2.6 ms (a release build on the project's Mac, 2026-12-29).
 
 ## Settings
 
@@ -725,7 +1502,7 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`report` in it is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
+`report` beside `data` in the message `draw` is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
 
 **What a page hands a plugin.** A web page that runs LeafPeek's reader (docs/displays.md) can hand a plugin something to show that it has from elsewhere, such as what other players hold:
 
@@ -757,9 +1534,9 @@ When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPe
 
 On a Mac, **no program of a plugin may ask at the terminal itself** (`/dev/tty`), as `ssh` does for a password. If LeafPeek was started in a terminal, macOS halts such a program without a word, and a plugin that waits for it waits too. Up to version 0.4.0 it was told at once that there is no terminal. Giving it `stdin=subprocess.DEVNULL` does not help, since it opens the terminal by itself. Tell it not to ask, as `ssh -o BatchMode=yes` does, or start it with `start_new_session=True`: it then has no terminal, but is not ended with the plugin either.
 
-On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). Such a program, like any other, is given its three streams as said above.
+On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured). Such a program, like any other, is given its three streams as said above.
 
-Do not use `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`. The program then outlives the plugin too, but it has no console, so every console program it starts needs a new one. The `python.exe` of a virtual environment always starts one: the real Python. On Windows 11 the new console can come from Windows Terminal: on a busy computer such a program was seen to start more than 40 seconds late, and hidden consoles stayed behind.
+Do not use `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`. The program then outlives the plugin too, but it has no console, so every console program it starts needs a new one. The Python of a virtual environment always starts one: the real Python. On Windows 11 the new console can come from Windows Terminal: on a busy computer such a program was seen to start more than 40 seconds late, and hidden consoles stayed behind.
 
 ```python
 import os
@@ -791,7 +1568,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
 - **On a server, folders LeafPeek knows are written by name**, in your plugin's own lines too: `<folder>` for the player's, `<plugins>` for
-  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel and web panel are treated
+  the operator's plugins, `<python>` for the program's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel and web panel are treated
   the same way, an error in `draw` included; ids, shapes and `data` are not. This includes an `input`'s `value`: a player who sends it
   unchanged sends your plugin `<folder>/x`, and not the path, so do not put such a path there. Other paths you write stay, so leave
   them out: the player can read them. The times are in the player's time zone when the server gives it.
@@ -821,42 +1598,6 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 The core does the same: when a plugin draws something that cannot be drawn, its problem line and the core's log name the place and
 the kind of value (`panel 2, notice: text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
 
-## In the host's own Python
-
-**This is about version 0.3 alone.** In 0.4 only the plugins that come with LeafPeek run in a browser, inside its program.
-
-In a browser, Python can start no programs, so a program there can run plugins inside its own Python (docs/displays.md, "Without threads").
-LeafPeek's four plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
-`plugin.run()`. `leafpeek run` always starts programs, and nothing below concerns it.
-
-**What is different there:**
-
-- **Code after `plugin.run()` runs at the start,** since `run()` only hands the plugin over and returns. Close and save in `on_end`.
-  A file may call `run()` once.
-- **Files beside `main.py` cannot be imported** (`import helper`), as the plugin's folder is not on Python's import path.
-- **The working folder is the host's.** Use `plugin.data_folder` for your files, and `Path(__file__).parent` for what comes with the plugin.
-- **A class of `main.py` cannot be pickled,** because Python looks for it in `__main__`, which is another file.
-- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log. Each plugin has its own level and handlers on
-  Python's root logger. Do not use `logging.config.dictConfig` or `fileConfig`: they close every log there is, LeafPeek's too.
-- **`sys.exit` and errors** end the plugin's run with the same words in its log as for a program. The number is written as you gave it, where a system may keep only a
-  part of a program's: `sys.exit(-1)` is 255 on a Mac. A file may end with `sys.exit(plugin.run())`: without a number, or with 0, that exit does nothing here.
-- **An error's place is in LeafPeek's log too:** `the plugin … broke at plugin.py:310 …`, with the files of LeafPeek alone and without the error's message. The plugin's own log stays in the
-  browser's memory.
-- **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
-
-Each run begins with nothing remembered, and what the last one held is freed, an open database too.
-
-**Your files in a browser.** Where the page keeps the player's data (docs/displays.md, "Keeping a player's data"), the files in `plugin.data_folder` are copied into the browser's database between two of the host's steps, about a second
-after they changed. So whatever your function leaves in the folder when it returns is what is there after a crash.
-
-- **End a transaction before you return.** Between two steps SQLite must have no journal file, so do not leave one open, and do not set `journal_mode` to `memory`, `off` or `wal`.
-- **A changed file is copied whole.** Several small files are better than one large one that changes often.
-- **A file counts as changed** by its size and its time. Do not set a file's time yourself.
-
-**Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
-modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
-written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints or logs while the plugin runs goes to the plugin's log.
-
 ## In another language
 
 One JSON object per line. The plugin reads them on standard input and answers on standard output. Standard error goes to its log, a line
@@ -864,14 +1605,14 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 
 | From the host | Holds |
 |---|---|
-| `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
+| `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them), `development` (`true` in LeafPeek's development mode, in which it takes a plugin's `report`; missing otherwise) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
 | `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time`, `unread` (a list of `reader`, `part`, `code`, `facts`, `place`; see "Parts that do not read") |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
-| `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page or without threads |
+| `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page |
 | `goodbye` | nothing; save and end within 2 seconds |
 
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as
@@ -905,6 +1646,8 @@ or send `null`, for none; an empty list is a page with nothing on it. Its places
 
 `overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
 `null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
+
+`report` is optional, and taken in development mode from LeafPeek's own plugins alone. No page and no program gets it. It can be any JSON value, up to the size of `data`, and `null` says that there is none.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

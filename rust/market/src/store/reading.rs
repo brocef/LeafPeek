@@ -17,6 +17,7 @@ use crate::ordered::Ordered;
 use crate::shops::ShopId;
 use crate::slot_sales::can_be_rows;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
+use crate::spot_price::SpotPrices;
 use crate::stacks::whole_stack;
 use crate::worlds::counts_for;
 
@@ -555,7 +556,8 @@ impl Store {
     }
 
     /// The rows of an item in the newest record of the player's own shop that lists it, and when that record was last seen. None when no visit marked as the own
-    /// shop lists it, and in an older database opened for reading only, where no visit is marked.
+    /// shop lists it, and in an older database opened for reading only, where no visit is marked. Rows for the player's own spot are passed over, and so is a record
+    /// that has no other.
     pub fn own_listings(&self, name: &str, world: Option<&str>) -> Answer<Option<(f64, Vec<OwnRow>)>> {
         if self.lacks.own {
             return Ok(None);
@@ -566,9 +568,21 @@ impl Store {
             let row = OwnRow { price: line.field(4)?, per_bundle: line.field(5)?, sold: line.truth(6)?, category: line.name(7)?, id: line.field(8)? };
             Ok((line.whole(0)?, line.number(1)?, line.name(2)?, line.text(3)?, row))
         })?;
-        let rows = self.of_world(world, rows, |(_, _, seller, server, _)| (seller, server.as_deref()))?;
+        let mut rows = self.of_world(world, rows, |(_, _, seller, server, _)| (seller, server.as_deref()))?;
+        let spots = SpotPrices::of(name);
+        rows.retain(|(.., row)| !each(&row.id, &row.price, &row.per_bundle).is_ok_and(|each| spots.has(each)));
         let Some(&(newest, seen, ..)) = rows.first() else { return Ok(None) };
         Ok(Some((seen, rows.into_iter().filter(|(visit, ..)| *visit == newest).map(|(.., row)| row).collect())))
+    }
+
+    /// Whether the player's own shop had the item at all, for whatever price.
+    pub fn own_had(&self, name: &str, world: Option<&str>) -> Answer<bool> {
+        if self.lacks.own {
+            return Ok(false);
+        }
+        let query = "select distinct v.seller, v.server from listings l join visits v on v.id = l.visit where l.name = ? and v.own = 1";
+        let shops = self.ask(query, &[&name], |line| Ok((line.name(0)?, line.text(1)?)))?;
+        Ok(!self.of_world(world, shops, |(seller, server)| (seller, server.as_deref()))?.is_empty())
     }
 
     /// An item's noticed sales since then, the first one first.

@@ -8,6 +8,8 @@ use types::{Json, Object};
 
 use python::sha256;
 
+use crate::through_overlay::{Way, some_went};
+
 /// Sends a message, and gives the answers.
 type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
 
@@ -27,8 +29,17 @@ fn begun(book: &str, web: bool) -> Result<Send, String> {
     Ok(send)
 }
 
+/// Whether a state holds a value or an unread part that is of no panel of LeafPeek's.
+fn has_a_strange_name(state: &Json) -> bool {
+    let readers = || reader::analysis::ALL.iter().flat_map(|panel| panel.readers());
+    let values = state.get("values").and_then(Json::object);
+    let unread = state.get("unread").and_then(Json::list).unwrap_or_default();
+    values.is_some_and(|values| values.names().any(|name| !host::plugins::OF_THE_ENGINE.contains(&name) && !readers().any(|one| one.produces().contains(&name))))
+        || unread.iter().filter_map(|part| part.get("reader")?.text()).any(|name| !readers().any(|one| one.name() == name))
+}
+
 /// The value that a change makes of the one before.
-fn changed(before: &Json, change: &Json) -> Result<Json, String> {
+pub fn changed(before: &Json, change: &Json) -> Result<Json, String> {
     let Some(changes) = change.get("~").and_then(Json::object) else { return Ok(change.clone()) };
     let gone = change.get("-").and_then(Json::list).unwrap_or_default();
     match before {
@@ -101,23 +112,23 @@ fn checksum(answer: &Json) -> String {
     sha256::of(closely(&plain(answer, true)).as_bytes()).chars().take(16).collect()
 }
 
-/// The first place where two answers differ, in words.
-fn difference(python: &Json, rust: &Json, at: &str) -> Option<String> {
-    match (python, rust) {
-        (Json::Object(one), Json::Object(other)) => {
-            let missing = other.names().find(|name| !one.has(name)).map(|name| format!("{at}/{name}: only Rust has it"));
-            let inside = |(name, value): (&str, &Json)| match other.get(name) {
-                Some(there) => difference(value, there, &format!("{at}/{name}")),
-                None => Some(format!("{at}/{name}: only Python has it")),
+/// The first place where two answers differ, in words. `who`: whose the two are.
+pub fn difference(who: (&str, &str), one: &Json, other: &Json, at: &str) -> Option<String> {
+    match (one, other) {
+        (Json::Object(ours), Json::Object(theirs)) => {
+            let missing = theirs.names().find(|name| !ours.has(name)).map(|name| format!("{at}/{name}: only {} has it", who.1));
+            let inside = |(name, value): (&str, &Json)| match theirs.get(name) {
+                Some(there) => difference(who, value, there, &format!("{at}/{name}")),
+                None => Some(format!("{at}/{name}: only {} has it", who.0)),
             };
-            one.iter().find_map(inside).or(missing)
+            ours.iter().find_map(inside).or(missing)
         }
-        (Json::List(one), Json::List(other)) => {
-            let inside = one.iter().zip(other).enumerate().find_map(|(place, (one, other))| difference(one, other, &format!("{at}/{place}")));
-            inside.or_else(|| (one.len() != other.len()).then(|| format!("{at}: Python has {}, Rust {}", one.len(), other.len())))
+        (Json::List(ours), Json::List(theirs)) => {
+            let inside = ours.iter().zip(theirs).enumerate().find_map(|(place, (one, other))| difference(who, one, other, &format!("{at}/{place}")));
+            inside.or_else(|| (ours.len() != theirs.len()).then(|| format!("{at}: {} has {}, {} {}", who.0, ours.len(), who.1, theirs.len())))
         }
-        _ if python == rust => None,
-        _ => Some(format!("{at}:\n    Python {}\n    Rust   {}", python.written(), rust.written())),
+        _ if one == other => None,
+        _ => Some(format!("{at}:\n    {:6} {}\n    {:6} {}", who.0, one.written(), who.1, other.written())),
     }
 }
 
@@ -131,6 +142,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         return Err("this is no book of format 1".to_owned());
     }
     let (mut run, mut send) = (String::new(), begun(&book, false)?);
+    let (way, plugin) = (Way::new()?, if book == "plugin debugger" { "debugger" } else { "party_quester" });
     let (mut state, mut answer) = (Json::Null, Json::Null);
     let (mut equal, mut step, mut different) = (0, 0, Vec::<String>::new());
     for (number, line) in (2..).zip(lines) {
@@ -148,7 +160,13 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             state = given.clone();
         }
         given = unpacked(&given);
-        let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, compared));
+        // Some runs show the Debugger readers of somebody else's extension. The core hands no such thing to a plugin that says what it reads, but the Debugger's own
+        // code for it is compared all the same
+        if !has_a_strange_name(&given) {
+            given = web::plugins::as_it_gets(plugin, &given);
+        }
+        let sent = send(&given).and_then(|sent| sent.iter().try_for_each(|message| way.take(plugin, message)).map(|()| sent));
+        let rust = sent.map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
             rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))
         } else {
@@ -156,7 +174,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
                 answer = changed(&answer, python)?;
             }
             let python = if python.is_null() { Json::Null } else { compared(&unpacked(&answer)) };
-            rust.map(|rust| difference(&python, &rust, ""))
+            rust.map(|rust| difference(("Python", "Rust"), &python, &rust, ""))
         };
         let why = why.unwrap_or_else(|why| Some(format!("could not be asked: {why}")));
         let Some(why) = why else {
@@ -175,5 +193,5 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     }
     println!("{book}: {equal} steps equal, {} runs differ", different.len());
     different.iter().take(20).for_each(|run| println!("  DIFFERENT: {run}"));
-    Ok(equal > 0 && different.is_empty())
+    Ok(some_went() && equal > 0 && different.is_empty())
 }

@@ -141,7 +141,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code (`rust/server/src/page_link.rs` and `rust/server/src/page_link/`; in version 0.3 `leafpeek/host/page_link.py`) and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -267,7 +267,7 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. Only these two may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -323,7 +323,7 @@ pub trait StopRequests {                   // every way the system asks this pro
 
 - A **process group** (POSIX) is a set of programs that can be sent one signal together. On POSIX a child starts as the leader of a new
   group, which holds it and everything it starts. It is never started by a copy of LeafPeek's own process (`fork`): macOS now and then ended such a copy
-  before the plugin's program had begun, when another thread was just using a part of the system for the first time (3 of 49 starts, 2026-12-28; `rust/mac/src/posix.rs`). `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
+  before the plugin's program had begun, when another thread was just using a part of the system for the first time (3 of 49 starts, 2026-12-28; `rust/mac-dev/src/processes.rs`). `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
   made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
@@ -433,7 +433,7 @@ assume the picture is clean.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the `objc2` packages.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
-  start on an even or an odd pixel. Nothing is copied on the way: macOS' bytes are read where they are, and the game's own pixels, without the title bar, are written once (`Taken` in `rust/mac/src/grab.rs`, 2026-12-28). A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac/src/capture.rs`): it takes the window that the last look
+  start on an even or an odd pixel. Nothing is copied on the way: macOS' bytes are read where they are, and the game's own pixels, without the title bar, are written once (`Taken` in `rust/mac-dev/src/grab.rs`, 2026-12-28). A picture between two looks (5.5) is asked for in the same way, but on a path of its own, `peek` (`rust/mac-dev/src/capture.rs`): it takes the window that the last look
   found, never searches the list of windows, and gives up when the next look is due. While macOS still works on one that came too late, no other is asked for.
   ScreenCaptureKit reports its result asynchronously. The Mac `FrameSource` hides that: it runs ScreenCaptureKit
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
@@ -445,7 +445,7 @@ assume the picture is clean.
 
 ### 5.3a Windows implementation
 
-`rust/windows/`, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
+`rust/windows/` with `rust/windows-dev/`, which takes the pictures and starts programs, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
 facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
@@ -529,7 +529,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 ### 5.4 What a new platform has to provide
 
-A `WindowFinder` and `FrameSource` that pass the live tests of the packages for the two systems (`rust/mac/tests/live.rs`,
+A `WindowFinder` and `FrameSource` that pass the live tests of the packages for the two systems (`rust/mac-dev/tests/live.rs`,
 with the game open). They check that:
 
 - a frame's size equals the reported drawing size, with three channels;
@@ -920,7 +920,7 @@ would change which of two equally fitting hands is kept, or save nothing while t
 `2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures` and the second round, below); how it works now is described there.
 
 **The second round of 2026-12-22** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`)
-was made for the player's browser, where Python runs as WebAssembly and reading takes 2.5 to 3.5 times as long as on the desktop. Besides the kept answers of section 6.4:
+was made for the player's browser, where LeafPeek ran as Python compiled to WebAssembly and reading took 2.5 to 3.5 times as long as on the desktop. Besides the kept answers of section 6.4:
 
 - **One look-up for all finders.** Every picture is searched for the same few colours. `find.fitting` tells for up to eight ranges of colour at once which pixels
   fit, with one table look-up for each channel. In a browser that takes 2.2 ms for one range and 5.5 for eight at 1280 × 720, where `cv2.inRange` takes 1.5 for each. Only the ranges are remembered from one picture to the next, and any
@@ -1111,7 +1111,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
 - **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
-  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `unread.py`): never less than is drawn on the Mac, and at most about a seventh more.
+  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `rust/debugger/src/geometry.rs`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
   is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.
@@ -1121,7 +1121,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
 (`rust/reader/src/kept.rs`), and is then worked out once for exactly what it is given:
 
-- **The key is everything the step is given:** all the bytes of its pixels, their shape, its other arguments, whether the picture is a browser's, and the font set. Python compares the whole key, so two different
+- **The key is everything the step is given:** all the bytes of its pixels, their shape, its other arguments, whether the picture is a browser's, and the font set. The whole key is compared, so two different
   pictures are never taken for one.
 - **Rule 4 holds.** The same pixels always give the same answer, whatever came before; only the time differs.
 - **A marked step cannot use anything else.** While it runs, `_frame()` raises an error, and arrays it gives back cannot be changed. It must not count, log or change anything.
@@ -1249,7 +1249,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   A limit: a cover in the row's exact colours with text of its own can give a wrong price, 3 in 59,240 made-up lines, as many as before the end of a price could be covered. No such window is known.
   **Decided against** (2026-12-25, work item `2026-12-25-player-shops-a-row-that-is-partly-covered-is-read-from-the-letters-still-in-sight`): naming an item from the first letters of a covered name, and reading letters through a description's see-through box. An item that the table lacks took another's name: of the 86 new names that can be drawn in one table update, 6 did so with 12 or more letters in sight, one of them still with 22. And the same picture gives the same mistake each time, so a second look proves nothing.
   The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
-  Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
+  Where that gives no place, a second rule looks through an item's description (`shop_bar.rs`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
   in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
   It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
 - **The window "Change Channel"** (decided 2026-12-25, part B of the work item below; `rust/reader/src/change_channel.rs`): the world in its head, and the channel the character is on. It is always read, since nothing else tells the channel in play. It is found by its title anywhere in the picture.
@@ -2056,7 +2056,7 @@ opens or closes, another page of a player's shop, another item under the pointer
 rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
 player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
 seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
-played meanwhile, and without one they were away. So the computer's sleep does not count, during which Python's clock runs on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+played meanwhile, and without one they were away. So the computer's sleep does not count, during which a program's clock may run on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
 game's window stands still.
 
 `covered` (`rust/helpers/src/covered.rs`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
@@ -2092,7 +2092,7 @@ every page seen since the shop was opened. In doubt it shows nothing old, and wh
   In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
 - **The Debugger goes by it too** (2026-12-24), and says of a place past the list's end that the list ended before it when last seen. The numbers of its rows still come from `ShopSlots`, by which the checks go.
   While the seller is covered and the title and a row agree, it shows the old rows with `page perhaps left since`, and the Market Analyzer shows none. That is meant: a display for finding faults shows what the helper holds and that it is in doubt, and a price beside a row must be of this shop.
-- **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
+- **On 495 of Chrome's pictures from Windows** (counted with version 0.3), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
   of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
 **The true place of a row in a player's shop** (`rust/helpers/src/shop_slots.rs`, asked by the owner 2026-12-22). A player's shop shows six slots at a time, and its scroll
@@ -2150,15 +2150,15 @@ from artwork alone, so it never depends on the font set.
   (`leafpeek.extend.font_set()`).
 - **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
-- **The tools that learn letters** (`tools/build_letters.py`, `cargo dev minimap-font`, `cargo dev description-font`) take
+- **The tools that learn letters** (`cargo dev minimap-font`, `cargo dev description-font`) take
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
-  The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
+  Both learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
   its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
   In a shop's row and in a description's name the curly one has one more empty column after it (seen on Windows, 2026-12-22). These readers try it only where the straight one
   reads nothing (`gain_messages.with_curly`), so no text gets a second reading. How gain messages draw it has not been measured: they still take the straight one's width.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
-  works for any set). `build_letters.py` refuses `windows`
-  (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
+  works for any set). The shared letters were drawn by a tool of version 0.3, which refused `windows`
+  (decided 2026-12-13): it drew with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
   undo the shared J's correction by hand. `cargo dev build-templates` writes only artwork,
   shared by every set, so it takes none; a change to a shared artwork file made from Windows pictures must pass the Mac
   identity check before it is merged (docs/recordings.md).
@@ -2206,7 +2206,7 @@ from artwork alone, so it never depends on the font set.
   nothing learned without them that reading depends on (no disagreement; the same ink; the same gap between any two
   letters whose sides the gaps linked, a linked group being free to move as one; the space's width when a word gap settled
   it); otherwise they are set aside. A side no gap set (the `before` of a capital seen only starting words) may be set by
-  them, and two linked groups may become one. Both tools cut and group through one shared module (`leafpeek/tools/letter_groups.py`),
+  them, and two linked groups may become one. Both tools cut and group through one shared module (`rust/dev/src/making/groups.rs`),
   each keeping its own count of how few pieces a line may have. The spacing is learned as gaps: a picture shows only the `after`
   of a letter plus the `before` of the next (plus the space's width across a space), so all gaps are solved together, each
   group of letters they link keeping one free offset (set so that its smallest `before` is 0); a pair of letters never seen
@@ -2290,7 +2290,7 @@ inside its right edge. On 2026-12-10 this was checked across 6,741 recorded fram
 fixed, for every character seen, its empty columns on the left as a first letter and on the right as a last letter, which
 the player shop's check that a seller's name is centred relies on (pairs read exactly in tags and shop lines carried the
 values from letter to letter). Q, U, j and 8 at either end of a text, and X at its end, were not seen and stay unchecked.
-The values are pinned in `tests/test_names_font.py`. To repeat the check on new recordings, take a disagreement as real
+The values are pinned by the answer books (section 14.4). To repeat the check on new recordings, take a disagreement as real
 only when two sightings agree on it and the pixels show the box's own edge, since dark background beside a box makes it
 look wider.
 
@@ -2313,7 +2313,7 @@ look wider.
   letters) by name, rather than copying them, is **planned, not built** (milestone 1). Gap: an extension's own templates for text the operating
   system draws are not kept per font set (section 9); only the built-in ones are.
 - **The pointer's hand** (`leafpeek/builtin/templates/pointer-hand/`, one picture per form the game draws) is cut from lossless
-  recordings by `tools/cut_pointer_hand.py`, which finds the hand with no picture to start from (a region closed by black
+  recordings by a developers' command (`rust/dev/src/making/pointer_hand.rs`), which finds the hand with no picture to start from (a region closed by black
   holding white and the hand's cream colours, seen at three or more places; item pictures known to look like that are named
   and left out), and with `--check` tells whether another computer's recordings show the same forms. A hand whose inside lies
   within another form's (the game draws a small picture of a computer mouse over its lower right) is cut as a form of its own,
@@ -2369,7 +2369,7 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
 - **Links to an item's or a map's page** go to OSMS's site, by the game's ID (`items.osms_url`, `maps.osms_url`). They need no table. `leafpeek items --find` prints them.
 
 **Nothing comes from NiaDB (meowdb.com)** (the owner's decision, 2026-12-26). LeafPeek holds none of its data, so it needs no permission of theirs. Another site's data
-comes from OSMS Data Explorer, or not at all. A link to a page of NiaDB's would be allowed, since a link holds no data, but none is used. `tests/test_game_tables.py` checks what LeafPeek gives out.
+comes from OSMS Data Explorer, or not at all. A link to a page of NiaDB's would be allowed, since a link holds no data, but none is used. `rust/dev/tests/repository/tables.rs` checks what LeafPeek gives out.
 
 **Source of the EXP table** (**planned, not built**: milestone 1):
 
@@ -2394,15 +2394,15 @@ against when it is known, and any credit required. The framework fetches nothing
 
 **What holds from version 0.4 on** (27 December 2026). LeafPeek is written in Rust and is no Python package any more. So of the three ways below the **plugin** stays, in any language and without the Python kit; an **embedding application** starts
 `leafpeek host-process` (`docs/displays.md`), in any language too; and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
-sections 12.2 to 12.8 is the interface of version 0.3. The plugin protocol, the host's rules and the overlay's are the same in both.
+sections 12.2 to 12.8 is the interface of version 0.3, kept for the reasons behind what follows it. Its code is at the tag `last-python`. The plugin protocol, the host's rules and the overlay's are the same in both.
 
 ### 12.1 Three ways to build on LeafPeek
 
 | Way | What it is | Language | Can it stop other programs? | Added while running? |
 |---|---|---|---|---|
-| **Plugin** (12.3) | its own process, started by the host, which it talks to through the plugin protocol | any; a Python kit is provided | no: it is a separate process | it is turned on and off while running; adding one is **planned, not built** (milestone 3) |
-| **Embedding application** (12.2) | a Python program that runs engines inside itself, such as a web application | Python | it owns the engines it runs | — |
-| **Extension** (12.6) | adds panels, readers, values and group checks to an engine | Python | yes, if it hangs or crashes Python: it runs in the engine's process. Worker processes are **planned, not built** (milestone 3) | no: **planned, not built** (milestone 3) |
+| **Plugin** (12.3) | its own process, started by the host, which it talks to through the plugin protocol | any | no: it is a separate process | it is turned on and off while running; adding one is **planned, not built** (milestone 3) |
+| **Embedding application** (12.2) | a program that starts `leafpeek host-process` for each player and hands it pictures, such as a web application; in version 0.3 a Python program that ran engines inside itself | any | each host is a process of its own | — |
+| **Extension** (12.6), in version 0.3 alone | adds panels, readers, values and group checks to an engine | Python | yes, if it hangs or crashes Python: it runs in the engine's process. Worker processes are **planned, not built** (milestone 3) | no: **planned, not built** (milestone 3) |
 
 Most tools should be plugins. Embedding is for applications that manage engines themselves, such as a hosted web
 service. Extensions are only for teaching the engine to read or work out something new.
@@ -2447,7 +2447,7 @@ engine.stop()
 ### 12.3 Plugins and the plugin protocol
 
 A plugin is a program that the host starts (section 12.5). The **plugin protocol** is JSON messages, one a line, on the
-plugin's standard input and output, so plugins can be written in any language. In version 0.3 the Python kit (`leafpeek/plugin.py`) wraps it; LeafPeek's own plugins in Rust use `rust/plugin/src/lib.rs`, which does the same:
+plugin's standard input and output, so plugins can be written in any language. LeafPeek's own plugins use `rust/plugin/src/lib.rs`, which wraps it. In version 0.3 a kit for Python did:
 
 ```python
 from leafpeek.plugin import Plugin, Row
@@ -2512,7 +2512,11 @@ the stint had just begun (its first values are `first`), and its totals say from
 
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
-installing, separate Python environments and frames for plugins come later.
+installing, separate environments and frames for plugins come later.
+**A plugin can also be one file in JavaScript** (since 2026-12-30, so far only in `leafpeek run` on a developer's computer; docs/plugins.md, "With the kit"). Its manifest stands in the comment at its head. The core checks it more
+strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
+LeafPeek's start does not wait until Node has said its version: the plugin is on meanwhile, its events wait for it, and it starts, or is turned off with the reason, at the first step after that. The
+file is not shut in: it is the developer's own code.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
 embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin
 whose `plugin.on` names one gets the same warning in its own log (decided 2026-12-10; the warnings are removed at the
@@ -2525,7 +2529,7 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 `setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. **A file that another program holds open is not
 a damaged one** (2026-12-25, `rust/host/src/held.rs`): Windows refuses it for a moment, so it is tried for a second, and never moved or written over while what it holds is
 unknown. A display's change waits in memory for it, as after any write that fails, a plugin stays off at the start, and `leafpeek run` does not start without the core's file: the usual data folder in
-place of the chosen one would split the player's records without a word. Whether the player may not read a file at all, Windows is asked after the last try (`leafpeek/platform/win/files.py`). A file missing a
+place of the chosen one would split the player's records without a word. Whether the player may not read a file at all, Windows is asked after the last try. A file missing a
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
 `started` (whether it starts with LeafPeek, written when the player turns it on or off, and once by LeafPeek itself for the Debugger, below). The core's settings include
@@ -2535,6 +2539,16 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
+
+**One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
+
+- **Where the folder cannot be locked,** as on some disks of a network, nobody can tell whether another LeafPeek uses the folder. Since 2026-12-29 LeafPeek says that at its start, and the plugins that keep records in the folder, the Market Analyzer and the Progression Tracker, stay off and say why. All else runs.
+  - **Their settings stay as they are,** so they run again once the folder is on another disk. Turned on by hand they stay off too, and one that the player has turned off says nothing.
+  - **Which plugins these are** is a list (`KEEP_DATA` in `rust/leafpeek/src/own_plugins.rs`), and a test holds it against what the plugins' code uses. Other people's plugins still start, since nothing says yet what they do with their folder.
+  - **A system that has no locks left for the moment gives the same error** as such a disk. So the words blame no disk, and say that a new start tries again.
+  - **Only where the system says that there are no locks.** Where the file cannot be held for another reason, such as a folder that may not be written, LeafPeek starts as before, and what cannot be written is told on its own.
+
+Work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`, step 5c.
 
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
@@ -2561,7 +2575,15 @@ a plugin that is on needs them.
 - **A change holds from the next picture on.** The host tells the engine after it has handled what the player clicked. The panels are still looked for (6.3), and values from before are forgotten (7.3).
 - **The page says it:** "not read, since no plugin that is on needs it", in place of saying that the panel is not in the picture. The log has a line for each change.
 - **With the plugins as they are at first nothing changes,** since the Progression Tracker and the Market Analyzer together need all five.
-- **One thing is lost:** with the Market Analyzer off, turning the pages of one player's shop is no sign that the player is there.
+- **A plugin gets only what it names itself** (decided 2026-12-29, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): until then every plugin was sent whatever was read
+  for any of them, so one that asked for nothing learned the sellers' names while the Market Analyzer was on. Now the core leaves out of each state, and of what a plugin is shown between two looks, the values and unread parts of
+  the panels that `reads` does not name (`rust/host/src/plugins/portion.rs`). LeafPeek's own plugins are treated alike.
+  - **An event brings its panels to be read, and not to the plugin.** No event tells the value of a panel itself, but for those that every plugin gets; a test holds that.
+    Some do tell something of the player's own: `item_gained`, `item_not_in_table` and `new_item` name an item, and `mesos_gained` says how many. A plugin gets those that its `events` name, whatever its `reads` says.
+  - **The places of the panels stay for every plugin.** They say that a window is open and nothing of what stands in it. The Progression Tracker goes by the place of a player's shop, since what is bought there must not count as gained.
+  - **A value or a reader that is in no list is given to nobody** but a plugin that does not say what it reads, and not to one that names every panel, so one that is new and forgotten is missed at once and never passed on by mistake.
+  - **The line of a state is made once for each different portion,** when the first plugin with it needs it. With LeafPeek's four plugins these are the Debugger's own message and three states.
+- **One thing is lost:** turning the pages of one player's shop is no sign for the Progression Tracker that the player is there. Until 2026-12-29 it was one while the Market Analyzer was on, by chance. The mouse on another item of the shop still is one, since the Tracker names the descriptions, and a session that waited goes on by itself at it.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 
@@ -2601,7 +2623,7 @@ a plugin's web page draws it in place of `panel`.
   grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, so that
   nothing jumps under the player's mouse. In the player's own shop no deal is marked: good and bad are the buyer's view.
 - **Its page is built in the drawing's own step, and reads only what a write changed** (decided 2026-12-24). A drawing waits for it, so it may not grow with the records.
-  The store keeps in memory what the page and the panel ask of all visits (`names.py`): the older visits summed up by item, and the newest 100 each by itself, since a visit is written
+  The store keeps in memory what the page and the panel ask of all visits (`names.rs`): the older visits summed up by item, and the newest 100 each by itself, since a visit is written
   again and again. SQLite's `pragma data_version` tells of other programs' writes, after which all are read again. Everything else is found by an index, and what counts by days
   reads only those days' visits. After a year of 100 visits a day a write costs 22 to 30 ms, where it was a second. Building it in the background was turned down: the
   browser's reader has no threads, and building was never what grew. Work item `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
@@ -2665,6 +2687,12 @@ which may have been read from the game. Displays read leniently instead (`leafpe
 cases in `tests/ui_parts/` hold both sides to one reading. Long tables are paged by the plugin (a `page` message asks for
 another page), so the view holds only what is shown; an `input` message carries what a player typed; `hello` tells a
 plugin LeafPeek's version. The limits were measured so a drawing at all of them stays under the 1 MB message limit.
+What a plugin can draw is written in one place (decided 2026-12-29), `rust/types/src/ui/elements.json`: the elements, their fields, words and limits, with
+the version since which each exists. `cargo dev elements` writes from it what the check, the plugin kit's types, the web library and `docs/plugins.md` need.
+Rules between fields stay code, since a table that could say them would be a language of its own.
+
+The same file says what the overlay takes of a whole view, and `rust/types/src/ui/check/view.rs` checks a view by it. The overlay does not use that check yet.
+While the plugins' answer books are compared, every drawing in them goes through it as well, so a check that refuses what LeafPeek's plugins draw is found at once.
 
 **Reading a plugin's output** (decided 2026-12-16, after the combined review of UI parts and the overlay canvases). The host
 reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`
@@ -2689,7 +2717,7 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
 - **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
   or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
-- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.py`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
+- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.rs`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
   It lets the numbers grow old by itself and drops them at the party's end, so that a page that has gone quiet leaves nothing current behind. The total stands alone only when every number is at most 60 seconds old and certain.
   `leafpeek run` sends nothing, and its page says where the party's counts are.
 - **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
@@ -2708,7 +2736,7 @@ they came. While the inventory is closed each message counts at once. A tab in s
 - **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
   only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
   So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
-- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.rs` gives it each new picture once.
 - **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
   The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
 - **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
@@ -2724,7 +2752,7 @@ they came. While the inventory is closed each message counts at once. A tab in s
 - **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, where everything had a name all the time since Start, and with no message of several.
   What came out of the storage or from a trade is in that difference too.
 
-Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
+Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (the program in the item's `plan/model/` prints them all):
 
 | Case | Right | Too high | Too low | Share of the truth |
 |---|---|---|---|---|
@@ -2745,7 +2773,7 @@ Work item 2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
-one whenever that can no longer happen (an exact solver, `scrolling.py`), the clean price used, the asking price and how far
+one whenever that can no longer happen (an exact solver, `scrolling.rs`), the clean price used, the asking price and how far
 it is from that cost; the panel says the same in words, with a range for how a clean item's stats vary (an assumption,
 section 11). A price far above the cost is a bad deal; one below it is never called a good deal, since every known error in
 the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's listed value, since one buys from what is for sale ("Two market values", below), and
@@ -2812,7 +2840,7 @@ The records of the version before have no such row, and go on as they did until 
 one open, a sale stands in both, until the one that closes last is compared with the other. Work item `2026-12-26-market-analyzer-two-leafpeeks-on-one-database-never-lose-a-sale-of-the-own-shop-s-opening`.
 **What was still wrong** (solved the next day, below): 45 of 3,604 played evenings have more sold than true, 1,758 items in all; before this change it was 1,509 of them and 71,094 items, 42 of the 45 among them. They are records of an open shop that saw different pages, of an item with several stacks at one price, and have nothing to do with stocking. 68% of the true sales are found, and
 66.5% were before, among them some that a false sale hit by chance. Work item for the rest: `2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not`.
-**Sales are found by the places of the rows** (decided 2026-12-27; `slot_sales.py`). A visit was compared with the one before it by what its rows show, whatever their places. So nothing counted when a stack on another page was not seen, and two visits that each saw another stack made up a sale. Now each
+**Sales are found by the places of the rows** (decided 2026-12-27; `slot_sales.rs`). A visit was compared with the one before it by what its rows show, whatever their places. So nothing counted when a stack on another page was not seen, and two visits that each saw another stack made up a sale. Now each
 visit stores what each place surely showed last, that is in two pictures in a row (the table `places`), and a sale is what the later list needs at least to have come from the earlier one: rows taken out, with those below moved up, or sold from. A list that grew at its end counts; one with rows put up and taken out was set up anew,
 and counts nothing. Nobody knows how long a list is of which only some pages were seen, so every length that fits is tried. What sold is counted once, since each visit is compared from the last sight of the one before; one that saw no place surely is passed over. The first part since the own shop's opening counts what it sees sold itself, as
 before, and hands on what was left. A record of an older LeafPeek is compared by its slots, or by its rows where it has none. With two LeafPeeks, the other's sum is taken less the most that it can have seen sold after this visit's sight, so that the next visit finds nothing twice (`Store._as_of`).
@@ -2835,7 +2863,7 @@ switch "Own prices" hides it. Equipment that needs a hover gets none, since a sh
 neither does a name of different items. It is of the world whose prices are shown (below). Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
-**The worlds' markets are kept apart** (decided 2026-12-25). The core offers the world as `server` (7.4), but no visit from before has one, nor any of a day on which LeafPeek was started after the game. `worlds.py` alone says for which world a visit counts:
+**The worlds' markets are kept apart** (decided 2026-12-25). The core offers the world as `server` (7.4), but no visit from before has one, nor any of a day on which LeafPeek was started after the game. `worlds.rs` alone says for which world a visit counts:
 its own, or else the only one in which its seller was ever seen. It stays unknown where the seller was seen in none, or in two; in the second case those visits are a shop of their own. This is worked out while reading, so no stored visit is changed and an older LeafPeek still
 opens the database. It decides what are visits of one shop, for noticed sales, for sold pieces and for checks taken over. An open visit, or one that ended less than a minute ago, takes the world when it becomes known and goes on.
 
@@ -2847,7 +2875,7 @@ A player who trades in both worlds sees the visits from before in both, until th
 2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 **A stack of throwing stars has one price, however many stars it holds** (the owner, 2026-12-25: "A stack of 100 kumbis should be considered equivalent to a stack of 1 when it comes to price"). Stars are always sold as an
-entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.py` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
+entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.rs` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
 their price for one as before, and so has a row whose item has no number.
 
 - **The number of stars is stored as the row says it,** and only what is worked out from it changed. So older records count right, and an older LeafPeek still opens them. Two stored numbers came from the price of a single star, the old price
@@ -2862,9 +2890,15 @@ Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-it
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
 
 - **What a shop is:** a seller, or, where the seller's name did not read, a title ("Its prices are kept without a name", below).
-- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
+- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. The 3 shops are those left after the leaving out (since 2026-12-30). For the sold value a shop gives the middle of the
   different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
+- **Spot prices count for nothing** (asked by the owner, 2026-12-30; `spot_price.rs`). Some players sell the place where their shop stands: they put up one cheap thing for a very high price, and whoever buys it closes the shop and gets the place.
+  A price is taken for one when the price for one is 100,000 mesos or more and 1,000 times or more what an NPC shop pays, for items of the categories Etc and Use alone.
+  - **Why an NPC's price:** it is known of an item that only one shop has. In the owner's records of 30 December 2026 the known spots stood at 5,000 times or more, and the dearest other thing at 886 times. A round price or a single piece tells nothing: real sellers have both.
+  - **Never:** equipment, whose price depends on its stats; throwing stars; and things of which an NPC pays 1 meso, as for every scroll. A spot sold with such a thing still counts as a price.
+  - **What it moves:** no value, average, count, chart or deal, and not the last own price. The row stays in the lists and says "spot?", since it is a guess. A shop whose newest visit has the item only for its spot has no listed price, and what it really sold before still counts.
+  - Nothing stored changes: the rule is asked when prices are worked out, so it also holds for old records.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
 - **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
@@ -3011,7 +3045,7 @@ Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-i
 of equipment that can be scrolled, sold or not, in every shop, says `hover to check` until its description was read under the mouse. What was read, a *check*,
 is kept with the shop's visit and shown on the web page. It says in which price group the piece is ("Price groups of equipment", below).
 
-- **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
+- **Which row a hover belongs to** (`hovers.rs`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
   - When the page or a row changes and the description still says the same, it belongs to no row until it is gone (not only unread in a picture) or says something else: after a turned page the game shows the old
     one for a moment, over a row of the new page. So a hover on a piece with the very same numbers needs the mouse to leave the list for a moment.
   - Two different pictures must show the same description at the same place, with the mouse at the same point.
@@ -3040,7 +3074,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     **In a browser's pictures** the hand is found only beside the counts, so the hovered row is not in plain view while the mouse is on its text. A hover below an unread row stays refused there, and the advice of the right end is not given.
     **Decided against:** to take a row as harmless because it did not read without a description either. A window can stay open while the mouse is on none of its items.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
-- **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats, what is and what to do, always on four lines, so that the tables below stay where
+- **What the player is told of a hover** (`under_mouse.rs`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats, what is and what to do, always on four lines, so that the tables below stay where
   they are; the overlay's panel has a line while something is missing, or when the row is checked already. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
   - **It decides nothing.** `Places` says beside its ties why there is none (`why`), and what is told changes no check and nothing stored.
   - **A reason is given only where a row in question can be the hovered item.** Else the item can be one of the player's own inventory, and to do as told would change nothing. An edge moves a box only up and to the left, so rows
@@ -3071,7 +3105,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     exactly the numbers of the description. It makes no check. The page must be known, and one single row in question; else all is as before.
   - **LeafPeek's own line gives way there** for every part of the item that does not read, since nothing is missing. After another item of which the same part did not read, it can still stand for one picture.
   - **An item without stats says on the page alone that it needs no check,** if its name is in the item table and no piece has it too.
-- **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
+- **How long a check holds** (`checks.rs`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
   - **A sale that one picture alone showed is taken back** when the next picture that reads the slot has the same row for sale again: that picture was misread (2026-12-23). Before, its check was sold for good. The
@@ -3092,7 +3126,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
-- **A later visit of the same shop** (`later.py`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
+- **A later visit of the same shop** (`later.rs`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
   hover too many, so where a row can be one of two pieces it asks.
   - **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it. The shop now is compared directly with each earlier visit, the newest first.
     Conclusions kept from visit to visit lost a removal that only one visit saw, and a guessed page became certain.
@@ -3148,7 +3182,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **On the web page** (decided 2026-12-23) "Shop open now" has the stats and enhancements left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 30 days", each with the pieces of one price group, and a table "Not checked" with all others.
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
-  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`). The rule is the fewest sales that explain all that was seen.
+  - **A sold piece is one line, however many visits saw it** (`sold.rs`, `Store.sold`). The rule is the fewest sales that explain all that was seen.
     A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
   - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit, wrong dates left aside. One function says so for this and for the checks of earlier visits (`store.same_shop`).
   - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
@@ -3174,7 +3208,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 Work item `2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover`.
 
 **Price groups of equipment** (asked by the owner on 2026-12-22, decided 2026-12-23). Pieces of one name differ in price by up to 26 times for one point of a stat. So a price of equipment that
-needs a hover counts only among pieces of the same **price group**: the item, the total of each of its primary stats, and the enhancements left (`groups.py`).
+needs a hover counts only among pieces of the same **price group**: the item, the total of each of its primary stats, and the enhancements left (`groups.rs`).
 
 - **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
   Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
@@ -3194,7 +3228,7 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
   item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
-- **On the web page** (`page.py`; decided and built 2026-12-23) the list and the search have one row for each name, with the prices of its clean, average piece alone. **An item's details open on that piece everywhere,** also from a row of
+- **On the web page** (`page.rs`; decided and built 2026-12-23) the list and the search have one row for each name, with the prices of its clean, average piece alone. **An item's details open on that piece everywhere,** also from a row of
   "Shop open now" that shows a piece with other stats (the owner: "Only upon clicking an item and tweaking the stats").
   - **Another piece is set** in one of two tables: "Prices by stats" has a line for each group that was seen, and "Or change one number" the next lower and higher number that was seen of each stat. Below each
     button stands the price it leads to. A number that was never seen cannot be set.
@@ -3215,9 +3249,10 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
-with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
-repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
-`leafpeek/plugins/`, and a packaged release leaves `leafpeek/devtools/` out (pyproject.toml), so a player cannot turn it on. It
+with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only when the program itself
+lies in a copy of the repository, whose `tasks/` folder it needs. The program that players download holds the plugin's code too, but
+lies in no such copy, so there the setting turns nothing on and the core's log says why (`rust/leafpeek/tests/run.rs`:
+`a_program_that_lies_in_no_copy_of_the_repository_has_no_development_mode`). Somebody who puts the program into a copy of the repository can turn it on. It
 shows the collection tasks in the repository's `tasks/` folder that fit where the game's pictures come from, one at a time, and asks the host to record or capture for them
 (docs/recordings.md, "Collection tasks"). For that the protocol has two more messages, honoured **only for this plugin**: `collect`
 (plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`; with `capture` and `record`, `amount`,
@@ -3255,7 +3290,7 @@ Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "R
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
 old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
-and other players' words withheld (14.5); since 2026-12-26 also why the Market Analyzer made no check (`report` in its `data`): only from LeafPeek's own plugins, and only fixed codes, numbers and yes or no, so that no player's name can come in by it; it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
+and other players' words withheld (14.5); since 2026-12-26 also why the Market Analyzer made no check (`report` in its drawing, beside `data`): only from LeafPeek's own plugins, and only fixed codes, numbers and yes or no, so that no player's name can come in by it; it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
 `report`. For this the engine keeps its newest picture with what was read from it (`Engine(keep_last_picture=True)`, held
 privately for the collector and never given to plugins), and only when the host has a collector, that is in development
 mode. In the same mode the engine keeps samples of the bold name letters (`Engine(keep_samples=FOLDER)`,
@@ -3282,8 +3317,7 @@ Discard Last early, and the host refuses a discard while a result of its task is
 It runs an engine with local capture (receiving a frame stream is **planned, not built**, milestone 4) and manages plugins while
 it runs:
 
-- **install** a plugin from a folder or a Python package the user names, each into its own Python virtual
-  environment (section 12.6), **remove** it, and **list** them (**planned, not built**, milestone 3);
+- **install** a plugin from a folder that the user names, **remove** it, and **list** them (**planned, not built**, milestone 3);
 - **start, stop and restart** plugins at any time, without restarting the engine or other plugins;
 - **restart** a plugin that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, which the view shows as that plugin's problem (built for plugins: when a plugin ends, however it ends, the programs it started in its
@@ -3326,12 +3360,7 @@ controls"). The page can capture, open the captures, logs and settings files, an
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
-only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below). For every `leafpeek` command except `leafpeek host-process`, NumPy's
-OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
-committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
-docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
-developer who needs more threads sets the variable before starting the command. `leafpeek host-process` runs on a server and
-is left alone.
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below).
 
 **How long the end takes** (LeafPeek in Rust, decided 2026-12-27). It has no limit of its own: LeafPeek ends when all that it has taken is on the disk, since the program's end would cut a recording off.
 
@@ -3348,17 +3377,21 @@ Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_titl
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its
 folder's. The host starts the command in that folder.
 
-**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster, both for LeafPeek's own plugins only, so that they can still change; a plugin of somebody else that uses one is refused with that reason, and `docs/plugins.md` does not name them:
+**What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster:
 
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
+  It is for LeafPeek's own plugins only, so that it can still change: a plugin of somebody else that asks for it is refused with that reason, and `docs/plugins.md` does not name it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
+  Every plugin may use it (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`); until then only LeafPeek's own could.
+  It tells a plugin nothing new: the host moves the shape, and the plugin does not learn where to.
 - **In doubt a label is hidden,** since a player could buy by one that stands at the wrong item. It moves with its window. It goes to another place in the list only where at least three rows, its own among them, went the same way and nothing speaks against it.
   Once the list has surely moved and the row is not found again, the label goes at once. Where nothing shows that the list has not moved, or only the label's own row reads as something else, it goes with the second such picture, so that one misreading does not make it blink. It comes back as soon as its row reads again. That the row does not read is no sign that it is the old one: once something else was read there, only the row itself brings the label back, also in later looks.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.
 - **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
 
-Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
-user adds. A web application that embeds engines (12.2) does not need the host at all.
+**Whom a plugin has to be trusted by** (changed 2026-12-29). For players, plugins run in the browser, shut in: none reaches their computer, the network or another plugin's data, and one that did not come with
+LeafPeek is marked "file". What such a plugin shows can still be wrong. How plugins of others are looked at before players get them belongs to the item that lets them onto the official site, which is not built. In local
+development the host runs what the developer adds, with the developer's own rights on their computer. A web application that embeds engines (12.2) does not need the host at all.
 
 **The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
 run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
@@ -3377,7 +3410,7 @@ All local keeps the web app too: it is prebuilt and served by `leafpeek run` wit
 the player shares the game's window with a web app that somebody hosts, and runs the overlay on the same computer. The overlay draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures. Whoever makes such a server connects the two themselves ([displays.md](displays.md), "The overlay for a host somewhere else").
 
-**A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
+**A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, compiled to WebAssembly (`DrivenHost`, below).
 The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
 
 | Way | Player installs | Runs in the player's browser | Runs on the server |
@@ -3394,17 +3427,17 @@ the repository's root (`package.json`, one committed `package-lock.json`, Node 2
 everything in it belongs to the library. Its package `@leafpeek/web` in `web/library/` holds everything that the
 local web app shows, for any other web app to show too: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
-newest view, its state (connecting, connected, reconnecting, lost, or no game shared) and a way to send. `PollingConnection` asks the Python
+newest view, its state (connecting, connected, reconnecting, lost, or no game shared) and a way to send. `PollingConnection` asks the
 host's `/view` (50 ms after each answer; 200 once every answer was the same for 2 seconds; a second while the last view's text is over 300,000 bytes) and posts to
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-ten panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+eleven panels and the view's `areas` keys that stand for each, checked by a test in Rust against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
+(`npm run check:next`). Playing needs no Node, and neither do the tests in Rust, but for those that start a plugin's file. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
 
 **The share kit** (`@leafpeek/web/share`, in `web/library/src/share/`; decided 2026-12-23) lets a page in the browser get the pictures of a window that the player chooses.
@@ -3425,29 +3458,37 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
 - **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
 - **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
+- **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
+  list `elements.ts`, and names no element itself.
+  - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **At most 20 notices stand in one panel** (decided 2026-12-30). Many newer parts whose groups differ in turn would each have one, and the overlay would refuse the drawing for its length. Past 20 a newer part is left out without a notice.
+  - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
+    that it names for version 2 into `prints`.
+  - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
+  - **A loosened rule between two fields is not found by the command,** which knows rules only by their names. `tests/node/older-overlay.test.mjs` shows with a made-up version 2 how to try one: what goes through `older.ts` is given to the overlay's own check.
 - **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
 - **It never brings up the browser's question by itself.** That takes the player's press.
 - **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.
 
-**LeafPeek's reader in a web page** (`@leafpeek/web/reader`, in `web/library/src/reader/`; decided 2026-12-23) runs `DrivenHost` in a worker of the page, with Python compiled for the browser.
+**LeafPeek's reader in a web page** (`@leafpeek/web/reader`, in `web/library/src/reader/`; decided 2026-12-23) runs `DrivenHost` in a worker of the page, as a program compiled for the browser. In version 0.3 that was Python; since 0.4 it is LeafPeek's own code in Rust.
 How a page uses it is in [displays.md](displays.md), and its files are in [browser-reader.md](browser-reader.md).
 
-- **Python's side is small** (`rust/host/src/in_browser.rs`) and runs in regular Python too, where its tests are. Only plain values and JSON text pass between it and the worker, so nothing of Python has to be freed from outside.
+- **The program's side is small** (`rust/host/src/in_browser.rs`) and runs on a computer too, where its tests are. Only plain values and JSON text pass between it and the worker, so nothing in its memory has to be freed from outside.
 - **The pace:** a picture is due a second divided by the player's `pictures_per_second`, of which 5 is the most here, after the last one was due, but not before the reader has rested for half the time of its last look. The rest leaves the computer some time, and during it the pictures that
-  waited while Python read all arrive. Without it the oldest of them was read next. An arriving picture wakes the reader; a timer alone would not do, since browsers slow the timers of a hidden page.
+  waited while the reader read all arrive. Without it the oldest of them was read next. An arriving picture wakes the reader; a timer alone would not do, since browsers slow the timers of a hidden page.
 - **A slow computer is told by the usual time for a new picture,** not by how many were read. Otherwise a window that stands still would look like one.
 - **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
 - **A page can check before the plugins start** (`{ checking: true }`, then `begin()`): it is the host's own checking ("check first", above). The view has the map's name for it, beside the status bar's values.
-- **The log reaches the page through the worker's console:** the worker puts a function around `console.log`, `warn` and `error`, so Python's lines and its own come through one place. The page keeps the last 2,000 (`lines()`), also when the reader has failed.
+- **The log reaches the page through the worker's console:** the worker puts a function around `console.log`, `warn` and `error`, so the program's lines and its own come through one place. The page keeps the last 2,000 (`lines()`), also when the reader has failed.
 - **One reader of a browser holds a player's data** (`keep`, `hold.ts`). The reader's worker holds a Web Lock for as long as it lives, so whatever ends the worker frees the lock, and no page has to tidy up. The host is made only once the lock is held.
-  - **Python is loaded only then too.** Of two downloads of one large file at once, Chromium breaks one off when the file does not fit into its cache (`net::ERR_CACHE_WRITE_FAILURE`; seen each time in a browser context that keeps its cache in memory). When two tabs shared at once, that was the winner's in every second trial. A free lock costs no time.
+  - **The program is loaded only then too.** With the large files of version 0.3 this was needed: of two downloads of one large file at once, Chromium breaks one off when the file does not fit into its cache (`net::ERR_CACHE_WRITE_FAILURE`; seen each time in a browser context that keeps its cache in memory). When two tabs shared at once, that was the winner's in every second trial. A free lock costs no time.
   - **Nobody takes the lock by force** (the browser's `steal`): the reader that lost it would go on, and write over what the new one saves.
   - **The holder is asked instead** (`take()`; decided 2026-12-23), over a channel between the tabs that knows two words, "let go" and "mine". Its worker hears that itself, also while its page is hidden. It ends LeafPeek, saves, and frees the lock only when the save is confirmed. When the save fails or hangs, it keeps the lock, and the player decides.
     - **Only one asks at a time,** which a second lock decides (`leafpeek-asks:<part>`). With messages alone two that ask at once could both give way.
     - **"mine" is said once its sender can hear.** One that asked too early to be heard asks again then, so no asking is lost.
-    - **The one that asks loads Python first,** and asks when it needs only the part. So the other one reads on meanwhile, and nothing has ended if the loading fails.
+    - **The one that asks loads LeafPeek first,** and asks when it needs only the part. So the other one reads on meanwhile, and nothing has ended if the loading fails.
   - **A reader waits 5 seconds before it says that another one has the lock,** since a worker that is ended in the middle of an endless loop frees it only after 2 (measured in Chromium on a Mac and in Edge on Windows).
-- **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): Python's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
+- **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): LeafPeek's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
   - **One save is one transaction,** with the changed files and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
   - **So everything lies there twice** (`pair.ts`; decided 2026-12-23): in the site's usual database, and in one of the same name in a storage bucket (`navigator.storageBuckets`), which has files of its own. In 1,800 kills Chromium on a Mac deleted one of the two 68 times, and no confirmed save was lost. While only one copy works, a confirmed save can be lost as before.
     - **The two are written one after the other, and a save is done when both have it,** or when one has it and the other failed. Done with the first one would not do: the browser sometimes deletes the very copy that was just written.
@@ -3474,13 +3515,16 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **A connection that the browser closes does not prove that:** it also does so after one failed write of its own. So the reader opens the database again, without making one, and goes on if the newest save is still there. It looks for
     this after each step, so it does not wait for a file to change.
   - **The pause after a save is ten times its length, and 30 seconds at most,** since a computer that sleeps in the middle of a save makes it seem to have taken hours.
-  - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
+  - **The format's number** (`KEPT_FORMAT` in `in_browser.rs`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
     passes over does not raise it.
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
-- **Python whose WebAssembly could not be loaded is a failure** (`start` in `python.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
+- **A program that could not be loaded is a failure,** and the page says so. It never says "loading" for ever.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
-- **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
-- **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
+- **`worker.js` is built and committed** (`npm run build:reader`), so that a change of it is seen in Git. It begins with a checksum of each source, of its build's configuration and of itself, which a test of `leafpeek-dev` compares. `npm run build:app` builds it first. The scripts that shut a plugin in are built and checked in the same way ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **Plugins of strangers are not loaded in Safari at first** (decided 2026-12-30, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): in its engine all plugins share the browser's `caches`, for good. LeafPeek's own run there. The browser is asked what it can do, and not for its name (`keepsPluginsApart`).
+- **A plugin has no WebAssembly** (decided the same day): an endless loop in it could not be ended in Safari's engine. The kit's database would need it, so that item has to decide this for Safari again.
+- **How much a plugin may send** is counted over 10 seconds by its guard and over 20 by the reader, so that an honest one is not ended because one of them stood still ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).
 - **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
   - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
   - **It is no message of a display,** so `Host.send` does not take it: that one quotes what it refuses, and this can hold other people's names. Nothing is logged, saved or answered with it, and what is refused is dropped without a word of its content.
@@ -3517,7 +3561,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole panel it lies over.
   - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
   - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
-  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of its canvas: the covered one, and the whole one without the known names, from which the player can add a part by hand.
+  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of the last one that the program has read, which it asks for only then: the covered one, and the whole one without the known names, from which the player can add a part by hand.
   - **The countdown is in the worker,** since browsers slow the timers of a hidden page, and the page is hidden behind the game. It goes by the clock, looked at when its timer fires and with each arriving picture. Tried in Chromium behind another tab: the page's own timer of 100 ms came once a second, and the picture at most 0.7 seconds after its time.
   - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
   - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
@@ -3529,24 +3573,30 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     - **Text in an ink of the gap's own colour,** without an outline. Nothing breaks the gap then. We have not seen the game write in one.
 
     No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
+- **The way to a picture's pixels is chosen on the player's computer** (decided 2026-12-30). A plain canvas is right by definition, but the browser keeps some 550 MB of the pictures drawn on it. A straight copy
+  (`VideoFrame.copyTo`) spares that, but which way is the quickest depends on where the frame lies, which no browser tells. So the first pictures go more than one way, and are compared with the canvas's
+  ([browser-reader.md](browser-reader.md#how-a-picture-reaches-the-program)).
+  - **LeafPeek makes the colours itself where it can** (the same day, after the measurement of a real share). A copy as the browser holds it takes 0.1 ms, the browser's own conversion 5 to 7. The browser follows one of two
+    rules for the colour that video holds once for 2 x 2 pixels, and does not say which: the comparison tells. With the graphics chip's rule, which real shares follow, a value may be off by 1. Every other way must give the very same colours.
+  - **A look has a pause in it now,** while the browser copies. No other look begins then, and what the worker does meanwhile uses another room of the program's memory. After the pause the look goes on only for the same share and the same program.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
-**A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
-(`rust/host/src/driven/mod.rs`) is a `Host` whose owner calls `step()`. Its plugins run in the same Python, each through `SamePython`, a second kind of
-run beside `_Process`. `leafpeek run` and `leafpeek host-process` keep their threads and programs. One thread of theirs changed its kind: the one that ends a plugin
+**A host without threads or programs** (decided 2026-12-22, for the web app, where LeafPeek runs in the player's browser): `DrivenHost`
+(`rust/host/src/driven/mod.rs`) is a `Host` whose owner calls `step()`. Its plugins run in the same program, each through `rust/host/src/driven/direct.rs`, a second kind of
+run beside a program of its own. `leafpeek run` and `leafpeek host-process` keep their threads and programs. One thread of theirs changed its kind: the one that ends a plugin
 turned off by a click is waited for when LeafPeek stops (for about 8 seconds at the very most), so a plugin that ignores its goodbye does not outlive LeafPeek.
 
 - **The same code** reads, checks and refuses a drawing in both ways, and every message goes through JSON in both, so a plugin can never change the host's
-  values. `SamePython` is a subclass of `_Process`. Turned down: a common base class, which would have changed tests of the bridge that had to pass as they were.
-- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the four plugins are compared
-  over a made-up sequence (`tests/test_same_drawings.py`).
-- **Kept apart in one Python:** the main files' names, standard input, output and error, the level and handlers of Python's root logger, and the counts of repeated errors. What
-  an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
-- **A damaged file is moved aside without `os.link`,** which a browser's Python does not have: an empty file takes the new name first, and the damaged one is
+  values.
+- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the answer books
+  hold what the four plugins draw (section 14.4).
+- **Kept apart in one program:** each plugin's log and its counts of repeated errors. Not kept apart: time, memory and an endless loop. So only the plugins that come with LeafPeek run this way.
+- **A damaged file is moved aside without a second name for it** (a hard link), which a browser's file system does not have: an empty file takes the new name first, and the damaged one is
   renamed over it. Turned down: to look and then rename, which would not notice a name taken in between; and to ask which system it is.
-- **Not a name of the `leafpeek` package yet:** its first user, the reader in a web page (above), is new and may still change it.
 
 ### 12.6 Writing an extension
+
+**Extensions ended with version 0.3** (above). A new reader is a change to LeafPeek itself, in `rust/reader/`. What follows is what they were and how they were meant to go on.
 
 An extension is an ordinary Python package that adds panels, readers, value definitions and group checks to an engine. An
 embedding application gives it when it makes the engine: `Engine(extensions=[...])`. The host gives none. The
@@ -3557,7 +3607,7 @@ analyzers, `engine.add_extension(...)`, and installing and turning one on in the
 **This is open:** goal 6 of the plugin architecture (the owner, 2026-12-08) says that readers are part of LeafPeek and not
 added from outside.
 
-**What exists in version 0.3** (`leafpeek/extend.py`; the built-in panels in Rust are in `rust/reader/src/panels.rs`) is smaller: extensions run inside the engine's process and see the interface at its normal
+**What existed in version 0.3** (the built-in panels are now in `rust/reader/src/panels.rs`) is smaller: extensions run inside the engine's process and see the interface at its normal
 size. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
 produces. A reading can also name the parts that did not read, in words that the extension declares in `reasons` (section 6.4). Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
@@ -3659,7 +3709,7 @@ belongs in an extension.
 
 ### 12.8 Drawing on top of the game
 
-`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a see-through backing in the look's glass colour, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). Plugins send `Outline` and `Label` (and `Line`) with tones instead of `Box` and `Text` with colours; the host turns both into the same shapes, and the overlay gives each tone its colour from the shared look (12.5, "UI parts in the protocol"). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
+`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a see-through backing in the look's glass colour, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). Plugins send `Outline` and `Label` (and `Line`) with tones instead of `Box` and `Text` with colours; the host turns both into the same shapes, and the overlay gives each tone its colour from the shared look (12.5, "UI parts in the protocol"). `draw()` returns shapes (now in `rust/system/src/drawing.rs`) placed in pixels of the game's picture, and is called
 several times a second on the program's main thread. The core's own drawing (not a plugin's: the protocol keeps its fields, and
 a plugin that sets one of the others on the overlay's own `Box`, `Line` or `Text` gets an error) can
 also use filled surfaces with two corner radii and a border (`RoundedBox`), dots and rings (`Dot`), thicker, dashed and
@@ -3668,8 +3718,8 @@ in a line of a given height, and a small picture (`Picture`) whose pixels it is 
 its whole rectangle; a `Dialog` that is not `framed` draws no background of its own. `Overlay.measure(text, size, face=,
 weight=)` gives the width the canvas draws a text at, in pixels of the game's picture, for laying text out. Sizes are in pixels of
 the game's picture, scaled once by the canvas (`base.canvas_scale`), which alone rounds (`docs/look.md`, "Units").
-`python -m leafpeek.devtools.canvas_sample sheet.png` draws every shape, face and weight with the system's own canvas, to compare
-the Mac's and Windows' (overlay canvases item, 2026-12-15). The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
+In version 0.3 a developers' command drew every shape, face and weight with the system's own canvas, to compare
+the Mac's and Windows' (overlay canvases item, 2026-12-15). Its results are in the answer books. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`rust/frames/src/clips.rs`), and a picture when something could not be read for 5 seconds (`rust/frames/src/debug.rs`).
 Neither holds a picture from before play (6.3a), nor one from before the game's window first showed its status bar: the login shows part of the login ID, and the characters their names (decided 2026-12-25).
@@ -3689,10 +3739,10 @@ computer, all plugins share the host's overlay.
   cards go too, since they would move back and forth with areas that lie somewhere else.
 - **A size that does not fit is told after 2 seconds,** because a window that is being resized does not fit for a moment. The drawings go at once.
 - **Only `leafpeek overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
-- **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame (`tests/platform_contract/measure_browser_picture.py`). If it is not, nothing is drawn on the game in a window. In full screen both are the
+- **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame. If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/server/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
@@ -3702,12 +3752,40 @@ writes from it, with the plain mark `mark.svg`, `docs/look.md`'s tables, and the
 `look.json` and `mark.svg` in `web/library/look/`. Tests fail when anything written from it is
 out of date or when text falls below its contrast floor. Sizes are interface pixels; the host applies the interface
 scale and text size, the canvas its own scale, and only the canvas rounds (`docs/look.md`, "Units"). The overlay's
-dock, cards and notices are drawn with it (`leafpeek/host/overlay_layout.py`), the canvases take their faces, weights and their
+dock, cards and notices are drawn with it (`rust/overlay/`), the canvases take their faces, weights and their
 own default colours from it (a backing and a framed window on glass, a plain button on Understory with a Bark border and Vellum
 text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
 `cargo dev look`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
-**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+**What a plugin drew can only be clicked** (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`).
+A button of a plugin, or a row of its table, tells that plugin its id and does nothing else. The code says so by a type of its own, `FromPlugin` in `rust/system/src/actions.rs`, which has this one kind.
+What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other action and nothing that can be dragged, so a mistake there does not compile. A plugin's shapes on the game take no press at all, and lie below everything of LeafPeek's own.
+
+**Whose drawing it is** (decided 2026-12-29, the same work item). A plugin chooses its title freely, so the overlay says which plugins did not come with LeafPeek.
+
+- **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
+- **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and in the dock; "file ·" before its title in the settings window's list and in the line about its problem;
+  and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **The web pages show the same sign** wherever they say the title of such a plugin (`web/library/src/pages/Named.tsx`), and "Loaded from a file" on its page. A screen reader hears "from a file". A test draws every page and looks for a title without it.
+- **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
+  that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
+  `leafpeek run` the own plugin still wins, so none does yet.
+- **A title that shows nothing, or turns the writing direction, is refused too,** by the core and by the overlay's check (`rust/types/src/ui/check/titles.rs`). A short title like that is left out, and so is a group with such a description.
+- **In doubt it is a stranger's:** without `from` the overlay shows the sign, but for a view of 0.4.0, which has neither this nor its number.
+- **Shapes on the game have no sign.** A plugin can draw a label that looks like anybody's. They take no press, lie below everything of LeafPeek's own, and "Show on game" hides them.
+
+**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a dot, a power sign and the name of each plugin (below); a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+
+**A plugin's two buttons in the dock** (decided 2026-12-30 by the owner, work item `2026-12-30-the-overlay-s-plugin-buttons-hide-and-show-all-that-a-plugin-draws-and-have-a-power-button-that-turns-it-off`; until then one button folded the card, and marks on the game stayed).
+
+- **The name hides and shows** all that this overlay draws of the plugin, its card and its marks. It is the settings window's "Show on game", kept in `overlay.json`, and the name is paler while that is off. For a plugin that is off, or stopped by a problem, it opens the settings window at it: there is nothing to hide.
+- **The power sign turns the plugin off and on,** with the message of Stop and Start. It is blue until the plugin's answer, at most 5 seconds, and no second message goes out meanwhile.
+- **Folding is the arrow's alone,** in the card's title bar. A folded card that is hidden and shown again is still folded.
+- **The dot only shows:** red for a problem, a grey ring for off, a green ring for on but hidden, a grey dot for a folded card, a green dot for on and shown. A press on it does what the name does, which is harmless. The name's button is the whole chip, and the power sign's lies on it, so no press on a chip falls through to the game.
+- **A problem is never hidden:** the notice and the red dot stay.
+- **Every plugin of the view has both buttons,** whatever it draws now. So none comes and goes, and one with marks and no card can be hidden here.
+- **Where the dock has no room** right of the minimap, the plugins' names are cut, all to the same width, and where that is not enough until it fits in the picture. With seven plugins at 1024 × 768 that happens at the usual text size. Where the shortest names are still too wide, plugins are left out from the end, those with a problem last, and "+N" before Settings opens the settings window, which lists them all: with seven plugins at the largest text there, and with thirty at the usual one. Settings and Hide are always in the picture; in a very small one Settings goes too, and the mark and Hide stay. What is left out does not change with a countdown's seconds.
+- **On a Mac each plugin costs one small window more,** so seven plugins take 14 and not 7. The limit of 30 is for the buttons that plugins draw on their cards; these two are LeafPeek's own and do not count in it.
 
 **The pictures read each second** (decided 2026-12-28, work item `2026-12-28-the-overlay-s-toolbar-and-the-web-page-show-how-many-pictures-a-second-leafpeek-reads`) stand small beside the dock's mark, such as `4 FPS`, and on the web page under the version. It is the view's `reading.per_second`, so it counts every picture that is read.
 
@@ -3799,8 +3877,8 @@ The commands of `leafpeek` are for everybody. Those of `cargo dev` are for LeafP
 
 ### 14.1 Frame tests
 
-**What the tests check today**: the status bar's labelled frames at 1× and 2× together (`tests/test_status_bar_recordings.py`),
-and every window size the game offers under Ideal (`tests/test_sizes_recording.py`). **Planned, not built** (milestone 1): the
+**What the tests check today**: the answer books (section 14.4), and for the display modes the status bar's labelled frames at 1× and 2× together (they never leave the owner's computer, so version 0.3 compared them there),
+and every window size the game offers under Ideal (likewise). **Planned, not built** (milestone 1): the
 other display modes of the table, and the rule below for each reader and mode separately.
 
 The frame collection is **lossless frames captured live** with `leafpeek record`. It is to cover these display-mode
@@ -3921,15 +3999,15 @@ record which areas were blurred, so readers are not tested on them.
 overlay, so that a reader sees what a player sees. It holds for the finished pictures in `docs/screenshots/` alone, and only so:
 
 - Every name of a player or guild, every shop title and all chat is covered with full black before the picture is saved. It is never blurred, since a blur can be undone.
-- What is covered is a list of boxes for each picture (`tools/readme_game.py`), not a search that could miss one. A person looks at each picture before it is committed.
+- What is covered is a list of boxes for each picture (`rust/dev/src/making/readme/on_the_game.rs`), not a search that could miss one. A person looks at each picture before it is committed.
 - The seller, the character and the market's history that LeafPeek shows in them are invented.
 - The frames they are made from stay in the data folder.
 
 When a task needs a picture that shows players' names (nameplates, chat) inside the repository's folders, for example beside
 a test, its file name must end in `.untracked.png`. `.gitignore` ignores that ending in every folder, so such a picture never
-reaches the public repository, and tests/test_untracked_pictures.py fails if one is tracked anyway (as `git add -f` would
-do). Other machines and fresh clones do not have these pictures, so a test that uses one asks for it through
-`untracked_picture` in tests/untracked_pictures.py, which skips the test, naming the file, where the picture is absent. The
+reaches the public repository, and `rust/dev/tests/repository/pictures.rs` fails if one is tracked anyway (as `git add -f` would
+do). Other machines and fresh clones do not have these pictures, so a test that uses one must pass over it where the picture is
+absent, and name the file. No test does today. The
 ending is not a place for whole frames or recordings: those still stay in the data folder.
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in rust/telling/src/readings_file.rs), and
 the report itself stays in the data folder like any whole frame.
@@ -3943,63 +4021,53 @@ What exists, folder by folder. Files that are planned are named by their milesto
 
 ```
 LeafPeek/
-  pyproject.toml           # extras: [mac] and [windows] capture, [dev] tests
-  package.json             # the npm workspace for web/
-  leafpeek/
-    __init__.py            # Engine, LocalCapture, Replay, PushInput, Host, Overlay: the public interface
-    extend.py              # the extension interface: Extension, PanelDefinition, Reader, GroupCheck, ValueDefinition
-    plugin.py  ui_parts.py # the Python plugin kit, and the parts a plugin's panel is made of
-    overlay.py             # drawing on top of the game (12.8)
-    cli.py  desktop.py  own_tree.py   # the commands; opening a file or folder; which copy of LeafPeek a command changes
-    platform/
-      base.py  posix.py    # the interfaces, GameWindow, Frame, CaptureResult; programs on Mac and Linux
-      mac/  win/           # finding the window, capture, the overlay, permissions
-    engine/
-      analysis.py          # everything that can be read from one frame, and the group checks
-      state.py             # accepted values, gaps, stints and events
-      inputs.py            # pictures from the running game, a recording or a program
-      asking.py            # what a program that sends only what changed is asked for
-      subscriptions.py     # how programs receive events
-      loop.py              # the engine
-      helping.py  learning.py  samples.py  reading_status.py   # running helpers; new items; samples of letters; how reading goes
-      glyphs.py  spacing.py  colours.py  find.py   # letters and their gaps, a browser's colours, finding a small picture
-    builtin/               # the built-in extensions: status bar, minimap, inventory, shops, descriptions, gain messages
-      templates/
+  rust/                    # LeafPeek itself: one folder for each package
+    types/                 # values, events, settings and the messages of all surfaces
+    picture/               # pixels, colours, search and letters, without any package from outside
+    reader/                # finds the panels and reads them; the tables of items, maps and equipment
+    engine/                # accepted values, stints, events, learned items, and the loop
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
-    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py); pictures sent as differences (parts.py)
-    tools/                 # the command-line tools (section 13), one file each
-    tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), pictures
-    host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
-      web/app/             # the built web app
-    look/                  # the shared look: look.json and what is made from it (12.8)
-    plugins/               # debugger, market_analyzer, party_quester, progression_tracker
-    devtools/              # development aids, left out of a release: the Development plugin (12.5)
+    plugin/                # what a plugin builds on
+    debugger/  market/  quester/  tracker/   # the bundled plugins
+    files/  yaml/          # files on the disk or, in a browser, in memory; settings files
+    look/                  # the look's values, made from leafpeek/look/look.json
+    telling/               # logs, what is being read now, and a report's readings
+    around/                # what the host and the overlay are handed: the time, a pause, and the logs with their files
+    host/                  # settings, plugins and their programs, and what the displays are shown
+    screen/                # what a view of the host looks like on the overlay, and what its buttons do
+    link/                  # the overlay's connection with a page in the browser, and taking a port
+    server/                # the local page's server, and item icons
+    overlay/               # where everything on the overlay stands, without a call to the system
+    system/                # what LeafPeek asks of an operating system (section 5)
+    mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
+    mac-dev/  windows-dev/ # the same for developers' programs: taking pictures, https, starting programs. These four are the only places with system calls
+    frames/                # recordings, clips, labels, and pictures sent as differences
+    leafpeek/              # the program: its commands (section 13)
+    web/                   # the entry points for the worker of a web page
+    python/                # what Python does differently, where an answer of LeafPeek depends on it
+    dev/                   # the developers' commands and the comparison with the answer books
+    books/                 # the answer books and their pictures (section 14.4)
+    approved.toml          # the packages from outside that may be used, each with its reason
+  leafpeek/                # data that the program holds, no code: letters and small pictures (builtin/templates/), the tables (tables/),
+                           # the look, the plugins' manifests, the settings' list, the sentences for reasons, and the built web app (host/web/app/)
   web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)
-  examples/                # small programs that embed an engine, among them exp_tracker.py
-  tools/                   # measurements, and making templates and pictures
-                           # build_reader.py, reader-packages.json, reader-licences/: the files with which a web page runs the reader
-                           # browser_reading/, compare_reader.py: browser and desktop compared (14.4)
+  tools/                   # programs for Node: what builds LeafPeek for a release and for web pages, and what the browser tests stand on
   guides/                  # collection guides for `cargo dev collect`
   tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
-  tests/
+  tests/                   # the tests for Node (node/, browser/), and pictures and cases that the tests in Rust and TypeScript read
   docs/
 ```
 
-Dependencies: Python 3.13 or newer, numpy, OpenCV (headless build), PyYAML (settings, manifests, collection guides and
-`collection.yaml`), tzdata (Windows only: Windows has no time zone database of its own for named time zones), PyObjC (Mac capture
-only, with the ScreenCaptureKit and Quartz frameworks), and PyWinRT (Windows capture only). The label window and the
-EXP tracker example need a Python that includes Tk (section 13). An engine in a container needs no
-operating-system-specific dependency.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`: the overlay is to be a program without them.
 
-**In a browser** (decided 2026-12-22, the official web app's item) the reader runs on Pyodide, which is Python compiled for the browser, with Pyodide's own builds of NumPy, OpenCV and PyYAML. They are dependencies like the
-others, so a person reviews each new version. `tools/reader-packages.json` names them with their exact versions, checksums, licences and sources, and [docs/browser-reader.md](browser-reader.md) shows them in short.
+**Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
+`rust/Cargo.lock`, and their licences go out with the program. Whoever only plays needs none of this, and no Rust.
 
-- A build step, `tools/build_reader.py`, fetches them for a developer or a site's maker and packs them with LeafPeek. LeafPeek itself never does, so section 2 holds: it contacts no internet service on its own.
-- The texts of the licences go out with the files, in `licences.txt`. The build step stops when a part of the list has none.
-- What was downloaded is given out byte for byte as it was published. LeafPeek's own part is not compressed, since each compression library gives other bytes. So the same source gives the same version everywhere.
-- What is made is public. So of LeafPeek only files that Git tracks are packed, and where there is no Git, whoever starts the build step hands in Git's list.
+**In a browser** the same packages run as WebAssembly, in one file ([docs/browser-reader.md](browser-reader.md)). LeafPeek itself fetches nothing for it, so section 2 holds.
+
+- The texts of the licences go out with the files. The build stops when a part has none.
+- What is made is public. So only files that Git tracks go into it, and no folder of whoever built it.
 
 ## 16. Knowledge taken from the reference project
 
@@ -4179,19 +4247,14 @@ list; what else it named, except chat, is read by now (section 6.5).
 2. **Frame rate and resource use.** Is 10 pictures a second the right default? The owner chose it on 2026-12-28, in place of 4; the player can choose 1 to 20 or no limit (section 5.5).
    What it costs the processor and the battery, whether the game stays as smooth, and how many a Mac reaches are to be measured with the game open.
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
-4. **Python version.** Settled (2026-12-13): 3.13 is the minimum, on both computers. 3.11, the first guess, fails on the Mac:
-   the platform layer's `os.waitid` (posix.py, which keeps a program's number ours until we collect it) exists on macOS only
-   from 3.13, and a fallback would either give up that guarantee or rebuild `waitid` through ctypes. The whole suite passed on
-   3.13 on both computers (CPython 3.13.18). `tests/test_python_version.py` compiles every file with the oldest Python
-   `requires-python` allows and requires `from __future__ import annotations` everywhere; library calls newer than 3.13 are
-   found only by running the suite on 3.13.
+4. **Python version.** No question any more since 0.4: LeafPeek is written in Rust, whose exact version stands in `rust/rust-toolchain.toml`. (Settled on 2026-12-13 for version 0.3: Python 3.13 or newer.)
 5. **Chat.** Not in the first release. A separate design must cover: whether whispers are ever exposed, users
    turning chat reading on explicitly, what the event feed may pass on, and the "You received EXP (+N)" lines
    as a source of gross EXP.
 6. **Whisky.** Which fonts does it substitute? Needs a Whisky user's frames.
 7. **Trusting plugins and extensions.** Separate processes stop one program from breaking another, but each still
-   runs with the user's full access to their computer, like any program they install. LeafPeek leaves
-   distribution and review to others (section 16.2). Should the documentation at least explain how to run an
+   runs with the user's full access to their computer, like any program they install. Since 2026-12-29 this holds for
+   local development alone: players' plugins run shut in, in the browser (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
 8. **NiaDB's permission.** Settled (2026-12-26): not asked for, since LeafPeek uses none of its data (section 11).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
@@ -4200,8 +4263,8 @@ list; what else it named, except chat, is read by now (section 6.5).
     plugin, either of the host on the game's computer or of a page in a browser there (12.5, 12.8; 2026-12-23). Plugins
     do not draw windows of their own.
 11. **Resource use with many engines.** A hosted service running many engines, each with several extension
-    processes, may run short of processor time, and readers inside one engine process compete for Python's
-    global lock (only one thread runs Python code at a time), which could cause `timed_out` readings under load.
+    processes, may run short of processor time, which could cause `timed_out` readings under load. In version 0.3 the readers
+    of one process also competed for Python's global lock; since 0.4 there is none.
     Milestone 4 should measure this before anyone relies on large numbers of engines per machine.
 12. **Situations the reference project handles and this design does not** (milestone 0, question 10): 24 of them, listed in
     `docs/findings-m0-situations.md` under "Not yet in the design". Each is settled in the milestone that builds the part
@@ -4227,6 +4290,8 @@ list; what else it named, except chat, is read by now (section 6.5).
     other players.
 
 ## 19. Review history
+
+Up to 27 December 2026 LeafPeek was written in Python, and the entries until then name its files. They are at the tag `last-python`.
 
 Section numbers in each entry refer to the document as it was at that time.
 

@@ -32,8 +32,8 @@ describe("BrowserReader", () => {
     reader.subscribe(heard);
     expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
-    tell({ type: "loading", part: "packages" });
-    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false });
+    tell({ type: "loading", part: "leafpeek" });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "leafpeek", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false });
     tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
     expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
     expect(heard).toHaveBeenCalledTimes(2);
@@ -226,7 +226,7 @@ describe("BrowserReader", () => {
   });
 
   it.each([
-    ["the reader says that it failed", "Python broke", ({ tell }: ReturnType<typeof started>) => tell({ type: "failed", why: "Python broke" })],
+    ["the reader says that it failed", "LeafPeek broke", ({ tell }: ReturnType<typeof started>) => tell({ type: "failed", why: "LeafPeek broke" })],
     ["the worker breaks", "it broke", ({ breaks }: ReturnType<typeof started>) => breaks("it broke")],
     ["the worker's file is not there", "/reader/1-0/worker.js could not be loaded.", ({ breaks }: ReturnType<typeof started>) => breaks(undefined)],
     ["the page ends it", null, ({ reader }: ReturnType<typeof started>) => reader.end()],
@@ -309,7 +309,7 @@ describe("BrowserReader", () => {
     expect(reader.lines()).toEqual(["the first", "Traceback", "x".repeat(2000)]);
     expect(heard).not.toHaveBeenCalled();
     for (let n = 0; n < 1999; n += 1) tell({ type: "line", how: "log", text: `line ${n}` });
-    tell({ type: "failed", why: "Python broke" });
+    tell({ type: "failed", why: "LeafPeek broke" });
     expect([reader.lines().length, reader.lines()[0], reader.lines()[1], reader.lines().at(-1)]).toEqual([2000, "x".repeat(2000), "line 0", "line 1998"]);
   });
 
@@ -387,7 +387,7 @@ describe("BrowserReader", () => {
     it.each(["fails", "ends"])("and is settled when the reader %s meanwhile", async (how) => {
       const { reader, tell } = reading();
       const asked = reader.takePicture({ after: 30 });
-      if (how === "fails") tell({ type: "failed", why: "Python broke" });
+      if (how === "fails") tell({ type: "failed", why: "LeafPeek broke" });
       else reader.end();
       expect(await asked).toEqual({ taken: false, why: "not running" });
     });

@@ -167,10 +167,10 @@ impl Site for Share {
     }
 }
 
-/// What `--network` adds to the printout.
-fn network_line(peers: &[Ipv4Addr], port: u16) -> String {
+/// What `--network` adds to the printout. `own`: this computer's address on the home network, when it is known.
+fn network_line(peers: &[Ipv4Addr], own: Option<Ipv4Addr>, port: u16) -> String {
     let (listed, them) = who(peers);
-    let run = match network_address() {
+    let run = match own {
         Some(found) => format!("leafpeek browser-app --share {found}:{port} --network."),
         None => format!("leafpeek browser-app --share ADDRESS:{port} --network, with {NOT_FOUND} as ADDRESS."),
     };
@@ -189,7 +189,7 @@ pub fn run(around: &Around, server: QuietServer) -> Done {
     around.out.line(format!("Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window."));
     around.out.line("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.");
     if !peers.is_empty() {
-        around.out.line(network_line(&peers, port));
+        around.out.line(network_line(&peers, network_address(), port));
     }
     open(around, url);
     let (mut told, mut arriving, mut counted) = (0, false, (around.clock)());
@@ -273,5 +273,21 @@ mod tests {
             assert_eq!(asks("POST", "/picture", host, true, there), Some(403));
         }
         assert_eq!((share.arrived(), asks("GET", "/", "127.0.0.1:8772", false, here)), (1, Some(200)));
+    }
+
+    #[test]
+    fn the_share_says_who_else_it_is_for() {
+        let [own, one, two] = [20, 30, 31].map(|last| Ipv4Addr::new(192, 168, 1, last));
+        let line = |listed: &str, them: &str, there: &str| {
+            format!(
+                "Also on the home network, with no password, for {listed} only: any program on {them} can read the game's pictures. There, run: leafpeek browser-app \
+                 --share {there} The share page still opens only at http://127.0.0.1:8772/ on this computer."
+            )
+        };
+        let found = "192.168.1.20:8772 --network.";
+        assert_eq!(network_line(&[one], Some(own), 8772), line("192.168.1.30", "that computer", found));
+        assert_eq!(network_line(&[one, two], Some(own), 8772), line("192.168.1.30, 192.168.1.31", "those computers", found));
+        let unknown = "ADDRESS:8772 --network, with this computer's network address (not found: see docs/displays.md) as ADDRESS.";
+        assert_eq!(network_line(&[one], None, 8772), line("192.168.1.30", "that computer", unknown));
     }
 }

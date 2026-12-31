@@ -13,6 +13,12 @@ interface Offered {
   page_went_well(): number;
   page_call(): number;
   page_picture(width: number, height: number): number;
+  page_picture_room(bytes: number): number;
+  page_picture_copied(width: number, height: number): number;
+  page_picture_as_it_is(): number;
+  page_off_the_last(): number;
+  page_forget_room(): void;
+  page_last_picture(): number;
   page_format(): number;
   page_files(): number;
   page_file(): number;
@@ -59,6 +65,36 @@ export class Running {
     return this.asked(pixels, () => this.offered.page_picture(width, height));
   }
 
+  /** Room for a picture that the browser copies. Other calls do not touch it, but one that lets the memory grow makes this view of it empty. */
+  room(bytes: number): Uint8Array {
+    if (this.broken) throw this.broken;
+    return this.at(this.unlessItBreaks(() => this.offered.page_picture_room(bytes)), bytes);
+  }
+
+  copied(width: number, height: number): string {
+    return this.asked(null, () => this.offered.page_picture_copied(width, height));
+  }
+
+  /** Text goes into the other room, so the picture stays where it is. */
+  asItIs(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_picture_as_it_is());
+  }
+
+  offTheLast(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_off_the_last());
+  }
+
+  /** A program that broke keeps it: nothing may be asked of that one. */
+  forgetRoom(): void {
+    if (!this.broken) this.unlessItBreaks(() => (this.offered.page_forget_room(), 0));
+  }
+
+  /** Red, green, blue and alpha of the picture that was read last. */
+  lastPicture(): Uint8ClampedArray<ArrayBuffer> {
+    if (this.broken) throw this.broken;
+    return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
+  }
+
   /** LeafPeek's files. They can also be had after the program broke. */
   walk(): Found[] {
     return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
@@ -101,9 +137,9 @@ export class Running {
   }
 
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
-  private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
+  private asked(given: Uint8Array | Uint8ClampedArray | null, call: () => number): string {
     if (this.broken) throw this.broken;
-    return decoded(this.answer(this.given(given, call)));
+    return decoded(this.answer(given ? this.given(given, call) : this.unlessItBreaks(call)));
   }
 
   /** Every call that can break goes through this, also those for the files. */
@@ -148,7 +184,7 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
 }
 
 export async function rust(loading: (part: Loading) => void): Promise<Program> {
-  loading("leafpeek"); // there is no Python and no package to load before it
+  loading("leafpeek");
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
@@ -174,6 +210,12 @@ function made(running: Running, checking: boolean): Called {
   return {
     shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
     picture: (pixels, width, height) => running.picture(pixels, width, height),
+    room: (bytes) => running.room(bytes),
+    copied: (width, height) => running.copied(width, height),
+    as_it_is: (how) => running.asItIs(how),
+    off_the_last: (how) => running.offTheLast(how),
+    forget_room: () => running.forgetRoom(),
+    last_picture: () => running.lastPicture(),
     again: () => running.call("again"),
     step: () => running.call("step"),
     handle: () => running.call("handle"),

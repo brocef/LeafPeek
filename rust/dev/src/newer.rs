@@ -6,8 +6,13 @@
 
 use std::sync::Once;
 
+use host::settings::{Setting, Value, core_declarations};
 use reader::analysis;
+use types::ui::check::ELEMENTS;
 use types::{Json, Object};
+use web::proof::newer::{SMALL_LABELS, TOO_SMALL};
+
+use crate::recorded::differences::{Difference, Rust};
 
 const NAMES: [&str; 3] = ["to_sell", "dragged_item", "character_info"];
 const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
@@ -23,6 +28,46 @@ const COUNTED: (&str, &str) = (" values read, ", " not read");
 /// What the Market Analyzer's page says while nothing is recorded. Python's sentence ends after "the seller's name": it recorded no shop without one, which Rust
 /// does by the shop's title.
 const NOTHING_YET: &str = "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name";
+
+/// What `leafpeek/host/settings.yaml` said of the pictures a second while LeafPeek was in Python.
+const PACE_SAID: &str = "The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser reads the game. \
+                         More shows changes sooner; fewer misses messages.";
+
+/// The core's settings as Python declared them: at most 5 pictures a second, and no way to have no limit.
+pub fn python_s_core_settings() -> Vec<Setting> {
+    let mut found = core_declarations().0;
+    if let Some(pace) = found.iter_mut().find(|one| one.name == "pictures_per_second") {
+        (pace.maximum, pace.no_limit, pace.description) = (Some(Value::Whole(5.into())), None, PACE_SAID.to_owned());
+    }
+    found
+}
+
+const SMALLEST_LABEL: &str = "Nobody can read smaller letters, and none of LeafPeek's plugins draws them";
+const TODAY_S: &str = r#"{"refused": "shape 5, text: size is below 4"}"#;
+const NEW: &str = r#"{"refused": "shape 5, label: size is below 4"}"#;
+
+const OLD_ROWS: &str = "Rows without a type count among the panel's entries too, as the rows that they become, since the overlay counts them so";
+const TOO_MANY: &str = r#"{"refused": "too much to draw: more than 1,500 panel entries"}"#;
+
+/// Where Rust refuses what Python takes: a label whose letters are less than 4 pixels high, in the book `ground` and in `plugin-protocol`, and there too many rows without a type.
+pub fn in_ground() -> [Difference; 3] {
+    SMALL_LABELS.map(|case| (case, "", Rust::Is(TOO_SMALL), SMALLEST_LABEL))
+}
+pub const DEVELOPMENT: &str = "A plugin is told of development mode, in which it is asked for a report";
+pub const IN_PROTOCOL: &[Difference] = &[
+    ("sent: sent, it may collect", "0|0", Rust::And("development", "true"), DEVELOPMENT),
+    ("sent: sent, it may collect, from an unknown computer", "0|0", Rust::And("development", "true"), DEVELOPMENT),
+    ("draw: limit, old rows of one piece, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, an old row of many pieces, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, old rows without pieces, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("draw: limit, shapes with old rows, reached", "", Rust::Is(TOO_MANY), OLD_ROWS),
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 3", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 4", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: today's shapes: box, text and line: shapes.4.size, other 5", "", Rust::Is(TODAY_S), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 3", "", Rust::Is(NEW), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 4", "", Rust::Is(NEW), SMALLEST_LABEL),
+    ("changed: new shapes: shapes.4.size, other 5", "", Rust::Is(NEW), SMALLEST_LABEL),
+];
 
 /// Leaves out the differences that are this sentence's alone, and says once that it did.
 pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {
@@ -41,7 +86,7 @@ pub fn taken_out(answer: Json) -> Json {
     let found = without(&answer, reported);
     if found.written() != answer.written() {
         static SAID: Once = Once::new();
-        SAID.call_once(|| println!("`{}` are taken out of Rust's answers first: Python never had them", NAMES.join("` and `")));
+        SAID.call_once(|| println!("`{}` and the view's `elements` and `from` are taken out of Rust's answers first: Python never had them", NAMES.join("` and `")));
     }
     found
 }
@@ -80,7 +125,9 @@ fn without(answer: &Json, reported: usize) -> Json {
         }
         Json::List(all) => all.iter().map(|one| without(one, reported)).collect(),
         Json::Object(fields) => {
-            fields.iter().filter(|(name, value)| !NAMES.contains(name) || !not_found(value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
+            let newer = |name: &str, value: &Json| NAMES.contains(&name) && not_found(value) || name == "elements" && *value == ELEMENTS.into() && fields.has("minimap_right");
+            let from = |name: &str, value: &Json| name == "from" && matches!(value.text(), Some("leafpeek" | "file")) && fields.has("short_title") && fields.has("problem");
+            fields.iter().filter(|(name, value)| !newer(name, value) && !from(name, value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
         }
         _ => answer.clone(),
     }
@@ -163,6 +210,22 @@ mod tests {
         stays(r#"{"to_sell": {"value": {"bundle": true, "room": [1, 2]}, "reason": ""}}"#)?;
         stays(r#"{"to_sell": {"value": null, "reason": "off_screen"}}"#)?;
         stays(r#"{"areas": {"to_sell": [1, 2, 232, 142]}}"#)
+    }
+
+    #[test]
+    fn a_view_s_number_goes_and_no_other_number() -> Result<(), String> {
+        compared(r#"[{"view": {"elements": 1, "picture": null, "minimap_right": null}}]"#, r#"[{"view": {"picture": null, "minimap_right": null}}]"#)?;
+        stays(r#"{"elements": 2, "minimap_right": null}"#)?;
+        stays(r#"{"elements": 1, "plugins": []}"#)
+    }
+
+    #[test]
+    fn where_a_plugin_comes_from_goes_and_no_other_from() -> Result<(), String> {
+        for from in ["leafpeek", "file"] {
+            compared(&format!(r#"[{{"name": "a", "short_title": null, "from": "{from}", "problem": ""}}]"#), r#"[{"name": "a", "short_title": null, "problem": ""}]"#)?;
+        }
+        stays(r#"[{"short_title": null, "from": "elsewhere", "problem": ""}]"#)?;
+        stays(r#"{"from": "file", "to": 5}"#)
     }
 
     #[test]

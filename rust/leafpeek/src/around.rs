@@ -97,6 +97,16 @@ impl From<Problem> for Ended {
 /// The exit code.
 pub type Done = Result<i32, Ended>;
 
+/// Whether another LeafPeek uses a folder that this one wants for itself.
+pub enum Held {
+    /// None does, as long as this lives.
+    Alone(#[allow(dead_code, reason = "it only has to live")] Hold),
+    /// Nobody can tell: the disk knows no locks, as some of a network do, or the system has none left for the moment. The two have one error.
+    Unknown,
+    /// The folder could not be asked. The host says why, where nothing can be written.
+    Not,
+}
+
 impl Around {
     /// The core's settings as they stand in the LeafPeek folder. The error: another program keeps the file open.
     fn core(&self) -> Result<Vec<(String, Value)>, Problem> {
@@ -167,18 +177,18 @@ impl Around {
     }
 
     /// Holds a folder with a player's sessions and records, as long as what this gives lives: two LeafPeeks would write into the same files. The system lets go of it
-    /// when the program ends, however it does, so nothing is left over that blocks a start. A disk that cannot do this stops nobody.
-    pub fn hold(&self, folder: &Path) -> Result<Option<Hold>, Ended> {
+    /// when the program ends, however it does, so nothing is left over that blocks a start.
+    pub fn hold(&self, folder: &Path) -> Result<Held, Ended> {
         self.hold_with(folder, "running.lock")
     }
 
     /// The same for the LeafPeek folder with the settings, which another LeafPeek can use with another data folder: one that began before `data_folder` was changed.
     /// The file has a name of its own, since both folders are most often the same one, and `running.lock` can be held once only.
-    pub fn hold_settings(&self) -> Result<Option<Hold>, Ended> {
+    pub fn hold_settings(&self) -> Result<Held, Ended> {
         self.hold_with(&self.leafpeek, "settings.lock")
     }
 
-    fn hold_with(&self, folder: &Path, name: &str) -> Result<Option<Hold>, Ended> {
+    fn hold_with(&self, folder: &Path, name: &str) -> Result<Held, Ended> {
         let (files, lock) = (&self.shelf.files, folder.join(name));
         _ = files.make_folders(folder); // where that fails, the host says why
         let mut held = files.hold(&lock, false);
@@ -193,7 +203,8 @@ impl Around {
                 let place = shown(folder, Some(&self.home));
                 Err(Ended(format!("LeafPeek already runs with the folder {place}, and two would spoil each other's records: shut that one down first, then start this one again.")))
             }
-            held => Ok(held.ok()),
+            Err(error) if files::knows_no_locks(&error) => Ok(Held::Unknown),
+            held => Ok(held.map_or(Held::Not, Held::Alone)),
         }
     }
 

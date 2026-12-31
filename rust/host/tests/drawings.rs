@@ -64,6 +64,17 @@ fn the_limits_count_all_three_together() -> Result<(), String> {
     Ok(())
 }
 
+/// Rows without a type go to the overlay as parts, and it counts each with its pieces. Those for web pages it never gets.
+#[test]
+fn old_rows_of_the_panel_count_as_the_parts_that_they_become() -> Result<(), String> {
+    of([&old_rows(1500), &old_rows(400), &old_rows(100)])?;
+    assert_eq!(of([&old_rows(1501), &[], &[]]).err().as_deref(), Some("too much to draw: more than 1,500 panel entries"));
+    of([&[old_rows(1000), notices(500, 0)].concat(), &old_rows(1000), &[]])?;
+    assert!(of([&[old_rows(1000), notices(501, 0)].concat(), &[], &[]]).is_err());
+    of([&[], &old_rows(2000), &[]])?;
+    Ok(())
+}
+
 #[test]
 fn the_items_of_all_three_are_gathered() -> Result<(), String> {
     let table = |item: &str| vec![format!(r#"{{"type": "table", "columns": ["Item"], "rows": [{{"cells": [{{"text": "x", "item": {item}}}]}}]}}"#)];
@@ -83,17 +94,22 @@ fn deals() -> Vec<Group> {
 }
 
 #[test]
-fn only_leafpeek_s_own_plugins_may_say_what_a_shape_follows() -> Result<(), String> {
-    let message = Json::parse(FOLLOWING)?;
-    let refused = Drawing::of(&message, &deals()).err().unwrap_or_default();
-    assert!(refused.contains("follows, which only LeafPeek's own plugins can use in this version"), "{refused}");
-    assert_eq!(Drawing::checked_for(&message, &deals(), true)?.shapes.len(), 3);
+fn what_cannot_be_followed_is_refused_with_its_place() -> Result<(), String> {
+    assert_eq!(Drawing::of(&Json::parse(FOLLOWING)?, &deals())?.shapes.len(), 3);
+    for (right, wrong, why) in [
+        (r#""panel": "descriptions""#, r#""panel": "inventory""#, "a panel that no shape can follow"),
+        (r#""row": 2"#, r#""row": -1"#, "row is not a whole number from 0"),
+        (r#""row": 2"#, r#""row": 2, "seller": "Somebody""#, "a field LeafPeek does not know"),
+    ] {
+        let refused = Drawing::of(&Json::parse(&FOLLOWING.replace(right, wrong))?, &deals()).err().unwrap_or_default();
+        assert!(refused.starts_with("shape ") && refused.contains(why) && !refused.contains("Somebody"), "{refused}");
+    }
     Ok(())
 }
 
 #[test]
 fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result<(), String> {
-    let drawing = Drawing::checked_for(&Json::parse(FOLLOWING)?, &deals(), true)?;
+    let drawing = Drawing::of(&Json::parse(FOLLOWING)?, &deals())?;
     let row = Follows::Row { row: 2, read_at: 812.4 };
     let shown = |of: &dyn Fn(&Follows) -> Option<(i64, i64)>| -> String { drawing.in_place(of, |_| true).get("shapes").map(Json::written).unwrap_or_default() };
     let label = r#"{"shape": "label", "x": 5, "y": 6, "text": "here"}"#;
@@ -104,10 +120,30 @@ fn a_shape_is_moved_or_hidden_and_no_display_is_told_what_it_follows() -> Result
         )
     );
     assert_eq!(shown(&|_| None), format!("[{label}]"));
+    // One that would stand beyond the farthest place is left out alone: the outline begins at 10, 20.5 and the line at 1, 2
+    let outline = |by| shown(&|follows| (*follows == row).then_some(by)).contains("outline");
+    assert_eq!([(19_990, 0), (19_991, 0), (0, 19_979), (0, 19_980), (-20_010, 0), (-20_011, 0), (i64::MAX, 0)].map(outline), [true, false, true, false, true, false, false]);
+    assert!(shown(&|_| Some((19_998, 0))).ends_with(&format!("{label}]")));
     // In its old place each is as it was drawn, to the letter
     let here = shown(&|_| Some((0, 0)));
     let plain =
         FOLLOWING.replace(r#", "follows": {"panel": "player_shop", "row": 2, "read_at": 812.4}"#, "").replace(r#", "follows": {"panel": "descriptions", "read_at": 812.4}"#, "");
     assert_eq!(here, Drawing::of(&Json::parse(&plain)?, &deals())?.to_json().get("shapes").map(Json::written).unwrap_or_default());
+    Ok(())
+}
+
+#[test]
+fn a_report_stands_beside_the_data_and_no_display_gets_it() -> Result<(), String> {
+    let of = |fields: &str| Drawing::of(&Json::parse(&format!(r#"{{"type": "draw", "shapes": [], "panel": [], {fields}}}"#))?, &[]);
+    let beside = of(r#""data": {"kills": 1}, "report": {"code": "a"}"#)?;
+    assert_eq!((beside.report.written(), beside.data.written()), (r#"{"code": "a"}"#.to_owned(), r#"{"kills": 1}"#.to_owned()));
+    assert!(!beside.to_json().written().contains("code"), "{}", beside.to_json().written());
+    // The plugins in Rust have it in their data. Where both are there, the one beside counts
+    assert_eq!(of(r#""data": {"report": 5}"#)?.report, Json::Whole(5));
+    assert_eq!(of(r#""data": {"report": 5}, "report": 6"#)?.report, Json::Whole(6));
+    for none in [r#""data": null"#, r#""data": null, "report": null"#, r#""data": [1]"#, r#""data": {"report": 5}, "report": null"#] {
+        assert!(of(none)?.report.is_null(), "{none}");
+    }
+    assert_eq!(of(&format!(r#""data": null, "report": "{}""#, "x".repeat(300_000))).err().as_deref(), Some("too large a report"));
     Ok(())
 }

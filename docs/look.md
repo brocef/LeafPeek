@@ -55,7 +55,7 @@ its own elements only (`styles.css`), so a site it is used in keeps its own; the
 
 1. Edit `leafpeek/look/look.json`.
 2. Run `cargo dev look` in `rust/`. It writes `look.css`, `mark.svg`, the tables below, and the web library's
-   copies of `look.css`, `look.json` and `mark.svg` in `web/library/look/`. Never edit those by hand. When a value in
+   copies of `look.css`, `look.json` and `mark.svg` in `web/library/look/`, and the colours for plugins in JavaScript, `web/plugin-kit/src/look.ts`. Never edit those by hand. When a value in
    `look.json` is wrong, it writes nothing and names the value's key. It runs only in a copy of the LeafPeek repository.
 3. Run the tests (`cargo dev test look overlay dev`). They fail when a file that is made from `look.json` was not written again. They also check that text stays readable: at least 4.5:1 against canopy for text,
    6:1 for a tone, and 4.5:1 for every chip's text on its fill. The overlay's answer book holds the look as it was in version 0.3, so a new colour shows there too (CONTRIBUTING.md, "Answer books").
@@ -65,7 +65,7 @@ how it is chosen.
 
 ## The values
 
-<!-- The tables below are generated from leafpeek/look/look.json by python -m leafpeek.look.build; do not edit. -->
+<!-- The tables below are generated from leafpeek/look/look.json by cargo dev look; do not edit. -->
 
 ### Colours
 

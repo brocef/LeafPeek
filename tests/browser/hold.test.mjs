@@ -1,5 +1,4 @@
 // Two readers never hold the same part of a browser's storage (web/library/src/reader/hold.ts), also when one takes it from the other: asked of a real browser. No LeafPeek runs here, and no picture is read.
-// Follows tests/test_hold_in_browser.py.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

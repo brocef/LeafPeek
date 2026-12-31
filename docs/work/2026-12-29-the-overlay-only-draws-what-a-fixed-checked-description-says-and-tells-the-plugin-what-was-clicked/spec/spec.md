@@ -92,6 +92,8 @@ The core and the overlay use **the same Rust code**, `types::ui::check`. It is c
 The overlay asks for a little less than the core does:
 
 - **Only the new forms.** Rows without a type, `box` and `text` are turned into new forms by the core. The overlay refuses them.
+- **But for a row without a type inside a `section` or a `detail`.** The core checks it and sends it as it came. The overlay draws one line in its place, as in 0.4.0, and keeps the rest of the drawing.
+- **A row's `colour`, which only the core sends.** It stands in a row from before types whose colour is no tone's. The overlay takes it, checked as a colour. A plugin that sends it with a `type` is refused by the core, as today.
 - **No `follows`.** The core puts such a shape in its place and takes the field away (`Drawing::in_place`). The overlay refuses it.
 - **No parts for pages.** `web_panel`, `overview` and `data` are not sent to the overlay today, and are dropped unread if they come.
 
@@ -161,7 +163,7 @@ The check stands between the connection and everything else, in the place of `fi
 
 | Field | Least | Most | Beyond it, or of another kind |
 |---|---|---|---|
-| `name` | 1 letter | 40, of `a` to `z`, digits, `_` and `-` | view refused |
+| `name` | 1 letter | 40, of `a` to `z`, digits, `_` and `-`; not `core`, which is the core's own name among the settings | view refused |
 | `title` | 1 letter | 40; not limited today, ours have at most 19 | view refused |
 | `short_title` | 1 letter | 16, as today, or null | cut there, as today |
 | `on` | | true or false | view refused |
@@ -182,15 +184,15 @@ The check stands between the connection and everything else, in the place of `fi
 | `shown`, and `show_` with a group's name | | true or false; a name has at most 40 letters, today 200 |
 | All choices together | 0 | 1,000, as today |
 
-**In a drawing** the core's limits hold, by the same code, and one is new: a label's letters are 4 pixels of the picture high at least, and 40 times `scale` at most. The answer books have 5 to 32.8. Today 0 and numbers below it pass (`types/src/ui/check/shapes.rs:94`). Beyond it the drawing is refused.
+**In a drawing** the core's limits hold, by the same code, and one is new: a label's letters are 4 pixels of the picture high at least, and 40 times `scale` at most. The answer books have 5 to 32.8. Today 0 and numbers below it pass (`types/src/ui/check/shapes.rs:94`). A smaller one refuses the drawing. A larger one is drawn at the largest size, since a drawing made just before the scale changes would else vanish for a moment.
 
 **Texts that LeafPeek itself wrote are cut and not refused,** because a long message of an error must not take away everything on the game.
 
 **The 40,000 letters** count what stands in panels and shapes. Titles, groups, notices and names have the limits of their own above, and do not count there.
 
-**The core has the same limits** for titles, groups and the least size of a label, when it loads a plugin or checks its drawing. So a plugin's author learns of them there, and no view is refused because of one plugin's long title.
+**The core has the same limits** for the names of plugins, titles, groups and the least size of a label, when it loads a plugin or checks its drawing. So a plugin's author learns of them there, and no view is refused because of one plugin's long title.
 
-**Beyond the limit for all together,** plugins are drawn in the order of the view as long as they fit. Those after that show the line "Not drawn: too much on the game at once". One greedy plugin can therefore push out others. The player sees which are left out and can stop the greedy one.
+**Beyond the limit for all together,** plugins are drawn in the order of the view as long as they fit. Those after that show the line "Not drawn: too much on the game at once". One greedy plugin can therefore push out others. The player sees which are left out and can stop the greedy one. Parts and shapes of a hidden group count too.
 
 Our own plugins are far below all this. In the answer books the Market Analyzer draws at most 54 shapes, and the Debugger 25.
 
@@ -202,7 +204,7 @@ Our own plugins are far below all this. In the answer books the Market Analyzer 
 
 - **The overlay says its number** when a page has joined, as a new field of the message `joined`. An overlay that says none is one of 0.4, and gets what it gets today.
 - **The page says its number** in each view, as `elements`.
-- **A newer page sends only what the older overlay knows.** The code for that is a new file, `web/library/src/overlay/older.ts`, which `viewMessage` in `less.ts` calls with the number from `joined`. It reads the written `elements.ts`, leaves out newer fields and shapes, and puts the notice "Needs a newer overlay" in the place of a newer part. It knows no element by name, so a new one needs no change there.
+- **A newer page sends only what the older overlay knows.** The code for that is a new file, `web/library/src/overlay/older.ts`, which `viewMessage` in `less.ts` calls with the number from `joined`. It reads the written `elements.ts`, leaves out newer shapes and those newer fields and words that the description calls harmless, and puts the notice "Needs a newer overlay" in the place of a newer part, and of a part that could say something wrong without what is newer in it. It knows no element by name, so a new one needs no change there.
 
 **With version 0.4.0, in both directions:**
 

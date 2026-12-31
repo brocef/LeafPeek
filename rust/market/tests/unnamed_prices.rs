@@ -95,7 +95,7 @@ fn shops_with_titles_of_their_own_are_not_joined_by_their_price() {
     }
     looked(&store, "Dear", 60.0, &opal(1000));
     looked(&store, "Joke", 60.0, &opal(10_000));
-    assert_eq!(listed(&store), of_shops(100.0, What::Listed, 11));
+    assert_eq!(listed(&store), of_shops(100.0, What::Listed, 10)); // the joke is left out
 }
 
 #[test]

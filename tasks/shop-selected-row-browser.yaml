@@ -17,4 +17,4 @@ instructions: |
   - An NPC shop with an item selected in the left list; then one with a longer name and a higher price; then one in the right list.
   - The inventory with an item on cooldown, such as Return Scroll to My Home, its slot mostly dark; then half dark.
   - The inventory's Etc tab with Processed Cloth or White Dye in it, if you have one, any number.
-  The program is .venv/bin/leafpeek on the Mac and .venv\Scripts\leafpeek on Windows.
+  The program is rust/target/release/leafpeek on the Mac and rust\target\release\leafpeek.exe on Windows.

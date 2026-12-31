@@ -1,13 +1,14 @@
-// tools/build-reader.mjs and tools/program-parts.mjs: the files of the reader for web pages, without building them, and once built, beside those of the Python form. Follows
-// tests/test_rust_reader_files.py. And tools/wasm-archive.mjs, which packs SQLite for them.
+// tools/build-reader.mjs and tools/program-parts.mjs: the files of the reader for web pages, without building them, and once built. And tools/wasm-archive.mjs, which packs SQLite for them.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { bare, put, versionOf } from "../../tools/build-reader.mjs";
-import { Stop, TREE, approvedIn, check, crates, muslS, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
+import { bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { pluginFiles } from "../../tools/plugin-files.mjs";
+import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
 
@@ -64,13 +65,13 @@ test("a package that nobody approved stops the build", (t) => {
 
 test("every package that rust/approved.toml names is read", () => {
   const text = readFileSync(join(TREE, "rust", "approved.toml"), "utf8"), names = approvedIn(text);
-  assert.ok(names.has("sqlite-wasm-rs") && names.has("windows-time") && !names.has("mac/src/web.rs"));
+  assert.ok(names.has("sqlite-wasm-rs") && names.has("windows-time") && !names.has("mac-dev/src/web.rs"));
   assert.equal(names.size, text.split("[network]")[0].split("\n").filter((line) => line.includes(' = "')).length);
 });
 
 test("what SQLite brings with it has its licence", (t) => {
-  const musl = muslS(TREE);
-  assert.ok(musl.startsWith("musl as a whole is licensed under the following standard MIT license") && musl.includes("Rich Felker") && musl.includes("Valentin Ochs") && !musl.includes("-----  "));
+  const musl = readFileSync(join(TREE, "tools", "program-parts", "licence-musl.txt"), "utf8");
+  assert.ok(musl.startsWith("musl as a whole is licensed under the following standard MIT license") && musl.includes("Rich Felker") && musl.includes("Valentin Ochs"));
   assert.throws(() => printfS({ manifest_path: join(folderFor(t), "Cargo.toml") }), says("printf"));
   const packages = join(homedir(), ".cargo", "registry", "src");
   const found = existsSync(packages) && readdirSync(packages).flatMap((from) => readdirSync(join(packages, from)).filter((name) => name.startsWith("sqlite-wasm-rs-")).map((name) => join(packages, from, name, "Cargo.toml")))[0];
@@ -118,42 +119,40 @@ test("an option that it does not know ends the command", () => {
   assert.match(done.stderr, /Unknown option '--rust'/);
 });
 
-const PYTHONS = [join(TREE, ".venv", "bin", "python"), "python3.14", "python3.13", "python3"];
-const python = PYTHONS.find((one) => spawnSync(one, ["-c", "import sys; sys.exit(sys.version_info < (3, 13))"], { stdio: "ignore" }).status === 0);
-const OLD = { archive: join(TREE, "tools", "wasm_archive.py"), build: join(TREE, "tools", "build_reader.py") }; // they go with LeafPeek's Python, and with them what compares with them here
+test("LeafPeek itself, its data and the game's pictures are among the parts, each with its licence", () => {
+  const parts = partsOf(TREE, []), found = Object.fromEntries(parts.map(([{ name }, text]) => [name, text]));
+  assert.ok(found.LeafPeek.includes("MIT License") && found["Item, map and equipment data of OSMS Data Explorer"].includes("osmsdataexplorer.com") && found["Names and pictures from the game"] === "No licence covers them.");
+  assert.ok(written("", parts).length > 1000); // each has a text
+});
 
-test("the archiver packs as the Python one does, and refuses what is no WebAssembly", (t) => {
+test("the archiver packs as before, and refuses what is no WebAssembly", (t) => {
   const folder = folderFor(t), [one, two, no] = [["one.o", "\0asm1"], ["two.o", "\0asm22"], ["no.o", "an ELF"]].map(([name, text]) => (writeFileSync(join(folder, name), text), join(folder, name)));
-  const pack = (program, archive, how, ...objects) => spawnSync(program[0], [...program.slice(1), how, join(folder, archive), ...objects], { encoding: "utf8" });
-  const ours = [process.execPath, join(TREE, "tools", "wasm-archive.mjs")], theirs = python && existsSync(OLD.archive) ? [python, OLD.archive] : null;
-  for (const [program, archive] of [[ours, "ours.a"], ...(theirs ? [[theirs, "theirs.a"]] : [])]) {
-    for (const [how, ...objects] of [["cq", one], ["cq", two, one], ["sD"]]) assert.equal(pack(program, archive, how, ...objects).status, 0);
-  }
+  const pack = (archive, how, ...objects) => spawnSync(process.execPath, [join(TREE, "tools", "wasm-archive.mjs"), how, join(folder, archive), ...objects], { encoding: "utf8" });
+  for (const [how, ...objects] of [["cq", one], ["cq", two, one], ["sD"]]) assert.equal(pack("ours.a", how, ...objects).status, 0);
   const packed = readFileSync(join(folder, "ours.a"));
   assert.equal(packed.length, 8 + 3 * 60 + 6 + 6 + 6); // each file has an even length
-  if (theirs) assert.deepEqual(packed, readFileSync(join(folder, "theirs.a")));
-  for (const [how, ...objects] of [["cq", no], ["cq"], ["t"], ["sD", one]]) assert.equal(pack(ours, "ours.a", how, ...objects).status, 1);
+  assert.equal(createHash("sha256").update(packed).digest("hex"), "a387e1d74ef74af6cd55dbd1dc4ec27acbb8747f3ab1eb7cbdabbcf9f7609beb"); // as tools/wasm_archive.py of version 0.3 packed the same
+  for (const [how, ...objects] of [["cq", no], ["cq"], ["t"], ["sD", one]]) assert.equal(pack("ours.a", how, ...objects).status, 1);
   assert.deepEqual(readFileSync(join(folder, "ours.a")), packed);
   writeFileSync(join(folder, "cut.a"), packed.subarray(0, 40));
-  assert.match(pack(ours, "cut.a", "sD").stderr, /cut off, or damaged/);
-  assert.match(pack(ours, "one.o", "sD").stderr, /no archive/);
+  assert.match(pack("cut.a", "sD").stderr, /cut off, or damaged/);
+  assert.match(pack("one.o", "sD").stderr, /no archive/);
 });
 
 const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
-const why = !cargo ? "there is no cargo on this computer (docs/browser-reader.md)" : !python || !existsSync(OLD.build) ? "there is no Python form to compare with" : false;
 
-test("both forms make the same files, byte for byte", { skip: why, timeout: 900_000 }, (t) => {
-  const folder = folderFor(t);
-  for (const [program, words, to] of [[process.execPath, [join(TREE, "tools", "build-reader.mjs")], "node"], [python, [OLD.build, "--rust"], "python"]]) {
-    const done = spawnSync(program, [...words, "--to", join(folder, to)], { encoding: "utf8" });
-    if (done.status !== 0 && /offline mode|offline was specified/.test(done.stderr)) return t.skip("cargo has not fetched every package on this computer: cargo fetch, in rust/");
-    if (done.stderr.includes('failed to find tool "clang"')) return t.skip("there is no clang on this computer, which builds SQLite for the reader in Rust");
-    assert.equal(done.status, 0, done.stderr);
-  }
-  const [version, ...others] = readdirSync(join(folder, "node"));
-  assert.deepEqual([[version], others], [readdirSync(join(folder, "python")), []]);
-  const names = readdirSync(join(folder, "node", version)).sort();
-  assert.deepEqual(names, ["leafpeek.wasm", "licences.txt", "packages.json", "worker.js"]);
-  assert.deepEqual(readdirSync(join(folder, "python", version)).sort(), names);
-  for (const name of names) assert.ok(readFileSync(join(folder, "node", version, name)).equals(readFileSync(join(folder, "python", version, name))), name);
+test("a build gives every file, with every part and its licence", { skip: cargo ? false : "there is no cargo on this computer (docs/browser-reader.md)", timeout: 900_000 }, (t) => {
+  const folder = folderFor(t), done = spawnSync(process.execPath, [join(TREE, "tools", "build-reader.mjs"), "--to", folder], { encoding: "utf8" });
+  if (done.status !== 0 && /offline mode|offline was specified/.test(done.stderr)) return t.skip("cargo has not fetched every package on this computer: cargo fetch, in rust/");
+  if (lacksClang(done.stderr)) return t.skip("there is no clang on this computer, which builds SQLite for the reader");
+  assert.equal(done.status, 0, done.stderr);
+  const [version, ...others] = readdirSync(folder), files = Object.fromEntries(readdirSync(join(folder, version)).map((name) => [name, readFileSync(join(folder, version, name))]));
+  assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", ...Object.keys(pluginFiles()), "worker.js"].sort()]);
+  assert.equal(version, versionOf(TREE, files));
+  const parts = JSON.parse(files["packages.json"]), texts = files["licences.txt"].toString("utf8");
+  assert.deepEqual(parts.filter((one) => one.in.includes("worker.js")).map(({ name }) => name), ["LeafPeek"]);
+  const tables = Object.keys(pluginFiles()).filter((name) => name.startsWith("table-"));
+  assert.deepEqual(parts.filter((one) => tables.some((name) => one.in.includes(name))).map(({ name }) => name), ["LeafPeek", "Item, map and equipment data of OSMS Data Explorer", "Names and pictures from the game"]);
+  for (const name of ["Item, map and equipment data of OSMS Data Explorer", "PyYAML", "Rust's standard library", "sqlite-wasm-rs", "SQLite", "musl", "printf by Marco Paland"]) assert.ok(parts.some((one) => one.name === name), name);
+  for (const { name, version: its } of parts) assert.ok(texts.includes(`\n${`${name} ${its}`.trim()}\n`), name);
 });

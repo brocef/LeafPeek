@@ -108,7 +108,7 @@ ID says which version is which: its digit for thousands is 0 for the male versio
 gives the ID of that version (`Item.of_gender`), and none when no ID of the name, or more than one, has that gender.
 - Evidence (2026-12-14): each of the eleven names has one ID with each digit, in one sub-category; of the game's own
   equipment, only tops, bottoms and overalls have the digits 0 and 1 (a few of them 2, for both), and every other kind 2
-  or 3; Cash Shop equipment has 2, 5, 6 or 7 (`tests/test_game_tables.py` checks this split on every run). Every description
+  or 3; Cash Shop equipment has 2, 5, 6 or 7 (checked by the tests of version 0.3). Every description
   with "(M)" or "(F)" in the owner's Mac recordings agrees (Dark Master Sergeant (M) 1040032, Blue Shark (F) 1041037,
   Red Sauna Robe (F) 1051004, Dark Avenger (F) 1051016, Sky Sneak Pants (F) 1061039), and no other name read there has
   an ID with the digit 0 or 1. OSMS's files were not needed for it, and the tables keep no gender.
@@ -170,8 +170,8 @@ with different effects.
 The three tables are written beside their places first and moved in one after another. Each carries the run's
 **generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
 between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
-half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `cargo dev test`, and
-commit the tables.
+half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `cargo dev kit-answers`,
+which writes the answers for the plugin kit's tests anew, then `cargo dev test`, and commit the tables.
 
 **The list of shared icons** has a command of its own, run after `tables update`:
 

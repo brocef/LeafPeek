@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mac::choose::{self, WindowInfo};
-use mac::grab::{self, Asks, Screen, Shot};
+use mac_dev::choose::{self, WindowInfo};
+use mac_dev::grab::{self, Asks, Screen, Shot};
 use picture::Pixels;
 use serde_json::{Value, json};
 use system::{
@@ -76,7 +76,7 @@ pub fn compare_with<C: Fn(&str, &Value) -> Option<Found>>(file: &Path, show: boo
 /// Whether this is a Mac with this version of macOS.
 fn here(version: &str) -> bool {
     #[cfg(unix)]
-    return mac::posix::system_details().starts_with(&format!("macOS {version} ("));
+    return mac_dev::posix::system_details().starts_with(&format!("macOS {version} ("));
     #[cfg(not(unix))]
     {
         let _ = version;
@@ -386,7 +386,7 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
         "grab" => grabbed(given)?,
         "open_command" => {
             let place = Place::ALL.into_iter().find(|place| Some(place.word()) == text_of(given, "kind"))?;
-            json!(mac::opener::command(place, text_of(given, "where")?))
+            json!(mac_dev::opener::command(place, text_of(given, "where")?))
         }
         "command_line" => {
             let system = match text_of(given, "system")? {
@@ -398,7 +398,7 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
             let words: Vec<&str> = given.get("words")?.as_array()?.iter().map(Value::as_str).collect::<Option<_>>()?;
             json!(system::command_line(&words, &pairs.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect::<Vec<_>>(), system))
         }
-        "permission" => json!(mac::permissions::explanation(mac::permissions::host_application(text_of(given, "terminal")?, text_of(given, "program")?))),
+        "permission" => json!(mac_dev::permissions::explanation(mac_dev::permissions::host_application(text_of(given, "terminal")?, text_of(given, "program")?))),
         "picture_at" => {
             let picture = Picture::new(0.0, 0.0, 1.0, 1.0, pixels(given.get("pixels")?)?);
             Array::from_pixels(&picture.at(whole(given, "columns")?, whole(given, "rows")?)).written()
@@ -417,7 +417,7 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
 
 #[cfg(target_os = "macos")]
 fn drawn(given: &Value) -> Option<Value> {
-    use mac::Content;
+    use mac_dev::Content;
 
     let content = given.get("content")?;
     let content = match (text_of(given, "kind")?, content) {
@@ -429,7 +429,7 @@ fn drawn(given: &Value) -> Option<Value> {
             _ => return None,
         },
     };
-    let found = mac::in_memory(content, (whole(given, "width")?, whole(given, "height")?), number_of(given, "scale")?, whole(given, "per_point")?)?;
+    let found = mac_dev::in_memory(content, (whole(given, "width")?, whole(given, "height")?), number_of(given, "scale")?, whole(given, "per_point")?)?;
     let bytes: Vec<u8> = found.view().rows().flatten().flatten().copied().collect();
     Some(json!(python::sha256::of(&bytes)))
 }
@@ -440,7 +440,7 @@ fn text_widths(given: &Value) -> Option<Value> {
         let [text, face_name, weight, size] = asked.as_array()?.as_slice() else { return None };
         Some((text.as_str()?.to_owned(), face(face_name)?, weight.as_u64()?.try_into().ok()?, number(size)?))
     })?;
-    Some(mac::text_widths(texts.iter().map(|(text, face, weight, size)| (text.as_str(), *face, *weight, *size))).into_iter().map(fraction).collect())
+    Some(mac_dev::text_widths(texts.iter().map(|(text, face, weight, size)| (text.as_str(), *face, *weight, *size))).into_iter().map(fraction).collect())
 }
 
 #[cfg(not(target_os = "macos"))]

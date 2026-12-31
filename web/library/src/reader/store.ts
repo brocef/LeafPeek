@@ -6,7 +6,7 @@ import { type After, answered, PATIENCE, timer } from "./silent.js";
 
 /** What one save holds. */
 export interface List {
-  /** `KEPT_FORMAT` of leafpeek/host/in_browser.py at that time. Look at it before anything else here: a newer one may hold other things. */
+  /** `KEPT_FORMAT` of rust/host/src/in_browser.rs at that time. Look at it before anything else here: a newer one may hold other things. */
   format: number;
   /** Milliseconds since 1970. */
   savedAt: number;

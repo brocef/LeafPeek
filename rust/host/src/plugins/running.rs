@@ -1,6 +1,6 @@
 //! Plugins that can be turned on and off, and are started again after a crash. Follows `Running` and `Plugins`.
 
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -10,7 +10,7 @@ use types::protocol::{PROTOCOL, send};
 use types::{Json, Object};
 
 use super::flag::Flag;
-use super::{Drawing, Manifest, PART, Run, Start, Starts, VERSION, locked, threads};
+use super::{Drawing, Manifest, PART, Portion, Run, Start, Starts, VERSION, locked, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
 use crate::settings::{ADDED, Value};
@@ -87,6 +87,8 @@ pub struct Given {
 /// come back here, as a plugin in the host's own program does.
 pub struct Running {
     manifest: Manifest,
+    /// What it gets of each state.
+    portion: Portion,
     folder: PathBuf,
     given: Given,
     log: Option<Arc<dyn PluginLog>>,
@@ -110,54 +112,55 @@ pub struct ToShow<'a> {
 /// A message with its end.
 type Line = Arc<Vec<u8>>;
 
-/// The message `state`: made from looks alone.
-#[derive(Default)]
-struct OfLooks(Line);
+/// One message with a state, as a line for each different portion of it. Each is made when the first plugin with that portion needs it, and there is no way
+/// to a line but with a portion.
+struct Lines<'a> {
+    make: Box<dyn Fn(&Portion) -> Json + 'a>,
+    made: RefCell<Vec<(Portion, Line)>>,
+}
 
-/// The messages `now`, for a plugin that only shows something. Each is made when the first plugin needs it.
-#[derive(Default)]
+impl<'a> Lines<'a> {
+    fn new(make: impl Fn(&Portion) -> Json + 'a) -> Self {
+        Self { make: Box::new(make), made: RefCell::default() }
+    }
+
+    fn of(&self, portion: &Portion) -> Line {
+        if let Some((_, line)) = self.made.borrow().iter().find(|(its, _)| its == portion) {
+            return line.clone();
+        }
+        let mut line = (self.make)(portion).written().into_bytes();
+        line.push(b'\n');
+        let line = Arc::new(line);
+        self.made.borrow_mut().push((portion.clone(), line.clone()));
+        line
+    }
+}
+
+/// The message `state`: made from looks alone.
+struct OfLooks<'a>(Lines<'a>);
+
+/// The messages `now`, for a plugin that only shows something.
 struct Showings<'a> {
-    /// None where every step has a look of its own, whose line is then there from the start.
-    of: Option<&'a ToShow<'a>>,
-    look: OnceCell<Line>,
-    showing: OnceCell<Line>,
+    /// The look's; None where every step has a look of its own.
+    number: Option<u64>,
+    look: Lines<'a>,
+    /// What is shown now, when the plugin has the look already.
+    showing: Lines<'a>,
+    /// Whether that is another than the look, which it then follows at once.
+    is_another: bool,
 }
 
 impl<'a> Showings<'a> {
     fn new(of: &'a ToShow<'a>) -> Self {
-        Self { of: Some(of), ..Self::default() }
-    }
-
-    fn number(&self) -> Option<u64> {
-        self.of.map(|of| of.number)
-    }
-
-    fn look(&self) -> &Line {
-        self.look.get_or_init(|| self.of.map(|of| line(&send::now(&send::Now { to_show: of.look, look: true }))).unwrap_or_default())
-    }
-
-    /// What is shown now, when the plugin has the look already.
-    fn showing(&self) -> &Line {
-        self.showing.get_or_init(|| self.of.map(|of| line(&send::now(&send::Now { to_show: of.showing.unwrap_or(of.look), look: false }))).unwrap_or_default())
-    }
-
-    /// What follows the look at once.
-    fn after_the_look(&self) -> Option<&Line> {
-        self.of.and_then(|of| of.showing.as_ref()).map(|_| self.showing())
+        let now = |to_show, look| Lines::new(move |portion| send::now(&send::Now { to_show, look }, portion));
+        Self { number: Some(of.number), look: now(of.look, true), showing: now(of.showing.unwrap_or(of.look), false), is_another: of.showing.is_some() }
     }
 }
 
 /// What one step tells the plugins. Each gets one of the two.
-#[derive(Default)]
 struct Told<'a> {
-    look: OfLooks,
+    look: OfLooks<'a>,
     showings: Showings<'a>,
-}
-
-fn line(message: &Json) -> Line {
-    let mut line = message.written().into_bytes();
-    line.push(b'\n');
-    Arc::new(line)
 }
 
 struct State {
@@ -189,7 +192,9 @@ impl Drop for Done {
 
 impl Running {
     fn new(manifest: Manifest, folder: PathBuf, given: Given, held: bool) -> Arc<Self> {
-        let on = !held && wanted(&manifest, &given);
+        let wants = !held && wanted(&manifest, &given);
+        let barred = if wants { given.starts.barred(&manifest) } else { None };
+        let on = wants && barred.is_none();
         let events = on.then(|| (given.subscribe)(&manifest.events));
         let log = (given.plugin_log)(&manifest.name);
         let state = State {
@@ -205,7 +210,13 @@ impl Running {
             started_at: 0.0,
             refused: false,
         };
-        Arc::new_cyclic(|this| Self { manifest, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() })
+        let portion = Portion::of(&manifest);
+        let new =
+            Arc::new_cyclic(|this| Self { manifest, portion, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() });
+        if let Some(why) = barred {
+            new.is_barred(&why);
+        }
+        new
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -221,9 +232,23 @@ impl Running {
         if !std::mem::replace(&mut locked(&self.state).held, false) || !wanted(&self.manifest, &self.given) {
             return;
         }
+        if let Some(why) = self.given.starts.barred(&self.manifest) {
+            self.is_barred(&why);
+            return;
+        }
         let events = (self.given.subscribe)(&self.manifest.events);
         let mut state = locked(&self.state);
         (state.on, state.events) = (true, Some(events));
+    }
+
+    /// The player wants it, and it may not run here: it stays off and says why, in the log once for as long as the page shows it. Its setting stays as it is, so
+    /// that it runs again where it may.
+    fn is_barred(&self, why: &str) {
+        let problem = format!("{} is off: {why}", self.manifest.title);
+        if std::mem::replace(&mut locked(&self.state).problem, problem.clone()) == problem {
+            return;
+        }
+        self.tell(Level::Warning, format!("is off: {why}"));
     }
 
     fn process(&self) -> Option<Arc<dyn Run>> {
@@ -305,6 +330,17 @@ impl Running {
     }
 
     pub fn turn(&self, on: bool) {
+        if let Some(why) = self.given.starts.barred(&self.manifest) {
+            if locked(&self.state).held {
+                return;
+            }
+            if on {
+                self.is_barred(&why);
+            } else {
+                locked(&self.state).problem.clear(); // nobody wants it any more
+            }
+            return;
+        }
         {
             let mut state = locked(&self.state);
             if on == state.on || state.held {
@@ -431,12 +467,13 @@ impl Running {
 
     /// Each look once, as it is, and what is shown right after it where that is another; between two looks only what is shown.
     fn tell_shown(&self, process: &Arc<dyn Run>, showings: &Showings) {
-        let number = showings.number();
+        let number = showings.number;
         let known = number.is_some() && std::mem::replace(&mut locked(&self.state).told_look, number) == number;
         if known {
-            process.send_showing(showings.showing());
+            process.send_showing(&showings.showing.of(&self.portion));
         } else {
-            process.send_look(showings.look(), showings.after_the_look());
+            let after = showings.is_another.then(|| showings.showing.of(&self.portion));
+            process.send_look(&showings.look.of(&self.portion), after.as_ref());
         }
     }
 
@@ -459,7 +496,13 @@ impl Running {
             Some(process) => process,
             None => {
                 let start_at = if process.is_some() { locked(&self.state).start_at } else { start_at };
-                if !self.on() || now < start_at {
+                if !self.on() || now < start_at || !self.given.starts.ready(&self.manifest) {
+                    return;
+                }
+                if let Some(why) = self.given.starts.barred(&self.manifest) {
+                    locked(&self.state).on = false; // known only now
+                    self.forget();
+                    self.is_barred(&why);
                     return;
                 }
                 match self.start(now) {
@@ -498,7 +541,7 @@ impl Running {
         if self.shows() {
             self.tell_shown(&process, &told.showings);
         } else {
-            process.send_state(&told.look.0);
+            process.send_state(&told.look.0.of(&self.portion));
         }
     }
 
@@ -526,6 +569,7 @@ impl Running {
                 }
             }),
             pictures_from: collector.and_then(|collector| collector.pictures_from()),
+            development: self.given.collector.is_some(), // what saves reports is there in development mode alone
             hide: self.given.hide.clone(),
             core_log: self.given.log.clone(),
             clock: self.given.clock.clone(),
@@ -626,12 +670,12 @@ impl Plugins {
         said.map(|said| said.into_iter().flatten().cloned().collect())
     }
 
-    /// What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` in its drawing's `data`, by its name. No other plugin is
+    /// What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` of its drawing, by its name. No other plugin is
     /// asked, since a report is shown to agents.
     pub fn reports(&self) -> Vec<(String, Json)> {
         let report = |plugin: &Arc<Running>| {
-            let report = plugin.drawing().data.get("report").filter(|report| !report.is_null()).cloned()?;
-            Some((plugin.manifest.name.clone(), report))
+            let report = plugin.drawing().report.clone();
+            (!report.is_null()).then(|| (plugin.manifest.name.clone(), report))
         };
         self.all.iter().filter(|plugin| plugin.manifest.own && plugin.on()).filter_map(report).collect()
     }
@@ -641,24 +685,25 @@ impl Plugins {
         self.all.iter().filter(|plugin| plugin.on() && plugin.manifest.reads.is_none()).map(|plugin| plugin.manifest.name.clone()).collect()
     }
 
-    /// Passes on what is new, where every picture is a look. `state` is the message without its `type`.
+    /// Passes on what is new, where every picture is a look. `state` is the message without its `type`, for programs that have it as JSON.
     pub fn step(&self, now: f64, state: Object) {
-        let message = |kind: &str| {
+        let message = |kind: &'static str| {
             let mut message = Object::new().with("type", kind);
             message.update(state.clone());
-            message
+            move |portion: &Portion| {
+                let mut message = message.clone();
+                portion.cut(&mut message);
+                if kind == "now" { message.with("look", true) } else { message }.into()
+            }
         };
-        let showings = Showings::default();
-        if self.shows() {
-            showings.look.get_or_init(|| line(&message("now").with("look", true).into()));
-        }
-        self.pass(now, &Told { look: OfLooks(line(&message("state").into())), showings });
+        let showings = Showings { number: None, look: Lines::new(message("now")), showing: Lines::new(message("now")), is_another: false };
+        self.pass(now, &Told { look: OfLooks(Lines::new(message("state"))), showings });
     }
 
     /// Passes on what is new. Called several times a second. What looks alone say and what is shown stay two types up to here, where each plugin gets one of
     /// the two: `to_show` only one that asked for every picture.
     pub fn step_with(&self, now: f64, look: &send::State, to_show: &ToShow) {
-        self.pass(now, &Told { look: OfLooks(line(&send::state(look))), showings: Showings::new(to_show) });
+        self.pass(now, &Told { look: OfLooks(Lines::new(|portion| send::state(look, portion))), showings: Showings::new(to_show) });
     }
 
     fn pass(&self, now: f64, told: &Told) {

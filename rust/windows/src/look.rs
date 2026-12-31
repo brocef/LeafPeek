@@ -49,7 +49,8 @@ impl WindowFinder for WinWindowFinder {
     }
 }
 
-pub(crate) fn window(handle: u64) -> HWND {
+/// `pub` for the capture in `windows-dev`, which takes a window by its handle.
+pub fn window(handle: u64) -> HWND {
     HWND(handle as usize as *mut _)
 }
 

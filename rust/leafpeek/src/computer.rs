@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ::around::zone;
 use files::Disk;
 use host::data_folder::leafpeek_folder;
 use host::held::Shelf;
@@ -16,7 +17,6 @@ use telling::logs::Moment;
 
 use crate::around::{Around, Print};
 use crate::ports::Own;
-use crate::zone;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 static ENDS_UNHEARD: AtomicBool = AtomicBool::new(true);
@@ -57,7 +57,7 @@ pub fn width() -> usize {
 /// program started LeafPeek and may wait for its end.
 fn alone() -> bool {
     #[cfg(windows)]
-    return std::io::IsTerminal::is_terminal(&std::io::stdin()) && leafpeek_windows::console::ours_alone();
+    return std::io::IsTerminal::is_terminal(&std::io::stdin()) && windows_dev::console::ours_alone();
     #[cfg(not(windows))]
     false // a Mac's Terminal stays open
 }
@@ -109,9 +109,9 @@ pub fn around() -> Around {
         opener: here::opener(),
         ports: Arc::new(Own),
         #[cfg(target_os = "macos")]
-        web: Arc::new(mac::web::SystemWeb::new()),
+        web: Arc::new(mac_dev::web::SystemWeb::new()),
         #[cfg(windows)]
-        web: Arc::new(leafpeek_windows::web::SystemWeb::new()),
+        web: Arc::new(windows_dev::web::SystemWeb::new()),
         #[cfg(not(any(target_os = "macos", windows)))]
         web: Arc::new(NoWeb),
         program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
@@ -132,7 +132,7 @@ mod here {
 
     #[cfg(target_os = "macos")]
     pub fn platform(clock: Clock) -> Result<Platform, String> {
-        Ok(mac::platform(clock))
+        Ok(mac_dev::platform(clock))
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -141,23 +141,23 @@ mod here {
     }
 
     pub fn stops() -> Arc<dyn StopRequests> {
-        Arc::new(mac::posix::PosixStopRequests)
+        Arc::new(mac_dev::posix::PosixStopRequests)
     }
 
     pub fn details() -> String {
-        mac::posix::system_details()
+        mac_dev::posix::system_details()
     }
 
     pub fn processes() -> Arc<dyn Processes> {
-        Arc::new(mac::posix::PosixProcesses)
+        Arc::new(mac_dev::posix::PosixProcesses)
     }
 
     pub fn opener() -> Option<Arc<dyn Opener>> {
-        cfg!(target_os = "macos").then(|| Arc::new(mac::opener::MacOpener) as Arc<dyn Opener>)
+        cfg!(target_os = "macos").then(|| Arc::new(mac_dev::opener::MacOpener) as Arc<dyn Opener>)
     }
 
     pub fn shelf(shelf: Shelf) -> Shelf {
-        Shelf { may_not_read: Arc::new(|path, _| mac::posix::may_not_read(path)), ..shelf }
+        Shelf { may_not_read: Arc::new(|path, _| mac_dev::posix::may_not_read(path)), ..shelf }
     }
 }
 
@@ -167,12 +167,12 @@ mod here {
     use std::sync::Arc;
 
     use host::held::{Shelf, may_not_read};
-    use leafpeek_windows::opener::WinOpener;
-    use leafpeek_windows::processes::{WinProcesses, WinStopRequests};
     use system::{Clock, Opener, Platform, Processes, StopRequests};
+    use windows_dev::opener::WinOpener;
+    use windows_dev::processes::{WinProcesses, WinStopRequests};
 
     pub fn platform(clock: Clock) -> Result<Platform, String> {
-        Ok(leafpeek_windows::platform(clock))
+        Ok(windows_dev::platform(clock))
     }
 
     pub fn stops() -> Arc<dyn StopRequests> {
@@ -180,7 +180,7 @@ mod here {
     }
 
     pub fn details() -> String {
-        leafpeek_windows::details::system_details()
+        windows_dev::details::system_details()
     }
 
     pub fn processes() -> Arc<dyn Processes> {

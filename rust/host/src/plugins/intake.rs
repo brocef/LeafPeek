@@ -28,8 +28,6 @@ pub struct Intake {
     title: String,
     name: String,
     groups: Vec<Group>,
-    /// The plugin comes with LeafPeek.
-    own: bool,
     on_collect: OnCollect,
     hide: Option<Hide>,
     log: Log,
@@ -86,7 +84,6 @@ impl Intake {
             title: manifest.title.clone(),
             name: manifest.name.clone(),
             groups: manifest.groups.clone(),
-            own: manifest.own,
             on_collect,
             hide,
             log,
@@ -211,7 +208,7 @@ impl Intake {
             message
         };
         let start = (self.clock)();
-        let mut drawing = Drawing::checked_for(&message, &self.groups, self.own);
+        let mut drawing = Drawing::of(&message, &self.groups);
         if let Some(hide) = &self.hide {
             drawing = drawing.map(|drawing| drawing.with_texts(&|text| hide(text, true)));
         }
@@ -279,7 +276,9 @@ mod tests {
             groups: Vec::new(),
             group_problems: Vec::new(),
             reads: None,
+            names: None,
             says_reads: true,
+            package: None,
         };
         let time = Mutex::new(0.0);
         let clock = move || {

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
-import { READER } from "../../shared/which-reader.ts";
 import { BODIES } from "../../scripts/site/firewall.ts";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -17,7 +16,7 @@ import { hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
-const LIMIT = 20_000; // for the reader, which loads Python first
+const LIMIT = 20_000; // for the reader
 const TO_IT = "Report a problem or suggest something";
 const SENT = "Thank you. You can see in your profile what becomes of it.";
 const NOT_SENT = "No answer came, so it may have been sent or not. What you wrote is still here. Send it again in a minute: the same words are kept only once.";
@@ -37,7 +36,7 @@ let page: Page;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
-  const version = skipped ? undefined : makeRealReader(folder, READER, inject("readerInRust"));
+  const version = skipped ? undefined : makeRealReader(folder, inject("reader"));
   [database, accounts] = [await serverDatabase(), signInDatabase()];
   silent = await Silent.before(database.address);
   server = await Server.start(silent.address, version ? { LEAFPEEK_READER_VERSION: version } : {});

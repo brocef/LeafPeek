@@ -1,0 +1,433 @@
+{
+  "about": [
+    "What a plugin can draw, and what the overlay takes of a view: every element with its fields, words and limits. This file is the one place that says it.",
+    "After a change run `cargo dev elements` in rust/. It writes rust/types/src/ui/check/words.rs, web/plugin-kit/src/elements.d.ts, web/plugin-kit/src/limits.ts and described.ts, web/library/src/overlay/elements.ts and the tables in docs/plugins.md. Never edit those by hand.",
+    "`since` is the version in which something came. Whoever adds an element, a field or a word gives it the next number, and makes `version` that number. Nothing is taken away or given another meaning, no limit rises, and no rule is loosened for what is there: a drawing that an older overlay would refuse has something newer in it.",
+    "`without` says what the absence of a newer field or word means to an older overlay, which never gets it. `harmless`: all that stays says the same as before. `the part goes`: the notice of `instead` stands in the place of its part, and a shape is left out whole. When in doubt, the part goes: without its `about` a price of about 744K would be one of 744K. A word's answer holds in every field that takes it: a line whose new tone is left out is drawn `good`. A field that came with its element says nothing. In a view's frame a new field can only be harmless, and a new word is refused until older.ts handles it.",
+    "`prints` has a short sum of what each version checks by. When no released overlay has the version yet, write there what the command says. Else the change has to become a new version.",
+    "A field: `holds` says what stands in it (see `kinds`), `of` which one, `least` and `most` its limits, as a number or as the name of one in `limits`. `needed`: it must be there. `or_null`: it may also be null, `true` or what that means. `default`: what is drawn without it. `beside`: it stands only beside this field of the same element, and is left out with it. `from_the_core`: only the core puts it there, and the overlay takes it; a plugin that sends it is refused. `says` is for people.",
+    "`limits`: `a` number is one that something may be; the others say how many of something there may be. Those with `called` stand in the table of limits in docs/plugins.md, with their `unit`, and the plugin kit has them by their `name`.",
+    "`at_the_top` is for shapes and for the parts that stand in the panel itself. `instead` is what a page sends to an overlay in the place of a part that is too new for it.",
+    "`rules` are what no single field can say. The code checks them (check/parts.rs, check/shapes.rs). The name of a rule is also the name of a case in tests/ui_parts/refused.json that breaks it.",
+    "`old` are the forms from before parts. The core turns them into new ones, and the overlay refuses them. One stays as it is: a row without a `type` inside a section or a table row's `detail`. The core checks it and passes it on, and the overlay draws one line in its place, \"Needs a newer LeafPeek\".",
+    "`view` is what the overlay takes of a view beside the drawings. There `beyond` says what happens to what the field may not hold: `refused` takes nothing of the view; `cut` takes a text's first letters; `first` takes a list's first entries; `passed over` leaves this one out. What is of another kind is refused at `refused`, and else counts as not there. A key that is not listed is dropped unread, while in a drawing it refuses the drawing. `missing` is what counts where the field is not there; without it the field is left out."
+  ],
+  "version": 1,
+  "prints": {"1": "e03b5dac56de9fcf"},
+  "kinds": {
+    "text": "text of at most `longest_text` letters",
+    "button text": "text of at most `longest_button` letters",
+    "id": "text of at most `longest_id` letters, sent back when the player uses the element",
+    "truth": "true or false",
+    "number": "a finite number, at most `biggest` from 0",
+    "whole": "a whole number",
+    "place": "a finite number of pixels, at most `farthest` from 0",
+    "word": "one of a list in `words`",
+    "exactly": "this one word",
+    "colour": "a colour such as #00ff00",
+    "list": "a list, each entry `of` this",
+    "numbers": "a list of exactly `count` numbers",
+    "object": "an object with the fields of the one in `objects`",
+    "value": "text, or an object `value` without `item`",
+    "cell": "text, or an object `value`",
+    "item": "the ID of one of the game's items, a whole number from 1, or its name, a text",
+    "part": "one of `parts`",
+    "groups": "an object: names of the plugin's groups, each with true or false",
+    "name": "text of 1 to `longest_name` letters: `a` to `z`, digits, `_` and `-`",
+    "area name": "the same without `-`",
+    "lists by name": "an object: `keys` of this kind, each with a list like one of `in order`",
+    "in order": "a list with a value for each of these `fields`, in this order and without their names",
+    "places": "a list of lists of whole numbers from 0 to `most`, at most `most` of them together",
+    "earlier": "an object: `core` with the fields of `earlier_core`, and plugins' names with `shown` and `show_` and a group's name, each true or false"
+  },
+  "limits": {
+    "biggest": {"is": 9007199254740991, "a": "number", "since": 1, "says": "The largest whole number that JavaScript and a 64-bit fraction both hold exactly."},
+    "farthest": {"is": 20000, "a": "number", "since": 1, "says": "Pixels from 0, for shapes' places and sizes only."},
+    "earliest_time": {"is": -62135596800, "a": "number", "since": 1, "says": "A value's `time`: the first moment of the year 1, in seconds since 1970 (UTC)."},
+    "latest_time": {"is": 253402300799, "a": "number", "since": 1, "says": "The same: the last second of the year 9999."},
+    "most_decimals": {"is": 3, "a": "number", "since": 1, "says": "Decimals of a number."},
+    "strongest": {"is": 3, "a": "number", "since": 1, "says": "The strongest `strength` of a tone."},
+    "thinnest": {"is": 1, "a": "number", "since": 1, "says": "The thinner `thickness` of an outline or a line."},
+    "thickest": {"is": 2, "a": "number", "since": 1, "says": "The thicker one. There is none between them."},
+    "smallest_label": {"a": "number", "is": 4, "since": 1, "says": "The least `size` of a label."},
+    "largest_label": {"a": "number", "is": 40, "since": 1, "says": "The largest `size` in which the overlay draws a label, times the `scale` of the view."},
+    "most_columns": {"is": 12, "since": 1, "says": "Columns of a table."},
+    "deepest": {"is": 3, "since": 1, "says": "Levels of parts: a section's parts are the second, their sections' parts the third."},
+    "most_spark": {"is": 200, "since": 1, "says": "Numbers in a `spark`."},
+    "fewest_spark": {"is": 2, "since": 1, "says": "The fewest numbers in a `spark`."},
+    "most_drawn": {"is": 2000, "since": 1, "called": "shapes", "name": "shapes", "says": "Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one."},
+    "most_panel": {"is": 1500, "since": 1, "called": "panel entries", "name": "entries", "says": "Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes."},
+    "most_points": {"is": 4000, "since": 1, "called": "chart points", "name": "points", "says": "Each series point, each band's point and each spark number."},
+    "most_letters": {"is": 20000, "since": 1, "called": "letters", "name": "letters", "says": "Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice."},
+    "most_ids": {"is": 200, "since": 1, "called": "ids", "name": "ids", "says": "Everything that can be clicked, typed in or paged."},
+    "most_buttons": {"is": 30, "since": 1, "called": "buttons in rows", "name": "buttons", "says": "The buttons in `row` parts: each is a window of its own on the overlay."},
+    "longest_text": {"is": 500, "since": 1, "called": "one text", "name": "one_text", "unit": "letters", "says": "Every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it."},
+    "longest_button": {"is": 40, "since": 1, "called": "button text", "name": "button_text", "unit": "letters", "says": "A row's button, a value's `button`, an `input`'s `button`, a choice, and a chart's range."},
+    "longest_id": {"is": 500, "since": 1, "called": "one id", "name": "one_id", "unit": "letters", "says": "Its letters count among the letters of the drawing too."},
+    "most_data": {"is": 200000, "since": 1, "called": "data", "name": "data", "unit": "bytes", "says": "The drawing's `data`, written as JSON. The overlay never gets it."},
+    "most_shapes_together": {"is": 3000, "since": 1, "says": "On the overlay: the shapes of all plugins together, and the pieces of rows without a `type`. Plugins are drawn in the order of the view as long as they fit."},
+    "most_entries_together": {"is": 3000, "since": 1, "says": "On the overlay: the panel entries of all plugins together."},
+    "most_letters_together": {"is": 40000, "since": 1, "says": "On the overlay: the letters in panels and shapes of all plugins together."},
+    "longest_name": {"is": 40, "since": 1, "says": "Letters of the name of a plugin, a group or an area."},
+    "longest_title": {"is": 40, "since": 1, "says": "Letters of a plugin's title."},
+    "short_title": {"is": 16, "since": 1, "says": "Letters of a plugin's `short_title`, its name on the dock."},
+    "most_groups": {"is": 8, "since": 1, "says": "Groups of a plugin, which is what the overlay's settings window has room for."},
+    "longest_group": {"is": 120, "since": 1, "says": "Letters of a group's description."},
+    "most_choices": {"is": 1000, "since": 1, "says": "Choices for plugins and their groups that a view's `earlier` can give, all together."}
+  },
+  "words": {
+    "tones": {"called": "a tone", "says": "The tones of LeafPeek's look.", "type": "Tone", "words": {"good": 1, "bad": 1, "warning": 1, "unknown": 1, "remembered": 1, "info": 1, "neutral": 1}},
+    "with_strength": {"says": "The tones that have a strength.", "words": {"good": 1, "bad": 1}},
+    "marks": {"called": "a mark", "says": "`auto` is the tone's own symbol.", "type": "Mark", "words": {"auto": 1, "down": 1, "up": 1, "none": 1}},
+    "time_forms": {"says": "How a moment is written.", "type": "TimeForm", "words": {"clock": 1, "age": 1}},
+    "series_styles": {"says": "How a chart's series is drawn.", "type": "SeriesStyle", "words": {"line": 1, "dots": 1}},
+    "label_styles": {"says": "Text alone, or on a filled ground.", "type": "LabelStyle", "words": {"plain": 1, "chip": 1}},
+    "anchors": {"says": "Which corner of a label is at its place.", "type": "Anchor", "words": {"top-left": 1, "top-right": 1, "bottom-left": 1, "bottom-right": 1}},
+    "chart_kinds": {"says": "What a chart's numbers are.", "type": "ChartKind", "words": {"price": 1, "number": 1}},
+    "surfaces": {"says": "What a browser shares.", "words": {"window": 1, "monitor": 1, "browser": 1, "unknown": 1}},
+    "reading_states": {"says": "Whether pictures are read.", "words": {"waiting": 1, "reading": 1, "no_picture": 1}},
+    "sources": {"says": "Where a plugin comes from.", "words": {"leafpeek": 1, "file": 1}}
+  },
+  "instead": {"type": "notice", "text": "Needs a newer overlay", "tone": "unknown"},
+  "at_the_top": {
+    "says": "What each shape and each part at the top of a panel may have besides.",
+    "fields": {
+      "when": {"holds": "groups", "since": 1, "says": "It is drawn only while these groups are shown (`true`) or hidden (`false`). It names at least one group, and only groups that the plugin declares."}
+    }
+  },
+  "parts": {
+    "row": {"since": 1, "kit": "Row", "fields": {
+      "pieces": {"holds": "list", "of": "piece", "needed": true, "since": 1},
+      "mono": {"holds": "truth", "default": false, "since": 1, "says": "monospaced"},
+      "wrap": {"holds": "truth", "default": false, "since": 1, "says": "drawn on as many lines as it needs"},
+      "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "colour": {"holds": "colour", "from_the_core": true, "since": 1, "says": "in place of a tone: that of a row without a `type`, where it is none of `colour_tones`"}
+    }},
+    "pairs": {"since": 1, "kit": "Pairs", "fields": {
+      "pairs": {"holds": "list", "of": "pair", "needed": true, "since": 1, "says": "whose values are right-aligned"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "stat": {"since": 1, "kit": "Stat", "fields": {
+      "label": {"holds": "text", "needed": true, "since": 1},
+      "value": {"holds": "value", "needed": true, "since": 1, "says": "its `unit` and `note` show under the figure"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "progress": {"since": 1, "kit": "Progress", "fields": {
+      "label": {"holds": "text", "needed": true, "since": 1},
+      "fraction": {"holds": "number", "least": 0, "most": 1, "or_null": "when not known", "needed": true, "since": 1},
+      "text": {"holds": "text", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "notice": {"since": 1, "kit": "Notice", "fields": {
+      "text": {"holds": "text", "needed": true, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "info", "since": 1}
+    }},
+    "table": {"since": 1, "kit": "Table", "fields": {
+      "title": {"holds": "text", "since": 1},
+      "columns": {"holds": "list", "of": "text", "least": 1, "most": "most_columns", "needed": true, "since": 1, "says": "their titles"},
+      "rows": {"holds": "list", "of": "table_row", "needed": true, "since": 1},
+      "sort": {"holds": "object", "of": "sort", "since": 1},
+      "empty": {"holds": "text", "since": 1, "says": "shown when there are no rows"},
+      "id": {"holds": "id", "since": 1, "says": "of a paged table"},
+      "total": {"holds": "whole", "least": 0, "most": "biggest", "since": 1, "says": "of a paged table: the rows in all"},
+      "offset": {"holds": "whole", "least": 0, "most": "biggest", "since": 1, "says": "of a paged table: where the rows sent start"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "section": {"since": 1, "kit": "Section", "fields": {
+      "title": {"holds": "text", "needed": true, "since": 1},
+      "parts": {"holds": "list", "of": "part", "needed": true, "since": 1},
+      "folded": {"holds": "truth", "default": false, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "chart": {"since": 1, "kit": "Chart", "fields": {
+      "title": {"holds": "text", "since": 1},
+      "kind": {"holds": "word", "of": "chart_kinds", "default": "number", "since": 1},
+      "unit": {"holds": "text", "since": 1},
+      "series": {"holds": "list", "of": "series", "needed": true, "since": 1},
+      "band": {"holds": "object", "of": "band", "since": 1, "says": "a shaded usual range"},
+      "references": {"holds": "list", "of": "reference", "since": 1, "says": "level lines"},
+      "ranges": {"holds": "list", "of": "range", "since": 1, "says": "a choice of time spans"},
+      "range": {"holds": "whole", "least": 0, "default": 0, "since": 1, "says": "the one chosen at first, 0 for the first of `ranges`"},
+      "end": {"holds": "number", "since": 1, "says": "the moment from which the ranges count back"},
+      "empty": {"holds": "text", "since": 1, "says": "shown when there is nothing to draw"},
+      "clip": {"holds": "object", "of": "clip", "since": 1, "says": "limits the value axis"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "chips": {"since": 1, "kit": "Chips", "fields": {
+      "choices": {"holds": "list", "of": "choice", "needed": true, "since": 1},
+      "chosen": {"holds": "id", "since": 1, "says": "that of a choice"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "input": {"since": 1, "kit": "Input", "fields": {
+      "id": {"holds": "id", "needed": true, "since": 1},
+      "button": {"holds": "button text", "needed": true, "since": 1},
+      "placeholder": {"holds": "text", "since": 1},
+      "value": {"holds": "text", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }}
+  },
+  "objects": {
+    "value": {"since": 1, "kit": "Cell", "type": "Value", "says": "a table's cell, a pair's right side or a stat's figure; a text alone is allowed too", "fields": {
+      "text": {"holds": "text", "figure": true, "since": 1},
+      "number": {"holds": "number", "figure": true, "since": 1, "says": "with thousands separators"},
+      "price": {"holds": "number", "least": 0, "figure": true, "since": 1, "says": "of mesos, in a short form where space is tight (744K, 1.38M) and exact on hover"},
+      "price_range": {"holds": "numbers", "count": 2, "figure": true, "since": 1, "says": "of mesos: \"744K – 1.38M\""},
+      "time": {"holds": "number", "least": "earliest_time", "most": "latest_time", "figure": true, "since": 1, "says": "a moment as UTC seconds since 1970, in the years 1 to 9999"},
+      "button": {"holds": "object", "of": "button", "figure": true, "since": 1, "says": "whose click sends its `id`"},
+      "decimals": {"holds": "whole", "least": 0, "most": "most_decimals", "default": 0, "since": 1, "says": "of a `number`"},
+      "approx": {"holds": "truth", "default": false, "since": 1, "says": "puts `~` before a `price` or `price_range`"},
+      "time_form": {"holds": "word", "of": "time_forms", "default": "clock", "since": 1, "says": "date and time in the player's time zone, or \"53 s ago\""},
+      "spark": {"holds": "list", "of": "number", "least": "fewest_spark", "most": "most_spark", "since": 1, "says": "evenly spaced: a small line chart; `text` with it describes it"},
+      "unit": {"holds": "text", "since": 1, "says": "short, after the figure"},
+      "note": {"holds": "text", "since": 1, "says": "in a second line under it"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "beside": "tone", "since": 1, "says": "only with the tones `good` and `bad`; 0 is drawn neutral"},
+      "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
+      "chip": {"holds": "truth", "default": false, "since": 1, "says": "fills it with the tone's colour"},
+      "hint": {"holds": "text", "since": 1, "says": "shown on hover"},
+      "item": {"holds": "item", "since": 1, "says": "in a table's cell with a `text` or `button`: the game's item it is about, by its ID or its exact name, to show the item's icon beside it"}
+    }},
+    "button": {"since": 1, "kit": "Button", "type": "ValueButton", "says": "in a value", "fields": {
+      "text": {"holds": "button text", "needed": true, "since": 1},
+      "id": {"holds": "id", "needed": true, "since": 1}
+    }},
+    "piece": {"since": 1, "type": "Piece", "says": "of a row", "either": ["text_piece", "button_piece"]},
+    "text_piece": {"since": 1, "type": "TextPiece", "says": "of a row", "fields": {
+      "text": {"holds": "text", "needed": true, "since": 1}
+    }},
+    "button_piece": {"since": 1, "kit": "Button", "type": "ButtonPiece", "says": "of a row", "fields": {
+      "button": {"holds": "button text", "needed": true, "since": 1},
+      "id": {"holds": "id", "needed": true, "since": 1}
+    }},
+    "pair": {"since": 1, "type": "Pair", "says": "in `pairs`", "fields": {
+      "label": {"holds": "text", "needed": true, "since": 1},
+      "value": {"holds": "value", "needed": true, "since": 1}
+    }},
+    "table_row": {"since": 1, "kit": "TableRow", "type": "TableRow", "says": "of a table", "fields": {
+      "cells": {"holds": "list", "of": "cell", "needed": true, "since": 1, "says": "one for each column"},
+      "id": {"holds": "id", "since": 1, "says": "a click on the row sends it"},
+      "detail": {"holds": "list", "of": "part", "since": 1, "says": "shown under the row when it is clicked, on web pages"},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "sort": {"since": 1, "type": "Sort", "says": "of a table", "fields": {
+      "column": {"holds": "whole", "least": 0, "needed": true, "since": 1, "says": "0 for the first column"},
+      "descending": {"holds": "truth", "default": false, "since": 1}
+    }},
+    "series": {"since": 1, "kit": "Series", "type": "Series", "says": "of a chart", "fields": {
+      "name": {"holds": "text", "needed": true, "since": 1},
+      "points": {"holds": "list", "of": "point", "needed": true, "since": 1},
+      "style": {"holds": "word", "of": "series_styles", "default": "line", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1}
+    }},
+    "point": {"since": 1, "type": "Point", "says": "of a series", "numbers": ["time", "value"]},
+    "band": {"since": 1, "kit": "Band", "type": "Band", "says": "of a chart", "fields": {
+      "name": {"holds": "text", "needed": true, "since": 1},
+      "points": {"holds": "list", "of": "band_point", "needed": true, "since": 1}
+    }},
+    "band_point": {"since": 1, "type": "BandPoint", "says": "of a band", "numbers": ["time", "low", "high"]},
+    "reference": {"since": 1, "kit": "Reference", "type": "Reference", "says": "of a chart", "fields": {
+      "name": {"holds": "text", "needed": true, "since": 1},
+      "value": {"holds": "number", "needed": true, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1}
+    }},
+    "range": {"since": 1, "kit": "TimeRange", "type": "TimeRange", "says": "of a chart", "fields": {
+      "text": {"holds": "button text", "needed": true, "since": 1},
+      "seconds": {"holds": "number", "above": 0, "or_null": "for all of it", "needed": true, "since": 1}
+    }},
+    "clip": {"since": 1, "type": "Clip", "says": "of a chart", "fields": {
+      "low": {"holds": "number", "since": 1},
+      "high": {"holds": "number", "since": 1}
+    }},
+    "choice": {"since": 1, "kit": "Choice", "type": "Choice", "says": "of `chips`", "fields": {
+      "id": {"holds": "id", "needed": true, "since": 1},
+      "text": {"holds": "button text", "needed": true, "since": 1},
+      "count": {"holds": "number", "since": 1}
+    }},
+    "follows": {"since": 1, "type": "Follows", "says": "of a shape: what it moves with", "either": ["follows_row", "follows_description"]},
+    "follows_row": {"since": 1, "type": "FollowsRow", "says": "a row of a player's shop", "fields": {
+      "panel": {"holds": "exactly", "of": "player_shop", "needed": true, "since": 1},
+      "row": {"holds": "whole", "least": 0, "needed": true, "since": 1, "says": "among the rows in sight, 0 for the first"},
+      "read_at": {"holds": "number", "needed": true, "since": 1, "says": "that of the value that the shape was made from"}
+    }},
+    "follows_description": {"since": 1, "type": "FollowsDescription", "says": "the description under the mouse", "fields": {
+      "panel": {"holds": "exactly", "of": "descriptions", "needed": true, "since": 1},
+      "read_at": {"holds": "number", "needed": true, "since": 1, "says": "that of the value that the shape was made from"}
+    }}
+  },
+  "shapes": {
+    "outline": {"since": 1, "kit": "Outline", "fields": {
+      "x": {"holds": "place", "needed": true, "since": 1},
+      "y": {"holds": "place", "needed": true, "since": 1},
+      "width": {"holds": "place", "needed": true, "since": 1},
+      "height": {"holds": "place", "needed": true, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1, "says": "nothing between them"},
+      "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
+      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "what it moves with: a row of a player's shop, or the description under the mouse"}
+    }},
+    "label": {"since": 1, "kit": "Label", "fields": {
+      "x": {"holds": "place", "needed": true, "since": 1},
+      "y": {"holds": "place", "needed": true, "since": 1},
+      "text": {"holds": "text", "needed": true, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "neutral", "since": 1},
+      "strength": {"holds": "whole", "least": 0, "most": "strongest", "default": 3, "beside": "tone", "since": 1, "says": "only with the tones `good` and `bad`"},
+      "mark": {"holds": "word", "of": "marks", "default": "auto", "since": 1},
+      "style": {"holds": "word", "of": "label_styles", "default": "plain", "since": 1},
+      "size": {"holds": "place", "least": "smallest_label", "default": 12, "since": 1, "says": "how high its letters are; the overlay draws them at most 40 times the scale of the interface high"},
+      "anchor": {"holds": "word", "of": "anchors", "default": "top-left", "since": 1},
+      "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
+      "background": {"holds": "colour", "beside": "style", "since": 1, "says": "a chip's only"},
+      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "as an outline's"}
+    }},
+    "line": {"since": 1, "kit": "Line", "fields": {
+      "x1": {"holds": "place", "needed": true, "since": 1},
+      "y1": {"holds": "place", "needed": true, "since": 1},
+      "x2": {"holds": "place", "needed": true, "since": 1},
+      "y2": {"holds": "place", "needed": true, "since": 1},
+      "tone": {"holds": "word", "of": "tones", "default": "good", "since": 1, "says": "unlike the other shapes, since a line without a colour was green before there were tones"},
+      "thickness": {"holds": "whole", "least": "thinnest", "most": "thickest", "default": 1, "since": 1},
+      "colour": {"holds": "colour", "since": 1, "says": "in place of a tone"},
+      "follows": {"holds": "object", "of": "follows", "since": 1, "says": "as an outline's"}
+    }}
+  },
+  "old": {
+    "parts": {
+      "row_without_type": {"since": 1, "becomes": "row", "fields": {
+        "parts": {"holds": "list", "of": "piece", "needed": true, "since": 1},
+        "colour": {"holds": "colour", "needed": true, "since": 1}
+      }}
+    },
+    "shapes": {
+      "box": {"since": 1, "becomes": "outline", "fields": {
+        "x": {"holds": "place", "needed": true, "since": 1},
+        "y": {"holds": "place", "needed": true, "since": 1},
+        "width": {"holds": "place", "needed": true, "since": 1},
+        "height": {"holds": "place", "needed": true, "since": 1},
+        "colour": {"holds": "colour", "since": 1},
+        "follows": {"holds": "object", "of": "follows", "since": 1}
+      }},
+      "text": {"since": 1, "becomes": "label", "fields": {
+        "x": {"holds": "place", "needed": true, "since": 1},
+        "y": {"holds": "place", "needed": true, "since": 1},
+        "text": {"holds": "text", "needed": true, "since": 1},
+        "colour": {"holds": "colour", "since": 1},
+        "size": {"holds": "place", "least": "smallest_label", "since": 1},
+        "right": {"holds": "truth", "default": false, "since": 1},
+        "background": {"holds": "colour", "or_null": true, "since": 1},
+        "follows": {"holds": "object", "of": "follows", "since": 1}
+      }}
+    }
+  },
+  "old_colours": {
+    "old_row": {"is": "#ffe060", "says": "The colour of a row from before parts that names none."},
+    "old_box": {"is": "#00ff00", "says": "The same, of a box or a line."},
+    "old_text": {"is": "#ffffff", "says": "The same, of a text."}
+  },
+  "colour_tones": {
+    "says": "The colours from before tones, and the tones that they become. Any other colour is kept as it is.",
+    "tones": {
+      "#ff5050": "bad", "#ffe060": "neutral", "#ffffff": "neutral", "#00ff00": "good", "#40ff80": "good", "#60d060": "good", "#60c0ff": "info", "#e080ff": "remembered",
+      "#c0c0c0": "unknown"
+    }
+  },
+  "rules": {
+    "two figures in one value": {"of": "value", "since": 1, "says": "A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`."},
+    "a value with no figure": {"of": "value", "since": 1, "says": "It holds at least one of them, or a `spark`."},
+    "decimals without a number": {"of": "value", "since": 1, "says": "`decimals` stands only beside a `number`."},
+    "approx without a price": {"of": "value", "since": 1, "says": "`approx` stands only beside a `price` or a `price_range`."},
+    "a time form without a time": {"of": "value", "since": 1, "says": "`time_form` stands only beside a `time`."},
+    "a price range with its low end above its high end": {"of": "value", "since": 1, "says": "In a `price_range`, 0 ≤ low ≤ high."},
+    "a strength with a tone other than good or bad": {"of": "value", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
+    "a strength with no tone": {"of": "label", "since": 1, "says": "`strength` stands only beside the tones `good` and `bad`."},
+    "an item in a stat": {"of": "value", "since": 1, "says": "`item` stands only in a table's cell."},
+    "an item beside only a price": {"of": "value", "since": 1, "says": "`item` stands only beside a `text` or a `button`."},
+    "a typed row with a colour": {"of": "row", "since": 1, "says": "A row with a `type` names a tone, never a colour."},
+    "a cell count that differs from the column count": {"of": "table", "since": 1, "says": "Each row of a table has one cell for each column."},
+    "a sort column out of range": {"of": "table", "since": 1, "says": "`sort` names one of the table's columns."},
+    "a paged table without its total": {"of": "table", "since": 1, "says": "`id`, `total` and `offset` stand together or not at all."},
+    "a paged table whose rows do not fit its total": {"of": "table", "since": 1, "says": "`offset` and the rows sent are together at most `total`."},
+    "a chart range chosen that is not there": {"of": "chart", "since": 1, "says": "`range` is the number of one of the `ranges`, or 0 where there are none."},
+    "a reversed clip": {"of": "clip", "since": 1, "says": "`low` is not above `high`."},
+    "a band point whose low is above its high": {"of": "band", "since": 1, "says": "In each point of a band, `low` is not above `high`."},
+    "chosen is not one of the chips": {"of": "chips", "since": 1, "says": "`chosen` is the id of one of the `choices`."},
+    "parts nested deeper than 3": {"of": "section", "since": 1, "says": "Parts stand at most `deepest` levels deep: at the top, and in a section or a row's `detail`."},
+    "a detail nested deeper than 3": {"of": "table_row", "since": 1, "says": "The parts of a `detail` stand one level deeper than the table, and at most `deepest` levels deep."},
+    "a shape with a tone and a colour": {"of": "outline", "since": 1, "says": "A shape has a tone or a colour, never both."},
+    "a label with a tone and a background": {"of": "label", "since": 1, "says": "A label with a tone has no background."},
+    "a background on a plain label": {"of": "label", "since": 1, "says": "Only a chip has a background."}
+  },
+  "view": {
+    "view": {"since": 1, "says": "the frame of a view", "fields": {
+      "elements": {"holds": "whole", "least": 1, "most": "version", "missing": 1, "beyond": "refused", "since": 1, "says": "the version of this description that the page draws by"},
+      "picture": {"holds": "in order", "of": "picture", "or_null": true, "beyond": "refused", "since": 1, "says": "`[width, height]`, or `null` before the first one"},
+      "scale": {"holds": "number", "least": 0.25, "most": 16, "needed": true, "beyond": "refused", "since": 1},
+      "status_bar": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1, "says": "where it begins, from the top"},
+      "minimap_right": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
+      "minimap_bottom": {"holds": "number", "least": -32768, "most": 32768, "or_null": true, "beyond": "refused", "since": 1},
+      "areas": {"holds": "lists by name", "keys": "area name", "of": "area", "least": 0, "most": 100, "beyond": "refused", "since": 1, "says": "the places of the panels, each `[left, top, width, height]`"},
+      "share": {"holds": "object", "of": "share", "or_null": true, "beyond": "refused", "since": 1},
+      "before_play": {"holds": "truth", "missing": false, "beyond": "refused", "since": 1},
+      "text_size": {"holds": "number", "least": 0.6, "most": 2.5, "or_null": true, "beyond": "refused", "since": 1},
+      "reading": {"holds": "object", "of": "reading", "beyond": "refused", "since": 1},
+      "notices": {"holds": "list", "of": "notice", "least": 0, "most": 50, "beyond": "first", "since": 1},
+      "now": {"holds": "list", "of": "now", "least": 0, "most": 50, "beyond": "first", "since": 1, "says": "the panels in sight, with what does not read"},
+      "earlier": {"holds": "earlier", "beyond": "passed over", "since": 1, "says": "what the player chose before the overlay kept its own settings"},
+      "plugins": {"holds": "list", "of": "plugin", "least": 0, "most": 50, "needed": true, "beyond": "refused", "since": 1}
+    }},
+    "picture": {"since": 1, "says": "the size of the picture", "fields": {
+      "width": {"holds": "whole", "least": 1, "most": 16384, "needed": true, "beyond": "refused", "since": 1},
+      "height": {"holds": "whole", "least": 1, "most": 16384, "needed": true, "beyond": "refused", "since": 1}
+    }},
+    "area": {"since": 1, "says": "the place of a panel", "fields": {
+      "left": {"holds": "number", "least": -32768, "most": 32768, "needed": true, "beyond": "refused", "since": 1},
+      "top": {"holds": "number", "least": -32768, "most": 32768, "needed": true, "beyond": "refused", "since": 1},
+      "width": {"holds": "number", "least": 0, "most": 32768, "needed": true, "beyond": "refused", "since": 1},
+      "height": {"holds": "number", "least": 0, "most": 32768, "needed": true, "beyond": "refused", "since": 1}
+    }},
+    "share": {"since": 1, "says": "what the browser shares", "fields": {
+      "surface": {"holds": "word", "of": "surfaces", "needed": true, "beyond": "refused", "since": 1}
+    }},
+    "reading": {"since": 1, "says": "whether pictures are read", "fields": {
+      "state": {"holds": "word", "of": "reading_states", "needed": true, "beyond": "refused", "since": 1},
+      "reason": {"holds": "text", "least": 1, "most": 40, "or_null": true, "beyond": "refused", "since": 1},
+      "per_second": {"holds": "number", "least": 0, "most": 1000, "or_null": true, "beyond": "refused", "since": 1},
+      "missed": {"holds": "truth", "missing": false, "beyond": "refused", "since": 1}
+    }},
+    "notice": {"since": 1, "says": "one of `notices`", "fields": {
+      "text": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
+      "tone": {"holds": "word", "of": "tones", "missing": "warning", "beyond": "passed over", "since": 1}
+    }},
+    "now": {"since": 1, "says": "one panel in sight", "fields": {
+      "unread": {"holds": "list", "of": "unread", "least": 0, "most": 50, "beyond": "first", "since": 1}
+    }},
+    "unread": {"since": 1, "says": "one thing that does not read", "fields": {
+      "short": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
+      "do": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1, "says": "only asked whether it is empty, which a cut does not change"},
+      "told_by": {"holds": "list", "of": "teller", "least": 0, "most": 50, "beyond": "first", "since": 1, "says": "the plugins that tell it themselves"}
+    }},
+    "teller": {"since": 1, "says": "a plugin that tells it", "fields": {
+      "plugin": {"holds": "name", "needed": true, "beyond": "passed over", "since": 1},
+      "at": {"holds": "places", "least": 0, "most": 1500, "needed": true, "beyond": "passed over", "since": 1, "says": "in which parts of its panel: lists of numbers from 0 to 1,500, so many together"}
+    }},
+    "plugin": {"since": 1, "says": "a plugin, beside its `panel` and its `shapes`", "fields": {
+      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1, "says": "no two plugins have the same, and none is called `core`"},
+      "title": {"holds": "text", "least": 1, "most": "longest_title", "needed": true, "beyond": "refused", "since": 1, "says": "at least one letter of it is seen, and it has no line break and no sign that turns the writing direction or is not seen; else the view is refused"},
+      "short_title": {"holds": "text", "least": 1, "most": "short_title", "or_null": true, "beyond": "cut", "since": 1, "says": "an empty one, or one that could be no title, counts as not there, and the title is shown"},
+      "on": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1},
+      "from": {"holds": "word", "of": "sources", "beyond": "refused", "since": 1, "says": "where `elements` is missing too, it is `leafpeek`; else it is needed"},
+      "problem": {"holds": "text", "least": 0, "most": "longest_text", "missing": "", "beyond": "cut", "since": 1},
+      "groups": {"holds": "list", "of": "group", "least": 0, "most": "most_groups", "beyond": "refused", "since": 1}
+    }},
+    "group": {"since": 1, "says": "a group of a plugin's drawings", "fields": {
+      "name": {"holds": "name", "needed": true, "beyond": "refused", "since": 1},
+      "description": {"holds": "text", "least": 0, "most": "longest_group", "missing": "", "beyond": "refused", "since": 1, "says": "with a sign that turns the writing direction or is not seen, the view is refused; a space of any kind is none"},
+      "shown": {"holds": "truth", "needed": true, "beyond": "refused", "since": 1}
+    }},
+    "earlier_core": {"since": 1, "says": "the settings of the overlay in `earlier`", "fields": {
+      "text_size": {"holds": "number", "least": 0.6, "most": 2.5, "beyond": "passed over", "since": 1},
+      "capture_delay": {"holds": "whole", "least": 0, "most": 30, "beyond": "passed over", "since": 1}
+    }}
+  }
+}

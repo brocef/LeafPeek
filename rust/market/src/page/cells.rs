@@ -13,6 +13,7 @@ use crate::field::Field;
 use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::prices::{self, DAY, Few, GroupPrices, Line, MarketValue, Pieces, What};
 use crate::shops::LeftOut;
+use crate::spot_price::SPOT;
 use crate::stacks::whole_stack;
 use crate::store::Listing;
 use crate::under_mouse::stats_text;
@@ -308,6 +309,11 @@ pub fn place(row: &Listing) -> String {
 
 pub fn sold() -> Cell {
     Cell::text("SOLD").tone("info").chip()
+}
+
+/// In place of a percent, beside the price of a shop's spot.
+pub fn spot() -> Cell {
+    Cell::text(SPOT).chip().hint("One cheap thing for a very high price: this shop probably sells its spot")
 }
 
 pub fn stock(row: &Listing, is_sold: bool) -> Answer<Cell> {

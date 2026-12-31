@@ -1,63 +1,36 @@
-//! LeafPeek on a Mac: the game's window, pictures of it, drawing over it, the permission to do so, and starting programs. It fulfils what the package
-//! `system` asks of an operating system. Follows `leafpeek/platform/mac/`, and `leafpeek/platform/posix.py`, which serves Linux too.
+//! LeafPeek on a Mac: the game's window, drawing over it, being asked to stop, and a few small questions about files and the system. It fulfils part of what
+//! the package `system` asks of an operating system. Follows `leafpeek/platform/mac/`, and `leafpeek/platform/posix.py`, which serves Linux too.
 //!
-//! LeafPeek only looks: the window is found and its picture is taken. Nothing is sent to the game, nothing else of it is read, and no key and no movement
-//! of the mouse is ever made (docs/design.md, section 2).
+//! **Nothing here takes a picture of the screen, asks for the permission to do so, speaks with the internet or starts a program.** The players' one program,
+//! the overlay, holds this package. What it must not hold is in `mac-dev`, for developers.
 //!
-//! `unsafe` marks a call whose correctness Rust cannot check by itself, which holds for most calls of a system. It is allowed in this package and in
-//! `windows` alone, and beside each use stands why it is right.
+//! LeafPeek only looks: nothing is sent to the game, and no key and no movement of the mouse is ever made (docs/design.md, section 2). What it reads is macOS'
+//! list of windows (list.rs): of each window that it asks for the number, the owner's name and process number, the title, the layer, how see-through it is,
+//! whether it is on the screen, and its place. macOS gives titles only to a program that may take pictures of the screen. The players' overlay is not given out
+//! before titles are in `mac-dev` alone.
+//!
+//! `unsafe` marks a call whose correctness Rust cannot check by itself, which holds for most calls of a system. It is allowed in this package, in `windows`,
+//! and in the two for developers beside them alone, and beside each use stands why it is right.
 
 pub mod choose;
 #[cfg(target_os = "macos")]
 pub mod disk;
-pub mod grab;
 pub mod keeping;
-#[cfg(target_os = "macos")]
-pub mod memory;
-pub mod opener;
-pub mod permissions;
 #[cfg(unix)]
 pub mod posix;
 
 #[cfg(target_os = "macos")]
 pub mod canvas;
 #[cfg(target_os = "macos")]
-mod capture;
-#[cfg(target_os = "macos")]
 mod draw;
 #[cfg(target_os = "macos")]
-mod list;
-#[cfg(target_os = "macos")]
-pub mod probe;
-#[cfg(all(target_os = "macos", feature = "lasting"))]
-pub mod stream;
+pub mod list;
 #[cfg(target_os = "macos")]
 pub mod views;
-#[cfg(target_os = "macos")]
-pub mod web;
 
 #[cfg(target_os = "macos")]
-pub use here::{Content, MacCanvas, MacFrameSource, MacWindowFinder, in_memory, platform, text_widths};
-
+pub use canvas::MacCanvas;
 #[cfg(target_os = "macos")]
-mod here {
-    use std::sync::Arc;
-
-    use system::{Canvas, Clock, Platform};
-
-    pub use crate::canvas::MacCanvas;
-    pub use crate::capture::MacFrameSource;
-    pub use crate::list::MacWindowFinder;
-    use crate::permissions::MacPermissions;
-    pub use crate::views::{Content, in_memory, text_widths};
-
-    /// Everything of the Mac. `clock` gives the time of each frame.
-    pub fn platform(clock: Clock) -> Platform {
-        Platform {
-            windows: Arc::new(MacWindowFinder),
-            frames: Arc::new(MacFrameSource::new(clock)),
-            permissions: Arc::new(MacPermissions),
-            overlay: || MacCanvas::new().map(|canvas| Box::new(canvas) as Box<dyn Canvas>),
-        }
-    }
-}
+pub use list::MacWindowFinder;
+#[cfg(target_os = "macos")]
+pub use views::{Content, in_memory, text_widths};

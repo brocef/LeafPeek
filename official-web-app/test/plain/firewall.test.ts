@@ -1,6 +1,5 @@
 // The official site's rules at Vercel's firewall: what they hold for, what the command says when they are not set, and that the documents have their numbers.
 import { readFileSync } from "node:fs";
-import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BODIES, MOST, READER_FILES, tooManyFiles, whatIsUnguarded, WINDOW } from "../../scripts/site/firewall.ts";
 import { apiFor } from "../../scripts/site/tools.ts";
@@ -9,26 +8,15 @@ import { allSet, holdsFor } from "../firewall.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-/** The names of the files of the reader in Python, from the tool that makes them. */
-function filesOfPython(): string[] {
-  const tool = read("../tools/build_reader.py");
-  const lock = tool.match(/^LOCK = "([^"]+)"/m)![1]!;
-  const ofPython = [...tool.match(/^PYODIDE = \(LOCK, (.+)\)$/m)![1]!.matchAll(/"([^"]+)"/g)].map(([, name]) => name!);
-  const { downloads } = JSON.parse(read("../tools/reader-packages.json")) as { downloads: { name: string; address: string }[] };
-  const packages = downloads.filter(({ name }) => name !== "pyodide").map(({ address }) => posix.basename(address));
-  return [lock, ...ofPython, ...packages, "leafpeek.zip", "licences.txt", "packages.json", "worker.js"];
-}
-
-/** The same of the one in Rust. */
-const filesOfRust = () => [read("../tools/build-reader.mjs").match(/^export const FILE = "([^"]+)"/m)![1]!, "licences.txt", "packages.json", "worker.js"];
+/** The names of the reader's files, from the tool that makes them. */
+const files = () => [read("../tools/build-reader.mjs").match(/^export const FILE = "([^"]+)"/m)![1]!, "licences.txt", "packages.json", "worker.js"];
 
 describe("the rule on the reader's files", () => {
   it("counts each of them, and has room for ten first visits", () => {
-    for (const [files, count] of [[filesOfPython(), 12], [filesOfRust(), 4]] as const) {
-      expect(new Set(files).size).toBe(count);
-      for (const name of files) expect(holdsFor(READER_FILES, { method: "GET", path: `/reader/v1/${name}` }), name).toBe(true);
-      expect(tooManyFiles(files.length)).toBeUndefined();
-    }
+    const names = files();
+    expect(new Set(names).size).toBe(4);
+    for (const name of names) expect(holdsFor(READER_FILES, { method: "GET", path: `/reader/v1/${name}` }), name).toBe(true);
+    expect(tooManyFiles(names.length)).toBeUndefined();
   });
 
   it("counts no page, script or style of the app", () => {

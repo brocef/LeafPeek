@@ -1,4 +1,4 @@
-// Holds LeafPeek's own page in one frame for each width, and tells tests/test_overview_in_browser.py where things stand in it. The test's server says at
+// Holds LeafPeek's own page in one frame for each width, and tells tests/browser/overview.test.mjs where things stand in it. The test's server says at
 // /measure/next which state the page will show, once it gives out that state's view, and takes at /measure/told what was measured.
 const HIGH = 800;
 const { widths, letters } = await (await fetch("/measure/how")).json();

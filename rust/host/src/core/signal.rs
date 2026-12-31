@@ -1,12 +1,9 @@
 //! A flag that a thread can wait for: Python's `threading.Event`.
 
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-/// The lock, also after a thread broke down while it held it: nothing may end the host.
-pub fn locked<T: ?Sized>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
-}
+use around::locked;
 
 #[derive(Debug, Default)]
 pub struct Signal {

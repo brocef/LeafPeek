@@ -120,6 +120,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
   - `src/manifest.ts`: finds the comment at the head of a file. What it says is checked by the core alone
   - `src/testing.ts`: takes a plugin and messages, and gives back what it draws. It reads the form of the answer books
   - `test/kit.test.ts`, `test/testing.test.ts`, `test/plugin-has-no-browser.test.ts`
+  - After its review also: `src/running.ts`, the entry for what runs plugins (1b, 3a); `src/check.ts`, by which the function for tests says what LeafPeek would refuse; `src/yaml.ts` and `src/tested.ts`, by which it reads a plugin's file; and `cargo dev kit-states`, which writes what holds the kit's types to the core's messages
 - **There already from O 1a:** `src/elements.d.ts`.
 - **New, `examples/plugins/`:** `kill-counter.js`, the example of the spec.
 - **New:** `tests/node/example-plugins.test.mjs`, which runs each example with the function for tests.
@@ -198,7 +199,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
   - `rust/web/src/plugins.rs`: chooses between a plugin in the program and one that is shut in. All four of ours are still in the program
   - `rust/host/src/driven/mod.rs`: the view is made when all plugins have answered, or after 50 ms, and once more for those that are late. With no shut-in plugin everything is as today
   - `web/library/src/reader/rust.ts`, `reading.ts`: take the list along and keep the 50 ms
-- **Waiting states** are replaced by the newest, events never, as `send_state` does for programs.
+- **Waiting states** are replaced by the newest, events never, as `send_state` does for programs. Only one may wait in the channel: a plugin that stood still answers all of them at once.
 - **Tests:** `rust/web/src/page.rs` (its own tests, with a made-up plugin that answers at once, late, or not), `rust/host/tests/handed.rs`, `web/library/test/reader/reading.test.ts`, `tests/browser/plugin-draws.test.mjs` (the example draws in a real browser on the library's page).
 - **Proof that nothing else changed:** the reader's answer books and `tests/browser/reader.test.mjs` pass as they are.
 - **Meets:** criterion 6.
@@ -311,6 +312,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 - **New:** `rust/host/src/plugins/loaded.rs`: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`; what is new against the version before; the copy for a stand-in; "Go back".
 - **New:** `rust/host/src/plugins/names_of_others.rs`: the one list of fields with other players' names, and the switch in its two positions. **The switch stands at "no" until the owner has answered,** since that position gives a plugin less.
+- **First of all it asks `keepsPluginsApart`** (`web/library/src/reader/plugins/keeps-apart.ts`, there since 3a) whether this browser may load a stranger's plugin. In Safari it may not. It is asked before a file is taken, and before one that is kept is started, since a browser can change. The page then says why, and LeafPeek's own go on.
 - **Changed:**
   - `rust/web/src/page.rs`: the calls `look_at_package`, `load`, `remove`, `go_back`
   - `rust/web/src/shut_in.rs`: a channel is tied to one place when it is made
@@ -414,6 +416,8 @@ Each has a request with what the spec says. None is planned yet. They lie beside
 | 10 | `2026-12-29-the-debugger-is-written-with-the-plugin-kit` | 4b, 4d, O 2 |
 | 11 | `2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit`, with a spec of its own | the trial, the database, its new books, O 2 |
 | 12 | `2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins` | the three plugins |
+
+**The Debugger's book holds old forms** (step 10): `text`, `box`, and rows without a type. The kit knows only the new ones. So its answers are compared after the core's own conversion: both the book's drawing and the kit's go through what the host does with a drawing before it passes it on (rust/types/src/ui/), and what comes out has to be equal. The book itself stays as it is.
 
 **What is entered as a blocker** is only what has to be finished as a whole. An item that waits for a single step of this one or of the overlay's names that step in its request.
 

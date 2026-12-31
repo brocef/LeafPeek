@@ -1,7 +1,6 @@
 //! Compares several LeafPeeks on one database with their book (`tools/answers_market_together.py`), and plays one of them beside Python's.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, Write};
 use std::path::Path;
 
 use market::proof::together::Together;
@@ -11,6 +10,7 @@ use crate::book;
 use crate::evenings::DRAWN;
 use crate::market_store::bytes;
 use crate::plugins::without_follows;
+use crate::through_overlay::{Way, some_went};
 use crate::visits::differences;
 
 fn put(step: &Json) -> Result<Option<Vec<u8>>, String> {
@@ -24,7 +24,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let (mut names, mut steps, mut wrong) = (Vec::new(), 0, Vec::new());
     let mut playing: Option<Together> = None;
     let mut drawn: BTreeMap<i64, Object> = BTreeMap::new();
-    let null = Json::Null;
+    let (null, way) = (Json::Null, Way::new()?);
     for (number, text) in (2..).zip(&book::lines(file, "market-together")?) {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if let Some(name) = line.get("together").and_then(Json::text) {
@@ -39,6 +39,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         let Some(evening) = &mut playing else { continue }; // it differs already
         steps += 1;
         let gave = evening.play(&line, put(&line)?.as_deref()).map_err(|why| format!("line {number}: {why}"))?;
+        gave.get("draw").into_iter().try_for_each(|drawing| way.take("market_analyzer", drawing)).map_err(|why| format!("line {number}: {why}"))?;
         let mut found = Vec::new();
         for name in ["notice_said", "error"] {
             differences(line.get(name).unwrap_or(&null), gave.get(name).unwrap_or(&null), name, &mut found);
@@ -77,17 +78,5 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     drop(playing);
     let _ = std::fs::remove_dir_all(&folder);
     println!("{} of {} evenings equal, {steps} steps played", names.len() - wrong.len(), names.len());
-    Ok(wrong.is_empty() && !names.is_empty())
-}
-
-/// Plays the steps that stand on the lines of standard input, in the folder where Python plays the others, and answers each with a line.
-pub fn beside(folder: &Path) -> Result<bool, String> {
-    let mut evening = Together::new(folder);
-    let mut out = std::io::stdout().lock();
-    for line in std::io::stdin().lock().lines() {
-        let step = Json::parse(&line.map_err(|error| error.to_string())?)?;
-        let answer = evening.play(&step, None)?;
-        writeln!(out, "{}", Json::from(answer).written()).and_then(|()| out.flush()).map_err(|error| error.to_string())?;
-    }
-    Ok(true)
+    Ok(some_went() && wrong.is_empty() && !names.is_empty())
 }

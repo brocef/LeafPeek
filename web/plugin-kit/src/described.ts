@@ -1,0 +1,55 @@
+// Written by `cargo dev elements` from rust/types/src/ui/elements.json. Never edit this by hand: change that file and run the command.
+import type { Described } from "./check.js";
+
+export const DESCRIBED: Described = {
+  parts: {
+    row: {"fields": {"pieces": {"holds": "list", "of": "piece", "needed": true}, "mono": {"holds": "truth"}, "wrap": {"holds": "truth"}, "mark": {"holds": "word", "of": "marks"}, "tone": {"holds": "word", "of": "tones"}}},
+    pairs: {"fields": {"pairs": {"holds": "list", "of": "pair", "needed": true}, "tone": {"holds": "word", "of": "tones"}}},
+    stat: {"fields": {"label": {"holds": "text", "needed": true}, "value": {"holds": "value", "needed": true}, "tone": {"holds": "word", "of": "tones"}}},
+    progress: {"fields": {"label": {"holds": "text", "needed": true}, "fraction": {"holds": "number", "or_null": true, "needed": true, "least": 0, "most": 1}, "text": {"holds": "text"}, "tone": {"holds": "word", "of": "tones"}}},
+    notice: {"fields": {"text": {"holds": "text", "needed": true}, "tone": {"holds": "word", "of": "tones"}}},
+    table: {"fields": {"title": {"holds": "text"}, "columns": {"holds": "list", "of": "text", "needed": true, "least": 1, "most": 12}, "rows": {"holds": "list", "of": "table_row", "needed": true}, "sort": {"holds": "object", "of": "sort"}, "empty": {"holds": "text"}, "id": {"holds": "id"}, "total": {"holds": "whole", "least": 0, "most": 9007199254740991}, "offset": {"holds": "whole", "least": 0, "most": 9007199254740991}, "tone": {"holds": "word", "of": "tones"}}},
+    section: {"fields": {"title": {"holds": "text", "needed": true}, "parts": {"holds": "list", "of": "part", "needed": true}, "folded": {"holds": "truth"}, "tone": {"holds": "word", "of": "tones"}}},
+    chart: {"fields": {"title": {"holds": "text"}, "kind": {"holds": "word", "of": "chart_kinds"}, "unit": {"holds": "text"}, "series": {"holds": "list", "of": "series", "needed": true}, "band": {"holds": "object", "of": "band"}, "references": {"holds": "list", "of": "reference"}, "ranges": {"holds": "list", "of": "range"}, "range": {"holds": "whole", "least": 0}, "end": {"holds": "number"}, "empty": {"holds": "text"}, "clip": {"holds": "object", "of": "clip"}, "tone": {"holds": "word", "of": "tones"}}},
+    chips: {"fields": {"choices": {"holds": "list", "of": "choice", "needed": true}, "chosen": {"holds": "id"}, "tone": {"holds": "word", "of": "tones"}}},
+    input: {"fields": {"id": {"holds": "id", "needed": true}, "button": {"holds": "button text", "needed": true}, "placeholder": {"holds": "text"}, "value": {"holds": "text"}, "tone": {"holds": "word", "of": "tones"}}},
+  },
+  objects: {
+    value: {"fields": {"text": {"holds": "text", "figure": true}, "number": {"holds": "number", "figure": true}, "price": {"holds": "number", "figure": true, "least": 0}, "price_range": {"holds": "numbers", "count": 2, "figure": true}, "time": {"holds": "number", "figure": true, "least": -62135596800, "most": 253402300799}, "button": {"holds": "object", "of": "button", "figure": true}, "decimals": {"holds": "whole", "least": 0, "most": 3}, "approx": {"holds": "truth"}, "time_form": {"holds": "word", "of": "time_forms"}, "spark": {"holds": "list", "of": "number", "least": 2, "most": 200}, "unit": {"holds": "text"}, "note": {"holds": "text"}, "tone": {"holds": "word", "of": "tones"}, "strength": {"holds": "whole", "least": 0, "most": 3}, "mark": {"holds": "word", "of": "marks"}, "chip": {"holds": "truth"}, "hint": {"holds": "text"}, "item": {"holds": "item"}}},
+    button: {"fields": {"text": {"holds": "button text", "needed": true}, "id": {"holds": "id", "needed": true}}},
+    piece: {"either": ["text_piece", "button_piece"]},
+    text_piece: {"fields": {"text": {"holds": "text", "needed": true}}},
+    button_piece: {"fields": {"button": {"holds": "button text", "needed": true}, "id": {"holds": "id", "needed": true}}},
+    pair: {"fields": {"label": {"holds": "text", "needed": true}, "value": {"holds": "value", "needed": true}}},
+    table_row: {"fields": {"cells": {"holds": "list", "of": "cell", "needed": true}, "id": {"holds": "id"}, "detail": {"holds": "list", "of": "part"}, "tone": {"holds": "word", "of": "tones"}}},
+    sort: {"fields": {"column": {"holds": "whole", "needed": true, "least": 0}, "descending": {"holds": "truth"}}},
+    series: {"fields": {"name": {"holds": "text", "needed": true}, "points": {"holds": "list", "of": "point", "needed": true}, "style": {"holds": "word", "of": "series_styles"}, "tone": {"holds": "word", "of": "tones"}, "mark": {"holds": "word", "of": "marks"}}},
+    point: {"numbers": ["time", "value"]},
+    band: {"fields": {"name": {"holds": "text", "needed": true}, "points": {"holds": "list", "of": "band_point", "needed": true}}},
+    band_point: {"numbers": ["time", "low", "high"]},
+    reference: {"fields": {"name": {"holds": "text", "needed": true}, "value": {"holds": "number", "needed": true}, "tone": {"holds": "word", "of": "tones"}}},
+    range: {"fields": {"text": {"holds": "button text", "needed": true}, "seconds": {"holds": "number", "above": 0, "or_null": true, "needed": true}}},
+    clip: {"fields": {"low": {"holds": "number"}, "high": {"holds": "number"}}},
+    choice: {"fields": {"id": {"holds": "id", "needed": true}, "text": {"holds": "button text", "needed": true}, "count": {"holds": "number"}}},
+    follows: {"either": ["follows_row", "follows_description"]},
+    follows_row: {"fields": {"panel": {"holds": "exactly", "of": "player_shop", "needed": true}, "row": {"holds": "whole", "needed": true, "least": 0}, "read_at": {"holds": "number", "needed": true}}},
+    follows_description: {"fields": {"panel": {"holds": "exactly", "of": "descriptions", "needed": true}, "read_at": {"holds": "number", "needed": true}}},
+  },
+  shapes: {
+    outline: {"fields": {"x": {"holds": "place", "needed": true}, "y": {"holds": "place", "needed": true}, "width": {"holds": "place", "needed": true}, "height": {"holds": "place", "needed": true}, "tone": {"holds": "word", "of": "tones"}, "thickness": {"holds": "whole", "least": 1, "most": 2}, "colour": {"holds": "colour"}, "follows": {"holds": "object", "of": "follows"}}},
+    label: {"fields": {"x": {"holds": "place", "needed": true}, "y": {"holds": "place", "needed": true}, "text": {"holds": "text", "needed": true}, "tone": {"holds": "word", "of": "tones"}, "strength": {"holds": "whole", "least": 0, "most": 3}, "mark": {"holds": "word", "of": "marks"}, "style": {"holds": "word", "of": "label_styles"}, "size": {"holds": "place", "least": 4}, "anchor": {"holds": "word", "of": "anchors"}, "colour": {"holds": "colour"}, "background": {"holds": "colour"}, "follows": {"holds": "object", "of": "follows"}}},
+    line: {"fields": {"x1": {"holds": "place", "needed": true}, "y1": {"holds": "place", "needed": true}, "x2": {"holds": "place", "needed": true}, "y2": {"holds": "place", "needed": true}, "tone": {"holds": "word", "of": "tones"}, "thickness": {"holds": "whole", "least": 1, "most": 2}, "colour": {"holds": "colour"}, "follows": {"holds": "object", "of": "follows"}}},
+  },
+  words: {
+    tones: ["good", "bad", "warning", "unknown", "remembered", "info", "neutral"],
+    with_strength: ["good", "bad"],
+    marks: ["auto", "down", "up", "none"],
+    time_forms: ["clock", "age"],
+    series_styles: ["line", "dots"],
+    label_styles: ["plain", "chip"],
+    anchors: ["top-left", "top-right", "bottom-left", "bottom-right"],
+    chart_kinds: ["price", "number"],
+  },
+  /** The shapes from before there were parts, each with the one that it became. */
+  old: {"box": "outline", "text": "label"},
+};

@@ -1,0 +1,53 @@
+// Written by `cargo dev elements` from rust/types/src/ui/elements.json. Never edit this by hand: change that file and run the command.
+import type { Limits } from "./elements.js";
+
+export const LIMITS: Readonly<Limits> = Object.freeze({
+  biggest: 9_007_199_254_740_991,
+  farthest: 20_000,
+  earliest_time: -62_135_596_800,
+  latest_time: 253_402_300_799,
+  most_decimals: 3,
+  strongest: 3,
+  thinnest: 1,
+  thickest: 2,
+  smallest_label: 4,
+  most_columns: 12,
+  deepest: 3,
+  most_spark: 200,
+  fewest_spark: 2,
+  shapes: 2000,
+  entries: 1500,
+  points: 4000,
+  letters: 20_000,
+  ids: 200,
+  buttons: 30,
+  one_text: 500,
+  button_text: 40,
+  one_id: 500,
+  data: 200_000,
+});
+
+/** What of each element counts, and as what (room.ts). @internal */
+export const COUNTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  row: { pieces: "each piece" },
+  pairs: { pairs: "each pair" },
+  stat: { label: "text", value: "value" },
+  progress: { label: "text", text: "text" },
+  notice: { text: "text" },
+  table: { title: "text", columns: "text", rows: "each table_row", empty: "text", id: "id" },
+  section: { title: "text", parts: "parts" },
+  chart: { title: "text", unit: "text", series: "each series", band: "each band", references: "each reference", ranges: "each range", empty: "text" },
+  chips: { choices: "each choice" },
+  input: { id: "id", button: "text", placeholder: "text", value: "text" },
+  value: { text: "text", button: "one button", spark: "points", unit: "text", note: "text", hint: "text", item: "text" },
+  button: { text: "text", id: "id" },
+  piece: { text: "text", button: "text", id: "id" },
+  pair: { label: "text", value: "value" },
+  table_row: { cells: "each value", id: "id", detail: "parts" },
+  series: { name: "text", points: "points" },
+  band: { name: "text", points: "points" },
+  reference: { name: "text" },
+  range: { text: "text" },
+  choice: { id: "id", text: "text" },
+  label: { text: "text" },
+};

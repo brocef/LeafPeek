@@ -1,5 +1,5 @@
 // The look of the Overview's cards (criteria 19 to 23 and 25 of the item "The web page's Overview shows each plugin's key facts"), measured in a real browser: LeafPeek's built page shows one kept state of both cards after the
-// other (tests/data/overview-cards.json), and a page of the test's own (tests/overview_page/) holds it in frames of three widths and says where everything stands. Follows tests/test_overview_in_browser.py.
+// other (tests/data/overview-cards.json), and a page of the test's own (tests/overview_page/) holds it in frames of four widths and says where everything stands.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { TESTS, noBrowser } from "./page.mjs";
 import { TITLES, measuring, view } from "./shown-page.mjs";
 
-const WIDTHS = [1280, 1000, 700], HIGH = 800;
+// 685 is what a window 700 wide has left beside a scrollbar that is always there, as on Windows, or on a Mac with a mouse. The browser hides its own, so that the computer's setting changes nothing here.
+const WIDTHS = [1280, 1000, 700, 685], NARROW = 700, HIGH = 800, HIDDEN = ["--hide-scrollbars"];
 const { market_analyzer: MARKET, progression_tracker: TRACKER } = JSON.parse(readFileSync(join(TESTS, "data", "overview-cards.json"), "utf8"));
 const LONG = "long names"; // how the states begin that may be higher
 const FAILED = "the drawing failed";
@@ -32,7 +33,7 @@ const withNumbers = (number) => RUNNING.map((part) => (part.type === "stat" && "
 
 /** Everything that is measured, from one browser. In the states the line beside the heading comes and goes. */
 async function allMeasured(t, letters) {
-  const page = await measuring(t, "overview_page", { widths: WIDTHS, letters }, view(0, null, null));
+  const page = await measuring(t, "overview_page", { widths: WIDTHS, letters }, view(0, null, null), HIDDEN);
   let number = 0;
   const look = (market, tracker, more) => page.next({ number: (number += 1), view: view(number, market, tracker, more) });
   const found = { states: [], whole: [], lines: new Map(), without: new Map(), numbers: new Map() };
@@ -115,7 +116,7 @@ for (const [letters, how] of [[0, "as it is"], [0.03, "letters 3% further apart"
           const [one, two] = TITLES.map((title) => cards(frame)[title]), where = `${market}, ${tracker}, ${width} wide`;
           assert.deepEqual([one.top === two.top, one.left === two.left, one.right < two.left], [width === 1280, width !== 1280, width === 1280], where);
           assert.ok(frame.wide <= width && frame.cards.every(({ right }) => right <= width), where);
-          if (width !== 700 || !letters) assert.deepEqual([one.spilling, two.spilling], [[], []], where); // at 700 a tile has room for the page's own letters alone
+          if (width > NARROW || !letters) assert.deepEqual([one.spilling, two.spilling], [[], []], where); // at 700 and less a tile has room for the page's own letters alone
         }
       }
     });

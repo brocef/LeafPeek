@@ -1,5 +1,5 @@
 // Finds a Chromium on this computer and starts it without a window, for the tests in a real browser (tests/browser/) and for whoever compares what is read there. No driver such as Playwright is needed: a page asks a
-// small server of the test's own for what to do, and sends back what it found. Follows tools/browser_reading/chromium.py. It needs nothing but Node.
+// small server of the test's own for what to do, and sends back what it found. It needs nothing but Node.
 import { spawn } from "node:child_process";
 import { globSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -41,11 +41,12 @@ function installed(env) {
   return ["chromium", "chromium-browser", "google-chrome", "microsoft-edge"].flatMap((name) => folders.map((folder) => join(folder, name)));
 }
 
-/** The Chromium to use, or null when there is none. Nothing is ever fetched. */
-export function program(env = process.env) {
+/** The Chromium to use, or null when there is none. Nothing is ever fetched.
+ * @param whole leaves out the small one that Playwright keeps besides, which never has a window: it knows no permissions of a site */
+export function program(env = process.env, whole = false) {
   const named = env.LEAFPEEK_CHROMIUM;
   if (named && !isFile(named)) throw new Failed(`LEAFPEEK_CHROMIUM names ${named}, which does not exist.`);
-  return named || ([...playwrightS(env), ...installed(env)].find(isFile) ?? null);
+  return named || ([...playwrightS(env), ...installed(env)].find((path) => isFile(path) && !(whole && /headless.shell/.test(path))) ?? null);
 }
 
 const running = new Set();

@@ -1,0 +1,36 @@
+# What LeafPeek's Python needed on the Mac, exactly, written down on 28 December 2026 before Python was deleted (step C2).
+# Python 3.14.10, as uv installs it (cpython-3.14.10-macos-aarch64-none: Tk 9.0.4, SQLite 3.54.1, OpenSSL 3.5.9), on macOS 27.3.1 (26C91), Apple silicon.
+#
+# The files themselves are kept on the Mac in ~/LeafPeek-last-python/packages-mac, outside the repository.
+#
+# With the files named here in one folder, and the repository at the tag `last-python`:
+#     python3.14 -m venv .venv
+#     .venv/bin/python -m pip install --no-index --find-links <folder> --require-hashes -r <this file>
+#     .venv/bin/python -m pip install --no-index --no-build-isolation --no-deps -e .
+#
+# Each sum is the SHA-256 of the file, whose contents are those that were installed in the Mac's `.venv`. setuptools builds LeafPeek's own package.
+
+execnet==2.1.2 --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec  # execnet-2.1.2-py3-none-any.whl
+iniconfig==2.3.1 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7  # iniconfig-2.3.1-py3-none-any.whl
+numpy==2.5.5 --hash=sha256:229743571f901a082f031f511dc4f926b4b4a714075d98b1ff2af62d836365ac  # numpy-2.5.5-cp314-cp314-macosx_14_0_arm64.whl
+opencv-python-headless==5.1.0.95 --hash=sha256:512f5c704eeedd0c550cf2daca42e4312f6d30bb047680f1563c661eb9ee7e82  # opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2  # packaging-26.4-py3-none-any.whl
+pip==26.3 --hash=sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13  # pip-26.3-py3-none-any.whl
+pluggy==1.7.0 --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec  # pluggy-1.7.0-py3-none-any.whl
+Pygments==2.21.0 --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9  # pygments-2.21.0-py3-none-any.whl
+pyobjc-core==13.1 --hash=sha256:46f7e1cbc9280c2ec6affb8d7ff463912c8f19b4718ae94add0f392340180125  # pyobjc_core-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-Cocoa==13.1 --hash=sha256:72f64c1990c424ccaa5ebc3014860220003b28269c41e35b0ad9f104e84baa43  # pyobjc_framework_cocoa-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-CoreMedia==13.1 --hash=sha256:3a18be20f8ef2b87a64021d66d89c0bcd429a22623098c28ca7cdefb2db38a5f  # pyobjc_framework_coremedia-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-Quartz==13.1 --hash=sha256:00c8a1d2b3927b6cdff43af3cbbe1e19cb78c8eefd277f66ec9b35cfd575537a  # pyobjc_framework_quartz-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-ScreenCaptureKit==13.1 --hash=sha256:ce874577b50ea3e356448e688ad4dc844fff8be4530645212c76785ccf78a4ef  # pyobjc_framework_screencapturekit-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pytest==9.2.0 --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588  # pytest-9.2.0-py3-none-any.whl
+pytest-xdist==3.9.0 --hash=sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186  # pytest_xdist-3.9.0-py3-none-any.whl
+PyYAML==6.0.4 --hash=sha256:7335809813ec838d9cd334b1744cda33deb141c9ef23a9c0df371c37980d3851  # pyyaml-6.0.4-cp314-cp314-macosx_11_0_arm64.whl
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2  # setuptools-84.2.1-py3-none-any.whl
+websockets==17.4 --hash=sha256:a0457561e8a87a6a3b509e21c35084d7d207ced262139de3f738e9676a476bbd  # websockets-17.4-cp314-cp314-macosx_11_0_arm64.whl
+
+# The reader in the browser, as Python had it (tools/reader-packages.json at the tag has their addresses). Not for pip:
+# a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf  numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl
+# 469a8ba6758ec4e0bce12436da977a1db3a953e320927c3f55ca6233a5d20acf  opencv_python-4.11.0.86-cp314-cp314-pyemscripten_2026_0_wasm32.whl
+# 9a52704e0ae5b07aaacb8e4fed9f1658e8024694a078695ea45ac79dee4cefcb  pyodide-314.0.8.tgz
+# a05d2a48c13ed72a8c60c73b30b753a25c3a591bb66c15428b7e95e69a9e806f  pyyaml-6.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl

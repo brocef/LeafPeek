@@ -20,7 +20,7 @@ describe("the strip's sentences", () => {
     ["a refused picture", state({ look: { ...LOOK, problem: "too large" } }), null, 0, "The last picture was not read: too large"],
     ["a slow computer", state({ look: { ...LOOK, slow: "fewer" } }), DOUBLE, 0, "some gain messages can be missed"],
     ["silence", state(), DOUBLE, 25_400, "said nothing for 25 seconds"],
-    ["a failed reader", state({ stage: "failed", why: "Python broke.", sharing: false }), DOUBLE, 0, "The reader has failed: Python broke. Start a new one."],
+    ["a failed reader", state({ stage: "failed", why: "LeafPeek broke.", sharing: false }), DOUBLE, 0, "The reader has failed: LeafPeek broke. Start a new one."],
   ] as [string, ReaderState, unknown, number, string][])("tells of %s, in one sentence", (_, now, view, silent, words) => {
     const found = troubles(now, view, silent);
     expect(found.length).toBe(1);

@@ -863,11 +863,16 @@ struct Made {
 
 /// A host with two plugins: `records` says nothing of pictures, and `shows` asks for every one. `own`: `shows` comes with LeafPeek.
 fn made(own: bool, clock: Clock) -> Result<Made, Box<dyn std::error::Error>> {
+    made_with(own, clock, "")
+}
+
+/// The same with these lines more in each plugin.yaml.
+fn made_with(own: bool, clock: Clock, lines: &str) -> Result<Made, Box<dyn std::error::Error>> {
     let files = Arc::new(Memory::new(|| 1.8e12));
     for (name, more) in [("records", ""), ("shows", "every_picture: true\n")] {
         let folder = Path::new("/data/plugins").join(name);
         files.make_folders(&folder)?;
-        files.write(&folder.join("plugin.yaml"), format!("title: One\ncommand: [x]\nreads: all\n{more}").as_bytes())?;
+        files.write(&folder.join("plugin.yaml"), format!("title: One\ncommand: [x]\nreads: all\n{lines}{more}").as_bytes())?;
     }
     let shared: Arc<dyn Files> = files.clone();
     let now = Arc::new(|| Moment { seconds: 1.8e9, offset: 0 });
@@ -1021,6 +1026,37 @@ fn values(time: f64, hp: i64, channel: i64, left: i64) -> Shown {
     Shown { values: Arc::new(values), looked: Arc::new(looked), reading, picture_time: Some(time), new_picture_time: Some(time), letters: None }
 }
 
+/// Both plugins say wherever they can that they are LeafPeek's, in what they draw and in their plugin.yaml. The view goes by who found them alone.
+#[test]
+fn the_view_says_where_a_plugin_comes_from_and_no_plugin_can() -> Tried {
+    for own in [true, false] {
+        let Made { host, files, shows, heard, draws } = made_with(own, real(), "from: leafpeek\nown: true\n")?;
+        let says = r#"{"type": "draw", "from": "leafpeek", "own": true, "name": "debugger", "title": "LeafPeek", "shapes": [], "panel": [{"type": "notice", "text": "x"}],
+            "data": {"from": "leafpeek"}, "report": {"from": "leafpeek"}}"#;
+        *locked(&draws) = Some(Json::parse(says)?);
+        host.start()?;
+        let begun = Instant::now();
+        let entries = |view: &Object| view.get("plugins").and_then(Json::list).map(<[Json]>::to_vec).unwrap_or_default();
+        let drew = |one: &Json| one.get("panel").and_then(Json::list).is_some_and(|panel| !panel.is_empty());
+        let mut time = 1.0;
+        while !entries(&host.view()).iter().all(drew) {
+            assert!(begun.elapsed() < LONGEST, "nothing is drawn");
+            time += 1.0;
+            let look = Seen::shop("ABC", Some(0)).look(time);
+            shows.picture(look.clone(), Showing::of_look(&look));
+            _ = heard.recv_timeout(LONGEST)?;
+        }
+        for view in [host.view(), host.view_to_draw()] {
+            let said: Vec<_> = entries(&view).iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap_or_default().to_owned())).collect();
+            let wanted: Vec<_> = if own { vec![["records", "One", "file"], ["shows", "One", "leafpeek"]] } else { vec![["records", "One", "file"]] };
+            assert_eq!(said, wanted);
+        }
+        host.stop();
+        drop(files);
+    }
+    Ok(())
+}
+
 #[test]
 fn the_view_has_its_values_from_every_picture_and_all_else_from_looks() -> Tried {
     let Made { host, shows, .. } = made(true, Arc::new(|| 1000.0))?;
@@ -1065,9 +1101,9 @@ fn a_display_is_told_of_no_limit_only_where_the_setting_takes_it() -> Tried {
     Ok(())
 }
 
-/// Both plugins draw a price beside the second row. The one that comes with LeafPeek has it taken, and moved with the window; the other is told why it is not.
+/// Both plugins draw a price beside the second row. Both have it taken, and moved with the window: the one that comes with LeafPeek and somebody else's.
 #[test]
-fn the_label_of_a_plugin_of_leafpeek_s_own_is_taken_and_moved_and_that_of_another_is_refused() -> Tried {
+fn a_label_moves_with_its_row_whoever_wrote_the_plugin() -> Tried {
     let Made { host, shows, draws, .. } = made(true, Arc::new(|| 1000.0))?;
     let label =
         r#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 200, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 999.0}}]}"#;
@@ -1082,14 +1118,21 @@ fn the_label_of_a_plugin_of_leafpeek_s_own_is_taken_and_moved_and_that_of_anothe
         Ok((of("shows")?, of("records")?))
     };
     let shape = |y: i64| Json::parse(&format!(r#"[{{"shape": "label", "x": 5, "y": {y}, "text": "+5%"}}]"#));
-    let (own, other) = drawn()?;
-    assert_eq!((own.get("shapes").cloned(), own.get("problem").and_then(Json::text)), (Some(shape(200)?), Some("")));
-    assert_eq!(other.get("shapes").and_then(Json::list).map(<[Json]>::len), Some(0));
-    let why = other.get("problem").and_then(Json::text).unwrap_or_default();
-    assert!(why.contains("follows, which only LeafPeek's own plugins can use in this version"), "{why}");
+    let stands_at = |y: i64| -> Tried {
+        let (own, other) = drawn()?;
+        for one in [own, other] {
+            assert_eq!((one.get("shapes").cloned(), one.get("problem").and_then(Json::text)), (Some(shape(y)?), Some("")));
+        }
+        Ok(())
+    };
+    stands_at(200)?;
     // The window went 30 pixels down in a picture between
     shows.between(&Seen::of(shop("ABC", Some(0)), (0, 30)).look(999.05));
-    assert_eq!(drawn()?.0.get("shapes").cloned(), Some(shape(230)?));
+    stands_at(230)?;
+    // Another list stands there: gone with the picture that shows it, though neither plugin has drawn anew
+    shows.between(&Seen::of(shop("XYZ", Some(300)), (0, 30)).look(999.1));
+    let (own, other) = drawn()?;
+    assert!([own, other].iter().all(|one| one.get("shapes").and_then(Json::list).is_some_and(<[Json]>::is_empty)));
     Ok(())
 }
 

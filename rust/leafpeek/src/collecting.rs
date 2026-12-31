@@ -34,7 +34,7 @@ pub fn asked(around: &Around, logs: &CoreLogs) -> Option<PathBuf> {
         return None;
     }
     let off = "so development mode is off: it is only for a copy of LeafPeek's repository";
-    let Some(tasks) = task_folders::beside() else {
+    let Some(tasks) = task_folders::of_the_copy_with(&around.program) else {
         says(Level::Warning, format!("LEAFPEEK_DEVELOPMENT is 1, but this program lies in no copy of LeafPeek's repository, {off}"));
         return None;
     };

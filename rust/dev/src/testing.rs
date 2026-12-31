@@ -16,6 +16,7 @@ use types::Json;
 
 use crate::keeping_out::KeepingOut;
 use crate::making::repository::Repository;
+use crate::players_files::{Listed, told_by_kind};
 
 pub const HELP: &str = "leafpeek-dev test [<package>...] [--at-once <number>]
     Runs all tests in Rust, then those that measure times, alone, compares all answer books, and lets no warning of clippy pass. With packages (overlay, market, ...) it runs their tests only,
@@ -30,7 +31,7 @@ const TIMING: &str = "timing_";
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 39] = [
+const BOOKS: [(&str, &str, Option<&str>); 42] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -52,6 +53,7 @@ const BOOKS: [(&str, &str, Option<&str>); 39] = [
     ("made.jsonl", "books", Some("")),
     ("making.jsonl.gz", "making", None),
     ("market-held.jsonl.gz", "evenings", None),
+    ("market-played.jsonl.gz", "played", None),
     ("market-store.jsonl.gz", "market-store", None),
     ("market-together.jsonl.gz", "together", None),
     ("market-visits.jsonl.gz", "visits", None),
@@ -67,7 +69,9 @@ const BOOKS: [(&str, &str, Option<&str>); 39] = [
     ("server.jsonl", "server", None),
     ("settings.jsonl.gz", "host-books", None),
     ("showable.jsonl", "showable", Some("rust/books/showable")),
+    ("tracker-played.jsonl.gz", "played", None),
     ("tracker.jsonl", "functions", None),
+    ("tracker.jsonl", "through-overlay", None),
     ("windows.jsonl.gz", "windows", None),
     ("words.jsonl", "words", None),
 ];
@@ -91,6 +95,14 @@ impl Ran {
         let results = self.said.lines().filter(|line| line.starts_with("test result"));
         results.filter_map(|line| line.split([';', '.']).find_map(|part| part.trim().strip_suffix(kind)?.trim().parse::<usize>().ok())).sum()
     }
+}
+
+/// With these words a test says that it could look at nothing on this computer: which test, and what is missing. It passes all the same.
+const NOTHING: &str = "LOOKED AT NOTHING: ";
+
+/// What tests said so.
+fn looked_at_nothing(ran: &[Ran]) -> BTreeSet<&str> {
+    ran.iter().flat_map(|ran| ran.said.lines()).filter_map(|line| line.strip_prefix(NOTHING)).collect()
 }
 
 struct Asked {
@@ -192,7 +204,7 @@ fn books(top: &Path, own: &Path) -> Result<Vec<Job>, String> {
         if let Some(pictures) = pictures {
             command.arg("--pictures").arg(top.join(pictures));
         }
-        Job { name: format!("book {book}"), command }
+        Job { name: if *how == "through-overlay" { format!("book {book} through the overlay's check") } else { format!("book {book}") }, command }
     };
     Ok(BOOKS.iter().map(job).collect())
 }
@@ -281,18 +293,27 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         jobs.extend(books.into_iter().map(|job| Job { command: kept.around(&job.command, false), ..job }));
     }
     println!("{} test programs and {compared} books, {} side by side", tests.len(), asked.at_once);
+    let before = if kept.by_the_system() { None } else { Some(Listed::now()?) };
+    if let Some(before) = &before {
+        println!("{}", before.told());
+    }
     let mut ran = run_all(jobs, asked.at_once);
     let alone = run_all(tests.iter().map(|program| test(program, &[TIMING, "--test-threads=1"], &kept)).collect(), 1);
     let times = count(&alone, "passed");
     ran.extend(alone);
     let failed: BTreeSet<&str> = ran.iter().filter(|ran| !ran.well).map(|ran| ran.name.as_str()).collect();
+    let nothings = looked_at_nothing(&ran);
+    let told = if nothings.is_empty() { String::new() } else { format!(", {} of those that passed looked at nothing (below)", nothings.len()) };
     println!(
-        "{} tests passed ({times} of them of times, alone), {} failed, {} left out, in {:.0} s",
+        "{} tests passed ({times} of them of times, alone), {} failed, {} left out{told}, in {:.0} s",
         count(&ran, "passed"),
         count(&ran, "failed"),
         count(&ran, "ignored"),
         begun.elapsed().as_secs_f64()
     );
+    for line in &nothings {
+        println!("{NOTHING}{line}");
+    }
     for name in &failed {
         println!("FAILED: {name}");
     }
@@ -303,9 +324,13 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     }
     let written = kept.written();
     if !written.is_empty() {
-        println!("FAILED: a test wrote into the home folder, which is the player's outside this command: {}", written.join(", "));
+        println!("FAILED: a test wrote into the home folder, which is the player's outside this command:{}", told_by_kind(&written));
     }
-    Ok(failed.is_empty() && written.is_empty() && !nothing)
+    let changed = before.and_then(|before| before.again().since(&before));
+    if let Some((told, _)) = &changed {
+        println!("{told}");
+    }
+    Ok(failed.is_empty() && written.is_empty() && !nothing && !changed.is_some_and(|(_, fails)| fails))
 }
 
 #[cfg(test)]
@@ -321,6 +346,12 @@ mod tests {
         let said = "running 3 tests\n...\ntest result: ok. 12 passed; 1 failed; 3 ignored; 0 measured; 4 filtered out; finished in 0.10s\n12 passed\ntest result: FAILED. 5 passed; 0 failed; 0 ignored";
         assert_eq!([ran(said).tests("passed"), ran(said).tests("failed"), ran(said).tests("ignored")], [17, 1, 3]);
         assert_eq!(ran("").tests("passed"), 0);
+    }
+
+    #[test]
+    fn a_test_that_looked_at_nothing_is_told() {
+        let ran = ["LOOKED AT NOTHING: b, since x\ntest result: ok. 2 passed", "test result: ok. 1 passed\nLOOKED AT NOTHING: a, since y\n", "it looked at nothing"].map(ran);
+        assert_eq!(looked_at_nothing(&ran).into_iter().collect::<Vec<_>>(), ["a, since y", "b, since x"]);
     }
 
     #[test]

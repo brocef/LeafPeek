@@ -1,5 +1,5 @@
 // What an opened row of a table shows fits the part of the table in view, measured in a real browser: LeafPeek's built page shows one drawing of the Market Analyzer's page (tests/data/market-page.json, all made up), and a page of
-// the test's own (tests/opened_row_page/) opens a row in it. Follows tests/test_opened_row_in_browser.py.
+// the test's own (tests/opened_row_page/) opens a row in it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

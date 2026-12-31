@@ -130,6 +130,7 @@ pub fn session(given: &Json) -> Result<Json, String> {
         }
         stepped.process.ask().map_err(said)?;
         let (view, mut answer) = (stepped.view(), Object::new());
+        crate::through_overlay::take_view(&view.clone().into())?;
         let out = written(&stepped.out())?;
         if !out.is_empty() {
             answer.set("out", out);

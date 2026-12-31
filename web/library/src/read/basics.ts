@@ -1,7 +1,7 @@
-// The small readers every part uses (leafpeek/host/ui_parts.py, `_n` to `_dicts`). Each takes any JSON value and never throws.
+// The small readers every part uses (rust/types/src/ui/read.rs). Each takes any JSON value and never throws.
 import { EARLIEST_TIME, LATEST_TIME } from "./formats.js";
 
-/** The largest whole number JavaScript and Python's floats both hold exactly. */
+/** The largest whole number a number with 64 bits holds exactly. */
 export const BIGGEST = 2 ** 53 - 1;
 /** Pixels from 0, for shapes' places and sizes only. */
 export const FARTHEST = 20_000;

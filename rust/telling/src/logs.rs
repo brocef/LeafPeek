@@ -23,7 +23,7 @@ const TRACE: usize = 20 * LONGEST;
 const RETRY: f64 = 60.0;
 const ELSEWHERE: &str = "The logs are on the computer that runs LeafPeek's core.";
 /// The core's log, as `place` is asked for it.
-pub const CORE: &str = "core";
+pub use types::ui::check::CORE;
 /// Older parts a log can have, so that those beyond a lowered setting are found.
 const MOST_KEPT: usize = 20;
 /// The settings `log_file_kb` and `log_files_kept`, where a host has none.

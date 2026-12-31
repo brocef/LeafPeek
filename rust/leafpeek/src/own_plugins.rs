@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files::{About, Files};
-use host::given::Log;
-use host::plugins::Manifest;
+use host::given::{Level, Log, say};
+use host::plugins::{Manifest, told_apart};
 use plugin::{Plugin, Runner};
 
 use crate::around::{Around, Ended};
@@ -30,7 +30,19 @@ const OWN: [(&str, &str); 4] = [
 /// The plugin of development mode, which nobody else has.
 const DEVELOPMENT: (&str, &str) = ("development", include_str!("../../../leafpeek/devtools/development/plugin.yaml"));
 
-/// The plugins that come with LeafPeek, then the others found, of which one with a name that is taken is left out; last the Development plugin, when
+/// Those of them that keep records in their folder, which two LeafPeeks would spoil for each other.
+const KEEP_DATA: [&str; 2] = ["market_analyzer", "progression_tracker"];
+
+/// Why they stay off where nobody can tell whether another LeafPeek uses the folder.
+pub const NOT_ALONE: &str =
+    "LeafPeek's folder could not be locked, so LeafPeek cannot see whether another LeafPeek uses it too, and two would spoil each other's records. A new start tries again.";
+
+/// Whether this is one of `KEEP_DATA`. What other people's plugins do with their folder is not known.
+pub fn keeps_data(manifest: &Manifest) -> bool {
+    manifest.own && KEEP_DATA.contains(&manifest.name.as_str())
+}
+
+/// The plugins that come with LeafPeek, then the others found, of which one with a name or a title that is taken is left out; last the Development plugin, when
 /// the folder is given that holds its own.
 pub fn with(others: Vec<Manifest>, program: &Path, development: Option<&Path>, log: &Log) -> Result<Vec<Manifest>, Ended> {
     let folder = program.parent().unwrap_or(program).join("plugins"); // no such folder has to be there: it only makes their paths differ
@@ -40,9 +52,13 @@ pub fn with(others: Vec<Manifest>, program: &Path, development: Option<&Path>, l
     };
     let mut all: Vec<Manifest> = OWN.iter().map(|one| own(one, &folder)).collect::<Result<_, _>>()?;
     let development = development.map(|folder| own(&DEVELOPMENT, folder)).transpose()?;
-    for other in others.into_iter().chain(development) {
+    let known: Vec<Manifest> = all.iter().chain(&development).cloned().collect();
+    for other in told_apart(others, &known, log).into_iter().chain(development) {
         if !all.iter().any(|one| one.name == other.name) {
             all.push(other);
+        } else if other.package.is_some() {
+            let text = format!("the plugin in {} is not started: LeafPeek has one of its own with the name {}. Give yours another", other.folder.display(), other.name);
+            say(log, Level::Error, "tools.run", text);
         }
     }
     Ok(all)
@@ -114,5 +130,58 @@ fn speak(plugin: impl Plugin, around: &Around) -> i32 {
             around.errors.line(files::reason(&error));
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    struct Told(std::sync::Mutex<Vec<String>>);
+
+    impl host::given::CoreLog for Told {
+        fn take(&self, line: host::given::Line) {
+            self.0.lock().unwrap().push(line.text);
+        }
+    }
+
+    #[test]
+    fn a_plugin_from_the_folder_is_never_leafpeek_s_own_and_takes_no_title_of_its() {
+        let told = Arc::new(Told(std::sync::Mutex::default()));
+        let log: Log = told.clone();
+        let other =
+            |name: &str, title: &str| Manifest::of(format!("title: {title}\ncommand: [x]").as_bytes(), &Path::new("/plugins").join(name), Path::new("python"), &log).unwrap();
+        let others = vec![other("kills", "Kill Counter"), other("market", "market  ANALYZER"), other("tasks", "Development"), other("debugger", "Something Else")];
+        let found = with(others, Path::new("/leafpeek"), Some(Path::new("/devtools")), &log).unwrap();
+        let found: Vec<(&str, &str, bool)> = found.iter().map(|one| (one.name.as_str(), one.title.as_str(), one.own)).collect();
+        // One with an own plugin's name still gives way to that one
+        let own = [("debugger", "Debugger"), ("market_analyzer", "Market Analyzer"), ("party_quester", "Party Quester"), ("progression_tracker", "Progression Tracker")];
+        let wanted: Vec<_> = own.iter().map(|&(name, title)| (name, title, true)).chain([("kills", "Kill Counter", false), ("development", "Development", true)]).collect();
+        assert_eq!(found, wanted);
+        let told = told.0.lock().unwrap();
+        assert!(told.len() == 2 && told.iter().all(|line| line.ends_with("its title is the name of LeafPeek or of a plugin that comes with it")), "{told:?}");
+    }
+
+    /// A plugin learns its folder from the kit's `data_folder` alone, whatever it calls the kit. One that begins to use it and is not in the list would run beside another LeafPeek.
+    #[test]
+    fn the_plugins_that_use_their_folder_are_those_that_keep_data() {
+        fn uses(place: &Path) -> bool {
+            if place.is_dir() {
+                return std::fs::read_dir(place).expect("a folder").any(|one| uses(&one.expect("an entry").path()));
+            }
+            std::fs::read_to_string(place).expect("a source file").contains("data_folder")
+        }
+        let sources = [
+            ("debugger", "../debugger/src"),
+            ("market_analyzer", "../market/src"),
+            ("party_quester", "../quester/src"),
+            ("progression_tracker", "../tracker/src"),
+            ("development", "src/development"),
+        ];
+        assert!(OWN.iter().chain([&DEVELOPMENT]).all(|(name, _)| sources.iter().any(|(its, _)| its == name)));
+        let using: Vec<&str> = sources.iter().filter(|(_, source)| uses(&Path::new(env!("CARGO_MANIFEST_DIR")).join(source))).map(|(name, _)| *name).collect();
+        assert_eq!(using, KEEP_DATA);
     }
 }

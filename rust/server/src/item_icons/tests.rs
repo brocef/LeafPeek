@@ -610,6 +610,41 @@ fn closing_ends_the_threads_while_a_download_hangs() {
 }
 
 #[test]
+fn closing_ends_the_threads_during_a_pause() {
+    let test = Test::new();
+    *test.web.usual.lock().unwrap() = Some(status(500));
+    test.wants([RED]);
+    assert!(test.icons.0.held().pause > 0.0 && Arc::strong_count(&test.icons.0) > 1);
+    test.icons.close();
+    let begun = std::time::Instant::now();
+    while Arc::strong_count(&test.icons.0) > 1 {
+        assert!(begun.elapsed() < LONG, "a thread still waits for the end of the pause");
+        thread::yield_now();
+    }
+    test.icons.want([RED + 5]);
+    assert_eq!(test.web.asked(), [RED]);
+}
+
+#[test]
+fn during_a_pause_the_wait_is_as_long_as_what_is_left_of_it() {
+    let test = Test::new();
+    *test.web.usual.lock().unwrap() = Some(status(500));
+    test.wants([RED]);
+    test.moves(45.0);
+    assert_eq!(test.icons.0.rest(&test.icons.0.held()), Some(15.0));
+    test.moves(15.0);
+    assert_eq!(test.icons.0.rest(&test.icons.0.held()), None);
+}
+
+/// The computer's own clock, as LeafPeek has it: a wait ends by itself.
+#[test]
+fn a_wait_ends_with_its_time() {
+    let time = Time { now: Arc::new(|| 0.0), today: Arc::new(|| 0.0), by_hand: false };
+    let test = Test::with(Arc::new(Memory::new(|| 0.0)), "/icons".into(), time, WHOLE, Arc::default());
+    drop(test.icons.0.wait(test.icons.0.held(), Some(0.001)));
+}
+
+#[test]
 fn a_kept_icon_is_shown_during_a_pause() {
     let first = Test::new();
     first.wants([RED]);

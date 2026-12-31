@@ -111,18 +111,7 @@ impl Files for Disk {
         keep_out::write(path)?;
         // Written at the end that was just looked at, and not in the system's way of adding: on Windows a file opened for that cannot be cut again
         let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
-        let before = file.seek(SeekFrom::End(0))?;
-        let mut last = *b"\n";
-        if before > 0 {
-            file.seek(SeekFrom::End(-1))?;
-            file.read_exact(&mut last)?;
-        }
-        let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
-        if file.write(&whole)? < whole.len() {
-            file.set_len(before)?;
-            return Err(io::Error::other("the disk is full"));
-        }
-        Ok(())
+        add_line(&mut file, line, |file, data| file.write(data))
     }
 
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -258,9 +247,42 @@ fn as_python(path: PathBuf) -> PathBuf {
     plain.map_or(path, PathBuf::from)
 }
 
+/// Writes the line behind what the file holds, with one call of `write`, which says how many bytes the disk took. What a full disk took of it is cut off again.
+fn add_line(file: &mut fs::File, line: &[u8], write: impl FnOnce(&mut fs::File, &[u8]) -> io::Result<usize>) -> io::Result<()> {
+    let before = file.seek(SeekFrom::End(0))?;
+    let mut last = *b"\n";
+    if before > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+    }
+    let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+    if write(file, &whole)? < whole.len() {
+        file.set_len(before)?;
+        return Err(io::Error::other("the disk is full"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After `test_what_a_full_disk_took_of_a_line_is_cut_off_again`: the file is as it was, also where it ends in half a line, and the next try writes the line.
+    #[test]
+    fn what_a_full_disk_took_of_a_line_is_cut_off_again() -> io::Result<()> {
+        let path = std::env::temp_dir().join(format!("leafpeek-full-{}", std::process::id()));
+        let line = b"{\"exp\": 10, \"mesos\": 200}\n";
+        for (before, after) in [("", ""), ("{\"exp\": 5}\n", "{\"exp\": 5}\n"), ("{\"exp\": 5", "{\"exp\": 5\n")] {
+            fs::write(&path, before)?;
+            let mut file = fs::OpenOptions::new().read(true).write(true).open(&path)?;
+            let full = add_line(&mut file, line, |file, data| file.write(data.get(..20).unwrap_or(data)));
+            assert_eq!(full.map_err(|why| why.to_string()), Err("the disk is full".to_owned()));
+            assert_eq!(fs::read(&path)?, before.as_bytes());
+            add_line(&mut file, line, |file, data| file.write(data))?;
+            assert_eq!(fs::read(&path)?, [after.as_bytes(), line].concat());
+        }
+        fs::remove_file(&path)
+    }
 
     /// No such disk is at hand, so these stand for what it answers: "not supported", "wrong call for this file" and "wrong value".
     #[test]

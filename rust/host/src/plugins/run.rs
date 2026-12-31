@@ -24,6 +24,8 @@ pub struct Start<'a> {
     pub tasks_folder: Option<&'a Path>,
     pub on_collect: OnCollect,
     pub pictures_from: Option<String>,
+    /// Whether LeafPeek runs in development mode.
+    pub development: bool,
     pub hide: Option<Hide>,
     /// The core's log.
     pub core_log: Log,
@@ -37,7 +39,7 @@ impl Start<'_> {
         let tasks_folder = self.tasks_folder.as_ref().map(|folder| folder.to_string_lossy().into_owned());
         let pictures_from = self.pictures_from.clone().filter(|from| tasks_folder.is_some() && (from == "mac" || from == "windows"));
         let data_folder = self.data_folder.to_string_lossy().into_owned();
-        send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from })
+        send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from, development: self.development })
     }
 }
 
@@ -48,6 +50,15 @@ pub type OnCollect = Arc<dyn Fn(&Json) + Send + Sync>;
 pub trait Starts: Send + Sync {
     /// The run, or why it could not be started.
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String>;
+    /// Whether it is known by now how this plugin is started, and so whether it may run here. Until then it is on and waits, with its events; it is asked at each step, and
+    /// never waited for.
+    fn ready(&self, _: &Manifest) -> bool {
+        true
+    }
+    /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ". None too while that is not known.
+    fn barred(&self, _: &Manifest) -> Option<String> {
+        None
+    }
 }
 
 /// One run of a plugin. Every function returns at once but `end`.

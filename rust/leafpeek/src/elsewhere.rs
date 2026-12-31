@@ -690,6 +690,18 @@ mod tests {
         }
     }
 
+    /// A page that went silent while the game was at the login screens: only then is the dock small, and nobody pressed Show.
+    #[test]
+    fn without_a_view_the_dock_is_whole_and_nothing_old_is_said() {
+        let last =
+            r#"{"before_play": true, "text_size": null, "notice": "old", "notices": ["old"], "plugins": [{"name": "tracker", "title": "Tracker", "problem": "it stopped"}]}"#;
+        let area = system::Rect { x: 0.0, y: 0.0, width: 1366.0, height: 768.0 };
+        let window = GameWindow { id: 7, owner: String::new(), title: String::new(), screen: area, drawing: system::Size { width: 1366, height: 768 }, frame: None };
+        let found = without_view(Some(&Json::parse(last).unwrap()), &window, Some(1.0));
+        assert!(found.get("before_play").is_none() && found.get("text_size").is_none(), "{}", found.written());
+        assert!(!found.written().contains("old") && !found.written().contains("it stopped") && found.written().contains("Tracker"), "{}", found.written());
+    }
+
     #[test]
     fn the_file_with_the_code_leads_on_and_goes() {
         let files: Arc<dyn Files> = Arc::new(Memory::new(|| 0.0));

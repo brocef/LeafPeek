@@ -28,18 +28,17 @@ export const PICTURES = {
 export const STAGES = ["before", "loading", "checking", "reading", "ended"] as const;
 export const TROUBLES = ["no window", "ended before Start", "not shared", "not loaded", "reader stopped"] as const;
 
-/** The jobs that LeafPeek's reader compares with (leafpeek/builtin/status_bar.py). */
+/** The jobs that LeafPeek's reader compares with (rust/reader/src/status_bar.rs). */
 export const JOBS = ["Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "White Knight", "Dragon Knight", "Magician", "Wizard", "Cleric", "Mage", "Priest", "Archer", "Hunter",
   "Crossbowman", "Ranger", "Sniper", "Rogue", "Assassin", "Bandit", "Hermit", "Chief Bandit"] as const;
-/** Why there is no picture (`CaptureReason` in leafpeek/platform/base.py). */
+/** Why there is no picture (`CaptureReason` in rust/system/src/windows.rs). */
 export const REASONS = ["window_gone", "minimized", "off_screen", "permission_missing", "timed_out", "failed", "stream_lost"] as const;
 export const FONT_SETS = ["auto", "crossover", "windows"] as const;
-/** The files and folders at the top of the package `leafpeek`: each part of its log, and each of its files, begins with one. */
+/** What the name of each part of LeafPeek's log begins with. The names are those that LeafPeek's files and folders had up to version 0.3, which was in Python: the reports from then stand in the database, with places in those files. */
 export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
-/** The same of the reader in Rust: the packages in the folder `rust/`. Each has its code in `src/`. */
-export const PACKAGES = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling",
-  "tracker", "types", "web", "windows", "yaml"] as const;
+/** The packages in the folder `rust/`, with which a place in LeafPeek begins since then. Each has its code in `src/`. */
+export const PACKAGES = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
 const LEVELS = ["WARNING", "ERROR", "CRITICAL"] as const;
@@ -91,12 +90,13 @@ const fits = (pattern: RegExp, value: unknown) => (typeof value === "string" && 
 /** The name of a setting, a plugin, an area or a part of the log. */
 const NAME = /^[a-z][a-z0-9_.]{0,39}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
-const PLACE = /^[a-z0-9_/]{1,77}\.(py|rs):\d{1,7}$/;
+/** Only the first folder, a package of `PACKAGES`, may have a hyphen in its name. */
+const PLACE = /^(?=.{1,89}$)([a-z0-9_-]+\/)?[a-z0-9_/]+\.(py|rs):\d{1,7}$/;
 /** Control characters, those that change the direction of writing or have no width, line ends, and half a letter, which Postgres refuses. */
 const ODD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const free = (value: unknown, longest: number) => (typeof value === "string" && value !== "" && !ODD.test(value) && [...value].length <= longest ? value : undefined);
 const isPart = (name: string) => (PARTS as readonly string[]).includes(name);
-/** Whether a place that has the form of one lies in LeafPeek: in Python in one of its folders or files, in Rust in the code of one of its packages. */
+/** Whether a place that has the form of one lies in LeafPeek: in the code of one of its packages, or, up to version 0.3, in one of its folders or files. */
 function isOfLeafPeek(place: string): boolean {
   const [first, second, ...rest] = place.replace(/\.(py|rs):\d+$/, "").split("/");
   return /\.rs:\d+$/.test(place) ? (PACKAGES as readonly string[]).includes(first!) && second === "src" && rest.length > 0 : isPart(first!);
@@ -182,13 +182,13 @@ const bytesOf = (details: Details) => new TextEncoder().encode(JSON.stringify(de
 const LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [+-]\\d{4} (${LEVELS.join("|")}) ([a-z][a-z0-9_.]{0,39}): `);
 const FILE = /^\s*File "[^"]*\/leafpeek\/([a-z0-9_/]+\.py)", line (\d{1,7}), in [\w<>.]+$/;
 
-/** What the host says of a plugin that broke, as in a browser (leafpeek/host/driven.py, rust/host/src/driven/direct.rs). What else is known of it is in a log that never leaves the browser. */
-const BROKE = / WARNING host\.driven: the plugin [a-z0-9_]+ broke at ([a-z0-9_/.: ]+)$/;
+/** What the host says of a plugin that broke, as in a browser (rust/host/src/driven/direct.rs). What else is known of it is in a log that never leaves the browser. */
+const BROKE = / WARNING host\.driven: the plugin [a-z0-9_-]+ broke at ([a-z0-9_/.: -]+)$/;
 
-/** The first line of the error with which the reader in Rust broke off (web/library/src/reader/broke.ts). The place is its file, its line and the column, which is left out. */
-const BROKE_OFF = /^Error: LeafPeek broke at ([a-z0-9_/]+\.rs:\d{1,7}):\d+\.$/;
+/** The first line of the error with which the reader broke off (web/library/src/reader/broke.ts). The place is its file, its line and the column, which is left out. */
+const BROKE_OFF = /^Error: LeafPeek broke at ((?:[a-z0-9_-]+\/)?[a-z0-9_/]+\.rs:\d{1,7}):\d+\.$/;
 
-/** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks and out of what the reader in Rust says. No text of a line is taken. */
+/** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks of version 0.3 and out of what the reader says. No text of a line is taken. */
 function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
   const counts = new Map<string, number>();
   const places: string[] = [];
@@ -213,7 +213,7 @@ export type Source = {
   browser: string;
   stage: string;
   trouble: string | null;
-  /** The reader's newest view (leafpeek/host/host.py, `view`), or null before the first. */
+  /** The reader's newest view (rust/host/src/core/view.rs), or null before the first. */
   view: unknown;
   /** The reader's last look (web/library/src/reader/messages.ts, `Look`), or null. */
   look: unknown;

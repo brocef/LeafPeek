@@ -181,6 +181,8 @@ pub struct Left {
     pub read: Vec<f64>,
     /// The time of each asking, and when there was an answer.
     pub answers: Vec<(f64, f64)>,
+    /// How often the host was woken once more before a look. Each can be a step besides: whether it is depends on how quick the computer is.
+    pub woken: usize,
     /// The whole steps that the director asked for, and how long the run lasted.
     pub asked: usize,
     pub lasted: f64,
@@ -363,6 +365,7 @@ impl Director {
         held.open = held.over;
         if look {
             drop(held);
+            self.change(|inner| inner.left.woken += 1);
             self.wakes_the_host(); // it comes to the closed gate, so nothing of the step is left
             held = self.until(self.held(), "the host does not come back", |inner| inner.host_waits.is_some());
         }
@@ -395,7 +398,9 @@ impl Director {
         }
         let coming = self.held().next;
         let Some(look) = self.asks[..coming].iter().rev().find(|ask| ask.look.is_some()) else {
-            self.steps_at(self.asks[0].at - 1.0, true); // the plugins start
+            // The plugins start. A second step follows, by which each has drawn what it got to know from the answers to what it sent at its start
+            self.steps_at(self.asks[0].at - 1.0, false);
+            self.steps_at(self.asks[0].at - 0.5, true);
             return;
         };
         // After the last look everybody goes on as after any other
@@ -844,9 +849,23 @@ fn hear(name: &str, director: &Director, input: File, mut answers: impl FnMut(&J
                 // The host steps by the computer's own clock too, so the same line can come again, as often as it happens. Of those only the first counts: a plugin
                 // that gives its data before it draws gives newer ones for the second.
                 let told = inner.left.told.entry(name.to_owned()).or_default();
-                if told.last().is_none_or(|(_, last)| *last != line) {
+                let sent = inner.left.sent.entry(name.to_owned()).or_default();
+                let answers = answered.iter().map(|one| (looks, but_for_shapes(name, one)));
+                if looks == 0 {
+                    // While the plugins start the host steps until the last is there, and a plugin that is there already can get an answer between two such
+                    // steps. So each line counts once, wherever it stands
+                    let line = (looks, line);
+                    if !told.contains(&line) {
+                        told.push(line);
+                    }
+                    for answer in answers {
+                        if !sent.contains(&answer) {
+                            sent.push(answer);
+                        }
+                    }
+                } else if told.last().is_none_or(|(_, last)| *last != line) {
                     told.push((looks, line));
-                    inner.left.sent.entry(name.to_owned()).or_default().extend(answered.iter().map(|one| (looks, but_for_shapes(name, one))));
+                    sent.extend(answers);
                 }
             }
             if let Some(now) = now {
@@ -984,7 +1003,7 @@ fn around(director: &Arc<Director>, folder: PathBuf, develops: bool, asked: &'st
         opener: None,
         ports: Arc::new(Own),
         web: Arc::new(Nobody),
-        program: "/made/leafpeek".into(),
+        program: concat!(env!("CARGO_MANIFEST_DIR"), "/made/leafpeek").into(), // in this copy of the repository, or there is no development mode
         environment: if develops { vec![("LEAFPEEK_DEVELOPMENT".into(), "1".into())] } else { Vec::new() },
         stops: Arc::new(Nobody),
         alone: false,

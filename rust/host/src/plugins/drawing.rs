@@ -4,27 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use reader::tables::icons;
 use types::protocol::Fact;
-use types::ui::check::{At, Checked, Count, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts};
+use types::ui::check::{At, Checked, Count, FARTHEST, MOST_DATA, check_explains, check_grouped, check_limits, check_panel, check_shape, items_in, with_texts};
 use types::{Json, Object};
 
 use crate::following::{Follows, Moved};
 use crate::settings::Group;
-
-// What one drawing may hold (docs/plugins.md, "Limits").
-/// Shapes, and also shapes and today's rows' pieces together, as before parts (a row without pieces counts as one).
-const MOST_DRAWN: usize = 2_000;
-/// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges, but not today's rows.
-const MOST_PANEL: usize = 1_500;
-/// Chart points, band triples and spark numbers.
-const MOST_POINTS: usize = 4_000;
-/// In every text of the drawing, ids included.
-const MOST_LETTERS: usize = 20_000;
-/// What can be clicked, typed in or paged.
-const MOST_IDS: usize = 200;
-/// Button pieces of rows: each is a window of its own on today's overlay.
-pub(crate) const MOST_BUTTONS: usize = 30;
-/// Bytes of a plugin's data, as JSON.
-const MOST_DATA: usize = 200_000;
 
 /// What a plugin tells: a reader, a part and a code, for all parts with it; or these with the facts of one part.
 pub type Told = (String, String, String, Option<Vec<(String, Json)>>);
@@ -38,6 +22,8 @@ pub struct Drawing {
     pub web_panel: Option<Vec<Json>>,
     /// For programs and web pages.
     pub data: Json,
+    /// What a report of development mode keeps of the plugin. No display and no web page gets it.
+    pub report: Json,
     /// By the number of a part of the panel, what does not read and is told there: what `types::ui::check::check_explains` gives.
     pub explains: BTreeMap<usize, Vec<Told>>,
     /// The item numbers that its tables name, gathered once here, so that no view has to look through it.
@@ -56,12 +42,13 @@ fn icon(item: &Json) -> Option<i64> {
     .map(i64::from)
 }
 
-/// A place moved by so many pixels. A whole number stays one.
+/// A place moved by so many pixels. A whole number stays one. None where no shape can stand, since the overlay would refuse the whole drawing for it.
 fn moved(at: &Json, by: i64) -> Option<Json> {
-    match at {
-        Json::Whole(at) => at.checked_add(by).map(Json::Whole),
-        other => other.number().map(|at| Json::Fraction(at + by as f64)),
-    }
+    let to = match at {
+        Json::Whole(at) => Json::Whole(at.checked_add(by)?),
+        other => Json::Fraction(other.number()? + by as f64),
+    };
+    to.number().is_some_and(|to| to.abs() <= FARTHEST as f64).then_some(to)
 }
 
 fn as_json(parts: Vec<Object>) -> Vec<Json> {
@@ -69,44 +56,35 @@ fn as_json(parts: Vec<Object>) -> Vec<Json> {
 }
 
 impl Drawing {
-    /// `checked_for` for a plugin of somebody else.
+    /// The drawing in a plugin's `draw` message, or why it could not be drawn: the same for every plugin, whoever wrote it. The reason names the place by
+    /// position and LeafPeek's own field names, never a value or an unknown key, which may be text read from the game, such as another player's name.
     pub fn of(message: &Json, groups: &[Group]) -> Result<Self, String> {
-        Self::checked_for(message, groups, false)
+        Self::counted(message, groups).map(|(drawing, _)| drawing)
     }
 
-    /// The drawing in a plugin's `draw` message, or why it could not be drawn. `own`: the plugin comes with LeafPeek, so its shapes may say what they follow.
-    /// The reason names the place by position and LeafPeek's own field names, never a
-    /// value or an unknown key, which may be text read from the game, such as another player's name.
-    pub fn checked_for(message: &Json, groups: &[Group], own: bool) -> Result<Self, String> {
+    /// The same, with how much the message holds of what the limits count.
+    pub fn counted(message: &Json, groups: &[Group]) -> Result<(Self, Count), String> {
         let Some(message) = message.object() else { return Err("the drawing is not an object".to_string()) };
         for name in ["shapes", "panel"] {
             if message.get(name).and_then(Json::list).is_none() {
                 return Err(format!("the drawing's {name} is not a list"));
             }
         }
-        let mut count = Count { own, ..Count::default() };
+        let mut count = Count::default();
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
-        for (found, most, what) in [
-            (count.shapes, MOST_DRAWN, "shapes"),
-            (count.entries, MOST_PANEL, "panel entries"),
-            (count.points, MOST_POINTS, "chart points"),
-            (count.letters, MOST_LETTERS, "letters"),
-            (count.ids, MOST_IDS, "ids"),
-            (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
-            (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together"),
-        ] {
-            if found > most {
-                let most = if most < 1000 { most.to_string() } else { format!("{},{:03}", most / 1000, most % 1000) };
-                return Err(format!("too much to draw: more than {most} {what}"));
-            }
-        }
         if !checked.data.is_plain() {
             return Err("its data cannot be sent as JSON".to_string());
         }
         if checked.data.written_in_letters().len() > MOST_DATA {
             return Err("too much data".to_string());
         }
-        Ok(checked)
+        if !checked.report.is_plain() {
+            return Err("its report cannot be sent as JSON".to_string());
+        }
+        if checked.report.written_in_letters().len() > MOST_DATA {
+            return Err("too large a report".to_string());
+        }
+        Ok((checked, count))
     }
 
     fn checked(message: &Object, groups: &[Group], count: &mut Count) -> Checked<Self> {
@@ -118,10 +96,14 @@ impl Drawing {
             shapes.push(check_grouped(entry, &place, count, Some(&names), |entry, count| check_shape(entry, &place, count))?);
         }
         let panel = check_panel(list("panel").unwrap_or(&Json::Null), count, "panel", Some(&names), &icon)?;
+        let on_the_game = *count;
         let explains = list("explains").map(|given| check_explains(given, panel.len(), count)).transpose()?.unwrap_or_default();
         // Counted with the panel: one drawing's limits hold all its lists
         let web_panel = list("web_panel").map(|given| check_panel(given, count, "web panel", None, &icon)).transpose()?;
         let overview = list("overview").map(|given| check_panel(given, count, "overview", None, &icon)).transpose()?;
+        check_limits(count)?;
+        // Once more as the overlay counts what it gets, which is this without the lists for web pages and with today's rows turned into parts
+        check_limits(&Count { entries: on_the_game.entries + on_the_game.turned, ..on_the_game })?;
         let mut items = items_in(&panel);
         items.extend([&web_panel, &overview].into_iter().flatten().flat_map(|parts| items_in(parts)));
         let fact = |(name, fact): (String, Fact)| {
@@ -139,6 +121,8 @@ impl Drawing {
             panel: as_json(panel),
             web_panel: web_panel.map(as_json),
             data: message.get("data").cloned().unwrap_or(Json::Null),
+            // The plugins in Rust have it in their data. One that says itself what it is, if only null, means that
+            report: message.get("report").or_else(|| message.get("data")?.get("report")).cloned().unwrap_or(Json::Null),
             explains: explains.into_iter().map(|(at, all)| (at, all.into_iter().map(told).collect())).collect(),
             items,
             overview: overview.map(as_json),

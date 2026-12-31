@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Deleting both copies of a part (deleteKept in src/reader/store.ts), with made-up copies. tests/test_deleting_in_browser.py has the real ones.
+// Deleting both copies of a part (deleteKept in src/reader/store.ts), with made-up copies. tests/browser/deleting.test.mjs has the real ones.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import type { After } from "../../src/reader/silent.js";

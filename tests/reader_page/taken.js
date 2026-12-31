@@ -1,4 +1,4 @@
-// Takes a picture for somebody else with LeafPeek's reader, for tests/test_reader_in_browser.py. A canvas stands in for the game's window, so nothing of a screen is taken.
+// Takes a picture for somebody else with LeafPeek's reader, for tests/browser/reader.test.mjs. A canvas stands in for the game's window, so nothing of a screen is taken.
 import { BrowserReader } from "/lib/reader/index.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });

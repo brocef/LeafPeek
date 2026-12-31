@@ -6,6 +6,7 @@ import { RESTARTED, RESTARTS } from "./broke.js";
 import { type Answer, OPENING } from "./keeping.js";
 import type { TakenPixels } from "./covering.js";
 import type { FromReader, Keeping, Loading, Look, NoPicture, Slow, ToReader } from "./messages.js";
+import { Frames } from "./plugins/frames.js";
 
 export interface ReaderState {
   /** `failed`: it cannot go on, and `why` says so. `ended`: by `end()`. Make a new reader after either. */
@@ -45,7 +46,7 @@ export const NOT_CHECKING = "LeafPeek is not checking.";
 export const NOT_WAITING = "LeafPeek does not wait to take over.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
-const MOST_HANDED = 4000; // bytes, as leafpeek/host/driven.py has it too
+const MOST_HANDED = 4000; // bytes, as rust/host/src/driven/mod.rs has it too
 
 const LATE = 10_000; // milliseconds after a picture is due, in which its answer has to come
 
@@ -97,7 +98,9 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
-  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
+  private frames: Frames | null = null; // from the first plugin on that runs shut in
+  private readonly address: string;
+  private state: ReaderState = { stage: "loading", loading: "worker", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
   private shown: unknown = null; // the same, with what the reader itself has to tell
@@ -126,6 +129,7 @@ export class BrowserReader {
         this.views.clear();
       },
     };
+    this.address = address;
     this.checking = checking;
     this.marked = marked;
     this.waits = waits ?? false;
@@ -352,6 +356,13 @@ export class BrowserReader {
         settle(message.why);
         break;
       }
+      case "start_plugin":
+        this.frames ??= new Frames(new URL("plugin-frame.html", new URL(this.address, location.href)).href);
+        this.frames.start(message.id, message.handed, message.port);
+        break;
+      case "end_plugin":
+        this.frames?.end(message.id);
+        break;
       case "failed":
         this.stop("failed", message.why);
     }
@@ -360,6 +371,7 @@ export class BrowserReader {
   private stop(stage: "failed" | "ended", why: string | null): void {
     if (!this.runs()) return;
     this.worker.terminate();
+    this.frames?.endAll(); // a plugin never outlives its reader, whose clock is the only one that it knows
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.tellHidden);
     this.set({ stage, why });
     for (const settle of this.asked.values()) settle({ taken: false, reason: NOT_RUNNING });

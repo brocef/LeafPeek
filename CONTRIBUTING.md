@@ -25,15 +25,20 @@ The tests of the package `leafpeek-dev` make this check over all of `rust/`. It 
 cargo run -q -p leafpeek -- check-rules .
 ```
 
-It scans Rust and Python files for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
-first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/windows/`,
+It looks through files in Rust, and in Python for plugins in that language, for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
+first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/windows/`, `rust/mac-dev/`, `rust/windows-dev/`,
 `rust/system/`) or to the packages against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
+What a plugin can draw (its parts and shapes, their fields, words and limits) stands in one place, `rust/types/src/ui/elements.json`. After editing it, run `cargo dev elements`. It writes
+`rust/types/src/ui/check/words.rs`, `web/plugin-kit/src/elements.d.ts` with `limits.ts` and `described.ts` beside it, `web/library/src/overlay/elements.ts` and the tables in [docs/plugins.md](docs/plugins.md), "UI parts". Run it before the code in Rust
+uses a new name, since the command is built with that code. Never edit those files by hand;
+a test fails when one of them is not what the command writes.
+
 ## Setting up
 
-LeafPeek is written in Rust, and its web pages in TypeScript. Version 0.3, in Python, is still here until right after 0.4.0 ([below](#version-03-in-python)).
+LeafPeek is written in Rust, and its web pages in TypeScript.
 
 1. Install Rust with [rustup](https://rustup.rs). The exact version stands in `rust/rust-toolchain.toml`, and rustup fetches it by itself at the first command.
 2. Get the repository with Git. On Windows, allow long file names first, for Windows and for Git: some paths in `docs/work/` are too long otherwise.
@@ -59,20 +64,16 @@ one that may go out with LeafPeek.
 
 SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
 
-### Version 0.3, in Python
-
-The `.py` files are LeafPeek 0.3. They are frozen: only a fault that loses or falsifies records, or a change of the game that stops LeafPeek, is still mended there, and then in Rust as well. They leave right after 0.4.0, as soon as their last tools have a successor.
-Some of them still do work for the Rust version: `tools/`, and the tests that start a browser. For these, at the repository's top:
-
-- **Set up** a virtual environment: `python3 -m venv .venv`, then `.venv/bin/pip install -e '.[mac,dev]'`, or on Windows `.venv\Scripts\python -m pip install -e ".[windows,dev]"`. It takes Python 3.13 or newer, with Tk.
-- **After a change to a `.py` file, to the reader or to what a page loads,** run `.venv/bin/python tools/test.py` (on Windows `.venv\Scripts\python tools\test.py`) and `.venv/bin/leafpeek check-rules leafpeek/`.
-- **The browser tests** (`tests/*_in_browser.py`) are skipped, and say why (`-rs`), without a Chromium, the downloads (`python tools/build_reader.py --download-only`) or the built page (`npm run build:reader-page`).
-
 ### Node, for web work
 
-Only changing the web code (`web/`) needs Node; playing, and the tests in Rust, never do. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
+
+**One test program in Rust needs Node too,** `rust/leafpeek/tests/with_node.rs`, which has `leafpeek run` start a plugin's file:
+
+- **Without Node 24 on `PATH`** its tests pass and look at nothing. `cargo dev test` says beside its totals how many did so, and names each.
+- **The build folder has to lie inside the repository,** as `rust/target` does. LeafPeek finds the kit's program from its own place, so these tests fail where `CARGO_TARGET_DIR` names a folder elsewhere.
 
 LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
 need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
@@ -84,15 +85,38 @@ root's `package.json` or `package-lock.json`, run `npm run build:app` and commit
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
 - Changing the look needs only `cargo dev look`: the app reads the look each time it loads.
 
-The worker in which a web page runs the reader is built and committed too, as `web/library/reader-rust/worker.js`, and for the reader in Python as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
+The worker in which a web page runs the reader is built and committed too, as `web/library/reader/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
 first, so that one command is enough; `npm run build:reader` builds it alone. A test of `leafpeek-dev` fails when it is older than its sources.
 
-**The same tests in Node:** `npm run test:browser` tries LeafPeek in Rust in a real browser without a window, with no Python at all (`tests/browser/`). They take the place of the Python tests above once LeafPeek's Python is gone; until then
-both have to pass. They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
+**The plugin kit,** `web/plugin-kit/`, is what a plugin in JavaScript is written with ([docs/plugins.md](docs/plugins.md#with-the-kit), "With the kit"). `npm run build:kit` builds it, with its types in one file, into `web/plugin-kit/dist/`,
+which Git ignores. `npm test` does so first.
+
+- **It has no browser and no Node:** its sources and every plugin are checked without the types of both.
+- **`web/plugin-kit/built/node.mjs`** is the kit with `src/node.ts`, by which `leafpeek run` starts a plugin's file. It is committed, and `npm run build:kit` writes it. After a change of the kit's sources, or of
+  `web/library/src/read/formats.ts`, commit it too: a test of `leafpeek-dev` fails until then.
+- **What a manifest may say** is checked twice, in `src/declared.ts` and in `rust/host/src/plugins/package.rs`, in the same words. `tests/plugin-manifests.json` holds both to that: a new rule gets a case there.
+- **It knows no list of what can be drawn by heart.** `cargo dev elements` writes that for it (above).
+- **The types of the values and messages** in `src/values.ts` and `src/messages.ts` are written by hand. After a change of what a plugin is sent, run `cargo dev kit-states` and add the change there.
+  The command writes `src/panels.ts`, which says to which panel each value belongs, and `test/answers/states.ts`: messages with every value, by which `npm test` checks the types. A new value has to be added to `rust/dev/src/kit_states.rs`; the command names one that is missing.
+- **It has three entries.** `@leafpeek/plugin-kit` holds the types for who writes a plugin, `/testing` the function for tests, and `/running` what runs plugins. Nothing in the last is for plugins.
+- **Its function for tests has a check of its own,** `src/check.ts`, so that a test needs no cargo. The fields come from `described.ts`; a new rule between fields is added to `rust/types/src/ui/check.rs` and there. `tests/ui_parts/` holds the two together.
+- **LeafPeek's own check** of a drawing can be asked with `cargo dev check-drawing`, which reads one drawing a line. `tests/node/plugin-kit-drawings.test.mjs` does so.
+- **The helpers** (`src/helpers/`) are written twice, here and in `rust/helpers`, and both are held to `rust/books/helpers.jsonl`. `tests/node/plugin-kit-helpers.test.mjs` asks both some thousand made-up questions besides, through
+  `cargo dev kit-helpers --answer`; `LEAFPEEK_HELPERS_ROUND=2` gives other ones. `cargo dev kit-helpers` writes `src/helpers/letters.ts` from the letters by which names are read. Run it after a change of those letters; a test of
+  `leafpeek-dev` fails until then.
+- **Items, equipment and maps** have the rules of `rust/reader/src/tables/` once more in TypeScript, and no table of their own. `cargo dev kit-answers` writes what the Rust version says of more than a thousand names
+  into `web/plugin-kit/test/answers/`, and the kit's tests compare. Run it after a change of the tables or of those rules; a test of `leafpeek-dev` fails until then.
+- **Formats and colours:** `src/format.ts` takes the web library's own functions, and `cargo dev look` writes `src/look.ts`.
+- **What shuts a plugin in** in a web page is in `src/shut-in/`: the script of the frame, the guard, and the kit in the plugin's worker ([docs/browser-reader.md](docs/browser-reader.md#how-a-plugin-is-shut-in)). `npm run build:shut-in` builds the three into `built/`,
+  which is committed; `npm run build:app` does it too, and a test of `leafpeek-dev` fails when they are older than their sources.
+- **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
+
+**The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
-- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them. `python tools/answers_in_browser.py check` says whether it still does.
-- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader-rust/worker.js`, run the test, and put the file back.
+- **The ways out of a plugin** are tried in the Firefox and the WebKit too that Playwright keeps on your computer. In WebKit this goes over http alone.
+- **The pictures** in `tests/browser/pictures/` are made up, and `tests/browser/python.json.gz` holds what the reader in Python answered to them, up to version 0.3. It is closed, like the answer books (below).
+- **To see that a test notices a fault,** plant one in `web/library/dist/` or `web/library/reader/worker.js`, run the test, and put the file back.
 
 ### On Windows
 
@@ -108,7 +132,8 @@ cargo dev test overlay host       # the tests of these packages alone
 cargo dev test --books            # the answer books alone
 ```
 
-It ends with an error when anything failed, and names it. It does three things:
+It ends with an error when anything failed, and names it. A test that passed but could look at nothing on this computer, such as one that needs Node, is named too: it writes a line that begins with `LOOKED AT NOTHING: ` straight to
+the standard error. It does three things:
 
 1. **The tests**, several test programs side by side (`--at-once 2` for fewer).
 2. **The answer books** (below), beside them.
@@ -123,19 +148,35 @@ It ends with an error when anything failed, and names it. It does three things:
 - **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
 - **Tests write only into folders of their own** below the system's temporary folder, and remove them. LeafPeek's own code refuses in a test to write into the home folder or LeafPeek's data folder, and to ask another computer
   (`rust/system/src/keep_out.rs`). `cargo dev test` also gives the tests a home folder of their own, and on a Mac macOS itself refuses the rest (`rust/dev/src/keeping_out.rs`). A refusal is a fault to mend, not a check to loosen.
-  **Not covered:** `std::fs` in a test itself under plain `cargo test`, or on Windows with a path that is not asked from the home folder; and tests built with `--release`. Look for these in a review.
+  On Windows and Linux it lists LeafPeek's real data folder, the one that its settings name, and what is named after LeafPeek in the home folder, before and after the tests, by names, sizes and times, and fails when something changed (`rust/dev/src/players_files.rs`).
+  **Not covered:** `std::fs` in a test itself under plain `cargo test`; tests built with `--release`; and on Windows and Linux a write elsewhere in the home folder, by a path that
+  was not asked from the home folder. When a LeafPeek ran there before the tests began, a change in its data folder is told and does not fail the run. Look for these in a review.
+- **A test stops only programs that it started itself,** by what it got at their start: `ask_to_stop` for one started with `stoppable: true` (Ctrl+Break to that program's own group on Windows, `SIGTERM` elsewhere), and `kill` in a
+  `Drop`, so that it ends with the test, also when that fails. Where Windows itself has to ask, as when a player logs off, `taskkill` gets that program's own number, or a name that no other program has. Nothing checks this: look for it in a review.
+- **Nothing watches for threads that still run after a test.** A test that starts one waits for its end (`join`, or a channel that closes) before it returns.
 - **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
+  **Not covered:** on Windows and Linux only LeafPeek's own code refuses another computer (`rust/system/src/keep_out.rs`). A test that connects by itself, or a program that is not LeafPeek's, is stopped by nothing there. On a Mac `cargo dev test` has macOS refuse it.
 - **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
 ### Answer books
 
 LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hold what that version answered: to single functions, to pictures, and to whole evenings of play. Rust must give the same.
 
-- **The books change only for a mend of version 0.3.** The scripts that wrote them are `tools/answers*.py`. Once Python is deleted, the books are closed.
+- **The books are closed.** The scripts that wrote them, and the Python that they asked, are at the tag `last-python`: the last commit that had both. Nobody needs them for daily work.
+- **A comment that says "Follows `….py`"** names the file of version 0.3 that the code was written after, and so does a test's name in the lists `rust/books/tests-*.md`. These files are at the tag `last-python` too. New code needs no such line.
 - **A new case is a test in Rust,** beside the code it is about, with the answer that is right written into it. Add one at each limit, from both sides.
-- **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name those cases, with the reason, in the list of the comparison in `rust/dev/src/`, as `OTHERWISE` in
-  `evenings.rs` does, and write a test for the new answer. Do not change a line of a book: it says what Python answered.
+- **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name the differences, with the reason, in the list of the comparison in `rust/dev/src/`, and write a test
+  for the new answer. Name only the step, the place and the new value, as `otherwise.jsonl` does there, and never a whole evening or run: another fault could hide in it. Do not change a line of a book: it says what
+  Python answered.
 - **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
+
+**Two books are not Python's:** `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host
+sends them, with the files and the database rows that change. They are for a version of these plugins in another language, which must answer the same. `rust/dev/src/played/mod.rs` describes their form.
+
+- `cargo dev test` plays them again. When a plugin is to answer otherwise, look at each difference (`cargo dev played rust/books/tracker-played.jsonl.gz --show`), then write the book anew with
+  `cargo dev write-played tracker` or `market`, and commit it with the change.
+- A new situation goes into `rust/dev/src/played/tracker/` or `market/`, and the book is written anew.
+- `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
 
 ### Before a commit
 
@@ -149,7 +190,7 @@ After changing the reader, the engine, the helpers, a plugin or `types`, also bu
 
 ### Commands that rewrite LeafPeek's own files
 
-`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `look` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font`, `look`, `elements`, `kit-answers`, `kit-helpers` and `kit-states` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
 folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests
@@ -170,18 +211,16 @@ These need a person at the computer, and are left out of every other run.
 **On a Mac** they need the running game:
 
 ```sh
-cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1
+cargo test -p leafpeek-mac-dev --test live -- --ignored --test-threads=1
 ```
 
 **On Windows** they need no game, and it should be closed. They show windows of their own for a moment, so nobody should use the mouse meanwhile:
 
 ```powershell
 $env:LEAFPEEK_LIVE = "1"
-cargo test -p leafpeek-windows -- --test-threads=1                 # taking pictures, and the overlay's windows
+cargo test -p leafpeek-windows-dev -- --test-threads=1             # taking pictures, and the overlay's windows
 cargo test -p leafpeek --test closing -- --ignored                 # LeafPeek whose console window is closed
 ```
-
-As long as Python is here, its own live tests of the overlay run with the one in Rust too: the top of `tests/platform_contract/test_win_overlay_rust.py` says how.
 
 ### Test data
 
@@ -252,9 +291,9 @@ settings window, and it stays on.
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
 
-## Building LeafPeek in Rust as it is given out
+## Building LeafPeek as it is given out
 
-`python tools/build_program.py` builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
+`node tools/build-program.mjs`, at the repository's top, builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
 program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
 code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
 
@@ -285,7 +324,7 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek in Rust as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
    shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt
@@ -304,7 +343,7 @@ part to raise:
    shasum -a 256 -c SHA256SUMS.txt
    ```
 
-   Then download each zip with a browser too, and start the program on a computer without Python, Rust and Git.
+   Then download each zip with a browser too, and start the program on a computer without Rust, Node and Git.
 10. **The tag, and then the release,** on the same day as step 5, since the README on `main` names the download already:
 
     ```sh

@@ -1,4 +1,4 @@
-// LeafPeek's reader as a worker of a page, whatever it is written in: what python.ts or rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
+// LeafPeek's reader as a worker of a page, with the program that rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
 import { Broke, BROKE_AT_ITS_END } from "./broke.js";
 import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
@@ -6,14 +6,16 @@ import { type Folder, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { Pair } from "./pair.js";
+import { Pixels, type Reads } from "./pixels.js";
+import { Channels } from "./plugins/channels.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
-/** `BrowserReader` of leafpeek/host/in_browser.py, and the same of rust/host/src/in_browser.rs. */
-export interface Called {
+/** `BrowserReader` of rust/host/src/in_browser.rs. */
+export interface Called extends Reads {
   shared_from(browser: string, surface?: string): void;
-  /** The pixels are red, green, blue and alpha, row by row. */
-  picture(pixels: Uint8ClampedArray, width: number, height: number): string;
+  /** The pixels of the picture that was read last: red, green, blue and alpha. An error when there is none. */
+  last_picture(): Uint8ClampedArray<ArrayBuffer>;
   again(): string;
   step(): string;
   handle(): string;
@@ -37,14 +39,17 @@ export interface Program {
 }
 
 const page = globalThis as unknown as { postMessage(message: FromReader, handedOver?: Transferable[]): void; onmessage: (event: MessageEvent<ToReader>) => void };
-/** The pixels of a picture for the page are handed over and not copied. */
-const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
+/** The pixels of a picture for the page are handed over and not copied, and so is a plugin's end of its channel. */
+const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
+  : message.type === "start_plugin" ? [message.port] : []);
+/** The plugins that run shut in. None does yet: LeafPeek's own are still in the program. */
+const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) });
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
 let take: () => void;
 const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
 const reading = new Reading(tell, () => keeping?.look());
-tellLines(console, tell); // before anything is loaded, so that Python's lines come through it too
+tellLines(console, tell); // before anything is loaded, so that LeafPeek's lines come through it too
 
 let hold: Hold | undefined;
 let keeping: Keeping | undefined;
@@ -87,12 +92,16 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
   anew = loaded.anew;
   return [coreOf(loaded.make(checking)), loaded.anew && {
     rescue() {
+      plugins.endAll();
+      pixels?.end(); // a copy that is still under way draws nothing afterwards
       loaded.anew!();
       keeping?.soon();
     },
     make: (checks) => coreOf(loaded.make(checks)),
     async last() {
       ended = true;
+      plugins.close(); // LeafPeek failed for good: no plugin goes on while the last save is made
+      pixels?.end();
       return keeping ? await saved(keeping) : null;
     },
   }];
@@ -125,6 +134,12 @@ let finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
   const end = reading.finish();
+  plugins.close();
+  try {
+    pixels?.end();
+  } catch (error) {
+    console.error(error); // the files can be saved all the same
+  }
   brokeAtItsEnd ||= end === "broke";
   if ((end === "did not run" && !ended) || !keeping) return null;
   ended = true;
@@ -139,44 +154,36 @@ async function lastSave(): Promise<string | null> {
 let ended = false;
 let brokeAtItsEnd = false; // and the page has not been told
 
+/** How the program that runs gets its pictures. */
+let pixels: Pixels | undefined;
+
 function coreOf(reader: Called): Core {
   const steps = (text: string): Step => JSON.parse(text);
-  let canvas = new OffscreenCanvas(1, 1), pen: OffscreenCanvasRenderingContext2D | null = null;
-  let same = false; // the canvas holds the very picture that LeafPeek has
-
-  /** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
-  function pixelsOf(picture: VideoFrame): ImageData {
-    const { displayWidth: width, displayHeight: height } = picture;
-    if (!pen || canvas.width !== width || canvas.height !== height) {
-      canvas = new OffscreenCanvas(width, height);
-      pen = canvas.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
-    }
-    pen!.drawImage(picture, 0, 0);
-    return pen!.getImageData(0, 0, width, height);
-  }
+  const its = pixels = new Pixels(reader);
+  let size: [number, number] | null = null; // of the picture that LeafPeek has
 
   return {
     sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
-    picture(picture) {
-      same = false;
-      const { data, width, height } = pixelsOf(picture), step = steps(reader.picture(data, width, height));
-      same = true;
-      return step;
+    async picture(picture) {
+      const { displayWidth, displayHeight } = picture, read = await its.of(picture);
+      return () => {
+        size = null;
+        const step = steps(read());
+        size = [displayWidth, displayHeight];
+        return step;
+      };
     },
     again: () => steps(reader.again()),
     step: () => steps(reader.step()),
     handle: () => steps(reader.handle()),
     covered() {
-      const places = same && pen ? JSON.parse(reader.showable()) : null;
-      if (!places) return null;
-      const { width, height } = canvas;
-      return cover(pen!.getImageData(0, 0, width, height).data, width, height, places);
+      const places = size && JSON.parse(reader.showable());
+      return places ? cover(reader.last_picture(), ...size!, places) : null;
     },
     shareOver() {
       reader.share_over();
-      same = false;
-      pen = null; // and with it the last picture
-      canvas = new OffscreenCanvas(1, 1);
+      size = null;
+      its.end();
     },
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),

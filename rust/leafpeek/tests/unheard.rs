@@ -10,10 +10,10 @@ use std::io::{BufRead, BufReader, Read};
 use common::{Folder, PATIENCE, asked, when};
 use system::{CommandLine, Input, Output, Processes, Program};
 
-#[cfg(windows)]
-use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
-use mac::posix::PosixProcesses as OwnProcesses;
+use mac_dev::posix::PosixProcesses as OwnProcesses;
+#[cfg(windows)]
+use windows_dev::processes::WinProcesses as OwnProcesses;
 
 /// Ended with the test, also when that fails.
 struct Ends(Box<dyn system::Child>);

@@ -4,6 +4,7 @@ use look::{Corners, Face, Step, Tone};
 use system::{Button, Line, Outline, Shape, Text};
 use types::ui::{Shape as Given, ShapeKind};
 
+use crate::from_plugin::Still;
 use crate::ink::{chip_inks, glass};
 use crate::pieces::chip_surface;
 use crate::tone::{colour_of, mark_of, marked, tone_named, tone_of};
@@ -34,9 +35,9 @@ pub fn dimmed(shapes: Vec<Shape>) -> Vec<Shape> {
     shapes.into_iter().map(dim).collect()
 }
 
-/// A plugin's shapes on the game, as `types::ui::read` gives them.
+/// A plugin's shapes on the game, as `types::ui::read` gives them. None of them can be pressed: a click there is the game's.
 pub fn game_shapes(shapes: &[Given], sizes: &Sizes, picture: Option<Size>, measure: Measure) -> Vec<Shape> {
-    let mut found: Vec<Shape> = Vec::new();
+    let mut found: Vec<Still> = Vec::new();
     for shape in shapes {
         let tone = tone_named(shape.tone);
         let given = shape.colour.as_deref();
@@ -80,5 +81,5 @@ pub fn game_shapes(shapes: &[Given], sizes: &Sizes, picture: Option<Size>, measu
             }
         }
     }
-    found
+    found.into_iter().map(Shape::from).collect()
 }

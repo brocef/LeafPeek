@@ -107,12 +107,12 @@ export class Playing {
     return { n, m };
   }
 
-  /** The whole way until both have joined. */
-  async joins(secret = this.secret): Promise<{ n: string; m: string }> {
+  /** The whole way until both have joined. `more` is what the overlay says of itself besides. */
+  async joins(secret = this.secret, more: Said = {}): Promise<{ n: string; m: string }> {
     if (!this.sockets.length || this.socket.closed) this.link.connect();
     const round = await this.greets({}, secret);
     await this.socket.message(1);
-    this.socket.says({ type: "joined", leafpeek: "0.9.0" });
+    this.socket.says({ type: "joined", leafpeek: "0.9.0", ...more });
     await until(this.link, ({ stage }) => stage === "joined");
     return round;
   }

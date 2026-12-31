@@ -21,7 +21,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
 
 **While you are away** the session waits: after two minutes without a sign of you, such as EXP, a gain message, MP that you use or a window that you open, it says so and leaves out the time since the last sign. It goes on by itself at the next sign, and what you gain meanwhile counts. `away_after_minutes` sets another time, from 1 to 30, and `pause_when_away` turns it off.
-With the Market Analyzer off, turning the pages of one player's shop is no such sign, since nobody then reads what stands in it. Opening the shop still is one.
+Turning the pages of one player's shop is no such sign, whichever other plugins are on. Opening or closing the shop is one, and so is moving the mouse onto another item.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 
@@ -46,6 +46,8 @@ If you never show the inventory, everything is as before: `20 × Horny Mushroom 
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
+`spot?` stands there when a shop probably sells its place: one cheap thing, such as an ore, for 100,000 mesos or more and at least 1,000 times what an NPC shop pays. Such prices count for no market value; an item's page says how many were left out.
+Equipment, scrolls and throwing stars are never marked so, since a high price can be real there.
 After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. Throwing stars are only sold as a whole stack, so all their prices are for a stack, however many stars it holds. "Sold" is what the item sold for in those shops in the last days,
 and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
 On a line below stands the last price you listed that item for in your own shop, and how long ago.

@@ -169,17 +169,22 @@ impl Finder {
     fn gathered(&self, pixels: View<'_>, rough: [u8; 3]) -> Option<Vec<Place>> {
         let mut places = Vec::new();
         let Some((rows, columns)) = self.room(pixels) else { return Some(places) };
-        let Some((first, others)) = self.points.split_first() else { return Some(places) };
+        let Some(first) = self.points.first() else { return Some(places) };
+        // As in `at_most`. Near values are common, so more of them are needed to rule a piece out: six, of four pixels (2026-12-30)
+        let point = |n: usize| self.points.get(n).unwrap_or(first);
+        let tested = [(first, 0), (first, 2), (point(1), 1), (point(2), 0), (point(2), 2), (point(3), 1)];
+        let wanted = tested.map(|(point, value)| Near::new(point.colour.get(value).copied().unwrap_or_default(), rough.get(value).copied().unwrap_or_default()));
         for top in 0..rows {
-            let row = pixels.row(top + first.row).get(first.column..first.column + columns).unwrap_or(&[]);
-            for (n, piece) in row.chunks(PIECE).enumerate() {
-                // Nearly every piece of a row has no fitting pixel, and that is told for all of its pixels at once.
-                if !piece.iter().fold(false, |any, &seen| any | alike(first.colour, seen, rough)) {
-                    continue;
-                }
-                for left in piece.iter().enumerate().filter(|&(_, &seen)| alike(first.colour, seen, rough)).map(|(column, _)| n * PIECE + column) {
+            let seen = tested.map(|(point, value)| {
+                let row = pixels.row(top + point.row).get(point.column..point.column + columns).unwrap_or(&[]).as_flattened();
+                row.get(value..(value + row.len()).saturating_sub(2)).unwrap_or(&[]).as_chunks::<VALUES>()
+            });
+            let [(a, a_rest), (b, b_rest), (c, c_rest), (d, d_rest), (e, e_rest), (f, f_rest)] = seen;
+            let whole = a.iter().zip(b).zip(c).zip(d).zip(e).zip(f).map(|(((((a, b), c), d), e), f)| can_be_near([a, b, c, d, e, f], wanted));
+            for (n, _) in whole.chain([can_be_near([a_rest, b_rest, c_rest, d_rest, e_rest, f_rest], wanted)]).enumerate().filter(|(_, can)| *can) {
+                for left in n * PIECE..columns.min((n + 1) * PIECE) {
                     let fits = |point: &Point| pixels.row(top + point.row).get(left + point.column).is_some_and(|&seen| alike(point.colour, seen, rough));
-                    if others.iter().all(fits) {
+                    if self.points.iter().all(fits) {
                         if places.len() == MOST {
                             return None;
                         }
@@ -211,6 +216,35 @@ fn can_fit([a, b, c]: [&[u8]; 3], wanted: [u8; 3]) -> bool {
     let [for_a, for_b, for_c] = wanted;
     // 0 where all three are right. The smallest of all is found without a branch, so the compiler works on many at once
     let least = a.iter().zip(b).zip(c).fold(u8::MAX, |least, ((a, b), c)| least.min((a ^ for_a) | (b ^ for_b) | (c ^ for_c)));
+    least == 0
+}
+
+/// The values near one: the least of them, and how much more it may be.
+#[derive(Clone, Copy)]
+struct Near {
+    least: u8,
+    more: u8,
+}
+
+impl Near {
+    fn new(value: u8, off: u8) -> Self {
+        let least = value.saturating_sub(off);
+        Self { least, more: value.saturating_add(off) - least }
+    }
+
+    /// 0 for a value that is near. One below the least goes round to a number that is always larger than `more`.
+    #[inline(always)]
+    fn off(self, seen: u8) -> u8 {
+        seen.wrapping_sub(self.least).saturating_sub(self.more)
+    }
+}
+
+/// As `can_fit`, for values that are near the wanted ones.
+#[inline(always)]
+fn can_be_near([a, b, c, d, e, f]: [&[u8]; 6], wanted: [Near; 6]) -> bool {
+    let [for_a, for_b, for_c, for_d, for_e, for_f] = wanted;
+    let all = a.iter().zip(b).zip(c).zip(d).zip(e).zip(f);
+    let least = all.fold(u8::MAX, |least, (((((a, b), c), d), e), f)| least.min(for_a.off(*a) | for_b.off(*b) | for_c.off(*c) | for_d.off(*d) | for_e.off(*e) | for_f.off(*f)));
     least == 0
 }
 
@@ -254,6 +288,48 @@ mod tests {
         assert_eq!(near(scene(&[(20, 2, 3), (6, 20, 3), (30, 25, 4)]), 400.0), Some(Place { left: 6, top: 20 }));
         // Each value is 3 off, so the mean square is 9: a limit is not reached by what equals it.
         assert_eq!((near(scene(&[(20, 2, 3)]), 9.0), near(scene(&[(20, 2, 3)]), 9.1)), (None, Some(Place { left: 20, top: 2 })));
+    }
+
+    #[test]
+    fn a_value_is_near_just_as_the_test_of_a_pixel_says() {
+        let all = || 0..=u8::MAX;
+        for (value, off) in all().flat_map(|value| [0, 1, 40, 200, 255].map(|off| (value, off))) {
+            let near = Near::new(value, off);
+            assert!(all().all(|seen| (near.off(seen) == 0) == alike([value; 3], [seen; 3], [off; 3])), "{value} {off}");
+        }
+    }
+
+    /// Made-up pixels of few values, so that many places are near and many just not.
+    fn mixed(height: usize, width: usize, mut seed: u32) -> Pixels {
+        Pixels::by_rows(height, width, |_, into| {
+            for value in into.as_flattened_mut() {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                *value = [0, 30, 41, 90, 131, 214, 255].get((seed >> 16) as usize % 7).copied().unwrap_or_default();
+            }
+        })
+    }
+
+    #[test]
+    fn every_near_place_is_gathered_as_by_testing_each_alone() {
+        let mut found = 0;
+        // Widths around whole pieces of 32 places, and pictures of one pixel up to more than there are points
+        for (n, width) in [1, 2, 31, 32, 33, 34, 63, 64, 65, 66, 97, 130].into_iter().enumerate() {
+            for (own_height, own_width) in [(1, 1), (1, 2), (2, 1), (3, 2)] {
+                let (scene, seed) = (mixed(9, width, n as u32), (7 * own_height + own_width) as u32);
+                let Some(finder) = Finder::new(mixed(own_height, own_width, seed), None) else { continue };
+                for rough in [[0; 3], ROUGH, [41, 0, 130], [90, 255, 124]] {
+                    let fits = |place: &Place| {
+                        let near = |point: &Point| scene.view().row(place.top + point.row).get(place.left + point.column).is_some_and(|&seen| alike(point.colour, seen, rough));
+                        finder.points.iter().all(near)
+                    };
+                    let places = |top| (0..(width + 1).saturating_sub(own_width)).map(move |left| Place { left, top });
+                    let alone: Vec<_> = (0..=9 - own_height).flat_map(places).filter(fits).collect();
+                    found += alone.len();
+                    assert_eq!(finder.gathered(scene.view(), rough), Some(alone), "{width} {own_height} {own_width} {rough:?}");
+                }
+            }
+        }
+        assert!(found > 1000, "{found}");
     }
 
     #[test]

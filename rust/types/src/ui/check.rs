@@ -6,6 +6,9 @@
 mod fields;
 mod parts;
 mod shapes;
+mod titles;
+mod view;
+#[rustfmt::skip] // written by a command
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,9 +18,11 @@ use crate::{Json, Object};
 
 pub(super) use fields::within;
 pub use fields::{At, is_colour, is_number};
-use fields::{field, is_text, list, object, text, truth, whole};
+use fields::{Fields, field, is_text, list, object, text, truth, whole};
 pub use parts::{check_part, check_value};
 pub use shapes::check_shape;
+pub use titles::{is_title, same_title, steers};
+pub use view::{CORE, Drawn, Taken, check_view, is_plugin_name};
 pub use words::*;
 
 /// What a plugin sent that cannot be used, or what a plugin's own code made wrongly. Follows `Wrong`, a kind of ValueError.
@@ -47,12 +52,12 @@ pub type Checked<T = ()> = Result<T, Wrong>;
 /// What one drawing holds, for the host's limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Count {
-    /// The drawing is of one of LeafPeek's own plugins, whose shapes may say what they follow. Not counted: whoever checks a drawing sets it first.
-    pub own: bool,
     /// Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges.
     pub entries: usize,
     /// Today's rows (no `type`) by their pieces, a row without pieces as one.
     pub today: usize,
+    /// What today's rows are once they have a type: each a part, and each of its pieces. The overlay gets them so, and counts them among its entries.
+    pub turned: usize,
     /// Chart points, band triples and spark numbers.
     pub points: usize,
     /// Every text, ids included.
@@ -62,6 +67,25 @@ pub struct Count {
     /// Button pieces of rows: each is a window on today's overlay.
     pub row_buttons: usize,
     pub shapes: usize,
+}
+
+/// Whether a drawing that holds this keeps to the limits of a whole drawing.
+pub fn check_limits(count: &Count) -> Checked {
+    for (found, most, what) in [
+        (count.shapes, MOST_DRAWN, "shapes"),
+        (count.entries, MOST_PANEL, "panel entries"),
+        (count.points, MOST_POINTS, "chart points"),
+        (count.letters, MOST_LETTERS, "letters"),
+        (count.ids, MOST_IDS, "ids"),
+        (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
+        (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together"),
+    ] {
+        if found > most {
+            let most = if most < 1000 { most.to_string() } else { format!("{},{:03}", most / 1000, most % 1000) };
+            return Err(Wrong::new("Wrong", format!("too much to draw: more than {most} {what}")));
+        }
+    }
+    Ok(())
 }
 
 /// How the ID whose icon shows an item is found: from the ID or the name that a cell gives. None where no icon is certain.
@@ -108,12 +132,15 @@ pub struct Told {
 /// By the number of a part of the panel, from 0, what does not read and is told there.
 pub type Explains = BTreeMap<usize, BTreeSet<Told>>;
 
+/// The fields of an entry of `explains`, which is for web pages and so not among the elements.
+const EXPLAINS: Fields = Fields { all: &["at", "of"], needed: &["at", "of"] };
+
 /// A drawing's `explains`. `parts`: how many the panel has.
 pub fn check_explains(given: &Json, parts: usize, count: &mut Count) -> Checked<Explains> {
     let mut found = Explains::new();
     for (number, entry) in (1..).zip(list(given, &At::NOWHERE, "the drawing's explains")?) {
         let place = At::top("explains", number);
-        let fields = object(entry, &place, &["at", "of"], &["at", "of"])?;
+        let fields = object(entry, &place, &EXPLAINS)?;
         let at = whole(field(fields, "at"), &place, "at", 0, BIGGEST)?;
         let of = list(field(fields, "of"), &place, "of")?;
         let at = usize::try_from(at).ok().filter(|&at| at < parts).ok_or_else(|| place.wrong("its at is no part of the panel"))?;

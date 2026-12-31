@@ -12,6 +12,7 @@ use crate::field::Field;
 use crate::npc::NpcPrice;
 use crate::prices::{self, EQUIPMENT_DAYS, Few, FewPrices, MarketValue};
 use crate::rows::Row as InShop;
+use crate::spot_price::{SPOT, SpotPrices};
 use crate::stacks::whole_stack;
 use crate::store::asked;
 
@@ -142,6 +143,18 @@ pub struct ShopRow {
     pub place: i64,
 }
 
+impl ShopRow {
+    /// Whether its price is for the shop's spot.
+    fn is_spot(&self) -> bool {
+        SpotPrices::of(&self.row.name).has(self.row.each())
+    }
+}
+
+/// What stands in the place of a sold row's percent.
+fn sold_for(spot: bool) -> Value {
+    if spot { sold().note(SPOT).into() } else { sold().into() }
+}
+
 /// The open shop as the page shows it, or why there is none. Follows what `Analyzer._page_shop` gives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Shop {
@@ -197,7 +210,9 @@ impl Page {
                 ages.push(age);
             }
             let of_it: Value = if one.row.sold {
-                sold().into()
+                sold_for(one.is_spot())
+            } else if one.is_spot() {
+                cells::spot().into()
             } else if one.why == Why::Check {
                 Cell::text("hover").tone("unknown").mark("none").hint("hold the mouse on it in the game").into()
             } else {
@@ -328,7 +343,13 @@ impl Page {
             (name, price) = (remembered(name), remembered(price));
             price = if price.note.is_some() { price.hint(covered(age)) } else { price.note(covered(age)) };
         }
-        let deal: Value = if row.sold { sold().into() } else { deals.chip(percent(row.each(), one.sold.as_ref().map(|sold| sold.price)), plain) };
+        let deal: Value = if row.sold {
+            sold_for(one.is_spot())
+        } else if one.is_spot() {
+            cells::spot().into()
+        } else {
+            deals.chip(percent(row.each(), one.sold.as_ref().map(|sold| sold.price)), plain)
+        };
         let mut cells: Vec<Value> = vec![name.into(), deal, price.into()];
         cells.extend(shop.npc_prices.then(|| one.npc.map_or_else(|| NONE.into(), |price| Cell::text(price.figure()).into())));
         cells.extend(values.into_iter().map(Value::from));

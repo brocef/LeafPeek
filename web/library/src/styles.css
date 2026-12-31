@@ -1,5 +1,5 @@
 /* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
-   look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
+   look.css defines (cargo dev look, in rust/, writes look.css from leafpeek/look/look.json). A page imports both. */
 
 /* Scroll bars in the look's colours, with the page's own ground showing behind the thumb. What is inside inherits them; a site that the
    library is used in keeps its own. (Chrome and Edge 121, Firefox 64 and Safari 26.2 on; an older browser draws its usual ones.) */
@@ -197,6 +197,10 @@
 .lp-app .lp-nav:hover { background: var(--understory); color: var(--vellum); }
 .lp-app .lp-nav-current { background: var(--understory); color: var(--vellum); box-shadow: inset var(--s1) 0 0 var(--lantern); }
 .lp-nav-item { display: contents; }
+/* Before the title of a plugin that did not come with LeafPeek: small and quiet, whatever the size and weight of the title. */
+.lp-from-file { margin-right: var(--s1); color: var(--lichen); font: var(--type-caption-weight) var(--type-caption-size)/1 var(--face); letter-spacing: var(--type-caption-tracking); }
+.lp-nav > .lp-from-file { margin-right: 0; } /* the gap is there already */
+.lp-loaded { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-nav-head { color: var(--moss); font-size: var(--type-caption-size); padding: var(--s6) var(--s5) var(--s2); }
 .lp-nav-none { padding: var(--s1) var(--s5); color: var(--lichen); font-size: var(--type-small-size); }
@@ -238,7 +242,8 @@
 .lp-own-card { min-height: calc(var(--type-label-size) * var(--type-body-line) + var(--s5) + var(--s8) * 9); }
 .lp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
 .lp-overview > :not(.lp-part-stat) { grid-column: 1 / -1; }
-.lp-overview .lp-stat { padding: var(--s4); }
+/* Less at the sides, so that a figure fits its tile in a window 700 wide with a scrollbar that is always there. */
+.lp-overview .lp-stat { padding: var(--s4) var(--s3); }
 .lp-overview table { table-layout: fixed; }
 .lp-overview th:first-child { width: 48%; }
 .lp-overview td { overflow-wrap: anywhere; }

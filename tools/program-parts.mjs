@@ -1,5 +1,5 @@
 // What is in a program that cargo builds and we give out: its packages from outside, each with the text of its licence, and that nothing in it tells of the computer that built it.
-// For tools/build-reader.mjs, and for what builds the programs of a release. Follows tools/rust_reader.py and gives the same bytes. It needs nothing but Node.
+// For tools/build-reader.mjs and tools/build-program.mjs. It needs nothing but Node.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -10,15 +10,13 @@ import { fileURLToPath } from "node:url";
 export class Stop extends Error {}
 
 export const TREE = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
-export const LIST = "tools/reader-packages.json";
-const LICENCES = "tools/reader-licences"; // the texts that no package holds. The first line of each file names the part and its version, as the list does
 export const PARTS = "tools/program-parts"; // what goes out with LeafPeek besides what cargo builds
 const CARGO_S = "https://crates.io/crates/";
 const NONE = "In the public domain, so there is no licence.";
 const NO_TEXT = { blessing: NONE, "LicenseRef-public-domain": NONE, "Nexon's; not under a free licence": "No licence covers them." };
-// In the program besides cargo's packages. LeafPeek's data and the game's stand in reader-packages.json.
+// In the program besides cargo's packages. LeafPeek itself, its data and the game's stand in parts.json, there.
 const SQLITE = { name: "SQLite", licence: "blessing", source: "https://sqlite.org" };
-// What SQLite needs of a C library, which that package brings too, without saying of which versions.
+// What SQLite needs of a C library, which that package brings too, without saying of which versions. It leaves musl's own text out, so that stands in PARTS.
 const MUSL = { name: "musl", version: "", licence: "MIT", source: "https://musl.libc.org", note: "Small functions of this C library, inside sqlite-wasm-rs, for SQLite." };
 const PRINTF = { name: "printf by Marco Paland", version: "", licence: "MIT", source: "https://github.com/mpaland/printf", note: "Inside sqlite-wasm-rs, for SQLite." };
 const PYYAML = { name: "PyYAML", version: "6.0.4", licence: "MIT", source: "https://github.com/yaml/pyyaml", note: "LeafPeek's reader of settings follows its rules." };
@@ -27,7 +25,8 @@ const UNICODE = { name: "Unicode's data on letters", licence: "Unicode-3.0", sou
 const FROM_THE_SOURCE = new Map([["https://github.com/madsmtm/objc2", "licence-objc2.txt"]]);
 // These would add flags of this computer's own, or take another compiler than rust/rust-toolchain.toml names.
 const NOT_HANDED_ON = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTUP_TOOLCHAIN"];
-const MUSL_S = ["emscripten.txt", "----- system/lib/libc/musl/COPYRIGHT"]; // the file in LICENCES and the line in it with which musl's own text begins
+/** The files in PARTS with the text of a part that parts.json names. */
+const TEXTS = new Map([["Item, map and equipment data of OSMS Data Explorer", "licence-osms-data-explorer.txt"]]);
 const LINE = "#".repeat(78);
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
@@ -154,17 +153,6 @@ function ofRustItself(tree) {
   return [{ name: "Rust's standard library", version: version[1], licence: "MIT OR Apache-2.0, and others for parts of it", source: "https://github.com/rust-lang/rust" }, text];
 }
 
-/** The texts in the folder LICENCES, by the part's name. One for another version than the list has may be out of date, and stops the command. */
-export function textsBeside(tree, packages) {
-  const parts = new Map(packages.map((one) => [`${one.name} ${one.version}`.trim(), one.name])), found = new Map();
-  for (const file of readdirSync(join(tree, LICENCES)).filter((name) => name.endsWith(".txt")).sort()) {
-    const [title, ...rest] = textOf(join(tree, LICENCES, file)).split("\n");
-    if (!parts.has(title)) throw new Stop(`${LICENCES}/${file} is for ${JSON.stringify(title)}, which reader-packages.json does not name. Bring the text of the version that it names.`);
-    found.set(parts.get(title), trimmed(rest.join("\n")));
-  }
-  return found;
-}
-
 /** The version of Unicode whose tables LeafPeek holds. */
 function unicodeS(tree) {
   const found = /^pub const VERSION: &str = "([^"]+)"/m.exec(readFileSync(join(tree, "rust/python/src/unicode.rs"), "utf8"));
@@ -184,14 +172,6 @@ function sqliteS(crate) {
   throw new Stop(`${crate.name} does not say which SQLite it holds.`);
 }
 
-/** musl's own text, which sqlite-wasm-rs leaves out. It stands among the licences in LICENCES, in the file of a part whose C library is musl too. */
-export function muslS(tree) {
-  const [file, begins] = MUSL_S, text = textOf(join(tree, LICENCES, file)), at = text.indexOf(begins);
-  if (at < 0) throw new Stop(`${LICENCES}/${file} does not hold musl's text any more.`);
-  const after = text.slice(at + begins.length);
-  return trimmed(after.slice(after.indexOf("\n") + 1).split(/^----- /m)[0]);
-}
-
 /** The licence of the small printf, which stands at the top of its source. */
 export function printfS(crate) {
   const file = join(dirname(crate.manifest_path), "shim", "printf", "printf.c");
@@ -200,11 +180,11 @@ export function printfS(crate) {
   return trimmed(head[0].replace(/^[ \t]*\/\/ ?\/*/gm, ""));
 }
 
-/** All that is in a program with these packages of cargo's, each with the text of its licence. `listed`: what reader-packages.json holds. */
-export function partsOf(tree, listed, found) {
-  const ours = listed.packages.filter((one) => one.in.includes("leafpeek.zip")).map(({ in: _, ...one }) => one);
-  const beside = textsBeside(tree, listed.packages);
-  const parts = ours.map((one) => [one, beside.get(one.name) || (one.name === "LeafPeek" ? textOf(join(tree, "LICENSE")) : (NO_TEXT[one.licence] ?? ""))]);
+const textFor = (tree, { name, licence }) => (name === "LeafPeek" ? textOf(join(tree, "LICENSE")) : TEXTS.has(name) ? textOf(join(tree, PARTS, TEXTS.get(name))) : (NO_TEXT[licence] ?? ""));
+
+/** All that is in a program with these packages of cargo's, each with the text of its licence. */
+export function partsOf(tree, found) {
+  const parts = JSON.parse(readFileSync(join(tree, PARTS, "parts.json"), "utf8")).parts.map((one) => [one, textFor(tree, one)]);
   parts.push([{ ...PYYAML }, textOf(join(tree, "rust/yaml/LICENSE-PyYAML"))]);
   parts.push([{ ...UNICODE, version: unicodeS(tree) }, textOf(join(tree, PARTS, "licence-unicode.txt"))]);
   parts.push(ofRustItself(tree));
@@ -213,7 +193,7 @@ export function partsOf(tree, listed, found) {
     const { name, version } = crate;
     parts.push([{ name, version, licence: crate.license, source: crate.repository || CARGO_S + name }, its[at]]);
     if (name === "sqlite-wasm-rs" || name === "libsqlite3-sys") parts.push([{ ...SQLITE, version: sqliteS(crate), note: `Inside ${name}.` }, NO_TEXT.blessing]);
-    if (name === "sqlite-wasm-rs") parts.push([{ ...MUSL }, muslS(tree)], [{ ...PRINTF }, printfS(crate)]);
+    if (name === "sqlite-wasm-rs") parts.push([{ ...MUSL }, textOf(join(tree, PARTS, "licence-musl.txt"))], [{ ...PRINTF }, printfS(crate)]);
   });
   return parts;
 }

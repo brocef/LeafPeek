@@ -7,6 +7,7 @@ use types::protocol::{Area, State};
 
 use crate::page::Action;
 use crate::prices::{self, Words};
+use crate::spot_price::SPOT;
 
 /// Of what stands beside the rows, as plugin.yaml declares them.
 pub const GROUPS: [&str; 4] = ["deals", "values", "own_prices", "checks"];
@@ -57,6 +58,11 @@ pub fn deal_colour(p: i64, good: i64, bad: i64) -> String {
 pub fn wide(text: &str, percent: bool) -> f64 {
     let letters = text.chars().count() as f64;
     if percent { 0.73 * letters + 1.1 } else { 0.62 * letters + 1.0 }
+}
+
+/// Whether a label stands in the percent's place, so that its letters count as wide ones.
+fn as_a_percent(text: &str) -> bool {
+    text.ends_with('%') || [prices::UNKNOWN, SPOT].contains(&text)
 }
 
 /// A rectangle's left, top, right and bottom, in the picture's pixels.
@@ -162,7 +168,8 @@ pub struct Beside<'a> {
     pub second: &'a [String],
     /// The verdict's lines, on which nothing may lie.
     pub cost: &'a [Edges],
-    /// It stands in the percent's place, in the plain colours: the one for too few sales, or the one for a row whose item is not known, alone.
+    /// It stands in the percent's place, in the plain colours: the one for too few sales, `SPOT`, also on a sold row, or the one for a row whose item is not known,
+    /// alone.
     pub sign: &'static str,
 }
 
@@ -230,9 +237,7 @@ pub fn with_npc(place: (f64, f64, f64, f64), mut drawn: Vec<Text>, npc: &str, ar
     let Some(top) = drawn.first().map(|first| first.y) else { return drawn };
     let on_first = drawn.iter().take_while(|text| text.y == top).count();
     let Some(last) = drawn.get(on_first - 1) else { return drawn };
-    // The percent, and the sign in its place, have wider letters
-    let percent = last.text == prices::UNKNOWN || last.text.ends_with('%');
-    let end = last.x.value() + (wide(&last.text, percent) + GAP) * size;
+    let end = last.x.value() + (wide(&last.text, as_a_percent(&last.text)) + GAP) * size;
     let label = Label::new(&[npc.to_owned()], PLAIN);
     let at = |left: f64, top: f64| Lines { area, cost: &[], left, size }.line(top, &[&label]).pop();
     if let Some(behind) = at(end, top.value()) {
@@ -387,7 +392,7 @@ mod tests {
     fn apart(drawn: &[Text]) {
         let edges = |text: &Text| {
             let (x, y, size) = (text.x.value(), text.y.value(), text.size.value());
-            (x, y, x + wide(&text.text, text.text.ends_with('%') || text.text == prices::UNKNOWN) * size, y + TALL * size)
+            (x, y, x + wide(&text.text, as_a_percent(&text.text)) * size, y + TALL * size)
         };
         for (number, one) in drawn.iter().enumerate() {
             let (left, top, right, bottom) = edges(one);
@@ -412,10 +417,12 @@ mod tests {
 
     #[test]
     fn it_keeps_clear_of_a_percent_that_stands_alone() {
-        for percent in ["-12%", "-"] {
-            let sign = Beside { sign: if percent == "-" { "-" } else { "" }, ..row(Words::default(), (percent != "-").then_some(-12)) };
+        for (percent, sign) in [("-12%", ""), ("-", "-"), (SPOT, SPOT)] {
+            let sign = Beside { sign, ..row(Words::default(), sign.is_empty().then_some(-12)) };
             let (_, drawn) = both(&sign, "NPC 300", 1.0);
             assert_eq!(lines(&drawn), [vec![percent, "NPC 300"]]);
+            let [first, npc] = [&drawn[0], &drawn[1]].map(|text| text.x.value());
+            assert!(npc >= first + wide(percent, true) * drawn[0].size.value(), "{percent}");
             apart(&drawn);
         }
     }

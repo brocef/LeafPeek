@@ -1,4 +1,4 @@
-//! The site's own app is no part of the library (design section 1): the library neither uses nor names it. Follows the Python test of the same rule. The app's name
+//! The site's own app is no part of the library (design section 1): the library neither uses nor names it. The app's name
 //! is put together here, so that this file does not name it either.
 
 use std::path::Path;
@@ -8,19 +8,13 @@ use types::Json;
 use crate::{Folder, git, read, top};
 
 const APP: &str = concat!("official", "-web-app");
-const LIBRARY: [&str; 7] = ["leafpeek", "web", "examples", "guides", "tools", "tests", "rust"];
+const LIBRARY: [&str; 6] = ["leafpeek", "web", "guides", "tools", "tests", "rust"];
 /// Its folder, its npm package or its name in words, in any case.
 const NAMED: &str = "official[-_ ](leafpeek )?web[-_ ]app";
 
-/// The name of the Python test of this rule, which has the app's name in it.
-pub fn python_test() -> String {
-    format!("test_{}_apart", APP.replace('-', "_"))
-}
-
-/// The library's files that name the app, also those not yet added to Git. The Python test, which writes its name, is left out as long as it is there.
+/// The library's files that name the app, also those not yet added to Git.
 fn naming(folder: &Path) -> Vec<String> {
-    let python = format!(":!tests/{}.py", python_test());
-    let (code, names) = git(folder, &[&["grep", "--untracked", "-lIiE", NAMED, "--"], &LIBRARY[..], &[python.as_str()]].concat());
+    let (code, names) = git(folder, &[&["grep", "--untracked", "-lIiE", NAMED, "--"], &LIBRARY[..]].concat());
     assert!(code == 0 || code == 1, "git grep ended with {code}"); // 1: nothing found
     names.lines().map(str::to_owned).collect()
 }

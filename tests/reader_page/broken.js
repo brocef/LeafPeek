@@ -1,11 +1,11 @@
-// LeafPeek's reader breaks while a page uses it, for tests/test_rust_reader_after_a_fault.py: over a picture, over a click, and then over every picture. A canvas stands in for the game's window.
+// LeafPeek's reader breaks while a page uses it, for tests/browser/after-a-fault.test.mjs: over a picture, over a click, and then over every picture. A canvas stands in for the game's window.
 import { BROKE_AT_ITS_END, BrowserReader, heldElsewhere } from "/lib/reader/index.js";
 import { openStore } from "/lib/reader/store.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
 const PART = "a-made-up-part", SETTINGS = "settings/plugins/market_analyzer.yaml";
 
-/** Settles once `found` gives something, asked after each change of the reader. The test has a limit of time for all of it (page_answers.py). */
+/** Settles once `found` gives something, asked after each change of the reader. The test has a limit of time for all of it (tests/browser/page.mjs). */
 function until(reader, found) {
   void step(`waits for ${found}`);
   return new Promise((done) => {

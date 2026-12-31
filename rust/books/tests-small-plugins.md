@@ -26,7 +26,7 @@ The `data` of an answer is compared as its exact text, since pages pass Party Qu
 
 | Test | Where |
 |---|---|
-| `test_everything_the_core_reads_is_shown` | **Open**: a new reader needs a label or a group. To be written where Rust has the list of all readers |
+| `test_everything_the_core_reads_is_shown` | `dev/tests/repository/debugger.rs`: `everything_that_is_read_has_its_place_in_the_debugger` |
 | `test_the_groups_are_declared` | `debugger/src/lib.rs`, `its_groups_are_declared` |
 | `test_the_debugger_is_told_about_the_events_it_lists` | `debugger/src/lib.rs`, `it_is_told_about_the_events_that_it_lists` |
 | `test_the_last_events_are_listed`, `test_the_world_and_the_channel_are_told_in_words` | Book, "made: the last events" |

@@ -21,8 +21,8 @@ Where each test function of this part is covered. "Case" means a line of `before
 | `test_each_size_is_looked_at_with_its_own_places` | f:screen "the doubled book in a picture of 2560 x 1440", "the large book in a picture of 2732 x 1536", "doubled" |
 | `test_only_small_pieces_are_made_smaller_unless_the_book_is_found` | Not needed: it holds the way of working, not an answer. `scores` in `before_play.rs` halves pieces only |
 | `test_at_another_size_the_book_is_not_looked_for` | f:screen "another size", "one row too many"; f:measured |
-| `test_the_real_screens` | In part: Kept has the recorded pictures as they are. The same ones as Chrome sends them are not compared; Sent has made ones |
-| `test_the_real_screens_enlarged_to_2560_by_1440` | In part: the recorded pictures are not enlarged. f:screen "at 2560 x 1440" has a made one |
+| `test_the_real_screens` | Kept, and "Real screens" below; Sent has made ones |
+| `test_the_real_screens_enlarged_to_2560_by_1440` | "Real screens" below, enlarged; f:screen "at 2560 x 1440" has a made one |
 
 From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_for` the tests ask the engine (`leafpeek/engine/before_play.py`), not the reader. They belong to the engine's list:
 `test_at_first_nothing_is_known`, `test_one_picture_of_the_book_is_enough_and_so_is_one_of_the_game`, `test_a_status_bar_that_is_covered_is_the_game`, `test_a_level_that_does_not_read_is_the_game`, `test_something_else_ends_it_after_two_seconds`, `test_one_picture_of_something_else_is_not_enough_however_late`, `test_the_book_between_them_starts_the_two_seconds_anew`, `test_the_book_at_2560_by_1440_begins_it`, `test_time_without_a_picture_is_not_time_of_something_else`, `test_something_else_does_not_begin_it`, `test_without_a_picture_all_stays`, `test_a_window_that_is_gone_begins_anew`, `test_a_window_that_was_replaced_begins_anew`, `test_only_the_game_counts_in_a_picture_sent_in_parts`, `test_a_whole_picture_sent_again_can_begin_and_end_it`, `test_a_picture_sent_again_is_no_second_picture_of_something_else`, `test_a_difference_of_the_whole_picture_is_a_whole_picture`, `test_play_is_told_only_of_the_last_picture`, `test_in_play_the_book_is_not_looked_for`.
@@ -53,7 +53,7 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 | `test_no_label_at_2560_by_1440_gives_a_channel` | f:screen "at 2560 x 1440, a ring": `grid` is false. That the labels are not asked for there is one line of `read` |
 | `test_a_picture_without_known_places_says_nothing` | `world_channel.rs`, `a_picture_of_a_size_that_is_not_known_says_nothing`; f:screen "another size" (`as_it_came`) |
 | `test_the_pieces_show_nothing_of_a_player` | Not needed: Rust takes the same files. The ring's size and number of pixels: `world_channel.rs`, `the_box_hides_a_part_of_these_channels_rings` |
-| `test_the_owner_s_pictures_at_2560_by_1440`, `test_the_real_screens` | In part: Kept has the recorded pictures as they are. The same ones as Chrome sends them are not compared; Sent has made ones |
+| `test_the_owner_s_pictures_at_2560_by_1440`, `test_the_real_screens` | Kept, and "Real screens" below; Sent has made ones |
 | `test_a_blurred_capture_gives_the_world_and_no_channel` | Kept |
 | `test_the_whole_reading_takes_at_most_5_ms` | Not written again: a limit of time. See the report of this part |
 | `test_the_ring_s_red_is_neither_the_bars_orange_nor_their_pink` | f:red |
@@ -77,7 +77,7 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 | `test_no_window_and_one_that_reaches_over_the_edge` | "no window", "cut off below", "just not cut off", "cut off at the right" |
 | `test_its_value_makes_no_events` | By reading only: `ChannelPanel::values` in `change_channel.rs` says `ValueDefinition::quiet`, and `accept` in `rust/engine/src/state.rs` then makes no event. No book has an engine's run with this window yet |
 | `test_the_owner_s_recording` | Kept, as the own picture |
-| `test_the_owner_s_recording_as_a_browser_sends_it` | In part: Kept reads the recorded pictures by a browser's rules too, but as they are and not as Chrome sends them; Sent "window-…" has made ones as Chrome sends them |
+| `test_the_owner_s_recording_as_a_browser_sends_it` | Kept, and "Real screens" below; Sent "window-…" has made ones |
 | `test_the_engine_s_readers_find_it_in_a_doubled_picture` | "doubled" |
 
 ## tests/test_cash_shop.py
@@ -94,7 +94,7 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 
 | Test | Where |
 |---|---|
-| `test_a_real_ring_under_the_real_box_is_read_beside_it` | In part: f:screen "channel … under the box" has made pictures. The recorded ones with a ring that the test moves are not compared, nor as Chrome sends them |
+| `test_a_real_ring_under_the_real_box_is_read_beside_it` | "Real screens" below, with the ring in 18 channels, with and without the hand; f:screen "channel … under the box" has made pictures |
 | `test_where_the_box_lies` | It asks the recorded pictures and not the reader. The box's place: f:box_over and f:constant "world_channel:BOX" |
 | `test_half_of_what_the_box_leaves_is_none` | f:screen "channel 11 under the box, half of the rest covered", 12, 13, 14 |
 | `test_without_the_box_the_whole_ring_is_asked_for` | f:screen "the box without its heading" (channel 12), "channel 11 under the box without its heading", 13, 14 |
@@ -114,3 +114,10 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 - **The ring's file, and its soft edge (3):** the file has only 0 and 255, and a narrower edge leaves the same pixels of a label free.
 - **The search for the two bars (2):** one more black column, and a window of four columns of which four are asked, change nothing.
 - **Never reached (5):** a piece smaller than its mark, a fifth mark, and paper that is black all over.
+
+## Real screens
+
+On 28 December 2026 the recorded screens of these tests were compared once more, in the forms in which the tests give them to Python: 389 pictures of the recordings that the tests name, 36 of them with a ring drawn in
+as `test_a_real_ring_under_the_real_box_is_read_beside_it` draws it. Each was taken as it is, as Chrome on a Mac sends it, with a title bar, at double size, as Chrome on Windows sends it, and (at 1366 x 768) enlarged to
+2560 x 1440. These 2,334 pictures gave the same in Rust and Python by `leafpeek-dev screens`: 1,002 with the book, 180 with a ring, 64 with a channel in the window "Change Channel". They hold players' names, so
+they were made outside the repository and deleted afterwards.

@@ -20,9 +20,12 @@ use overlay::own_controls::STOPPING;
 use types::protocol::send;
 use types::{Data, Json, Object, ToJson};
 
-pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
+pub use around::locked;
+pub use around::log::Logs;
+pub use needs::{Icons, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
+pub use screen::MOST_WANTED;
 pub use sent::{Sent, as_json, check, font_set_of};
-pub use signal::{Signal, locked};
+pub use signal::Signal;
 pub use view::{NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, Page};
 
 use crate::data_folder;
@@ -44,8 +47,6 @@ pub const SIZES: (f64, f64) = (0.6, 2.5);
 pub const RATE_SETTING: &str = "pictures_per_second";
 /// Seconds for which the view's notice shows a problem with the settings.
 pub const TOLD: f64 = 10.0;
-/// Items' icons that a display may ask for in one message.
-pub const MOST_WANTED: usize = 500;
 /// The kinds of share that displays know, in the browser's words: a window, a whole screen, a tab.
 pub const SURFACES: [&str; 3] = ["window", "monitor", "browser"];
 /// How many other kinds are logged and kept, since a page can say another one with each picture.

@@ -1,6 +1,6 @@
 //! The check of single fields, and the words of a refusal.
 
-use super::words::{BIGGEST, COLOUR_TONES, FARTHEST, LONGEST_ID, LONGEST_TEXT, MARKS, TONES, WITH_STRENGTH};
+use super::words::{BIGGEST, COLOUR_TONES, FARTHEST, LONGEST_ID, LONGEST_TEXT, MARKS, STRONGEST, TONES, WITH_STRENGTH};
 use super::{Checked, Count, Wrong};
 use crate::{Json, Object};
 
@@ -42,6 +42,13 @@ impl<'a> At<'a> {
     }
 }
 
+/// The fields that an element can have, and those that it needs, in the order in which a missing one is told.
+#[derive(Debug)]
+pub(super) struct Fields {
+    pub all: &'static [&'static str],
+    pub needed: &'static [&'static str],
+}
+
 pub(super) fn kind_of(value: &Json) -> &'static str {
     match value {
         Json::Null => "nothing",
@@ -53,12 +60,12 @@ pub(super) fn kind_of(value: &Json) -> &'static str {
     }
 }
 
-pub(super) fn object<'a>(entry: &'a Json, place: &At, allowed: &[&str], needed: &[&str]) -> Checked<&'a Object> {
+pub(super) fn object<'a>(entry: &'a Json, place: &At, known: &Fields) -> Checked<&'a Object> {
     let Json::Object(fields) = entry else { return Err(place.wrong(format!("{}, not an object", kind_of(entry)))) };
-    if fields.names().any(|name| !allowed.contains(&name)) {
+    if fields.names().any(|name| !known.all.contains(&name)) {
         return Err(place.wrong("a field LeafPeek does not know"));
     }
-    match needed.iter().find(|name| !fields.has(name)) {
+    match known.needed.iter().find(|name| !fields.has(name)) {
         Some(missing) => Err(place.wrong(format!("no {missing}"))),
         None => Ok(fields),
     }
@@ -163,7 +170,7 @@ pub(super) fn toned(fields: &Object, place: &At) -> Checked {
         one_of(tone, &TONES, place, "a tone")?;
     }
     if let Some(strength) = fields.get("strength") {
-        whole(strength, place, "strength", 0, 3)?;
+        whole(strength, place, "strength", 0, STRONGEST)?;
         if !tone.and_then(Json::text).is_some_and(|tone| WITH_STRENGTH.contains(&tone)) {
             return Err(place.wrong("a strength is only for the tones good and bad"));
         }

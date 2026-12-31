@@ -7,13 +7,13 @@
 //     });
 //
 // The page answers with a POST of JSON to any address; "/failed" is for an error that it caught itself. A page that has `<script src="/tells.js"></script>` before its own script can call `step("what it does next")`, and its
-// uncaught errors are heard (tests/reader_page/tells.js). Follows tests/page_answers.py.
+// uncaught errors are heard (tests/reader_page/tells.js).
 import assert from "node:assert/strict";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { make } from "../../tools/build-reader.mjs";
+import { lacksClang, make } from "../../tools/build-reader.mjs";
 import * as browsers from "../../tools/browser.mjs";
 import { Stop, TREE } from "../../tools/program-parts.mjs";
 import { filesIn, listening, serverOf } from "../../tools/reader-page.mjs";
@@ -36,12 +36,13 @@ export function noBrowser() {
 /** Why a test that needs the built library is skipped, or false. */
 export const noLibrary = () => (Object.keys(filesOf("lib/")).length ? false : "the library is not built: npm ci, then npm run build");
 
-/** Why a test that needs the reader is skipped, or false: cargo builds it. */
+/** Why a test that needs the reader is skipped, or false: cargo builds it, and clang the SQLite in it. */
 export function noReader() {
   try {
     reader();
   } catch (error) {
     if (error instanceof Stop && error.message.includes("which needs cargo")) return error.message;
+    if (error instanceof Stop && lacksClang(error.message)) return "there is no clang on this computer, which builds SQLite for the reader: the reader's tests in a browser did not run";
     throw error;
   }
   return false;
@@ -136,8 +137,10 @@ export async function hasEnded(browser) {
 class Page {
   #files; #said; #steps; #visit = 0; #browser = null; #how = null; #log = null; #began = 0;
 
-  constructor(files, port, said, steps) {
-    this.address = `http://127.0.0.1:${port}/`;
+  constructor(files, server, port, said, steps, secure) {
+    this.server = server;
+    this.address = `${secure ? "https" : "http"}://127.0.0.1:${port}/`;
+    this.files = files;
     [this.#files, this.#said, this.#steps] = [files, said, steps];
   }
 
@@ -203,8 +206,9 @@ class Page {
   }
 }
 
-/** Gives these files out on this computer, at one address for all visits, since what a browser keeps belongs to it. A file that is changed in `files` is given out changed. */
-export async function givenOut(t, files) {
+/** Gives these files out on this computer, at one address for all visits, since what a browser keeps belongs to it. A file that is changed in `files` is given out changed.
+ * @param how what `serverOf` takes besides: `secure`, a certificate and its key (certificate.mjs) for a page at https, and `policies` */
+export async function givenOut(t, files, how = {}) {
   const said = new Told(), steps = [];
   const server = serverOf(files, async (asked, answer) => {
     const body = await bodyOf(asked);
@@ -214,10 +218,10 @@ export async function givenOut(t, files) {
     else if (asked.url === "/uncaught") said.put({ kind: "uncaught", ...what });
     else said.put({ kind: "answer", where: asked.url, what }); // before the answer, so that nothing that was confirmed is missed
     answered(answer, 204);
-  });
+  }, how);
   const port = await listening(server);
   t.after(() => closed(server));
-  return new Page(files, port, said, steps);
+  return new Page(files, server, port, said, steps, how.secure);
 }
 
 /** What the script on the page told in one visit, given out with these files. */

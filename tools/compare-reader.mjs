@@ -1,12 +1,11 @@
 // Compares what LeafPeek reads in a browser with what it reads on the desktop:
 //
 //     node tools/compare-reader.mjs                                             the books in rust/books that the reader for web pages can answer
-//     node tools/compare-reader.mjs --book BOOK.jsonl --pictures FOLDER         another book, such as that of the data folder's pictures (`tools/answers.py kept`)
+//     node tools/compare-reader.mjs --book BOOK.jsonl --pictures FOLDER         another book
 //
 // A book holds what the reader has to answer for each picture, or for each case of a single function; `cargo dev test` asks the same of the program for the desktop. Here the program is built for WebAssembly, and runs in Node,
 // which has the same V8 as Chrome and Edge. Whether a page in a browser hands it the pictures right is tested in tests/browser/. It needs Node and Rust.
 // The pictures can show other players' names, so nothing that was read is printed: only counts, numbers of lines, and the names of functions and panels. It ends with an error when anything differs, and when nothing was compared.
-// It takes the place of tools/compare_reader.py, which compared two programs: Python's in the browser had other versions of OpenCV and NumPy than the desktop's.
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";

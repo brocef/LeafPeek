@@ -1,3 +1,0 @@
-title: nonsense
-command: [python, main.py]
-events: [exp_received]

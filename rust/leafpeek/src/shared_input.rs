@@ -336,4 +336,164 @@ mod tests {
             serving.stop();
         }
     }
+
+    /// A question of the reader's: the number after which it wants a picture, and where the answer goes.
+    struct Question {
+        after: i64,
+        to: TcpStream,
+    }
+
+    impl Question {
+        fn picture(mut self, number: i64, png: &[u8], about: &str) {
+            let head = format!("HTTP/1.0 200 OK\r\nX-Share: one\r\nX-Number: {number}\r\nX-About: {about}\r\nContent-Length: {}\r\n\r\n", png.len());
+            self.to.write_all(&[head.as_bytes(), png].concat()).unwrap();
+        }
+    }
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    /// A share whose questions wait until the test answers them.
+    fn asked_share() -> (String, std::sync::mpsc::Receiver<Question>) {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (send, questions) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for to in listener.incoming() {
+                let to = to.unwrap();
+                let mut lines = BufReader::new(to.try_clone().unwrap()).lines().map(Result::unwrap);
+                let after = lines.next().unwrap().split_once("after=").unwrap().1.split(' ').next().unwrap().parse().unwrap();
+                assert!(lines.any(|line| line.is_empty()));
+                if send.send(Question { after, to }).is_err() {
+                    return;
+                }
+            }
+        });
+        (address, questions)
+    }
+
+    fn shade(shade: u8) -> Vec<u8> {
+        engine::png_files::encoded(&picture::Pixels::by_rows(4, 6, |_, row| row.fill([shade; 3]))).unwrap()
+    }
+
+    /// The input, and the lines that it tells.
+    fn input(address: &str) -> (SharedInput, std::sync::mpsc::Receiver<String>) {
+        let (send, told) = std::sync::mpsc::channel();
+        (SharedInput::new(address, Arc::new(|| 1.0), Print(Arc::new(move |line| _ = send.send(line.to_owned())))), told)
+    }
+
+    /// The next picture: its shade, whether it is the last one sent again, and the kind of share.
+    fn seen(input: &SharedInput) -> (u8, bool, Option<String>) {
+        let begun = std::time::Instant::now();
+        loop {
+            if let Some(seen) = input.next(&Stopped::default()).unwrap() {
+                let picture = seen.picture().unwrap();
+                return (picture.pixels.view().pixel(0, 0).unwrap().into_iter().max().unwrap(), picture.again, picture.surface.as_deref().map(str::to_owned));
+            }
+            assert!(begun.elapsed() < LONG, "no picture came");
+        }
+    }
+
+    /// Waits until so many threads and hands hold the input's inside.
+    fn holders(input: &SharedInput, count: usize) {
+        let begun = std::time::Instant::now();
+        while Arc::strong_count(&input.0) != count {
+            assert!(begun.elapsed() < LONG, "a thread still reads the share");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_picture_counts_as_sent_again_only_when_it_is_the_one_handed_on_last() {
+        let (address, questions) = asked_share();
+        let (input, _told) = input(&address);
+        input.open().unwrap();
+        let (again, new) = (r#"{"again": true}"#, "{}");
+        // The first was sent before this reader came; the third is a new picture that happens to be alike; the last is marked, but another
+        for (number, of, about, expected) in [(2, 1, again, false), (3, 1, again, true), (4, 1, new, false), (5, 2, again, false)] {
+            questions.recv_timeout(LONG).unwrap().picture(number, &shade(of), about);
+            assert_eq!(seen(&input), (of, expected, None), "{number}");
+        }
+        input.close();
+    }
+
+    #[test]
+    fn each_picture_has_the_kind_of_share_that_it_came_from() {
+        let (address, questions) = asked_share();
+        let (input, _told) = input(&address);
+        input.open().unwrap();
+        for (number, about, kind) in [(1, r#"{"surface": "window"}"#, Some("window")), (2, r#"{"surface": "monitor"}"#, Some("monitor")), (3, "{}", None)] {
+            questions.recv_timeout(LONG).unwrap().picture(number, &shade(number as u8), about);
+            assert_eq!(seen(&input), (number as u8, false, kind.map(str::to_owned)));
+        }
+        input.close();
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_read_leaves_the_system_as_it_was() {
+        let (address, questions) = asked_share();
+        let (input, told) = input(&address);
+        input.open().unwrap();
+        let (windows, mac) = (r#"{"browser": "Google Chrome 159 on Win32"}"#, r#"{"browser": "Google Chrome 159 on MacIntel"}"#);
+        questions.recv_timeout(LONG).unwrap().picture(1, &shade(1), windows);
+        assert_eq!(seen(&input).0, 1);
+        questions.recv_timeout(LONG).unwrap().picture(2, b"\x89PNG\r\n\x1a\nnot a picture", mac);
+        let next = questions.recv_timeout(LONG).unwrap(); // the broken one was looked at
+        assert_eq!((next.after, input.pictures_from()), (2, Some(System::Windows)));
+        next.picture(3, &shade(3), windows);
+        assert_eq!(seen(&input).0, 3);
+        input.close();
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), ["The shared pictures come from a browser on Windows (Google Chrome 159 on Win32).\n"]);
+    }
+
+    #[test]
+    fn a_question_that_fails_once_the_input_is_closed_tells_nothing() {
+        let (address, questions) = asked_share();
+        let (input, told) = input(&address);
+        input.open().unwrap();
+        let question = questions.recv_timeout(LONG).unwrap();
+        input.close();
+        drop(question); // closed without an answer, which is a reason to tell while the input is open
+        holders(&input, 1);
+        assert!(told.try_recv().is_err() && questions.try_recv().is_err());
+    }
+
+    /// Else two threads would hand pictures to the engine for as long as the input is open.
+    #[test]
+    fn a_question_from_before_the_input_was_opened_again_hands_nothing_on() {
+        for closed in [false, true] {
+            let (address, questions) = asked_share();
+            let (input, told) = input(&address);
+            input.open().unwrap();
+            let old = questions.recv_timeout(LONG).unwrap();
+            if closed {
+                input.close();
+            }
+            input.open().unwrap();
+            let new = questions.recv_timeout(LONG).unwrap();
+            old.picture(7, &shade(70), r#"{"browser": "Chrome on MacIntel"}"#);
+            holders(&input, 2); // the thread from before has ended
+            assert!(input.0.frames.poll().is_none() && input.pictures_from().is_none() && told.try_recv().is_err());
+            new.picture(8, &shade(80), r#"{"browser": "Chrome on Win32"}"#);
+            assert_eq!((seen(&input).0, input.pictures_from()), (80, Some(System::Windows)));
+            input.close();
+        }
+    }
+
+    /// `close` and the handing on take turns, so a picture's system, its kind of share and its pixels always belong together.
+    #[test]
+    fn a_picture_that_waits_while_the_input_closes_is_not_handed_on() {
+        let (input, told) = input(HERE);
+        let found = Found { share: "one".to_owned(), number: 1, png: shade(70), about: Json::parse(r#"{"browser": "Chrome on Win32", "surface": "window"}"#).unwrap() };
+        let closed = locked(&input.0.closed).clone();
+        std::thread::scope(|threads| {
+            let turn = locked(&input.0.closed); // as `close` has it
+            let handing = threads.spawn(|| input.0.hand_on(&found, false, &closed));
+            turn.set();
+            drop(turn);
+            assert_eq!(handing.join().unwrap(), None);
+        });
+        assert!(input.0.frames.poll().is_none() && input.pictures_from().is_none() && told.try_recv().is_err());
+        assert_eq!(input.0.hand_on(&found, false, &Arc::default()), Some(true));
+        assert_eq!((seen(&input), input.pictures_from()), ((70, false, Some("window".to_owned())), Some(System::Windows)));
+    }
 }

@@ -291,8 +291,8 @@ No test in Python: something breaks down in the middle of a discard or of a repo
 
 | Test | Where |
 |---|---|
-| `test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version` | In a real browser: `browser` |
-| `test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once` | In a real browser: `browser` |
+| `test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version` | In a real browser: `tests/browser/reader.test.mjs`, and `tests/browser/store.test.mjs` for a browser that is killed while it saves |
+| `test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once` | In a real browser: `tests/browser/reader.test.mjs`, and `tests/browser/store.test.mjs` for a browser that is killed while it saves |
 
 ## tests/test_overlay_before_play.py
 
@@ -346,7 +346,7 @@ No test in Python: something breaks down in the middle of a discard or of a repo
 | `test_what_a_card_does_not_show_is_not_asked_for` | book, screen: icons, many buttons |
 | `test_off_an_older_host_and_an_overlay_without_pixels_show_names_alone_and_ask_for_nothing` | book, screen: icons, icons that nobody has |
 | `test_an_icon_turned_off_between_the_view_and_the_drawing_leaves_its_place_empty` | `overlay` (the shapes): `overlay.jsonl` |
-| `test_more_items_than_one_message_may_hold_go_in_several` | `rust/host/src/screen/icons.rs`: the same name |
+| `test_more_items_than_one_message_may_hold_go_in_several` | `rust/screen/src/icons.rs`: the same name |
 | `test_leafpeek_run_gives_the_overlay_its_icons` | `commands` |
 
 ## tests/test_settings_window.py
@@ -400,5 +400,5 @@ No test in Python: something breaks down in the middle of a discard or of a repo
 - **Threads and waiting:** the pause between two steps, how long the stop waits, how long files settle at the end, how often a held file is tried. The book's host has no thread and its files are free. `threads.rs` and `held.rs` ask for these.
 - **The same either way:** a second look at what an earlier line already made sure of, a comparison at a number that cannot come, a longer line that the log cuts again.
 - **Before the first view:** the scale and the dock's place with which the screen begins, which the first view replaces.
-- **Too large for a book:** a drawing of a million letters. More than 500 icons in one message are asked for in `screen/icons.rs`.
+- **Too large for a book:** a drawing of a million letters. More than 500 icons in one message are asked for in `screen/src/icons.rs`.
 - **What the stand-ins draw alike:** an icon in another version has the same pixels here.

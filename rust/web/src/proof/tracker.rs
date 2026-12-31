@@ -100,7 +100,7 @@ fn bag(arguments: &Json) -> Option<Json> {
 
 /// The value after such a change as the tool's `difference` writes: in a list of one the new value; or an object with the changes by key, or by place
 /// in a list, and with the keys that are gone under "-".
-fn changed(before: &Json, change: &Json) -> Option<Json> {
+pub fn changed(before: &Json, change: &Json) -> Option<Json> {
     match (before, change) {
         (_, Json::Null) => Some(before.clone()),
         (_, Json::List(new)) => new.first().cloned(),
@@ -194,7 +194,8 @@ fn plugin(arguments: &Json) -> Option<Json> {
             _ => return None,
         }
         if let Some(message) = message {
-            match program.as_mut()?.receive(&message.into()).ok()?.as_slice() {
+            let message = crate::plugins::as_it_gets("progression_tracker", &message.into());
+            match program.as_mut()?.receive(&message).ok()?.as_slice() {
                 [] => {}
                 [drawing] => drawn = flat(drawing)?,
                 _ => return None,

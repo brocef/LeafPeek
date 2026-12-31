@@ -23,10 +23,10 @@ use system::web::{Answer, Web};
 use system::{CaptureFailure, Frame, FrameSource, GameWindow, Opener, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 
-#[cfg(windows)]
-use leafpeek_windows::processes::WinProcesses as OwnProcesses;
 #[cfg(unix)]
-use mac::posix::PosixProcesses as OwnProcesses;
+use mac_dev::posix::PosixProcesses as OwnProcesses;
+#[cfg(windows)]
+use windows_dev::processes::WinProcesses as OwnProcesses;
 
 /// A test's own prints never end it.
 static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);
@@ -286,15 +286,22 @@ macro_rules! as_the_disk {
 #[allow(unused_imports)] // not every test has a disk of its own
 pub(crate) use as_the_disk;
 
-/// A disk on which `core.yaml` is held by another program while `held` is set.
-#[derive(Debug, Default)]
+/// A disk on which one file, the core's settings if no other is named, is held by another program while `held` is set.
+#[derive(Debug)]
 pub struct HeldSettings {
     pub held: AtomicBool,
+    pub file: &'static str,
+}
+
+impl Default for HeldSettings {
+    fn default() -> Self {
+        Self { held: AtomicBool::new(false), file: "settings/core.yaml" }
+    }
 }
 
 impl HeldSettings {
     fn free(&self, path: &Path) -> std::io::Result<()> {
-        let refused = self.held.load(Ordering::SeqCst) && path.ends_with("settings/core.yaml");
+        let refused = self.held.load(Ordering::SeqCst) && path.ends_with(self.file);
         if refused { Err(std::io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
     }
 }

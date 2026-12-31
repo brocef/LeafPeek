@@ -11,6 +11,7 @@ import type { Control, Declaration, ReadView, ViewPlugin } from "../read/view.js
 import { allowed, check, NO_LIMIT } from "./allowed.js";
 import { AskButton, openMessage } from "./Ask.js";
 import { Missing } from "./Missing.js";
+import { Named } from "./Named.js";
 import { Link } from "./navigation.js";
 import { RunSwitch } from "./PluginPage.js";
 import type { Sender } from "./send.js";
@@ -218,7 +219,7 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
   const plugin = owner === CORE ? null : view.plugins.find((p) => p.name === owner) ?? null;
   const core = Object.hasOwn(view.declarations, CORE) ? view.declarations[CORE] : [];
   const credited = owner === CORE && (view.icons !== null || core.some((d) => d.name === "item_icons"));
-  const owners = [{ name: CORE, title: "LeafPeek" }, ...view.plugins.map((p) => ({ name: p.name, title: p.title }))];
+  const owners: Pick<ViewPlugin, "name" | "title" | "from">[] = [{ name: CORE, title: "LeafPeek", from: "leafpeek" }, ...view.plugins];
   return (
     <>
       <header className="lp-page-head"><h1>Settings</h1></header>
@@ -226,7 +227,7 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
         <nav className="lp-owners" aria-label="Whose settings">
           {owners.map((o) => (
             <Link key={o.name} to={{ page: "settings", owner: o.name }} className={`lp-nav${o.name === owner ? " lp-nav-current" : ""}`}
-              current={o.name === owner}>{o.title}</Link>
+              current={o.name === owner}><Named plugin={o} /></Link>
           ))}
         </nav>
         {owner !== CORE && plugin === null ? <Missing name={owner} /> : (

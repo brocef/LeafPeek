@@ -1,4 +1,4 @@
-// What a page tells its test while it goes on, for tests/page_answers.py, which writes VISIT before this. It is loaded before the page's own script, so that it also hears when that one cannot be loaded.
+// What a page tells its test while it goes on, for tests/browser/page.mjs, which writes VISIT before this. It is loaded before the page's own script, so that it also hears when that one cannot be loaded.
 {
   let steps = 0;
   const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify({ visit: VISIT, ...what }) }).then(() => {}, () => {}); // a test that has ended hears nothing any more

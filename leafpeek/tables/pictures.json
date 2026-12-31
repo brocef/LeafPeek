@@ -1,5 +1,5 @@
 {
- "about": "Which item has which picture. The keys are fingerprints (leafpeek/builtin/slots.py), not artwork. Added by tools/learn_pictures.py, and by eye from descriptions in the game (docs/items.md).",
+ "about": "Which item has which picture. The keys are fingerprints (rust/reader/src/slots.rs), not artwork. Added by `cargo dev learn-pictures`, and by eye from descriptions in the game (docs/items.md).",
  "pictures": {
   "5d1d6f7566e54eb1": "Brown Jester",
   "12e00b14ec2c984d": "Mithril War Boots",

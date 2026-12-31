@@ -1,5 +1,5 @@
-// What PollingConnection makes of each answer the page's server gives, from tests/web_cases/answers.json. The Python test
-// (tests/test_web_answers.py) posts the same requests to the real server and checks it answers exactly these, so a change on
+// What PollingConnection makes of each answer the page's server gives, from tests/web_cases/answers.json. The test in Rust
+// (rust/leafpeek/tests/run.rs) posts the same requests to the real server and checks it answers exactly these, so a change on
 // either side fails one of the two (the local web app's spec, criterion 29).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,7 +42,7 @@ describe("PollingConnection and the server's answers", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(connection.current()).toEqual({ view: JSON.parse(A_VIEW), state: "connected", failures: 0 });
       } else {
-        // The fake fetch answers whatever is sent; the request itself is the Python test's.
+        // The fake fetch answers whatever is sent; the request itself is that test's.
         expect(await connection.send({ type: "click", plugin: "debugger", id: "x" })).toEqual(found.connection);
       }
       connection.close();

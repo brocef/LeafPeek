@@ -1,0 +1,25 @@
+{
+ "about": "What is in LeafPeek besides the packages that cargo knows, for tools/program-parts.mjs. Those are in rust/approved.toml.",
+ "parts": [
+  {
+   "name": "LeafPeek",
+   "version": "as in the name of the files' folder",
+   "licence": "MIT",
+   "source": "https://github.com/brocef/LeafPeek"
+  },
+  {
+   "name": "Item, map and equipment data of OSMS Data Explorer",
+   "version": "as in LeafPeek",
+   "licence": "CC-BY-4.0",
+   "source": "https://osmsdataexplorer.com",
+   "note": "In leafpeek/tables."
+  },
+  {
+   "name": "Names and pictures from the game",
+   "version": "as in LeafPeek",
+   "licence": "Nexon's; not under a free licence",
+   "source": "https://github.com/brocef/LeafPeek",
+   "note": "Small pictures of items, letters and parts of windows, by which LeafPeek reads the screen."
+  }
+ ]
+}

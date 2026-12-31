@@ -1,4 +1,4 @@
-// Breaks the real program at many a moment of a step at which it asks JavaScript for something, for tests/test_rust_reader_after_a_fault.py: in Node by broken-node.mjs, and in a browser by broken-worker.js.
+// Breaks the real program at many a moment of a step at which it asks JavaScript for something, for tests/browser/after-a-fault.test.mjs: in Node by broken-node.mjs, and in a browser by broken-worker.js.
 // After each fault its files are read, and LeafPeek is made anew with them and goes on. The clock stands still but for what a step says.
 import { breaks, whatItAsked } from "./breaks.mjs";
 

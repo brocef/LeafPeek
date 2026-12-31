@@ -1,4 +1,4 @@
-// The browser gives the real program no more memory, for tests/test_rust_reader_after_a_fault.py: at each of many limits it works on until it breaks, and then its files are asked for.
+// The browser gives the real program no more memory, for tests/browser/after-a-fault.test.mjs: at each of many limits it works on until it breaks, and then its files are asked for.
 //     node full.mjs <what to do, as JSON> <where the answer goes>
 // Nothing in the program is made for it: only the number in the file that says how much memory it may have at most is another one.
 import { readFileSync, writeFileSync } from "node:fs";

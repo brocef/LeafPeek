@@ -129,7 +129,7 @@ describe("what the browser says of a share", () => {
     expect(browser.chooser).toHaveBeenCalledTimes(1);
   });
 
-  it("names the browser and its system as leafpeek/engine/inputs.py reads them", async () => {
+  it("names the browser and its system as rust/engine/src/inputs.rs reads them", async () => {
     expect((await chooseWindow()).browser).toBe("Google Chrome 159 on Win32");
     vi.stubGlobal("navigator", { ...navigator, platform: "MacIntel", userAgentData: undefined });
     expect((await chooseWindow()).browser).toBe("Mozilla/5.0 (a browser) on MacIntel");

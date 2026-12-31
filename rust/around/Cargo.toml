@@ -1,0 +1,20 @@
+[package]
+name = "leafpeek-around"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+files.workspace = true
+telling.workspace = true
+
+# A web page is told by its browser how its clocks stand, and needs no list of time zones
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff.workspace = true
+
+[dev-dependencies]
+types.workspace = true

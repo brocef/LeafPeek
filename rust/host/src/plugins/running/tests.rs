@@ -34,6 +34,7 @@ struct Made {
     at_end: Arc<Hook>,
     /// How it was told of pictures.
     told: Mutex<Vec<&'static str>>,
+    hello: Json,
 }
 
 impl Run for Made {
@@ -90,12 +91,25 @@ struct Makes {
     /// Done while a program starts, once there is one.
     at_start: Mutex<Option<Hook>>,
     at_end: Arc<Hook>,
+    /// Why no plugin may run.
+    barred: Option<&'static str>,
+    /// Whether that is known by now.
+    ready: AtomicBool,
 }
 
 impl Starts for Makes {
+    fn barred(&self, manifest: &Manifest) -> Option<String> {
+        self.barred.filter(|_| self.ready(manifest)).map(str::to_owned)
+    }
+
+    fn ready(&self, _: &Manifest) -> bool {
+        self.ready.load(Ordering::SeqCst)
+    }
+
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
+        let hello = start.hello();
         let intake = Intake::new(start.manifest, start.on_collect, start.hide, start.core_log, start.clock);
-        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default() });
+        let run = Arc::new(Made { intake, crashed: AtomicBool::new(false), ended: AtomicBool::new(false), at_end: self.at_end.clone(), told: Mutex::default(), hello });
         locked(&self.runs).push(run.clone());
         let meanwhile = locked(&self.at_start).take();
         if let Some(meanwhile) = meanwhile {
@@ -121,14 +135,31 @@ fn plugins(at_end: Hook) -> (Arc<Plugins>, Arc<Makes>) {
 }
 
 fn plugins_of(at_end: Hook, yaml: &[u8]) -> (Arc<Plugins>, Arc<Makes>) {
+    plugins_with(at_end, yaml, Besides::default())
+}
+
+/// What most tests here do not need.
+#[derive(Default)]
+struct Besides {
+    /// Does what the plugin asks, and whether the plugin may ask.
+    collector: Option<(Arc<dyn Collector>, bool)>,
+    /// Why no plugin may run.
+    barred: Option<&'static str>,
+    /// Whether plugins wait for `release`.
+    held: bool,
+}
+
+fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
+    let Besides { collector, barred, held } = besides;
     let log: Log = Arc::new(Quiet);
-    let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, ..manifest });
-    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end) });
+    let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
+    let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
+    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred, ready: AtomicBool::new(true) });
     let given = Given {
         subscribe: Arc::new(|_| Arc::new(NoEvents)),
         settings: Arc::new(|_| Vec::new()),
         plugin_log: Arc::new(|_| None),
-        collector: None,
+        collector: collector.map(|(collector, _)| collector),
         hide: None,
         starts: makes.clone(),
         files: Arc::new(files::Memory::new(|| 0.0)),
@@ -136,7 +167,7 @@ fn plugins_of(at_end: Hook, yaml: &[u8]) -> (Arc<Plugins>, Arc<Makes>) {
         clock: Arc::new(|| 0.0),
         shown: Arc::new(|path| path.display().to_string()),
     };
-    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, false)), makes)
+    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, held)), makes)
 }
 
 fn only(plugins: &Plugins) -> &Arc<Running> {
@@ -145,6 +176,49 @@ fn only(plugins: &Plugins) -> &Arc<Running> {
 
 fn nothing() -> Hook {
     Box::new(|| ())
+}
+
+#[test]
+fn a_plugin_that_may_not_run_here_never_starts_and_says_why_while_it_is_wanted() {
+    let why = "One is off: no.";
+    let told = |plugins: &Plugins| {
+        let nothing = Object::new();
+        plugins.step(1.0, nothing);
+        (only(plugins).on(), only(plugins).shown_problem())
+    };
+    let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred: Some("no."), ..Besides::default() });
+    assert_eq!(told(&plugins), (false, why.to_owned()));
+    only(&plugins).turn(false);
+    assert_eq!(told(&plugins), (false, String::new()));
+    only(&plugins).turn(true);
+    assert_eq!(told(&plugins), (false, why.to_owned()));
+    // While plugins are held, nothing is said of it yet
+    let (held, also) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred: Some("no."), held: true, ..Besides::default() });
+    only(&held).turn(true);
+    assert_eq!(told(&held), (false, String::new()));
+    held.release();
+    assert_eq!(told(&held), (false, why.to_owned()));
+    // One that its player had turned off says nothing
+    let (off, _) = plugins_with(nothing(), b"title: One\ncommand: [x]\non: false", Besides { barred: Some("no."), ..Besides::default() });
+    assert_eq!(told(&off), (false, String::new()));
+    assert_eq!(makes.count() + also.count(), 0);
+}
+
+#[test]
+fn a_plugin_waits_until_it_is_known_how_it_is_started() {
+    for barred in [None, Some("no.")] {
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred, held: true, ..Besides::default() });
+        makes.ready.store(false, Ordering::SeqCst);
+        plugins.release();
+        let after_a_step = || {
+            plugins.step(1.0, Object::new());
+            (only(&plugins).on(), only(&plugins).shown_problem(), makes.count())
+        };
+        assert_eq!(after_a_step(), (true, String::new(), 0));
+        makes.ready.store(true, Ordering::SeqCst);
+        assert_eq!(after_a_step(), if barred.is_none() { (true, String::new(), 1) } else { (false, "One is off: no.".to_owned(), 0) });
+        assert_eq!(locked(&only(&plugins).state).events.is_some(), barred.is_none(), "events would wait for a plugin that is off");
+    }
 }
 
 #[test]
@@ -203,7 +277,9 @@ fn a_step_after_the_closing_starts_nothing() {
     plugins.close();
     plugins.step(0.0, Object::new());
     // As when the closing comes after `Plugins::step` looked whether it was closed
-    only(&plugins).step(1.0, &Arc::default());
+    let nothing = || Lines::new(|_| Json::Null);
+    let told = Told { look: OfLooks(nothing()), showings: Showings { number: None, look: nothing(), showing: nothing(), is_another: false } };
+    only(&plugins).step(1.0, &told);
     assert_eq!(makes.count(), 0);
 }
 
@@ -226,6 +302,51 @@ fn turning_a_plugin_off_and_on_forgets_its_crashes() {
     crash();
     assert!(!only(&plugins).on(), "and those after it do");
     assert_eq!(makes.count(), 2 * CRASHES - 1);
+}
+
+/// Counts how often a task's recording is ended.
+struct Ends(AtomicUsize);
+
+impl Collector for Ends {
+    fn ask(&self, _: &Json, _: Arc<dyn Fn(Json) + Send + Sync>) {}
+    fn folder(&self) -> PathBuf {
+        PathBuf::from("/tasks")
+    }
+    fn pictures_from(&self) -> Option<String> {
+        None
+    }
+    fn end(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// After `test_a_crash_of_the_development_plugin_ends_its_task_recording` and `test_another_plugin_ending_ends_no_task_recording`.
+#[test]
+fn a_crash_of_the_development_plugin_ends_its_task_recording_and_that_of_another_does_not() {
+    for collects in [true, false] {
+        let ends = Arc::new(Ends(AtomicUsize::new(0)));
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { collector: Some((ends.clone(), collects)), ..Besides::default() });
+        plugins.step(0.0, Object::new());
+        assert_eq!(ends.0.load(Ordering::SeqCst), 0);
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        plugins.step(1.0, Object::new());
+        assert_eq!(ends.0.load(Ordering::SeqCst), usize::from(collects));
+    }
+}
+
+/// Each plugin is told of development mode, not only the one that may collect: any of LeafPeek's own can have something for a report.
+#[test]
+fn a_plugin_is_told_whether_it_is_development_mode() {
+    use types::FromJson;
+    use types::protocol::{Hello, ToPlugin};
+    for development in [true, false] {
+        let collector = development.then(|| (Arc::new(Ends(AtomicUsize::new(0))) as Arc<dyn Collector>, false));
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { collector, ..Besides::default() });
+        plugins.step(0.0, Object::new());
+        let hello = &makes.newest().hello;
+        assert_eq!(hello.get("development").and_then(Json::truth), development.then_some(true));
+        assert!(matches!(ToPlugin::from_json(hello), Some(ToPlugin::Hello(Hello { development: told, .. })) if told == development));
+    }
 }
 
 /// LeafPeek's last lines about a run wait for its output, on a thread; without one they are written at once.
