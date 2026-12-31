@@ -6,6 +6,9 @@
 //!
 //! **What was stopped stays so.** Which plugins are off, and why, is noted in `settings/loaded.json`. It is a file of LeafPeek's own, so a plugin that has used up its room cannot keep the note from being saved.
 //!
+//! **What the player agreed to is kept,** in a file `agreed` in that folder, and compared at each start: a newer LeafPeek can give a plugin more than the one that asked. A plugin that would get anything else does not start before the
+//! player has agreed to that too.
+//!
 //! **The copy for a stand-in is made late:** right before its first start, when the run of LeafPeek's own has ended and saved. Until then a file `copy` in its folder says that it is still to be made. Whatever interrupts it,
 //! the next start makes it anew.
 
@@ -29,13 +32,17 @@ const DATA: &str = "data";
 const COPY: &str = "copy";
 /// The title of a plugin whose file was removed and whose data stayed, so that whoever loads another one of its name is told whose data it gets.
 const TITLE: &str = "title";
-/// Files that a plugin which was just loaded must have room for: its own, its settings, and one that it keeps.
-const AT_LEAST: u64 = 3;
+/// What the player agreed to that it gets, as a list of the words of `Look::new`.
+const AGREED: &str = "agreed";
+/// Files that a plugin which was just loaded must have room for: its own, what was agreed to, its settings, and one that it keeps.
+const AT_LEAST: u64 = 4;
 /// Letters of a file's name in a plugin's folder.
 const LONGEST_NAME: usize = 100;
 
 /// Why no plugin from a file runs in some browsers. It follows "… is off: ".
 pub const NOT_APART: &str = "this browser does not keep plugins from files apart, so one could read what another has written.";
+/// Why one does not run that would get more than the player agreed to. It follows "… is off: ".
+pub const NOT_AGREED: &str = "it would get more than you have agreed to. The page on which you load plugins says what, and asks you.";
 
 /// Whether a plugin that a page shuts in may give a file this name. It is one word with an ending and without a folder, and the same on every system.
 pub fn is_file_name(name: &str) -> bool {
@@ -86,6 +93,17 @@ pub struct Look {
     pub copying: Copying,
 }
 
+/// How a plugin that has its place among the others stands now.
+#[derive(Debug, Clone, Default)]
+pub struct Now {
+    pub on: bool,
+    /// The title under which it is shown, with which LeafPeek's words for its problem begin.
+    pub called: String,
+    pub problem: String,
+    /// Milliseconds that it needs for a drawing, where that is known.
+    pub takes: Option<u32>,
+}
+
 pub struct Loaded {
     files: Arc<Memory>,
     /// LeafPeek's.
@@ -124,21 +142,21 @@ fn no_room_for_a_new_one(lacks: Most) -> String {
 }
 
 /// What a manifest asks for, each in a word.
-fn asks(manifest: &Manifest, names: NamesOfOthers) -> Vec<String> {
+fn asks(manifest: &Manifest, sees_names: bool) -> Vec<String> {
     let reads = manifest.names.iter().flatten().map(|panel| format!("reads:{panel}")); // one with `reads: all` names every panel
     let events = manifest.events.iter().map(|event| format!("events:{event}"));
     let mut all: Vec<String> = reads.chain(events).collect();
     if manifest.every_picture() {
         all.push("every_picture".to_owned());
     }
-    if sees_names(manifest, names) {
+    if sees_names {
         all.push("names".to_owned());
     }
     all
 }
 
-fn sees_names(manifest: &Manifest, names: NamesOfOthers) -> bool {
-    names.seen_with(manifest.names.as_ref(), &manifest.events)
+fn agreed_text(asks: Vec<String>) -> String {
+    asks.into_iter().map(Json::from).collect::<Json>().written()
 }
 
 fn version(manifest: &Manifest) -> String {
@@ -164,9 +182,34 @@ impl Loaded {
         &self.own
     }
 
-    /// Whether this plugin gets to see other players' names.
+    /// Whether this plugin gets to see other players' names, for which the player has to be asked. One that stands in for LeafPeek's own can also get them by a copy of what that one has kept, and by what a page hands over.
     pub fn sees_names(&self, manifest: &Manifest) -> bool {
-        sees_names(manifest, self.names)
+        self.names == NamesOfOthers::Shown && (self.names.seen_with(manifest.names.as_ref(), &manifest.events) || self.own(&manifest.name).is_some())
+    }
+
+    /// The switch for this one plugin: nothing with a name in it goes to one that never asked for them.
+    pub fn names_for(&self, manifest: &Manifest) -> NamesOfOthers {
+        if self.sees_names(manifest) { NamesOfOthers::Shown } else { NamesOfOthers::Hidden }
+    }
+
+    fn asks(&self, manifest: &Manifest) -> Vec<String> {
+        asks(manifest, self.sees_names(manifest))
+    }
+
+    /// What the player agreed to for the plugin of this name. Nothing where that cannot be read, so that they are asked once more.
+    fn agreed(&self, name: &str) -> Vec<String> {
+        let said = self.files.read(&self.of(name).join(AGREED)).ok().and_then(|content| Json::parse_bytes(&content).ok());
+        said.as_ref().and_then(Json::list).unwrap_or_default().iter().filter_map(|one| one.text().map(str::to_owned)).collect()
+    }
+
+    /// What this plugin would get beyond what the player has agreed to.
+    pub fn not_agreed(&self, manifest: &Manifest) -> Vec<String> {
+        let agreed = self.agreed(&manifest.name);
+        self.asks(manifest).into_iter().filter(|one| !agreed.contains(one)).collect()
+    }
+
+    fn keep_agreed(&self, manifest: &Manifest) -> io::Result<()> {
+        self.files.write(&self.of(&manifest.name).join(AGREED), agreed_text(self.asks(manifest)).as_bytes())
     }
 
     /// Whether anything of a plugin from a file is kept under this name.
@@ -299,16 +342,19 @@ impl Loaded {
         String::from_utf8(self.files.read(&self.of(name).join(TITLE)).ok()?).ok()
     }
 
-    /// The plugins from files that take their places at LeafPeek's start, in the order of their names. One that stands aside or cannot be used is not among them, so that LeafPeek's own runs.
+    /// The plugins from files that take their places at LeafPeek's start, in the order of their names. One that stands aside, cannot be used, or stands in for one of LeafPeek's own and would get more than was agreed to is not
+    /// among them, so that LeafPeek's own runs.
     pub fn placed(&self) -> Vec<Manifest> {
         let apart = self.apart() != Some(false); // else the own ones run, and one that stands in for none says why it is off
         let names = self.names_there().into_iter().filter(|name| self.is_there(name) && (apart || self.own(name).is_none()) && self.note_of(name).is_none_or(|note| !note.aside));
-        names.filter_map(|name| one_apart(self.kept(&name).ok()?, &self.own).ok()).map(|(manifest, _)| manifest).collect()
+        let kept = names.filter_map(|name| one_apart(self.kept(&name).ok()?, &self.own).ok()).map(|(manifest, _)| manifest);
+        kept.filter(|manifest| self.own(&manifest.name).is_none() || self.not_agreed(manifest).is_empty()).collect()
     }
 
-    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only what it had saved.
-    /// `aside`: LeafPeek's own runs in its place, and `why` says why, or is empty when the player went back to it.
-    pub fn list(&self) -> Json {
+    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "asks", "on", "called", "takes", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only
+    /// what it had saved. `aside`: LeafPeek's own runs in its place, and `why` says why, or is empty when the player went back to it. `asks`: what it would get beyond what was agreed to, for which it does not run.
+    /// @param now how the plugin from a file of this name stands, where it has its place
+    pub fn list(&self, now: impl Fn(&str) -> Option<Now>) -> Json {
         let one = |name: String| {
             let all = self.files.walk(&self.of(&name));
             let found = if self.is_there(&name) { Some(self.kept(&name).and_then(|kept| one_apart(kept.clone(), &self.own).map(|_| kept))) } else { None };
@@ -319,8 +365,20 @@ impl Loaded {
                 None => (None, None),
             };
             let stands_in_for = self.own(&name).map(|own| own.title.clone());
-            let aside = wrong.is_some() || note.aside || self.apart() == Some(false);
-            let why = wrong.or_else(|| (self.is_there(&name) && self.apart() == Some(false)).then(|| format!("It is off: {NOT_APART}"))).unwrap_or(note.why);
+            let asks = kept.as_ref().map(|kept| self.not_agreed(kept)).unwrap_or_default();
+            let aside = wrong.is_some() || note.aside || self.apart() == Some(false) || !asks.is_empty();
+            let now = now(&name);
+            let why = if let Some(wrong) = wrong {
+                wrong
+            } else if self.is_there(&name) && self.apart() == Some(false) {
+                format!("It is off: {NOT_APART}")
+            } else if !note.why.is_empty() {
+                note.why
+            } else if asks.is_empty() {
+                now.as_ref().map(|now| now.problem.clone()).unwrap_or_default()
+            } else {
+                format!("It is off: {NOT_AGREED}")
+            };
             Json::from(
                 Object::new()
                     .with("name", name.as_str())
@@ -329,6 +387,10 @@ impl Loaded {
                     .with("aside", aside && stands_in_for.is_some())
                     .with("stands_in_for", stands_in_for)
                     .with("why", why)
+                    .with("asks", asks.into_iter().map(Json::from).collect::<Json>())
+                    .with("on", now.as_ref().is_some_and(|now| now.on))
+                    .with("called", now.as_ref().map(|now| now.called.clone()))
+                    .with("takes", now.and_then(|now| now.takes).map(i64::from))
                     .with("there", self.is_there(&name))
                     .with("files", all.len() as i64)
                     .with("bytes", all.iter().map(|file| file.size).sum::<u64>() as i64),
@@ -345,9 +407,9 @@ impl Loaded {
         let (name, title) = (kept.name.clone(), kept.title.clone());
         let (manifest, _) = one_apart(Manifest { folder: self.file(&name), ..kept }, &self.own)?;
         let before = if self.is_there(&name) { self.kept(&name).ok() } else { None };
-        let mut new = asks(&manifest, self.names);
+        let mut new = self.asks(&manifest);
         if let Some(before) = &before {
-            let had = asks(before, self.names);
+            let had = self.agreed(&name); // and not what the one before asks for: it may never have been agreed to
             new.retain(|one| !had.contains(one));
             if before.title != title {
                 new.push("title".to_owned()); // it may be somebody else's plugin, which would get what the other one kept
@@ -355,7 +417,7 @@ impl Loaded {
         }
         let left_by = if before.is_none() { self.left_by(&name) } else { None };
         new.extend(left_by.iter().map(|_| "data".to_owned()));
-        let more = self.needs(&name, content.len() as u64);
+        let more = self.needs(&name, content.len() as u64, agreed_text(self.asks(&manifest)).len() as u64);
         if more != Most::default()
             && let Some(lacks) = self.room.lacks(&self.of(&name), more)
         {
@@ -375,13 +437,13 @@ impl Loaded {
         })
     }
 
-    /// How much more its folder may come to have than now: its file, and for a new one all that it may keep.
-    fn needs(&self, name: &str, size: u64) -> Most {
+    /// How much more its folder may come to have than now: its file, the note of what was agreed to, and for a new one all that it may keep.
+    fn needs(&self, name: &str, size: u64, agreed: u64) -> Most {
         let all = self.files.walk(&self.of(name));
-        let had = all.iter().find(|file| file.path == PLUGIN).map(|file| file.size);
-        let grows = size.saturating_sub(had.unwrap_or_default());
-        if had.is_some() {
-            return Most { bytes: grows, files: 0 };
+        let had = |path: &str| all.iter().find(|file| file.path == path).map(|file| file.size);
+        let grows = size.saturating_sub(had(PLUGIN).unwrap_or_default()) + agreed.saturating_sub(had(AGREED).unwrap_or_default());
+        if had(PLUGIN).is_some() {
+            return Most { bytes: grows, files: u64::from(had(AGREED).is_none()) };
         }
         let keeps: u64 = all.iter().map(|file| file.size).sum();
         Most { bytes: grows + EACH.bytes.saturating_sub(keeps), files: AT_LEAST.saturating_sub(all.len() as u64) }
@@ -448,13 +510,31 @@ impl Loaded {
             self.files.remove(&to_copy).map_err(failed)?;
             self.empty(&self.data(name)).map_err(failed)?;
         }
-        self.files.write(&self.file(name), content).map_err(failed)?; // last, and in one step: until then the one of before is whole
+        self.files.write(&self.file(name), content).map_err(failed)?; // in one step: until then the one of before is whole
+        self.keep_agreed(&look.manifest).map_err(failed)?; // after it, so that whatever breaks off in between leaves one that asks, and never one that gets more than was agreed to
         let title = self.of(name).join(TITLE);
         if self.files.is_file(&title) {
             self.files.remove(&title).map_err(failed)?;
         }
         self.note(name, None);
         Ok(look)
+    }
+
+    /// The player starts the plugin that is kept under this name, without its file: one that stands aside or was stopped, or that would get more than was agreed to. `agreed`: what of that they were told.
+    pub fn take_again(&self, name: &str, agreed: &[&str]) -> Result<Manifest, String> {
+        if !self.is_there(name) {
+            return Err("There is no such plugin from a file.".to_owned());
+        }
+        let (manifest, _) = one_apart(self.kept(name)?, &self.own)?;
+        let not_agreed = self.not_agreed(&manifest);
+        if not_agreed.iter().any(|one| !agreed.contains(&one.as_str())) {
+            return Err("It asks for more than you were told. Look at it once more.".to_owned());
+        }
+        if !not_agreed.is_empty() {
+            self.keep_agreed(&manifest).map_err(|error| said(&error, &self.of(name)))?;
+        }
+        self.note(name, None);
+        Ok(manifest)
     }
 
     fn empty(&self, folder: &Path) -> io::Result<()> {
@@ -488,7 +568,7 @@ impl Loaded {
                 self.empty(&self.data(name)).map_err(failed)?;
             }
             let title = self.kept(name).ok().map(|kept| kept.title);
-            for file in [PLUGIN, COPY].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
+            for file in [PLUGIN, COPY, AGREED].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
                 self.files.remove(file).map_err(failed)?;
             }
             if let Some(title) = title.filter(|_| self.knows(name)) {

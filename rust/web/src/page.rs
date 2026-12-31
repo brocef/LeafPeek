@@ -149,6 +149,7 @@ impl Page {
             "apart" => self.started()?.apart(given.first() == Some(&Json::Bool(true))).and_then(|()| nothing()),
             "go_back" => self.started()?.go_back(text(given, 0)?).and_then(|()| nothing()),
             "remove_plugin" => self.started()?.remove_plugin(text(given, 0)?, given.get(1) == Some(&Json::Bool(true))).and_then(|()| nothing()),
+            "start_kept" => self.started()?.start_kept(text(given, 0)?, given.get(1).unwrap_or(&Json::Null)).and_then(|()| nothing()),
             "plugins_from_files" => self.started()?.plugins_from_files(),
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),

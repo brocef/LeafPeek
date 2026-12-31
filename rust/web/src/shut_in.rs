@@ -29,7 +29,7 @@ use std::thread::JoinHandle;
 use files::{Files, Memory};
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
-use host::plugins::loaded::NOT_APART;
+use host::plugins::loaded::{NOT_AGREED, NOT_APART};
 use host::plugins::room::Room as AllRoom;
 use host::plugins::{End, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
@@ -379,7 +379,13 @@ impl Starts for ShutIn {
     }
 
     fn barred(&self, manifest: &Manifest) -> Option<String> {
-        (self.is_kept(manifest) && self.loaded.apart() == Some(false)).then(|| NOT_APART.to_owned())
+        if !self.is_kept(manifest) {
+            None
+        } else if self.loaded.apart() == Some(false) {
+            Some(NOT_APART.to_owned())
+        } else {
+            (!self.loaded.not_agreed(manifest).is_empty()).then(|| NOT_AGREED.to_owned())
+        }
     }
 }
 
@@ -461,8 +467,32 @@ struct State {
     behind: bool,
     /// The last view waited for it and was made without it. Its drawing may come in the one view more.
     late: bool,
+    /// When the state was sent that it has not drawn for yet.
+    asked_at: Option<f64>,
+    takes: Takes,
     /// What has to wait for its end.
     afterwards: Vec<Box<dyn FnOnce() + Send>>,
+}
+
+/// How long a plugin takes from a state to its drawing. It is told anew after so many drawings, so that the number stands still between them and does not bring a view of its own.
+const DRAWINGS: u32 = 10;
+
+#[derive(Default)]
+struct Takes {
+    count: u32,
+    seconds: f64,
+    /// Milliseconds on average, over the last `DRAWINGS`.
+    told: Option<u32>,
+}
+
+impl Takes {
+    fn drew_after(&mut self, seconds: f64) {
+        (self.count, self.seconds) = (self.count + 1, self.seconds + seconds.max(0.0));
+        if self.count == DRAWINGS {
+            let average = (self.seconds * 1000.0 / f64::from(DRAWINGS)).ceil();
+            *self = Self { told: Some(average.clamp(1.0, 1e6) as u32), ..Self::default() };
+        }
+    }
 }
 
 impl State {
@@ -534,6 +564,8 @@ impl Shut {
             if taken != Brings::Nothing {
                 if taken == Brings::Drawing {
                     came = Came::AfterAClick;
+                } else if let Some(asked_at) = state.asked_at.take() {
+                    state.takes.drew_after(now - asked_at);
                 }
                 break;
             }
@@ -670,7 +702,7 @@ impl Shut {
             return;
         }
         if let Some(line) = state.state.take().or_else(|| state.showing.take()) {
-            state.knows_a_state = true;
+            (state.knows_a_state, state.asked_at) = (true, Some((self.clock)()));
             self.push(state, String::from_utf8_lossy(&line).trim_end().to_owned(), Brings::AfterState);
         }
     }
@@ -797,6 +829,10 @@ impl Run for Shut {
 
     fn no_room(&self) -> bool {
         locked(&self.lacks).is_some()
+    }
+
+    fn takes(&self) -> Option<u32> {
+        locked(&self.state).takes.told
     }
 
     fn waiting(&self) -> usize {

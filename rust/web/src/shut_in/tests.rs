@@ -208,9 +208,10 @@ fn running_with(names: &[&str], ours: i64) -> Played {
     running_where(NAMES_OF_OTHERS, names, ours)
 }
 
-/// The same, where this is what plugins from files get of other players' names.
+/// The same, where this is what plugins from files get of other players' names. They get any only where they ask for them.
 fn running_where(shown: NamesOfOthers, names: &[&str], ours: i64) -> Played {
-    let files: Vec<String> = names.iter().map(|name| file(name, "")).collect();
+    let reads = if shown == NamesOfOthers::Shown { "reads: [player_shop]" } else { "reads: []" };
+    let files: Vec<String> = names.iter().map(|name| file(name, "").replace("reads: []", reads)).collect();
     let played = Played::among(Arc::new(Memory::new(|| 0.0)), shown, &files, ours, false);
     let channels: Vec<i64> = (1..).take(names.len()).collect();
     let all: Vec<(String, i64)> = names.iter().map(|&name| name.to_owned()).zip(channels.clone()).collect();

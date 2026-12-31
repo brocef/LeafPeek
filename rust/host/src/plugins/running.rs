@@ -284,7 +284,7 @@ impl Running {
             ending: 0,
         };
         let names = match whose {
-            Whose::File => given.loaded.as_ref().map_or(NAMES_OF_OTHERS, |loaded| loaded.names()),
+            Whose::File => given.loaded.as_ref().map_or(NAMES_OF_OTHERS, |loaded| loaded.names_for(&manifest)),
             _ => NamesOfOthers::Shown,
         };
         let portion = Portion::of(&manifest).with(names);
@@ -379,6 +379,11 @@ impl Running {
     /// Whether it wanted to keep a file for which there is no room.
     pub fn no_room(&self) -> bool {
         self.process().is_some_and(|process| process.no_room())
+    }
+
+    /// How many milliseconds it needs for a drawing, for one that a page shuts in, once that is known.
+    pub fn takes(&self) -> Option<u32> {
+        self.process().and_then(|process| process.takes())
     }
 
     /// How often it was started again after an end that was not the player's doing, since the host was made. Always 0 for a program, as displays know those.
