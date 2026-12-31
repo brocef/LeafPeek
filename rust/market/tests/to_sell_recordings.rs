@@ -441,6 +441,7 @@ fn these_recordings_name_the_item_that_the_shop_has_more_afterwards() {
     let (mut openings, mut known, mut added, mut same, mut other, mut times) = (0, 0, 0, 0, 0, BTreeMap::new());
     for name in names.split(',') {
         let pictures = read(name.trim(), &mut times);
+        assert!(!pictures.is_empty(), "{name} has no pictures");
         let said: BTreeMap<usize, Option<String>> = play(&pictures).into_iter().collect();
         let open = |at: usize| pictures[at].picture.window.is_some();
         for start in (0..pictures.len()).filter(|at| open(*at) && !(*at > 0 && open(at - 1))) {

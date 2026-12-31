@@ -149,6 +149,10 @@ A slot with 1 to 4 pixels outside what is possible is not known, and not ruled o
 - **Not known:** 32 in each way, always the same four items, which have too few pixels to compare. Off the blocks in both directions 4 more as Windows sends them and 12 more as a Mac does.
 - **The owner's recordings and the 22 real openings:** every number is as before.
 
+## On Windows
+
+That the window is found in real pictures from Chrome is shown there too: in 14 of the pictures kept on that PC, all rightly. That its item is named from a browser rests there on recordings of LeafPeek's own capture, sent as a browser would.
+
 ## The hand while the window is open
 
 The recordings, in LeafPeek's own capture and in the eight ways of a browser, and the real pictures from Chrome on Windows.

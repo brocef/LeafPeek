@@ -258,6 +258,9 @@ fn opened(path: &Path) -> Pixels {
     Pixels::new(info.height as usize, info.width as usize, pixels).unwrap()
 }
 
+/// With fewer pictures a test that looks for the window in all of them has looked at nothing, for example since they have other names than it knows.
+const ENOUGH: usize = 100;
+
 /// The numbers of a recording's pictures, each with its file.
 fn pictures(folder: &Path) -> Vec<(usize, PathBuf)> {
     let files = std::fs::read_dir(folder.join("frames")).unwrap().map(|one| one.unwrap().path());
@@ -291,8 +294,7 @@ fn it_is_found_in_the_owner_s_recordings_and_nowhere_else() {
     }
 }
 
-/// Every picture that `leafpeek browser-check` kept on this computer, whose names are numbers. LeafPeek's own captures can lie beside them under other names. How many show
-/// the window is known only where all 400 pictures of one evening are there: the 49 are of 19 December 2026, from Chrome on Windows, and nobody knew that the window is in them.
+/// Every picture that `leafpeek browser-check` kept on this computer, but LeafPeek's own captures beside them, whose names end in `-own`. How many show the window is known only where all 400 pictures of one evening are there: the 49 are of 19 December 2026, from Chrome on Windows, and nobody knew that the window is in them.
 #[test]
 #[ignore = "it needs the owner's pictures from a browser, player-shops-20261219-*"]
 fn it_is_found_in_the_owner_s_pictures_from_a_browser_and_nowhere_else() {
@@ -300,8 +302,8 @@ fn it_is_found_in_the_owner_s_pictures_from_a_browser_and_nowhere_else() {
     let (mut all, mut open, mut told_of_the_box, mut counted) = (0, 0, 0, false);
     for folder in folders {
         let files = std::fs::read_dir(&folder).unwrap().map(|one| one.unwrap().path());
-        let is_numbered = |path: &PathBuf| path.file_stem().and_then(|name| name.to_str()).is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()));
-        let files: Vec<_> = files.filter(|path| path.extension().is_some_and(|end| end == "png") && is_numbered(path)).collect();
+        let is_own = |path: &PathBuf| path.file_stem().is_some_and(|name| name.to_string_lossy().ends_with("-own"));
+        let files: Vec<_> = files.filter(|path| path.extension().is_some_and(|end| end == "png") && !is_own(path)).collect();
         counted |= folder.ends_with("player-shops-20261219-123426") && files.len() == 400;
         all += files.len();
         for path in files {
@@ -311,7 +313,9 @@ fn it_is_found_in_the_owner_s_pictures_from_a_browser_and_nowhere_else() {
         }
     }
     println!("{all} pictures, {open} with the window, its box told in {told_of_the_box}");
-    assert!(all > 0 && open == told_of_the_box);
+    assert!(all >= ENOUGH, "only {all} pictures from a browser are here, which says nothing");
+    assert!(open > 0, "none of the {all} pictures shows the window, so nothing was looked at");
+    assert_eq!(told_of_the_box, open);
     if counted {
         assert_eq!(open, 49);
     } else {
@@ -330,7 +334,7 @@ fn these_recordings_show_it() {
     let file = TO_SELL.colours();
     let finder = |[from, height, width, ..]: [usize; 5]| Finder::new(file.view().cut(Area { top: from, left: 0, height, width }).copied(), None).unwrap();
     let finders = [finder(TITLE), finder(BESIDE_THE_BOX)];
-    let mut only_nearly = 0;
+    let (mut only_nearly, mut in_all) = (0, 0);
     for name in names.split(',') {
         let (mut all, mut open, mut on, mut off, mut times, mut before) = (0, 0, 0, 0, 0, false);
         for (_, path) in pictures(&folder.join(name.trim())) {
@@ -352,7 +356,10 @@ fn these_recordings_show_it() {
             }
         }
         println!("{all} pictures, {open} with the window, its box on {on}, off {off}, {times} openings");
+        assert!(all > 0, "{name} has no pictures");
+        in_all += open;
     }
+    assert!(in_all > 0, "none of these recordings shows the window");
     println!("{only_nearly} pictures have its words nearly, but not exactly");
     assert_eq!(only_nearly, 0);
 }
@@ -377,6 +384,7 @@ fn no_other_recording_shows_it() {
         }
     }
     println!("{looked} pictures of other recordings");
+    assert!(looked >= ENOUGH, "only {looked} pictures of other recordings are here, which says nothing");
     assert_eq!(shown, []);
 }
 
