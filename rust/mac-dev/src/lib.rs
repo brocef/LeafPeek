@@ -23,7 +23,7 @@ pub mod disk;
 pub mod list;
 #[cfg(target_os = "macos")]
 pub mod probe;
-#[cfg(all(target_os = "macos", feature = "lasting"))]
+#[cfg(target_os = "macos")]
 pub mod stream;
 pub mod titled;
 #[cfg(target_os = "macos")]
