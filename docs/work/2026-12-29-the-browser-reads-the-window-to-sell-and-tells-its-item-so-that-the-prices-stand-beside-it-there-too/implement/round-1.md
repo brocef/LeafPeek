@@ -1,6 +1,6 @@
 # Implement, round 1
 
-Built on the branch `next-browser-windows`, in the worktree `.claude/worktrees/browser-windows`, with main at 19c87e129 joined. It is not merged. It answers no rejection: the findings of the code review, by an agent and Codex at 2c6bf7e25, came before this round.
+Built on the branch `next-browser-windows`, in the worktree `.claude/worktrees/browser-windows`, with main at ce334b25a joined. It is not merged. It answers no rejection: the findings of the code review, by an agent and Codex at 2c6bf7e25, came before this round.
 
 ## What was done
 
@@ -14,7 +14,7 @@ Built on the branch `next-browser-windows`, in the worktree `.claude/worktrees/b
 | 6 | 3a958ad0a, 1e3b1bc60 | Time in a web page (`resources/measures.md`) |
 | 7 | 3a958ad0a | Documents, records and the release note |
 | 8 | below | The checks |
-| after the review | afc99e067, e156430b5 | The findings, below |
+| after the review | afc99e067, e156430b5, ee3046db9 | The findings, below |
 
 ## The findings of the review
 
@@ -32,16 +32,16 @@ All were checked against the code, and all were right.
 
 ## Test result
 
-On 31 December 2026, on a Mac, at 2568b7a4b. Only documents and this round came after it.
+On 31 December 2026, on a Mac: `cargo dev test` at ee3046db9, the two web suites at 2568b7a4b. After those no file under `web/`, `plugins/` or `tests/` changed, but the reader did.
 
 | Command | Result |
 |---|---|
-| `cargo dev test` | 1,654 passed, 0 failed, 25 left out |
+| `cargo dev test` | 1,659 passed, 0 failed, 25 left out |
 | `npm test` | 1,774 passed, 0 failed |
 | `npm run test:browser` | 93 passed, 0 failed, 2 left out: WebKit takes no certificate of the tests' own |
 | `cargo fmt`, `cargo clippy`, `check-rules`, the build for the web, `tcw validate` | no complaint |
 
-**Asked-for tests,** over the owner's recordings and pictures, before main was joined: 6 of 6 openings at 4 pictures a second and 7 of 12 at 2 in each of the eight ways, 7 of 22 in the real pictures from Chrome, none wrong. The window is in 49 of 545 pictures. These are the numbers from before the review.
+**Asked-for tests,** over the owner's recordings and pictures, at ee3046db9: 6 of 6 openings at 4 pictures a second and 7 of 12 at 2 in each of the eight ways, 7 of 22 in the real pictures from Chrome, none wrong. The window is in 49 of 545 pictures. These are the numbers from before the review.
 
 **Planted faults** after the review: without the limit of 4 pixels, three tests fail. Without the hand on a slot, and without the condition in the comparison, one each. All were taken out again.
 
