@@ -1,4 +1,11 @@
 //! Files in memory, for a page in a browser and for tests.
+//!
+//! A page keeps them, and saves only what has changed. So the folder counts its changes: the counter goes up first, and the change gets the number that it then has. Each file knows the number of its
+//! last change, of the one that brought it to its path, and of the last one of each part of 4,096 bytes (`pieces.rs`). A file that is gone is seen by its absence.
+
+mod pieces;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry as Place;
@@ -6,6 +13,9 @@ use std::fmt;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+pub use pieces::Changed;
+use pieces::Pieces;
 
 use crate::{About, Files, Open};
 
@@ -17,26 +27,64 @@ pub struct Found {
     pub size: u64,
     /// In milliseconds since 1970.
     pub changed: f64,
+    /// The number of its last change. A write of the same bytes is none, though it moves the time.
+    pub version: u64,
 }
 
 #[derive(Debug)]
 enum Entry {
     Folder,
-    File { data: Vec<u8>, changed: f64 },
+    File(Pieces),
 }
 
-type All = BTreeMap<PathBuf, Entry>;
+type Entries = BTreeMap<PathBuf, Entry>;
+
+/// A file that comes in piece by piece.
+struct Coming {
+    path: PathBuf,
+    size: usize,
+    file: Pieces,
+}
+
+#[derive(Default)]
+struct All {
+    entries: Entries,
+    /// The number of the last change.
+    version: u64,
+    /// It is in no list and changes nothing until its last piece is there.
+    coming: Option<Coming>,
+}
+
+impl All {
+    /// Every change begins with this.
+    fn next(&mut self) -> u64 {
+        self.version += 1;
+        self.version
+    }
+
+    /// Puts a file at its path. One that is there already takes its bytes, and is no new file. After an error the file is given back.
+    fn place(&mut self, path: PathBuf, mut file: Pieces, number: u64) -> Result<(), (io::Error, Pieces)> {
+        match self.entries.get_mut(&path) {
+            Some(Entry::Folder) => return Err((ErrorKind::IsADirectory.into(), file)),
+            Some(Entry::File(old)) => return old.take_from(&mut file, number).map_err(|error| (error, file)),
+            None => {}
+        }
+        file.made(number);
+        self.entries.insert(path, Entry::File(file));
+        Ok(())
+    }
+}
 
 /// A copy is of the same files.
 #[derive(Clone)]
 pub struct Memory {
-    entries: Arc<Mutex<All>>,
+    all: Arc<Mutex<All>>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
 }
 
 impl fmt::Debug for Memory {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "Memory({} entries)", self.all().len())
+        write!(out, "Memory({} entries)", self.all().entries.len())
     }
 }
 
@@ -56,33 +104,28 @@ fn plain(path: &Path) -> PathBuf {
 }
 
 /// What is at a plain path. The topmost folder is always there.
-fn there<'a>(all: &'a All, path: &Path) -> Option<&'a Entry> {
+fn there<'a>(all: &'a Entries, path: &Path) -> Option<&'a Entry> {
     if path.parent().is_none() { Some(&Entry::Folder) } else { all.get(path) }
 }
 
 /// What lies below a folder, at any depth, without itself. Paths are in order name by name, so all of it stands together.
-fn below<'a>(all: &'a All, folder: &'a Path) -> impl Iterator<Item = (&'a PathBuf, &'a Entry)> {
+fn below<'a>(all: &'a Entries, folder: &'a Path) -> impl Iterator<Item = (&'a PathBuf, &'a Entry)> {
     all.range(folder.to_path_buf()..).take_while(move |(path, _)| path.starts_with(folder)).filter(move |(path, _)| path.as_path() != folder)
 }
 
 /// Why there is nothing at a path: also a folder above it is missing, or is a file.
-fn missing(all: &All, path: &Path) -> io::Error {
-    let below_a_file = path.ancestors().skip(1).any(|above| matches!(there(all, above), Some(Entry::File { .. })));
+fn missing(all: &Entries, path: &Path) -> io::Error {
+    let below_a_file = path.ancestors().skip(1).any(|above| matches!(there(all, above), Some(Entry::File(_))));
     if below_a_file { ErrorKind::NotADirectory } else { ErrorKind::NotFound }.into()
 }
 
 /// An error unless what a path lies in is a folder.
-fn in_a_folder(all: &All, path: &Path) -> io::Result<()> {
+fn in_a_folder(all: &Entries, path: &Path) -> io::Result<()> {
     match path.parent().map(|parent| there(all, parent)) {
         None | Some(Some(Entry::Folder)) => Ok(()),
-        Some(Some(Entry::File { .. })) => Err(ErrorKind::NotADirectory.into()),
+        Some(Some(Entry::File(_))) => Err(ErrorKind::NotADirectory.into()),
         Some(None) => Err(missing(all, path)),
     }
-}
-
-/// Makes room for so many more bytes. An error when the computer has none left.
-fn with_room(data: &mut Vec<u8>, more: usize) -> io::Result<()> {
-    data.try_reserve(more).map_err(|_| ErrorKind::OutOfMemory.into())
 }
 
 /// Uses more of the stack than anything here that holds the lock.
@@ -101,82 +144,147 @@ fn needs_memory(entries: usize) {
 impl Memory {
     /// The clock gives milliseconds since 1970.
     pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
-        Self { entries: Arc::default(), clock: Arc::new(clock) }
+        Self { all: Arc::default(), clock: Arc::new(clock) }
     }
 
-    /// Every file below a folder, for `Folder.walk` of `keeping.ts`. Nothing where there is no such folder.
+    /// Every file below a folder. Nothing where there is no such folder.
     pub fn walk(&self, folder: &Path) -> Vec<Found> {
+        self.state(folder).1
+    }
+
+    /// The number of the folder's last change, and every file below a folder as that change left it. What is saved with this list has the changes up to that number.
+    pub fn state(&self, folder: &Path) -> (u64, Vec<Found>) {
         let (folder, all) = (plain(folder), self.all());
         let file = |(path, entry): (&PathBuf, &Entry)| match entry {
-            Entry::File { data, changed } => {
+            Entry::File(file) => {
                 let names: Vec<_> = path.strip_prefix(&folder).ok()?.iter().map(|name| name.to_string_lossy()).collect();
-                Some(Found { path: names.join("/"), size: data.len() as u64, changed: *changed })
+                Some(Found { path: names.join("/"), size: file.size() as u64, changed: file.time, version: file.version() })
             }
             Entry::Folder => None,
         };
-        below(&all, &folder).filter_map(file).collect()
+        (all.version, below(&all.entries, &folder).filter_map(file).collect())
     }
 
-    /// What `look` finds in the bytes of a file, where they lie: for a page that takes a file out when there may be no memory left for a copy.
-    pub fn look_at<T>(&self, path: &Path, look: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
+    /// What `look` finds in a file.
+    fn within<T>(&self, path: &Path, look: impl FnOnce(&Pieces) -> io::Result<T>) -> io::Result<T> {
         let (path, all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::File { data, .. }) => Ok(look(data)),
+        match there(&all.entries, &path) {
+            Some(Entry::File(file)) => look(file),
             Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
-            None => Err(missing(&all, &path)),
+            None => Err(missing(&all.entries, &path)),
         }
+    }
+
+    /// What `look` finds in one piece of a file: the bytes from `at` to the end of the piece of 64 KB, where they lie. A page takes files out when there may be no memory left for a copy. At the
+    /// end of the file there are none, and behind it is an error.
+    pub fn look_at<T>(&self, path: &Path, at: usize, look: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
+        self.within(path, |file| file.from(at).map(look).ok_or_else(|| ErrorKind::InvalidInput.into()))
+    }
+
+    /// The parts of a file that have changed since the folder's counter had this number. None of them, when only its size is another one.
+    pub fn changed_since(&self, path: &Path, version: u64) -> io::Result<Changed> {
+        self.within(path, |file| file.changed_since(version))
+    }
+
+    /// Takes in a file of this size piece by piece, in order. With the last piece it takes its place in one step, and until then it is in no list and an old file stays. An empty file has one piece
+    /// without bytes. One file comes at a time: the piece at 0 begins anew, whatever came before it. One that does not follow the piece before it is refused.
+    pub fn take(&self, path: &Path, size: usize, at: usize, data: &[u8]) -> io::Result<()> {
+        let (path, now) = (plain(path), (self.clock)());
+        let mut all = self.all();
+        if at == 0 {
+            all.coming = None; // its memory is there for the next one
+            let mut file = Pieces::default();
+            file.ask(size)?; // all of it, so that a refusal shows early
+            all.coming = Some(Coming { path: path.clone(), size, file });
+        }
+        let fits = at.checked_add(data.len()).is_some_and(|end| end <= size) && data.is_empty() == (size == 0);
+        let follows = |coming: &&mut Coming| fits && coming.path == path && coming.size == size && coming.file.size() == at;
+        let coming = all.coming.as_mut().filter(follows).ok_or(ErrorKind::InvalidInput)?;
+        coming.file.append(data, 0)?;
+        if coming.file.size() < size {
+            return Ok(());
+        }
+        let Some(Coming { mut file, .. }) = all.coming.take() else { return Ok(()) };
+        in_a_folder(&all.entries, &path)?;
+        file.time = now;
+        let number = all.next();
+        all.place(path, file, number).map_err(|(error, _)| error)
+    }
+
+    /// Gives back what came of a file that is not finished.
+    pub fn let_go(&self) {
+        self.all().coming = None;
     }
 
     /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind. In a browser a fault does not even let go of the
     /// lock, and the files must be readable after it. So a stack or a memory that is nearly full ends the program before the lock is taken. While it is
-    /// held, no file's bytes are copied but where the room for them is asked for in a way that gives an error (`with_room`).
+    /// held, room for a file's bytes is only asked for in a way that gives an error, and leaves some for what comes after them (`Pieces::ask`).
     fn all(&self) -> MutexGuard<'_, All> {
-        let lock = || self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = || self.all.lock().unwrap_or_else(PoisonError::into_inner);
         if cfg!(target_arch = "wasm32") {
             needs_stack();
-            let entries = lock().len();
+            let entries = lock().entries.len();
             needs_memory(entries);
         }
         lock()
     }
 
-    /// Changes the bytes of a file, which is made when there is none. `new`: there must be none.
-    fn change(&self, path: &Path, new: bool, change: impl FnOnce(&mut Vec<u8>) -> io::Result<()>) -> io::Result<()> {
+    /// Changes the bytes of a file, which is made when there is none. `new`: there must be none. After an error nothing has changed.
+    fn change(&self, path: &Path, new: bool, change: impl FnOnce(&mut Pieces, u64) -> io::Result<()>) -> io::Result<()> {
         let (path, now) = (plain(path), (self.clock)());
         let mut all = self.all();
-        in_a_folder(&all, &path)?;
-        if new && there(&all, &path).is_some() {
+        in_a_folder(&all.entries, &path)?;
+        if new && there(&all.entries, &path).is_some() {
             return Err(ErrorKind::AlreadyExists.into());
         }
-        match all.entry(path).or_insert(Entry::File { data: Vec::new(), changed: now }) {
-            Entry::Folder => Err(ErrorKind::IsADirectory.into()),
-            Entry::File { data, changed } => {
-                change(data)?;
-                *changed = now;
-                Ok(())
+        let number = all.next();
+        match all.entries.entry(path) {
+            Place::Occupied(mut entry) => match entry.get_mut() {
+                Entry::Folder => return Err(ErrorKind::IsADirectory.into()),
+                Entry::File(file) => {
+                    change(file, number)?;
+                    file.time = now;
+                }
+            },
+            Place::Vacant(place) => {
+                let mut file = Pieces::default();
+                change(&mut file, number)?;
+                file.time = now;
+                file.made(number);
+                place.insert(Entry::File(file));
             }
         }
+        Ok(())
     }
 
     fn rename(&self, from: &Path, to: &Path, over: bool) -> io::Result<()> {
         let (from, to) = (plain(from), plain(to));
         let mut all = self.all();
-        let folder = matches!(there(&all, &from).ok_or_else(|| missing(&all, &from))?, Entry::Folder);
-        in_a_folder(&all, &to)?;
-        match there(&all, &to) {
+        let entries = &all.entries;
+        let folder = matches!(there(entries, &from).ok_or_else(|| missing(entries, &from))?, Entry::Folder);
+        in_a_folder(entries, &to)?;
+        match there(entries, &to) {
             Some(_) if !over => return Err(ErrorKind::AlreadyExists.into()),
             Some(_) if from == to => return Ok(()),
             Some(Entry::Folder) if !folder => return Err(ErrorKind::IsADirectory.into()),
-            Some(Entry::File { .. }) if folder => return Err(ErrorKind::NotADirectory.into()),
-            Some(Entry::Folder) if below(&all, &to).next().is_some() => return Err(ErrorKind::DirectoryNotEmpty.into()),
+            Some(Entry::File(_)) if folder => return Err(ErrorKind::NotADirectory.into()),
+            Some(Entry::Folder) if below(entries, &to).next().is_some() => return Err(ErrorKind::DirectoryNotEmpty.into()),
             _ if folder && to.starts_with(&from) => return Err(ErrorKind::InvalidInput.into()),
             _ => {}
         }
-        let mut moved: Vec<(PathBuf, PathBuf)> = below(&all, &from).filter_map(|(path, _)| Some((path.clone(), to.join(path.strip_prefix(&from).ok()?)))).collect();
+        let mut moved: Vec<(PathBuf, PathBuf)> = below(entries, &from).filter_map(|(path, _)| Some((path.clone(), to.join(path.strip_prefix(&from).ok()?)))).collect();
         moved.push((from, to));
+        let number = all.next();
         for (old, new) in moved {
-            if let Some(entry) = all.remove(&old) {
-                all.insert(new, entry);
+            match all.entries.remove(&old) {
+                Some(Entry::File(file)) => {
+                    if let Err((error, file)) = all.place(new, file, number) {
+                        all.entries.insert(old, Entry::File(file)); // only one that was to take another's place can fail, and that one moves alone
+                        return Err(error);
+                    }
+                }
+                Some(Entry::Folder) => drop(all.entries.insert(new, Entry::Folder)),
+                None => {}
             }
         }
         Ok(())
@@ -211,36 +319,19 @@ impl Open for InMemory {
 
 impl Files for Memory {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        self.look_at(path, |data| {
-            let mut copy = Vec::new();
-            with_room(&mut copy, data.len())?;
-            copy.extend_from_slice(data);
-            Ok(copy)
-        })?
+        self.within(path, Pieces::copy)
     }
 
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        let data = data.to_vec();
-        self.change(path, false, |there| {
-            *there = data;
-            Ok(())
-        })
+        self.change(path, false, |file, number| file.write(data, number))
     }
 
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        let data = data.to_vec();
-        self.change(path, true, |there| {
-            *there = data;
-            Ok(())
-        })
+        self.change(path, true, |file, number| file.write(data, number))
     }
 
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
-        self.change(path, false, |there| {
-            with_room(there, data.len())?;
-            there.extend_from_slice(data);
-            Ok(())
-        })
+        self.change(path, false, |file, number| file.append(data, number))
     }
 
     fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>> {
@@ -253,13 +344,11 @@ impl Files for Memory {
     }
 
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
-        self.change(path, false, |there| {
-            with_room(there, line.len() + 1)?;
-            if there.last().is_some_and(|&last| last != b'\n') {
-                there.push(b'\n');
-            }
-            there.extend_from_slice(line);
-            Ok(())
+        self.change(path, false, |file, number| {
+            let half: &[u8] = if file.last().is_some_and(|last| last != b'\n') { b"\n" } else { b"" };
+            file.ask(file.size() + half.len() + line.len())?; // for both at once, so that neither is there alone
+            file.append(half, number)?;
+            file.append(line, number)
         })
     }
 
@@ -273,9 +362,10 @@ impl Files for Memory {
 
     fn remove(&self, path: &Path) -> io::Result<()> {
         let (path, mut all) = (plain(path), self.all());
-        let gone = missing(&all, &path);
-        match all.entry(path) {
-            Place::Occupied(entry) if matches!(entry.get(), Entry::File { .. }) => {
+        let gone = missing(&all.entries, &path);
+        all.next();
+        match all.entries.entry(path) {
+            Place::Occupied(entry) if matches!(entry.get(), Entry::File(_)) => {
                 entry.remove();
                 Ok(())
             }
@@ -288,56 +378,57 @@ impl Files for Memory {
         let (path, mut all) = (plain(path), self.all());
         let mut wanted: Vec<&Path> = path.ancestors().filter(|one| one.parent().is_some()).collect();
         wanted.reverse();
-        if let Some(file) = wanted.iter().find(|one| matches!(all.get(**one), Some(Entry::File { .. }))) {
+        if let Some(file) = wanted.iter().find(|one| matches!(all.entries.get(**one), Some(Entry::File(_)))) {
             return Err(if **file == path { ErrorKind::AlreadyExists } else { ErrorKind::NotADirectory }.into());
         }
         for one in wanted {
-            all.entry(one.to_path_buf()).or_insert(Entry::Folder);
+            all.entries.entry(one.to_path_buf()).or_insert(Entry::Folder);
         }
         Ok(())
     }
 
     fn make_folder(&self, path: &Path) -> io::Result<()> {
         let (path, mut all) = (plain(path), self.all());
-        in_a_folder(&all, &path)?;
-        if there(&all, &path).is_some() {
+        in_a_folder(&all.entries, &path)?;
+        if there(&all.entries, &path).is_some() {
             return Err(ErrorKind::AlreadyExists.into());
         }
-        all.insert(path, Entry::Folder);
+        all.entries.insert(path, Entry::Folder);
         Ok(())
     }
 
     fn remove_folder(&self, path: &Path) -> io::Result<()> {
         let (path, mut all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::Folder) if below(&all, &path).next().is_some() => Err(ErrorKind::DirectoryNotEmpty.into()),
+        match there(&all.entries, &path) {
+            Some(Entry::Folder) if below(&all.entries, &path).next().is_some() => Err(ErrorKind::DirectoryNotEmpty.into()),
             Some(Entry::Folder) => {
-                all.remove(&path);
+                all.entries.remove(&path);
                 Ok(())
             }
-            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(missing(&all, &path)),
+            Some(Entry::File(_)) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(missing(&all.entries, &path)),
         }
     }
 
     fn remove_all(&self, path: &Path) -> io::Result<()> {
         let (path, mut all) = (plain(path), self.all());
-        match there(&all, &path) {
+        match there(&all.entries, &path) {
             Some(Entry::Folder) => {
-                all.retain(|one, _| !one.starts_with(&path));
+                all.next();
+                all.entries.retain(|one, _| !one.starts_with(&path));
                 Ok(())
             }
-            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(missing(&all, &path)),
+            Some(Entry::File(_)) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(missing(&all.entries, &path)),
         }
     }
 
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         let (path, all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::Folder) => Ok(below(&all, &path).map(|(one, _)| one).filter(|one| one.parent() == Some(&path)).cloned().collect()),
-            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
-            None => Err(missing(&all, &path)),
+        match there(&all.entries, &path) {
+            Some(Entry::Folder) => Ok(below(&all.entries, &path).map(|(one, _)| one).filter(|one| one.parent() == Some(&path)).cloned().collect()),
+            Some(Entry::File(_)) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(missing(&all.entries, &path)),
         }
     }
 
@@ -347,10 +438,10 @@ impl Files for Memory {
 
     fn about(&self, path: &Path) -> io::Result<About> {
         let (path, all) = (plain(path), self.all());
-        match there(&all, &path) {
-            Some(Entry::File { data, changed }) => Ok(About { folder: false, size: data.len() as u64, changed: *changed }),
+        match there(&all.entries, &path) {
+            Some(Entry::File(file)) => Ok(About { folder: false, size: file.size() as u64, changed: file.time }),
             Some(Entry::Folder) => Ok(About { folder: true, size: 0, changed: 0.0 }),
-            None => Err(missing(&all, &path)),
+            None => Err(missing(&all.entries, &path)),
         }
     }
 }

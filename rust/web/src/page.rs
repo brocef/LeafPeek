@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use files::Memory;
+use files::{Files, Memory};
 use host::driven::Outside;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
@@ -226,22 +226,44 @@ fn described(how: &[u8]) -> Result<Video, String> {
     Ok(Video { form, matrix, full: is("full"), spread, size: (wide, high), shown: (left, top, width, height) })
 }
 
-/// Every file, as a JSON list of `{"path", "size", "changed"}`.
+/// Every file with the number of its last change, and the folder's own, as JSON: `{"version", "files": [{"path", "size", "changed", "version"}]}`. `changed` is a time.
 pub fn walk(files: &Memory) -> String {
-    let one = |file: files::Found| Json::from(Object::new().with("path", file.path).with("size", file.size as i64).with("changed", file.changed));
-    files.walk(Path::new(FOLDER)).into_iter().map(one).collect::<Json>().written()
+    let one = |file: files::Found| {
+        let found = Object::new().with("path", file.path).with("size", file.size as i64).with("changed", file.changed);
+        Json::from(found.with("version", file.version as i64))
+    };
+    let (version, found) = files.state(Path::new(FOLDER));
+    Json::from(Object::new().with("version", version as i64).with("files", found.into_iter().map(one).collect::<Json>())).written()
 }
 
-/// What `look` finds in the bytes of a file. They are not copied: after a fault there may be no memory for it.
-pub fn look_at_file<T>(files: &Memory, path: &str, look: impl FnOnce(&[u8]) -> T) -> Result<T, String> {
+/// Which parts of a file have changed since the folder had this number (`Memory::changed_since`), as JSON: `{"all", "parts"}`.
+pub fn changed_since(files: &Memory, path: &str, version: u64) -> Result<String, String> {
     let path = Path::new(FOLDER).join(path);
-    files.look_at(&path, look).map_err(|error| files::said(&error, &path))
+    let changed = files.changed_since(&path, version).map_err(|error| files::said(&error, &path))?;
+    let parts: Json = changed.parts.into_iter().map(|part| Json::from(part as i64)).collect();
+    Ok(Json::from(Object::new().with("all", changed.all).with("parts", parts)).written())
 }
 
-/// Puts a file back that the browser kept. `given` is its path in UTF-8, `length` bytes long, and right after it what the file holds.
-pub fn file_back(files: &Memory, given: &[u8], length: usize) -> Result<(), String> {
+/// What `look` finds in a file from `at` to the end of its piece of 64 KB. The bytes are not copied: after a fault there may be no memory for it.
+pub fn look_at_file<T>(files: &Memory, path: &str, at: usize, look: impl FnOnce(&[u8]) -> T) -> Result<T, String> {
+    let path = Path::new(FOLDER).join(path);
+    files.look_at(&path, at, look).map_err(|error| files::said(&error, &path))
+}
+
+/// Takes in a piece of a file of this size, from `at` on. `given` is the file's path in UTF-8, `length` bytes long, and right after it the piece.
+pub fn file_back(files: &Memory, given: &[u8], length: usize, size: usize, at: usize) -> Result<(), String> {
     let (path, bytes) = given.split_at_checked(length).ok_or("the path is longer than what was given")?;
-    put_back(files, Path::new(FOLDER), std::str::from_utf8(path).map_err(|error| error.to_string())?, bytes)
+    put_back(files, Path::new(FOLDER), std::str::from_utf8(path).map_err(|error| error.to_string())?, size, at, bytes)
+}
+
+/// Empties the folder, also of a file that is not finished.
+pub fn clear(files: &Memory) -> Result<(), String> {
+    let folder = Path::new(FOLDER);
+    files.let_go();
+    if !files.is_folder(folder) {
+        return Ok(());
+    }
+    files.remove_all(folder).map_err(|error| files::said(&error, folder))
 }
 
 #[cfg(test)]
@@ -251,7 +273,7 @@ mod tests {
     use files::Memory;
     use types::Json;
 
-    use super::{Page, Surroundings, file_back, look_at_file, walk};
+    use super::{Page, Surroundings, changed_since, clear, file_back, look_at_file, walk};
 
     type Heard = Arc<Mutex<Vec<String>>>;
 
@@ -390,9 +412,38 @@ mod tests {
     #[test]
     fn a_file_comes_back_as_it_was() {
         let files = Memory::new(|| 7.0);
-        assert_eq!(file_back(&files, b"settings/core.yamla: 1", "settings/core.yaml".len()), Ok(()));
-        assert_eq!(walk(&files), r#"[{"path": "settings/core.yaml", "size": 4, "changed": 7.0}]"#);
-        assert_eq!(look_at_file(&files, "settings/core.yaml", <[u8]>::to_vec), Ok(b"a: 1".to_vec()));
-        assert!(look_at_file(&files, "none", <[u8]>::len).is_err() && file_back(&files, b"ab", 3).is_err());
+        let (path, length) = ("settings/core.yaml", "settings/core.yaml".len());
+        assert_eq!(file_back(&files, b"settings/core.yamla: ", length, 4, 0), Ok(()));
+        assert_eq!(walk(&files), r#"{"version": 0, "files": []}"#);
+        assert_eq!(file_back(&files, b"settings/core.yaml1", length, 4, 3), Ok(()));
+        assert_eq!(walk(&files), r#"{"version": 1, "files": [{"path": "settings/core.yaml", "size": 4, "changed": 7.0, "version": 1}]}"#);
+        assert_eq!(look_at_file(&files, path, 1, <[u8]>::to_vec), Ok(b": 1".to_vec()));
+        assert_eq!(look_at_file(&files, path, 4, <[u8]>::len), Ok(0));
+        assert!(look_at_file(&files, path, 5, <[u8]>::len).is_err() && look_at_file(&files, "none", 0, <[u8]>::len).is_err());
+        assert!(file_back(&files, b"ab", 3, 1, 0).is_err() && file_back(&files, b"settings/core.yaml1", length, 4, 3).is_err());
+        assert_eq!(
+            [0, 1].map(|version| changed_since(&files, path, version)),
+            [r#"{"all": true, "parts": [0]}"#, r#"{"all": false, "parts": []}"#].map(|told| Ok(told.to_owned()))
+        );
+        assert!(changed_since(&files, "none", 0).is_err());
+    }
+
+    #[test]
+    fn the_folder_is_emptied_also_of_a_file_that_is_not_finished() {
+        let files = Memory::new(|| 7.0);
+        assert_eq!(clear(&files), Ok(()));
+        assert_eq!([file_back(&files, b"a/b1", 3, 1, 0), file_back(&files, b"c1", 1, 2, 0), clear(&files)], [Ok(()), Ok(()), Ok(())]);
+        assert!(file_back(&files, b"c2", 1, 2, 1).is_err());
+        assert!(walk(&files).ends_with(r#""files": []}"#), "{}", walk(&files));
+    }
+
+    #[test]
+    fn a_file_that_is_not_finished_when_leafpeek_starts_is_let_go() -> Result<(), String> {
+        let (mut page, _) = page();
+        let files = page.files.clone();
+        file_back(&files, b"a1", 1, 2, 0)?;
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        assert!(file_back(&files, b"a2", 1, 2, 1).is_err());
+        Ok(())
     }
 }

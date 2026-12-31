@@ -129,6 +129,7 @@ impl BrowserReader {
     /// No plugin has started before the first step.
     pub fn new(within: Within) -> Result<Self, String> {
         let Within { folder, files, manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
+        files.let_go(); // whoever sent a file has ended
         let shared: Arc<dyn Files> = files.clone();
         let places = Places { files: shared.clone(), now: now.clone(), clock: clock.clone(), home: None, version: version.clone(), system, hiding: None };
         let logs = CoreLogs::new(places, Prints::Console(console));
@@ -376,13 +377,13 @@ impl BrowserReader {
     }
 }
 
-/// Puts a file that the browser kept back into the folder, with the folders that it lies in. It is no part of `BrowserReader`: what was kept must be there
-/// before the reader is made, which reads and writes there from its first moment on.
-pub fn put_back(files: &Memory, folder: &Path, path: &str, bytes: &[u8]) -> Result<(), String> {
+/// Puts a piece of a file into the folder (`Memory::take`), which then has the folders that the file lies in. The file is there with its last piece. This is no part of `BrowserReader`: what a
+/// browser kept must be there before the reader is made, which reads and writes there from its first moment on.
+pub fn put_back(files: &Memory, folder: &Path, path: &str, size: usize, at: usize, bytes: &[u8]) -> Result<(), String> {
     let path = folder.join(path);
     let within = path.parent().unwrap_or(folder);
     files.make_folders(within).map_err(|error| said(&error, within))?;
-    files.write(&path, bytes).map_err(|error| said(&error, &path))
+    files.take(&path, size, at, bytes).map_err(|error| said(&error, &path))
 }
 
 #[cfg(test)]

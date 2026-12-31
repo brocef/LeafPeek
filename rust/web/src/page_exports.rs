@@ -10,7 +10,7 @@
 //! The room and the answer belong to this program all the time. Rust follows no address that JavaScript gave, and nothing has to be freed by it.
 //!
 //! **When the program breaks in the middle of a call,** WebAssembly ends the call at once and cleans nothing up: `catch_unwind` catches nothing here, and
-//! whatever was borrowed stays borrowed. Afterwards the worker asks only for the files (`page_files`, `page_file`), and then begins anew with another copy
+//! whatever was borrowed stays borrowed. Afterwards the worker asks only for the files (`page_files`, `page_piece`), and then begins anew with another copy
 //! of the program. So what those two need is never borrowed while LeafPeek works: the room is taken out for a call, and the files are apart from the page.
 //! They can be had when the browser gives no more memory, too: some is held back for that (`page_free_spare`), and a file is not copied here.
 //! JavaScript also puts the program's stack back to its beginning, which is why `build.rs` has `__stack_pointer` given out.
@@ -25,7 +25,7 @@ use std::thread::LocalKey;
 use files::Memory;
 use host::in_browser::KEPT_FORMAT;
 
-use crate::page::{Page, Surroundings, file_back, look_at_file, walk};
+use crate::page::{Page, Surroundings, changed_since, clear, file_back, look_at_file, walk};
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "worker")]
@@ -150,7 +150,7 @@ pub extern "C" fn page_forget_room() {
     PICTURE_ROOM.take();
 }
 
-/// The program broke, perhaps because its memory is full: from now on what was held back is there for `page_files` and `page_file`.
+/// The program broke, perhaps because its memory is full: from now on what was held back is there for `page_files` and `page_piece`.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_free_spare() {
     SPARE.take();
@@ -216,17 +216,25 @@ pub extern "C" fn page_format() -> i32 {
     i32::try_from(KEPT_FORMAT).unwrap_or(i32::MAX)
 }
 
-/// The list of LeafPeek's files.
+/// The list of LeafPeek's files, and the number of the folder's last change (`walk` in page.rs).
 #[unsafe(no_mangle)]
 pub extern "C" fn page_files() -> usize {
     answered(Ok(FILES.with(|files| walk(files)).into_bytes()))
 }
 
-/// What the file holds whose path stands in the room. The answer is the file itself, where it lies: until the next call nothing changes it.
+/// Which parts have changed since the folder had this number, of the file whose path stands in the room (`changed_since` in page.rs). JavaScript's numbers are exact far beyond any that the
+/// folder comes to.
 #[unsafe(no_mangle)]
-pub extern "C" fn page_file() -> usize {
+pub extern "C" fn page_changed(version: f64) -> usize {
+    answered(with_the_room(|path| FILES.with(|files| changed_since(files, &String::from_utf8_lossy(path), version as u64))).map(String::into_bytes))
+}
+
+/// What the file whose path stands in the room holds from `at` to the end of its piece of 64 KB: nothing at the file's end. The answer is the piece itself, where it lies: until the next call
+/// nothing changes it.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_piece(at: usize) -> usize {
     let held = |bytes: &[u8]| (bytes.as_ptr(), bytes.len());
-    match with_the_room(|path| FILES.with(|files| look_at_file(files, &String::from_utf8_lossy(path), held))) {
+    match with_the_room(|path| FILES.with(|files| look_at_file(files, &String::from_utf8_lossy(path), at, held))) {
         Ok((at, length)) => {
             WELL.set(true);
             ANSWER_AT.set(at);
@@ -236,8 +244,21 @@ pub extern "C" fn page_file() -> usize {
     }
 }
 
-/// Puts back a file: in the room stands its path, `length` bytes long, and then what it holds.
+/// Takes in a piece of a file of `size` bytes, from `at` on: in the room stands the file's path, `length` bytes long, and then the piece. The room keeps its size, so no piece has more than
+/// 1 MB. The file takes its place with its last piece, and an old one stays until then (`Memory::take`).
 #[unsafe(no_mangle)]
-pub extern "C" fn page_put_back(length: usize) -> usize {
-    answered(with_the_room(|room| FILES.with(|files| file_back(files, room, length))).map(|()| Vec::new()))
+pub extern "C" fn page_take(length: usize, size: usize, at: usize) -> usize {
+    answered(with_the_room(|room| FILES.with(|files| file_back(files, room, length, size, at))).map(|()| Vec::new()))
+}
+
+/// Gives back what came of a file that is not finished. Whoever sends one calls this when it ends before the last piece.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_let_go() {
+    FILES.with(|files| files.let_go());
+}
+
+/// Empties the folder.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_clear() -> usize {
+    answered(FILES.with(|files| clear(files)).map(|()| Vec::new()))
 }
