@@ -45,5 +45,6 @@ Asked by the owner on 31 December 2026, in chat.
 - `2026-12-14-market-analyzer-records-a-hovered-listing-s-stats-with-the-scan-so-clean-and-scrolled-listings-can-be-told` — asked for the same earlier. What it asks for beyond that is not needed here.
 - `2026-12-21-market-analyzer-shows-two-values-for-scrolled-or-uneven-equipment-one-for-its-stats-one-for-a-clean-average` — related: values of scrolled pieces.
 - `2026-12-26-web-app-players-share-their-market-records-with-everyone-their-guild-friends-or-a-list` — related: more shops on record mean fewer missing prices.
+- `leafpeek.work/2026-12-31-a-plugin-s-page-is-there-without-a-shared-game-in-the-library-and-on-the-official-site` — without it the planner can be used only once a game was shared. It blocks nothing; criterion 32 of the spec waits for it.
 
 Blocked by `2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit`: the reason stands under Constraints.
