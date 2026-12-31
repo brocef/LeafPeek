@@ -89,6 +89,16 @@ describe("before a plugin runs", () => {
     expect(question().textContent).toContain("data of an earlier plugin with the same name, “Old Counter”. This one gets them.");
   });
 
+  it("says of one in the place of Party Quester, and of no other, who else sees its numbers", async () => {
+    for (const name of ["party_quester", "mine"]) {
+      const { plugins, choose, unmount } = await shown();
+      await choose();
+      await plugins.looked({ name });
+      expect(question().textContent!.includes("the others see the numbers that this plugin gives")).toBe(name === "party_quester");
+      unmount();
+    }
+  });
+
   it("asks about other players' names when it would get them", async () => {
     const { plugins, choose } = await shown();
     await choose();
@@ -134,6 +144,7 @@ describe("files that come and go", () => {
   it("the same file can be chosen twice, and a late answer about an earlier one is dropped", async () => {
     const { plugins, choose } = await shown();
     await choose("one.js");
+    expect(document.querySelector<HTMLInputElement>("input[type=file]")!.value).toBe(""); // else a browser says nothing of the same file a second time
     await choose("one.js");
     await choose("two.js");
     expect(plugins.asked).toEqual([["look", "one.js"], ["look", "one.js"], ["look", "two.js"]]);
@@ -327,6 +338,7 @@ describe("the list", () => {
   it("deletes what a removed one has left, after the same question", async () => {
     const { plugins, press } = await shown({ plugins: [keptOf({ there: false, on: false })] });
     await press("Delete what it has kept…");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep it" }));
     expect(plugins.asked).toEqual([]);
     await press("Delete for good");
     expect(plugins.asked).toEqual([["remove", "mine", true]]);
