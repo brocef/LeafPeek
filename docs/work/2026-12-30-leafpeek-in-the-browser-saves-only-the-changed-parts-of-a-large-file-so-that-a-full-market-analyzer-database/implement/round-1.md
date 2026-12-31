@@ -4,7 +4,7 @@
 
 Written on the branch `next-store-parts-5-large`, in the worktree `.claude/worktrees/store-parts-5-large`, from `main` at 669059ed1.
 
-**In short:** 18 of the 19 criteria are met and 1 in part (12). Windows has not measured yet, and nobody has tried this with a player's real records. No rejection came before this round.
+**In short:** 18 of the 19 criteria are met and 1 in part (12). The opening keeps its limit on the development Mac; on Windows 4 of 15 took longer. Nobody has tried this with a player's real records. No rejection came before this round.
 
 ## What was done
 
@@ -32,7 +32,7 @@ Written on the branch `next-store-parts-5-large`, in the worktree `.claude/workt
 | 1. Size | met | **At a065ec0fb as the spec says:** exactly 200,000,000 bytes in both copies, and with one more nothing was saved. **Since step 5b of the plugin kit there are two limits,** and the criterion is judged by them (comment of 31 December, 18:33 UTC): `large-files`, "records are kept until all has exactly 180,000,000 bytes, and other files until 220,000,000 …", each with one byte more. **Firefox and WebKit by hand,** 3 times of 3 in each, with one copy and the limit of 200,000,000; not repeated with the new limits |
 | 2. What is written | met | `large-files`, "of 110 MB in which 40 parts have changed …": these 40 and the list go into each copy, no value has more memory behind it than its part, and nothing is read |
 | 3. A shop | met | By hand at d95946a6c, three rounds: 21.4, 18.7 and 22.0 MB to each copy in 157 s (limit 25; 0.4.0 had 3,539 to 4,423) |
-| 4. Time | met | In the same rounds, middle 3.7, 3.0 and 3.5 ms (limit 20), 95 of 100 at 5.6, 4.6 and 5.6 ms (limit 60) |
+| 4. Time | met | In the same rounds, middle 3.7, 3.0 and 3.5 ms (limit 20), 95 of 100 at 5.6, 4.6 and 5.6 ms (limit 60). **On Windows,** with made-up changes: middle 12.6 to 12.7 ms, 95 of 100 at 15.2 to 16.8 (the same comment) |
 | 5. Killed at any point | met | `store`, "with two copies nothing that was confirmed is lost …": 100 kills by chance. "a browser killed … of a save: …": four moments for each row of the spec's table, and for one row more. "the control: a list in a transaction of its own is noticed …" and "the control: a part that is left out is noticed" are the two planted faults, and stay in the tests |
 | 6. Both copies | met | `store`, "a copy that refused a part, a cut and a deletion is whole with the next save that it takes", and "when one copy's files are damaged …". `pair`, "a copy that is missing …", "… empty when a visit begins is made whole by a save of one part", "one that is deleted during the visit is not made anew", and the group "the … copy refuses a save, and a later one changes something else" |
 | 7. Two tabs | met | `hold`, "a file in parts goes from tab to tab, and a tab of version 0.4 hands its data on and later says that they are newer". That no two write at once: "a part goes from one to the next …". These tabs have the reader's lock, saving and store, and not LeafPeek itself |
@@ -42,7 +42,7 @@ Written on the branch `next-store-parts-5-large`, in the worktree `.claude/workt
 | 11. Changes are never missed | met | `rust/files/tests/parts.rs`: `whatever_is_done_to_files_what_is_named_makes_the_saved_ones_the_same` has the 10,000 changes by chance, and the tests after it have each case by itself |
 | 12. After a fault | in part | An open shop, and a save under way: `large-files`, "LeafPeek breaks while a shop is open …", both copies and a new reader. Between two pieces: `after-a-fault`, "in Node, when it breaks between two pieces of a file …" shows the old file whole in the broken program and in the next one. **Not shown by a test:** that both copies have it after the next save. That test has no store |
 | 13. Memory | met | By hand at d95946a6c, 136 MB: 687 MB after the start and after 50 s of the shop (limits 750, and 20 more). Not measured again since the faster opening. In Rust: `a_file_that_grows_never_asks_for_a_large_piece_of_memory` in `rust/files/src/memory/tests.rs`. At most 1 MB at once: looked at in `large-files` (criteria 1 and 12) and `whole-chain` |
-| 14. Opening | met on a computer that is not very busy | By hand, `tests/browser/measure/saving.mjs` at c647f3025, three runs of five visits: 1,122 to 1,341 ms (limit 1,500), at a load of 8 to 18. See "What stays open". The first save after the update, d95946a6c: 1,276, 1,631 and 1,308 ms; the reader stood still for 136 and 165 ms for the first copy and 79 and 89 for the second; the program had 560 MB |
+| 14. Opening | met on the development Mac, for which the spec sets its times; on Windows not each time | By hand, `tests/browser/measure/saving.mjs` at c647f3025, three runs of five visits: 1,122 to 1,341 ms (limit 1,500), at a load of 8 to 18. **Windows,** the same script in Edge at 669059ed1 (comment of 31 December, 20:07 UTC): 1,415 to 2,147 ms, and 4 of 15 visits above the limit. See "What stays open". The first save after the update, d95946a6c: 1,276, 1,631 and 1,308 ms; the reader stood still for 136 and 165 ms for the first copy and 79 and 89 for the second; the program had 560 MB |
 | 15. A small player | met | `store`, "a save puts the changed parts and the list into each copy …": a small file goes as one value beside the list, "as version 0.4 did" |
 | 16. Only what was taken counts | met | `keeping`, "when … while it is saved, that save has what was there at its beginning …" and "when … between the first copy and the second …", each with a part, a cut and a deletion |
 | 17. A failed save loses nothing | met | `keeping`, "a cut and a deletion whose save is refused come with the next try …" and "everything is written whole when the refused save lies there all the same" |
@@ -61,6 +61,8 @@ Written on the branch `next-store-parts-5-large`, in the worktree `.claude/workt
 
 - `npm test` at b2b46f7de: 1,969 tests, and 111 in Node.
 - The whole Rust run (1,789), all browser tests (188) and the site's with `test:full`, on the branch `next-kit-5b`, which holds this item up to a065ec0fb. The orchestrator ran and told these; the writer did not see them.
+
+After these runs `main` at dd8393da0 was joined, for the numbers of Windows. It also changes the Market Analyzer's groups of gloves, and nothing of this item. No test was run again for that.
 
 ## What the plan and the spec got wrong
 
@@ -81,7 +83,8 @@ Written on the branch `next-store-parts-5-large`, in the worktree `.claude/workt
 
 ## What stays open
 
-- **Windows.** Its session has to run `tests/browser/measure/saving.mjs`, and `large-files.test.mjs` with the real program, in Edge. No result of either is known to the writer. The kills and the tabs ran there (comment of 31 December, 09:57 UTC).
+- **The opening on Windows** is at the edge of its limit, on a quick computer with little else running: in the middle 1,494, 1,470 and 1,465 ms in three runs, and 4 of 15 visits took 1,553 to 2,147. A slower computer will go over it. What the time goes into there was not looked at.
+- **`large-files.test.mjs` in Edge.** No result of it is known to the writer. The kills and the tabs ran there (comment of 31 December, 09:57 UTC).
 - **The opening on a very busy computer takes longer than the limit.** At a load of 26 to 29, with 77 to 89 % of the processors in use, 110 MB took 2,422 to 3,657 ms. In another run that began at a load of 14, two of five visits took 2,304 and 2,154. The spec sets its times for a computer with nothing else running. Saves kept their limits in both runs.
 - **The opening when the second copy is the better one** was not measured. There are still three readings then.
 - **Nobody has tried it with a player's real records.** All large databases were made up, and the shop in the measurements was a recorded one. The QA plan (comment of 30 December, 18:31 UTC) has the steps for a person.
