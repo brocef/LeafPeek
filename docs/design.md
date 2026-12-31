@@ -4113,6 +4113,7 @@ LeafPeek/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
     debugger/  market/  tracker/   # the bundled plugins that are written in Rust
+    development/           # the Development plugin, for the developers' program alone
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings
