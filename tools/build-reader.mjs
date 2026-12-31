@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { KIND, heldBy } from "./development-words.mjs";
+import { HANDS_OUT, KIND, heldBy } from "./development-words.mjs";
 import { pluginFiles } from "./plugin-files.mjs";
 import { Stop, TREE, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
@@ -104,6 +104,7 @@ export function make(tree = TREE, more = [], build = built) {
 /** The same with the Development plugin and the worker that sends its requests to the local site. */
 export function makeForDevelopment(tree = TREE, build = built) {
   const files = filesOf(tree, [KIND], build, DEVELOPS);
+  if (!files[FILE].includes(HANDS_OUT)) throw new Stop(`${FILE} was built without LeafPeek for development: it has no ${HANDS_OUT}.`);
   return { version: versionOf(tree, files, KIND), files };
 }
 

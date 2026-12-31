@@ -26,10 +26,10 @@
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
 // 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// c03069abe9001ab540335f2e0e975abb0dffdd29ff1ca5cc1b6479b9509229ea web/local-app/reader/development/results.ts
+// 628a55c4b30bf229edc86a8e3abfa8c0a5b1f439c3bb2f1a6a65f91c77e904dd web/local-app/reader/development/results.ts
 // 2fd6a400a01ee1f630af924d1316b448ed7ca00d77606561ba8f7e89a889d1ed web/local-app/reader/development/worker.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 58eafe531c52653c5a312377fc918ab73941b59092aecedc5871e7df6186fd5d the rest of this file
+// de4e055578bc7dee85fb6ee1cc8972faea10a88862e89262e9c762a78e6ffce7 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -169,7 +169,7 @@ var LARGEST = 1e6;
 function whole(most, ...numbers) {
 	for (const number of numbers) if (!Number.isSafeInteger(number) || number < 0 || number > most) throw new RangeError(`${number} is no whole number from 0 to ${most}`);
 }
-var MOST = 2 ** 32 - 1;
+var MOST$1 = 2 ** 32 - 1;
 /** One program that runs, with a memory of its own. */
 var Running = class {
 	offered;
@@ -261,11 +261,11 @@ var Running = class {
 	}
 	/** Where it stands in the program. It holds until the next call. */
 	piece(path, at) {
-		whole(MOST, at);
+		whole(MOST$1, at);
 		return this.answer(this.given([utf8(path)], () => this.offered.page_piece(at)));
 	}
 	take(path, size, at, bytes) {
-		whole(MOST, size, at);
+		whole(MOST$1, size, at);
 		const name = utf8(path);
 		this.answer(this.given([name, bytes], () => this.offered.page_take(name.length, size, at)));
 	}
@@ -3535,63 +3535,76 @@ function work(gets, takes) {
 /** The header in which the secret of the site's run goes back to it. */
 var SECRET = "X-LeafPeek-Development";
 var LONGEST = 300;
+var LIMIT = 9e4;
+/** Requests that may be there at once, the one under way among them. Each can hold a whole picture. */
+var MOST = 4;
 /** What went wrong, in words for the panel. */
 var Failed = class extends Error {};
 var why = async (answer) => (await answer.text().catch(() => "")).trim().split("\n")[0].slice(0, LONGEST) || `it answered with ${answer.status}`;
-/** The keeper's answer to one request, as text. It fails with `Failed` alone. */
-async function saved(address, request) {
-	const gone = () => new Failed("Nothing was saved: the local site does not answer.");
-	const secret = await fetch(address, { cache: "no-store" }).catch(() => {
-		throw gone();
-	});
-	if (!secret.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(secret)}).`);
-	const its = (await secret.text().catch(() => {
-		throw gone();
-	})).trim();
-	const broke = () => new Failed("The connection to the local site broke: it may still have been saved.");
-	const answer = await fetch(address, {
-		method: "POST",
-		cache: "no-store",
-		headers: {
-			[SECRET]: its,
-			"Content-Type": "application/octet-stream"
-		},
-		body: request
-	}).catch(() => {
-		throw broke();
-	});
-	if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
-	const text = await answer.text().catch(() => {
-		throw broke();
-	});
-	let told;
-	try {
-		told = JSON.parse(text);
-	} catch {
-		throw new Failed("The local site's answer cannot be understood: it may still have been saved.");
-	}
-	if (typeof told.wrong === "string") throw new Failed(`Nothing was saved: ${told.wrong}.`);
-	if (!Array.isArray(told.answers)) throw new Failed("The local site's answer cannot be understood: it may still have been saved.");
-	return text;
-}
 /** What the plugin asked for, from the head of the request (rust/keeper/src/speaks.rs). */
 function askedFor(request) {
 	const length = new DataView(request).getUint32(0, true);
 	return JSON.parse(new TextDecoder().decode(new Uint8Array(request, 4, length))).ask;
 }
-/** The answer that the plugin gets when none came from the keeper. To its question for the tasks it is told that nothing can be saved, and why: else it would wait for the tasks for ever. */
+/** The question for the tasks, as the page's program would write it. */
+function forTheTasks() {
+	const head = new TextEncoder().encode(JSON.stringify({ ask: {
+		type: "collect",
+		kind: "tasks"
+	} })), bytes = new Uint8Array(4 + head.length);
+	new DataView(bytes.buffer).setUint32(0, head.length, true);
+	bytes.set(head, 4);
+	return bytes.buffer;
+}
+/** Whether the one that was asked for is among the answers. */
+var isAnswered = ({ kind, number }, answers) => answers.some((one) => kind === "tasks" ? one?.type === "tasks" : one?.type === "collected" && one.number === number);
+/** Asks the site, and has `does` read the answer, both within the limit. It is never led to another address. */
+async function asks(address, how, does) {
+	const limit = new AbortController(), late = setTimeout(() => limit.abort(), LIMIT);
+	try {
+		return await does(await fetch(address, {
+			...how,
+			cache: "no-store",
+			redirect: "error",
+			signal: limit.signal
+		}));
+	} finally {
+		clearTimeout(late);
+	}
+}
+/** The keeper's answer to one request, as text. It fails with `Failed` alone. */
+async function saved(address, request) {
+	const as = (sentence) => (error) => {
+		throw error instanceof Failed ? error : new Failed(sentence);
+	};
+	const secret = await asks(address, {}, async (answer) => {
+		if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
+		return (await answer.text()).trim();
+	}).catch(as("Nothing was saved: the local site does not answer."));
+	return asks(address, {
+		method: "POST",
+		headers: {
+			[SECRET]: secret,
+			"Content-Type": "application/octet-stream"
+		},
+		body: request
+	}, async (answer) => {
+		if (answer.status >= 500) throw new Failed(`The local site failed (${await why(answer)}): it may still have been saved.`);
+		if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
+		const text = await answer.text(), unclear = "The local site's answer cannot be understood: it may still have been saved.";
+		const told = await Promise.resolve(text).then((its) => JSON.parse(its)).catch(as(unclear));
+		if (typeof told?.wrong === "string") throw new Failed(`Nothing was saved: ${told.wrong}.`);
+		if (!Array.isArray(told?.answers) || !isAnswered(askedFor(request), told.answers)) throw new Failed(unclear);
+		return text;
+	}).catch(as("The connection to the local site broke: it may still have been saved."));
+}
+/** The answer that the plugin gets when none came from the keeper. To its question for the tasks it is told that nothing can be saved, and why: else it would wait for them for ever. Without a list the panel keeps the one it has. */
 function failed(request, text) {
 	const { kind, task = "", number } = askedFor(request);
 	const answer = kind === "tasks" ? {
 		type: "tasks",
-		folder: "",
-		missing: false,
-		pictures: "browser",
 		collects: false,
-		why: `${text} Turn this plugin off and on again to try once more.`,
-		tasks: [],
-		problems: [],
-		leftovers: 0
+		why: `${text} Turn this plugin off and on again to try once more.`
 	} : {
 		type: "collected",
 		task,
@@ -3605,11 +3618,20 @@ function failed(request, text) {
 }
 /** Sends each request to this address, and hands back what came of it. */
 function resultsTo(address) {
-	let before = Promise.resolve();
+	let before = Promise.resolve(), there = 0;
 	return (request, answer) => {
+		if (there >= MOST) return answer(failed(request, "Nothing was saved: earlier requests still wait."));
+		there += 1;
 		before = before.then(async () => {
-			answer(await saved(address, request).catch((error) => failed(request, error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`)));
-		}).catch((error) => console.error(error));
+			try {
+				answer(await saved(address, request));
+			} catch (error) {
+				answer(failed(request, error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`));
+				if (askedFor(request).kind !== "tasks") await saved(address, forTheTasks()).then(answer, () => void 0);
+			}
+		}).catch((error) => console.error(error)).finally(() => {
+			there -= 1;
+		});
 	};
 }
 // reader/development/worker.ts

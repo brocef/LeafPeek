@@ -135,7 +135,11 @@ At this step the tests are seen to fail on copies with a word written in, and th
 **As it was built** (2026-12-31):
 
 - **A request without a fresh picture goes out all the same,** without one. The keeper refuses it in the collector's words and writes the line of that, as it does for `leafpeek run`. The page decides nothing.
-- **The worker makes the answer when none came** (`results.ts`): `collected` with `failed` and the request's number. To the question for the tasks it answers `tasks` with `collects` false and the reason, since the panel would else wait for them for ever.
+- **The worker makes the answer when none came** (`results.ts`): `collected` with `failed` and the request's number. To the question for the tasks it answers `tasks` with `collects` false and the reason, since the panel would else wait for them for ever. That message has no list, so the panel keeps the one it has, and shows the reason in red.
+- **After such an answer the worker asks for the tasks once by itself,** since the count can have changed. It hands them on only when they come.
+- **The worker gives a request up after 90 seconds,** the plugin after 60 at most. At most four are there at once, since each can hold a whole picture; the next is refused at once.
+- **"Nothing was saved" is said only where that is sure:** no secret, a refusal (4xx), or the keeper's `wrong`. After an answer of 500 or more, a broken connection, or an answer without the one that was asked for, it "may still have been saved".
+- **A plugin from a file with this plugin's name** takes its place, but never the right to collect. That comes back with LeafPeek's own.
 - **It asks for the secret before each request,** so a site that was started again is no trouble. The header is `X-LeafPeek-Development`, and the secret is the whole text of the answer to `GET`. A refusal by the site is shown with the first line of its text.
 - **From which computer the pictures come** is known only once a share has begun, after the plugin's start. So the page's program asks for the tasks once more then, and puts `pictures_from` into the message `tasks` for the plugin, which leaves out the other computer's tasks from there on.
 - **A stop goes nowhere:** a page records nothing. The plugin sends one at each start.

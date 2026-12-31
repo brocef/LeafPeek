@@ -16,6 +16,9 @@ export const KIND = "development";
 /** The name in a reader's folder under which the local site takes what is to be saved. An unusual one, so that it can be looked for as well. */
 export const ADDRESS = "development-results";
 
+/** A name of the program that hands requests over, which no other has. The worker of every reader asks for it, so it is no word to look for in one. */
+export const HANDS_OUT = "page_handed_out";
+
 /** Texts of the plugin and of the collector, each with the source that writes it. They have to stand there whole, so that the finished program holds them whole too. */
 export const SOURCES = {
   "Unrecognized element": "rust/development/src/menu.rs",

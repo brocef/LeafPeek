@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { FILE, archiver, bare, forPlayers, lacksClang, make, makeForDevelopment, put, versionOf } from "../../tools/build-reader.mjs";
-import { ADDRESS, KIND, WORDS } from "../../tools/development-words.mjs";
+import { ADDRESS, HANDS_OUT, KIND, WORDS } from "../../tools/development-words.mjs";
 import { pluginFiles } from "../../tools/plugin-files.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
@@ -143,12 +143,13 @@ test("the whole tool finishes no reader whose program holds a word of LeafPeek f
 });
 
 test("a reader for development has the worker that knows where its requests go, and is refused for players over that alone", { skip: cargo ? false : "there is no cargo here" }, () => {
-  const program = () => Buffer.concat([HEAD, Buffer.from("nothing of it")]), asked = [];
+  const program = () => Buffer.concat([HEAD, Buffer.from(HANDS_OUT)]), asked = [];
   const { version, files } = makeForDevelopment(TREE, (_, more) => (asked.push(more), program())), players = make(TREE, [], program).files;
   assert.deepEqual([asked, version.includes(`-${KIND}-`)], [[[KIND]], true]);
   assert.deepEqual(Object.keys(files).sort(), Object.keys(players).sort());
   assert.deepEqual(Object.keys(files).filter((name) => !files[name].equals(players[name])), ["worker.js"]);
   assert.throws(() => forPlayers(files), says(`worker.js holds "${ADDRESS}"`));
+  assert.throws(() => makeForDevelopment(TREE, () => HEAD), says("was built without LeafPeek for development"));
 });
 
 test("an option that it does not know ends the command", () => {

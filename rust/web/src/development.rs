@@ -24,13 +24,14 @@ const PLUGINS: &str = "/development";
 const NAME: &str = "development";
 const YAML: &str = include_str!("../../../leafpeek/devtools/development/plugin.yaml");
 
-/// The folder that the plugin's manifest lies in, for the host, and the manifest itself.
+/// The folder that the plugin's manifest lies in, for the host, and the manifest itself. The host lets what it finds in that folder collect; said here too, since the plugin starts from this manifest
+/// again after a file stood in for it.
 pub fn plugin(log: &Log) -> Result<(PathBuf, Manifest), String> {
     let (files, folder) = (Memory::new(|| 0.0), PathBuf::from(PLUGINS));
     let its = folder.join(NAME);
     files.make_folders(&its).and_then(|()| files.write(&its.join("plugin.yaml"), YAML.as_bytes())).map_err(|error| error.to_string())?;
     let found = find(&files, std::slice::from_ref(&folder), Path::new("python"), log).pop().ok_or("the Development plugin has no manifest")?;
-    Ok((folder, Manifest { own: true, ..found }))
+    Ok((folder, Manifest { own: true, collects: true, ..found }))
 }
 
 /// A request that nobody has fetched yet.
@@ -420,5 +421,36 @@ mod tests {
         page.call(br#"["start", "a test", false]"#).unwrap();
         assert!(!page.call(br#"["step"]"#).unwrap().contains("Development"));
         assert_eq!((page.handed_out(), page.call(br#"["handed_in", "{\"answers\": []}"]"#)), (Vec::new(), Err("nothing was handed out".to_owned())));
+    }
+
+    /// A file with the plugin's name takes its place as it would any other's, but never the right to have something saved. That comes back with LeafPeek's own.
+    #[test]
+    fn a_file_that_stands_in_for_the_plugin_may_not_collect_and_after_it_leafpeek_s_own_may_again() {
+        let mut tried = Tried::sharing();
+        tried.call(r#"["apart", true]"#);
+        let file = "/* leafpeek-plugin\nname: development\ntitle: Mine\nversion: 1.0.0\nkit: 1\nreads: []\n*/\n";
+        let look = Json::parse(&tried.page.plugin_file(file.as_bytes(), 0).unwrap()).unwrap();
+        let agreed = Object::new().with("checksum", look.get("checksum").unwrap().clone()).with("agreed", look.get("new").unwrap().clone()).with("copy", false);
+        let asked = Json::from(agreed).written();
+        tried.page.plugin_file(format!("{asked}{file}").as_bytes(), asked.len()).unwrap();
+        let told = Json::parse(&tried.page.call(br#"["handle"]"#).unwrap()).unwrap();
+        let does = told.get("plugins").and_then(Json::list).unwrap();
+        let channel = does.iter().find_map(|one| one.get("start")?.whole()).unwrap();
+        tried.page.heard(channel, br#"{"type": "ready", "protocol": 1}"#).unwrap();
+        let hello = does.iter().find_map(|one| one.get("text")?.text().filter(|text| text.contains("hello"))).unwrap();
+        assert!(!hello.contains("tasks_folder") && !hello.contains("pictures_from"), "{hello}");
+        for kind in ["capture", "report", "tasks"] {
+            tried.page.heard(channel, format!(r#"{{"type": "collect", "kind": "{kind}", "task": "shops", "amount": 3, "number": 1}}"#).as_bytes()).unwrap();
+        }
+        assert_eq!(tried.kinds(), Vec::<String>::new());
+
+        tried.call(r#"["go_back", "development"]"#);
+        tried.call(r#"["handle"]"#);
+        tried.after(3.0, r#"["again"]"#); // it had 2 seconds to save
+        tried.picture();
+        assert_eq!(tried.kinds(), ["tasks"]);
+        tried.answer(TASKS);
+        tried.press("Capture");
+        assert_eq!(text(with_the_picture(&tried, 0.0).get("ask").unwrap(), "kind"), "capture");
     }
 }
