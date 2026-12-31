@@ -83,8 +83,8 @@ for (const pages of windows) {
   }
   told.windows.push({ pages, at, fault, ...(fault && after(program)) });
 }
-// Files fill the memory, all but a little, and then something is done. The larger ones come first, so that the holes between them are filled too.
-const FILLS = [1_000_000, 100_000, 10_000, 1000, 100];
+// Files fill the memory, all but a little, and then something is done. The larger ones come first. The others are smaller than a piece of 64 KB: a file above that takes up whole pieces, so its size would not say how much is left.
+const FILLS = [1_000_000, 20_000, 2000, 200, 20];
 for (const pages of rooms) {
   const module = await withPages(pages);
   /** LeafPeek with so many more files of each size, or null when it broke over them. */

@@ -15,6 +15,7 @@ The spec says what and why. "Criterion" is a number of its list. All commands ru
 | 7 | Documents | 6 |
 
 - **Each step leaves a tree that builds and passes its tests.** Steps 2 and 3 say how `Keeping` reads and saves until step 4.
+- **No version is given out between steps 2 and 4.** Until step 4 `readWhole` in `rust.ts` holds a file that is saved twice: its pieces, and the whole.
 - **Steps 1 and 2 can be built side by side,** and 3 beside 2 once 1 is in.
 - **The kit's step 3b (`next-kit-3b`) has to be in before step 2 begins.** It changes `rust.ts`, `work.ts`, `page.rs`, `page_exports.rs` and `in_browser.rs`, all of which step 2 or 4 changes too.
 - **`next-collected` need not be waited for.** It still changes `rust/files/src/memory.rs` beside `main`: files that somebody holds, by their path, in a list of their own. It does not touch how bytes lie there. Whoever comes second merges and runs `cargo dev test files`. Its new `hold` makes a file through `write_new_private`, so that goes through the one place of step 2 by itself.
@@ -42,13 +43,14 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - A change of the size alone gives the file a new "changed". A new entry gets a new "made", and so does each file that `rename` moves to a path where no file was, also below a folder. Without that it would keep its old numbers under a name that was never saved. A removal counts up too.
 - A write of the same bytes changes no number, but the file's time, as today.
 - `look_at` gives one piece at a time.
-- `Found` gets `version`, the file's "changed". `walk` gives the folder's counter with the list, from under the same lock. New: `changed_since(path, version)`: the parts whose number is greater, and whether these are all because "made" is greater.
+- `Found` gets `version`, the file's "changed". New: `state` gives the folder's counter with the list, from under the same lock; `walk` stays, the list alone, since many tests use it. New: `changed_since(path, version)`: the parts whose number is greater, and whether these are all because "made" is greater.
 - New: `take(path, size, at, bytes)` for a file that comes in pieces. They lie beside the files, in no list, until the last one; then the file takes its place in one step.
   - The first piece asks for all memory, so that a refusal shows early. The later ones can end the program all the same, since each access calls `needs_memory`.
   - An empty file has one piece without bytes, which is its first and its last.
   - One file comes at a time. A piece at 0 always begins anew and lets go of what is unfinished, also when it is for the same path. Any other piece that does not follow the one before is refused.
   - New: `let_go()` gives back what is unfinished, and the start of LeafPeek does so too. `Keeping` calls it after a damaged file, and `clear` includes it. Step 5a of the kit calls it when a plugin ends in the middle of a file.
-- The rule of `all()` stays: nothing is asked for while the lock is held that can end the program.
+  - **Step 5a refuses a size above its limit before the first piece.** The first piece asks for all memory: one byte of a file said to have 4,294,967,295 was refused in a trial, but by then the program's memory had grown to 4,295 MB, and it never shrinks.
+- The rule of `all()` stays: nothing is asked for while the lock is held that can end the program. For that, `Pieces::ask` also sees that 64 KB are left behind the bytes (spec, Design 5).
 
 ### Between the program and the worker
 
@@ -67,9 +69,11 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - `tests/reader_page/broken.js`, which waits for a break inside `page_file`: now inside `page_piece`
   - `official-web-app/test/real-reader.ts`, which calls `page_put_back`: now `page_take`
   - `web/library/test/reader/rust.test.ts`, whose made-up program has both names
+  - `tests/reader_page/full.mjs`, which fills the program's memory with files of five sizes, all but a little, and then does something. The test wants at least 40 cases in which the program really breaks, so that it cannot pass by looking at almost nothing. With files in pieces only 24 were left: one of 100,000 bytes now takes two whole pieces of 64 KB, and after those no smaller file fitted any more, so there were fewer cases. The sizes below 1,000,000 are now 20,000, 2,000, 200 and 20 in place of 100,000, 10,000, 1,000 and 100, which gave 47 in a trial. The 40 stays. No file was lost with either.
 - **Tests in Rust:**
   - `rust/files/tests/both.rs` goes on as it is: memory and disk behave alike.
-  - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13), with an allocator that counts; a refused piece of memory leaves the file as it was.
+  - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13); a refused piece of memory leaves the file as it was.
+  - These last two are in `rust/files/src/memory/tests.rs`, without an allocator that counts: that needs `unsafe`, which the repository allows in the system's packages alone (`rust/dev/tests/repository/rules.rs`). All room for files' bytes is asked for in two functions of `pieces.rs`, and in tests these tell how much was asked for and can refuse it. What is asked for past them is not seen there; the measurement by hand in step 6 sees it.
   - In the same file, for `take`: before the last piece the old file, the list and the numbers are as they were; with it only the parts with other bytes get a number; a piece out of order; a next file; an empty file over a full one; the same path begun again; `let_go` gives the memory back, and the old file stays.
   - `rust/host/tests/handed.rs` and `breaks.rs`.
 - **Tests with the real program:** `after-a-fault.test.mjs` passes with its checks unchanged. New there: the program breaks between two pieces over an old file (`breaks.mjs` with "stack" at the second `page_take`). The old file is whole, before and after `anew` (criterion 12).

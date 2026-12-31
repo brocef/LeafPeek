@@ -9,7 +9,9 @@ type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Rec
 let given: Given, room: string, answers: (text: string) => string | Uint8Array, well: number, buffer: ArrayBuffer;
 const ROOM = 16, ANSWER = 5000, TOP = 900;
 const PICTURE = 7000;
-let stack: { value: number }, freed: number, forgotten: number;
+let stack: { value: number }, freed: number, forgotten: number, letGo: number;
+/** The calls for a file, with their numbers. */
+let asked: (string | number)[][];
 const put = (what: string | Uint8Array, at = ANSWER) => {
   const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
   new Uint8Array(buffer, at, bytes.length).set(bytes);
@@ -19,7 +21,7 @@ const put = (what: string | Uint8Array, at = ANSWER) => {
 beforeEach(() => {
   buffer = new ArrayBuffer(10_000);
   stack = { value: TOP };
-  [well, freed, forgotten] = [1, 0, 0];
+  [well, freed, forgotten, letGo, asked] = [1, 0, 0, 0, []];
   answers = () => "";
   let length = 0;
   const call: Asked = () => {
@@ -33,11 +35,12 @@ beforeEach(() => {
     }
     return put(said);
   };
+  const number = (name: string): Asked => (...numbers) => (asked.push([name, ...numbers]), call());
   vi.stubGlobal("WebAssembly", { Instance: class {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_heard: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
+      page_call: call, page_heard: call, page_picture: call, page_files: call, page_changed: number("changed"), page_piece: number("piece"), page_take: number("take"), page_clear: call, page_let_go: () => void (letGo += 1),
       page_picture_room: () => PICTURE, page_picture_copied: call, page_picture_as_it_is: call, page_off_the_last: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
@@ -108,9 +111,9 @@ test("a call that is refused says why, and the next one is made", () => {
 // tests/browser/after-a-fault.test.mjs has the same with the real program
 test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["it says nothing", null, "LeafPeek broke (unreachable)."]])("after it broke and %s, nothing more is asked of it, the reason stays, and its files can still be had", (_, place, reason) => {
   const running = made();
-  let asked = 0;
+  let count = 0;
   answers = () => {
-    asked += 1;
+    count += 1;
     stack.value = 3;
     if (place) given.worker.broke!(ANSWER, put(place));
     throw new Error("unreachable");
@@ -120,19 +123,20 @@ test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["i
     expect(again).toThrow(reason);
   }
   running.forgetRoom(); // nothing is asked of it for that either
-  expect([asked, stack.value, freed, forgotten]).toEqual([1, TOP, 1, 0]); // and what was held back for its files is there for them
-  answers = () => '[{"path": "a", "size": 1, "changed": 2.0}]';
-  expect(running.walk()).toEqual([{ path: "a", size: 1, changed: 2 }]);
+  expect([count, stack.value, freed, forgotten]).toEqual([1, TOP, 1, 0]); // and what was held back for its files is there for them
+  answers = () => '{"version": 3, "files": [{"path": "a", "size": 1, "changed": 2.0, "version": 3}]}';
+  expect(running.state()).toEqual({ version: 3, files: [{ path: "a", size: 1, changed: 2, version: 3 }] });
 });
 
-test.each([["walk", (running: Running) => running.walk()], ["readFile", (running: Running) => running.readFile("a")], ["writeFile", (running: Running) => running.writeFile("a", new Uint8Array(1))]] as const)(
+const ASKS: [string, (running: Running) => unknown][] = [["state", (running) => running.state()], ["changed", (running) => running.changed("a", 1)], ["piece", (running) => running.piece("a", 0)], ["take", (running) => running.take("a", 1, 0, new Uint8Array(1))], ["clear", (running) => running.clear()]];
+test.each(ASKS)(
   "a break in %s is one of the program, and its files can be asked for once more", (_, asks) => {
     const running = made();
     answers = () => { throw new Error("unreachable"); };
     expect(() => asks(running)).toThrow(Broke);
-    answers = () => "[]";
+    answers = () => "{}";
     expect(() => running.call("step")).toThrow("LeafPeek broke (unreachable).");
-    expect(running.walk()).toEqual([]);
+    expect(running.state()).toEqual({});
     expect(freed).toBe(1);
   });
 
@@ -140,21 +144,58 @@ test("a file that is not there is no break", () => {
   const running = made();
   answers = () => "no such file";
   well = 0;
-  expect(() => running.readFile("a")).toThrow("no such file");
+  expect(() => running.piece("a", 0)).toThrow("no such file");
   well = 1;
   answers = () => "goes on";
   expect(running.call("step")).toBe("goes on");
 });
 
-test("a file's bytes are a copy, and a written one goes with its path before it", () => {
-  const running = made(), bytes = Uint8Array.of(0, 255, 7);
-  answers = () => bytes;
-  const read = running.readFile("a/b");
-  expect(room).toBe("a/b");
+test("a file goes in and out in pieces, with its path before each", () => {
+  const { folder } = programOf(null as unknown as WebAssembly.Module), whole = Uint8Array.from({ length: 5 }, (_, n) => 250 + n);
+  answers = () => whole.subarray(asked.at(-1)![1] as number, (asked.at(-1)![1] as number) + 2);
+  const read = folder.read("a/é"), piece = folder.piece("a/é", 4);
+  expect([asked, room]).toEqual([[["piece", 0], ["piece", 2], ["piece", 4], ["piece", 5], ["piece", 4]], "a/é"]);
+  asked = [];
+  answers = () => '{"all": false, "parts": [3]}';
+  expect(folder.changed("a", 7)).toEqual({ all: false, parts: [3] });
   answers = () => "something else";
-  running.writeFile("é", Uint8Array.of(65));
-  expect(room).toBe("éA");
-  expect(read).toEqual(bytes);
+  folder.take("é", 9, 3, Uint8Array.of(65));
+  expect([asked, room]).toEqual([[["changed", 7], ["take", 2, 9, 3]], "éA"]);
+  folder.letGo();
+  folder.clear();
+  expect(letGo).toBe(1);
+  expect([read, piece]).toEqual([whole, whole.subarray(4)]); // copies: other things have stood there since
+});
+
+test("a large file is cut into pieces of less than 1 MB, and an empty one has one", () => {
+  buffer = new ArrayBuffer(1_100_000);
+  const { folder } = programOf(null as unknown as WebAssembly.Module);
+  for (const size of [0, 983_040, 983_041]) folder.write("a", new Uint8Array(size));
+  expect(asked).toEqual([["take", 1, 0, 0], ["take", 1, 983_040, 0], ["take", 1, 983_041, 0], ["take", 1, 983_041, 983_040]]);
+});
+
+test.each([-1, 0.5, NaN, Infinity, 2 ** 32])("the program is not asked with %s as a size or a place", (wrong) => {
+  const { folder } = programOf(null as unknown as WebAssembly.Module), bytes = new Uint8Array(1);
+  for (const asks of [() => folder.piece("a", wrong), () => folder.take("a", wrong, 0, bytes), () => folder.take("a", 1, wrong, bytes)]) expect(asks).toThrow(RangeError);
+  if (wrong !== 2 ** 32) expect(() => folder.changed("a", wrong)).toThrow(RangeError); // the folder's numbers may be higher
+  expect(asked).toEqual([]);
+  answers = () => "goes on"; // and that was no break
+  expect(folder.piece("a", 2 ** 32 - 1).length).toBe(7);
+});
+
+test("another program gets the files piece by piece, also an empty one, and has another number", () => {
+  const { folder, anew } = programOf(null as unknown as WebAssembly.Module), files = [{ path: "a", size: 3 }, { path: "b", size: 0 }], taken: string[] = [];
+  const before = folder.program;
+  answers = (text) => {
+    const [call, at] = asked.at(-1) ?? [];
+    if (call === undefined) return JSON.stringify({ version: 2, files });
+    if (call === "take") return taken.push(text), "";
+    return text === "a" ? "xyz".slice(at as number, (at as number) + 2) : "";
+  };
+  anew!();
+  expect(asked).toEqual([["piece", 0], ["take", 1, 3, 0], ["piece", 2], ["take", 1, 3, 2], ["piece", 3], ["piece", 0], ["take", 1, 0, 0]]);
+  expect(taken).toEqual(["axy", "az", "b"]);
+  expect(folder.program).not.toBe(before);
 });
 
 test("a line goes to its function of the console", () => {

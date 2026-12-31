@@ -134,7 +134,7 @@ impl Played {
     }
 
     fn log(&self, of: &str) -> String {
-        look_at_file(&self.files, &format!("logs/{of}.log"), |bytes| String::from_utf8_lossy(bytes).into_owned()).unwrap()
+        look_at_file(&self.files, &format!("logs/{of}.log"), 0, |bytes| String::from_utf8_lossy(bytes).into_owned()).unwrap()
     }
 
     /// One plugin's entry in the last view.
