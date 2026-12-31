@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use types::ui::check::{LONGEST_GROUP, MOST_GROUPS};
+use types::ui::check::{LONGEST_GROUP, MOST_GROUPS, steers};
 use yaml::{Data, Id, Item};
 
 use super::write::{digits, excerpt, shape, too_long};
@@ -12,11 +12,11 @@ const TYPES: [(&str, Type); 4] = [("boolean", Type::Boolean), ("integer", Type::
 const KEYS: [&str; 7] = ["type", "default", "description", "minimum", "maximum", "restart", "local"];
 /// Letters.
 const LONGEST_NAME: usize = 40;
-const LONGEST_DESCRIPTION: usize = 200;
+pub(crate) const LONGEST_DESCRIPTION: usize = 200;
 /// YAML reads these as true, false or nothing.
-const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
+pub(crate) const YAML_WORDS: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /// Was one that every plugin had, until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's.
-const KEPT_BACK: &str = "shown";
+pub(crate) const KEPT_BACK: &str = "shown";
 
 /// The settings an owner declares, in the order declared, and why any were left out. `block` is None where there is none.
 pub fn declarations(data: &Data, block: Option<Id>, owner: &str, core: bool) -> (Vec<Setting>, Vec<String>) {
@@ -34,6 +34,9 @@ pub fn groups(data: &Data, block: Option<Id>, owner: &str) -> (Vec<Group>, Vec<S
             return Err("a group has only a description and shown".to_string());
         }
         let description = described(data, entry, LONGEST_GROUP)?;
+        if steers(&description) {
+            return Err("its description has a hidden sign, such as one that turns the writing direction".to_string());
+        }
         let shown = truth(data, entry, "shown", true)?;
         if before == MOST_GROUPS {
             return Err(format!("a plugin has at most {MOST_GROUPS}"));

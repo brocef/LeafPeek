@@ -15,7 +15,7 @@ use leafpeek_reader::player_shop::PlayerShopWindow;
 use leafpeek_reader::showable::showable;
 use leafpeek_reader::to_sell::ToSellWindow;
 use made::{ALL, COVER, Chance, Drawing, NOTHING, Parts, SHOP, SHOP_LINE, WHITE, WINDOW, WINDOW_LINE, ink, places};
-use picture::{LetterSet, Mask, Pixels};
+use picture::{Area, LetterSet, Mask, Pixels};
 use types::{Analysis, PlayerShop, Value};
 
 const WINDOWS: LetterSet = LetterSet::Windows;
@@ -38,7 +38,11 @@ fn told(analysis: &Analysis) -> (Option<String>, String) {
 }
 
 fn answer(drawing: &Drawing) -> (Option<String>, String) {
-    told(&read_from(&drawing.pixels(), WINDOWS, false, None))
+    answer_in(drawing, WINDOWS)
+}
+
+fn answer_in(drawing: &Drawing, letters: LetterSet) -> (Option<String>, String) {
+    told(&read_from(&drawing.pixels(), letters, false, None))
 }
 
 fn only(answer: &str) -> (Option<String>, String) {
@@ -51,49 +55,55 @@ fn shop_of(analysis: &Analysis) -> &PlayerShop {
 }
 
 /// A shop with one name and the window with another.
-fn both(shop: &str, window: &str) -> Drawing {
+fn both(shop: &str, window: &str, letters: LetterSet) -> Drawing {
     let mut drawing = Drawing::new();
-    drawing.shop(SHOP, shop, true, WINDOWS);
-    drawing.window(WINDOW, window, ALL, WINDOWS);
+    drawing.shop(SHOP, shop, true, letters);
+    drawing.window(WINDOW, window, ALL, letters);
     drawing
 }
 
 #[test]
 fn a_cut_name_is_given_by_the_window() {
-    let mut chance = Chance(1);
-    for _ in 0..60 {
-        let name = chance.cut_name(WINDOWS);
-        let mut alone = Drawing::new();
-        alone.shop(SHOP, &name, true, WINDOWS);
-        let analysis = read_from(&alone.pixels(), WINDOWS, false, None);
-        let shop = shop_of(&analysis);
-        assert_eq!((&shop.seller, shop.seller_unread.as_deref(), shop.seller_info), (&None, Some("in_view"), true), "{name}");
-        assert_eq!(told(&analysis), only("not_open"));
-        // As it is written where a shop's own line reads
-        let written = leafpeek_reader::names::with_capital_i(&name).unwrap_or_else(|| name.clone());
-        assert_eq!(answer(&both(&name, &name)), (Some(written), "same".to_owned()), "{name}");
+    for letters in BOTH {
+        let mut chance = Chance(1);
+        for _ in 0..60 {
+            let name = chance.cut_name(letters);
+            let mut alone = Drawing::new();
+            alone.shop(SHOP, &name, true, letters);
+            let analysis = read_from(&alone.pixels(), letters, false, None);
+            let shop = shop_of(&analysis);
+            assert_eq!((&shop.seller, shop.seller_unread.as_deref(), shop.seller_info), (&None, Some("in_view"), true), "{name}");
+            assert_eq!(told(&analysis), only("not_open"));
+            // As it is written where a shop's own line reads
+            let written = leafpeek_reader::names::with_capital_i(&name).unwrap_or_else(|| name.clone());
+            assert_eq!(answer_in(&both(&name, &name, letters), letters), (Some(written), "same".to_owned()), "{name}");
+        }
     }
 }
 
 #[test]
 fn a_capital_i_is_written_as_the_shop_writes_it() {
-    for name in ["Ironlady", "lIlIlIl", "Willow", "KIllER", "Vl"] {
-        let mut shop = Drawing::new();
-        shop.shop(SHOP, name, true, WINDOWS);
-        let analysis = read_from(&shop.pixels(), WINDOWS, false, None);
-        let seller = shop_of(&analysis).seller.clone();
-        assert!(seller.is_some(), "{name}");
-        let window = answer(&both(name, name));
-        assert_eq!(window, if name.len() < 3 { only("not_enough") } else { (seller, "same".to_owned()) }, "{name}");
+    for letters in BOTH {
+        for name in ["Ironlady", "lIlIlIl", "Willow", "KIllER", "Vl"] {
+            let mut shop = Drawing::new();
+            shop.shop(SHOP, name, true, letters);
+            let analysis = read_from(&shop.pixels(), letters, false, None);
+            let seller = shop_of(&analysis).seller.clone();
+            assert!(seller.is_some(), "{name}");
+            let window = answer_in(&both(name, name, letters), letters);
+            assert_eq!(window, if name.len() < 3 { only("not_enough") } else { (seller, "same".to_owned()) }, "{name}");
+        }
     }
 }
 
 #[test]
 fn another_name_is_told_without_the_name() {
-    let mut chance = Chance(2);
-    for _ in 0..60 {
-        let (shop, window) = (chance.cut_name(WINDOWS), chance.cut_name(WINDOWS));
-        assert_eq!(answer(&both(&shop, &window)), only("other"), "{shop} {window}");
+    for letters in BOTH {
+        let mut chance = Chance(2);
+        for _ in 0..60 {
+            let (shop, window) = (chance.cut_name(letters), chance.cut_name(letters));
+            assert_eq!(answer_in(&both(&shop, &window, letters), letters), only("other"), "{shop} {window}");
+        }
     }
 }
 
@@ -256,28 +266,32 @@ fn hardly_any_window_of_another_player_passes() {
 /// Criterion 4, the shape of case B: no name comes of two parts.
 #[test]
 fn a_name_that_is_whole_in_neither_window_is_not_given() {
-    let mut chance = Chance(4);
-    for _ in 0..60 {
-        let name = chance.name(6);
-        let (in_shop, in_window) = (places(&name, 85, WINDOWS), places(&name, 106, WINDOWS));
-        let mut drawing = both(&name, &name);
-        drawing.cover(SHOP, SHOP_LINE, in_shop[3].0..85);
-        drawing.cover(WINDOW, WINDOW_LINE, 0..in_window[1].1);
-        assert_eq!(answer(&drawing), only("not_enough"), "{name}");
+    for letters in BOTH {
+        let mut chance = Chance(4);
+        for _ in 0..60 {
+            let name = chance.name(6);
+            let (in_shop, in_window) = (places(&name, 85, letters), places(&name, 106, letters));
+            let mut drawing = both(&name, &name, letters);
+            drawing.cover(SHOP, SHOP_LINE, in_shop[3].0..85);
+            drawing.cover(WINDOW, WINDOW_LINE, 0..in_window[1].1);
+            assert_eq!(answer_in(&drawing, letters), only("not_enough"), "{name}");
+        }
     }
 }
 
 #[test]
 fn a_name_covered_in_the_shop_alone_is_given() {
-    let mut chance = Chance(5);
-    for _ in 0..60 {
-        let name = chance.name_apart(7, WINDOWS);
-        let at = places(&name, 85, WINDOWS);
-        let mut drawing = both(&name, &name);
-        drawing.cover(SHOP, SHOP_LINE, at[4].0..85);
-        let analysis = read_from(&drawing.pixels(), WINDOWS, false, None);
-        assert_eq!(shop_of(&analysis).seller_unread.as_deref(), Some("covered"), "{name}");
-        assert_eq!(told(&analysis).1, "same", "{name}");
+    for letters in BOTH {
+        let mut chance = Chance(5);
+        for _ in 0..60 {
+            let name = chance.name_apart(7, letters);
+            let at = places(&name, 85, letters);
+            let mut drawing = both(&name, &name, letters);
+            drawing.cover(SHOP, SHOP_LINE, at[4].0..85);
+            let analysis = read_from(&drawing.pixels(), letters, false, None);
+            assert_eq!(shop_of(&analysis).seller_unread.as_deref(), Some("covered"), "{name}");
+            assert_eq!(told(&analysis).1, "same", "{name}");
+        }
     }
 }
 
@@ -399,17 +413,36 @@ fn it_is_looked_for_beside_a_shop_alone() {
     assert_eq!(answer(&drawing), only("not_open"));
 }
 
-/// Criterion 17: until the window is measured there, a Mac's pictures and a browser's give no name, and say that no button would help.
+/// Criterion 17: the window looks the same on both systems, and until it is measured there a browser's pictures give no name, and say that no button would help.
 #[test]
-fn it_is_read_from_the_game_s_own_pictures_on_windows_alone() {
-    let name = Chance(9).cut_name(WINDOWS);
-    for (letters, browser, read) in [(WINDOWS, false, true), (LetterSet::Crossover, false, false), (WINDOWS, true, false), (LetterSet::Crossover, true, false)] {
+fn it_is_read_from_the_game_s_own_pictures_alone() {
+    for letters in BOTH {
+        let name = Chance(9).cut_name(letters);
+        for browser in [false, true] {
+            let analysis = read_from(&both(&name, &name, letters).pixels(), letters, browser, None);
+            let expected = if browser { ("not_open", false) } else { ("same", true) };
+            assert_eq!((told(&analysis).1.as_str(), shop_of(&analysis).seller_info), expected, "{letters:?} {browser}");
+            assert_eq!(shop_of(&analysis).seller_unread.as_deref(), Some("in_view"));
+        }
+    }
+}
+
+/// The two windows as two captures from a Mac have them, at 1366 x 768: the window left of the shop, its title 7 columns and 7 rows from its corner.
+#[test]
+fn it_is_read_where_a_mac_showed_it() {
+    let letters = LetterSet::Crossover;
+    let title = leafpeek_reader::tables::templates::CHARACTER_INFO.colours();
+    for left in [102, 103] {
+        let name = Chance(left as u64).cut_name(letters);
+        let (shop, window) = ((422, 152), (left, 175));
         let mut drawing = Drawing::new();
-        drawing.shop(SHOP, &name, true, letters);
-        drawing.window(WINDOW, &name, ALL, letters);
-        let analysis = read_from(&drawing.pixels(), letters, browser, None);
-        assert_eq!((told(&analysis).1.as_str(), shop_of(&analysis).seller_info), if read { ("same", true) } else { ("not_open", false) }, "{letters:?} {browser}");
-        assert_eq!(shop_of(&analysis).seller_unread.as_deref(), Some("in_view"));
+        drawing.shop(shop, &name, true, letters);
+        drawing.window(window, &name, Parts { title: false, ..ALL }, letters);
+        drawing.lay((window.0 + 7, window.1 + 7), title.view().cut(Area { top: 0, left: 0, height: 9, width: 80 }));
+        let written = leafpeek_reader::names::with_capital_i(&name).unwrap_or_else(|| name.clone());
+        assert_eq!(answer_in(&drawing, letters), (Some(written), "same".to_owned()), "{name}");
+        // With the letters of the other system, which draws them otherwise, there is no name
+        assert_eq!(answer_in(&drawing, WINDOWS).0, None, "{name}");
     }
 }
 
@@ -528,7 +561,14 @@ fn pictures(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Gates 2, 10 and 12 of the plan and criterion 19, on the Windows computer, with the names of the recordings in `LEAFPEEK_CHARACTER_INFO` and commas between:
+/// Which system a recording is from, by its first line: the letters are that system's.
+fn letters_of(folder: &Path) -> LetterSet {
+    let text = std::fs::read_to_string(folder.join("recording.jsonl")).unwrap();
+    if text.lines().next().unwrap().contains(r#""platform": "mac""#) { LetterSet::Crossover } else { WINDOWS }
+}
+
+/// Gates 2, 8, 10 and 12 of the plan and criterion 19, with the names of the recordings in `LEAFPEEK_CHARACTER_INFO` and commas between. A collection task's capture
+/// is named from there too, as `../tasks/seller-info-mac/seller-info-mac-1`:
 /// `cargo test --release -p leafpeek-reader --test character_info -- --ignored --nocapture these_recordings`.
 /// It prints how often each answer came, how many different names were given, and what is known of the name in the two windows; never a name.
 #[test]
@@ -538,9 +578,11 @@ fn these_recordings_show_it() {
     for name in names.split(',') {
         let (mut answers, mut sellers, mut own_line) = (std::collections::BTreeMap::<String, usize>::new(), BTreeSet::new(), BTreeSet::new());
         let mut order = Vec::<(String, usize)>::new();
-        for path in pictures(&data_folder().join("recordings").join(name.trim())) {
+        let folder = data_folder().join("recordings").join(name.trim());
+        let letters = letters_of(&folder);
+        for path in pictures(&folder) {
             let pixels = opened(&path);
-            let analysis = read_from(&pixels, WINDOWS, false, None);
+            let analysis = read_from(&pixels, letters, false, None);
             let (seller, mut answer) = told(&analysis);
             sellers.extend(seller);
             if let Some(Value::PlayerShop(shop)) = &analysis.readings["player_shop"].value {
@@ -563,7 +605,7 @@ fn these_recordings_show_it() {
             let normal = leafpeek_reader::scale::decided_start(&pixels, true).pixels;
             let context = Context {
                 browser: false,
-                letters: WINDOWS,
+                letters,
                 whole: normal.view(),
                 start: None,
                 kept: None,
@@ -625,7 +667,7 @@ fn how_long_the_search_takes() {
     let (mut nothing, mut shop) = (Drawing::new(), Drawing::new());
     nothing.fill((0, 0, 1, 1), WHITE);
     shop.shop(SHOP, "Madeupseller", true, WINDOWS);
-    for (name, pixels) in [("no shop", nothing.pixels()), ("a shop, no window", shop.pixels()), ("both", both("Madeupseller", "Madeupseller").pixels())] {
+    for (name, pixels) in [("no shop", nothing.pixels()), ("a shop, no window", shop.pixels()), ("both", both("Madeupseller", "Madeupseller", WINDOWS).pixels())] {
         let alone = median(&pixels, &[&PlayerShopWindow]);
         println!(
             "{name}: To sell {:.2} ms, Character Info {:.2} ms, every panel {:.2} ms",

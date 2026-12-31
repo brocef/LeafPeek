@@ -1,0 +1,6 @@
+tcw-version: 4.5.0
+title: 'Progression Tracker: it counts the monsters killed in a session'
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-29-the-progression-tracker-is-written-with-the-plugin-kit

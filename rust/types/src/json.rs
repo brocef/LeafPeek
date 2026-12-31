@@ -5,6 +5,7 @@
 //! written, as Python does. And half a letter, such as `"\ud83d"` alone, can be read, so that it can be refused with the right words.
 
 use python::json::fraction_text;
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use crate::json_reader;
@@ -245,6 +246,15 @@ impl Json {
         out
     }
 
+    /// A text, with U+FFFD ("�") in the place of half a letter: for words that are shown or logged, whatever is in them.
+    pub fn mended_text(&self) -> Option<Cow<'_, str>> {
+        match self {
+            Self::Text(text) => Some(text.into()),
+            Self::HalfLetter(letters) => Some(letters.iter().map(|&letter| char::from_u32(letter).unwrap_or(char::REPLACEMENT_CHARACTER)).collect()),
+            _ => None,
+        }
+    }
+
     /// Whether a browser can read it as well: no `NaN` or `Infinity`, and no half letter.
     pub fn is_plain(&self) -> bool {
         match self {
@@ -365,6 +375,8 @@ mod tests {
     #[test]
     fn half_a_letter_and_a_doubled_name() {
         assert_eq!(Json::parse(r#""a\ud83d""#), Ok(Json::HalfLetter(vec![0x61, 0xd83d])));
+        assert_eq!(Json::HalfLetter(vec![0x61, 0xd83d, 0x62]).mended_text().as_deref(), Some("a\u{fffd}b"));
+        assert_eq!((Json::from("a").mended_text().as_deref(), Json::Whole(5).mended_text()), (Some("a"), None));
         assert_eq!(Json::parse(r#"{"a": 1, "b": 2, "a": 3}"#).map(|value| value.written()), Ok(r#"{"a": 3, "b": 2}"#.to_owned()));
         // Two names that differ in Python, and look alike once the half letter is replaced: none of it can be sent on, in either order. A value may be replaced
         for (text, plain) in [

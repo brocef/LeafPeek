@@ -3,14 +3,15 @@
 //     node tools/build-reader.mjs                  into build/reader/<version>/
 //     node tools/build-reader.mjs --to FOLDER      into FOLDER/<version>/
 //
-// There are two that a player's browser loads: leafpeek.wasm, which cargo builds here, and worker.js. Beside them lie packages.json and licences.txt. docs/browser-reader.md says what is in them
-// and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
+// Every player's browser loads two: leafpeek.wasm, which cargo builds here, and worker.js. Those of tools/plugin-files.mjs are for plugins that run shut in. Beside them lie packages.json and licences.txt.
+// docs/browser-reader.md says what is in them and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
 // This needs Node and Rust, and no package of npm's.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { pluginFiles } from "./plugin-files.mjs";
 import { Stop, TREE, asked, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
 const WORKER = "web/library/reader/worker.js"; // built and committed (`npm run build:reader`)
@@ -67,9 +68,12 @@ export function versionOf(tree, files) {
 
 /** The version, and every file of it by name. Nothing is written but what cargo writes. */
 export function make(tree = TREE) {
-  const files = { [FILE]: built(tree), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")) };
+  const forPlugins = pluginFiles(tree), tables = Object.keys(forPlugins).filter((name) => name.startsWith("table-"));
+  const files = { [FILE]: built(tree), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
   const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
-  files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...(part.name === "LeafPeek" ? ["worker.js"] : [])] })));
+  /** The packages of cargo's are in the program alone. */
+  const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);
+  files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...others(part.name)] })));
   files["licences.txt"] = written(HEAD, parts);
   return { version: versionOf(tree, files), files };
 }

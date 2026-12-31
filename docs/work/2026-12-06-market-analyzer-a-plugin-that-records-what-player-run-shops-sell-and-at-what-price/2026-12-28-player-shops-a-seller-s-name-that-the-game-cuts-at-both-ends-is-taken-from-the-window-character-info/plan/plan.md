@@ -29,7 +29,7 @@ Every new test is seen to fail first. The **planted faults** of a step are made 
 | 5 | A click on SELLER INFO while the window is open may change it, open a second one, or do nothing | The task's second step, and the click in the next shop | Nothing changes: LeafPeek asks to close it first. Two titles in one picture give no name |
 | 6 | SELLER INFO stands in every other player's shop | Seen in 489 pictures on the Mac and all on Windows. One with nothing left was never seen | No button, no advice. Only today's line stands there |
 | 7 | Under the mouse the button may look different | The task's first step | One look without the mouse is enough. If it stays different after a click, a cut of that look is added |
-| 8 | The window looks the same on the Mac | `seller-info-mac` | The Mac stays off (step 6) |
+| 8 | The window looks the same on the Mac | `seller-info-mac`. **Answered on 30 December 2026: it does,** but for its letters (`resources/measures-mac.md`), so the Mac is on | The Mac stays off (step 6) |
 | 9 | A browser's pictures can be read | A collection task of its own, added once the window works on Windows | The browser stays off (step 6) |
 | 10 | The rule for the weapon's white pixels leaves the letters whole that a person counted in B | At the end of step 3, on the 6 pictures of B | Fewer: written down, no harm. More, or another letter: back to the spec |
 | 11 | Another player's window can be opened while a shop is in sight | Not checked | It is taken as true: the counts of the spec rest on it |

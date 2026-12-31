@@ -5,4 +5,6 @@
 
 ## For plugin authors
 
+- A plugin can be one file in JavaScript, without a build step. For now `leafpeek run` starts it with Node 24, and only a LeafPeek that you built in a copy of its repository; in the browser such a file does not run yet (docs/plugins.md, "With the kit").
 - A plugin now gets only what it names under `reads` in its `plugin.yaml`, beside the status bar, the minimap, the world and the channel. Until now it also got whatever another plugin had LeafPeek read. If yours takes a value of a panel that it does not name, add that panel. The places of open windows (`areas`) still come to every plugin, and one without the line `reads` still gets everything (docs/plugins.md, "What your plugin reads").
+- Any plugin may now ask for every picture, with `every_picture: true` in its manifest. Until now only LeafPeek's own could. It matters in local development alone: in the browser each picture is a look already (docs/plugins.md, "Every picture").

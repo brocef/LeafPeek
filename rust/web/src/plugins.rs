@@ -1,4 +1,4 @@
-//! LeafPeek's own plugins, inside the page's program. What `leafpeek/plugins/` holds for Python.
+//! LeafPeek's own plugins, inside the page's program, and which others the page shuts in (`shut_in.rs`).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use files::{Files, Memory};
 use host::driven::Speaks;
 use host::given::Log;
-use host::plugins::{Manifest, find};
+use host::plugins::{Manifest, find, told_apart};
 use plugin::{Around, Runner};
 use types::Json;
 
@@ -32,6 +32,30 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     let mut found = find(&files, &[folder], Path::new("python"), log);
     found.iter_mut().for_each(|manifest| manifest.own = true);
     Ok(found)
+}
+
+/// The plugins of a page: LeafPeek's own that are in this program, and those that the page has as files and shuts in, with the number of each one's file. One of the
+/// files that has the name of an own plugin takes its place, so the two never run at once. A file with anything wrong in its manifest is left out, and the log says why.
+pub fn with_files(files: &[&str], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
+    let own = manifests(log)?;
+    if files.is_empty() {
+        return Ok((own, BTreeMap::new()));
+    }
+    let (held, folder) = (Memory::new(|| 0.0), PathBuf::from("/files"));
+    held.make_folders(&folder).map_err(|error| error.to_string())?;
+    for (number, file) in files.iter().enumerate() {
+        held.write(&folder.join(format!("{number}.js")), file.as_bytes()).map_err(|error| error.to_string())?;
+    }
+    let mut others = told_apart(find(&held, &[folder], Path::new("python"), log), &own, log);
+    let number = |one: &Manifest| Some((one.name.clone(), one.folder.file_stem()?.to_str()?.parse().ok()?));
+    let numbers = others.iter().filter_map(number).collect();
+    let mut all = Vec::new();
+    for one in own {
+        let stands_in = others.iter().position(|other| other.name == one.name);
+        all.push(stands_in.map_or(one, |at| others.remove(at)));
+    }
+    all.extend(others);
+    Ok((all, numbers))
 }
 
 /// The plugins as the host finds them, with what each gets of a state.
@@ -174,7 +198,7 @@ mod tests {
         let log: Log = Arc::new(Nowhere);
         let found = manifests(&log)?;
         assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), MANIFESTS.map(|(name, _)| name));
-        assert!(found.iter().all(|one| one.own && one.refused().is_none()));
+        assert!(found.iter().all(|one| one.own));
         assert!(found.iter().any(|one| one.name == "debugger" && one.every_picture()));
         let label =
             br#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 6, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 9.5}}]}"#;

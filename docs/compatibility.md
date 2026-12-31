@@ -98,7 +98,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
-| A seller's name from the window "Character Info" | Not supported | The window was never seen on a Mac, so it is not looked for, and no advice is given ([task][task-seller-info-mac]). | [design.md][design] (6.5) |
+| A seller's name from the window "Character Info" | Untested | Read right in two captures at 1366 × 768, of two shops whose names the shop shows whole too. A name that the shop cuts off was tried in made pictures alone, and other window sizes were not seen. Not used in the running game yet. The name must be whole in that window, and 3 of its letters whole in the shop. | [character_info.rs][t-character-info], [design.md][design] (6.5) |
 | The window "To sell" | Supported | At 1366 × 768, in three of the owner's recordings: found in all 205 pictures that show it. | [to_sell.rs][t-to-sell], [design.md][design] (6.5) |
 | Which item "To sell" is for, and its prices beside it | Supported | At 1366 × 768, in three of the owner's recordings: the item known in all 6 times that the window opened. Throwing stars were not tried. Not used in the running game yet. | [to_sell_recordings.rs][t-to-sell-item], [design.md][design] (6.5) |
 | Item names in descriptions | Supported | | [item descriptions][cap-descriptions] |
@@ -304,6 +304,8 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox, Safari | Mac or Windows | Not supported | The page needs `MediaStreamTrackProcessor`, which they do not offer to a page. The official web app then names Chrome and Edge in the place of its button. Not tried in either. | [the share kit][share-kit] |
 
+**Plugins from files** cannot be loaded yet. When they can, it will not be in Safari at first: its engine lets all plugins share one storage ([browser-reader.md](browser-reader.md#in-which-browsers)). LeafPeek's own plugins are not concerned.
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
@@ -312,6 +314,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Overlay on the game, beside the official web app in Chrome or Edge on Windows | Untested | Untested | `leafpeek overlay --page`, on the same computer. The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. The owner's check with the site and the game is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [test_overlay_page_in_browser.py][t-overlay-page] |
 | Overlay on the game, beside the official web app in Chrome or Edge on a Mac | Untested | Untested | As on Windows, but tried only in Chromium without a window, and neither in Chrome or Edge nor with the game. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay] |
 | Overlay beside a page, minimized before play, at 1366 × 768 or 2560 × 1440 | Untested | Untested | Found in pictures made as Chrome sends them; tried in no browser. At any other size of the game it is not supported. | [test_before_play.py][t-before-play] |
+| An overlay of 0.4.0 beside a newer page, and the other way round | Untested | Untested | Meant to draw what version 0.4.0 can draw. In the place of a newer part of a panel an older overlay shows "Needs a newer overlay". Tried on a Mac without the game, with made-up pictures and a made-up canvas (2026-12-30): both ways drew the same words as 0.4.0 with itself. A plugin from a file is not shown by an overlay of 0.4.0, and its page says so. Not tried on Windows yet. | [displays.md](displays.md#after-joined) |
 | Overlay on the game, with `browser-share` or `browser-app` | Not supported | Not supported | They draw none. | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. A shop whose seller's name is covered is recorded without a seller, by its title, and counts towards the market values; its button "BUY ITEM" must be seen beside the row, as in 169 of 171 pages of the pictures from the Mac and from Chrome. Such a shop was 4 of the 64 shops, about 1 in 16, on the evening measured. That your own shop is recorded from its opening on was not tried while sharing; its button reads in one recording from Chrome. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
 | Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | Marks only with an overlay beside the page (above). The checks are made in any case, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. Below a row that does not read no hover counts (2026-12-26), since the pointer's hand is found only beside the counts. | [Market Analyzer][cap-market] |
@@ -364,7 +367,6 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-whereabouts]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_whereabouts.py
 [t-change-channel]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_change_channel.py
 [t-character-info]: ../rust/market/tests/character_info.rs
-[task-seller-info-mac]: ../tasks/seller-info-mac.yaml
 [t-to-sell]: ../rust/reader/tests/to_sell.rs
 [t-to-sell-item]: ../rust/market/tests/to_sell_recordings.rs
 [t-cash-shop]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_cash_shop.py

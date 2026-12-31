@@ -12,7 +12,7 @@
 
 use std::sync::LazyLock;
 
-use picture::{Area, Finder, LetterSet, Mask, Pixels, View, marked};
+use picture::{Area, Finder, Mask, Pixels, View, marked};
 use types::{CharacterInfo, Reading, Value};
 
 use crate::name_box::{Fit, NameBox};
@@ -38,10 +38,11 @@ const TITLE_ROWS: i64 = 30;
 /// So many rows of an edge are one of this window's. In fewer the edges of others can look the same.
 const EDGE_ROWS: usize = 4;
 
-/// Whether the window is read from this kind of picture. It is measured on Windows alone. In a Mac's pictures and in a browser's it is not looked for, and no shop says
-/// that its button would help. The letters decide: a player who sets those of Windows by hand on a Mac says that the pictures look as they do there.
+/// Whether the window is read from this kind of picture: the game's own, on both systems. Two captures from a Mac have the same pixels as Windows in the title, the
+/// frame and the name's ground; only the letters are the Mac's. In a browser's pictures it was not measured. There it is not looked for, and no shop says that its
+/// button would help.
 pub(crate) fn is_read(context: &Context) -> bool {
-    !context.browser && context.letters == LetterSet::Windows
+    !context.browser
 }
 
 /// The four corners, from the upper left one to the lower right one.

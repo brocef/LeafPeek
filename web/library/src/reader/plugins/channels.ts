@@ -1,0 +1,159 @@
+// The reader's side of the plugins that run shut in: one channel for each, whose other end goes by the page to the plugin's guard (docs/browser-reader.md, "How a plugin is shut in"). It checks all once more that the
+// guard has checked. Nothing here knows a plugin's name: a message belongs to the channel on which it came.
+import { Allowed, FAILED, READER_COUNTS_OVER, READY, WHY, type Why } from "./allowed.js";
+import type { Handed, OfGuard, Question } from "./handed.js";
+import { oneLine } from "./one-line.js";
+
+/** What comes of a plugin. After `failed`, `notLoaded` and `ended` nothing more does. */
+export interface Hears {
+  /** It runs. */
+  ready(): void;
+  /** One of its texts, which nobody has looked into yet. */
+  said(text: string): void;
+  /** It could not start, in its own words, which can be anything, each on one line. `log`: the lines that it had written. */
+  failed(why: string, log: string[]): void;
+  /** LeafPeek's own files for it could not be loaded, so it was never started. That is no fault of the plugin's. */
+  notLoaded(why: string): void;
+  /** It was ended for what it sent. */
+  ended(why: Why): void;
+  /** Its guard answered the question with this number. */
+  answered(question: number): void;
+}
+
+/** The page makes and removes the frames: a worker cannot. */
+export interface Page {
+  start(id: number, handed: Handed, port: MessagePort): void;
+  end(id: number): void;
+}
+
+const [LONGEST_WHY, MOST_LINES] = [2000, 100];
+
+/** A plugin's reason for not starting, whatever it wrote there. */
+function failure(text: string): [string, string[]] {
+  const cut = (one: string): string => oneLine(one.slice(0, LONGEST_WHY));
+  try {
+    const { why, log } = JSON.parse(text) as { why?: unknown; log?: unknown };
+    if (typeof why === "string") return [cut(why), Array.isArray(log) ? log.slice(0, MOST_LINES).filter((line) => typeof line === "string").map(cut) : []];
+  } catch {
+    // no JSON, or nested too deep
+  }
+  return ["the plugin could not start, and did not say why", []];
+}
+
+/** What the guard itself said, or null when it is nothing that it says. */
+function ofGuard(data: unknown): OfGuard | null {
+  if (typeof data !== "object" || data === null) return null;
+  if (Object.hasOwn(data, "answer")) {
+    const { answer } = data as { answer: unknown };
+    return Number.isSafeInteger(answer) ? { answer: answer as number } : null;
+  }
+  if (!Object.hasOwn(data, "ended")) return null;
+  const ended = WHY.find((why) => why === (data as { ended: unknown }).ended);
+  return ended === undefined ? null : { ended };
+}
+
+export class Channel {
+  readonly #port: MessagePort;
+  readonly #allowed: Allowed;
+  readonly #hears: Hears;
+  readonly #ended: () => void;
+  #over = false;
+
+  constructor(port: MessagePort, hears: Hears, now: () => number, ended: () => void) {
+    [this.#port, this.#hears, this.#ended] = [port, hears, ended];
+    this.#allowed = new Allowed(READER_COUNTS_OVER, now);
+    port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
+    port.onmessageerror = () => this.#stop("it sent something that is no text");
+  }
+
+  /** Sends the plugin a message. It waits in the browser until the plugin takes it. */
+  send(text: string): void {
+    if (!this.#over) this.#port.postMessage(text);
+  }
+
+  /** Asks the guard, and not the plugin, for an answer. */
+  ask(question: number): void {
+    if (!this.#over) this.#port.postMessage({ ask: question } satisfies Question);
+  }
+
+  /** Ends the plugin with its guard and its frame, at once. Nothing more is heard of it, also not what was on its way. */
+  end(): void {
+    if (this.#over) return;
+    this.#over = true;
+    this.#port.onmessage = this.#port.onmessageerror = null;
+    this.#port.close();
+    this.#ended();
+  }
+
+  #stop(why: Why): void {
+    if (this.#over) return;
+    this.end();
+    this.#hears.ended(why);
+  }
+
+  #hear(data: unknown, ports: number): void {
+    if (this.#over) return;
+    if (typeof data !== "string" && ports === 0) {
+      const said = ofGuard(data);
+      if (said === null) this.#stop("it sent something that is no text");
+      else if ("ended" in said) this.#stop(said.ended);
+      else this.#hears.answered(said.answer);
+      return;
+    }
+    const why = this.#allowed.refuses(data, ports);
+    if (why !== null) return this.#stop(why);
+    const text = data as string;
+    if (text === READY) this.#hears.ready();
+    else if (this.#allowed.ready === "failed" && text.startsWith(FAILED)) {
+      this.end();
+      this.#hears.failed(...failure(text));
+    } else this.#hears.said(text);
+  }
+}
+
+/** All plugins of one reader. */
+export class Channels {
+  readonly #page: Page;
+  readonly #now: () => number;
+  readonly #open = new Map<number, Channel>();
+  #last = 0;
+  #closed = false;
+
+  constructor(page: Page, now: () => number = () => performance.now()) {
+    [this.#page, this.#now] = [page, now];
+  }
+
+  /** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
+   * @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
+  start(handed: Promise<Handed>, hears: Hears): Channel {
+    const id = (this.#last += 1), { port1, port2 } = new MessageChannel();
+    let begun = false;
+    const channel = new Channel(port1, hears, this.#now, () => {
+      this.#open.delete(id);
+      if (begun) this.#page.end(id);
+    });
+    this.#open.set(id, channel);
+    handed.then((all) => {
+      if (!this.#open.has(id)) return;
+      begun = true;
+      this.#page.start(id, all, port2);
+    }, (error: unknown) => {
+      if (!this.#open.has(id)) return;
+      channel.end();
+      hears.notLoaded(error instanceof Error ? error.message : String(error));
+    });
+    if (this.#closed) channel.end();
+    return channel;
+  }
+
+  /** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
+  endAll(): void {
+    for (const channel of [...this.#open.values()]) channel.end();
+  }
+
+  /** LeafPeek ends for good: ends every plugin, and starts none from now on. */
+  close(): void {
+    this.#closed = true;
+    this.endAll();
+  }
+}

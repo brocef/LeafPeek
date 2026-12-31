@@ -4,7 +4,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 
 A plugin is one of several ways to build on LeafPeek; [for-developers.md](for-developers.md) compares them. What the Progression Tracker, the Market Analyzer and Party Quester show is explained in [bundled-plugins.md](bundled-plugins.md).
 
-`leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below), whose Controls page captures the game's picture and shuts LeafPeek down, and whose Settings open each plugin's settings file and log. `leafpeek run --overlay`, or a double click, also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge), the cards also of the minimap's map picture, and all of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
+`leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below), whose Controls page captures the game's picture and shuts LeafPeek down, and whose Settings open each plugin's settings file and log. `leafpeek run --overlay`, or a double click, also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), for each plugin a dot for its state, a power sign that turns it off and on, and its name (a click hides all that it draws on the game, its card and its marks, and another shows it; for a plugin that is off it opens the settings window at it), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge), the cards also of the minimap's map picture, and all of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
 game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. Under **On this overlay** stand the overlay's own settings: Show on game shows or hides the chosen plugin while it keeps running, a switch for each group of its drawings hides that group alone, and the text size and Hide all drawings are for all plugins. For LeafPeek itself the window saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The overlay's own settings are in `~/LeafPeekData/overlay.json`, with the places the player dragged things to, for each resolution of the game, and the folded cards, for every resolution (docs/displays.md, "The overlay's own settings").
@@ -39,7 +39,7 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 A plugin can be **one file in JavaScript.** It needs no build step and imports nothing: LeafPeek hands it everything it uses, the plugin kit.
 
-**The kit is being built.** So far only its function for tests runs such a file (below). LeafPeek itself cannot start one yet; until then write a plugin as ["Writing one"](#writing-one) says.
+**The kit is being built.** So far `leafpeek run` starts such a file on a developer's own computer (["Trying it with LeafPeek"](#trying-it-with-leafpeek)). In the players' browsers LeafPeek cannot start one yet.
 
 This is a whole plugin, [`examples/plugins/kill-counter.js`](../examples/plugins/kill-counter.js):
 
@@ -68,13 +68,14 @@ export default (leafpeek) => {
 ```
 
 - **The comment at the top is the manifest.** LeafPeek reads it before any of your code runs. It holds what `plugin.yaml` holds ("Writing one", below), without `command`, and besides:
-  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`;
+  - `name`: 1 to 40 of the letters `a` to `z`, digits, `_` and `-`, and not `core` or a name that Windows keeps for itself, such as `con`, `nul` or `com1`;
   - `version`: three numbers;
   - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+- **It has at most 2 MB.**
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
 
@@ -83,7 +84,7 @@ export default (leafpeek) => {
 - `structuredClone`, for a copy of a state that you want to keep;
 - `console`, which writes into the plugin's log, as `leafpeek.log` does.
 
-LeafPeek takes away what a browser has besides, such as `fetch`. An `import` fails.
+LeafPeek takes away what a browser or Node has besides, such as `fetch` or `process`. An `import` fails.
 
 **What stays as it is.** The number under `kit` grows only when something is taken away from the kit or changes its meaning, and not when something is added. A LeafPeek with a lower number refuses the plugin, and says that it needs a newer LeafPeek.
 
@@ -278,6 +279,16 @@ export default ({ draw, settings }) => {
 export default (leafpeek) => {};
 ```
 
+### Every picture
+
+LeafPeek does not look closely at each picture that comes. Between two looks it reads only what changes fast. A plugin gets a state for each look, and that is right for nearly all of them.
+
+One that **only shows** what the game shows can ask for more, with `every_picture: true` in its manifest:
+
+- **Its `draw` is then called for each picture,** with the newest values. It gets no more than other plugins do, only sooner.
+- **`state.look`** is `false` where the picture is only for showing. Count and remember nothing by such a state: a value that was misread once can stand in it. Events come as they do for every plugin.
+- **In a web page there is no difference:** each picture that is read there is a look, five in a second at most. So it matters only in local development.
+
 ### The events
 
 What `event.data` holds, for each `event.kind`. When each comes is said in [design.md](design.md), sections 7.5 and 8. Every event has besides `time`, `stint` and `sequence`.
@@ -400,6 +411,27 @@ A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by Leaf
 **`leafpeek.look`** has the colours of LeafPeek's look, for a shape that needs a colour of its own: `look.colours.canopy`, and for each `tone` its `colour`, its `mark` and its `chip` with `fill` and `text`, such as
 `look.tones.warning.chip.fill`. Where a `tone` will do, take that ([docs/look.md](look.md)).
 
+### Trying it with LeafPeek
+
+`leafpeek run` starts a plugin's file on your own computer. It needs:
+
+- **a copy of LeafPeek's repository,** and a LeafPeek that was built in it and lies there: `cargo run --release -p leafpeek -- run`, in `rust/`;
+- **Node 24 or newer,** in a folder that `PATH` names. One that is too old may stand before it. Without it the plugin is off, and its page says so.
+
+Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins. Its own name does not matter, as long as it ends in `.js`: the plugin is called what `name` in the manifest says. Then start LeafPeek.
+
+**This is no protection.** The file is a program with all your own rights here. LeafPeek takes the names of Node away, as it takes away those of a browser, so that you notice what a plugin will not have. A file that wants to can get at them all the same. So start only files that you trust.
+
+- **After a change of the code** turn the plugin off and on, on its page under Settings: each start reads the file anew.
+- **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
+- **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
+- **An error while the plugin starts** stands in its panel and in its log.
+- **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
+- **An error in a timer** or in a promise is told in the log, and the plugin goes on.
+- **One that ends or hangs** is started again, and is turned off after five times in 10 minutes, as any plugin. Nothing else stops for it.
+- **It ends with LeafPeek,** also when LeafPeek itself is ended without a word while the plugin loops.
+- **A name can be there once.** Of two files with one name the second is left out, and so is one with the name of a plugin of LeafPeek's. The log says so.
+
 ### Trying it without the game
 
 The kit's function for tests hands a plugin messages and says what it drew:
@@ -420,9 +452,9 @@ test("two kills are counted", () => {
 
 - **So far this works only in a copy of LeafPeek's repository,** after `npm install` and `npm run build:kit`: the kit is not published yet. Your file and its test can lie in any folder of it.
 - **`play` takes the plugin's file,** so that the manifest at its head counts too. It looks at the manifest as LeafPeek does, fills in the settings' defaults, and leaves out the panels that the manifest does not name. It also takes the function alone: then it knows no manifest, and no defaults.
+- **It says the words of LeafPeek's log** for a manifest that LeafPeek would not take. It reads only plain YAML: an unusual form, such as `010`, `1:30` or a date without quotes, is an error in a test alone.
 - **It can be in TypeScript,** `kill-counter.ts`, as far as that adds only types: Node takes them away, and refuses an `enum`. LeafPeek itself takes JavaScript alone.
-- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust.
-- **`every_picture: true`** in a manifest is refused so far: LeafPeek does not take it yet from a plugin with the kit.
+- **The file runs as in LeafPeek:** anew for each `play`, so that no variable is left from the test before; without an `import`; and without what Node has and a plugin will not. This is no protection: only test files that you trust. It also cannot wait with `await` outside of a function.
 - **A test's own mistakes are errors as well:** `state({ levl: 3 })`, a kind of event that there is not, or a setting that the manifest does not declare. A click on something that is not drawn is told in the log.
 - **The log says what went wrong,** and why LeafPeek would refuse a drawing: `LeafPeek would refuse this drawing. panel 2, stat: it has no value.` LeafPeek itself has the last word; `play` goes by the same description of the parts.
 - **`state(values)`** is a state in which these values have just been read. A second object sets other fields: `state({}, { time: 8 })`.
@@ -732,7 +764,7 @@ leaves out a plugin with any other name, with a line in the log saying why. `plu
 
 ```yaml
 title: Kill Counter
-short_title: Kills               # optional: its name on the dock's chip, at most 16 letters
+short_title: Kills               # optional: its name in the dock, at most 16 letters
 command: [python, main.py]       # "python" is the player's own: python3 on a Mac, python.exe on Windows; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
 reads: []                        # which panels of the game it takes values from ("What your plugin reads", below)
@@ -756,8 +788,12 @@ that needs to know where things stand reads the state, and does not wait for `st
 events that wait for a slow plugin are in docs/design.md, section 7.6.
 The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
-`title` is text of 1 to 40 letters, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
-plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
+`title` is text of 1 to 40 letters, of which at least one can be seen, without a line break or a hidden sign, such as one that turns the writing direction. It may not be `LeafPeek` or the title of a plugin that comes with
+LeafPeek, whatever its capitals and spaces. `short_title` keeps to the same, and may not be such a plugin's short title either. On the overlay your plugin's title has the word "file" before it, since it did not come with
+LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it.
+
+`command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
+plugin out, with a line in the log saying why. `short_title` is optional; one that is not text, is over 16 letters or breaks the rules above is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.
 
 `main.py`, drawn with UI parts and tones:
@@ -930,8 +966,8 @@ plugin.run()
 - Three more of its entries tell of a seller's name that does not read. A value from an older LeafPeek has none of them.
   - `seller_unread`: `"covered"` where something lies over the name, `"in_view"` where nothing does, as with a name that the game cuts off, and `None` where it reads.
   - `seller_letters`: the letters that are whole, each with the column in which it begins, such as `[["a", 12], ["b", 18]]`. They are a part of another player's name: do not write them into a log, and do not guess a name from them.
-  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` on a Mac and from a browser.
-- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and only on Windows. Its value `state.values["character_info"]` counts only while it is `visible`:
+  - `seller_info`: `True` where the shop's button "SELLER INFO" is seen and LeafPeek can read the window that it opens from this kind of picture. So it is always `False` from a browser.
+- The game's window "Character Info" is in the picture while `state.areas` has `character_info`. It is looked for only beside a player's shop, and not in a browser's pictures. Its value `state.values["character_info"]` counts only while it is `visible`:
   - `answer`: `"same"` where the name in the window is proved to be the shop's seller, `"other"` where it is another one, `"not_enough"` where too little of it can be seen, and `"in_part"` where the window is there and cannot be read, as when something covers a part of it, or when there are two.
   - `seller`: the name, with `"same"` alone. The name of another player is never given out.
   - It speaks of its own picture. A window that was open before the shop can be that of a player with a name much alike, so the Market Analyzer takes the name only when it saw the shop without the window first, and in two new pictures in a row.
@@ -1320,6 +1356,7 @@ Some things are stricter than for a plugin:
 - **Only the new forms.** A row without a type, `box`, `text` and `follows` are refused, since the host has already turned them into other things. A row
   keeps a colour that is no tone's, which the host leaves in it. A row without a type inside a section or a `detail` is drawn as the line "Needs a newer
   LeafPeek", since the host passes it on as it came.
+- **A title** of which nobody sees anything, or one with a hidden sign or a line break, refuses the view, and so does a hidden sign in a group's description. Such a short title counts as not there.
 - **A label** is drawn at most 40 times the scale of the interface high. A larger one is made smaller.
 - **No plugin is named `core`,** and a view in which one is gets refused.
 - **All plugins together** have at most 3,000 shapes, 3,000 panel entries and 40,000 letters. The plugins are taken in their order until one goes beyond. That

@@ -199,7 +199,7 @@ Both are throwaway pages on 127.0.0.1, on a branch `trial-plugin-frames` that is
   - `rust/web/src/plugins.rs`: chooses between a plugin in the program and one that is shut in. All four of ours are still in the program
   - `rust/host/src/driven/mod.rs`: the view is made when all plugins have answered, or after 50 ms, and once more for those that are late. With no shut-in plugin everything is as today
   - `web/library/src/reader/rust.ts`, `reading.ts`: take the list along and keep the 50 ms
-- **Waiting states** are replaced by the newest, events never, as `send_state` does for programs.
+- **Waiting states** are replaced by the newest, events never, as `send_state` does for programs. Only one may wait in the channel: a plugin that stood still answers all of them at once.
 - **Tests:** `rust/web/src/page.rs` (its own tests, with a made-up plugin that answers at once, late, or not), `rust/host/tests/handed.rs`, `web/library/test/reader/reading.test.ts`, `tests/browser/plugin-draws.test.mjs` (the example draws in a real browser on the library's page).
 - **Proof that nothing else changed:** the reader's answer books and `tests/browser/reader.test.mjs` pass as they are.
 - **Meets:** criterion 6.
@@ -312,6 +312,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 - **New:** `rust/host/src/plugins/loaded.rs`: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`; what is new against the version before; the copy for a stand-in; "Go back".
 - **New:** `rust/host/src/plugins/names_of_others.rs`: the one list of fields with other players' names, and the switch in its two positions. **The switch stands at "no" until the owner has answered,** since that position gives a plugin less.
+- **First of all it asks `keepsPluginsApart`** (`web/library/src/reader/plugins/keeps-apart.ts`, there since 3a) whether this browser may load a stranger's plugin. In Safari it may not. It is asked before a file is taken, and before one that is kept is started, since a browser can change. The page then says why, and LeafPeek's own go on.
 - **Changed:**
   - `rust/web/src/page.rs`: the calls `look_at_package`, `load`, `remove`, `go_back`
   - `rust/web/src/shut_in.rs`: a channel is tied to one place when it is made

@@ -549,12 +549,10 @@ impl Process {
         let ask = fields.has("ask").then(|| asked(found, None)).transpose()?;
         let system = match fields.get("browser") {
             None => None,
-            Some(Json::Text(browser)) => system_of(Some(browser)),
-            Some(Json::HalfLetter(letters)) => {
-                let text: String = letters.iter().map(|&letter| char::from_u32(letter).unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
-                system_of(Some(&text))
-            }
-            Some(_) => return Err(Refused { why: "its `browser` must be text".to_owned(), ask }),
+            Some(browser) => match browser.mended_text() {
+                Some(text) => system_of(Some(&text)),
+                None => return Err(Refused { why: "its `browser` must be text".to_owned(), ask }),
+            },
         };
         self.with.frames.set_pictures_from(system);
         Ok(ask.map(|ask| answer(ask, None)))

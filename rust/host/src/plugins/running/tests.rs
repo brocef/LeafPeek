@@ -93,11 +93,17 @@ struct Makes {
     at_end: Arc<Hook>,
     /// Why no plugin may run.
     barred: Option<&'static str>,
+    /// Whether that is known by now.
+    ready: AtomicBool,
 }
 
 impl Starts for Makes {
-    fn barred(&self, _: &Manifest) -> Option<String> {
-        self.barred.map(str::to_owned)
+    fn barred(&self, manifest: &Manifest) -> Option<String> {
+        self.barred.filter(|_| self.ready(manifest)).map(str::to_owned)
+    }
+
+    fn ready(&self, _: &Manifest) -> bool {
+        self.ready.load(Ordering::SeqCst)
     }
 
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
@@ -148,7 +154,7 @@ fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, A
     let log: Log = Arc::new(Quiet);
     let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
     let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
-    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred });
+    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred, ready: AtomicBool::new(true) });
     let given = Given {
         subscribe: Arc::new(|_| Arc::new(NoEvents)),
         settings: Arc::new(|_| Vec::new()),
@@ -196,6 +202,23 @@ fn a_plugin_that_may_not_run_here_never_starts_and_says_why_while_it_is_wanted()
     let (off, _) = plugins_with(nothing(), b"title: One\ncommand: [x]\non: false", Besides { barred: Some("no."), ..Besides::default() });
     assert_eq!(told(&off), (false, String::new()));
     assert_eq!(makes.count() + also.count(), 0);
+}
+
+#[test]
+fn a_plugin_waits_until_it_is_known_how_it_is_started() {
+    for barred in [None, Some("no.")] {
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { barred, held: true, ..Besides::default() });
+        makes.ready.store(false, Ordering::SeqCst);
+        plugins.release();
+        let after_a_step = || {
+            plugins.step(1.0, Object::new());
+            (only(&plugins).on(), only(&plugins).shown_problem(), makes.count())
+        };
+        assert_eq!(after_a_step(), (true, String::new(), 0));
+        makes.ready.store(true, Ordering::SeqCst);
+        assert_eq!(after_a_step(), if barred.is_none() { (true, String::new(), 1) } else { (false, "One is off: no.".to_owned(), 0) });
+        assert_eq!(locked(&only(&plugins).state).events.is_some(), barred.is_none(), "events would wait for a plugin that is off");
+    }
 }
 
 #[test]

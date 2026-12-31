@@ -27,6 +27,7 @@ use crate::prices::{self, FewPrices, GroupPrices, MarketValue, Values, Words};
 use crate::rows::Row as ShopRow;
 use crate::shops::LeftOut;
 use crate::spot::{Spot, slot_of};
+use crate::spot_price::{SPOT, SpotPrices};
 use crate::store::{Store, asked};
 use crate::verdict::{self, Described, Judgement, Verdict};
 
@@ -383,7 +384,8 @@ impl Analyzer {
             let average = asked(self.average(store, group.as_ref(), seller, days, mine), None)?;
             // In the own shop both values of its own group come before it
             let second = average.filter(|_| !(mine && known.sold.is_some() && known.listed.is_some()));
-            let percent = known.sold.as_ref().filter(|_| !row.sold).map(|sold| prices::percent(row.each(), sold.price));
+            let spot = SpotPrices::of(&row.name).has(row.each());
+            let percent = known.sold.as_ref().filter(|_| !row.sold && !spot).map(|sold| prices::percent(row.each(), sold.price));
             let now = group.as_ref().map(|_| self.now());
             let asked_words = prices::Beside { each: row.each(), bundled: row.bundle() > 1, own: mine && second.is_none(), sold: row.sold, now, read };
             let words = prices::value_words(asked_words, &known, &few);
@@ -406,12 +408,12 @@ impl Analyzer {
                     names: if marks { &names } else { &[] },
                     second: if values { &clean } else { &[] },
                     cost: if deals { &cost } else { &[] },
-                    sign: "",
+                    sign: if spot && deals { SPOT } else { "" },
                 };
                 let (counted, mut drawn) = beside_row(*place, &given, area, state);
                 // Else its price group is not known, and there is no mark to say so
                 let too_few = seller.is_some() || !needs_hover(&row.name);
-                if deals && !row.sold && given.percent.is_none() && read && given.mark.is_none() && given.names.is_empty() && too_few {
+                if deals && !row.sold && !spot && given.percent.is_none() && read && given.mark.is_none() && given.names.is_empty() && too_few {
                     // A mark or a name says more than the sign for too few sales
                     let (_, signed) = beside_row(*place, &Beside { sign: prices::UNKNOWN, ..given.clone() }, area, state);
                     if signed.iter().skip(1).map(|text| &text.text).eq(drawn.iter().map(|text| &text.text)) {
@@ -431,7 +433,7 @@ impl Analyzer {
             let mut drawn_by = Vec::with_capacity(CHOICES);
             for (choice, count) in counts.iter_mut().enumerate() {
                 let [deals, values, own_prices, marks] = shown(choice);
-                let key = [deals && (!cost.is_empty() || !row.sold), values, own_prices && !last.is_empty(), marks && (mark.is_some() || !names.is_empty())];
+                let key = [deals && (!cost.is_empty() || !row.sold || spot), values, own_prices && !last.is_empty(), marks && (mark.is_some() || !names.is_empty())];
                 let (counted, drawn) = made.entry(key).or_insert_with(|| beside(key));
                 if let Some(percent) = percent.filter(|_| *counted) {
                     count.0 += usize::from(percent < 0 && percent <= good);

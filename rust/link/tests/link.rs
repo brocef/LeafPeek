@@ -206,6 +206,15 @@ fn a_page_joins_by_the_code_and_comes_back_by_the_key() {
 }
 
 #[test]
+fn joined_says_which_overlay_it_is_and_which_drawings_it_knows() {
+    let overlay = Overlay::with_code();
+    let mut page = overlay.page();
+    page.proves(overlay.link.port(), "code", &SECRET, 1);
+    let said = Object::new().with("type", "joined").with("leafpeek", env!("CARGO_PKG_VERSION")).with("elements", types::ui::check::ELEMENTS);
+    assert_eq!(page.next(), Some(said.into()));
+}
+
+#[test]
 fn a_code_works_once_and_not_after_10_minutes() {
     let overlay = Overlay::with_code();
     let _page = overlay.joins("code", &SECRET);

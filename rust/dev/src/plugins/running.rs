@@ -305,6 +305,7 @@ pub fn plugins(given: &Json) -> Result<Json, String> {
             reads: one.get("reads").filter(|reads| !reads.is_null()).map(|reads| words(Some(reads)).into_iter().collect()),
             names: None, // the book's steps hand over their states ready made
             says_reads: true,
+            package: None,
         });
     }
     let own = Arc::new(Mutex::new(own));

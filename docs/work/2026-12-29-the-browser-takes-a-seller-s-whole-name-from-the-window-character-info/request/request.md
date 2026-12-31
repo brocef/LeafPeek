@@ -2,7 +2,7 @@ In local development LeafPeek takes a seller's name that the shop cuts off from 
 
 ## What is known
 
-It was read only on Windows, at 2560 × 1440 with the interface at double size. The window was never seen on a Mac; the collection task `seller-info-mac` asks for it.
+It is read in LeafPeek's own captures: on Windows at 2560 × 1440 with the interface at double size, and on a Mac at 1366 × 768 since 30 December 2026. The title, the frame and the name's ground are the same on both, to the pixel.
 
 ## What has to be recorded first
 

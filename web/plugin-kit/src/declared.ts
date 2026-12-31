@@ -1,5 +1,5 @@
-// What a manifest says, checked for the function for tests. LeafPeek's core is the judge (rust/host/src/plugins/manifest.rs and settings/declare.rs), and these are its rules. Where the core
-// leaves out a setting or a group and writes a line into its log, this is an error: whoever tests the plugin is the one who can mend it.
+// What a manifest says, checked for the function for tests. LeafPeek's core is the judge (rust/host/src/plugins/package.rs), and these are its rules, in the same
+// words: tests/plugin-manifests.json holds both to that. A change here is made there too.
 import { noKind } from "./events.js";
 import { KIT, type Manifest } from "./manifest.js";
 import type { Settings } from "./messages.js";
@@ -27,9 +27,13 @@ export interface Known extends Manifest {
 
 type Fields = Record<string, unknown>;
 
-const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
+/** @internal */
+export const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
 const OF_A_SETTING = ["type", "default", "description", "minimum", "maximum", "local"];
 const TYPES = ["text", "integer", "number", "boolean"];
+const CORE = "core"; // whose settings lie beside the plugins'
+/** Windows takes these for devices, also with an ending: a plugin's settings, log and folder have its name. */
+const OF_WINDOWS = /^(con|prn|aux|nul|(com|lpt)[1-9])$/;
 /** YAML reads these as true, false or nothing. */
 const YAML_WORDS = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /** Letters, and how many groups there can be: rust/types/src/ui/check/words.rs. */
@@ -54,8 +58,8 @@ function knownFields(given: Fields, known: readonly string[], where: string): vo
   if (strange !== undefined) throw wrong(`${where}${noSuch("field", strange, known, true)}`);
 }
 
-function truth(given: Fields, field: string, usual: boolean, where: string): boolean {
-  const value = given[field] ?? usual;
+function truth(value: unknown, field: string, usual: boolean, where: string): boolean {
+  if (value === undefined) return usual;
   if (typeof value !== "boolean") throw wrong(`${where}"${field}" has to be true or false`);
   return value;
 }
@@ -94,37 +98,44 @@ function setting(name: string, its: Fields, where: string): Declared {
   if (name === "started" || name === "shown") throw wrong(`${where}LeafPeek keeps this name for itself`);
   const { type, default: usual, minimum, maximum } = its;
   if (typeof type !== "string" || !TYPES.includes(type)) throw wrong(`${where}its "type" has to be one of ${TYPES.join(", ")}${typeof type === "string" ? `, and not ${type}` : ""}`);
+  const isKind = (value: unknown): boolean => (typeof value === "bigint" || (type === "number" && typeof value === "number")) && Number.isFinite(Number(value));
   for (const [limit, value] of Object.entries({ minimum, maximum })) {
     if (value === undefined) continue;
     if (type !== "integer" && type !== "number") throw wrong(`${where}only an integer or a number has a "${limit}"`);
-    if (typeof value !== "number" || (type === "integer" && !Number.isInteger(value))) throw wrong(`${where}its "${limit}" has to be ${type === "integer" ? "a whole number" : "a number"}`);
+    if (!isKind(value)) throw wrong(`${where}its "${limit}" has to be ${type === "integer" ? "a whole number" : "a number"}`);
   }
-  const limits = { type: type as Declared["type"], ...(minimum !== undefined && { minimum: minimum as number }), ...(maximum !== undefined && { maximum: maximum as number }) };
-  if ((limits.minimum ?? -Infinity) > (limits.maximum ?? Infinity)) throw wrong(`${where}its "minimum" is above its "maximum"`);
+  // Compared as they are written, since a number of JavaScript holds no whole one of 17 digits exactly
+  const written = { minimum: minimum as bigint | undefined, maximum: maximum as bigint | undefined, usual: usual as bigint };
+  const limits = { type: type as Declared["type"], ...(minimum !== undefined && { minimum: Number(minimum) }), ...(maximum !== undefined && { maximum: Number(maximum) }) };
+  if ((written.minimum ?? -Infinity) > (written.maximum ?? Infinity)) throw wrong(`${where}its "minimum" is above its "maximum"`);
   if (usual === undefined) throw wrong(`${where}it needs a "default"`);
-  if (!fits(usual, limits)) throw wrong(`${where}its "default" has to be ${takes(limits)}`);
-  return { ...limits, default: usual as Declared["default"], local: truth(its, "local", false, where) };
+  const isNumber = type === "integer" || type === "number";
+  const isWithin = !isNumber || (isKind(usual) && (written.minimum ?? -Infinity) <= written.usual && written.usual <= (written.maximum ?? Infinity));
+  const plain = isNumber && isWithin ? Number(usual) : usual;
+  if (!isWithin || !fits(plain, limits)) throw wrong(`${where}its "default" has to be ${takes(limits)}`);
+  return { ...limits, default: plain as Declared["default"], local: truth(its.local, "local", false, where) };
 }
 
 /** What a manifest's text says, or an error for what LeafPeek would not take. @internal */
 export function declared(text: string): Known {
-  // YAML reads the name `on` as true
-  const given: Fields = Object.fromEntries(Object.entries(readYaml(text)).map(([name, one]) => [name === "true" ? "on" : name, one]));
+  const given: Fields = readYaml(text);
   if ("command" in given) throw wrong(`it has a "command", and LeafPeek starts a plugin with the kit itself`);
   knownFields(given, FIELDS, "");
   const { name, title, short_title, version, kit, events = [], reads, tables = [], every_picture } = given;
   if (typeof name !== "string" || !/^[a-z0-9_-]{1,40}$/.test(name)) throw wrong(`it needs a "name", of 1 to ${LONGEST_NAME} of the letters a to z, digits, _ and -`);
+  if (name === CORE) throw wrong(`its "name" cannot be ${CORE}, which names the settings of LeafPeek's core`);
+  if (OF_WINDOWS.test(name)) throw wrong(`its "name" cannot be ${name}, which Windows keeps for itself`);
   if (title === undefined || title === null || typeof title === "object" || String(title) === "" || lettersOf(String(title)) > LONGEST_TITLE) throw wrong(`it needs a "title", of 1 to ${LONGEST_TITLE} letters`);
   if (short_title !== undefined && short_title !== null && (typeof short_title !== "string" || lettersOf(short_title) > SHORT_TITLE)) throw wrong(`its "short_title" has to be a text of at most ${SHORT_TITLE} letters`);
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw wrong(`it needs a "version" of three numbers, such as 1.0.0`);
-  if (typeof kit !== "number" || !Number.isInteger(kit) || kit < 1) throw wrong(`it needs the number of the kit that the plugin is written for: "kit: ${KIT}"`);
+  if (typeof kit !== "bigint" || kit < 1) throw wrong(`it needs the number of the kit that the plugin is written for: "kit: ${KIT}"`);
   if (kit > KIT) throw wrong(`the plugin needs a newer LeafPeek: it says "kit: ${kit}", and this one has ${KIT}`);
-  truth(given, "on", true, "its ");
-  if (truth(given, "every_picture", false, "its ") && every_picture === true) throw wrong(`it asks for "every_picture", which LeafPeek does not take yet from a plugin with the kit`);
+  truth(given.on ?? undefined, "on", true, "its ");
+  truth(every_picture ?? undefined, "every_picture", false, "its ");
   if (reads === undefined) throw wrong(`it needs "reads": a list of the panels that the plugin reads, if only as [], or all`);
   const groups = declarations(given.groups, "groups", ["description", "shown"], LONGEST_GROUP);
   if (groups.length > MOST_GROUPS) throw wrong(`it has more than ${MOST_GROUPS} "groups"`);
-  for (const [, its, where] of groups) truth(its, "shown", true, where);
+  for (const [, its, where] of groups) truth(its.shown, "shown", true, where);
   const settings = new Map(declarations(given.settings, "settings", OF_A_SETTING, LONGEST_DESCRIPTION).map(([one, its, where]) => [one, setting(one, its, where)]));
   return {
     events: names("events", events, "[exp_received]", (kind) => noKind(kind, { toDeveloper: true })),

@@ -3,6 +3,9 @@
 /** The number of the kit's contract, as `kit` in a manifest names it. It grows only when something is taken away or changes its meaning, and not when something is added. */
 export const KIT = 1;
 
+/** How many bytes a plugin's file may have. */
+export const LONGEST_FILE = 2_000_000;
+
 /** What the kit has to know of a manifest, as LeafPeek's core read it. */
 export interface Manifest {
   /** The kinds of events that the plugin gets. */

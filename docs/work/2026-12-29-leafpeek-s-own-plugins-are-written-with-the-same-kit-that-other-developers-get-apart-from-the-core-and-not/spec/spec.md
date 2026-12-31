@@ -90,7 +90,7 @@ the site's page ── hidden frame, sandbox="allow-scripts"
 |---|---|---|
 | The sign-in | It lies in cookies and storage of the site's origin, which is not the plugin's | IndexedDB and the site's files are refused; no request arrived |
 | The page | A worker has no `document`, `window` or `parent`; the frame is of another origin | none of them exists there |
-| Other plugins' data | Each frame has an origin of its own; the data come only through the channel | a message to a channel of the same name was not heard |
+| Other plugins' data | Each frame has an origin of its own; the data come only through the channel | a channel by name, IndexedDB, private files and locks: nothing was shared. **In WebKit the browser's `caches` were,** also after a restart of the browser. So strangers' plugins are not loaded there (below) |
 | The pictures | They are never sent to it | |
 | The internet | The policy of the frame, which the worker inherits | all 10 ways that were tried were refused, also from a further worker, and nothing arrived |
 | The overlay's port on the computer | The same policy, and the browser's permission is the site's alone | refused |
@@ -98,11 +98,11 @@ the site's page ── hidden frame, sandbox="allow-scripts"
 **The policy of `plugin-frame.html`:**
 
 ```
-default-src 'none'; script-src 'sha256-…' blob: 'wasm-unsafe-eval'; worker-src blob:;
+default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:;
 frame-ancestors 'self'; sandbox allow-scripts
 ```
 
-The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'` is for the kit's database. There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
+The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'`, which WebAssembly needs, is not there: in WebKit an endless loop in WebAssembly went on for more than 40 seconds after its worker was ended (tried on 30 December 2026). The kit's database needs it, and has to decide then what holds in WebKit. There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
 
 **The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit, over http and over https. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy **in place of** the one for the reader's files. A browser applies two policies both, and the older one forbids the frame's script. Tried: with both, the script did not run.
 
@@ -115,11 +115,21 @@ The checksum is that of the one script in the file (in the measurement `'unsafe-
 
 **A detail that has to be known:** Chromium refuses a worker of the kind `module` made from such text inside the frame. An ordinary worker that then loads the plugin with `import()` works. This was measured.
 
+**Strangers' plugins are not loaded in WebKit (Safari) at first.** Decided on 30 December 2026:
+
+- **Why:** all plugins share the browser's `caches` there. What one writes, another can read, and "Delete my data" does not reach it.
+- **LeafPeek's own run there.** They do not use it.
+- **LeafPeek asks what the browser can do,** and not for its name: whether any storage opens in a worker of such a frame (`keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts`). Without an answer it is a no.
+- **Endless loops were the second reason.** Those that went on after the end were in WebAssembly, which no plugin has now. In JavaScript every one that was tried had ended within 4 seconds in WebKit.
+- **When a new WebKit keeps `caches` apart,** the function says yes by itself, and `tests/browser/plugin-apart.test.mjs` fails. Then somebody has to look at the loops again.
+
 **Further precautions,** which the design does not rest on: the kit takes away `Worker` before the plugin's code runs, so that it cannot start more threads. Measured: it cannot be got back.
 
 ### 2. What this does not stop
 
 - **Using the processor.** A plugin can keep one core busy. LeafPeek ends one that does not answer (section 7). One that answers and wastes time in between is only shown: the plugin's page says how much time it takes.
+- **Using the processor after its end.** In Chromium a plugin that was ended inside one long call of the browser's own (sorting 30 million numbers) kept a core busy for another 20 to 40 seconds. Every other loop that was tried ended.
+- **Using the graphics processor.** No plugin is promised WebGPU, and the kit takes it away with all other names. That is no protection. A plugin that got around the kit has it in WebKit, where strangers' plugins are not loaded. In Chromium a plugin's worker does not have it, and in Firefox it was there and gave nothing.
 - **Using memory.** Chrome and Edge on a computer keep such frames out of the page's process since version 127. But **all plugins' frames share one process** (seen in Chromium 159). One that fills its memory ends all plugins, ours too. The page and the reader go on. Section 7 says how ours come back. On Android, and in a browser that does not separate them, the whole tab can end.
 - **Large byte arrays.** A plugin can take several gigabytes in large byte arrays. LeafPeek does not notice it and cannot limit it; the computer can become slow until the player stops the plugin or closes the tab. In the trial a plugin took 4 GB and nothing ended. A worker is started without any setting for memory, and no other limit that a page can set was found. The one way to measure (`performance.measureUserAgentSpecificMemory()`) needs a page isolated by special headers, which the site's is not, and leaves out frames that have a process of their own.
 - **A drawing that deceives.** A plugin can show wrong numbers, or draw something that looks like LeafPeek. The overlay's spec, section 6, says how a player finds out whose a drawing is.
@@ -321,7 +331,7 @@ There are two steps, and the kit has a word for each:
 | A plugin from a file ends or is ended 5 times in 10 minutes | It is turned off. As today (`running.rs`, `CRASHES`) |
 | One of ours is ended by its guard 5 times in 10 minutes for what it sent | It is turned off |
 | One of ours is silent or hangs, however often | It is started again, never turned off. See "When all end at once" |
-| It sends more than 200 messages or 4 MB of text in a second, also before it has said that it is ready. Files and their announcements are not among the 200 | The guard ends it |
+| It sends more than 200 messages or 4,000,000 letters a second, counted over 10 seconds by the guard and over 20 by the reader, also before it has said that it is ready. Files and their announcements are not among the 200 | The guard ends it |
 | It sends something that no message may be | The guard ends it |
 | A drawing is refused | The last good one stays, and its problem says why. The plugin gets a message `refused` with the same words, which the kit writes into the browser's console |
 | A text above 1 MB | The guard ends it |
@@ -339,6 +349,8 @@ Hostile code can go around the kit and send anything that a browser can send. So
 - **Two kinds of messages:** a text, and the bytes of one file, right after a text that announced their name and length.
 - **Anything else ends the plugin:** an object, a list, a number, a channel that is handed along, bytes that nobody announced.
 - **The guard checks** the kind, the length and the pace. It looks into no text but to recognise the one that announces a file.
+- **The pace is counted over several seconds,** because the guard and the reader can stand still, and what an honest plugin said meanwhile comes all at once. With one second in the guard a pause of 1.3 seconds ended a plugin that only wrote a log. The numbers follow from the kit's limit of 100 lines a second and from standstills of 5 seconds (T1 saw answers after 4.5). `allowed.ts` works them out: 25 drawings a second are left beside the lines, and LeafPeek asks for 5 at most.
+- **What a flood can cost for that:** up to 2,000 messages with 40,000,000 letters reach the reader before the plugin is ended, where it was a tenth of it. Measured without the core, which does not look into them yet: the reader was held up for 12 ms at most, in Chromium, Firefox and WebKit, 9 floods each.
 - **Files have a budget over time.** In any 10 seconds a plugin may hand over at most three times the room that it was given, also when it writes the same file again and again. A file counts at least as 64 KB. Files count against this budget alone and not among the 200 messages: a plugin that writes 200 small files one after the other does nothing wrong, and was ended for it in the trial. The next one goes over only when the reader has taken the last.
 - **The reader checks all of that once more,** and then the form, the names and the amounts, with the core's strict check. A text that is nested deeper than 900 is refused (`types/src/json_reader.rs:13`).
 - **Before the plugin has said that it is ready,** only that one message is taken.
@@ -613,6 +625,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 - "To sell" and "Character Info" stay in local development until the browser can read them, and move with the Market Analyzer.
 - The kit is not given out on npm at first. Its types are one file to download.
 - Loading on the official site waits for the texts of its Terms and Privacy Policy, and for the owner.
+- Strangers' plugins are not loaded in Safari at first, and no plugin has WebAssembly until the kit has its database (30 December 2026, section 1).
 - A plugin from a file has the word "file" as its sign, and no button "Report issue" (the overlay's spec).
 
 ## Open for the owner
@@ -626,7 +639,7 @@ On 29 December 2026, on the development Mac, with made-up pages on 127.0.0.1 tha
 - **The ways out that were tried:** `fetch` in two ways, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, `import` of an address and of a `data:` text, `eval`, `new Function`, IndexedDB, caches, the site's private files, storage buckets, cookies, locks, a message channel by name, and a worker from the site. Also WebRTC, WebTransport, `importScripts`, and `fetch` and `importScripts` from a further worker that the plugin made.
 - **Chromium 159 (headless):** the ways out, speed, start, copying 5, 20 and 100 MB, an endless loop (the page went on at full pace, and the frame was gone in under 1 ms), memory.
 - **The whole Chromium 159:** the frame has a process of its own, and the page goes on after the plugin's memory is used up. In the small headless one both share a process, and the page ended too.
-- **WebKit 27.2:** the same ways out were refused. It gives a plugin an empty cache of its own. It offers WebTransport and refuses to connect. There and back took 1 ms at 99 of 100.
+- **WebKit 27.2:** the same ways out were refused. It seemed to give a plugin an empty cache of its own; on 30 December it turned out that all plugins share that one. It offers WebTransport and refuses to connect. There and back took 1 ms at 99 of 100.
 - **Over http and over https** the answers were the same, in both browsers. The https page had a certificate made for the trial.
 - **In the frame's own document,** with the same policy: WebRTC sent packets, WebTransport was refused, leading itself to another server was stopped by the page's `frame-src`, and leading itself to the site worked. As a check of the trial itself, a page without a policy sent packets with both WebRTC and WebTransport.
 - **The narrow `frame-src`,** over http and https in both browsers: the frame ran, and its request to another address of the site did not arrive. With `'self'` it arrived. With the reader files' policy beside the frame's own, the script did not run.

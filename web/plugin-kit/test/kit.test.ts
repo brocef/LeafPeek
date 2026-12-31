@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { dateOf } from "../src/computers-clock.js";
+import { consoleFor } from "../src/console.js";
 import type { EventKind, LeafPeek, Plugin } from "../src/index.js";
 import { LIMITS, Running, manifestOf } from "../src/running.js";
 import type { ToPlugin } from "../src/protocol.js";
@@ -165,6 +166,37 @@ test("a long error is cut, and no half path is left in it", () => {
   const long = errorFor("😀".repeat(600));
   expect([...long]).toHaveLength(LIMITS.one_text);
   expect(errorFor(`${"a ".repeat(240)}/made/up/${"b".repeat(50)}`)).toBe(`Error: ${"a ".repeat(240)}…`);
+});
+
+/** What a plugin can throw that fails as soon as somebody looks at it. */
+const UNSPEAKABLE: [string, () => unknown][] = [
+  ["an object without anything", () => Object.create(null)], ["one whose text fails", () => ({ toString() { throw new Error("no text"); } })],
+  ["an error whose message fails", () => Object.defineProperty(new Error("x"), "message", { get() { throw new Error("no message"); } })], ["an error whose message is no text", () => Object.assign(new Error("x"), { message: Object.create(null) })],
+  ["what is gone", () => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy; }],
+];
+
+test.each(UNSPEAKABLE)("%s that a plugin throws stands in its panel as an error, and the plugin goes on", (_, made) => {
+  let count = 0;
+  const { drawings, log } = play((leafpeek) => {
+    leafpeek.on("died", () => { throw made(); });
+    leafpeek.draw(() => { count += 1; if (count === 2) return [text("drawn")]; throw made(); });
+    leafpeek.webPanel(() => { throw made(); });
+  }, [event("died"), state(), state(), state()]);
+  const row = { type: "row", pieces: [{ text: "Error: something that cannot be made into text" }], wrap: true, tone: "bad" };
+  expect(drawings.slice(1)).toMatchObject([{ panel: [row], web_panel: [row] }, { panel: [text("drawn")] }, { panel: [row] }]);
+  expect(log.filter((line) => line === "Error: something that cannot be made into text")).toHaveLength(3); // of each function once
+});
+
+test("an error whose trace is no text is told without it", () => {
+  const { last, log } = play((leafpeek) => leafpeek.draw(() => { throw Object.assign(new Error("known"), { stack: 5 }); }), [state()]);
+  expect(last?.panel).toMatchObject([{ pieces: [{ text: "Error: known" }] }]);
+  expect(log[0]).toBe("Error: known");
+});
+
+test.each(UNSPEAKABLE)("the plugin's console writes something for %s", (_, made) => {
+  const lines: string[] = [], { log } = consoleFor((line) => lines.push(line));
+  log("a", made(), "b");
+  expect(lines.join("\n")).toMatch(/^a [^]+ b$/);
 });
 
 test("an error in any other function goes into the log, once, and the plugin goes on", async () => {

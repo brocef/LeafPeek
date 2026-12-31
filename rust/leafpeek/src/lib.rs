@@ -32,4 +32,5 @@ mod shared_input;
 mod task_folders;
 mod watching;
 mod web_app;
+mod with_node;
 pub mod words;

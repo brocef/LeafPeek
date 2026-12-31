@@ -1268,7 +1268,8 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 
   Work item `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
 - **The window "Character Info"** (2026-12-29; `rust/reader/src/character_info.rs`, `name_box.rs`): the name of a shop's seller, where the shop does not show it as a whole. The shop cuts a name wider than 85 columns off at both ends. This window, which the shop's button "SELLER INFO" opens, has 106. A wrong name gives one player's prices to another, so all of this errs towards no name.
-  - **Read only beside a player's shop, and on Windows alone.** The window was not seen on a Mac nor from a browser. One constant switches it on (`is_read`).
+  - **Read only beside a player's shop, and only from the game's own pictures,** on Windows and, since 2026-12-30, on a Mac. From a browser the window was not seen yet. One function switches it on (`is_read`).
+  - **On a Mac nothing but the letters differs.** In two captures at 1366 × 768 the title, the four corners inside the round frame, both side edges, the button "SELLER INFO" and the ground of all 11 rows of the name's line are as on Windows, to the pixel. The name, drawn with the Mac's letters in the middle of the 106 columns, differs from the picture in no pixel, in both. No name that the shop cuts off was seen there, and of the 62 letters and digits only 12 were.
   - **Of each pixel of a name** it is known that it is ink, that it is ground, or nothing. White is no ink where its column has a covered pixel or where it touches one, since a weapon that hangs over the name has 16 to 25 pixels as white as the ink. A letter counts as whole only when all its columns are known.
   - **A name is proved** when it is whole in the window, agrees with every known pixel of the shop's line, and at least 3 of its letters are whole in the shop. Of another player's window about 1 in 169,000 passes then, 1 in 12,000 with 2 letters, and 1 in 2.5 million with 4, by a model with 99,000 made names. With the finished reader 2 and 3 of a million wrong pairs pass, in the two letter sets.
   - **The comparison is made in the reader,** which has both windows in one picture. So another player's name never leaves it: the answer is a word.
@@ -2513,6 +2514,10 @@ the stint had just begun (its first values are `first`), and its totals say from
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate environments and frames for plugins come later.
+**A plugin can also be one file in JavaScript** (since 2026-12-30, so far only in `leafpeek run` on a developer's computer; docs/plugins.md, "With the kit"). Its manifest stands in the comment at its head. The core checks it more
+strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
+LeafPeek's start does not wait until Node has said its version: the plugin is on meanwhile, its events wait for it, and it starts, or is turned off with the reason, at the first step after that. The
+file is not shut in: it is the developer's own code.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
 embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin
 whose `plugin.on` names one gets the same warning in its own log (decided 2026-12-10; the warnings are removed at the
@@ -2886,9 +2891,15 @@ Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-it
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
 
 - **What a shop is:** a seller, or, where the seller's name did not read, a title ("Its prices are kept without a name", below).
-- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
+- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. The 3 shops are those left after the leaving out (since 2026-12-30). For the sold value a shop gives the middle of the
   different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
+- **Spot prices count for nothing** (asked by the owner, 2026-12-30; `spot_price.rs`). Some players sell the place where their shop stands: they put up one cheap thing for a very high price, and whoever buys it closes the shop and gets the place.
+  A price is taken for one when the price for one is 100,000 mesos or more and 1,000 times or more what an NPC shop pays, for items of the categories Etc and Use alone.
+  - **Why an NPC's price:** it is known of an item that only one shop has. In the owner's records of 30 December 2026 the known spots stood at 5,000 times or more, and the dearest other thing at 886 times. A round price or a single piece tells nothing: real sellers have both.
+  - **Never:** equipment, whose price depends on its stats; throwing stars; and things of which an NPC pays 1 meso, as for every scroll. A spot sold with such a thing still counts as a price.
+  - **What it moves:** no value, average, count, chart or deal, and not the last own price. The row stays in the lists and says "spot?", since it is a guess. A shop whose newest visit has the item only for its spot has no listed price, and what it really sold before still counts.
+  - Nothing stored changes: the rule is asked when prices are worked out, so it also holds for old records.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
 - **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. "Seen listed" counts the rows for sale in the same way. Equipment
@@ -3370,7 +3381,7 @@ folder's. The host starts the command in that folder.
 **What follows every picture** (decided 2026-12-28, section 5.5, work item `2026-12-28-the-setting-for-pictures-a-second-goes-higher-and-1-reads-as-fast-as-possible`). Plugins get looks alone. Two things go faster:
 
 - **`every_picture: true`** in `plugin.yaml` is for a plugin that only shows something. It gets the message `now` in place of `state`, never both, with each new picture. In the kit `now` has a type of its own, which a function that takes a `State` refuses. Only the Debugger asks for it.
-  It is for LeafPeek's own plugins only, so that it can still change: a plugin of somebody else that asks for it is refused with that reason, and `docs/plugins.md` does not name it.
+  Any plugin may ask for it (decided 2026-12-29, built 2026-12-30): it gives nobody more than the looks do, only sooner, and in a browser each picture is a look already. Until then a plugin of somebody else was refused for it.
 - **`follows`** on a shape says which row of a player's shop, or which description, it belongs to, and from which look it was made. The Market Analyzer draws from looks, and the host moves its shapes with each picture (`rust/host/src/following.rs`). Displays get them in their places and never see `follows`.
   Every plugin may use it (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`); until then only LeafPeek's own could.
   It tells a plugin nothing new: the host moves the shape, and the plugin does not learn where to.
@@ -3379,8 +3390,9 @@ folder's. The host starts the command in that folder.
 - **A row that just came into sight** needs its price first, so its label comes with the next look.
 - **The lines beside a description** go with its box, and are hidden once another item's description stands there, or one that reads just the same but can be of another row at another price, since the box or the list moved under the mouse.
 
-Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host runs what the
-user adds. A web application that embeds engines (12.2) does not need the host at all.
+**Whom a plugin has to be trusted by** (changed 2026-12-29). For players, plugins run in the browser, shut in: none reaches their computer, the network or another plugin's data, and one that did not come with
+LeafPeek is marked "file". What such a plugin shows can still be wrong. How plugins of others are looked at before players get them belongs to the item that lets them onto the official site, which is not built. In local
+development the host runs what the developer adds, with the developer's own rights on their computer. A web application that embeds engines (12.2) does not need the host at all.
 
 **The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
 run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
@@ -3426,7 +3438,7 @@ eleven panels and the view's `areas` keys that stand for each, checked by a test
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the tests in Rust need no Node. The narrowest window the pages are meant for is 700 px wide
+(`npm run check:next`). Playing needs no Node, and neither do the tests in Rust, but for those that start a plugin's file. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
 
 **The share kit** (`@leafpeek/web/share`, in `web/library/src/share/`; decided 2026-12-23) lets a page in the browser get the pictures of a window that the player chooses.
@@ -3447,6 +3459,14 @@ The messages and the proofs are in [displays.md](displays.md), "The overlay for 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
 - **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
 - **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
+- **An older overlay gets what it knows** (decided 2026-12-29). Both ends say the version of the description of what can be drawn: the overlay in `joined`, the core in each view. `web/library/src/overlay/older.ts` leaves out what is newer, by the written
+  list `elements.ts`, and names no element itself.
+  - **Leaving out never changes the meaning of what stays** (decided 2026-12-30). Only what the description calls harmless is left out alone. Else the notice stands in the place of the whole part, and a shape goes whole, since "744K" in the place of "about 744K" is worse than nothing.
+  - **At most 20 notices stand in one panel** (decided 2026-12-30). Many newer parts whose groups differ in turn would each have one, and the overlay would refuse the drawing for its length. Past 20 a newer part is left out without a notice.
+  - **How to make version 2:** in `elements.json` raise `version`, and give each new element, field and word `since` 2. A field or word that comes to something older also says `without`: `harmless`, or `the part goes`, which is right when in doubt. Then run `cargo dev elements`, and write the print
+    that it names for version 2 into `prints`.
+  - **The command refuses what an older overlay would refuse:** a changed or loosened thing of a released version, a raised limit, and a new word in the frame of a view. Each of the last two needs a change of `older.ts` first.
+  - **A loosened rule between two fields is not found by the command,** which knows rules only by their names. `tests/node/older-overlay.test.mjs` shows with a made-up version 2 how to try one: what goes through `older.ts` is given to the overlay's own check.
 - **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
 - **It never brings up the browser's question by itself.** That takes the player's press.
 - **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.
@@ -3501,7 +3521,16 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
 - **A program that could not be loaded is a failure,** and the page says so. It never says "loading" for ever.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
-- **`worker.js` is built and committed** (`npm run build:reader`), so that a change of it is seen in Git. It begins with a checksum of each source, of its build's configuration and of itself, which a test of `leafpeek-dev` compares. `npm run build:app` builds it first.
+- **`worker.js` is built and committed** (`npm run build:reader`), so that a change of it is seen in Git. It begins with a checksum of each source, of its build's configuration and of itself, which a test of `leafpeek-dev` compares. `npm run build:app` builds it first. The scripts that shut a plugin in are built and checked in the same way ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **Plugins of strangers are not loaded in Safari at first** (decided 2026-12-30, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): in its engine all plugins share the browser's `caches`, for good. LeafPeek's own run there. The browser is asked what it can do, and not for its name (`keepsPluginsApart`).
+- **A plugin has no WebAssembly** (decided the same day): an endless loop in it could not be ended in Safari's engine. The kit's database would need it, so that item has to decide this for Safari again.
+- **How much a plugin may send** is counted over 10 seconds by its guard and over 20 by the reader, so that an honest one is not ended because one of them stood still ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **The view waits for plugins that run shut in, and LeafPeek does not** (built 2026-12-30; none is given out yet). Their drawings no longer come within the step in which the picture was read.
+  - **The view is made when all have answered, or after 50 ms,** and once more at most for those that are late. One that owes an answer from an earlier look, or still loads, is waited for in neither, so a plugin that hangs holds up one look and not each.
+  - **Without such a plugin nothing waits,** and each step tells what it did before.
+  - **Only a part of a flood of lines for a plugin's log is read** between two steps, and the log says how many are missing. The limits are above what an honest plugin sends, also after a standstill of 5 seconds ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+  - **Only one state is on its way to a plugin,** and only the newest waits behind it. A plugin that stood still would otherwise answer all of them at once and be ended for it. Events are never dropped for that.
+  - **The host does not know what shuts a plugin in.** It has them started by whoever embeds it (`Outside` in `rust/host/src/driven/outside.rs`), and in a page that is `rust/web/src/shut_in.rs`. A plugin's number, not its name, says whose a message is.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).
 - **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
   - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
@@ -3539,7 +3568,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole panel it lies over.
   - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
   - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
-  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of its canvas: the covered one, and the whole one without the known names, from which the player can add a part by hand.
+  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of the last one that the program has read, which it asks for only then: the covered one, and the whole one without the known names, from which the player can add a part by hand.
   - **The countdown is in the worker,** since browsers slow the timers of a hidden page, and the page is hidden behind the game. It goes by the clock, looked at when its timer fires and with each arriving picture. Tried in Chromium behind another tab: the page's own timer of 100 ms came once a second, and the picture at most 0.7 seconds after its time.
   - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
   - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
@@ -3551,6 +3580,12 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     - **Text in an ink of the gap's own colour,** without an outline. Nothing breaks the gap then. We have not seen the game write in one.
 
     No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
+- **The way to a picture's pixels is chosen on the player's computer** (decided 2026-12-30). A plain canvas is right by definition, but the browser keeps some 550 MB of the pictures drawn on it. A straight copy
+  (`VideoFrame.copyTo`) spares that, but which way is the quickest depends on where the frame lies, which no browser tells. So the first pictures go more than one way, and are compared with the canvas's
+  ([browser-reader.md](browser-reader.md#how-a-picture-reaches-the-program)).
+  - **LeafPeek makes the colours itself where it can** (the same day, after the measurement of a real share). A copy as the browser holds it takes 0.1 ms, the browser's own conversion 5 to 7. The browser follows one of two
+    rules for the colour that video holds once for 2 x 2 pixels, and does not say which: the comparison tells. With the graphics chip's rule, which real shares follow, a value may be off by 1. Every other way must give the very same colours.
+  - **A look has a pause in it now,** while the browser copies. No other look begins then, and what the worker does meanwhile uses another room of the program's memory. After the pause the look goes on only for the same share and the same program.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, where LeafPeek runs in the player's browser): `DrivenHost`
@@ -3729,7 +3764,35 @@ own default colours from it (a backing and a framed window on glass, a plain but
 text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
 `cargo dev look`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
-**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+**What a plugin drew can only be clicked** (decided 2026-12-29, work item `2026-12-29-the-overlay-only-draws-what-a-fixed-checked-description-says-and-tells-the-plugin-what-was-clicked`).
+A button of a plugin, or a row of its table, tells that plugin its id and does nothing else. The code says so by a type of its own, `FromPlugin` in `rust/system/src/actions.rs`, which has this one kind.
+What draws a plugin's parts (`rust/overlay/src/from_plugin.rs`) takes no other action and nothing that can be dragged, so a mistake there does not compile. A plugin's shapes on the game take no press at all, and lie below everything of LeafPeek's own.
+
+**Whose drawing it is** (decided 2026-12-29, the same work item). A plugin chooses its title freely, so the overlay says which plugins did not come with LeafPeek.
+
+- **The core alone says it,** in the view's `from`: `leafpeek` or `file`. It goes by who found the plugin (`Manifest::own`), never by its name, its title or its plugin.yaml.
+- **What the player sees** of a plugin from a file: the word "file", small and quiet, before the title on its card and in the dock; "file ·" before its title in the settings window's list and in the line about its problem;
+  and "Loaded from a file" where its button "Report issue" would be. A title that is too long is cut, and the sign never is.
+- **The web pages show the same sign** wherever they say the title of such a plugin (`web/library/src/pages/Named.tsx`), and "Loaded from a file" on its page. A screen reader hears "from a file". A test draws every page and looks for a title without it.
+- **A title that is taken is refused:** "LeafPeek", and those of the plugins that come with it, without regard to capitals, spaces and letters that nobody sees (`told_apart` in `rust/host/src/plugins/manifest.rs`). Different letters
+  that look alike are not compared: no list of them is complete, and the sign tells the two apart. One that takes an own plugin's place gets that one's title; in
+  `leafpeek run` the own plugin still wins, so none does yet.
+- **A title that shows nothing, or turns the writing direction, is refused too,** by the core and by the overlay's check (`rust/types/src/ui/check/titles.rs`). A short title like that is left out, and so is a group with such a description.
+- **In doubt it is a stranger's:** without `from` the overlay shows the sign, but for a view of 0.4.0, which has neither this nor its number.
+- **Shapes on the game have no sign.** A plugin can draw a label that looks like anybody's. They take no press, lie below everything of LeafPeek's own, and "Show on game" hides them.
+
+**The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it, with the pictures read each second beside it; a dot, a power sign and the name of each plugin (below); a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
+
+**A plugin's two buttons in the dock** (decided 2026-12-30 by the owner, work item `2026-12-30-the-overlay-s-plugin-buttons-hide-and-show-all-that-a-plugin-draws-and-have-a-power-button-that-turns-it-off`; until then one button folded the card, and marks on the game stayed).
+
+- **The name hides and shows** all that this overlay draws of the plugin, its card and its marks. It is the settings window's "Show on game", kept in `overlay.json`, and the name is paler while that is off. For a plugin that is off, or stopped by a problem, it opens the settings window at it: there is nothing to hide.
+- **The power sign turns the plugin off and on,** with the message of Stop and Start. It is blue until the plugin's answer, at most 5 seconds, and no second message goes out meanwhile.
+- **Folding is the arrow's alone,** in the card's title bar. A folded card that is hidden and shown again is still folded.
+- **The dot only shows:** red for a problem, a grey ring for off, a green ring for on but hidden, a grey dot for a folded card, a green dot for on and shown. A press on it does what the name does, which is harmless. The name's button is the whole chip, and the power sign's lies on it, so no press on a chip falls through to the game.
+- **A problem is never hidden:** the notice and the red dot stay.
+- **Every plugin of the view has both buttons,** whatever it draws now. So none comes and goes, and one with marks and no card can be hidden here.
+- **Where the dock has no room** right of the minimap, the plugins' names are cut, all to the same width, and where that is not enough until it fits in the picture. With seven plugins at 1024 × 768 that happens at the usual text size. Where the shortest names are still too wide, plugins are left out from the end, those with a problem last, and "+N" before Settings opens the settings window, which lists them all: with seven plugins at the largest text there, and with thirty at the usual one. Settings and Hide are always in the picture; in a very small one Settings goes too, and the mark and Hide stay. What is left out does not change with a countdown's seconds.
+- **On a Mac each plugin costs one small window more,** so seven plugins take 14 and not 7. The limit of 30 is for the buttons that plugins draw on their cards; these two are LeafPeek's own and do not count in it.
 
 **The pictures read each second** (decided 2026-12-28, work item `2026-12-28-the-overlay-s-toolbar-and-the-web-page-show-how-many-pictures-a-second-leafpeek-reads`) stand small beside the dock's mark, such as `4 FPS`, and on the web page under the version. It is the view's `reading.per_second`, so it counts every picture that is read.
 
@@ -4197,8 +4260,8 @@ list; what else it named, except chat, is read by now (section 6.5).
    as a source of gross EXP.
 6. **Whisky.** Which fonts does it substitute? Needs a Whisky user's frames.
 7. **Trusting plugins and extensions.** Separate processes stop one program from breaking another, but each still
-   runs with the user's full access to their computer, like any program they install. LeafPeek leaves
-   distribution and review to others (section 16.2). Should the documentation at least explain how to run an
+   runs with the user's full access to their computer, like any program they install. Since 2026-12-29 this holds for
+   local development alone: players' plugins run shut in, in the browser (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
 8. **NiaDB's permission.** Settled (2026-12-26): not asked for, since LeafPeek uses none of its data (section 11).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events

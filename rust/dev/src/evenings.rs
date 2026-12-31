@@ -12,16 +12,17 @@ use types::{Json, Object};
 
 use crate::book;
 use crate::npc_prices::{self, Rows, Seen};
+use crate::otherwise::Otherwise;
 use crate::through_overlay::{Way, some_went};
 use crate::visits::differences;
 
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
-/// Evenings that Rust answers otherwise, and why that is right.
-const OTHERWISE: [(&str, &str); 1] = [(
+/// The evening that is left out, and why. What else is otherwise on purpose is named difference by difference (`otherwise`, `ALL_PAGES`).
+const LEFT_OUT: (&str, &str) = (
     "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
     "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
-)];
+);
 
 /// An evening of which only the notes "seen listed" and "seen sold" on the web page may be otherwise, and only higher: a shop with 8 and 5 rows for sale of two
 /// items on its three pages. Python counted no more alike rows than one picture showed.
@@ -106,6 +107,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let (way, mut playing): (_, Option<Playing>) = (Rc::new(Way::new()?), None);
     let held = book::lines(file, "market").is_err();
+    let mut on_purpose = Otherwise::of(if held { "market-held" } else { "market" })?;
     let lines = if held { book::lines(file, "market-held")? } else { book::lines(file, "market")? };
     let (mut seen, mut with_own) = (Seen::default(), if held { BTreeSet::new() } else { with_own_shop(&lines) });
     println!("played without what an NPC shop pays, which version 0.3 did not tell");
@@ -113,8 +115,8 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if let Some(name) = line.get("evening").and_then(Json::text) {
             equal += usize::from(playing.take().is_some());
-            if let Some((_, why)) = OTHERWISE.iter().find(|(one, _)| *one == name) {
-                println!("left out, {name}: {why}");
+            if name == LEFT_OUT.0 {
+                println!("left out, {name}: {}", LEFT_OUT.1);
                 continue;
             }
             evenings += 1;
@@ -127,6 +129,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
         let mut found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
         crate::newer::but_for_nothing_yet(&mut found);
+        on_purpose.taken_out(number, &mut found);
         if one.name == ALL_PAGES {
             let all = found.len();
             found.retain(|(at, why)| !counts_all_pages(at, why));
@@ -161,6 +164,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if !first && (seen.priced == 0 || seen.hovered == 0 || seen.moved == 0) {
             return Err("something of what an NPC shop pays was never seen, so that nothing was compared".to_owned());
         }
+    }
+    if !held && !first && parts.is_empty() {
+        on_purpose.told()?;
     }
     for (part, (many, line)) in &parts {
         println!("  DIFFERENT: {part} first in {many}, from line {line}");

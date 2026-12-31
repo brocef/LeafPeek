@@ -1,7 +1,7 @@
 ## New
 
-- **On Windows, a long seller's name is taken from the game's window "Character Info".** The game cuts a long name off at both ends in a player's shop, and the Market Analyzer could not record who sells there. Now it tells you to click SELLER INFO. Leave the window open beside the shop for a moment, and the shop is recorded with its seller.
-  LeafPeek checks that the name is this seller's, and says so where the window shows another player, was open before the shop, or does not help. The next time you open the shop, the click is needed again. On a Mac and from a browser this does not work yet.
+- **A long seller's name is taken from the game's window "Character Info".** The game cuts a long name off at both ends in a player's shop, and the Market Analyzer could not record who sells there. Now it tells you to click SELLER INFO. Leave the window open beside the shop for a moment, and the shop is recorded with its seller.
+  LeafPeek checks that the name is this seller's, and says so where the window shows another player, was open before the shop, or does not help. The next time you open the shop, the click is needed again. From a browser this does not work yet.
 
 ## For plugin authors
 

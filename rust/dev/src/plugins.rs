@@ -11,6 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use host::plugins::Drawing;
 use host::settings::Group;
+use types::ui::check::{Drawn, check_view};
 use types::{Json, Object};
 use yaml::{Data, Id, Item, Kind};
 
@@ -46,6 +47,31 @@ pub fn without_follows(mut drawing: Json) -> Json {
         }
     }
     drawing
+}
+
+/// `leafpeek-dev check-view`: checks each line of the input as the overlay checks a view. For each it writes a line: `{}` when the view and every drawing in it is taken, or why
+/// something is refused. False when anything was refused.
+pub fn check_views(input: impl BufRead, mut output: impl Write) -> Result<bool, String> {
+    let (mut all, mut taken) = (0, 0);
+    for line in input.lines() {
+        all += 1;
+        let view = Json::parse_strictly(line.map_err(|error| error.to_string())?.as_bytes());
+        let refused = view.and_then(|view| check_view(&view).map_err(|wrong| wrong.text)).and_then(|found| {
+            let refused = found.drawings.iter().find_map(|drawn| match drawn {
+                Drawn::Taken => None,
+                Drawn::Refused(wrong) => Some(wrong.text.clone()),
+                Drawn::TooMuch => Some("too much together with the drawings before it".to_owned()),
+            });
+            refused.map_or(Ok(()), Err)
+        });
+        taken += usize::from(refused.is_ok());
+        let answer = refused.map_or_else(|why| Object::new().with("refused", why), |()| Object::new());
+        writeln!(output, "{}", Json::from(answer).written()).map_err(|error| error.to_string())?;
+    }
+    if all == 0 {
+        return Err("check-view reads views from its input, one a line, and there was none".to_owned());
+    }
+    Ok(taken == all)
 }
 
 /// `leafpeek-dev check-drawing`: checks each line of the input as the host checks a plugin's drawing. The words are the plugin's groups. For each it writes a line: how

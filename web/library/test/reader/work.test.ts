@@ -1,0 +1,162 @@
+// @vitest-environment node
+// The worker's own part of a new start: with a made-up LeafPeek that breaks over a click, while the browser still copies a picture.
+import { afterEach, expect, test, vi } from "vitest";
+import { Broke } from "../../src/reader/broke.js";
+import type { FromReader, ToReader } from "../../src/reader/messages.js";
+import { Pixels } from "../../src/reader/pixels.js";
+import { Channels } from "../../src/reader/plugins/channels.js";
+import type { Called, Program } from "../../src/reader/work.js";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test("a program made anew over a click ends the plugins and the fetching of pictures of the old one, each once, and so does one that is given up", async () => {
+  const told: FromReader[] = [], heard = new Map<string, () => void>();
+  const comes = (type: FromReader["type"]) => new Promise<void>((settle) => heard.set(type, settle));
+  vi.stubGlobal("postMessage", (message: FromReader) => {
+    told.push(message);
+    heard.get(message.type)?.();
+  });
+  const canvas = vi.fn(function (this: Record<string, unknown>, width: number, height: number) {
+    this.getContext = () => ({ canvas: this, drawImage: () => undefined, getImageData: () => ({ data: Uint8ClampedArray.from({ length: 4 * width * height }, (_, at) => [200, 20, 0, 255][at & 3]) }) });
+  });
+  vi.stubGlobal("OffscreenCanvas", canvas);
+  const [warn] = (["warn", "log", "error"] as const).map((how) => vi.spyOn(console, how).mockImplementation(() => undefined));
+  const plugins = vi.spyOn(Channels.prototype, "endAll"), pixels = vi.spyOn(Pixels.prototype, "end");
+  const { work } = await import("../../src/reader/work.js"); // it takes `postMessage` as it loads
+
+  const step = JSON.stringify({ view: null, refused: null, error: null, per_second: 2 }), made: Record<string, ReturnType<typeof vi.fn>>[] = [];
+  const make = () => {
+    const steps = Object.fromEntries(["picture", "again", "step", "handle", "begin"].map((name) => [name, vi.fn(() => step)]));
+    const one = { ...steps, shared_from: vi.fn(), room: vi.fn((bytes: number) => new Uint8Array(bytes)), forget_room: vi.fn(), send: vi.fn(() => { throw new Broke("", "unreachable"); }) };
+    made.push(one as unknown as typeof made[0]);
+    return one as unknown as Called;
+  };
+  const anew = vi.fn(() => expect([plugins.mock.calls.length, pixels.mock.calls.length]).toEqual([1, 1])); // before another program takes its place
+  work(async () => ({ format: 1, folder: {}, make, anew }) as unknown as Program);
+  const say = (data: ToReader) => (globalThis as unknown as { onmessage(event: { data: ToReader }): void }).onmessage({ data });
+
+  const ready = comes("ready");
+  say({ type: "load", checking: false } as ToReader);
+  await ready;
+  let copies!: () => void, fails!: (error: Error) => void, closed!: () => void;
+  const [copying, over] = [new Promise<void>((settle) => (copies = settle)), new Promise<void>((settle) => (closed = settle))];
+  const frame = { format: "NV12", displayWidth: 4, displayHeight: 2, codedWidth: 4, codedHeight: 2, visibleRect: { x: 0, y: 0, width: 4, height: 2 }, timestamp: 0, close: closed, allocationSize: () => 12,
+    colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false }, copyTo: () => (copies(), new Promise((_, refuse) => (fails = refuse))) };
+  say({ type: "share", pictures: new ReadableStream({ start: (into) => into.enqueue(frame) }), browser: "Google Chrome 159 on Win32", surface: "window" } as unknown as ToReader);
+  await copying;
+  const restarted = comes("restarted");
+  say({ type: "send", ask: 1, message: {} } as ToReader);
+  await restarted;
+  fails(new Error("a made-up reason"));
+  await over;
+  expect([made.length, anew.mock.calls.length, plugins.mock.calls.length, pixels.mock.calls.length]).toEqual([2, 1, 1, 1]);
+  expect([canvas.mock.calls.length, made[0].picture.mock.calls.length, made[1].picture.mock.calls.length, told.filter(({ type }) => type === "failed").length]).toEqual([1, 0, 0, 0]);
+  expect(warn).not.toHaveBeenCalled();
+
+  // It breaks over each further click too, until it is given up. Then no plugin goes on, and none starts any more
+  const close = vi.spyOn(Channels.prototype, "close"), given = comes("failed");
+  for (let ask = 2; ask < 10; ask += 1) say({ type: "send", ask, message: {} } as ToReader);
+  await given;
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(told.filter(({ type }) => type === "failed")).toHaveLength(1);
+});
+
+// The test plays LeafPeek, and at the other end of each channel the guard
+test("a plugin that runs shut in gets what LeafPeek has for it on its own channel, and LeafPeek hears it by the number of that channel, until another LeafPeek takes its place", async () => {
+  vi.resetModules();
+  const told: FromReader[] = [], waiting = new Set<() => void>();
+  const until = (is: () => boolean) => new Promise<void>((settle) => {
+    const look = () => { if (is()) { waiting.delete(look); settle(); } };
+    waiting.add(look);
+    look();
+  });
+  const looks = () => { for (const look of [...waiting]) look(); };
+  vi.stubGlobal("postMessage", (message: FromReader) => { told.push(message); looks(); });
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  vi.stubGlobal("self", { close: () => undefined });
+  vi.stubGlobal("fetch", vi.fn(async (address: string) => new Response(`text of ${address.split("/").at(-1)}`)));
+  for (const how of ["warn", "log", "error"] as const) vi.spyOn(console, how).mockImplementation(() => undefined);
+  const { work } = await import("../../src/reader/work.js"), { Broke: Breaks } = await import("../../src/reader/broke.js"); // the one that work.js has
+
+  const step = (more: object = {}) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, ...more });
+  const heard: [program: number, channel: number, text: string][] = [], gone: unknown[][] = [];
+  let made = 0, breaks = false;
+  const start = { start: 1, file: 1, name: "one", manifest: { events: [], reads: [] }, tables: ["maps"] }, hello = { to: 1, text: "hello" };
+  const make = () => {
+    const number = (made += 1);
+    let steps = 0;
+    return { step: () => step((steps += 1) === 1 ? { plugins: [start, hello] } : {}), handle: () => step({ plugins: [{ to: 1, text: "a click" }, { to: 9, text: "nobody's" }] }), send: () => "null", close: () => undefined,
+      heard: (channel: number, text: string) => {
+        if (breaks) { breaks = false; throw new Breaks("", "unreachable"); }
+        heard.push([number, channel, text]);
+        looks();
+        return text === "goes" ? step({ plugins: [{ end: 1 }] }) : "";
+      },
+      plugin_gone: (...how: unknown[]) => { gone.push(how); looks(); return ""; } } as unknown as Called;
+  };
+  work(async () => ({ format: 1, folder: {}, make, anew: () => undefined, plugins: ["no file", "the file"] }) as unknown as Program);
+  const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
+  const frames = () => told.filter((one) => one.type === "start_plugin"), removed = () => told.filter((one) => one.type === "end_plugin").map(({ id }) => id);
+  /** The guard's end of a channel, and what came there. */
+  const guard = (at: number) => {
+    const { port } = frames()[at]!, came: unknown[] = [];
+    port.onmessage = ({ data }) => { came.push(data); looks(); };
+    return { port, came };
+  };
+
+  say({ type: "load", checking: false });
+  await until(() => frames().length === 1);
+  expect(frames()[0]!.handed).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: "text of plugin-kit.js", given: { name: "one", file: "the file", manifest: start.manifest, tables: { "maps.json": "text of table-maps.json" } } } });
+  const first = guard(0);
+  say({ type: "send", ask: 1, message: {} });
+  await until(() => first.came.length === 2);
+  expect(first.came).toEqual(["hello", "a click"]);
+  first.port.postMessage('{"type":"ready"}');
+  first.port.postMessage("a drawing");
+  await until(() => heard.length === 2);
+  expect(heard).toEqual([[1, 1, '{"type":"ready"}'], [1, 1, "a drawing"]]);
+
+  // LeafPeek breaks over the next one. What the old plugin sent after it is dropped, and the new one has the same number
+  breaks = true;
+  for (const text of ["breaks it", "of the old one", "of the old one"]) first.port.postMessage(text);
+  await until(() => frames().length === 2);
+  expect(removed()).toEqual([frames()[0]!.id]);
+  const second = guard(1);
+  second.port.postMessage('{"type":"ready"}');
+  first.port.postMessage("of the old one");
+  second.port.postMessage("goes"); // and LeafPeek ends it
+  await until(() => removed().length === 2);
+  expect(heard.slice(2)).toEqual([[2, 1, '{"type":"ready"}'], [2, 1, "goes"]]);
+  expect([gone, made]).toEqual([[], 2]);
+  say({ type: "finish" });
+  await until(() => told.some(({ type }) => type === "finished"));
+});
+
+test("LeafPeek is told how a plugin went that did not run any more", async () => {
+  vi.resetModules();
+  const told: FromReader[] = [];
+  let come: () => void = () => undefined, away = true;
+  vi.stubGlobal("postMessage", (message: FromReader) => { told.push(message); come(); });
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  vi.stubGlobal("self", { close: () => undefined });
+  vi.stubGlobal("fetch", async () => (away ? new Response("", { status: 404 }) : new Response("text")));
+  const { work } = await import("../../src/reader/work.js"), gone: unknown[][] = [];
+  const starts = (id: number) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins: [{ start: id, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [] }] });
+  let id = 0;
+  const make = () => ({ step: () => starts((id += 1)), handle: () => starts((id += 1)), send: () => "null", heard: () => "", plugin_gone: (...how: unknown[]) => { gone.push(how); come(); return ""; } }) as unknown as Called;
+  work(async () => ({ format: 1, folder: {}, make, plugins: ["file"] }) as unknown as Program);
+  const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
+  const next = (does: () => void, is: () => boolean) => new Promise<void>((settle) => { come = () => { if (is()) settle(); }; does(); come(); });
+  const frames = () => told.filter((one) => one.type === "start_plugin");
+
+  await next(() => say({ type: "load", checking: false }), () => gone.length === 1);
+  away = false;
+  for (const [at, words] of [['{"type":"failed","why":"its own words","log":["a line"]}'], ["early"]].entries()) {
+    await next(() => say({ type: "send", ask: at, message: {} }), () => frames().length === at + 1);
+    await next(() => words.forEach((word) => frames()[at]!.port.postMessage(word)), () => gone.length === at + 2);
+  }
+  expect(gone).toEqual([[1, "not loaded", "plugin-guard.js could not be loaded (404).", []], [2, "could not start", "its own words", ["a line"]], [3, "ended", "it sent something before it was ready", []]]);
+});

@@ -7,7 +7,7 @@ use types::ui::Number;
 
 use super::cells::{
     ASKED, Deals, NAME, NONE, NONE_CHECKED, NOT_CHECKED, STATS, UNFIT, WORLD, age, button, called, code, commas, figure, group_words, is_number, leads_to, lowest, money, named,
-    none, note, noted, of_pieces, percent, pieces, place, plain, price_title, said, seen, seller, short, sold, stats, stats_words, stock, value, was, words,
+    none, note, noted, of_pieces, percent, pieces, place, plain, price_title, said, seen, seller, short, sold, spot, stats, stats_words, stock, value, was, words,
 };
 use super::room::{AGAIN, Draft, LINES, Lines, OPENING, neutral};
 use super::shop::Opened;
@@ -19,6 +19,7 @@ use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::ordered::Ordered;
 use crate::prices::{self, DAY, EQUIPMENT_DAYS, Groups, History, JOKE, Line, ListedLine, Pieces, Values, WEEK, What};
 use crate::shops::LeftOut;
+use crate::spot_price::{SPOT, SpotPrices};
 use crate::stacks::whole_stack;
 use crate::store::{Item, Listing};
 use crate::worlds::counts_for;
@@ -216,8 +217,7 @@ impl Page {
                 cell(What::Sold, recorded.sold_value(&nobody)?, prices::how_many(&recorded.seen_sold(&places))),
                 cell(What::Listed, recorded.listed_value(&nobody)?, prices::how_many(&recorded.seen_listed(&places))),
             ];
-            let offered = recorded.offered();
-            (values, money(prices::lowest_now(&offered)), prices::days(offered, now)?)
+            (values, money(recorded.lowest_now()), prices::days(recorded.asked(), now)?)
         };
         let days: Vec<f64> = days.into_iter().filter(|day| is_number(*day)).collect();
         let line = match days.as_slice() {
@@ -263,6 +263,11 @@ impl Page {
         if found.several_items {
             let line = "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items.";
             parts.push(Row::text(line).tone("warning").wrap().into());
+        }
+        match found.for_spots {
+            0 => {}
+            1 => parts.push(neutral("1 price is left out: a shop that sells its spot.").into()),
+            many => parts.push(neutral(format!("{many} prices are left out: shops that sell their spot.")).into()),
         }
         let shown = Shown { here: self.within()?, ..shown };
         let of = if stack { "Price of a stack, last 7 days" } else { "Price of one, last 7 days" };
@@ -346,7 +351,8 @@ impl Page {
 
     fn own_last(&self, name: &str, now: f64) -> Answer<Cell> {
         let Some(last) = prices::own_last(&self.store, name, self.world.as_deref())? else {
-            return Ok(none().note(format!("not seen in your shop{}", self.within()?)));
+            let only_spots = self.store.own_had(name, self.world.as_deref())?;
+            return Ok(none().note(if only_spots { "only for your spot".to_owned() } else { format!("not seen in your shop{}", self.within()?) }));
         };
         let Some((low, high)) = last.prices else { return Ok(none().note("not for equipment")) };
         let days = prices::whole_days(now - last.time);
@@ -370,9 +376,11 @@ impl Page {
         let (mut rows, mut details, mut keys) = (Vec::new(), Vec::new(), Keys::default());
         for (row, checked) in found.iter().zip(checked) {
             let bundle = prices::bundle_words(&row.price, &row.per_bundle, row.id.whole());
+            let spot = SpotPrices::of(&row.name).has(row.each).then(|| SPOT.to_owned());
+            let below = [spot, bundle].into_iter().flatten().reduce(|spot, bundle| format!("{spot} · {bundle}"));
             let cells = vec![
                 named(&row.name, row.id.whole(), checked).into(),
-                noted(money(Some(row.each)), bundle).into(),
+                noted(money(Some(row.each)), below).into(),
                 stock(row, row.sold)?.into(),
                 seller(row).into(),
                 self.place_in(row, several)?.into(),
@@ -461,7 +469,7 @@ fn listings(found: &[ListedLine], shown: &Shown, title: &str, empty: String, kin
         if kind == Listings::Stats {
             cells.push(stats(line).into());
         }
-        cells.push(opened.deals.chip(one.against_sold, opened.plain || line.row.own == Some(true)));
+        cells.push(if one.spot { spot().into() } else { opened.deals.chip(one.against_sold, opened.plain || line.row.own == Some(true)) });
         cells.extend([stock(&line.row, false)?.into(), place(&line.row).into(), age(line.row.time).into()]);
         Ok(TableRow::new(cells))
     };

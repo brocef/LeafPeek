@@ -560,7 +560,7 @@ describe("the field on the page", () => {
 
 describe("the words", () => {
   const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
-  const state = (stage: OverlayState["stage"], why: Why | null = null): OverlayState => ({ stage, why, overlay: stage === "joined" ? "0.9.0" : null, reached: false });
+  const state = (stage: OverlayState["stage"], why: Why | null = null): OverlayState => ({ stage, why, overlay: stage === "joined" ? "0.9.0" : null, leavesOutFiles: false, reached: false });
   const link = (one: OverlayState): OverlayNow => ({ known: true, refused: false, link: one, fresh: null });
   const fresh = (one: OverlayState): OverlayNow => ({ known: false, refused: false, link: null, fresh: one });
 

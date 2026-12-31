@@ -9,6 +9,7 @@ import { markOf, toneClasses } from "../parts/tone.js";
 import type { ReadPart } from "../read/types.js";
 import type { Reading, ViewNow, ViewPlugin, ViewValue } from "../read/view.js";
 import { Banner } from "./Banner.js";
+import { Named, namedInWords, problemOf } from "./Named.js";
 import { Link } from "./navigation.js";
 import { Now, type Told } from "./Now.js";
 import { RunSwitch } from "./PluginPage.js";
@@ -35,9 +36,9 @@ function group(plugin: ViewPlugin, given: ReadonlySet<string>): 0 | 1 | 2 {
 function PluginCard({ plugin, first, send }: { plugin: ViewPlugin; first: boolean; send: Sender | null }) {
   const shown = plugin.overview ?? preview(plugin.excerpt);
   return (
-    <section className={`lp-card lp-w6${first ? " lp-own-card" : ""}`} aria-label={plugin.title}>
-      <h2 className="lp-card-title"><Link to={{ page: "plugin", name: plugin.name }}>{plugin.title}</Link></h2>
-      {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
+    <section className={`lp-card lp-w6${first ? " lp-own-card" : ""}`} aria-label={namedInWords(plugin)}>
+      <h2 className="lp-card-title"><Link to={{ page: "plugin", name: plugin.name }}><Named plugin={plugin} /></Link></h2>
+      {plugin.problem !== "" && <Banner text={problemOf(plugin)} tone="bad" />}
       {!plugin.on ? (
         <div className="lp-card-off"><span className="lp-off">{waitsToStart(plugin) ? "Not started" : "Off"}</span><RunSwitch plugin={plugin} send={send} /></div>
       ) : shown.length === 0 && plugin.overview === null ? <p className="lp-empty">{NOTHING}</p> : (

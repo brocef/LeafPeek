@@ -10,6 +10,7 @@ use types::ui::Part;
 use crate::buttons::{button_width, drawn_button, foot_height, leaf_button};
 use crate::cards::{At, CardLine, Cards};
 use crate::ink::{bordered_glass, ink};
+use crate::sign::{SIGN, named};
 use crate::sizes::{cut, width};
 use crate::{Measure, Rect, Sizes};
 
@@ -22,6 +23,8 @@ pub struct Card {
     /// The plugin's name.
     pub name: String,
     pub title: String,
+    /// It did not come with LeafPeek: its title bar begins with the sign.
+    pub from_file: bool,
     pub lines: Vec<CardLine>,
     /// From the widest line, within the bounds.
     pub width: f64,
@@ -49,12 +52,12 @@ struct InView<'a> {
 }
 
 impl Card {
-    pub fn new(name: &str, title: &str, parts: &[Part], cards: &Cards) -> Self {
+    pub fn new(name: &str, title: &str, from_file: bool, parts: &[Part], cards: &Cards) -> Self {
         let (lines, sizes) = (cards.lines(parts), &cards.sizes);
-        let title_width = width(cards.measure, title, &cards.label) + width(cards.measure, CHEVRON_OPEN, &cards.label) + sizes.column_gap;
+        let title_width = sign_width(from_file, cards) + width(cards.measure, title, &cards.label) + width(cards.measure, CHEVRON_OPEN, &cards.label) + sizes.column_gap;
         let widest = lines.iter().map(|line| line.width).fold(title_width, f64::max);
         let width = (widest + 2.0 * sizes.card_side).max(sizes.card_least).min(sizes.card_most);
-        Self { name: name.to_string(), title: title.to_string(), lines, width }
+        Self { name: name.to_string(), title: title.to_string(), from_file, lines, width }
     }
 
     pub fn units(&self) -> usize {
@@ -148,12 +151,16 @@ impl Card {
         let chevron = if view.folded { CHEVRON_FOLDED } else { CHEVRON_OPEN };
         let chevron_width = width(measure, chevron, &label);
         let inner = rect.width - 2.0 * sizes.card_side;
-        let title = cut(measure, &self.title, &label, (inner - chevron_width - sizes.column_gap / 2.0).max(0.0));
-        let drawn = vec![
-            label.text_in(rect.x + sizes.card_side, rect.y, title, ink(Named::Vellum), sizes.bar).into(),
+        let sign = sign_width(self.from_file, cards);
+        let title = cut(measure, &self.title, &label, (inner - sign - chevron_width - sizes.column_gap / 2.0).max(0.0));
+        let mut drawn = vec![
+            label.text_in(rect.x + sizes.card_side + sign, rect.y, title, ink(Named::Vellum), sizes.bar).into(),
             label.text_in(rect.right() - sizes.card_side - chevron_width, rect.y, chevron, ink(Named::Lichen), sizes.bar).into(),
         ];
-        let bar = drawn_button(Rect { height: sizes.bar, ..rect }, &self.title, Action::Fold(self.name.clone()), &label, drawn);
+        if self.from_file {
+            drawn.push(cards.caption.text_in(rect.x + sizes.card_side, rect.y, SIGN, ink(Named::Lichen), sizes.bar).into());
+        }
+        let bar = drawn_button(Rect { height: sizes.bar, ..rect }, &named(&self.title, self.from_file), Action::Fold(self.name.clone()), &label, drawn);
         shapes.push(system::Button { drag, ..bar }.into());
         if view.folded || self.lines.is_empty() {
             return (shapes, 0);
@@ -167,7 +174,7 @@ impl Card {
                 y += gap_above(line, sizes);
             }
             let (drawn, took) = cards.draw(line, At { x, y, width: inner, budget: budget - used, plugin: &self.name });
-            shapes.extend(drawn);
+            shapes.extend(drawn.into_shapes());
             used += took;
             y += line.height;
         }
@@ -207,6 +214,11 @@ impl Card {
         let place = (!place.trim_matches('…').is_empty()).then(|| caption.text(left + gap, y, place, ink(Named::Lichen)).into());
         place.into_iter().chain([button("Up", up_x, -1), button("Down", down_x, 1)]).collect()
     }
+}
+
+/// The room for the sign before a card's title.
+fn sign_width(from_file: bool, cards: &Cards) -> f64 {
+    if from_file { width(cards.measure, SIGN, &cards.caption) + cards.sizes.column_gap / 2.0 } else { 0.0 }
 }
 
 /// The gap between parts above a line that begins one.

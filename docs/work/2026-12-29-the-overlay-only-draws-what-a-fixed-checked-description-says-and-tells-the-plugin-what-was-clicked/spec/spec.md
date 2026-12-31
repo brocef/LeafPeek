@@ -204,7 +204,7 @@ Our own plugins are far below all this. In the answer books the Market Analyzer 
 
 - **The overlay says its number** when a page has joined, as a new field of the message `joined`. An overlay that says none is one of 0.4, and gets what it gets today.
 - **The page says its number** in each view, as `elements`.
-- **A newer page sends only what the older overlay knows.** The code for that is a new file, `web/library/src/overlay/older.ts`, which `viewMessage` in `less.ts` calls with the number from `joined`. It reads the written `elements.ts`, leaves out newer fields and shapes, and puts the notice "Needs a newer overlay" in the place of a newer part. It knows no element by name, so a new one needs no change there.
+- **A newer page sends only what the older overlay knows.** The code for that is a new file, `web/library/src/overlay/older.ts`, which `viewMessage` in `less.ts` calls with the number from `joined`. It reads the written `elements.ts`, leaves out newer shapes and those newer fields and words that the description calls harmless, and puts the notice "Needs a newer overlay" in the place of a newer part, and of a part that could say something wrong without what is newer in it. It knows no element by name, so a new one needs no change there.
 
 **With version 0.4.0, in both directions:**
 
