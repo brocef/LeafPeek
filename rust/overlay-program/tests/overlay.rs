@@ -1,5 +1,5 @@
 //! The overlay's program with a made-up canvas and a page of the test's own: no window opens, and what would be drawn is only noted. The page's cases of what were
-//! the tests of `leafpeek overlay`.
+//! the tests of the command that the overlay was up to version 0.4.0.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 

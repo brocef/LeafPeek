@@ -191,7 +191,7 @@ test("a Mac's start file starts the overlay beside it, wherever that lies, and w
   copyFileSync(join(TREE, "tools", "program-parts", "Start the overlay.command"), start);
   for (const file of ["leafpeek-overlay", "Start the overlay.command"]) chmodSync(join(folder, file), 0o755);
   const done = spawnSync(start, { cwd: "/", encoding: "utf8" });
-  assert.deepEqual([done.status, done.stdout], [7, "The overlay runs while this window is open. To end it, use Shut down in its settings, press Ctrl+C here, or close this window.\nstarted with 0 words\n"]);
+  assert.deepEqual([done.status, done.stdout], [7, "The overlay runs while this window is open. To end it, use Close overlay in its settings, press Ctrl+C here, or close this window.\nstarted with 0 words\n"]);
 });
 
 test("the builder says why what it made is no release, and nothing when it knows of no reason", () => {
