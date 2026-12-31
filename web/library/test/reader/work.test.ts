@@ -110,7 +110,8 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
 
   say({ type: "load", checking: false });
   await until(() => frames().length === 1);
-  expect(frames()[0]!.handed).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: "text of plugin-kit.js", given: { name: "one", file: "the file", manifest: start.manifest, tables: { "maps.json": "text of table-maps.json" } } } });
+  const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+  expect(frames()[0]!.handed).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: bytes("text of plugin-kit.js"), given: { name: "one", file: "the file", manifest: start.manifest, tables: { "maps.json": bytes("text of table-maps.json") } } } });
   const first = guard(0);
   say({ type: "send", ask: 1, message: {} });
   await until(() => first.came.length === 2);

@@ -20,7 +20,7 @@ function checked(drawings, groups = []) {
   const input = drawings.map((drawing) => `${JSON.stringify(drawing)}\n`).join("");
   const done = spawnSync(CARGO, ["dev", "check-drawing", ...groups], { cwd: RUST, env, input, encoding: "utf8", maxBuffer: 1 << 26 });
   const answers = done.stdout.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  assert.equal(answers.length, drawings.length, done.stderr);
+  assert.equal(answers.length, drawings.length, `the check gave ${answers.length} answers of ${drawings.length} and ended with ${done.signal ?? done.status}: ${done.stderr}`);
   assert.equal(done.status, answers.some((answer) => "refused" in answer) ? 1 : 0, done.stderr);
   return answers;
 }

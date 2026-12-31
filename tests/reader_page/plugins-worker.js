@@ -1,9 +1,10 @@
 // Stands for the reader's worker in the tests of plugins that run shut in: LeafPeek itself does not run, and the page says what is to be started. It lies among the reader's files and has their policy.
 import { Channels } from "./lib/reader/plugins/channels.js";
 import { PluginFiles } from "./lib/reader/plugins/files.js";
+import { bytesOf } from "./lib/reader/plugins/handed.js";
 import { keepsPluginsApart } from "./lib/reader/plugins/keeps-apart.js";
 
-const files = new PluginFiles(new URL("./", location.href).href), channels = new Channels({ start: (id, handed, port) => postMessage({ type: "start_plugin", id, handed, port }, [port]), end: (id) => postMessage({ type: "end_plugin", id }) }, () => files.forGuard());
+const files = new PluginFiles(new URL("./", location.href).href), channels = new Channels({ start: (id, handed, port) => postMessage({ type: "start_plugin", id, handed, port }, [port, ...bytesOf(handed.plugin)]), end: (id) => postMessage({ type: "end_plugin", id }) }, () => files.forGuard());
 const open = new Map();
 
 const HELLO = JSON.stringify({ type: "hello", protocol: 1, leafpeek: "0.0.0", settings: {} });
@@ -11,7 +12,7 @@ const does = {
   /** `kit` and `guard` take the place of LeafPeek's own. Without `file` it is a guard alone. */
   start({ name, file, reads = [], events = [], tables = [], kit, guard, hello = HELLO }) {
     const handed = (file === undefined ? files.forGuard() : files.forPlugin({ name: "made_up", file, manifest: { events, reads } }, tables)).then((all) => {
-      if (kit !== undefined) all.plugin.kit = kit;
+      if (kit !== undefined) all.plugin.kit = new TextEncoder().encode(kit).buffer;
       if (guard !== undefined) all.guard = guard;
       return all;
     });

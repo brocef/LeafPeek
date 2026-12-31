@@ -1,6 +1,5 @@
 // Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
-// With two copies the page's mark counts as gone, as when a crash took it too. Then only the small database `leafpeek-had:` keeps a damage from being taken for a deletion, so it must go with the first copy.
-// The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, <n> saves".
+// The worker's name says how: "one copy", or "two copies, <n> saves", as LeafPeek's reader has them. Files in parts of which only some change are in states-worker.js.
 import { Pair } from "/lib/pair.js";
 import { copiesOf, cut, findStore, openStore, wholeOf } from "/lib/store.js";
 
@@ -16,13 +15,6 @@ async function left(store) {
   }));
   return { number: list.savedAt, files };
 }
-
-/** Of each of the two copies, the number of its save, or null where it holds none. */
-const each = () => Promise.all(copiesOf("killed").map(async (copy) => {
-  const store = await copy.find(), number = (await store?.list())?.savedAt ?? null;
-  store?.close();
-  return number;
-}));
 
 /** What a save does whose list, the last thing that is put, cannot be stored, and a database that is taken away. */
 async function refusals() {
@@ -50,10 +42,10 @@ async function refusals() {
 }
 
 try {
-  const two = self.name !== "one copy", copies = two ? await each() : null;
-  const store = two ? await new Pair(copiesOf("killed"), { marked: async () => false }).open() : await openStore("killed");
+  const two = self.name !== "one copy";
+  const store = two ? await new Pair(copiesOf("killed")).open() : await openStore("killed");
   const found = await left(store);
-  await post("/left", { ...found, copies, refusals: found.number === 0 && !two ? await refusals() : null });
+  await post("/left", { ...found, refusals: found.number === 0 && !two ? await refusals() : null });
   const last = found.number + Number(/, (\d+) saves$/.exec(self.name)?.[1] ?? Infinity);
   for (let number = found.number + 1; number <= last; number++) {
     const files = new Map(PATHS.map((path) => [path, cut(new Uint8Array(2_000_000).fill(number % 251))]));
