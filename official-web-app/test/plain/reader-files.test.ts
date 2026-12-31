@@ -135,7 +135,7 @@ it("the versions of a folder are its folders with such a name", () => {
 
 it("a reader for development is told by the word before the checksum, and is never taken for one for players", () => {
   const own = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
-  const [players, development] = ["0.5.0-0123456789ab", `0.5.0-${KIND}-0123456789ab`]; // the word that tools/build-reader.mjs puts there
+  const [players, development] = ["0.5.0-0123456789ab", "0.5.0-development-0123456789ab"];
   try {
     makeVersion(own, development, { "worker.js": "x" });
     expect([latestIn(own), latestIn(own, true)]).toEqual([undefined, development]);
@@ -148,6 +148,7 @@ it("a reader for development is told by the word before the checksum, and is nev
   } finally {
     rmSync(own, { recursive: true, force: true });
   }
+  expect(isForDevelopment(`0.5.0-${KIND}-0123456789ab`)).toBe(true); // the tools' own word for it
   for (const [name, is] of [[development, true], ["0.5.0-dev-development-0123456789ab", true], [players, false], ["0.5.0-dev-0123456789ab", false], ["development", false], ["v1", false]] as const) expect(isForDevelopment(name), name).toBe(is);
 });
 
