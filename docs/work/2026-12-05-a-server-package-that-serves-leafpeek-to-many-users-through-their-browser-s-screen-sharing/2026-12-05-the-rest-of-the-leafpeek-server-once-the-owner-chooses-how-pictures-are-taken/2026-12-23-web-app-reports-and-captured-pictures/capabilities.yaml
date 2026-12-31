@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/development-tasks
+  - leafpeek.capabilities/tools/development-reports
+  - leafpeek.capabilities/tools/browser-reader-files
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/frame/recording/collection-task
+    - leafpeek.taxonomy/frame/recording/report
+  removed: []
