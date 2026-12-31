@@ -324,6 +324,7 @@ fn a_file_that_asks_for_more_is_not_loaded_without_a_word_to_the_player_and_the_
         (format!(r#"{{"checksum": "{sum}", "agreed": ["reads:shop"]}}"#), more.clone()),
         // The file was replaced after the player had looked at it
         (format!(r#"{{"checksum": "{sum}", "agreed": ["reads:shop", "events:value_changed"]}}"#), more.replace("[shop]", "all")),
+        (format!(r#"{{"checksum": "{sum}", "agreed": ["reads:shop", "events:value_changed"]}}"#), format!("{more}// other code")),
         (r#"{"agreed": ["reads:shop", "events:value_changed"]}"#.to_owned(), more.clone()),
     ] {
         assert!(played.file_given(&asked, &content).is_err(), "{asked}");

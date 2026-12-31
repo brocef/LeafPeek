@@ -463,7 +463,7 @@ impl BrowserReader {
             host.end_at_once(name); // also one that has left its place and still saves
         }
         if host.is_from_a_file(name) {
-            host.take_away(name, data);
+            host.take_away(name);
             if let Some(own) = loaded.own(name) {
                 host.put(own.clone(), None);
             }

@@ -509,16 +509,13 @@ impl Running {
         }
     }
 
-    /// It leaves its place to another one, or was taken away. `at_once`: it saves nothing any more, and neither does an earlier run of it that still did.
-    fn leaves(&self, at_once: bool) {
+    /// It leaves its place to another one, or was taken away.
+    fn leaves(&self) {
         {
             let mut state = locked(&self.state);
             (state.on, state.comes_back, state.closed) = (false, false, true);
         }
         self.say(vec!["stopped (another one takes its place, or it was removed)".to_owned()], None);
-        if at_once {
-            self.given.starts.end_at_once(&self.manifest.name);
-        }
         self.let_end();
     }
 
@@ -986,17 +983,12 @@ impl Plugins {
         let at = all.iter().position(|plugin| plugin.manifest.name == manifest.name);
         let before = at.and_then(|at| all.get(at).cloned());
         if let Some(before) = &before {
-            self.leaves(before, false);
+            self.leaves(before);
         }
         let new = self.made(manifest);
         if let Some(before) = &before {
             let handed = locked(&before.state).handed.take();
             let mut state = locked(&new.state);
-            if new.whose == Whose::File
-                && let Some(until) = before.rests_until()
-            {
-                (state.start_at, state.rests_until) = (until, until);
-            }
             if new.whose != Whose::Program && new.names.may_be_handed() {
                 state.handed = handed; // a page hands it once
             }
@@ -1017,17 +1009,17 @@ impl Plugins {
         self.given.loaded.as_ref().is_none_or(|loaded| loaded.own(&plugin.manifest.name).is_none())
     }
 
-    /// Takes a plugin away. `at_once`: nothing of it saves any more. Whether there was one.
-    pub fn take_away(&self, name: &str, at_once: bool) -> bool {
+    /// Takes a plugin away, which has 2 seconds to save. Whether there was one.
+    pub fn take_away(&self, name: &str) -> bool {
         let all = self.all();
         let Some(plugin) = all.iter().find(|plugin| plugin.manifest.name == name) else { return false };
-        self.leaves(plugin, at_once);
+        self.leaves(plugin);
         self.are(all.iter().filter(|plugin| plugin.manifest.name != name).cloned().collect());
         true
     }
 
-    fn leaves(&self, plugin: &Arc<Running>, at_once: bool) {
-        plugin.leaves(at_once);
+    fn leaves(&self, plugin: &Arc<Running>) {
+        plugin.leaves();
         locked(&self.leaving).push(plugin.clone());
     }
 

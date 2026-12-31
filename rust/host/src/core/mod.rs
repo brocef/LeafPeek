@@ -676,9 +676,9 @@ impl Host {
         self.need();
     }
 
-    /// Takes a plugin away while LeafPeek runs. `at_once`: nothing of it saves any more. Whether there was one.
-    pub fn take_away(&self, name: &str, at_once: bool) -> bool {
-        let found = self.plugins.take_away(name, at_once);
+    /// Takes a plugin away while LeafPeek runs. It has 2 seconds to save, unless it was ended (`end_at_once`). Whether there was one.
+    pub fn take_away(&self, name: &str) -> bool {
+        let found = self.plugins.take_away(name);
         if found {
             locked(&self.files).retain(|(owner, _)| owner != name);
             locked(&self.owned).remove(name);
