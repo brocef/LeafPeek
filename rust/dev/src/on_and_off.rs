@@ -30,6 +30,9 @@ impl CoreLog for Nobody {
 
 fn manifests(folder: &str) -> Vec<Manifest> {
     let nobody: Log = Arc::new(Nobody);
+    if folder == "plugins" {
+        return crate::process::own_manifests(&nobody);
+    }
     let found = find(&Disk, &[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek").join(folder)], Path::new("python"), &nobody);
     found.into_iter().map(|one| Manifest { own: true, ..one }).collect()
 }
@@ -70,6 +73,7 @@ impl Page {
         let reader = BrowserReader::new(Within {
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
+            room: None,
             manifests: manifests("plugins").into_iter().filter(|one| ["debugger", "progression_tracker"].contains(&one.name.as_str())).collect(),
             makes: Box::new(|manifest, around| {
                 Some(match manifest.name.as_str() {

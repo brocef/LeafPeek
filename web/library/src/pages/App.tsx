@@ -7,7 +7,9 @@ import type { Connection } from "../connection/connection.js";
 import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
 import { ItemIconsProvider } from "../parts/icons.js";
+import { heldBackWords } from "../read/held-back.js";
 import { readView, type ViewNotice } from "../read/view.js";
+import type { HeldBack } from "../reader/messages.js";
 import { Banner } from "./Banner.js";
 import { Controls } from "./Controls.js";
 import { Missing } from "./Missing.js";
@@ -49,11 +51,13 @@ export interface AppProps {
   notices?: readonly ViewNotice[];
   /** Whether the overlay joined to this page is too old to get plugins from files (`OverlayState.leavesOutFiles` of `@leafpeek/web/overlay`): the page of such a plugin then says so. */
   overlayTooOldForFiles?: boolean;
+  /** What gets no more room in the browser (`current().keeping.heldBack` of `@leafpeek/web/reader`): every page then says what is full, what still works and what the player can do. Leave it out where the app says so itself, with `heldBackWords`. */
+  heldBack?: readonly HeldBack[];
   /** The app's own page, drawn while `route` is null, whatever the connection does. */
   children?: ReactNode;
 }
 
-export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], overlayTooOldForFiles, children }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], overlayTooOldForFiles, heldBack = [], children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
@@ -72,6 +76,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const pace = usePace(usable && says == null ? paceText(view.reading) : null); // an app that says something else of reading knows better than the last view
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
   const strip = top == null ? null : <div className="lp-top">{top}</div>;
+  const full = heldBackWords(heldBack, (name) => view.plugins.find((one) => one.name === name)?.title ?? name).map((text): ViewNotice => ({ text, tone: "warning" }));
   const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
 
   if (route !== null && (look === null || (shared && snapshot.view === null))) {
@@ -81,7 +86,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
           <nav className="lp-side" aria-label="LeafPeek">
             <Brand version={version} pace={null} /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
           </nav>
-          <main className="lp-main">{strip}{banners(notices)}{banner}</main>
+          <main className="lp-main">{strip}{banners(notices)}{banners(full)}{banner}</main>
         </div>
       </LookProvider>
     );
@@ -113,6 +118,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}
+            {banners(full)}
             {route !== null && banner}
             {live && banners(view.notices)}
             {live && banners(view.controls?.told ?? [])}

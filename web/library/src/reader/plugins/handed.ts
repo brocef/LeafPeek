@@ -11,6 +11,10 @@ export interface Given {
   manifest: { events: readonly string[]; reads: readonly string[] | "all"; localSettings?: readonly string[] };
   /** The tables that the manifest names, by their files' names: the bytes of their texts (`bytesOf`). */
   tables: Readonly<Record<string, ArrayBuffer>>;
+  /** Bytes that the plugin's files may have together. */
+  room: number;
+  /** The most bytes with which its first write may have room. */
+  most?: number;
 }
 
 /** What the frame gets, once, with the guard's end of the channel. All code comes with it: the frame may load nothing. */
@@ -31,5 +35,19 @@ export interface Question {
   ask: number;
 }
 
-/** From the guard to the reader, beside the plugin's texts. A plugin cannot say these: the guard passes on nothing of it but texts. */
-export type OfGuard = { answer: number } | { ended: Why };
+/** From the reader to the guard: the bytes that it held back may come. */
+export interface HandOver {
+  hand_over: true;
+}
+
+/** From the guard to the reader, beside the plugin's texts. A plugin cannot say these: the guard passes on nothing of it but texts, and the bytes that they announced.
+ * `holds`: the text of a write for whose bytes there may be no room. They stay with the guard until the reader says that they may come, and then they are `held`. */
+export type OfGuard = { answer: number } | { ended: Why } | { holds: string } | { held: ArrayBuffer };
+
+/** From the reader to the guard, which hands it on to the plugin's worker: what came of the last thing that the plugin wanted of its files. The text is the core's, and `bytes` are those of a file that was read. */
+export interface FileAnswer {
+  file: string;
+  bytes?: ArrayBuffer;
+  /** The most bytes with which the next write may have room. */
+  most?: number;
+}

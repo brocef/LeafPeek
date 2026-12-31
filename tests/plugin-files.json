@@ -1,0 +1,64 @@
+{
+  "about": "What a plugin may do with its files, and what comes of it. The core (rust/web/src/shut_in/tests.rs) and the kit in each place where it runs (web/plugin-kit/test/files.test.ts) are held to this. In runs: `there` are the files at the beginning, by their sizes; of each step `size` is the number of bytes that are handed over, and `came` what came of it: why it was refused, the size of the file that was read or null for none, the list, or true. `left` are the files at the end.",
+  "largest": 1000000,
+  "room": 5000000,
+  "names": {
+    "taken": ["a.b", "list.json", "current-damaged-2.json", "scans.sqlite3", "sessions.jsonl", "0.x", "a.tar.gz", "console.log", "com10.txt", "a.con", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
+    "no name": ["", ".", "..", "../x.json", "..\\x.json", "a/b.json", "a\\b.json", "/a.json", "\\a.json", "c:a.json", "c:\\a.json", "a.json:stream", "list", ".json", "list.", "a..json", "a.json.", "a.json ", " a.json", "a b.json", "a.json\n", "a\u0000.json", "\u0000", "List.json", "list.JSON", "\u00e9.json", "\u212a.json", "a\u202e.json", "%2e%2e/x.json", "~a.json", "a.json~", "-a.json", "_a.json", "a*.json", "a?.json", "a|b.json", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
+    "name of Windows": ["con.json", "nul.txt", "prn.a", "aux.b.c", "com1.json", "lpt9.json"]
+  },
+  "runs": [
+    {
+      "what": "a file is written, read, added to, moved and removed",
+      "there": {},
+      "steps": [
+        {"does": "list", "came": []},
+        {"does": "read", "name": "a.txt", "came": null},
+        {"does": "write", "name": "a.txt", "size": 5, "came": true},
+        {"does": "read", "name": "a.txt", "came": 5},
+        {"does": "append", "name": "a.txt", "size": 7, "came": true},
+        {"does": "append", "name": "b.txt", "size": 3, "came": true},
+        {"does": "write", "name": "empty.txt", "size": 0, "came": true},
+        {"does": "read", "name": "empty.txt", "came": 0},
+        {"does": "list", "came": [{"name": "a.txt", "size": 12}, {"name": "b.txt", "size": 3}, {"name": "empty.txt", "size": 0}]},
+        {"does": "move", "name": "a.txt", "to": "b.txt", "came": "there already"},
+        {"does": "move", "name": "a.txt", "to": "a.txt", "came": "there already"},
+        {"does": "move", "name": "c.txt", "to": "d.txt", "came": "not there"},
+        {"does": "move", "name": "a.txt", "to": "../a.txt", "came": "no name"},
+        {"does": "move", "name": "a.txt", "to": "nul.txt", "came": "name of Windows"},
+        {"does": "move", "name": "a.txt", "to": "c.txt", "came": true},
+        {"does": "write", "name": "c.txt", "size": 2, "came": true},
+        {"does": "remove", "name": "b.txt", "came": true},
+        {"does": "remove", "name": "b.txt", "came": true}
+      ],
+      "left": {"c.txt": 2, "empty.txt": 0}
+    },
+    {
+      "what": "a file has at most 1 MB, also one that is added to",
+      "there": {"a.txt": 999999},
+      "steps": [
+        {"does": "append", "name": "a.txt", "size": 2, "came": "too large"},
+        {"does": "append", "name": "a.txt", "size": 1, "came": true},
+        {"does": "append", "name": "a.txt", "size": 1, "came": "too large"},
+        {"does": "write", "name": "a.txt", "size": 1000001, "came": "too large"},
+        {"does": "write", "name": "b.txt", "size": 1000000, "came": true}
+      ],
+      "left": {"a.txt": 1000000, "b.txt": 1000000}
+    },
+    {
+      "what": "all together have at most 5 MB, and what becomes smaller always has room",
+      "there": {"a.txt": 1000000, "b.txt": 1000000, "c.txt": 1000000, "d.txt": 1000000, "e.txt": 999990},
+      "steps": [
+        {"does": "write", "name": "f.txt", "size": 11, "came": "no room"},
+        {"does": "append", "name": "e.txt", "size": 10, "came": true},
+        {"does": "write", "name": "f.txt", "size": 1, "came": "no room"},
+        {"does": "write", "name": "f.txt", "size": 0, "came": true},
+        {"does": "append", "name": "f.txt", "size": 1, "came": "no room"},
+        {"does": "write", "name": "a.txt", "size": 1000000, "came": true},
+        {"does": "write", "name": "a.txt", "size": 999000, "came": true},
+        {"does": "write", "name": "f.txt", "size": 1000, "came": true}
+      ],
+      "left": {"a.txt": 999000, "b.txt": 1000000, "c.txt": 1000000, "d.txt": 1000000, "e.txt": 1000000, "f.txt": 1000}
+    }
+  ]
+}

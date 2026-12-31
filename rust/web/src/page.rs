@@ -11,6 +11,7 @@ use host::driven::Outside;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
+use host::plugins::room::Room;
 use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
@@ -44,6 +45,8 @@ impl CoreLog for ToConsole {
 
 pub struct Page {
     files: Arc<Memory>,
+    /// Who may use how much of them.
+    room: Arc<Room>,
     around: Surroundings,
     reader: Option<BrowserReader>,
     /// Only for a page that has plugins to shut in.
@@ -56,7 +59,8 @@ fn text(given: &[Json], at: usize) -> Result<&str, String> {
 
 impl Page {
     pub fn new(files: Arc<Memory>, around: Surroundings) -> Self {
-        Self { files, around, reader: None, shut_in: None }
+        let room = Arc::new(Room::new(files.clone(), Path::new(FOLDER)));
+        Self { files, room, around, reader: None, shut_in: None }
     }
 
     fn started(&self) -> Result<&BrowserReader, String> {
@@ -87,10 +91,11 @@ impl Page {
             web_page: true,
         };
         let (manifests, numbers) = plugins::with_files(plugins, ours, &log)?;
-        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, steady.clone())));
+        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, self.files.clone(), self.room.clone(), steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),
+            room: Some(self.room.clone()),
             manifests,
             outside: self.shut_in.clone().map(|shut_in| shut_in as Arc<dyn Outside>),
             makes: Box::new(move |manifest, around| plugins::made(&manifest.name, around, &clocks)),
@@ -138,6 +143,21 @@ impl Page {
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
             "guard_answered" => self.guard_answered(given),
+            "room_asked" => {
+                let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
+                let wanted = text(given, 1)?;
+                self.after(|shut_in| shut_in.room_asked(channel, wanted.as_bytes()))
+            }
+            "hold_back" => {
+                self.room.hold_back(given);
+                nothing()
+            }
+            "goodbye" => {
+                if let Some(shut_in) = &self.shut_in {
+                    shut_in.goodbye();
+                }
+                Ok(self.started()?.without_a_view())
+            }
             "close" => {
                 self.started()?.close();
                 nothing()
@@ -149,6 +169,12 @@ impl Page {
     /// What a plugin that is shut in said, on the channel with this number. The answer is as that of a step, or empty when nothing follows for the page.
     pub fn heard(&self, channel: i64, text: &[u8]) -> Result<String, String> {
         self.after(|shut_in| shut_in.heard(channel, text))
+    }
+
+    /// What such a plugin wants of its files: a text of so many bytes, and right after it what is to be written. The answer is as that of `heard`.
+    pub fn file_heard(&self, channel: i64, given: &[u8], length: usize) -> Result<String, String> {
+        let (text, bytes) = given.split_at_checked(length).ok_or("the text is longer than what was given")?;
+        self.after(|shut_in| shut_in.file_heard(channel, text, bytes))
     }
 
     /// The guard of such a plugin has answered since it was last asked: the number of its channel.
@@ -336,7 +362,7 @@ mod tests {
         let step = Json::parse(&asked(&mut page, r#"["step"]"#)?)?;
         let view = Json::parse(step.get("view").and_then(Json::text).ok_or("no view")?)?;
         let names: Vec<_> = view.get("plugins").and_then(Json::list).ok_or("no plugins")?.iter().filter_map(|one| one.get("name").and_then(Json::text)).collect();
-        assert_eq!(names, ["debugger", "market_analyzer", "party_quester", "progression_tracker"]);
+        assert_eq!(names, ["debugger", "market_analyzer", "progression_tracker"]);
         let heard = heard.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
         assert!(!heard.contains("error:"), "{heard}");
         Ok(())

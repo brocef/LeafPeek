@@ -11,14 +11,14 @@ import { rowsOf } from "./records.mjs";
 import { noVersion04, version04 } from "./version-04.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
-const MOST = 200_000_000; // bytes that LeafPeek keeps (keeping.ts)
+const RECORDS = 180_000_000, MOST = 220_000_000; // bytes in all up to which records may grow, and all that LeafPeek keeps (room.ts)
 const AT_ONCE = 1_048_576; // bytes of a file that may be handed over at once
 const LARGE = "plugin-data/market_analyzer/scans.sqlite3", OTHER = "plugin-data/a_plugin/other.bin", SMALL = "settings/core.yaml";
 const TWICE = (one) => [one, one];
 const pages = (bytes) => Math.floor(bytes / PAGE);
 
 let made;
-const database = () => (made ??= madeDatabase(pages(MOST)));
+const database = () => (made ??= madeDatabase(pages(RECORDS)));
 after(() => { made = undefined; });
 
 const PAGE_SCRIPT = `const tell = (to, what) => fetch(to, { method: "POST", body: JSON.stringify(what) });
@@ -54,16 +54,18 @@ async function aPage(t) {
   };
 }
 
-test("exactly 200,000,000 bytes are kept in both copies, and with one more nothing is saved", { skip }, async (t) => {
-  const plays = await aPage(t), large = pages(MOST) * PAGE, listed = { [LARGE]: large, [SMALL]: MOST - large };
-  const { most, ...seen } = await plays("saves the most", { all: MOST }), on = { state: "on", why: null, lost: [], empty: false, files: 2, bytes: MOST };
+test("records are kept until all has exactly 180,000,000 bytes, and other files until 220,000,000, in both copies; a setting changed at the next visit leaves the records as they lie", { skip }, async (t) => {
+  const plays = await aPage(t), given = { records: RECORDS, all: MOST }, large = pages(RECORDS) * PAGE, small = RECORDS - large, listed = { [OTHER]: MOST - RECORDS, [LARGE]: large, [SMALL]: small };
+  const { most, ...seen } = await plays("saves the most", given), on = { state: "on", why: null, lost: [], empty: false, heldBack: [], files: 3, bytes: MOST };
   assert.deepEqual(seen, {
-    first: on, copies: TWICE({ format: 2, listed, wrong: [], one: [SMALL] }),
+    held: { ...on, heldBack: [{ what: "databases", plugin: "market_analyzer" }], files: 1, bytes: small + 1 }, alone: TWICE({ format: 2, listed: { [SMALL]: small + 1 }, wrong: [], one: [SMALL] }),
+    records: { ...on, files: 2, bytes: RECORDS }, first: on, copies: TWICE({ format: 2, listed, wrong: [], one: [SMALL] }),
     more: { ...on, state: "full", why: "it holds as much as LeafPeek keeps in a browser", bytes: MOST + 1 }, putThen: [0, 0], stay: true,
     again: on, after: [[], []], // with as many as before it goes on
   });
-  const next = await plays("opens the most", { all: MOST });
+  const next = await plays("opens the most", given);
   assert.deepEqual([next.told, next.wrong], [on, []]);
+  assert.deepEqual([next.then, next.puts, next.after], [on, TWICE({ [SMALL]: "one" }), [[], []]]);
   for (const [where, bytes] of [...Object.entries(most), ...Object.entries(next.most).filter(([way]) => way !== "put")]) assert.ok(bytes > 0 && bytes <= AT_ONCE, `${where}: ${bytes}`);
 });
 

@@ -26,7 +26,6 @@ overlay.workspace = true
 plugin.workspace = true
 system.workspace = true
 tracker.workspace = true
-quester.workspace = true
 types.workspace = true
 picture.workspace = true
 png.workspace = true

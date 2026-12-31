@@ -40,7 +40,7 @@ beforeEach(() => {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_heard: call, page_picture: call, page_files: call, page_changed: number("changed"), page_piece: number("piece"), page_take: number("take"), page_clear: call, page_let_go: () => void (letGo += 1),
+      page_call: call, page_heard: call, page_file_heard: number("file"), page_picture: call, page_files: call, page_changed: number("changed"), page_piece: number("piece"), page_take: number("take"), page_clear: call, page_let_go: () => void (letGo += 1),
       page_picture_room: () => PICTURE, page_picture_copied: call, page_picture_as_it_is: call, page_off_the_last: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
@@ -97,6 +97,17 @@ test("of a plugin's text no more goes in than LeafPeek takes, and one that was c
     running.heard(1, text);
     expect([bytes >= least, bytes <= most], text.slice(0, 2)).toEqual([true, true]);
   }
+});
+
+test("what a plugin writes goes in behind its text, as it is, and what is longer than any file does not", () => {
+  const running = made();
+  answers = (asked) => `heard ${asked}`;
+  expect(running.fileHeard(4, '{"é":1}', new Uint8Array([65, 66]).buffer)).toBe('heard {"é":1}AB');
+  expect(running.fileHeard(4, "list", null)).toBe("heard list");
+  buffer = new ArrayBuffer(1_100_000);
+  answers = (asked) => String(asked.length);
+  expect([running.fileHeard(4, "write", new ArrayBuffer(1_000_000)), running.fileHeard(4, "write", new ArrayBuffer(1_000_001))]).toEqual(["1000005", "5"]);
+  expect(asked).toEqual([["file", 4, 8], ["file", 4, 4], ["file", 4, 5], ["file", 4, 5]]);
 });
 
 test("a call that is refused says why, and the next one is made", () => {
@@ -212,4 +223,15 @@ test("SQLite gets the time, its offset and random bytes", () => {
   buffer = new ArrayBuffer(200_000);
   expect(random!(0, 200_000)).toBe(0); // more than the browser gives in one call
   expect(new Uint8Array(buffer, 190_000).some((byte) => byte !== 0)).toBe(true);
+});
+
+test("LeafPeek is told which files the browser holds back, and one that broke is told nothing", () => {
+  const program = programOf(null as unknown as WebAssembly.Module), said: string[] = [];
+  answers = (text) => { said.push(text); return ""; };
+  program.folder.holdBack([["a/é.sqlite3", 5], ["b", null]]);
+  program.folder.holdBack([]);
+  expect(said).toEqual(['["hold_back",["a/é.sqlite3",5],["b",null]]', '["hold_back"]']);
+  answers = () => { throw new Error("unreachable"); };
+  expect(() => program.folder.walk()).toThrow(Broke);
+  expect(() => program.folder.holdBack([])).not.toThrow();
 });

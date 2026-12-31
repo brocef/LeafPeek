@@ -60,7 +60,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 `view()` has `elements` (below), `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. LeafPeek's own page server adds `controls` ("LeafPeek's own controls", below). Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `from` (below), `on`, `problem`,
-its `started` setting, `started_again` (how often it was started again since LeafPeek began; only for a plugin that runs shut in, and only once it was), `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
+its `started` setting, `started_again` (how often it was started again since LeafPeek began; only for a plugin that runs shut in, and only once it was), `no_room` (true while there is no room for a file that it wanted to keep, and else left out), `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
 - `elements` is the version of the description of what can be drawn, today 1. It rises when a part, a shape, a field or a word is added ([plugins.md](plugins.md#ui-parts)). A display that reads leniently can ignore it. A host of 0.4.0 or older does not send it, and its views
@@ -508,7 +508,7 @@ async function share() {                                         // called in th
     over the characters stand as they are, so never send that one whole.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes, which begins with the time of day, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
-- **For plugins that run shut in,** which no page has yet, the reader has your page make hidden frames. If your page has a policy, it needs `frame-src` for one file, and that file has a policy of its own ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+- **For plugins that run shut in,** as Party Quester does, the reader has your page make hidden frames. If your page has a policy, it needs `frame-src` for one file, and that file has a policy of its own ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
 
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
 
@@ -521,7 +521,11 @@ async function share() {                                         // called in th
   3 seconds for the answer. With `false` it can tell what an old page deleted, in one copy only, from a damage.
 - **To delete a player's data** use `deleteKept(part)` (above), which takes both. If you delete only one database, the reader takes it for damaged and makes it good from the other.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
-- **At most** 200 MB (200,000,000 bytes) and 2,000 files in all (`MOST_KEPT`). Beyond that nothing new is saved until it is less. With two copies your site needs twice that room.
+- **At most** 220 MB (220,000,000 bytes) and 2,200 files in all (`MOST_KEPT`). Beyond that nothing new is saved until it is less. With two copies your site needs twice that room.
+- **Large things stop earlier,** so that settings and sessions still have room: a plugin's database gets nothing new above 180 MB in all (`MOST_FOR_RECORDS`), and new pictures of items are not kept above 200 MB or 2,000 files ([browser-reader.md](browser-reader.md#who-gives-up-room-first)).
+  - **`current().keeping.heldBack` names what is held back,** each with `what` (`databases`, `pictures` or `from files`) and `plugin`, a name or null. It is empty when all is saved, and in every `state` but `on`. In that state everything else is saved, and what was kept of it before is still there, whole. `savedAt` says nothing of what is held back.
+  - **Tell the player.** Give the list to `App` as `heldBack`, and every page says what is full, what still works and what the player can do. Or show the sentences of `heldBackWords(heldBack)` yourself, all of them: the last one says that everything else is saved.
+  - **It comes back by itself** once there is room.
 
 `current().keeping` says how it stands, and is null without `keep`:
 
@@ -531,7 +535,7 @@ async function share() {                                         // called in th
 | `waiting`, `asking`, `unanswered` | With `waits`: before `take()`; the other reader was asked to let go; it has not done so for 10 seconds (above) |
 | `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. The reader of 0.4.0 says this of everything that a later one saved: if your site goes back to 0.4.0, its players do not see their data until the later one is there again. |
 | `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
-| `on` | All is well. `empty` says that nothing was there, until the first save. |
+| `on` | All is saved but for what `heldBack` names. `empty` says that nothing was there, until the first save. |
 | `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there: that there is no more room for the site, that a file is too large (`FILE_TOO_LARGE`), that the browser has not finished the last save, or else the browser's own words. With `FILE_TOO_LARGE` more room on the disk does not help. Since large files lie in parts, no browser that we tried says it any more. After a failure it tries again in 10 seconds. |
 | `full` | It is more than the most |
 | `off` | Nothing is kept: the browser refused, or gave no answer for 10 seconds (30 for one file), or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
