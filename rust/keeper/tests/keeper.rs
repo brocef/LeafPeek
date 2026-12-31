@@ -7,8 +7,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use commands::{computer, recordings};
@@ -88,7 +89,18 @@ struct Site {
     keeper: Child,
     to: Option<ChildStdin>,
     lines: Receiver<String>,
+    reads: Option<JoinHandle<()>>,
     first: Json,
+}
+
+/// Also when a test fails: neither the keeper nor the thread that reads it is left.
+impl Drop for Site {
+    fn drop(&mut self) {
+        drop(self.to.take());
+        _ = self.keeper.kill(); // most have ended
+        _ = self.keeper.wait();
+        _ = self.reads.take().map(JoinHandle::join);
+    }
 }
 
 impl Site {
@@ -99,9 +111,10 @@ impl Site {
     fn with(command: &mut Command) -> Self {
         let mut keeper = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
         let (from, (tell, lines)) = (BufReader::new(keeper.stdout.take().unwrap()), channel());
-        std::thread::spawn(move || from.lines().map_while(Result::ok).try_for_each(|line| tell.send(line)));
-        let first = Json::parse(&lines.recv_timeout(PATIENCE).unwrap()).unwrap();
-        Self { to: keeper.stdin.take(), keeper, lines, first }
+        let reads = Some(std::thread::spawn(move || _ = from.lines().map_while(Result::ok).try_for_each(|line| tell.send(line))));
+        let mut site = Self { to: keeper.stdin.take(), keeper, lines, reads, first: Json::Null };
+        site.first = site.answer();
+        site
     }
 
     fn send(&mut self, free: &str, bytes: &[u8]) {
@@ -134,10 +147,9 @@ impl Site {
     /// The site is gone. The keeper's exit code.
     fn leaves(mut self) -> i32 {
         drop(self.to.take());
-        let (tell, told) = channel();
-        let mut keeper = self.keeper;
-        std::thread::spawn(move || tell.send(keeper.wait().unwrap().code().unwrap()));
-        told.recv_timeout(PATIENCE).expect("the keeper outlives its site")
+        // What it writes to is closed when it ends
+        while self.lines.recv_timeout(PATIENCE).map_or_else(|why| if why == RecvTimeoutError::Timeout { panic!("the keeper outlives its site") } else { false }, |_| true) {}
+        self.keeper.wait().unwrap().code().unwrap()
     }
 }
 
@@ -324,12 +336,19 @@ fn a_report_holds_the_readings_as_the_page_made_them() {
     let folder = Folder::new();
     let mut site = Site::of(&folder);
     let report = r#"{"type": "collect", "number": 5, "kind": "report", "about": "hover", "readers": ["shop"]}"#;
-    let readings = "{\n \"values\": {\n  \"shop\": {\n   \"value\": \"é\"\n  },\n  \"map\": {\n   \"value\": null\n  }\n }\n}\n";
+    let readings = "{\n \"pictures\": \"browser\",\n \"values\": {\n  \"shop\": {\n   \"value\": \"é\"\n  },\n  \"map\": {\n   \"value\": null\n  }\n }\n}\n";
     let head = |age: &str| format!(r#"{{"ask": {report}, {}, "readings": {}}}"#, OF_IT.replace("0.25", age), Json::from(readings).written());
     site.send(PLENTY, &bytes(&head("2.5"), &PIXELS));
     let late = site.answer();
     let why = "the newest picture of the game is 2.5 seconds old; a report needs one from the last 2 seconds";
     assert_eq!(text(&late.get("answers").and_then(Json::list).unwrap()[0], "text"), why);
+    // What they say of the picture is saved as it is, so it has to be true
+    for other in ["exact", "any", ""] {
+        site.send(PLENTY, &bytes(&head("1").replace("browser", other), &PIXELS));
+        let refused = site.answer().get("answers").and_then(Json::list).unwrap()[0].clone();
+        assert_eq!((text(&refused, "status"), text(&refused, "text")), ("refused", "nothing is saved, since the readings do not say that the picture's sort is browser"));
+    }
+    assert!(!folder.data().join("reports").exists());
     site.send(PLENTY, &bytes(&head("2"), &PIXELS));
     let answer = site.answer();
     let collected = &answer.get("answers").and_then(Json::list).unwrap()[0];
@@ -394,6 +413,24 @@ fn it_ends_when_its_input_does_and_does_no_request_that_is_cut_off() {
         assert_eq!(site.leaves(), 0);
     }
     assert!(below(&folder.data()).is_empty());
+}
+
+#[test]
+fn what_is_being_saved_when_the_site_goes_is_saved_to_its_end_and_the_folder_is_free_again() {
+    let folder = Folder::new();
+    let (width, height) = (1600, 1200);
+    let picture = OF_IT.replace("\"width\": 5, \"height\": 3", &format!("\"width\": {width}, \"height\": {height}"));
+    let head = format!(r#"{{"ask": {{"type": "collect", "kind": "report", "about": "hover", "readers": []}}, {picture}, "readings": "{{\"pictures\": \"browser\"}}"}}"#);
+    let mut site = Site::of(&folder);
+    site.send(PLENTY, &bytes(&head, &(0..width * height * 3).map(|n: usize| (n * n / 7) as u8).collect::<Vec<_>>()));
+    assert_eq!(site.leaves(), 0); // nobody has waited for the answer
+    let saved = below(&folder.data().join("reports"));
+    assert_eq!(saved.keys().filter_map(|name| name.split_once('/')).map(|(_, name)| name).collect::<Vec<_>>(), ["frames/000001.png", "readings.json", "recording.jsonl"]);
+    let png = saved.values().next().unwrap();
+    assert!(png::Decoder::new(std::io::Cursor::new(png)).read_info().and_then(|mut reader| reader.next_frame(&mut vec![0; width * height * 3])).is_ok(), "it is whole");
+    let last = events(&folder).pop().unwrap();
+    assert_eq!((text(&last, "event"), text(&last, "status")), ("report", "saved"));
+    assert_eq!(Site::of(&folder).captures().0, "saved");
 }
 
 #[test]

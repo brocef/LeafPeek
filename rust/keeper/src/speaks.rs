@@ -15,6 +15,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 
 use files::Files;
+use host::collecting::tasks::Sort;
 use host::collecting::{TaskCollector, results};
 use host::core::locked;
 use picture::Pixels;
@@ -26,6 +27,8 @@ use crate::given::{Picture, Shown};
 const LEAST_FREE: i64 = 1_000_000_000;
 /// The most bytes that a request may have. A picture of 5120x2880, with twice as many points each way as most screens, is 44 MB.
 const MOST: u64 = 128 * 1024 * 1024;
+/// The most bytes of a head. The largest `readings.json` of a real report has 91 KB. As a tree JSON takes many times its length, so a longer one is not even read.
+const LONGEST_HEAD: usize = 1_000_000;
 /// The longest side of a picture, in pixels.
 const LONGEST: i64 = 16_384;
 
@@ -34,6 +37,8 @@ pub struct Keeper {
     pub shown: Arc<Shown>,
     pub files: Arc<dyn Files>,
     pub task_files: PathBuf,
+    /// The collector's sort of pictures.
+    pub pictures: Sort,
 }
 
 /// What a page asks.
@@ -55,7 +60,11 @@ fn announced(line: &str) -> Result<(u64, Result<i64, String>), String> {
 fn understood(bytes: &[u8]) -> Result<Request, &'static str> {
     let cut = "the request is cut off";
     let (length, rest) = bytes.split_first_chunk::<4>().ok_or(cut)?;
-    let (head, pixels) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or(cut)?;
+    let length = u32::from_le_bytes(*length) as usize;
+    let (head, pixels) = rest.split_at_checked(length).ok_or(cut)?;
+    if length > LONGEST_HEAD {
+        return Err("the head is too long");
+    }
     let head = std::str::from_utf8(head).ok().and_then(|head| Json::parse(head).ok()).ok_or("the head is no JSON")?;
     let ask = head.get("ask").filter(|ask| matches!(ask, Json::Object(_))).cloned().ok_or("the head has to say what is asked")?;
     let Some(about) = head.get("picture").filter(|about| **about != Json::Null) else {
@@ -121,7 +130,7 @@ impl Keeper {
     /// Does it to its end. What is refused here writes nothing, not even a line of the events.
     fn done(&self, Request { ask, picture }: Request, free: &Result<i64, String>) -> Vec<Json> {
         let mut answers = Vec::new();
-        let ask = match self.refused(&ask, free) {
+        let ask = match self.refused(&ask, picture.as_ref(), free) {
             None => ask,
             Some(why) => {
                 let of = |name| ask.get(name).cloned().unwrap_or_else(|| "".into());
@@ -145,7 +154,7 @@ impl Keeper {
     }
 
     /// Why this is not passed on to the collector.
-    fn refused(&self, ask: &Json, free: &Result<i64, String>) -> Option<String> {
+    fn refused(&self, ask: &Json, picture: Option<&Picture>, free: &Result<i64, String>) -> Option<String> {
         let text = |name| ask.get(name).and_then(Json::text).unwrap_or_default();
         let (kind, task) = (text("kind"), text("task"));
         if matches!(kind, "tasks" | "stop") {
@@ -155,6 +164,11 @@ impl Keeper {
             Err(why) => return Some(format!("nothing is saved, since nobody knows how much of the disk is free: {why}")),
             Ok(free) if *free < LEAST_FREE => return Some(format!("nothing is saved, since only {} MB of the disk are free; 1 GB has to be", free / 1_000_000)),
             Ok(_) => {}
+        }
+        // They are saved as the page wrote them, so what they say of the picture has to be true
+        let of = |readings: &Json| readings.get("pictures").and_then(Json::text) == Some(self.pictures.word());
+        if picture.and_then(|picture| picture.readings.as_ref()).is_some_and(|(_, readings)| !of(readings)) {
+            return Some(format!("nothing is saved, since the readings do not say that the picture's sort is {}", self.pictures.word()));
         }
         // The collector refuses a name of another form in its own words
         let known = |task: &str| self.files.about(&self.task_files.join(format!("{task}.yaml"))).is_ok_and(|about| !about.folder);
@@ -211,6 +225,8 @@ mod tests {
             assert_eq!(understood(whole.get(..end).unwrap()).err(), Some("the request is cut off"), "{end} bytes");
         }
         assert_eq!(understood(&[255; 60]).err(), Some("the request is cut off"));
+        // No JSON either, so it is not even read
+        assert_eq!([LONGEST_HEAD, LONGEST_HEAD + 1].map(|length| of(&"x".repeat(length), 0)), [Some("the head is no JSON"), Some("the head is too long")]);
     }
 
     #[test]

@@ -11,11 +11,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
+use std::thread::JoinHandle;
 
 use commands::computer;
 use common::{Folder, PATIENCE, asked, run, when};
 use types::Json;
 
+/// What `readings.json` says of the sort of its picture.
+const EXACT: &str = r#""pictures": "exact""#;
+const BROWSER: &str = r#""pictures": "browser""#;
 const REPORT: &str = r#"{"type": "collect", "kind": "report", "about": "hover", "readers": []}"#;
 
 fn port_of(line: &str) -> u16 {
@@ -37,15 +41,30 @@ fn task_files() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks")
 }
 
-/// This program once more, for one test that is left out else.
-fn again(test: &str, folder: &Path) -> (Child, ChildStdin, Receiver<String>) {
+/// This program once more, for one test that is left out else. Neither it nor the thread that reads it is left, also when a test fails.
+struct Again {
+    child: Child,
+    to: Option<ChildStdin>,
+    lines: Receiver<String>,
+    reads: Option<JoinHandle<()>>,
+}
+
+impl Drop for Again {
+    fn drop(&mut self) {
+        drop(self.to.take());
+        _ = self.child.kill(); // most have ended
+        _ = self.child.wait();
+        _ = self.reads.take().map(JoinHandle::join);
+    }
+}
+
+fn again(test: &str, folder: &Path) -> Again {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args(["--exact", test, "--ignored", "--nocapture"]).env("DATA_FOLDER", folder);
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
     let (from, (tell, lines)) = (BufReader::new(child.stdout.take().unwrap()), channel());
-    std::thread::spawn(move || from.lines().map_while(Result::ok).try_for_each(|line| tell.send(line)));
-    let to = child.stdin.take().unwrap();
-    (child, to, lines)
+    let reads = Some(std::thread::spawn(move || _ = from.lines().map_while(Result::ok).try_for_each(|line| tell.send(line))));
+    Again { to: child.stdin.take(), child, lines, reads }
 }
 
 /// What stands after the first of these words in a line that comes: the test program writes words of its own before it.
@@ -79,27 +98,30 @@ fn is_leafpeek_run() {
 }
 
 /// The keeper with the site's part.
-struct Site {
-    keeper: Child,
-    to: ChildStdin,
-    lines: Receiver<String>,
-}
+struct Site(Again);
 
 impl Site {
     fn new(folder: &Path) -> Self {
-        let (keeper, to, lines) = again("is_a_keeper", folder);
-        assert!(after(&lines, "{").contains("task_files"));
-        Self { keeper, to, lines }
+        let keeper = again("is_a_keeper", folder);
+        assert!(after(&keeper.lines, "{").contains("task_files"));
+        Self(keeper)
+    }
+
+    /// The site is gone, and the keeper ends well.
+    fn leaves(mut self) {
+        drop(self.0.to.take());
+        assert!(self.0.child.wait().unwrap().success());
     }
 
     /// Answers of the keeper to a request with this picture, whose pixels are all of one grey.
     fn asks(&mut self, ask: &str, more: &str, pixels: &[u8]) -> Vec<Json> {
         let head = format!(r#"{{"ask": {ask}{more}}}"#);
         let bytes = [&(head.len() as u32).to_le_bytes(), head.as_bytes(), pixels].concat();
-        writeln!(self.to, r#"{{"length": {}, "free": 50000000000}}"#, bytes.len()).unwrap();
-        self.to.write_all(&bytes).unwrap();
-        self.to.flush().unwrap();
-        let answer = Json::parse(&after(&self.lines, "{")).unwrap();
+        let to = self.0.to.as_mut().unwrap();
+        writeln!(to, r#"{{"length": {}, "free": 50000000000}}"#, bytes.len()).unwrap();
+        to.write_all(&bytes).unwrap();
+        to.flush().unwrap();
+        let answer = Json::parse(&after(&self.0.lines, "{")).unwrap();
         answer.get("answers").and_then(Json::list).unwrap_or_else(|| panic!("{}", answer.written())).to_vec()
     }
 
@@ -168,7 +190,7 @@ fn the_report(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     ])
 }
 
-/// The keeper gets the readings that `leafpeek run` wrote, as the page would make them.
+/// The keeper gets the readings that `leafpeek run` wrote, but for the picture's sort, as the page would make them.
 #[test]
 fn both_write_the_same_report() {
     let (own, others) = (Folder::new(), Folder::new());
@@ -178,16 +200,20 @@ fn both_write_the_same_report() {
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
     let expected = the_report(&own.0);
-    let readings = files::read_text(&expected["readings"]).unwrap();
+    let readings = files::read_text(&expected["readings"]).unwrap().replacen(EXACT, BROWSER, 1);
+    assert!(readings.contains(BROWSER));
     let mut site = Site::new(&others.0);
     let collected = site.reports(&readings);
     assert_eq!(text(&collected, "status"), "saved", "{}", collected.written());
-    let found = the_report(&others.0);
-    for (what, expected) in &expected {
-        assert_eq!(String::from_utf8_lossy(&found[what]), String::from_utf8_lossy(expected), "{what}");
+    let mut found = the_report(&others.0);
+    let its = String::from_utf8(found["readings"].clone()).unwrap().replacen(BROWSER, EXACT, 1);
+    found.insert("readings".to_owned(), its.into_bytes());
+    assert!(found["picture"] == expected["picture"], "the two pictures differ"); // byte for byte, and no pages of numbers
+    for what in ["readings", "recording", "event"] {
+        let [found, expected] = [&found, &expected].map(|of| std::str::from_utf8(&of[what]).unwrap());
+        assert_eq!(found, expected, "{what}");
     }
-    drop(site.to);
-    assert!(site.keeper.wait().unwrap().success());
+    site.leaves();
 }
 
 #[test]
@@ -200,8 +226,8 @@ fn while_a_keeper_collects_leafpeek_run_does_not_and_once_it_was_killed_it_does(
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
     when("the panel does not say why", || panel(port).contains("Another LeafPeek collects into this folder.").then_some(()));
     assert!(!folder.0.join("reports").exists());
-    site.keeper.kill().unwrap();
-    site.keeper.wait().unwrap();
+    site.0.child.kill().unwrap();
+    site.0.child.wait().unwrap();
     starts_the_plugin_again(port);
     report(port);
     assert_eq!(names(&folder.0.join("reports")).len(), 1);
@@ -212,18 +238,18 @@ fn while_a_keeper_collects_leafpeek_run_does_not_and_once_it_was_killed_it_does(
 #[test]
 fn while_leafpeek_run_collects_a_keeper_does_not_and_once_it_was_killed_it_does() {
     let folder = Folder::new();
-    let (mut first, _to, lines) = again("is_leafpeek_run", &folder.0);
-    let port = port_of(&after(&lines, "The plugins are at "));
+    let mut first = again("is_leafpeek_run", &folder.0);
+    let port = port_of(&after(&first.lines, "The plugins are at "));
     when("it is not collecting", || panel(port).contains("\"Report\"").then_some(()));
     let mut site = Site::new(&folder.0);
     assert!(site.why_not().starts_with("Another LeafPeek collects into this folder."));
-    let collected = site.reports("{}");
+    let readings = format!("{{{BROWSER}}}");
+    let collected = site.reports(&readings);
     assert_eq!(text(&collected, "status"), "refused", "{}", collected.written());
     assert!(!folder.0.join("reports").exists());
-    first.kill().unwrap();
-    first.wait().unwrap();
+    first.child.kill().unwrap();
+    first.child.wait().unwrap();
     assert_eq!(site.why_not(), "");
-    assert_eq!(text(&site.reports("{}"), "status"), "saved");
-    drop(site.to);
-    assert!(site.keeper.wait().unwrap().success());
+    assert_eq!(text(&site.reports(&readings), "status"), "saved");
+    site.leaves();
 }

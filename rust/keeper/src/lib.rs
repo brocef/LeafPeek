@@ -20,6 +20,9 @@ use types::Object;
 use given::Shown;
 use speaks::Keeper;
 
+/// Every picture that comes here is a browser's.
+const PICTURES: Sort = Sort::Browser;
+
 /// What the collector says goes to standard error, which the site shows.
 struct Told(commands::around::Print);
 
@@ -62,7 +65,7 @@ fn keeps(words: &[String], around: &Around) -> Done {
                 Local { written: now.written, stamp: now.stamp }
             }),
             pause: around.sleep.clone(),
-            pictures: Sort::Browser,
+            pictures: PICTURES,
             alone: Alone::MadeSure,
         },
     );
@@ -70,7 +73,7 @@ fn keeps(words: &[String], around: &Around) -> Done {
     collector.tell_of(task_files.to_path_buf());
     let folders = Object::new().with("task_files", task_files.display().to_string()).with("data", data.display().to_string());
     around.out.line(types::Json::from(folders).written());
-    let keeper = Keeper { collector, shown, files: around.shelf.files.clone(), task_files: task_files.to_path_buf() };
+    let keeper = Keeper { collector, shown, files: around.shelf.files.clone(), task_files: task_files.to_path_buf(), pictures: PICTURES };
     keeper.to_the_end(&mut *(around.input)(), &|answer| around.out.line(answer.written())).map_err(Ended)?;
     Ok(0)
 }
