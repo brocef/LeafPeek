@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use leafpeek_windows::WinWindowFinder;
 use leafpeek_windows::disk::{free, names};
-use leafpeek_windows::open::open_address;
+use leafpeek_windows::open::{Ready, open_address};
 use leafpeek_windows::ports::listen_alone;
 use leafpeek_windows::scaling::PhysicalPixels;
 use system::{GameWindow, Rect, Size, WindowFinder};
@@ -75,6 +75,9 @@ fn what_windows_cannot_open_gives_its_reason() {
     let folder = Folder::new("open \u{fc}");
     let why = open_address(&folder.0.join("no such file").to_string_lossy()).unwrap_err();
     assert_eq!((why.kind(), why.to_string().is_empty()), (ErrorKind::NotFound, false));
+    // The same on a thread that is set up for it, and set up twice
+    let (_first, _second) = (Ready::new(), Ready::new());
+    assert_eq!(open_address(&folder.0.join("no such file").to_string_lossy()).unwrap_err().kind(), ErrorKind::NotFound);
 }
 
 #[test]
