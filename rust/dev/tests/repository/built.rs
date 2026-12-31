@@ -153,7 +153,8 @@ fn a_build_older_than_its_sources_is_found() {
 
 const ITSELF: &str = "the rest of this file";
 
-/// The sources that a built file names at its beginning and that are others now. Its lines there are `// <checksum> <path>`.
+/// The sources that a built file names at its beginning and that are others now. Its lines there are `// <checksum> <path>`. A line there that is no comment is told too: no checksum counts it. Only a plugin's manifest may stand before them,
+/// and that is compared with its source elsewhere.
 fn changed(built: &str, source: impl Fn(&str) -> String) -> Vec<String> {
     let named = |line: &str| {
         let (checksum, name) = line.strip_prefix("// ")?.split_once(' ')?;
@@ -161,9 +162,26 @@ fn changed(built: &str, source: impl Fn(&str) -> String) -> Vec<String> {
     };
     let told: Vec<(String, String)> = built.lines().filter_map(named).collect();
     assert!(told.iter().any(|(_, name)| name == ITSELF), "the file does not say what it is built from");
-    let rest = built.split_once(&format!(" {ITSELF}\n")).map_or("", |(_, rest)| rest);
+    let (head, rest) = built.split_once(&format!(" {ITSELF}\n")).unwrap_or((built, ""));
+    let head = head.strip_prefix("/* leafpeek-plugin\n").and_then(|its| its.split_once("*/\n")).map_or(head, |(_, head)| head);
+    // For JavaScript a line ends at each of these
+    let code = head.split(['\n', '\r', '\u{2028}', '\u{2029}']).filter(|line| !line.starts_with("// ")).map(|line| format!("no comment in its head: {line}"));
     let differs = |(checksum, name): &(String, String)| *checksum != sha256::of(if name == ITSELF { rest.to_owned() } else { source(name) }.as_bytes());
-    told.into_iter().filter(differs).map(|(_, name)| name).collect()
+    code.chain(told.iter().filter(|one| differs(one)).map(|(_, name)| name.clone())).collect()
+}
+
+#[test]
+fn a_line_that_somebody_put_into_the_head_of_a_built_file_is_found() {
+    let sum = |text: &str| sha256::of(text.as_bytes());
+    let built = |line: &str| format!("// what it is\n{line}// {} a.ts\n// {} {ITSELF}\ncode();\n", sum("a"), sum("code();\n"));
+    let of = |built: &str| changed(built, |_| "a".to_owned());
+    let manifest = "/* leafpeek-plugin\nname: a\n*/\n";
+    for before in ["", manifest] {
+        assert_eq!(of(&format!("{before}{}", built(""))), Vec::<String>::new());
+        assert_eq!(of(&format!("{before}{}", built("fetch(\"/\");\n"))), ["no comment in its head: fetch(\"/\");"]);
+        assert_eq!(of(&format!("{before}{}", built("// x\u{2028}fetch();\n"))), ["no comment in its head: fetch();"]);
+    }
+    assert_eq!(of(&format!("x();\n{manifest}{}", built(""))).first().map(String::as_str), Some("no comment in its head: x();"));
 }
 
 fn source(name: &str) -> String {
@@ -230,7 +248,7 @@ fn leafpeek_s_own_plugins_are_built_from_their_sources_and_their_manifests() {
         for path in names.iter().filter(|path| path.starts_with(&own) && path.ends_with(".ts")) {
             assert!(file.contains(&format!(" {path}\n")), "{path} is not in the built file: take it out, or run npm run build:plugins");
         }
-        for its in [&format!("{own}index.ts"), "plugins/scripts/build.mjs", "tools/made-of.mjs"] {
+        for its in [&format!("{own}index.ts"), "plugins/tsconfig.json", "plugins/scripts/build.mjs", "tools/made-of.mjs"] {
             assert_eq!(changed(&file, |path| source(path) + if path == its { "//" } else { "" }), [its.to_owned()]);
         }
         assert_eq!(changed(&format!("{file}\n"), source), [ITSELF]);
