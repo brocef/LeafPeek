@@ -80,6 +80,12 @@ export function namesIn(data, names) {
   });
 }
 
+/** The name for a message, with the longer word that it was found in, which can be a harmless one. */
+function inItsWord(data, name) {
+  const [word = name] = new RegExp(`\\w{0,60}${RegExp.escape(name)}\\w{0,60}`, "i").exec(data.toString("latin1")) ?? [];
+  return word.length === name.length ? name : `${name} (in ${word})`;
+}
+
 const written = ({ library, name, number }) => `${library.toLowerCase()} ${name ?? `number ${number}`}`;
 
 /** Which functions of the list the program does not take any more. Those of Microsoft's C library are left out, since they go by its build tools. */
@@ -96,7 +102,7 @@ export function holdsNoCapture(data, system) {
   }
   const right = new Set([...lists.get(kind), ...(kind === "windows" ? lists.get(TOOLS_OWN) : [])]);
   const others = [...new Set(libraries.filter((one) => !LIBRARIES[kind].some((is) => is(one))))], more = [...new Set(functions.filter((one) => one.name === undefined || !right.has(written(one))).map(written))];
-  const wrong = [...others.map((one) => `loads ${one}`), ...odd, ...more.map((one) => `takes ${one}`), ...namesIn(data, FORBIDDEN[kind]).map((one) => `names ${one}`)];
+  const wrong = [...others.map((one) => `loads ${one}`), ...odd, ...more.map((one) => `takes ${one}`), ...namesIn(data, FORBIDDEN[kind]).map((one) => `names ${inItsWord(data, one)}`)];
   if (!wrong.length) return data;
   const why = !more.length ? "" : ` What it may take is listed in tools/what-it-asks.txt.${kind === "windows" ? " Microsoft's build tools can be the cause of a new function too, when their version changed and no source did." : ""}`;
   throw new Stop(`The overlay may not be given out, since it could do what players were promised that it cannot. It ${wrong.join(", ")}.${why}`);

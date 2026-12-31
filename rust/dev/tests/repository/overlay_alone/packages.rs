@@ -21,6 +21,8 @@ struct System {
     /// LeafPeek's package that the other system lacks.
     own: &'static str,
     more: &'static str,
+    /// The only packages that may be there in more than one version, each with what its versions begin with.
+    twice: &'static [(&'static str, &'static [&'static str])],
     /// Of each package that speaks with the system its features.
     features: &'static [(&'static str, &'static str)],
 }
@@ -29,6 +31,7 @@ const MAC: System = System {
     target: "aarch64-apple-darwin",
     own: "mac",
     more: "bitflags libc objc2 objc2-app-kit objc2-core-foundation objc2-core-graphics objc2-encode objc2-foundation",
+    twice: &[],
     features: &[
         ("objc2", "alloc default std"),
         (
@@ -56,6 +59,8 @@ const WINDOWS: System = System {
     own: "windows",
     more: "jiff-tzdb jiff-tzdb-platform windows windows-collections windows-core windows-future windows-implement windows-interface windows-link windows-numerics windows-reference windows-result windows-strings \
            windows-threading windows-time",
+    // `syn` works while LeafPeek is built, and is in no program: the older one for the package `windows`, the newer for `serde` and `thiserror`. Of `windows-link`, which holds one macro, `jiff` takes the older one
+    twice: &[("syn", &["v2.", "v3."]), ("windows-link", &["v0.2.", "v0.101."])],
     features: &[(
         "windows",
         "Wdk Wdk_System Wdk_System_SystemServices Win32 Win32_Foundation Win32_Graphics Win32_Graphics_Dwm Win32_Graphics_Gdi Win32_Networking Win32_Networking_WinSock Win32_Storage Win32_Storage_FileSystem \
@@ -79,7 +84,7 @@ fn tree(system: &System) -> Option<String> {
 
 /// What is in the tree and not in the list, and the other way round. A line is "name v1.2.3 (its folder, or proc-macro) [feature,feature]", and may end in "(*)".
 fn wrong(tree: &str, system: &System) -> Vec<String> {
-    let (mut own, mut outside, mut features) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::<&str, BTreeSet<&str>>::new());
+    let (mut own, mut outside, mut features) = (BTreeSet::new(), BTreeMap::<&str, BTreeSet<&str>>::new(), BTreeMap::<(&str, &str), BTreeSet<&str>>::new());
     let mut found = Vec::new();
     for line in tree.lines() {
         let line = line.strip_suffix(" (*)").unwrap_or(line);
@@ -87,7 +92,8 @@ fn wrong(tree: &str, system: &System) -> Vec<String> {
             found.push(format!("not understood: {line}"));
             continue;
         };
-        let name = what.split(' ').next().unwrap_or_default();
+        let mut words = what.split(' ');
+        let (name, version) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
         let folder = what.split_once(" (").map(|(_, rest)| rest.trim_end_matches(')')).filter(|folder| *folder != "proc-macro");
         if let Some(folder) = folder {
             // Its whole folder has to be the one that is read for its name, and not another that ends alike
@@ -96,10 +102,22 @@ fn wrong(tree: &str, system: &System) -> Vec<String> {
                 None => found.push(format!("{name} is new, from {folder}")),
             }
         } else {
-            outside.insert(name);
+            outside.entry(name).or_default().insert(version);
         }
         if name == "windows" || name.starts_with("objc2") {
-            features.entry(name).or_default().extend(its.split(',').filter(|one| !one.is_empty()));
+            features.entry((name, version)).or_default().extend(its.split(',').filter(|one| !one.is_empty()));
+        }
+    }
+    for (name, versions) in &outside {
+        let begins = system.twice.iter().find(|(its, _)| its == name).map_or(&[][..], |(_, begins)| *begins);
+        // One is enough for a package that is not listed as there twice. For the others each version has its place, and each place its version
+        let right = if begins.is_empty() {
+            versions.len() == 1
+        } else {
+            versions.len() == begins.len() && begins.iter().all(|begin| versions.iter().any(|version| version.starts_with(begin)))
+        };
+        if !right {
+            found.push(format!("{name} is there as {}", versions.iter().copied().collect::<Vec<_>>().join(" and ")));
         }
     }
     let mut compare = |what: &str, is: &BTreeSet<&str>, wanted: BTreeSet<&str>| {
@@ -107,10 +125,11 @@ fn wrong(tree: &str, system: &System) -> Vec<String> {
         found.extend(wanted.difference(is).map(|one| format!("{what}{one} is not there any more")));
     };
     compare("LeafPeek's ", &own, OWN.into_iter().filter(|name| !["mac", "windows"].contains(name) || *name == system.own).collect());
-    compare("", &outside, BOTH.split_whitespace().chain(system.more.split_whitespace()).collect());
+    compare("", &outside.keys().copied().collect(), BOTH.split_whitespace().chain(system.more.split_whitespace()).collect());
     let listed: BTreeMap<&str, &str> = system.features.iter().copied().collect();
-    for name in features.keys().chain(listed.keys()).copied().collect::<BTreeSet<_>>() {
-        compare(&format!("{name}'s feature "), features.get(name).unwrap_or(&BTreeSet::new()), listed.get(name).copied().unwrap_or_default().split_whitespace().collect());
+    // Each version by itself. One that is gone altogether is told above
+    for ((name, _), its) in &features {
+        compare(&format!("{name}'s feature "), its, listed.get(name).copied().unwrap_or_default().split_whitespace().collect());
     }
     found
 }
@@ -141,7 +160,10 @@ fn folder(name: &str) -> String {
 fn made(system: &System) -> String {
     let own = OWN.iter().filter(|name| !["mac", "windows"].contains(name) || **name == system.own).map(|name| format!("leafpeek-{name} v1.0.0 ({}) []", folder(name)));
     let features = |name: &str| system.features.iter().find(|(its, _)| *its == name).map_or(String::new(), |(_, its)| its.split_whitespace().collect::<Vec<_>>().join(","));
-    let outside = BOTH.split_whitespace().chain(system.more.split_whitespace()).map(|name| format!("{name} v1.0.0 [{}] (*)", features(name)));
+    let versions =
+        |name: &str| system.twice.iter().find(|(its, _)| *its == name).map_or(vec!["v1.0.0".to_owned()], |(_, begins)| begins.iter().map(|begin| format!("{begin}0.1")).collect());
+    let outside = BOTH.split_whitespace().chain(system.more.split_whitespace()).flat_map(|name| versions(name).into_iter().map(move |version| (name, version)));
+    let outside = outside.map(|(name, version)| format!("{name} {version} [{}] (*)", features(name)));
     own.chain(outside).collect::<Vec<_>>().join("\n")
 }
 
@@ -165,6 +187,8 @@ fn a_package_or_a_feature_that_nobody_listed_is_found() {
             assert_eq!(with(&format!("{name} v1.0.0 ({from}) []")), [format!("{name} is new, from {from}")]);
         }
         assert_eq!(with("curl v1.0.0 [default]"), ["curl is new"]);
+        // A second version of a listed package, and one more of a package that may be there twice
+        assert_eq!(with("bytes v0.1.0 []"), ["bytes is there as v0.1.0 and v1.0.0"]);
         assert_eq!(with("a line of another form"), ["not understood: a line of another form"]);
         assert!(wrong("", system).len() > 50, "an empty answer is no right one");
     }
@@ -176,6 +200,12 @@ fn a_package_or_a_feature_that_nobody_listed_is_found() {
     assert_eq!(changed(&WINDOWS, "Win32_Graphics_Gdi,", "Graphics_Capture,Win32_Graphics_Gdi,"), ["windows's feature Graphics_Capture is new"]);
     assert_eq!(changed(&WINDOWS, "Win32_Networking_WinSock,", "Win32_Networking_WinHttp,Win32_Networking_WinSock,"), ["windows's feature Win32_Networking_WinHttp is new"]);
     assert_eq!(changed(&MAC, "CGWindow,", "CGDisplayStream,CGWindow,"), ["objc2-core-graphics's feature CGDisplayStream is new"]);
+    // The features of a second version are its own, and do not hide behind those of the first
+    let second = format!("{}\nwindows v0.99.0 [Graphics_Capture]", made(&WINDOWS));
+    let found = wrong(&second, &WINDOWS);
+    assert!(found.contains(&"windows is there as v0.99.0 and v1.0.0".to_owned()) && found.contains(&"windows's feature Graphics_Capture is new".to_owned()), "{found:?}");
+    assert_eq!(wrong(&format!("{}\nsyn v4.0.0 []", made(&WINDOWS)), &WINDOWS), ["syn is there as v2.0.1 and v3.0.1 and v4.0.0"]);
+    assert_eq!(changed(&WINDOWS, "syn v2.0.1", "syn v1.0.1"), ["syn is there as v1.0.1 and v3.0.1"]);
     let kit = format!("{}\nobjc2-screen-capture-kit v0.3.2 [SCStream]", made(&MAC));
     assert_eq!(wrong(&kit, &MAC), ["objc2-screen-capture-kit is new", "objc2-screen-capture-kit's feature SCStream is new"]);
 }

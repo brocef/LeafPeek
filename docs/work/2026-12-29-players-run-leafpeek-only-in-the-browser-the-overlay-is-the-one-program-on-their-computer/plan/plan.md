@@ -201,6 +201,8 @@ Built on the Windows PC, by the list that T1 left.
   to the packages for developers, with the item that takes out the commands that nobody needs; then the exception in the test goes too.
 - **After the review:** which files are source is asked of `cargo metadata`, and a package counts as LeafPeek's by its whole folder and its name. A file that is a test in one place and not in another is read. A text is compared
   as the program gets it (`"\x53"` is an S), and what a macro is given is never left out as a test. `bind` and `listen` are counted, as `connect` is. That nothing sends input or reads another program is `check-rules`'s to show.
+- **After the second review:** a test of the source holds the words of the call that takes the port, and another address can always be written some other way. So a test lets the overlay take its real port, and asks the system
+  where it is open (`its_own_port_is_open_to_this_computer_alone` in `rust/overlay-program/tests/promises.rs`, on both systems). A package from outside may be there in one version, but for two that are listed with both.
 
 ### 11. The builder
 
