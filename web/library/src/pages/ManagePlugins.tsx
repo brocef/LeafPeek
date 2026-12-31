@@ -56,17 +56,19 @@ function Leaving({ plugin, step, go, busy, remove }: { plugin: PluginKept; step:
   </>);
 }
 
-/** Whether it runs, in one line. */
-function stateOf(plugin: PluginKept): ["On" | "Off" | "Problem", string] {
+/** Whether it runs, in one line.
+ * @param own the one of LeafPeek's own whose name it has, which the player may have turned off */
+function stateOf(plugin: PluginKept, own: PluginOwn | undefined): ["On" | "Off" | "Problem", string] {
   if (!plugin.there) return ["Off", "Removed. What it has kept is still in this browser."];
   if (plugin.asks.length > 0) return ["Problem", "Does not run: it would now get more than you have agreed to."];
-  if (plugin.aside) return [plugin.why === "" ? "Off" : "Problem", `Does not run. LeafPeek's own ${plugin.stands_in_for ?? "plugin"} runs in its place.`];
+  if (plugin.aside) return [plugin.why === "" ? "Off" : "Problem", `Does not run. LeafPeek's own ${plugin.stands_in_for ?? "plugin"} has its place back${own?.on === false ? ", and is off" : ""}.`];
   if (plugin.on) return plugin.why === "" ? ["On", "Runs."] : ["Problem", "Is on, but has a problem."];
   return plugin.why === "" ? ["Off", "Is off. You turned it off."] : ["Problem", "Was stopped."];
 }
 
-function Kept({ plugin, page, waits, plugins, again, done }: {
+function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
   plugin: PluginKept;
+  theOwn: PluginOwn | undefined;
   /** It has a page of its own in the app now. */
   page: boolean;
   waits: boolean; plugins: PluginsFromFiles;
@@ -81,7 +83,7 @@ function Kept({ plugin, page, waits, plugins, again, done }: {
     if (back.current) first.current?.focus(); // only now is the button there again
     back.current = false;
   }, [step]);
-  const { name, stands_in_for: own } = plugin, title = titleOf(plugin), [state, words] = stateOf(plugin), quiet = waits || busy;
+  const { name, stands_in_for: own } = plugin, title = titleOf(plugin), [state, words] = stateOf(plugin, theOwn), quiet = waits || busy;
   const does = async (what: Promise<Answered<null>>, said: string, removed = false) => {
     setBusy(true);
     setRefused(null);
@@ -110,7 +112,7 @@ function Kept({ plugin, page, waits, plugins, again, done }: {
       <div className="lp-card-actions" hidden={step !== "nothing"}>
         {plugin.there && starts !== null && <button type="button" className="lp-button" disabled={quiet} onClick={() => void does(plugins.start(plugin), `${inMarks(title)} starts.`)}>{starts}</button>}
         {plugin.there && again && <button type="button" className="lp-button" disabled={quiet} onClick={again}>Load its file again</button>}
-        {plugin.there && own !== null && !plugin.aside && <button type="button" className="lp-button" disabled={quiet} onClick={() => void does(plugins.goBack(name), `LeafPeek's own ${own} runs again. ${inMarks(title)} keeps what it has.`)}>Go back to LeafPeek's own {own}</button>}
+        {plugin.there && own !== null && !plugin.aside && <button type="button" className="lp-button" disabled={quiet} onClick={() => void does(plugins.goBack(name), `LeafPeek's own ${own} has its place back. ${inMarks(title)} keeps what it has.`)}>Go back to LeafPeek's own {own}</button>}
         <button ref={first} type="button" className="lp-button" disabled={quiet} onClick={() => setStep(plugin.there ? "remove" : "delete")}>{plugin.there ? "Remove…" : "Delete what it has kept…"}</button>
         {page && plugin.there && !plugin.aside && <Link to={{ page: "plugin", name }}>Its page and settings</Link>}
       </div>
@@ -164,7 +166,7 @@ function Manage({ plugins, listed }: { plugins: PluginsFromFiles; listed: readon
             <h2 className="lp-card-title">From files</h2>
             {list.plugins.length === 0 ? <p className="lp-card-text">You have loaded none.</p> : (
               <ul className="lp-kept">
-                {list.plugins.map((plugin) => <Kept key={plugin.name} plugin={plugin} page={isListed(plugin.name)} waits={waits || (stage.at === "looked" && stage.loading)} plugins={plugins} again={loading.again(plugin.name)}
+                {list.plugins.map((plugin) => <Kept key={plugin.name} plugin={plugin} theOwn={list.own.find(({ name }) => name === plugin.name)} page={isListed(plugin.name)} waits={waits || (stage.at === "looked" && stage.loading)} plugins={plugins} again={loading.again(plugin.name)}
                   done={(words, removed) => {
                     if (removed) loading.forget(plugin.name);
                     tell(words);

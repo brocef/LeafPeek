@@ -1,0 +1,145 @@
+// Plays the player on the small page of the reader, on its page "Manage plugins", for tests/browser/manage-plugins.test.mjs. It is loaded before the page's own script, so that it hears when LeafPeek has saved. A canvas
+// stands in for the game's window, so nothing of a screen is taken, and what the player would choose in the browser's window for files is put into the page's field.
+(async () => {
+  const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
+  const LIMIT = 90_000; // milliseconds, in which the browser loads LeafPeek too
+  let savedAt = 0;
+  const saves = new EventTarget();
+  globalThis.Worker = class extends Worker {
+    constructor(...given) {
+      super(...given);
+      this.addEventListener("message", ({ data }) => {
+        if (data?.type !== "keeping" || data.savedAt === null) return;
+        savedAt = data.savedAt;
+        saves.dispatchEvent(new Event("saved"));
+      });
+    }
+  };
+  /** Settles once `found` gives something, looked at after each change of the page. */
+  const shown = (what, found) => new Promise((done, fail) => {
+    const look = () => {
+      const its = found();
+      if (!its) return;
+      clearTimeout(late);
+      watching.disconnect();
+      done(its);
+    };
+    const watching = new MutationObserver(look), late = setTimeout(() => fail(new Error(`${what} did not come. The page shows: ${document.body.textContent}`)), LIMIT);
+    watching.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    look();
+  });
+  /** All that was done until now is on the disk. */
+  const saved = () => {
+    const from = Date.now();
+    return new Promise((done, fail) => {
+      const late = setTimeout(() => fail(new Error("LeafPeek saved nothing")), LIMIT);
+      saves.addEventListener("saved", () => {
+        if (savedAt < from) return;
+        clearTimeout(late);
+        done();
+      });
+    });
+  };
+  const main = () => document.querySelector("main")?.textContent ?? "";
+  const says = (words) => shown(words, () => main().includes(words));
+  const button = (words) => shown(`the button ${words}`, () => [...document.querySelectorAll("main button:enabled")].find((one) => one.textContent === words && !one.closest("[hidden]")));
+  const press = async (words) => (await button(words)).click();
+  const goes = (hash) => { location.hash = hash; };
+  const chooses = async (name) => {
+    await button("Load a plugin from a file");
+    const content = await (await fetch(`/${name}`)).blob(), given = new DataTransfer(), field = document.querySelector("main input[type=file]");
+    given.items.add(new File([content], name));
+    field.files = given.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const refused = async (name) => {
+    await chooses(name);
+    return shown(`the refusal of ${name}`, () => { const its = document.querySelector("main [role=alert]")?.textContent; return its?.includes(name) && its; });
+  };
+  const question = (version) => shown("the question", () => { const its = document.querySelector("main .lp-honest")?.closest("section"); return its?.textContent.includes(version) && its; });
+  const drawn = (words) => shown(`the drawing ${words}`, () => document.querySelector("h1")?.textContent.includes("Progression Tracker") && main().includes(words));
+  const shares = async () => {
+    const picture = new Image();
+    picture.src = "/picture.png";
+    await picture.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }), pen = canvas.getContext("2d"), draw = () => pen.drawImage(picture, 0, 0);
+    draw();
+    setInterval(draw, 100);
+    navigator.mediaDevices.getDisplayMedia = async () => canvas.captureStream();
+    (await shown("the button to share", () => document.querySelector("#share:enabled"))).click();
+  };
+
+  const VISITS = {
+    async "picks, looks, loads, and it draws"() {
+      const seen = { refused: [] };
+      goes("#/plugins");
+      await says("You have loaded none.");
+      void step("the refusals");
+      for (const name of ["large.js", "no-plugin.js", "newer.js", "steers.js"]) seen.refused.push(await refused(name));
+      void step("the question");
+      await chooses("mine.js");
+      seen.asked = (await question("1.0.0")).textContent;
+      seen.before = document.querySelector(".lp-kept") === null; // nothing is loaded by looking
+      await press("Load");
+      await says("“My Tracker” was loaded.");
+      void step("the share");
+      await shares();
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 1");
+      goes("#/plugins");
+      seen.list = await shown("its time", () => { const its = document.querySelector(".lp-kept")?.textContent; return its?.includes("Needs about") && its; });
+      await saved();
+      return seen;
+    },
+    async "is there again, goes back, returns, is updated and removed"() {
+      const seen = {};
+      goes("#/plugins");
+      await says("“My Tracker”");
+      await shares();
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 2");
+      void step("back to LeafPeek's own");
+      goes("#/plugins");
+      await press("Go back to LeafPeek's own Progression Tracker");
+      await says("Progression Tracker: runs.");
+      goes("#/plugin/progression_tracker");
+      await shown("LeafPeek's own", () => document.querySelector("h1")?.textContent === "Progression Tracker" && !main().includes("Mine, version"));
+      void step("the other one again");
+      goes("#/plugins");
+      await press("Use this one again");
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 3");
+      void step("the update");
+      goes("#/plugins");
+      await chooses("newer-version.js");
+      const its = await question("1.1.0");
+      seen.fresh = [...its.querySelectorAll(":scope > div li")].map((one) => one.textContent);
+      await press("Load");
+      await says("Version 1.1.0.");
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.1.0, run 4");
+      void step("the removal");
+      goes("#/plugins");
+      await press("Remove…");
+      await press("Remove it and delete its data…");
+      seen.warned = document.querySelector("main .lp-question").textContent;
+      await press("Delete for good");
+      await says("You have loaded none.");
+      await says("Progression Tracker: runs.");
+      await saved();
+      return seen;
+    },
+    async "is gone"() {
+      goes("#/plugins");
+      await says("You have loaded none.");
+      return { own: await says("Progression Tracker: runs.") };
+    },
+  };
+
+  try {
+    const { visit } = await (await fetch("/visit.json")).json();
+    await tell("/told", await VISITS[visit]());
+  } catch (error) {
+    await tell("/failed", String(error?.stack ?? error));
+  }
+})();

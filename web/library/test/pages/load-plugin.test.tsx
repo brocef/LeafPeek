@@ -296,11 +296,13 @@ describe("the list", () => {
     await press("Go back to LeafPeek's own Debugger");
     expect(plugins.asked).toEqual([["go back", "mine"]]);
     await plugins.answers({ answer: null });
-    expect(document.activeElement?.textContent).toBe("LeafPeek's own Debugger runs again. “Kill Counter” keeps what it has.");
-    await plugins.changes({ plugins: [{ ...its, aside: true, on: false, called: null }] });
-    expect(card(/Kill Counter/).textContent).toContain("Does not run. LeafPeek's own Debugger runs in its place.");
+    expect(document.activeElement?.textContent).toBe("LeafPeek's own Debugger has its place back. “Kill Counter” keeps what it has.");
+    for (const [on, words] of [[true, "has its place back."], [false, "has its place back, and is off."]] as const) {
+      await plugins.changes({ plugins: [{ ...its, name: "debugger", aside: true, on: false, called: null }], own: [ownOf({ on })] });
+      expect(card(/Kill Counter/).textContent).toContain(`Does not run. LeafPeek's own Debugger ${words}`);
+    }
     await press("Use this one again");
-    expect(plugins.asked[1]).toEqual(["start", "mine", []]);
+    expect(plugins.asked[1]).toEqual(["start", "debugger", []]);
     await plugins.answers({ why: "There is no such plugin from a file." });
     expect(within(card(/Kill Counter/)).getByRole("alert")).toBeTruthy();
   });
