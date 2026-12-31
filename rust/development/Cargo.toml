@@ -9,8 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-files.workspace = true
-frames.workspace = true
 host.workspace = true
 plugin.workspace = true
 python.workspace = true

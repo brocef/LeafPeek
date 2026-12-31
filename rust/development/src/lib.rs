@@ -1,31 +1,24 @@
 //! The Development plugin: the collection tasks of the repository's folder `tasks`, one at a time, with buttons that ask the host to record or capture for
 //! them (docs/recordings.md, "Collection tasks"). Only `leafpeek run` with `LEAFPEEK_DEVELOPMENT=1` starts it (design section 12.5). Follows
-//! `leafpeek/devtools/development/`.
+//! `leafpeek/devtools/development/`. It reads no disk: what it shows of the tasks comes in the host's message `tasks`.
 
 mod menu;
 mod panel;
 
-use std::path::PathBuf;
-use std::sync::Arc;
-
-use files::Files;
 use plugin::protocol::State;
 use plugin::{Drawn, Failure, Given, Kit, Plugin};
 use types::Object;
 
 use panel::{Action, Panel};
 
+pub use panel::NO_FOLDER;
+
+#[derive(Default)]
 pub struct Development {
-    /// The folder of the task files.
-    tasks: PathBuf,
     panel: Panel,
 }
 
 impl Development {
-    pub fn new(tasks: PathBuf, files: Arc<dyn Files>) -> Self {
-        Self { panel: Panel::new(files, &tasks, None, None), tasks }
-    }
-
     /// Sends what the panel asks for.
     fn ask(&mut self, kit: &mut Kit) {
         self.panel.asked().into_iter().for_each(|message| kit.send(message.into()));
@@ -36,12 +29,12 @@ impl Plugin for Development {
     type Action = Action;
 
     fn start(&mut self, kit: &mut Kit) -> Result<(), Failure> {
-        let (results, from) = (kit.hello.tasks_folder.clone().map(PathBuf::from), kit.hello.pictures_from.as_deref());
-        let collects = results.is_some();
-        self.panel = Panel::new(kit.files.clone(), &self.tasks, results, from); // read again at each start
+        let collects = kit.hello.tasks_folder.is_some();
+        self.panel = Panel::new(collects, kit.hello.pictures_from.as_deref());
         if collects {
             // Only this plugin can record, so a recording that still runs was left by a run of it that crashed: it ends
             kit.send(Object::new().with("type", "collect").with("task", "").with("kind", "stop").into());
+            kit.send(Object::new().with("type", "collect").with("kind", "tasks").into());
         }
         Ok(())
     }
@@ -53,11 +46,12 @@ impl Plugin for Development {
     }
 
     fn other(&mut self, message: &Object, _: &mut Kit) -> Result<bool, Failure> {
-        let answer = message.get("type").and_then(types::Json::text) == Some("collected");
-        if answer {
-            self.panel.answered(message);
+        match message.get("type").and_then(types::Json::text) {
+            Some("collected") => self.panel.answered(message),
+            Some("tasks") => self.panel.told(message),
+            _ => return Ok(false),
         }
-        Ok(answer)
+        Ok(true)
     }
 
     fn draw(&mut self, state: &State, kit: &mut Kit) -> Result<Vec<Drawn<Action>>, Failure> {

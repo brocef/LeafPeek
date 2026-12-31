@@ -21,7 +21,7 @@ pub fn is_task(name: &str) -> bool {
     name.len() <= 60 && name.bytes().next().is_some_and(small) && name.bytes().all(|letter| small(letter) || letter == b'-')
 }
 
-fn name_of(path: &Path) -> String {
+pub(super) fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 

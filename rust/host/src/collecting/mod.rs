@@ -3,6 +3,7 @@
 //!
 //! Only `leafpeek run` in development mode makes a collector, and the host passes it requests only from the Development plugin.
 
+pub mod board;
 mod discard;
 mod joined;
 mod report;
@@ -11,12 +12,14 @@ pub mod tasks;
 
 pub use joined::OfEngine;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use board::{Board, Results};
 use files::Files;
+use types::broke::caught;
 use types::{Json, Object};
 
 use crate::core::{Reporting, Reports, Signal, locked};
@@ -127,6 +130,15 @@ struct Moving {
     discarding_task: Option<String>,
 }
 
+/// Who still gets the message `tasks`, each one of their own. One thread makes them one after the other, so an older one never comes after a newer one.
+#[derive(Default)]
+struct Telling {
+    waiting: VecDeque<Answer>,
+    /// The thread is there, and looks at `waiting` before it ends.
+    going: bool,
+    work: Work,
+}
+
 struct Inner {
     tools: Tools,
     folder: PathBuf,
@@ -135,6 +147,9 @@ struct Inner {
     moving: Mutex<Moving>,
     pictures: Mutex<Option<Arc<dyn Pictures>>>,
     plugins_say: Mutex<Option<Reports>>,
+    /// None: nobody is told of the tasks.
+    board: Mutex<Option<Arc<Board>>>,
+    telling: Mutex<Telling>,
 }
 
 /// Does what a task asks, with the result's path in `folder / <task>` and the notes `task <task>`.
@@ -214,12 +229,18 @@ impl TaskCollector {
     /// `folder` is `<data folder>/tasks`.
     pub fn new(folder: &Path, tools: Tools) -> Self {
         let reports = folder.parent().unwrap_or(folder).join(REPORTS);
-        Self(Arc::new(Inner { tools, folder: folder.to_path_buf(), reports, moving: Mutex::default(), pictures: Mutex::default(), plugins_say: Mutex::default() }))
+        let (folder, moving) = (folder.to_path_buf(), Mutex::default());
+        Self(Arc::new(Inner { tools, folder, reports, moving, pictures: Mutex::default(), plugins_say: Mutex::default(), board: Mutex::default(), telling: Mutex::default() }))
     }
 
     /// The engine whose newest picture reports save.
     pub fn read_from(&self, pictures: Arc<dyn Pictures>) {
         *locked(&self.0.pictures) = Some(pictures);
+    }
+
+    /// The folder of the task files. From now on the message `tasks` comes to who asks for it, and after every `collected` but a stop's.
+    pub fn tell_of(&self, task_files: PathBuf) {
+        *locked(&self.0.board) = Some(Arc::new(Board::new(self.0.tools.files.clone(), task_files)));
     }
 
     /// `<task>-<n>`, `n` one more than the largest of the highest number kept in `.last`, the highest result there and the highest in its
@@ -234,6 +255,19 @@ impl TaskCollector {
     /// Does what the message (a `collect`) asks, and calls `answer` with each `collected`.
     pub fn ask(&self, message: &Json, answer: Answer) {
         let inner = &self.0;
+        let answer = if locked(&inner.board).is_none() {
+            answer
+        } else if message.get("kind").and_then(Json::text) == Some("tasks") {
+            return inner.tell_tasks(answer);
+        } else if message.get("kind").and_then(Json::text) == Some("stop") {
+            answer // it changes nothing on the disk: what it ended gives an answer of its own
+        } else {
+            let own = inner.clone();
+            Arc::new(move |collected| {
+                answer(collected);
+                own.tell_tasks(answer.clone());
+            })
+        };
         let text = |name| message.get(name).and_then(Json::text).unwrap_or_default();
         let (kind, task, asked_task) = (text("kind"), text("task"), if_text(message.get("task")));
         if !KINDS.contains(&kind) {
@@ -336,6 +370,42 @@ enum Undo {
 }
 
 impl Inner {
+    /// Sends the message `tasks`, made from the disk after this call, on a thread of its own: it reads many small files.
+    fn tell_tasks(self: &Arc<Self>, answer: Answer) {
+        let mut telling = locked(&self.telling);
+        telling.waiting.push_back(answer);
+        if telling.going {
+            return;
+        }
+        let own = self.clone();
+        match in_background("leafpeek tasks", move || own.tell_all()) {
+            Ok(work) => (telling.going, telling.work) = (true, Some(work)),
+            Err(error) => {
+                telling.waiting.clear();
+                self.say(Level::Error, format!("the collection tasks could not be read: {error}"));
+            }
+        }
+    }
+
+    fn tell_all(&self) {
+        loop {
+            let answer = {
+                let mut telling = locked(&self.telling);
+                let next = telling.waiting.pop_front();
+                telling.going = next.is_some();
+                next
+            };
+            let (Some(answer), Some(board)) = (answer, locked(&self.board).clone()) else { return };
+            let made = caught(|| {
+                let written = locked(&self.moving).writing.clone(); // before the disk is read, so that what is written meanwhile is not taken for whole
+                answer(board.message(Some(&Results { folder: &self.folder, written }), ""));
+            });
+            if let Err(why) = made {
+                self.say(Level::Error, format!("the collection tasks could not be read: {why}"));
+            }
+        }
+    }
+
     fn say(&self, level: Level, text: impl Into<String>) {
         say(&self.tools.log, level, PART, text);
     }
@@ -485,6 +555,10 @@ impl Reporting for TaskCollector {
             [moving.saving.clone(), moving.discarding.clone()]
         };
         for work in works.into_iter().flatten() {
+            work.wait(until - (self.0.tools.clock)());
+        }
+        let telling = locked(&self.0.telling).work.clone(); // after the others, each of which may have asked for one more
+        if let Some(work) = telling {
             work.wait(until - (self.0.tools.clock)());
         }
     }

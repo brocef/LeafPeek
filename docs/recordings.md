@@ -263,7 +263,8 @@ How it works inside (design section 12.5): the plugin sends the host `collect` (
 `record` and `discard`; or `kind` `report` with `about` and `readers` and no task, below), and the host answers `collected`
 (`task`, `kind`, `status` `started`, `saved`, `discarded`, `refused` or `failed`, `name`, `text`). The host does a discard on
 a thread of its own, one at a time, and answers when it ends; its `hello` holds `tasks_folder` and, when the
-host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. The host honours
+host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. What the plugin shows
+of the tasks and their results comes from the host too, in the message `tasks` (design section 12.5): the plugin reads no disk. The host honours
 these only for the Development plugin. The host's collector also adds each result, each discard, and each task reaching its
 amount, to `tasks/events.jsonl` before it answers.
 

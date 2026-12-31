@@ -1,15 +1,11 @@
 //! The panel: one task at a time, how far each has got, and what was asked of the host and is not yet answered. Follows the class `Panel` in
 //! `leafpeek/devtools/development/tasks.py`.
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::collections::HashSet;
 
-use files::Files;
-use frames::recording::read_entries;
 use host::collecting::LONGEST;
-use host::collecting::results::{count, newest, without_task_file};
-use host::collecting::tasks::{Computer, Kind, Task, read_all, steps};
+use host::collecting::board::{Listed, minutes};
+use host::collecting::tasks::{Computer, Kind, Task, steps};
 use plugin::{Button, Piece, Row};
 use python::general;
 use types::{Json, Object};
@@ -26,6 +22,8 @@ const RECORDING_MARGIN: f64 = 120.0;
 const DISCARD_WAIT: f64 = 60.0;
 /// How each red line of giving up begins.
 const NO_ANSWER: &str = "No answer from LeafPeek";
+/// Why nothing can be saved, when the host does not let this plugin collect.
+pub const NO_FOLDER: &str = "LeafPeek gave this plugin no tasks folder, so it cannot collect";
 
 /// What the panel's buttons do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,26 +64,32 @@ struct Shown {
     at: f64,
 }
 
-pub struct Panel {
-    files: Arc<dyn Files>,
+/// What the host told last of the tasks, in its message `tasks`.
+#[derive(Default)]
+struct Told {
+    /// Why nothing can be saved; None when it can.
+    why: Option<String>,
     /// The folder of the task files.
-    folder: PathBuf,
-    /// None: LeafPeek does not let this plugin collect.
-    results: Option<PathBuf>,
-    from: Option<Computer>,
+    folder: String,
     /// There is no folder of task files.
     missing: bool,
     /// Those listed: Previous and Next move among them.
-    tasks: Vec<Task>,
+    tasks: Vec<Listed>,
     /// What is wrong with the other task files.
     problems: Vec<String>,
     /// How many tasks are not listed, by the computer that they are for.
-    hidden: Vec<(Computer, usize)>,
-    counts: BTreeMap<String, usize>,
-    /// Each task's newest result, which Discard Last offers.
-    last: BTreeMap<String, String>,
-    /// Folders of results without a task file, looked for once.
-    leftovers: usize,
+    hidden: Vec<(Computer, i64)>,
+    /// Folders of results without a task file.
+    leftovers: i64,
+}
+
+#[derive(Default)]
+pub struct Panel {
+    from: Option<Computer>,
+    /// None until the host has told of the tasks.
+    told: Option<Told>,
+    /// An answer has come since, so another message `tasks` is on its way: which result is the newest is not known until then.
+    stale: bool,
     index: usize,
     /// The time of the newest state, on the clock that the buttons use.
     now: f64,
@@ -106,7 +110,7 @@ pub struct Panel {
     asks: Vec<Object>,
 }
 
-fn s(count: usize) -> &'static str {
+fn s(count: i64) -> &'static str {
     if count == 1 { "" } else { "s" }
 }
 
@@ -122,84 +126,49 @@ fn button(text: &str, action: Action) -> Piece<Action> {
     Button::new(text, action).into()
 }
 
-fn minutes(seconds: f64) -> String {
-    let seconds = (seconds as i64).max(0);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
-/// What the question before a discard says of a result: its pictures, and a recording's length.
-fn about_result(files: &dyn Files, path: &Path) -> String {
-    let (mut pictures, mut last) = (0, 0.0);
-    for entry in read_entries(files, path) {
-        let Ok(entry) = entry else { return "(cannot be read)".to_owned() }; // not a recording, or a damaged one
-        let kind = entry.get("type").and_then(Json::text);
-        pictures += usize::from(kind == Some("frame"));
-        if kind != Some("header")
-            && let Some(time) = entry.get("t")
-        {
-            let Some(time) = time.number() else { return "(cannot be read)".to_owned() };
-            last = time;
-        }
-    }
-    if pictures <= 1 { format!("({pictures} picture{})", s(pictures)) } else { format!("({}, {pictures} pictures)", minutes(last)) }
-}
-
 impl Panel {
-    pub fn new(files: Arc<dyn Files>, folder: &Path, results: Option<PathBuf>, pictures_from: Option<&str>) -> Self {
-        let from = pictures_from.and_then(Computer::of);
-        let missing = !files.is_folder(folder);
-        let (every, problems) = if missing { Default::default() } else { read_all(&*files, folder) };
-        let (tasks, others): (Vec<_>, Vec<_>) = every.into_iter().partition(|task| from.is_none() || task.platform.is_none() || task.platform == from);
-        let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|task| task.platform == Some(computer)).count()));
-        let leftovers = results.as_deref().filter(|_| !missing).and_then(|results| without_task_file(&*files, results, folder).ok());
-        let mut panel = Self {
-            files,
-            folder: folder.to_path_buf(),
-            results,
-            from,
-            missing,
-            problems,
-            hidden: hidden.into_iter().filter(|(_, count)| *count > 0).collect(),
-            counts: BTreeMap::new(),
-            last: BTreeMap::new(),
-            leftovers: leftovers.map_or(0, |found| found.len()),
-            index: 0,
-            now: 0.0,
-            due: None,
-            recording: None,
-            given_up: HashSet::new(),
-            answer: None,
-            capturing: Vec::new(),
-            confirming: None,
-            discarding: None,
-            menu: Menu::new(),
-            asks: Vec::new(),
+    /// `collects`: the host lets this plugin collect. What it can show of the tasks comes with `told`.
+    pub fn new(collects: bool, pictures_from: Option<&str>) -> Self {
+        let told = (!collects).then(|| Told { why: Some(NO_FOLDER.to_owned()), ..Told::default() });
+        Self { from: pictures_from.and_then(Computer::of), told, ..Self::default() }
+    }
+
+    /// The host's message `tasks`. The panel stays on the task that it shows.
+    pub fn told(&mut self, message: &Object) {
+        let text = |name: &str| message.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+        let list = |name: &str| message.get(name).and_then(Json::list).unwrap_or_default();
+        let yes = |name: &str| message.get(name).and_then(Json::truth) == Some(true);
+        let every = list("tasks").iter().filter_map(Listed::of);
+        let (tasks, others): (Vec<_>, Vec<_>) = every.partition(|listed| self.from.is_none() || listed.task.platform.is_none() || listed.task.platform == self.from);
+        let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|listed| listed.task.platform == Some(computer)).count() as i64));
+        let shown = self.task().map(|task| task.id.clone());
+        let still = shown.as_ref().and_then(|id| tasks.iter().position(|listed| listed.task.id == *id));
+        if shown.is_some() && still.is_none() {
+            (self.due, self.confirming) = (None, None); // they were about that task
+        }
+        self.index = still.or_else(|| tasks.iter().position(|listed| listed.count < listed.task.amount)).unwrap_or(0);
+        self.stale = false;
+        self.told = Some(Told {
+            why: (!yes("collects")).then(|| text("why")),
+            folder: text("folder"),
+            missing: yes("missing"),
             tasks,
-        };
-        let ids: Vec<String> = panel.tasks.iter().map(|task| task.id.clone()).collect();
-        ids.iter().for_each(|id| panel.recount(id));
-        panel.index = panel.tasks.iter().position(|task| panel.count(task) < task.amount).unwrap_or(0);
-        panel
+            problems: list("problems").iter().filter_map(Json::text).map(str::to_owned).collect(),
+            hidden: hidden.into_iter().filter(|(_, count)| *count > 0).collect(),
+            leftovers: message.get("leftovers").and_then(Json::whole).unwrap_or(0),
+        });
     }
 
-    fn count(&self, task: &Task) -> i64 {
-        self.counts.get(&task.id).map_or(0, |count| *count as i64)
+    fn tasks(&self) -> &[Listed] {
+        self.told.as_ref().map_or(&[], |told| &told.tasks)
     }
 
-    fn recount(&mut self, id: &str) {
-        if !self.tasks.iter().any(|task| task.id == id) {
-            return;
-        }
-        let (counted, last) = self.results.as_deref().map_or((0, None), |results| (count(&*self.files, results, id), newest(&*self.files, results, id)));
-        self.counts.insert(id.to_owned(), counted);
-        match last {
-            Some(last) => _ = self.last.insert(id.to_owned(), last),
-            None => _ = self.last.remove(id),
-        }
+    fn listed(&self) -> Option<&Listed> {
+        self.tasks().get(self.index)
     }
 
     fn task(&self) -> Option<&Task> {
-        self.tasks.get(self.index)
+        self.listed().map(|listed| &listed.task)
     }
 
     /// Counting down, recording, or asking about or doing a discard: the panel stays on its task.
@@ -217,21 +186,24 @@ impl Panel {
     }
 
     pub fn rows(&mut self, now: f64) -> Vec<Row<Action>> {
-        let mut rows = if self.results.is_some() { self.menu.rows(now, self.due.is_some()) } else { Vec::new() };
         let answer = self.answer.as_ref().filter(|answer| now - answer.at < SHOWN).map(|answer| said(&*answer.text).tone(answer.tone));
-        if self.missing {
-            rows.push(said(format!("No tasks folder at {}", self.folder.display())));
+        let Some(told) = &self.told else {
+            return std::iter::once(said("Reading the collection tasks…")).chain(answer).collect();
+        };
+        let mut rows = if told.why.is_none() { self.menu.rows(now, self.due.is_some()) } else { Vec::new() };
+        if told.missing {
+            rows.push(said(format!("No tasks folder at {}", told.folder)));
             rows.extend(answer);
             return rows;
         }
-        let problems = self.problems.iter().map(|text| said(&**text).tone("bad"));
-        let not_shown = self.hidden.iter().map(|(computer, count)| said(format!("Not shown: {count} task{} for {}", s(*count), computer.name())));
-        let folders = self.leftovers;
+        let problems = told.problems.iter().map(|text| said(&**text).tone("bad"));
+        let not_shown = told.hidden.iter().map(|(computer, count)| said(format!("Not shown: {count} task{} for {}", s(*count), computer.name())));
+        let folders = told.leftovers;
         let leftover =
             (folders > 0).then(|| said(format!("Results with no task file: {folders} folder{} in the data folder (leafpeek recording task-folders lists them)", s(folders))));
-        let Some(task) = self.task() else {
+        let Some(Listed { task, count: done, .. }) = self.listed() else {
             let nothing = match self.from {
-                Some(from) if !self.hidden.is_empty() => {
+                Some(from) if !told.hidden.is_empty() => {
                     format!("No collection tasks for pictures from {}.", if from == Computer::Mac { "a Mac" } else { "Windows" })
                 }
                 _ => "No collection tasks.".to_owned(),
@@ -240,29 +212,28 @@ impl Panel {
             rows.extend(not_shown.chain(leftover).chain(problems).chain(answer));
             return rows;
         };
-        let done = self.count(task);
-        let mut first = vec![Piece::Text(format!("Development: task {} of {}", self.index + 1, self.tasks.len()))];
-        if self.tasks.len() > 1 && !self.busy() {
+        let mut first = vec![Piece::Text(format!("Development: task {} of {}", self.index + 1, told.tasks.len()))];
+        if told.tasks.len() > 1 && !self.busy() {
             first.extend([button("Previous", Action::Previous), button("Next", Action::Next)]);
         }
         rows.push(line(first));
         rows.extend(not_shown.chain(leftover));
-        if self.from.is_none() && self.tasks.iter().any(|task| task.platform.is_some()) {
+        if self.from.is_none() && told.tasks.iter().any(|listed| listed.task.platform.is_some()) {
             rows.push(said("Where the pictures come from is not known: check which computer each task is for."));
         }
         rows.extend(problems);
-        rows.push(said(format!("{}: {done} of {}", task.heading(), task.amount)).tone(if done >= task.amount { "good" } else { "neutral" }));
+        rows.push(said(format!("{}: {done} of {}", task.heading(), task.amount)).tone(if *done >= task.amount { "good" } else { "neutral" }));
         // The task's buttons come straight after its heading, before its instructions, so that a card cut short at its foot still shows them
-        rows.extend(self.task_row(task, now));
+        rows.extend(self.task_row(task, told.why.as_deref(), now));
         rows.extend(answer);
         rows.extend(steps(&task.instructions).into_iter().map(said));
         rows
     }
 
     /// The task's buttons, or the line that stands for them; None while a report counts down or is saved.
-    fn task_row(&self, task: &Task, now: f64) -> Option<Row<Action>> {
-        if self.results.is_none() {
-            return Some(said("LeafPeek gave this plugin no tasks folder, so it cannot collect").tone("bad"));
+    fn task_row(&self, task: &Task, why: Option<&str>, now: f64) -> Option<Row<Action>> {
+        if let Some(why) = why {
+            return Some(said(why).tone("bad"));
         }
         if let Some(recording) = self.recording.as_ref().filter(|recording| task.kind == Kind::Recording && recording.task == task.id) {
             let shown = recording
@@ -289,14 +260,14 @@ impl Panel {
     }
 
     /// The newest result of the task shown, with nothing under way that it could be, or that a discard could disturb.
-    fn discardable(&self) -> Option<(&Path, &Task, &str)> {
-        let (results, task) = (self.results.as_deref()?, self.task()?);
+    fn discardable(&self) -> Option<&(String, String)> {
+        let Listed { task, newest, .. } = self.listed()?;
         let written = self.busy() || self.menu.busy() || self.capturing.iter().any(|(id, _)| *id == task.id);
-        self.last.get(&task.id).filter(|_| !written).map(|last| (results, task, &**last))
+        newest.as_ref().filter(|_| !written && !self.stale)
     }
 
     pub fn act(&mut self, action: Action) {
-        let many = if self.busy() { 0 } else { self.tasks.len() };
+        let many = if self.busy() { 0 } else { self.tasks().len() };
         match action {
             Action::Previous if many > 0 => self.index = (self.index + many - 1) % many,
             Action::Next if many > 0 => self.index = (self.index + 1) % many,
@@ -311,8 +282,7 @@ impl Panel {
             Action::Capture => self.capture(),
             Action::Cancel => self.due = None,
             Action::AskDiscard => {
-                let found = self.discardable().map(|(results, task, name)| (name.to_owned(), about_result(&*self.files, &results.join(&task.id).join(name))));
-                self.confirming = found.or(self.confirming.take());
+                self.confirming = self.discardable().cloned().or(self.confirming.take());
             }
             Action::Discard => self.discard(),
             Action::Keep => self.confirming = None,
@@ -405,7 +375,7 @@ impl Panel {
 
     /// The longest that a recording of the task lasts.
     fn seconds(&self, task: &str) -> f64 {
-        self.tasks.iter().find(|one| one.id == task).map_or(LONGEST, |task| task.seconds as f64)
+        self.tasks().iter().find(|one| one.task.id == task).map_or(LONGEST, |one| one.task.seconds as f64)
     }
 
     /// How long after a recording's longest time its `saved` is waited for: pictures wait with no limit while it runs, so what is left to write can grow with
@@ -423,19 +393,18 @@ impl Panel {
         if kind == "stop" && status == "refused" {
             return; // the stop sent at the start with nothing left to end, or Stop pressed just as the recording ended by itself
         }
+        self.stale |= kind != "stop";
         self.show(word("text").to_owned(), if matches!(status, "refused" | "failed") { "bad" } else { "neutral" }, now);
         match kind {
             "report" => {
                 if self.menu.saving() {
                     self.menu.answered();
                 }
-                return; // it counts toward no task
             }
             "discard" => {
                 if matches!(status, "discarded" | "refused" | "failed") {
                     self.discarding.take_if(|(discarded, _)| name.and_then(Json::text) == Some(discarded));
                 }
-                return self.recount(task); // also for a run of the plugin that started since
             }
             // Answers carry no number of the request: the oldest capture of the task is taken as answered
             "capture" if matches!(status, "saved" | "failed" | "refused") => {
@@ -446,10 +415,6 @@ impl Panel {
             }
             "record" => self.recording_answered(status, task, name, now),
             _ => {}
-        }
-        // A recording that failed part way keeps what was written before, and is counted when that holds a picture
-        if matches!(status, "saved" | "failed") {
-            self.recount(task);
         }
     }
 
@@ -470,5 +435,91 @@ impl Panel {
         if ends {
             self.recording = None;
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// The message `tasks` with captures of these ids and counts, two of each wanted, and each one's newest result.
+    fn tasks(tasks: &[(&str, i64)]) -> Object {
+        let listed = |&(id, count): &(&str, i64)| {
+            let newest = if count > 0 { format!(r#"{{"name": "{id}-{count}", "about": "(1 picture)"}}"#) } else { "null".to_owned() };
+            format!(
+                r#"{{"id": "{id}", "title": "T", "kind": "capture", "amount": 2, "seconds": 0, "delay": 0, "instructions": "Do.", "platform": null, "count": {count}, "newest": {newest}}}"#
+            )
+        };
+        let tasks: Vec<_> = tasks.iter().map(listed).collect();
+        let text =
+            format!(r#"{{"type": "tasks", "folder": "/t", "missing": false, "collects": true, "why": "", "tasks": [{}], "problems": [], "leftovers": 0}}"#, tasks.join(", "));
+        Json::parse(&text).unwrap().object().unwrap().clone()
+    }
+
+    fn collected(kind: &str, status: &str, name: &str) -> Object {
+        Object::new().with("type", "collected").with("kind", kind).with("task", "a").with("status", status).with("name", name).with("text", format!("{status} {name}"))
+    }
+
+    /// What the panel shows, row by row, a button as `[its text]`.
+    fn shown(panel: &mut Panel, now: f64) -> Vec<String> {
+        let piece = |piece: &Piece<Action>| match piece {
+            Piece::Text(text) => text.clone(),
+            Piece::Button(button) => format!("[{}]", button.text),
+        };
+        panel.rows(now).iter().map(|row| row.parts.iter().map(piece).collect::<Vec<_>>().join(" ")).collect()
+    }
+
+    #[test]
+    fn until_it_is_told_of_the_tasks_it_says_so_and_has_no_buttons() {
+        let mut panel = Panel::new(true, None);
+        assert_eq!(shown(&mut panel, 1.0), ["Reading the collection tasks…"]);
+        panel.act(Action::Capture);
+        assert!(panel.asked().is_empty());
+        panel.told(&tasks(&[("a", 2), ("b", 0)]));
+        assert_eq!(shown(&mut panel, 1.0)[1..3], ["Development: task 2 of 2 [Previous] [Next]", "(Capture x2) T: 0 of 2"], "the first that is not done");
+    }
+
+    #[test]
+    fn a_reason_stands_where_the_buttons_would_be() {
+        assert!(Panel::new(false, None).told.is_some_and(|told| told.why.as_deref() == Some(NO_FOLDER)));
+        let mut panel = Panel::new(true, None);
+        panel.told(&tasks(&[("a", 0)]).with("collects", false).with("why", "Another collects."));
+        assert_eq!(shown(&mut panel, 1.0), ["Development: task 1 of 1", "(Capture x2) T: 0 of 2", "Another collects.", "Do."]);
+    }
+
+    #[test]
+    fn a_new_count_leaves_it_on_the_task_that_it_shows() {
+        let mut panel = Panel::new(true, None);
+        panel.told(&tasks(&[("a", 0), ("b", 0)]));
+        panel.told(&tasks(&[("a", 2), ("b", 0)]));
+        assert_eq!(shown(&mut panel, 1.0)[1..3], ["Development: task 1 of 2 [Previous] [Next]", "(Capture x2) T: 2 of 2"]);
+        panel.told(&tasks(&[("aa", 0), ("a", 2)]));
+        assert_eq!(shown(&mut panel, 1.0)[1], "Development: task 2 of 2 [Previous] [Next]");
+    }
+
+    #[test]
+    fn a_question_about_a_task_whose_file_is_gone_goes_with_it() {
+        let mut panel = Panel::new(true, None);
+        panel.told(&tasks(&[("a", 1), ("b", 0)]));
+        panel.act(Action::AskDiscard);
+        assert!(shown(&mut panel, 1.0).contains(&"Discard a-1 (1 picture)? [Yes, Discard] [Keep]".to_owned()));
+        panel.told(&tasks(&[("b", 0)]));
+        panel.act(Action::Discard);
+        assert!(panel.asked().is_empty());
+        assert!(shown(&mut panel, 1.0).contains(&"[Capture]".to_owned()));
+    }
+
+    #[test]
+    fn between_an_answer_and_the_new_count_no_older_result_can_be_discarded() {
+        let mut panel = Panel::new(true, None);
+        panel.told(&tasks(&[("a", 1)]));
+        assert!(shown(&mut panel, 1.0).contains(&"[Capture] [Discard Last]".to_owned()));
+        panel.act(Action::Capture);
+        panel.answered(&collected("capture", "saved", "a-2"));
+        assert!(shown(&mut panel, 1.0).contains(&"[Capture]".to_owned()));
+        panel.told(&tasks(&[("a", 2)]));
+        panel.act(Action::AskDiscard);
+        assert!(shown(&mut panel, 1.0).contains(&"Discard a-2 (1 picture)? [Yes, Discard] [Keep]".to_owned()));
     }
 }

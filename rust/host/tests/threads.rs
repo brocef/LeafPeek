@@ -978,3 +978,83 @@ fn once_leafpeek_ends_nothing_more_is_taken_and_what_was_taken_is_done() -> Trie
     assert!(running.host.begin().is_err());
     Ok(())
 }
+
+/// The next message: `tasks <count> <newest>`, or `<kind> <status>`.
+fn heard(answers: &Receiver<Json>) -> Result<String, Box<dyn std::error::Error>> {
+    let message = answers.recv_timeout(LONGEST)?;
+    let text = |json: &Json, name: &str| json.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+    let Some([listed]) = message.get("tasks").and_then(Json::list) else { return Ok(format!("{} {}", text(&message, "kind"), text(&message, "status"))) };
+    let count = listed.get("count").and_then(Json::whole).ok_or("no count")?;
+    Ok(format!("tasks {count} {}", listed.get("newest").map(|newest| text(newest, "name")).unwrap_or_default()))
+}
+
+const SHOPS: &str = "title: A shop\nwork: leafpeek.work/a\nkind: capture\namount: 2\ninstructions: Open one.\n";
+
+fn telling(hook: Hook) -> Result<Collects, Box<dyn std::error::Error>> {
+    let (collector, clips, files) = collector_with(hook);
+    files.make_folders(Path::new("/repository/tasks"))?;
+    files.write(Path::new("/repository/tasks/shops.yaml"), SHOPS.as_bytes())?;
+    collector.tell_of("/repository/tasks".into());
+    Ok((collector, clips, files))
+}
+
+fn tasks() -> Object {
+    Object::new().with("type", "collect").with("kind", "tasks")
+}
+
+#[test]
+fn the_tasks_are_told_when_the_plugin_asks_and_after_each_answer() -> Tried {
+    let (collector, clips, files) = telling(Box::new(|_, _| Ok(())))?;
+    let (tell, answers) = channel();
+    let tells = |status: &str| std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told(status, "a picture"));
+    let next = || -> Result<[String; 2], Box<dyn std::error::Error>> { Ok([heard(&answers)?, heard(&answers)?]) };
+    ask(&collector, Object::new().with("type", "collect").with("kind", "stop").with("task", ""), &tell);
+    assert_eq!(heard(&answers)?, "stop refused");
+    ask(&collector, tasks(), &tell);
+    assert_eq!(heard(&answers)?, "tasks 0 ", "one at the plugin's start");
+    ask(&collector, capture(2), &tell);
+    assert!(answers.try_recv().is_err(), "nothing was answered yet");
+    tells("saved");
+    assert_eq!(next()?, ["capture saved", "tasks 1 shops-1"]);
+    ask(&collector, capture(2), &tell);
+    tells("failed"); // what was written stays, and counts when it holds a picture
+    assert_eq!(next()?, ["capture failed", "tasks 2 shops-2"]);
+    ask(&collector, discard("shops-2"), &tell);
+    assert_eq!(next()?, ["discard discarded", "tasks 1 shops-1"]);
+    ask(&collector, discard("shops-7"), &tell);
+    assert_eq!(next()?, ["discard refused", "tasks 1 shops-1"]);
+    files.make_folders(Path::new("/data/tasks/shops/shops-8"))?; // the disk has it already, though no answer told of it
+    ask(&collector, capture(2), &tell);
+    tells("saved");
+    assert_eq!(next()?, ["capture saved", "tasks 2 shops-9"]);
+    collector.join(LONGEST.as_secs_f64());
+    assert!(answers.try_recv().is_err(), "one message for each answer");
+    Ok(())
+}
+
+#[test]
+fn a_message_that_was_begun_before_a_result_is_never_the_last() -> Tried {
+    // The first look at the task files is held until the test lets it go
+    let ((begun, begins), (go, waits)) = (channel(), channel::<()>());
+    let (waits, first) = (Mutex::new(waits), OnceLock::new());
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "list" && path.ends_with("repository/tasks") && first.set(()).is_ok() {
+            _ = begun.send(());
+            locked(&waits).recv_timeout(LONGEST).map_err(|_| io::ErrorKind::TimedOut)?;
+        }
+        Ok(())
+    });
+    let (collector, clips, _files) = telling(hook)?;
+    let (tell, answers) = channel();
+    ask(&collector, tasks(), &tell);
+    begins.recv_timeout(LONGEST)?;
+    for _ in 0..2 {
+        ask(&collector, capture(2), &tell);
+        std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(heard(&answers)?, "capture saved", "a slow disk holds no answer up");
+    }
+    go.send(())?;
+    let last = [heard(&answers)?, heard(&answers)?, heard(&answers)?];
+    assert_eq!(last[1..], ["tasks 2 shops-2", "tasks 2 shops-2"], "{last:?}");
+    Ok(())
+}

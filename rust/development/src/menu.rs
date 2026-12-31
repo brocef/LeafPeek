@@ -32,8 +32,9 @@ const ANSWER_WAIT: f64 = 60.0;
 /// Buttons in one row.
 const PER_ROW: usize = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 enum Level {
+    #[default]
     Closed,
     Report,
     Kinds,
@@ -43,6 +44,7 @@ enum Level {
     Saving(f64),
 }
 
+#[derive(Default)]
 pub struct Menu {
     level: Level,
 }
@@ -57,10 +59,6 @@ fn button(text: &str, action: Action) -> Piece<Action> {
 }
 
 impl Menu {
-    pub fn new() -> Self {
-        Self { level: Level::Closed }
-    }
-
     /// A report counts down or is being saved: the task's Capture and Start Recording wait.
     pub fn busy(&self) -> bool {
         matches!(self.level, Level::Counting(..) | Level::Saving(_))

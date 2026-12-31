@@ -786,10 +786,7 @@ fn speak(name: &str, director: &Arc<Director>, input: File, output: File, errors
             let date = Arc::new(move || Moment { seconds: DAY + shared.held().now, offset: 60 }.iso());
             serve(tracker::Progression::new(tracker::Outside { date, web_page: false }), name, director, input, &send, errors, &time);
         }
-        DEVELOPMENT => {
-            let tasks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks");
-            serve(development::Development::new(tasks, Arc::new(Kept)), name, director, input, &send, errors, &time);
-        }
+        DEVELOPMENT => serve(development::Development::default(), name, director, input, &send, errors, &time),
         _ => hear(name, director, input, |_, _| Vec::new(), &send),
     }
     drop(send);

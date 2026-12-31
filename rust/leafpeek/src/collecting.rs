@@ -63,6 +63,8 @@ impl Development {
             local: Arc::new(local),
             pause: around.sleep.clone(),
         };
-        Self { plugins: task_files.with_file_name("leafpeek").join("devtools"), collector: Arc::new(TaskCollector::new(&folder.join("tasks"), tools)) }
+        let collector = TaskCollector::new(&folder.join("tasks"), tools);
+        collector.tell_of(task_files.to_path_buf());
+        Self { plugins: task_files.with_file_name("leafpeek").join("devtools"), collector: Arc::new(collector) }
     }
 }

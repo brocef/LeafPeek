@@ -119,10 +119,7 @@ fn speak_as(name: &str, around: &Around) -> i32 {
         "debugger" => speak(debugger::Debugger::default(), around),
         "market_analyzer" => speak(market::analyzer::Analyzer::new(Rc::new(time)), around),
         "progression_tracker" => speak(tracker::Progression::new(tracker::Outside { date: Arc::new(move || date().iso()), web_page: false }), around),
-        "development" => {
-            let tasks = task_folders::beside().unwrap_or_else(|| "tasks".into());
-            speak(Development::new(tasks, around.shelf.files.clone()), around)
-        }
+        "development" => speak(Development::default(), around),
         other => {
             around.errors.line(format!("LeafPeek has no plugin {other}"));
             2
