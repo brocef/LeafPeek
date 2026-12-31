@@ -88,8 +88,9 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - For each file in `changed`, also one without a single part, it deletes the other form and the parts behind the end, by their range of keys and without a question. For each in `gone` it deletes both forms. Then `commit()`, as today: the transaction waits for no answer.
   - When `save` fails, the order of step 1 stays (criterion 9): the transaction's own error first, then what a call threw.
   - New `asOneValue()`: the paths that lie as one value. `openStore` and `findStore` ask for them before they are settled, with one `getAllKeys` for the keys that are texts, so the parts are not among them. If that fails, they close the database and fail. Only a confirmed save changes the list.
-  - A save that gives only some parts of a file in that list fails before it puts anything.
+  - A save that gives only some parts of a file in that list fails before it puts anything. So does one with a part that does not fit the file's size, with a small file in part, or with a part missing of a file that is said to be complete: each would make a damaged file.
   - `read(path, size, take)` hands over piece after piece, at most 1 MB in one question to the browser, and says at the end whether the file is whole. It counts the parts before the first piece and looks at each length, and gives the last piece only when all is right. An old value comes from the browser whole and is cut there.
+  - Parts that lie beside a value of the same path do not count, and go with the file's next save. Version 0.4 leaves them so when it writes a copy whole that this version had written before: it does not know parts, and its value is the newer one.
   - `paths()` gives each path once, whatever its form.
 - **Changed:** `web/library/src/reader/pair.ts`
   - `lookAt` uses `read` without keeping anything.
@@ -98,7 +99,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - New private function `laidOver(old bytes, size, parts)` for that: cut or longer as the new size says. It throws when a part of the new file comes from neither side. Each part that it gives has memory of its own.
   - What it reads is checked against the newer copy's own list, and not against the new one as today (`pair.ts:167`), which can already have another size.
   - Files that the new list does not have are taken away, as today. The copy that is behind stays the first to be written. The files are held in memory for that one transaction, as today.
-  - The time limit for one file (`FOR_A_FILE`) holds for each question.
+  - The time limit for one file (`FOR_A_FILE`) holds from one piece to the next: `Pair` sees the pieces, and not the questions behind them. A piece that comes after the limit is not handed on.
   - When both copies fail, `save` tells the first one's reason. Today it tells the second one's, since each failure takes the place of the one before, and "the first reason is told" (spec, Design, 9) asks for the other.
 - **Until step 4** `keeping.ts` joins the pieces that it reads, as its `whole` holds files today, and gives all parts of each changed file. So it need not ask `asOneValue()` yet.
 - **Changed as callers:** the scripts in `tests/reader_page/` that call `save` or `read` of a store.

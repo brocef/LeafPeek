@@ -110,6 +110,65 @@ test("when one copy's files are damaged the other one is taken, and makes it goo
   }
 });
 
+test("files above 64 KB lie in parts, and a save writes only what it is given", { skip }, async (t) => {
+  const seen = await played(t, { "index.html": pageWith("/parts.js", '<script src="/tells.js"></script>'), ...scripts("parts.js", "first-version.js"), ...LIBRARY }, folderFor(t));
+  const PATH = "plugin-data/scans.sqlite3", PARTS = `${PATH} in parts`, both = [PATH, "small"];
+
+  await t.test("a file goes from one value to parts and back, and 65,536 bytes are the most in one value", () => {
+    const { seen: steps, full: [large, edge] } = seen["from one value to parts and back"], small = 65_536;
+    assert.deepEqual(steps, [
+      [{ [PATH]: 100_000, small }, both, true, both], [{ [PARTS]: large, small }, ["small"], true, both], [{ [PATH]: small, small }, both, true, both], [{ [PARTS]: edge, small }, ["small"], true, both],
+    ]);
+    assert.deepEqual([large.length, edge.length, edge.at(-1)], [25, 17, 1]);
+  });
+
+  await t.test("a file that gets shorter loses the parts behind its end, also when it is cut at the end of a part and none is given", () => {
+    const { seen: steps, full } = seen["shorter, and cut at the end of a part"];
+    assert.deepEqual(steps, full.map((parts) => [{ [PARTS]: parts }, true]));
+  });
+
+  for (const [harm, { whole, pieces, state, lost }] of Object.entries(seen.damaged)) {
+    await t.test(`a file in parts of which ${harm === "nothing" ? "nothing is wrong" : harm}`, () => {
+      assert.deepEqual({ whole, state, lost }, harm === "nothing" ? { whole: true, state: "on", lost: [] } : { whole: false, state: "damaged", lost: [PATH] });
+      const all = [[0, 1_048_576], [1_048_576, 1_048_576], [2_097_152, 902_848]];
+      if (whole) assert.deepEqual(pieces, all);
+      else assert.ok(!pieces.some(([at]) => at === all.at(-1)[0]), "its last piece never comes");
+    });
+  }
+
+  await t.test("a file that is gone loses its value and all its parts, and no other file does", () => {
+    const { before, after, lies, one, full } = seen["deleted in both forms"];
+    assert.deepEqual([before.sort(), after.sort()], [["old", PATH, `${PATH}-2`, "small"], [`${PATH}-2`, "small"]]);
+    assert.deepEqual([lies, one], [{ small: 3, [`${PATH}-2 in parts`]: full }, ["small"]]);
+  });
+
+  for (const [name, { why, puts, ...left }] of Object.entries(seen["what is refused"])) {
+    await t.test(`a refused save changes nothing: ${name}`, () => {
+      assert.deepEqual(left, { lies: { [PATH]: 100_000 }, one: [PATH], same: true, savedAt: 1 });
+      if (name === "the browser refuses the list") assert.match(why, /could not be cloned/);
+      else assert.deepEqual([puts, /was not given whole|does not fit/.test(why)], [0, true], why);
+    });
+  }
+
+  await t.test("a save puts the changed parts and the list into each copy, with no more memory behind them, and reads nothing", () => {
+    const { numbers, parts, small, same } = seen["what is put"], once = [...numbers.map((number) => [[PATH, number], 4096, 4096]), ["/list", null, null]];
+    assert.deepEqual(parts, { puts: [...once, ...once], asked: 0 });
+    const little = [["small", 6, 6], ["/list", null, null]]; // as version 0.4 did
+    assert.deepEqual([small, same], [{ puts: [...little, ...little], asked: 0 }, [true, true]]);
+  });
+
+  await t.test("a new file, and a copy that is behind, get all parts, each with memory of its own", () => {
+    assert.deepEqual(seen["a copy that is behind"], { puts: [489 + 1, 489 + 1 + 1 + 1], larger: 0, same: true });
+  });
+
+  await t.test("a file is read in pieces of at most 1 MB, and one value counts before parts that lie beside it", () => {
+    const { parts, empty, none, other, beside, one, after, full } = seen["how it is read"], got = [[0, 1_048_576], [1_048_576, 1_048_576], [2_097_152, 402_848]];
+    assert.deepEqual({ parts, empty, none, other }, { parts: { got, whole: true }, empty: { got: [[0, 0]], whole: true }, none: { got: [], whole: false }, other: { got: got.slice(0, 2), whole: false } });
+    assert.deepEqual([beside, one], [{ got, whole: true, value: true, paths: ["empty", PATH] }, ["empty", PATH]]);
+    assert.deepEqual(after, [{ empty: 0, [PARTS]: full }, true]);
+  });
+});
+
 test("a page that goes on saving never gets stuck", { skip }, async (t) => {
   // 30 saves of 6 MB. When the bucket's object is not held (`held` in store.ts), the tenth save into it is never settled
   const { page, started } = await aPageThatSaves(t, "two copies, 30 saves");

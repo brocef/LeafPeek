@@ -176,7 +176,7 @@ describe("loading", () => {
   it("puts nothing back that somebody deletes while it is read, and asks nothing about it", async () => {
     store.fill({ a: "one", b: "two" });
     const read = store.read;
-    store.read = async (path) => { if (path === "b") [store.gone, store.unreadable] = ["deleted", new Set(["b"])]; return read(path); };
+    store.read = async (path, size, take) => { if (path === "b") [store.gone, store.unreadable] = ["deleted", new Set(["b"])]; return read(path, size, take); };
     await keeping.load();
     expect(state()).toMatchObject({ state: "off", why: "the browser has deleted what was kept, or lost it" });
     expect([told.length, folder.all(), store.close.mock.calls.length]).toEqual([1, {}, 1]);
