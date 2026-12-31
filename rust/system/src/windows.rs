@@ -29,6 +29,7 @@ pub struct Rect {
 pub struct GameWindow {
     pub id: u64,
     pub owner: String,
+    /// Empty unless the finder reads titles. Only those of the two packages for developers do, for the game's window alone; the overlay's finders read none.
     pub title: String,
     /// The area where the game draws, without title bar and border.
     pub screen: Rect,
