@@ -4,11 +4,11 @@
 import { FAILED, LONGEST, READY } from "../../../library/src/reader/plugins/allowed.js";
 import type { Given } from "../../../library/src/reader/plugins/handed.js";
 import { COMPUTERS_CLOCK } from "../computers-clock.js";
-import { PROMISED, consoleFor } from "../console.js";
+import { consoleFor } from "../console.js";
 import { errorRow } from "../errors.js";
 import { textOr } from "../in-words.js";
 import { Running } from "../kit.js";
-import { LANGUAGE } from "../language.js";
+import { LANGUAGE, PROMISED } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
 import type { Draw, FromPlugin, Hello, ToPlugin } from "../protocol.js";
 import type { Browser, Mishap, Port } from "./browser.js";

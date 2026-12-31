@@ -1,7 +1,7 @@
 // Loads a plugin's file in Node, for a test and for `leafpeek run`, as a web page does: anew for each start, without another file, and without what no plugin has.
 import type { Plugin } from "./leafpeek.js";
-import { PROMISED, consoleFor } from "./console.js";
-import { LANGUAGE } from "./language.js";
+import { consoleFor } from "./console.js";
+import { LANGUAGE, PROMISED } from "./language.js";
 
 /** Node, in which tests run. The kit is built without Node's types, so that no plugin rests on them. */
 declare const process: { getBuiltinModule<Name extends keyof Modules>(name: Name): Modules[Name] };

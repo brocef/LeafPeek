@@ -8,7 +8,7 @@
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
-// 8d5c4f6e4efc3f46dccca42b3f9986df4f41efa896f67f5fee371d5ad3ddc023 web/plugin-kit/src/console.ts
+// fe5f8fd1054bf78972054879b0ce27ec90a94ec7d9a0ce68196d866c6cc43d54 web/plugin-kit/src/console.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // 5e30d279d5ae7128359ec71d7d1b230c4d15e065f76ccc7101cbf872b928ce7c web/plugin-kit/src/errors.ts
@@ -30,7 +30,7 @@
 // 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
 // 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
 // 0995cb730d88b00c8d05ad93ed715f201dcb1602b791085d11365c36da93939f web/plugin-kit/src/kit.ts
-// 629e2ce906cb5ed284da11d8a7bdd66322ec92a2c957d8cdac3a61e3d5d31ad3 web/plugin-kit/src/language.ts
+// 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
 // 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
@@ -43,10 +43,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 6f8b90a936c3bddc5be48ebbe9d77497b320c7e35e19bf5cbc7dbdd6e1c3f0bb web/plugin-kit/src/shut-in/worker.ts
+// 2e9f83340cc2ac521fdc042375ae41f2a737a1cfc4db21020ddda4dcad0a8ffc web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 48276bca1137219e1a70091996d0fecf2a67b08a6707496fa777a89a326c536a the rest of this file
+// 0531ac37c45753088824ecfdf3849d047714c61d22f257281d4513ad4ce7dbcd the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -81,15 +81,6 @@
 		}
 	}
 	// src/console.ts
-	/** The names of what a plugin has besides the language: whatever runs it takes away the rest. */
-	var PROMISED = [
-		"setTimeout",
-		"clearTimeout",
-		"setInterval",
-		"clearInterval",
-		"structuredClone",
-		"console"
-	];
 	function inWords(value) {
 		if (typeof value === "string") return value;
 		return textOr(() => {
@@ -4566,6 +4557,15 @@
 		"DisposableStack",
 		"AsyncDisposableStack"
 	]);
+	/** The names of what a plugin has besides the language: whatever runs it takes away the rest. */
+	var PROMISED = [
+		"setTimeout",
+		"clearTimeout",
+		"setInterval",
+		"clearInterval",
+		"structuredClone",
+		"console"
+	];
 	// src/shut-in/log.ts
 	var [MOST, SECOND, LONGEST] = [
 		100,

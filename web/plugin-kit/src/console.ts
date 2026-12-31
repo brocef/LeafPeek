@@ -2,9 +2,6 @@
 import type { PluginConsole } from "./globals.js";
 import { textOr } from "./in-words.js";
 
-/** The names of what a plugin has besides the language: whatever runs it takes away the rest. */
-export const PROMISED: readonly string[] = ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "structuredClone", "console"];
-
 function inWords(value: unknown): string {
   if (typeof value === "string") return value;
   return textOr(() => {
