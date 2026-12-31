@@ -44,20 +44,42 @@ export interface PluginKept {
   aside: boolean;
   /** Why it does not run, in words. Empty when it does, or when the player wanted it so. */
   why: string;
+  /** What it would get beyond what the player has agreed to, in the words of `PluginFile.new`. It does not run before they agree. */
+  asks: string[];
+  /** It has its place and is on. */
+  on: boolean;
+  /** The title under which LeafPeek shows it and with which `why` can begin. Null while it has no place. */
+  called: string | null;
+  /** Milliseconds that it needs for a drawing, on average over the last ones. Null while that is not known. */
+  takes: number | null;
   /** Its file is there, and not only what it had kept. */
   there: boolean;
   files: number;
   bytes: number;
 }
 
+/** One of LeafPeek's own plugins, for the same page. */
+export interface PluginOwn {
+  name: string;
+  title: string;
+  on: boolean;
+  /** One from a file has its place. */
+  replaced: boolean;
+  /** Empty when there is none. */
+  problem: string;
+  takes: number | null;
+}
+
 /** What a page can ask, and what it is answered. A refusal comes as words for the player. */
 export interface PluginAsks {
   /** `apart`: whether this browser keeps such plugins apart, so that they may run. Null while that is not known; `look` finds it out. */
-  list: { given: object; answer: { apart: boolean | null; plugins: PluginKept[] } };
+  list: { given: object; answer: { apart: boolean | null; plugins: PluginKept[]; own: PluginOwn[] } };
   look: { given: { file: ArrayBuffer }; answer: PluginFile };
   /** `agreed`: all of `new`, once the player has seen it. */
   load: { given: { file: ArrayBuffer; checksum: string; agreed: string[]; copy: boolean }; answer: null };
-  /** LeafPeek's own runs again. The other one keeps what it has, and is back when its file is loaded again. */
+  /** Starts one that is kept, without its file: one that stands aside, was stopped or turned off, or that would get more than was agreed to. `agreed`: all of its `asks`, once the player has seen it. */
+  start: { given: { name: string; agreed: string[] }; answer: null };
+  /** LeafPeek's own runs again. The other one keeps what it has, and is back with `start`, or when its file is loaded again. */
   go_back: { given: { name: string }; answer: null };
   /** With `data`, all that it has kept goes too. */
   remove: { given: { name: string; data: boolean }; answer: null };
@@ -72,6 +94,7 @@ export interface LoadsPlugins {
   plugins_from_files(): string;
   /** Without `asked` the file is only looked at. */
   plugin_file(file: ArrayBuffer, asked?: string): string;
+  start_kept(name: string, agreed: readonly string[]): void;
   go_back(name: string): void;
   remove_plugin(name: string, data: boolean): void;
   handle(): string;
@@ -123,7 +146,7 @@ export class Loading {
   async ask(ask: PluginAsk, tell: (answer: PluginAnswer) => void): Promise<void> {
     if (!this.reader) return tell({ why: NOT_THERE });
     // First of all, before anything of the file is taken
-    if (ask.does === "look" || ask.does === "load") await this.found();
+    if (ask.does === "look" || ask.does === "load" || ask.does === "start") await this.found();
     const done = this.does(() => {
       const reader = this.reader!;
       let answer: PluginAsks[keyof PluginAsks]["answer"];
@@ -148,6 +171,7 @@ function answered(reader: LoadsPlugins, ask: PluginAsk): PluginAsks[keyof Plugin
   if (ask.does === "list") return JSON.parse(reader.plugins_from_files());
   if (ask.does === "look") return JSON.parse(reader.plugin_file(ask.file));
   if (ask.does === "load") reader.plugin_file(ask.file, JSON.stringify({ checksum: ask.checksum, agreed: ask.agreed, copy: ask.copy }));
+  else if (ask.does === "start") reader.start_kept(ask.name, ask.agreed);
   else if (ask.does === "go_back") reader.go_back(ask.name);
   else reader.remove_plugin(ask.name, ask.data);
   return null;

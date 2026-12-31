@@ -7,6 +7,7 @@ import { type Answer, OPENING } from "./keeping.js";
 import type { TakenPixels } from "./covering.js";
 import type { FromReader, Keeping, Loading, Look, NoPicture, NotHanded, Slow, ToReader } from "./messages.js";
 import { Frames } from "./plugins/frames.js";
+import { FromFiles, type PluginsFromFiles } from "./plugins/from-files.js";
 
 export interface ReaderState {
   /** `failed`: it cannot go on, and `why` says so. `ended`: by `end()`. Make a new reader after either. */
@@ -97,6 +98,9 @@ class Told {
 export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
+  /** Plugins that the player loads from files. Give it to the library's `App` as `plugins`, and its page for them is there. */
+  readonly plugins: PluginsFromFiles;
+  private readonly fromFiles: FromFiles;
   private readonly worker: Worker;
   private frames: Frames | null = null; // from the first plugin on that runs shut in
   private readonly address: string;
@@ -135,6 +139,7 @@ export class BrowserReader {
     this.marked = marked;
     this.waits = waits ?? false;
     if (keep !== undefined) this.state = { ...this.state, keeping: waits ? { ...OPENING, state: "waiting" } : OPENING };
+    this.plugins = this.fromFiles = new FromFiles(this.state, (ask, asks) => this.post({ type: "plugins", ask, asks }));
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
@@ -317,6 +322,7 @@ export class BrowserReader {
         break;
       case "view":
         this.newest = JSON.parse(message.view);
+        this.fromFiles.viewed(this.newest);
         this.showNewest();
         break;
       case "restarted":
@@ -327,6 +333,9 @@ export class BrowserReader {
       case "answer":
         this.asked.get(message.ask)?.(message.reason === null ? { taken: true } : { taken: false, reason: message.reason });
         this.asked.delete(message.ask);
+        break;
+      case "plugins":
+        this.fromFiles.heard(message.ask, message.answer);
         break;
       case "handed": {
         const answered = this.handed.get(message.ask);
@@ -419,6 +428,7 @@ export class BrowserReader {
 
   private set(change: Partial<ReaderState>): void {
     this.state = { ...this.state, ...change };
+    this.fromFiles.changed(this.state);
     this.changes.tell();
   }
 

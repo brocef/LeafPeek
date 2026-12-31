@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, takes: null, own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
@@ -92,6 +92,8 @@ describe("readView", () => {
   });
 
   it("reads that a plugin has no room for a file, and takes nothing else for it", () => {
+    const takes = (takes: unknown) => readView({ plugins: [{ name: "a", takes }] }).plugins[0].takes;
+    expect([12, 0, -1, 1.5, "12", null].map(takes)).toEqual([12, null, null, null, null, null]);
     const given = (fields: object) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].no_room;
     expect([{ no_room: true }, {}, { no_room: false }, { no_room: null }].map(given)).toEqual([true, false, false, false]);
   });
