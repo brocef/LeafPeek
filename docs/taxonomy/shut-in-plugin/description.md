@@ -1,0 +1,1 @@
+A [plugin](tcw://leafpeek.taxonomy/app) that runs in a web page with nothing within its reach: no network, no storage, nothing of the page and nothing of another plugin. It lies in a hidden frame, and a guard of LeafPeek's stands between it and the reader.

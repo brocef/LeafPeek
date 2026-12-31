@@ -21,7 +21,7 @@ const MADE_UP = {
 };
 
 /** The files of a page and, beside the reader's, the test's own worker with these plugins. */
-const besides = (plugins) => ({ ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), ...plugins, "plugins.json": JSON.stringify(Object.keys(plugins)) });
+const besides = (plugins) => ({ ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), ...plugins, "plugins.json": JSON.stringify({ ours: [], files: Object.keys(plugins) }) });
 
 test("what plugins draw that run shut in is in the view, and one that is late or hangs holds up nobody", { skip }, async (t) => {
   const plugins = { "kill-counter.js": example("kill-counter.js"), "price-watch.js": example("price-watch.js"), ...MADE_UP };

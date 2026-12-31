@@ -421,3 +421,11 @@ test("a helper that looks at a panel which the manifest does not name is told by
   ]);
   expect(play(plugin, messages, { manifest: manifest("reads: [player_shop, descriptions]") }).log).toEqual([]);
 });
+
+test("of a text for the log no more than its beginning is gone through, as long as it may be", () => {
+  const lines: string[] = [];
+  consoleFor((line) => lines.push(line)).log("\n".repeat(50_000_000));
+  expect(lines.length).toBeLessThanOrEqual(100_001);
+  const { log } = play((leafpeek) => { leafpeek.log("\n".repeat(50_000_000)); }, [state()]);
+  expect(log.length).toBeLessThanOrEqual(100_001);
+});
