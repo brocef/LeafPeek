@@ -608,6 +608,9 @@ describe("a program that breaks off", () => {
     game.share("window");
     game.reading.hand(1, "party", "[1]");
     game.reading.hand(2, "party", "[2]");
+    game.core.hand.mockReturnValueOnce("names").mockReturnValueOnce("not running");
+    game.reading.hand(3, "stood_in", "[3]"); // kept for LeafPeek's own, which can get its place back
+    game.reading.hand(4, "nobody", "[4]");
     await game.run(600);
     game.recovery.rescue.mockImplementation(() => void order.push("rescue"));
     game.recovery.make.mockImplementation(() => { order.push("make"); game.set.throws = null; return game.core; });
@@ -619,7 +622,7 @@ describe("a program that breaks off", () => {
     expect(game.recovery.make).toHaveBeenCalledWith(false);
     expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32", "window"]]);
     expect(game.core.step).toHaveBeenCalled();
-    expect(game.core.hand.mock.calls).toEqual([["party", "[2]"]]);
+    expect(game.core.hand.mock.calls).toEqual([["party", "[2]"], ["stood_in", "[3]"]]);
     expect(game.of("restarted")).toHaveLength(1);
     expect(game.of("look").map(({ problem }) => problem)).toContain("LeafPeek broke at a.rs:1:2.");
     expect(game.of("look").at(-1)!.problem).toBeNull();

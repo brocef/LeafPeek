@@ -1077,7 +1077,6 @@ impl Plugins {
     }
 
     fn leaves(&self, plugin: &Arc<Running>) {
-        self.note_rest_of(plugin);
         plugin.leaves();
         locked(&self.leaving).push(plugin.clone());
     }
@@ -1103,7 +1102,7 @@ impl Plugins {
         let gone: Vec<Arc<Running>> = gone;
         for plugin in gone {
             self.note_end_of(&plugin);
-            self.note_rest_of(&plugin); // known only now, when it had to be ended
+            self.note_rest_of(&plugin); // known by now, also when it had to be ended
             if let Some(next) = self.all().iter().find(|one| one.manifest.name == plugin.manifest.name && one.process().is_none()) {
                 self.rests_as_the_one_before(next);
             }
