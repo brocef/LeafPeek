@@ -785,17 +785,92 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
     assert_eq!(handed(&played.turns("one", true), 4), [""; 0]);
 }
 
+/// A page hands the same thing once. What came while the plugin was behind would be missing until something changes, as it never was for a plugin inside the program.
+#[test]
+fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
+    let played = running(&["one"]);
+    let hands = |number: usize| played.call(vec!["hand".into(), "one".into(), number.to_string().into()]);
+    let handed = |told: &Told| -> Vec<String> {
+        let sent = told.plugins.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok());
+        sent.filter(|one| one.get("type").and_then(Json::text) == Some("handed")).map(|one| one.get("data").unwrap().written()).collect()
+    };
+    (0..30).for_each(|number| assert_eq!(hands(number), "true"));
+    let first = handed(&played.step());
+    assert!(first.len() < 30 && !first.contains(&"29".to_owned()), "it was not behind: {first:?}");
+    let later: Vec<String> = (0..first.len() + 3).flat_map(|_| [handed(&played.draws(1, "behind")), handed(&played.step())].concat()).collect();
+    assert_eq!(later, ["29"], "the newest, and once");
+}
+
+/// Both go to it by the same way. What is handed over waits only where a plugin has too much before it, and an answer about a file never does.
+#[test]
+fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
+    let played = running(&["one"]);
+    let is_handed = |one: &Json, number: &str| one.get("text").and_then(Json::text).is_some_and(|text| text.contains("handed") && text.contains(number));
+    (0..30).for_each(|number| assert_eq!(played.call(vec!["hand".into(), "one".into(), (1000 + number).to_string().into()]), "true"));
+    assert!(!played.step().plugins.iter().any(|one| is_handed(one, "1029")), "it was not behind");
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
+    assert_eq!(played.wants(1, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"kept"[..]));
+    let later: Vec<Json> = (0..40).flat_map(|_| [played.draws(1, "behind").plugins, played.step().plugins].concat()).collect();
+    assert_eq!(later.iter().filter(|one| is_handed(one, "1029")).count(), 1, "the newest, and once");
+}
+
+/// The page's worker hands it over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
+const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
+
+/// Each plugin in the view's order: its name, its title and where it comes from.
+fn listed(played: &Played) -> Vec<[String; 3]> {
+    let view = played.view.borrow();
+    let plugins = view.get("plugins").and_then(Json::list).unwrap();
+    plugins.iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap().to_owned())).collect()
+}
+
+fn own(name: &str, title: &str) -> [String; 3] {
+    [name, title, "leafpeek"].map(str::to_owned)
+}
+
+/// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
+#[test]
+fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
+    let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
+    let mut starting = starts(&played.step());
+    starting.sort();
+    assert_eq!(starting.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["other", "party_quester"]);
+    let others = ["other", "Title of other", "file"].map(str::to_owned);
+    assert_eq!(
+        listed(&played),
+        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), own("party_quester", "Party Quester"), own("progression_tracker", "Progression Tracker"), others]
+    );
+    let view = played.view.borrow();
+    let its = view.get("plugins").and_then(Json::list).unwrap().get(2).unwrap();
+    assert_eq!((its.get("short_title").and_then(Json::text), its.get("on")), (Some("Party"), Some(&Json::Bool(true))));
+}
+
+/// It keeps none yet. When it does, they lie where those of LeafPeek's other plugins do.
+#[test]
+fn an_own_plugin_that_is_a_file_has_its_files_in_its_own_folder() {
+    let played = Played::with(&[PARTY_QUESTER.to_owned()], 1, false);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
+    assert_eq!(played.files.read(Path::new("/leafpeek-data/plugin-data/party_quester/a.txt")).unwrap(), b"kept");
+}
+
 #[test]
 fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
-    let played = Played::of(&[file("party_quester", ""), file("other", "").replace("Title of other", "Debugger")]);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
-    let view = played.view.borrow();
-    let names: Vec<_> =
-        view.get("plugins").and_then(Json::list).unwrap().iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap())).collect();
-    let own = |name, title| [name, title, "leafpeek"];
+    let played =
+        Played::with(&[PARTY_QUESTER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")], 1, false);
+    let started = played.step();
+    assert_eq!(starts(&started), [("party_quester".to_owned(), 1)], "one of the two runs");
+    let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
+    assert_eq!(file, Some(1), "the stranger's");
+    let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
     assert_eq!(
-        names,
-        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), ["party_quester", "Party Quester", "file"], own("progression_tracker", "Progression Tracker")]
+        listed(&played),
+        [
+            stranger("debugger", "Debugger"),
+            own("market_analyzer", "Market Analyzer"),
+            stranger("party_quester", "Party Quester"),
+            own("progression_tracker", "Progression Tracker")
+        ]
     );
 }
 
@@ -1217,6 +1292,50 @@ fn a_plugin_that_goes_on_with_what_has_room_is_no_longer_said_to_have_none() {
     assert!(does(r#"{"type":"file","does":"remove","name":"list.json"}"#) && !shows());
     is_refused("list.json");
     assert!(does(r#"{"type":"file","does":"move","name":"other.json","to":"list.json"}"#) && !shows());
+}
+
+/// Where records have taken all the room that strangers' files may grow into, LeafPeek's own small files go on. What counts is where a plugin comes from, and not its name.
+#[test]
+fn party_quester_has_room_as_leafpeek_s_own_and_a_stranger_s_file_in_its_place_has_not() {
+    for (files, refused, lies) in [
+        (vec![PARTY_QUESTER.to_owned()], "", "plugin-data/party_quester/a.txt"),
+        (vec![PARTY_QUESTER.to_owned(), file("party_quester", "")], "no room", "loaded/party_quester/data/a.txt"),
+    ] {
+        let played = Played::with(&files, 1, false);
+        assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+        assert_eq!(played.refuses_of(1, "write", "a.txt", 10), "");
+        fills(&played, 180_000_000);
+        assert_eq!(played.refuses_of(1, "write", "a.txt", 900_000), refused);
+        let its: Vec<_> = played
+            .files
+            .walk(Path::new("/leafpeek-data"))
+            .into_iter()
+            .map(|file| file.path)
+            .filter(|path| path.contains("party_quester/"))
+            .filter(|path| !path.starts_with("logs/"))
+            .collect();
+        assert_eq!(its, [lies]);
+        played.step();
+        assert_eq!(played.entry("party_quester").get("no_room").is_some(), !refused.is_empty());
+    }
+}
+
+/// What one plugin may have and what all of LeafPeek may have both hold, and the reason is that of the one that is met first.
+#[test]
+fn the_smaller_of_a_plugin_s_own_limit_and_leafpeek_s_decides() {
+    // LeafPeek has room for much more, but the plugin has had its 5 MB
+    let played = running_with(&["own", "one"], 1);
+    for channel in [1, 2] {
+        (0..5).for_each(|number| assert_eq!(played.refuses_of(channel, "write", &format!("{number}.txt"), 1_000_000), ""));
+        assert_eq!(played.refuses_of(channel, "write", "more.txt", 1), "no room");
+    }
+    // The plugin has nothing, but LeafPeek is full
+    let played = beside_a_store(220_000_000 - 1000);
+    assert_eq!([played.refuses_of(1, "write", "a.txt", 1001), played.refuses_of(1, "write", "a.txt", 1000)], ["no room", ""]);
+    // The plugin has as many files as it may, and all strangers' have so together: the first is told its own limit, and the second that there is no room, since it has no files that count
+    let played = running(&["one", "two"]);
+    (0..200).for_each(|number| assert_eq!(played.refuses_of(1, "write", &format!("{number}.txt"), 1), ""));
+    assert_eq!([played.refuses_of(1, "write", "more.txt", 1), played.refuses_of(2, "write", "more.txt", 1)], ["too many", "no room"]);
 }
 
 #[test]

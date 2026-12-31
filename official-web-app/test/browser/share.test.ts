@@ -45,7 +45,7 @@ const RESTARTED = "LeafPeek had a fault and has started again by itself: what it
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** The reader's files in the order in which they are loaded. */
-const LOADS = ["worker.js", "leafpeek.wasm"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
+const LOADS = ["worker.js", "leafpeek.wasm", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
 
 const skipped = whySkipped();
 let folder: string;
@@ -123,10 +123,13 @@ const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash
 const running = (page: Page) => page.evaluate(() => window.stand.running());
 const calls = (page: Page) => page.evaluate(() => window.stand.calls);
 const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
-/** The whole reader was asked for, and nothing besides. */
-function askedForAllOfIt(): void {
-  const files = askedReader().map((what) => what.split("/").at(-1)!);
-  expect(files.sort()).toEqual(["leafpeek.wasm", "worker.js"]);
+/** What the reader needs before it reads. */
+const TO_READ = ["leafpeek.wasm", "own-party_quester.js", "worker.js"];
+/** What it loads when a plugin that is shut in starts, which none does during the check. It asks for the frame's page first to see whether it is there, and then the frame loads it. */
+const TO_SHUT_IN = ["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-items.json", "table-pictures.json", "table-shared-icons.json"];
+/** All these files of the reader were asked for, and nothing besides. */
+function askedFor(...files: string[]): void {
+  expect(askedReader().map((what) => what.split("/").at(-1)!).sort()).toEqual(files.sort());
 }
 
 async function signIn(page: Page): Promise<void> {
@@ -239,7 +242,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
   // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
   expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
-  askedForAllOfIt();
+  askedFor(...TO_READ, ...TO_SHUT_IN);
 }, 120_000);
 
 it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
@@ -706,7 +709,7 @@ it("a second visit in the same browser loads no file of the reader again but wor
     await signIn(page);
     front.asked.length = 0;
     await toTheCheck(page);
-    askedForAllOfIt();
+    askedFor(...TO_READ);
     await page.reload();
     front.asked.length = 0;
     await toTheCheck(page);

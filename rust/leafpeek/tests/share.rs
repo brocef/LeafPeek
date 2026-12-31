@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, Given, PATIENCE, Run, TAKEN, asked, run, run_on, sent, when};
+use common::{Folder, Given, PATIENCE, Run, TAKEN, asked, complaints, run, run_on, sent, when};
 use types::Json;
 
 fn line(run: &Run) -> String {
@@ -43,7 +43,7 @@ fn post(port: u16, about: &str) -> u16 {
 fn stop(run: Run) {
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
-    assert_eq!(*run.errors.lock().unwrap(), "");
+    assert_eq!(complaints(&run.errors), "");
 }
 
 #[test]

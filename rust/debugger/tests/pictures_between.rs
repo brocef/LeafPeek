@@ -380,9 +380,9 @@ fn nothing_is_drawn_before_the_first_look() {
 
 #[test]
 fn of_leafpeek_s_own_plugins_the_debugger_alone_asks_for_every_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
+    let folders = ["leafpeek/plugins", "plugins"].map(|folder| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(folder));
     let (mut asks, mut seen) = (Vec::new(), 0);
-    for one in std::fs::read_dir(folder).unwrap() {
+    for one in folders.iter().flat_map(|folder| std::fs::read_dir(folder).unwrap()) {
         let one = one.unwrap();
         let Ok(manifest) = std::fs::read_to_string(one.path().join("plugin.yaml")) else { continue };
         seen += 1;

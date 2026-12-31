@@ -41,3 +41,22 @@ test("of each member the first 10 numbers that a page hands over are looked at",
   const { drawings } = play(quester, [state({ map }), party(9), party(10)], given);
   expect(drawings.slice(1).map((drawing) => (drawing?.panel[0] as { rows: { cells: string[] }[] }).rows)).toEqual([[{ cells: ["Ann", "7"] }], [{ cells: ["Ann", "no number yet"] }]]);
 });
+
+test("a name of letters that nobody sees shows as one that is missing", () => {
+  const names = ["\u3164\u115f", "\u2800", "\u034f A\ufe0fnn\u2800"];
+  const data = { party: { members: names.map((name) => ({ name, you: false, counts: [] })), ends_in: 60 }, note: "\u3164" };
+  const { last } = play(quester, [state({ map }), { type: "handed", data }], given);
+  expect((last?.panel[0] as { rows: { cells: string[] }[] }).rows.map(({ cells }) => cells[0])).toEqual(["?", "?", "Ann"]);
+  expect(JSON.stringify(last)).not.toMatch(/[\u3164\u2800]/);
+});
+
+/** What a page hands over holds other players' names, and a plugin's log can be sent to somebody else. */
+test("nothing of what a page hands over is in its log, also when it is not what it should be", () => {
+  const names = ["Mj\u00efrthagon", "Pljinkettsby"], counts = [{ item: DUST, count: 3, age: 1, how: "read", at_least: false }];
+  const party = { members: names.map((name) => ({ name, you: false, counts })), ends_in: 60 };
+  const handed = [{ party, note: `${names[0]} left` }, names, names[0], null, { party: names }, { party: { members: names, ends_in: names[0] }, note: names }, { party: { members: [{ name: names, you: names, counts: names }], ends_in: 60 } }];
+  // By the built file: what it says to `console` is in the log only then, as in LeafPeek
+  const { drawings, log } = play(new URL("../built/party_quester.js", import.meta.url), [state({ map }), ...handed.map((data) => ({ type: "handed" as const, data })), state({ map }, { time: 90 })], { tables: given.tables });
+  expect(names.every((name) => JSON.stringify(drawings[1]).includes(name))).toBe(true);
+  expect(log).toEqual([]);
+});

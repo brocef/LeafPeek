@@ -195,12 +195,18 @@ describe("on a disk", () => {
   });
 
   test("folders and files with other names, which a person put there, are none of the plugin's", async () => {
-    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    const folder = onADisk();
+    // As Windows says it of a folder in the way, and as this system does
+    const renameSync = (from: string, to: string) => { if (fs.existsSync(to) && fs.lstatSync(to).isDirectory()) throw Object.assign(new Error("no"), { code: "EPERM" }); fs.renameSync(from, to); };
+    const { files } = filesIn(onDisk(disk, folder, never)), { files: onWindows } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, never));
     await files.write("a.txt", "x");
     fs.mkdirSync(join(folder, "b.txt"));
     fs.writeFileSync(join(folder, "Notes.txt"), "x");
     expect(await files.list()).toEqual([{ name: "a.txt", size: 1 }]);
-    await expect(files.write("b.txt", "x")).rejects.toThrow("the disk refuses it");
+    for (const one of [files, onWindows]) {
+      await expect(one.write("b.txt", "x")).rejects.toThrow("the disk refuses it (EISDIR)");
+      await expect(one.move("a.txt", "b.txt")).rejects.toThrow("the disk refuses it (EISDIR)");
+    }
     expect(all(folder)).toEqual(["Notes.txt", "a.txt", "b.txt"]);
   });
 });

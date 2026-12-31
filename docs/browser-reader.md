@@ -10,14 +10,15 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 
 | File | What it is | Who loads it |
 |---|---|---|
-| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the plugins, the tables and the small pictures of letters | every player's browser |
+| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Debugger, the Market Analyzer and the Progression Tracker, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
-| `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | nobody yet: LeafPeek's own plugins are still in `leafpeek.wasm` |
-| `table-….json`, five files | the game's tables for plugins that ask for them | nobody yet |
+| `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | every player's browser |
+| `own-party_quester.js` | Party Quester, which is written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
+| `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for Party Quester |
 | `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |
 | `licences.txt` | every part of that list, and below it the text of its licence | nobody by itself |
 
-- **To download:** 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without.
+- **To download:** 2.2 MB when the web server compresses with brotli, 3.1 MB with gzip and 9.6 MB without. Party Quester and what shuts it in are 0.1 MB of that with either, and 0.8 MB without (31 December 2026).
 - **Only the computer that makes the files** contacts anything, when cargo fetches its packages once. A player's browser gets everything from the site it is on.
 - **Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, and the Development plugin.
 
@@ -105,7 +106,7 @@ A copy takes a moment in which the worker goes on: a click is handled, but no ot
 
 ## How a plugin is shut in
 
-Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page has one yet:** the reader can run them, and only the tests give it any.
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **So far Party Quester does,** since 31 December 2026. LeafPeek's other plugins are still inside its program, and no page can load a stranger's yet.
 
 ```
 the page ── hidden frame, sandbox="allow-scripts"
@@ -254,7 +255,7 @@ A question that the reader itself asked more than half a second late does not co
 
 **A plugin that cannot be loaded** is on, says so on its page, and is tried again after 10, 20, 40, 80 and then always 160 seconds. This is so when
 
-- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps;
+- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps. One that runs already goes on;
 - no guard answers, neither its own nor five new ones, or ten for a plugin that had answered before. Your page's policy may forbid the frame then.
 
 ### In which browsers
@@ -275,6 +276,8 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
+- **`tests/browser/built-as-a-strangers.test.mjs`** has Party Quester draw beside a copy of its built file that counts as a stranger's: both draw the same.
+- **`tests/browser/party-quester-in-a-page.test.mjs`** has all that a page, an overlay and a player do with it, a new version on the site while a page is open, and a browser that shows no frame.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 - **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
 - **`tests/browser/room.test.mjs`** has a store of 199 MB that version 0.4.0 kept, 1,995 files, and a plugin from a file that writes until it is refused. Each time settings and the running session are saved, and are there after a reload.

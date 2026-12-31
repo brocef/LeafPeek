@@ -73,7 +73,7 @@ const page = globalThis as unknown as { postMessage(message: FromReader, handedO
 /** The pixels of a picture for the page are handed over and not copied, and so are a plugin's end of its channel, its tables and the kit. */
 const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer]
   : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
-/** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
+/** The plugins that run shut in: those of LeafPeek's own that have a file (plugins/own.ts). The others are in the program. */
 const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) }, () => pluginFiles().forGuard());
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;

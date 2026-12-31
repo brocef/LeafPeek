@@ -20,6 +20,8 @@
     ["items/seen.json", "small"],
     ["items/0123456789ab.png", "pictures"],
     ["plugin-data/other/a.png", "small"],
+    ["plugin-data/party_quester/list.json", "small"],
+    ["loaded/party_quester/data/list.json", "from files"],
     ["loaded/kill_counter/plugin.js", "from files"],
     ["loaded/kill_counter/data/a.sqlite3", "from files"],
     ["loadeds/a.txt", "small"],

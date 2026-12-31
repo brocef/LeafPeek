@@ -2,7 +2,7 @@
 import { type Folder, refusal, wrongName } from "./files.js";
 import type { FileRecord } from "./own-files.js";
 
-interface About { isFile(): boolean; size: number }
+interface About { isFile(): boolean; isDirectory(): boolean; size: number }
 /** What is used of Node's `fs` and `path`. */
 export interface Disk {
   fs: {
@@ -61,6 +61,23 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     }
   }
 
+  const isFolder = (name: string): boolean => {
+    try {
+      return fs.lstatSync(at(name)).isDirectory();
+    } catch {
+      return false; // nothing lies there
+    }
+  };
+
+  /** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
+  const rename = (from: string, to: string): Promise<void> => patiently(() => {
+    try {
+      fs.renameSync(at(from), at(to));
+    } catch (error) {
+      throw isFolder(to) ? Object.assign(new Error("a folder has this name"), { code: "EISDIR" }) : error;
+    }
+  });
+
   /** What a program left that was ended in the middle of a write. */
   function clear(): void {
     try {
@@ -76,7 +93,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
     try {
       fs.writeFileSync(at(name + NEW), bytes, { flag: "wx", flush: true });
-      await patiently(() => fs.renameSync(at(name + NEW), at(name)));
+      await rename(name + NEW, name);
     } catch (error) {
       fs.rmSync(at(name + NEW), { force: true });
       throw error;
@@ -102,7 +119,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
           await replace(wanted.name, bytes);
           break;
         }
-        case "move": await patiently(() => fs.renameSync(at(wanted.name), at(wanted.to))); break;
+        case "move": await rename(wanted.name, wanted.to); break;
         case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
       }
       return {};

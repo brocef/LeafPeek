@@ -301,7 +301,6 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
- "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",
@@ -351,7 +350,6 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
- "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",
@@ -565,16 +563,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "leafpeek-quester"
-version = "0.5.0-dev"
-dependencies = [
- "leafpeek-plugin",
- "leafpeek-python",
- "leafpeek-reader",
- "leafpeek-types",
-]
-
-[[package]]
 name = "leafpeek-reader"
 version = "0.5.0-dev"
 dependencies = [
@@ -666,7 +654,6 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
- "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-telling",

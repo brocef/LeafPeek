@@ -13,11 +13,10 @@ use host::plugins::{Manifest, find, told_apart};
 use plugin::{Around, Runner};
 use types::Json;
 
-/// Each plugin's folder with its plugin.yaml, which Python and Rust share.
-const MANIFESTS: [(&str, &str); 4] = [
+/// The plugins that are in this program, each with its plugin.yaml. Party Quester is a file that the page hands in (`web/library/src/reader/plugins/own.ts`).
+const MANIFESTS: [(&str, &str); 3] = [
     ("debugger", include_str!("../../../leafpeek/plugins/debugger/plugin.yaml")),
     ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
-    ("party_quester", include_str!("../../../leafpeek/plugins/party_quester/plugin.yaml")),
     ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
 ];
 
@@ -34,30 +33,48 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     Ok(found)
 }
 
-/// The plugins of a page: LeafPeek's own that are in this program, and those that the page has as files and shuts in, with the number of each one's file. One of the
-/// files that has the name of an own plugin takes its place, so the two never run at once. A file with anything wrong in its manifest is left out, and the log says why.
-///
-/// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself.
-pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
-    let own = manifests(log)?;
-    if files.is_empty() {
-        return Ok((own, BTreeMap::new()));
-    }
+/// The plugins in these files, each with its number. The manifest's `folder` is the file, whose name is that number.
+fn in_files(files: &[(i64, &str)], log: &Log) -> Result<Vec<Manifest>, String> {
     let (held, folder) = (Memory::new(|| 0.0), PathBuf::from("/files"));
     held.make_folders(&folder).map_err(|error| error.to_string())?;
-    for (number, file) in files.iter().enumerate() {
+    for (number, file) in files {
         held.write(&folder.join(format!("{number}.js")), file.as_bytes()).map_err(|error| error.to_string())?;
     }
-    let mut others = told_apart(find(&held, &[folder], Path::new("python"), log), &own, log);
-    let number = |one: &Manifest| Some((one.name.clone(), one.folder.file_stem()?.to_str()?.parse().ok()?));
-    let numbers: BTreeMap<String, i64> = others.iter().filter_map(number).collect();
-    others.iter_mut().for_each(|one| one.own = numbers.get(&one.name).is_some_and(|number| ours.contains(number)));
-    let mut all = Vec::new();
-    for one in own {
-        let stands_in = others.iter().position(|other| other.name == one.name);
-        all.push(stands_in.map_or(one, |at| others.remove(at)));
+    Ok(find(&held, &[folder], Path::new("python"), log))
+}
+
+/// Puts one of `others` in the place of the one that has its name, if there is one, so that the two never run at once. Gives those that stand in for none.
+fn stand_in(all: &mut [Manifest], others: Vec<Manifest>) -> Vec<Manifest> {
+    let mut rest = Vec::new();
+    for other in others {
+        match all.iter_mut().find(|one| one.name == other.name) {
+            Some(one) => *one = other,
+            None => rest.push(other),
+        }
     }
-    all.extend(others);
+    rest
+}
+
+/// The plugins of a page: LeafPeek's own, in the order of their names, whether they are in this program or a file that the page shuts in; and then others' files. With it the number of each one's file.
+/// A stranger's file that has the name of an own plugin takes its place. One with anything wrong in its manifest is left out, and the log says why.
+///
+/// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself. When one of those is no plugin, nothing starts: many servers
+/// answer with a page where a file is missing, and a plugin would be gone without a word.
+pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
+    let (own, others): (Vec<_>, Vec<_>) = (0..).zip(files.iter().copied()).partition(|(number, _)| ours.contains(number));
+    let own: Vec<Manifest> = in_files(&own, log)?.into_iter().map(|one| Manifest { own: true, ..one }).collect();
+    if own.len() < ours.len() {
+        return Err("The file of one of LeafPeek's own plugins holds no plugin. The web server may have given out something else in its place.".to_owned());
+    }
+    let mut all = manifests(log)?;
+    let more = stand_in(&mut all, own);
+    all.extend(more);
+    all.sort_by(|one, other| one.name.cmp(&other.name)); // pages and the overlay show them in this order
+    let others = told_apart(in_files(&others, log)?, &all, log);
+    let more = stand_in(&mut all, others);
+    all.extend(more);
+    let number = |one: &Manifest| Some((one.name.clone(), one.package.as_ref().and(one.folder.file_stem())?.to_str()?.parse().ok()?));
+    let numbers = all.iter().filter_map(number).collect();
     Ok((all, numbers))
 }
 
@@ -171,7 +188,6 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
             let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
-        "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(clocks.web_page), around))),
         "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: clocks.web_page }), around))),
         _ => return None,
     })
@@ -193,6 +209,15 @@ mod tests {
 
     impl host::given::CoreLog for Nowhere {
         fn take(&self, _: host::given::Line) {}
+    }
+
+    /// As from a server that answers with its first page where a file is missing.
+    #[test]
+    fn a_page_in_the_place_of_an_own_plugin_s_file_is_told_and_a_stranger_s_is_only_left_out() {
+        let log: Log = Arc::new(Nowhere);
+        let page = "<!doctype html>\n<title>A site</title>\n";
+        assert!(with_files(&[page], &[0], &log).is_err_and(|why| why.contains("holds no plugin")));
+        assert!(with_files(&[page], &[], &log).is_ok_and(|(all, numbers)| all.len() == MANIFESTS.len() && numbers.is_empty()));
     }
 
     /// As in LeafPeek on a computer: they may ask for every picture. What a label belongs to anybody's plugin may say.

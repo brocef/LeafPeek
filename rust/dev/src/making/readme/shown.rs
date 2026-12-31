@@ -89,7 +89,7 @@ impl Shown {
             folder: folder.to_owned(),
             settings_folder: None,
             home: folder.to_owned(),
-            manifests: manifests(&log)?,
+            manifests: manifests(&log)?, // without Party Quester, which is a file for a page or for Node: it is missing on the pictures of the pages
             development: None,
             browser: false,
             local: false,
