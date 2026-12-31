@@ -513,14 +513,15 @@ async function share() {                                         // called in th
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
 
 - **What is kept:** the settings, and what the plugins write into their data folders. Not the logs.
-- **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it.
+- **When:** a second after a change at the earliest. After a save the reader waits ten times as long as that took, but 30 seconds at most.
+- **How much is written:** a file of at most 64 KB whole, and of a larger one only the parts of 4 KB that changed. So a large database is saved about as often as a small one. All of a large file is written when it is new, after a fault of LeafPeek, into a copy that missed a save, and once after the update from 0.4.0. A save is whole or did not happen, also when the browser is killed in the middle of it.
 - **Twice, in Chrome and Edge:** a kill in the middle of a save can damage the browser's database, and Chromium then deletes all of it at its next start. So a second copy lies in the storage bucket `leafpeek-second`, and the next reader takes whichever is whole and newer. Both count for the room that your site has.
   A browser without storage buckets has one copy, and can lose everything that way: `empty` is true again.
 - **If your page keeps a mark of its own** that something is kept, give `marked` beside `keep`: a function that says whether the mark is there now, or `undefined` when it cannot be read. Only a site that offered deletion before 2026-12-24 needs that. The reader calls it when one copy is gone, and waits
   3 seconds for the answer. With `false` it can tell what an old page deleted, in one copy only, from a damage.
 - **To delete a player's data** use `deleteKept(part)` (above), which takes both. If you delete only one database, the reader takes it for damaged and makes it good from the other.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
-- **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
+- **At most** 200 MB (200,000,000 bytes) and 2,000 files in all (`MOST_KEPT`). Beyond that nothing new is saved until it is less. With two copies your site needs twice that room.
 
 `current().keeping` says how it stands, and is null without `keep`:
 
@@ -528,10 +529,10 @@ async function share() {                                         // called in th
 |---|---|
 | `opening`, `elsewhere` | It waits for the part or loads the files; another reader has the part (above) |
 | `waiting`, `asking`, `unanswered` | With `waits`: before `take()`; the other reader was asked to let go; it has not done so for 10 seconds (above) |
-| `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. |
+| `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. The reader of 0.4.0 says this of everything that a later one saved: if your site goes back to 0.4.0, its players do not see their data until the later one is there again. |
 | `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
 | `on` | All is well. `empty` says that nothing was there, until the first save. |
-| `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there. When it is `FILE_TOO_LARGE`, the browser takes no file of that size, and more room on the disk does not help. After a failure it tries again in 10 seconds. |
+| `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there: that there is no more room for the site, that a file is too large (`FILE_TOO_LARGE`), that the browser has not finished the last save, or else the browser's own words. With `FILE_TOO_LARGE` more room on the disk does not help. Since large files lie in parts, no browser that we tried says it any more. After a failure it tries again in 10 seconds. |
 | `full` | It is more than the most |
 | `off` | Nothing is kept: the browser refused, or gave no answer for 10 seconds (30 for one file), or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
 

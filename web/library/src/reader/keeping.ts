@@ -32,10 +32,19 @@ export interface Folder {
   clear(): void;
 }
 
+/** Takes files in while a store is opened. Neither of the two ever fails. */
+export interface Into {
+  /** A piece of a file, as `Store.read` hands it over: the last one comes only when the file is whole. */
+  take(path: string, size: number, at: number, bytes: Uint8Array): void;
+  /** What came belongs to a store that is not the one that is opened. */
+  none(): void;
+}
+
 /** How the store is reached. */
 export interface Stores {
-  /** Makes an empty one when there is none. */
-  open(): Promise<Store>;
+  /** Makes an empty one when there is none.
+   * @param into gets those files of it that have to be read for the opening anyway, so that nobody reads them again. It can be none of them */
+  open(into?: Into): Promise<Store>;
   /** Null when there is none. */
   find(): Promise<Store | null>;
 }
@@ -101,30 +110,52 @@ export class Keeping {
    * A file that is not whole never comes into the folder. The whole ones are there before the player has answered; when nothing is to be kept, the folder is empty afterwards. */
   async load(): Promise<void> {
     let list: List | null, paths: string[];
+    /** The files that came whole into the folder with the opening, each with its size. */
+    const came = new Map<string, number>();
+    let takes = true;
+    const none = (): void => {
+      takes = false;
+      came.clear();
+      try {
+        this.folder.clear();
+      } catch { /* only a program that broke does not do it, and LeafPeek does not run in that one */ }
+    };
+    const stop = (why: string): void => {
+      none();
+      this.stop(why);
+    };
     try {
-      this.store = await this.stores.open();
+      this.store = await this.stores.open({
+        take: (path, size, at, bytes) => {
+          if (!takes) return;
+          try {
+            this.folder.take(path, size, at, bytes);
+            if (at + bytes.length === size) came.set(path, size);
+          } catch {
+            none(); // it is no error of the store's. All is read once more below, which tells it
+          }
+        },
+        none,
+      });
+      takes = false;
       list = await this.store.list();
       if (list && !(list.format <= this.format)) {
+        none();
         await this.ask({ state: "newer" });
         return this.stop("what is kept here is from a newer LeafPeek");
       }
       if (!(list?.files instanceof Map)) list = null;
       paths = await this.store.paths();
     } catch (error) {
-      return this.stop(notLoaded(error));
+      return stop(notLoaded(error));
     }
     const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, number>();
-    const stop = (why: string): void => {
-      try {
-        this.folder.clear();
-      } catch { /* only a program that broke does not do it, and LeafPeek does not run in that one */ }
-      this.stop(why);
-    };
+    if ([...came].some(([path, size]) => listed.get(path) !== size)) none(); // they must be files of this very list
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
     const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
     try {
       for (const [path, size] of listed) {
-        if (await this.loaded(path, size)) {
+        if (came.has(path) || await this.loaded(path, size)) {
           whole.set(path, size);
           continue;
         }

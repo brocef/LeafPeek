@@ -1,9 +1,8 @@
 // 200 saves of the real program's files through `Keeping` and `Pair`, for tests/browser/whole-chain.test.mjs. LeafPeek itself is not started, so only this file changes something, with `page_tried` of the program.
 // This keeps its own account of what each change touches, part by part, and compares: what is put into the browser's storage, and what each copy holds after each save.
-import { Keeping } from "./lib/reader/keeping.js";
-import { Pair } from "./lib/reader/pair.js";
-import { rust } from "./lib/reader/rust.js";
+import { countAnew, most, offered, puts } from "./counted.js";
 import { copiesOf, wholeOf } from "./lib/reader/store.js";
+import { visit } from "./visits.js";
 import { readWhole } from "./whole-files.mjs";
 
 const PART = 4096, IN_ONE = 65_536, SAVES = 200, NAME = "chain";
@@ -22,15 +21,7 @@ const bytesBy = (size) => {
 };
 const alike = (one, other) => one?.length === other.length && one.every((byte, at) => byte === other[at]);
 
-// The program's functions, which rust.js keeps to itself.
-let offered;
-const Instance = WebAssembly.Instance;
-WebAssembly.Instance = class extends Instance {
-  constructor(...given) {
-    super(...given);
-    offered = this.exports;
-  }
-};
+// What only the program with `tried` offers.
 const HOW = { write: 0, append: 1, rename: 2, remove: 3 };
 function tried(how, path, given = new Uint8Array()) {
   const name = new TextEncoder().encode(path), length = name.length + given.length, at = offered.page_room(length) >>> 0;
@@ -102,69 +93,6 @@ function wasSaved() {
   for (const file of files.values()) [file.touched, file.written] = [new Set(), false];
 }
 
-/** The most bytes of a file that were handed over at once: into the program, out of it, into the browser's storage with the memory that lies behind it, and in one answer of the browser. */
-const most = { in: 0, out: 0, put: 0, answered: 0 };
-const larger = (where, bytes) => { most[where] = Math.max(most[where], bytes); };
-/** What was put in each database since this was emptied. */
-let puts = new Map();
-const { put, get, getAll } = IDBObjectStore.prototype;
-IDBObjectStore.prototype.put = function (value, key) {
-  if (key !== "/list") {
-    larger("put", value.buffer.byteLength);
-    const { db } = this.transaction, there = puts.get(db) ?? {};
-    puts.set(db, there);
-    if (typeof key === "string") there[key] = "one";
-    else (there[key[0]] ??= []).push(key[1]);
-  }
-  return put.call(this, value, key);
-};
-for (const [name, own] of Object.entries({ get, getAll })) {
-  IDBObjectStore.prototype[name] = function (...given) {
-    const request = own.apply(this, given);
-    request.addEventListener("success", () => larger("answered", [request.result].flat().reduce((all, value) => all + (value instanceof Uint8Array ? value.length : 0), 0)));
-    return request;
-  };
-}
-
-/** One visit: a program, with what was kept. */
-async function visit() {
-  const program = await rust(() => {}), { folder } = program;
-  const measured = {
-    get program() { return folder.program; },
-    walk: () => folder.walk(),
-    changed: (path, since) => folder.changed(path, since),
-    read(path, at, length) {
-      const bytes = folder.read(path, at, length);
-      larger("out", bytes.buffer.byteLength);
-      return bytes;
-    },
-    take(path, size, at, bytes) {
-      larger("in", bytes.length);
-      folder.take(path, size, at, bytes);
-    },
-    letGo: () => folder.letGo(),
-    clear: () => folder.clear(),
-  };
-  let said = {}, heard = () => {}, date = Date.now();
-  const keeping = new Keeping(new Pair(copiesOf(NAME)), measured, program.format, (told) => {
-    said = told;
-    heard();
-  }, () => performance.now(), () => (date += 1)); // each save has a time of its own, so each is told
-  await keeping.load();
-  return {
-    folder, keeping, state: () => said.state,
-    /** Settled once a save is confirmed. */
-    async saved() {
-      const before = said.savedAt, told = new Promise((done, fail) => {
-        heard = () => { if (said.state !== "on") fail(new Error(`${said.state}: ${said.why}`)); else if (said.savedAt !== before) done(); };
-      });
-      keeping.soon();
-      if (!keeping.saving) throw new Error(`no save began, though this was changed: ${JSON.stringify(what)}`); // else nothing would ever be told
-      await told;
-    },
-  };
-}
-
 const [A, B, C, D, SMALL] = ["plugin-data/a/scans.sqlite3", "plugin-data/b/log.jsonl", "plugin-data/b/other name.bin", "settings/form", "settings/core.yaml"];
 const bytesOf = (path) => files.get(path).bytes;
 /** The file with these parts changed. */
@@ -231,7 +159,7 @@ async function wrongIn(store, folder) {
 const inOrder = (what) => JSON.stringify(Object.entries(what).sort(([first], [second]) => (first < second ? -1 : 1)));
 
 try {
-  const { folder, saved, keeping } = await visit(), wrong = [], boundary = [];
+  const { folder, saved, keeping } = await visit(copiesOf(NAME)), wrong = [], boundary = [];
   const copies = await Promise.all(copiesOf(NAME).map((copy) => copy.find()));
   if (copies.length !== 2) throw new Error("the browser has no second storage");
   let saves = 0, partial = 0;
@@ -241,8 +169,8 @@ try {
     else for (let count = 1 + chance(4); count > 0; count -= 1) byChance();
     while (![...files.values()].some(({ touched, written }) => touched === "all" || written)) DOES.append(B, bytesBy(5)); // something to save, for certain
     const [should, had] = [wanted(), new Set(one)];
-    puts = new Map();
-    await saved();
+    countAnew();
+    await saved().catch((error) => { throw new Error(`${error.message}, after ${JSON.stringify(what)}`); });
     saves += 1;
     if (saves % 20 === 0) postMessage({ step: `save ${saves}` });
     const put = [...puts.values()];
@@ -258,10 +186,10 @@ try {
   }
   for (const copy of copies) copy.close();
   keeping.close();
-  puts = new Map();
-  const next = await visit(), same = next.folder.walk().files.length === files.size && [...files].every(([path, { bytes }]) => alike(readWhole(next.folder, path, bytes.length), bytes));
+  countAnew();
+  const next = await visit(copiesOf(NAME)), same = next.folder.walk().files.length === files.size && [...files].every(([path, { bytes }]) => alike(readWhole(next.folder, path, bytes.length), bytes));
   await next.keeping.last();
-  postMessage({ told: { saves, partial, wrong, boundary, most, again: { state: next.state(), same, puts: puts.size } } });
+  postMessage({ told: { saves, partial, wrong, boundary, most, again: { state: next.told().state, same, puts: puts.size } } });
 } catch (error) {
   postMessage({ failed: String(error?.stack ?? error) });
 }

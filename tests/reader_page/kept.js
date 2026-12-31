@@ -4,6 +4,7 @@ import { heldElsewhere } from "/lib/reader/hold.js";
 import { Pair } from "/lib/reader/pair.js";
 import { copiesOf, cut, openStore, wholeOf } from "/lib/reader/store.js";
 import { chooseWindow } from "/lib/share/index.js";
+import { holdTheStore } from "/held-store.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
 const LIMIT = 60_000; // milliseconds, in which LeafPeek loads too
@@ -123,24 +124,6 @@ async function refuse(is) {
   await heard;
 }
 
-/** Has every save wait, until the function that it gives is called. */
-async function holdTheStore() {
-  does("holds the store");
-  const asked = indexedDB.open(`leafpeek:${PART}`);
-  await new Promise((done, fail) => Object.assign(asked, { onsuccess: done, onerror: fail }));
-  const files = asked.result.transaction("files", "readwrite").objectStore("files");
-  let holds = true;
-  await new Promise((done) => {
-    const again = () => { // a transaction lasts for as long as something is asked of it
-      done();
-      if (holds) files.count().onsuccess = again;
-      else asked.result.close();
-    };
-    files.count().onsuccess = again;
-  });
-  return () => { holds = false; };
-}
-
 async function first() {
   await game();
   begins("a reader that keeps nothing");
@@ -201,7 +184,8 @@ async function second() {
   await refuse(true);
   await set(reader, 16);
   seen.refused = { why: await finish(reader), stage: reader.current().stage, held: await heldElsewhere(PART), days: await daysKept() };
-  const letGo = await holdTheStore();
+  does("holds the store");
+  const letGo = await holdTheStore(PART);
   await refuse(false);
   let over = false;
   const begun = hears("put"), finishing = finish(reader).finally(() => { over = true; });
