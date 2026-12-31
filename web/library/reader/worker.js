@@ -14,21 +14,21 @@
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
 // 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
 // 4156449daa1b0b4500638ce73ccb06c2ae15904bc35ca6669369096247f7b838 web/library/src/reader/plugins/keeps-apart.ts
-// 388f6ec01b64201aa575349e1f72d6fdf1c36bcd66397a40dc124bb99b2fa605 web/library/src/reader/plugins/loading.ts
+// e8c6554f3da3c97b15e71f078c43de141114d2c4f9acd5903fd48934fd2ecb83 web/library/src/reader/plugins/loading.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
 // b52690f72a9fd77f92dfcdb8e671c131ffbad979cce3693c26ae0bdce334dee7 web/library/src/reader/reading.ts
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
-// d155008e3faf6a9511cc3a5005bb5f9e8cc05142c22f2c09fe9f644649609679 web/library/src/reader/rust.ts
+// 17b273be407b14a364e6d987997723fdda5018cb7eacb2d8926c3161c09b8a5d web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
 // cfdc216f59edd179ab626345df9bc1cc49fb055fdf4459f4b2a817871c2b7a51 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// c1788ecb7d9ce5b5e21f4231f965c5ef84def38d91d6a1d88843cf976541086c the rest of this file
+// 729f38cacfa740db91d1132af96f71b874bf461e6533738d57e8c32f28d7f2ad the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -429,6 +429,7 @@ function made(running, checking, plugins, ours, anew) {
 		apart: (does) => void running.call("apart", does),
 		plugins_from_files: () => running.call("plugins_from_files"),
 		plugin_file: (file, asked = "") => running.pluginFile(file, asked),
+		start_kept: (name, agreed) => void running.call("start_kept", name, agreed),
 		go_back: (name) => void running.call("go_back", name),
 		remove_plugin: (name, data) => void running.call("remove_plugin", name, data),
 		close: () => void running.call("close")
@@ -2639,7 +2640,7 @@ var Loading = class {
 	/** Never fails: a fault of LeafPeek's program is for whoever runs it. */
 	async ask(ask, tell) {
 		if (!this.reader) return tell({ why: NOT_THERE });
-		if (ask.does === "look" || ask.does === "load") await this.found();
+		if (ask.does === "look" || ask.does === "load" || ask.does === "start") await this.found();
 		if (!this.does(() => {
 			const reader = this.reader;
 			let answer;
@@ -2666,6 +2667,7 @@ function answered(reader, ask) {
 		agreed: ask.agreed,
 		copy: ask.copy
 	}));
+	else if (ask.does === "start") reader.start_kept(ask.name, ask.agreed);
 	else if (ask.does === "go_back") reader.go_back(ask.name);
 	else reader.remove_plugin(ask.name, ask.data);
 	return null;
