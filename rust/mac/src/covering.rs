@@ -8,11 +8,11 @@ use system::{Rect, Shape, Text};
 const EDGE: f64 = 2.0;
 
 /// The smallest part of the game that holds all shapes, in points from the game's top left corner, never larger than `game` (its width and height). `text_size` gives how
-/// wide and how high a text's letters are, in points.
+/// wide and how high a text's letters are, and how far below its place they begin, in points.
 ///
 /// It lies on whole points, so that each shape is drawn on the same pixels as in a window over the whole game. Without a shape it is one point in the corner, since a window has
 /// to have a size. Buttons, dialogs and scroll areas are windows of their own and count for nothing.
-pub fn part(shapes: &[Shape], game: (f64, f64), scale: f64, text_size: impl Fn(&Text) -> (f64, f64)) -> Rect {
+pub fn part(shapes: &[Shape], game: (f64, f64), scale: f64, text_size: impl Fn(&Text) -> (f64, f64, f64)) -> Rect {
     let none = Edges { left: f64::INFINITY, top: f64::INFINITY, right: f64::NEG_INFINITY, bottom: f64::NEG_INFINITY };
     let all = shapes.iter().filter_map(|shape| edges(shape, scale, &text_size)).fold(none, |all, one| Edges {
         left: all.left.min(one.left),
@@ -33,7 +33,7 @@ struct Edges {
 }
 
 /// Where a shape is drawn, in points. None for one that has a window of its own.
-fn edges(shape: &Shape, scale: f64, text_size: impl Fn(&Text) -> (f64, f64)) -> Option<Edges> {
+fn edges(shape: &Shape, scale: f64, text_size: impl Fn(&Text) -> (f64, f64, f64)) -> Option<Edges> {
     // `beyond`: how far a line reaches out of the place that it runs along
     let around = |x: f64, y: f64, width: f64, height: f64, beyond: f64| Edges {
         left: x * scale - beyond,
@@ -46,11 +46,10 @@ fn edges(shape: &Shape, scale: f64, text_size: impl Fn(&Text) -> (f64, f64)) -> 
         Shape::Outline(one) => around(one.x, one.y, one.width, one.height, half(one.thickness)),
         Shape::Line(one) => around(one.x1.min(one.x2), one.y1.min(one.y2), (one.x2 - one.x1).abs(), (one.y2 - one.y1).abs(), half(one.thickness)),
         Shape::Text(one) => {
-            let (width, height) = text_size(one);
+            let (width, height, down) = text_size(one);
             let (left, top, line) = (one.x * scale - if one.right { width } else { 0.0 }, one.y * scale, one.line * scale);
-            // In a line the letters stand in its middle, and can be higher than it
-            let over = if line > 0.0 { ((height - line) / 2.0).max(0.0) } else { 0.0 };
-            Edges { left, top: top - over, right: left + width, bottom: top + if line > 0.0 { line + over } else { height } }
+            // The letters can be higher than their line, whose backing fills it
+            Edges { left, top: top + down.min(0.0), right: left + width, bottom: top + line.max(down + height) }
         }
         Shape::RoundedBox(one) => around(one.x, one.y, one.width, one.height, 0.0),
         Shape::Dot(one) => around(one.x, one.y, 0.0, 0.0, one.diameter * scale / 2.0),
@@ -70,9 +69,9 @@ mod tests {
 
     const GAME: (f64, f64) = (1000.0, 700.0);
 
-    /// The part's left, top, right and bottom, where every text is 40 x 10 points large.
+    /// The part's left, top, right and bottom, where every text is 40 x 10 points large and stands in the middle of its line.
     fn covered(shapes: &[Shape], scale: f64) -> [f64; 4] {
-        let part = part(shapes, GAME, scale, |_| (40.0, 10.0));
+        let part = part(shapes, GAME, scale, |text| (40.0, 10.0, if text.line > 0.0 { (text.line * scale - 10.0) / 2.0 } else { 0.0 }));
         [part.x, part.y, part.x + part.width, part.y + part.height]
     }
 

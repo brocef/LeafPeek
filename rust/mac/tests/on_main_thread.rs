@@ -350,10 +350,17 @@ mod here {
     fn a_part_is_kept() -> Done {
         let mut canvas = MacCanvas::over(uncovered)?;
         canvas.cover(Cover::Shapes);
-        for x in [100.0, 103.4, 250.0] {
-            canvas.show(&between_points(), &[RoundedBox { fill: Some(Colour::WHITE), ..RoundedBox::new(x, 50.0, 80.0, 20.0) }.into()]);
+        // The game is drawn at 1.25. The third has the size of the second at another place; for the last the game itself has moved
+        for (x, moved, left, width) in [(100.0, 0.0, 123.0, 104.0), (103.4, 0.0, 127.0, 105.0), (250.0, 0.0, 310.0, 105.0), (250.0, 40.0, 310.0, 105.0)] {
+            let mut game = between_points();
+            game.screen.x += moved;
+            canvas.show(&game, &[RoundedBox { fill: Some(Colour::WHITE), ..RoundedBox::new(x, 50.0, 80.0, 20.0) }.into()]);
+            let place = of(&canvas.state(), "drawing").first().map(|shown| shown.place).ok_or("no drawing")?;
+            // macOS may put a window on whole points
+            let near = |one: f64, other: f64| (one - other).abs() <= 1.0;
+            check!(near(place.x, game.screen.x + left) && near(place.y, game.screen.y + 60.0) && near(place.width, width) && near(place.height, 30.0));
             let begun = Instant::now();
-            while !canvas.keep(&between_points()) {
+            while !canvas.keep(&game) {
                 check!(canvas.why() == Some(Why::NotDrawn) && begun.elapsed() < Duration::from_secs(1));
                 canvas.wait(Duration::from_millis(5), &mut |_| {});
             }

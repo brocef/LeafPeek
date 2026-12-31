@@ -237,7 +237,8 @@ mod tests {
                     screen.act(&Event::Pressed(Action::OpenSettings));
                 }
                 let shapes = screen.shapes(&view, &notice, &ask).unwrap();
-                let part = mac::covering::part(&shapes, (area.width, area.height), 1.0, |text| ((ask.measure)(&text.text, text.size, text.face, text.weight), text.size * 1.2));
+                let part =
+                    mac::covering::part(&shapes, (area.width, area.height), 1.0, |text| ((ask.measure)(&text.text, text.size, text.face, text.weight), text.size * 1.2, 0.0));
                 let share = part.width * part.height / (area.width * area.height);
                 assert!(share > 0.005 && share < most, "settings open: {open}, the dock at {to:?}: {part:?} is {share:.3} of the game");
             }

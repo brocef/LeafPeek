@@ -106,10 +106,16 @@ fn size(text: &NSString, attributes: &Attributes) -> NSSize {
     unsafe { text.sizeWithAttributes(Some(attributes)) }
 }
 
-/// How wide and how high AppKit draws a text's letters, in points.
-pub fn text_size(shape: &Text, scale: f64) -> (f64, f64) {
-    let size = size(&NSString::from_str(&shape.text), &attributes(font(shape.face, shape.weight, shape.size * scale).as_deref(), None, None));
-    (size.width, size.height)
+/// How wide and how high AppKit draws a text's letters, and how far below the text's place they begin, in points.
+pub fn text_size(shape: &Text, scale: f64) -> (f64, f64, f64) {
+    let font = font(shape.face, shape.weight, shape.size * scale);
+    let size = size(&NSString::from_str(&shape.text), &attributes(font.as_deref(), None, None));
+    (size.width, size.height, down(shape, font.as_deref(), scale))
+}
+
+/// How far below a text's place its letters begin: in a line their height is centred, and less than nothing where they are higher than it.
+fn down(shape: &Text, font: Option<&NSFont>, scale: f64) -> f64 {
+    if shape.line > 0.0 { (shape.line * scale - font.map_or(0.0, |font| font.ascender() - font.descender())) / 2.0 } else { 0.0 }
 }
 
 fn write(text: &NSString, x: f64, y: f64, attributes: &Attributes) {
@@ -332,14 +338,14 @@ fn text(shape: &Text, at: Placed) {
     let width = size(&words, &looks).width;
     let (left, mut top) = (at.x(shape.x) - if shape.right { width } else { 0.0 }, at.y(shape.y));
     if shape.line > 0.0 {
-        // The backing fills the line, and the letters' height is centred in it.
+        // The backing fills the line
         let line = shape.line * s;
         if let Some(backing) = backing {
             backing.set();
             NSBezierPath::fillRect(rect(left, top, width, line));
         }
-        top += (line - font.map_or(0.0, |font| font.ascender() - font.descender())) / 2.0;
     }
+    top += down(shape, font.as_deref(), s);
     write(&words, left, top, &looks);
 }
 
