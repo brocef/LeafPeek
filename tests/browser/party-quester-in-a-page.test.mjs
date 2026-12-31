@@ -35,6 +35,14 @@ test("all that reached it in the program reaches it shut in, and what a player s
   assert.deepEqual(await visit(), { on: false, problem: "", frames: 0, again: "", finished: null });
 });
 
+test("a player's file takes its place and gives it back, by the messages of the reader's worker, and is there at the next visit until it is removed", { skip }, async (t) => {
+  const files = filesFor("stands_in"), page = await givenOut(t, files), profile = join(folderFor(t), "profile");
+  const visit = async () => { const { where, what } = await page.visit(profile, () => page.get(LIMIT), { gently: true }); assert.equal(where, "/told"); return what; };
+  assert.deepEqual(await visit(), { look: ["party_quester", "Mine", "Party Quester", [], null, true], loaded: { answer: null }, title: "Party Quester", back: { answer: null }, unsaid: "The file asks for more than you were told. Look at it once more.", finished: null });
+  files["visit.json"] = JSON.stringify({ visit: "stood_in" });
+  assert.deepEqual(await visit(), { apart: true, left: [], finished: null });
+});
+
 test("after a fault of LeafPeek's it runs again, and has the party", { skip }, async (t) => {
   const files = { ...filesFor("fault", { file: "breaking-worker.js" }), ...under("1-0", { ...scripts("breaking-worker.js", "breaks.mjs") }) };
   assert.deepEqual(await played(t, files, folderFor(t), LIMIT), { on: true, problem: "", frames: 1 });

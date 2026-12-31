@@ -34,7 +34,7 @@ class Seen {
 
   constructor(version = versions[0], options = {}) {
     this.reader = new BrowserReader(`/reader/${version}/${file}`, options, (address) => {
-      const made = new Worker(address, { type: "module" });
+      const made = this.worker = new Worker(address, { type: "module" });
       made.addEventListener("message", ({ data }) => {
         if (data.type === "start_plugin") this.frames.push({ id: data.id, name: data.handed.plugin?.given.name });
         if (data.type === "end_plugin") this.frames = this.frames.filter(({ id }) => id !== data.id);
@@ -60,6 +60,17 @@ class Seen {
     });
   }
 
+  /** Asks the worker about plugins from files by its messages, as the library's functions will. */
+  asks(asks) {
+    const ask = (this.asked = (this.asked ?? 0) + 1);
+    void step(`asks for ${asks.does}`);
+    return new Promise((settle) => {
+      const hears = ({ data }) => { if (data.type === "plugins" && data.ask === ask) { this.worker.removeEventListener("message", hears); settle(data.answer); } };
+      this.worker.addEventListener("message", hears);
+      this.worker.postMessage({ type: "plugins", ask, asks });
+    });
+  }
+
   ready() { return this.until((_, { stage }) => stage === "ready"); }
   draws(name = NAME) { return this.until((view) => plugin(view, name)?.web_panel?.length > 0 && plugin(view, name)); }
   shows(what) { return this.until((view) => text(plugin(view)?.web_panel).includes(what) && plugin(view)); }
@@ -82,7 +93,46 @@ const seenOf = (one) => Object.fromEntries(["shapes", "panel", "web_panel", "ove
 /** Whether it is on and draws, and its problem. */
 const stateOf = (one) => [one.on, one.problem, one.web_panel?.length > 0];
 
+/** A stranger's plugin with the name of LeafPeek's own. It counts its starts. */
+const STAND_IN = (more) => `/* leafpeek-plugin\nname: ${NAME}\ntitle: Mine\nversion: 1.0.0\nkit: 1\nreads: [${more}]\n*/
+export default async ({ data, draw, files }) => { const starts = Number(await files.read("starts.txt") ?? 0) + 1; await files.write("starts.txt", String(starts)); draw(() => [{ type: "notice", text: "mine" }]); data(() => ({ starts })); };`;
+
 const VISITS = {
+  /** A player's file in the place of LeafPeek's own: looked at, loaded, gone back from, loaded again and replaced. */
+  async stands_in() {
+    const seen = new Seen(versions[0], { keep: "a-made-up-part" }), told = {}, { reader } = seen;
+    void reader.read(share());
+    await seen.draws();
+    const bytes = (more) => new TextEncoder().encode(STAND_IN(more)).buffer, from = (wanted) => seen.until((view) => plugin(view)?.from === wanted && plugin(view));
+    const loads = async (more, look) => seen.asks({ does: "load", file: bytes(more), checksum: look.checksum, agreed: look.new, copy: false });
+    const starts = async (count) => (await seen.until((view) => plugin(view)?.data?.starts === count && plugin(view))).title;
+    const { answer: look } = await seen.asks({ does: "look", file: bytes("") });
+    told.look = [look.name, look.title, look.stands_in_for, look.new, look.before, look.copy];
+    told.loaded = await loads("", look);
+    told.title = await starts(1);
+    told.back = await seen.asks({ does: "go_back", name: NAME });
+    await from("leafpeek");
+    await seen.draws();
+    await loads("", look);
+    await starts(2);
+    told.unsaid = (await seen.asks({ does: "load", file: bytes("shop"), checksum: (await seen.asks({ does: "look", file: bytes("shop") })).answer.checksum, agreed: [], copy: false })).why;
+    told.finished = await reader.finish();
+    await tell("/told", told);
+  },
+
+  /** The next visit: it is there by itself, and goes with all that it had when it is removed. */
+  async stood_in() {
+    const seen = new Seen(versions[0], { keep: "a-made-up-part" }), told = {}, { reader } = seen;
+    void reader.read(share());
+    await seen.until((view) => plugin(view)?.data?.starts === 3);
+    told.apart = (await seen.asks({ does: "list" })).answer.apart;
+    await seen.asks({ does: "remove", name: NAME, data: true });
+    await seen.until((view) => plugin(view)?.from === "leafpeek");
+    told.left = (await seen.asks({ does: "list" })).answer.plugins;
+    told.finished = await reader.finish();
+    await tell("/told", told);
+  },
+
   /** LeafPeek's own beside a copy with another name, which counts as a stranger's: after each thing that happens, both as they are in one and the same view. */
   async copy() {
     const seen = new Seen(), both = [], ones = [NAME, "copy_of_it"];
@@ -98,10 +148,11 @@ const VISITS = {
     await each({ type: "click", id: `no ${COUPON}` });
     await keep("a click", counted(COUPON, 0));
     for (const one of ones) seen.reader.hand(one, party(...names));
-    await keep("a party", ({ web_panel: page }) => names.slice(1).every((name) => text(page).includes(name)));
+    // Other players' names reach LeafPeek's own alone
+    const withParty = await seen.until((view) => { const [its, copied] = ones.map((name) => plugin(view, name)); return names.slice(1).every((name) => text(its.web_panel).includes(name)) && [its, copied].map(seenOf); });
     for (const one of ones) seen.reader.hand(one, { party: null, note: "" });
     await keep("no party", ({ web_panel: page }) => !text(page).includes(names[1]));
-    await tell("/told", { both, from: ones.map((name) => plugin(seen.view, name).from), frames: document.querySelectorAll("iframe").length });
+    await tell("/told", { both, withParty, from: ones.map((name) => plugin(seen.view, name).from), frames: document.querySelectorAll("iframe").length });
   },
 
   /** All that reaches it in a page, one after the other. */

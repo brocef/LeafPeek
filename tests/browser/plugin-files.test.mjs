@@ -81,13 +81,13 @@ for (const guarded of [true, false]) {
   });
 }
 
-// All plugins from files have 200 files together, so this one is alone. With fewer it is beside the others above
-test(`an honest plugin writes 200 small files one after the other, and holds the reader up for ${LONGEST_HOLD} ms at most`, { skip: notHere() }, async (t) => {
-  await opened(t, { ours: ["own_a"], files: { saves: saves(200) } }, async ({ run, draws, state }) => {
+// All plugins from files have 200 files together, and its settings are one of them. So this one is alone. With fewer it is beside the others above
+test(`an honest plugin writes 199 small files one after the other, and holds the reader up for ${LONGEST_HOLD} ms at most`, { skip: notHere() }, async (t) => {
+  await opened(t, { ours: ["own_a"], files: { saves: saves(199) } }, async ({ run, draws, state }) => {
     await draws();
     await run("anew()");
     await run('click("saves")');
-    await run('shows("saves", "200 files")');
+    await run('shows("saves", "199 files")');
     const held = await run("held()");
     t.diagnostic(`held up at most: ${held.toFixed(0)} ms`);
     assert.ok(held <= LONGEST_HOLD, `${held} ms`);
