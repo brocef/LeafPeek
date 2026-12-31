@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { KIND } from "../../../tools/development-words.mjs";
 import { pluginFiles } from "../../../tools/plugin-files.mjs";
 import { FRAME, isForDevelopment, latestIn, policyOf, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
@@ -147,6 +148,7 @@ it("a reader for development is told by the word before the checksum, and is nev
   } finally {
     rmSync(own, { recursive: true, force: true });
   }
+  expect(isForDevelopment(`0.5.0-${KIND}-0123456789ab`)).toBe(true); // the tools' own word for it
   for (const [name, is] of [[development, true], ["0.5.0-dev-development-0123456789ab", true], [players, false], ["0.5.0-dev-0123456789ab", false], ["development", false], ["v1", false]] as const) expect(isForDevelopment(name), name).toBe(is);
 });
 
