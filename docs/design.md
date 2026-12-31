@@ -1288,6 +1288,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **A slot is ruled out only in plain sight:** its four corners have their own colours, which no item reaches. A window over a part of a slot covers a corner, and a cooldown's band darkens the lower two. Half of the frame round the slot, as first built, was not enough: a window over a third of a slot ruled it out.
   - **Only while a player's shop is in the picture,** since only there it matters.
   - **The picture in the description** is the slot's own, exactly doubled. It is read as well, so that one can tell whether the slot still holds the item that was described.
+    It is counted from the hovered item's own box (2026-12-30). Before, it was cut 24 rows too high where that box had a line naming the item's maker and the worn item's beside it had none.
   - **Not from a browser,** whose colours are not exact.
   - **Time:** 0.4 ms, and 0.5 ms with the hand closed, at 1366 × 768 on the owner's Mac. In a picture in which no other reader looked for the hand before, it takes 6 ms. Without a player's shop the search takes 0.3 ms.
 
