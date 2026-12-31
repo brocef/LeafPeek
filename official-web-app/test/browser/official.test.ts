@@ -17,7 +17,7 @@ let page: Page;
 
 beforeAll(async () => {
   database = await serverDatabase();
-  server = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "privacy@example.org" });
+  server = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "privacy@example.org", LEAFPEEK_READER_VERSION: "0.2.0-0123456789ab" }); // a reader that nobody asks for: without one the page about the overlay says nothing of starting it
   front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium([new URL(SITE).host], await front.open(), front.key);
 });
@@ -109,6 +109,20 @@ describe("the text for programs", () => {
     expect(app).toBeLessThanOrEqual(footer.top);
     expect(Math.round(footer.bottom)).toBe(window); // the interface fills what is left
   });
+});
+
+it.each([[390, 844], [1280, 800]])("the page about the overlay names the double click before the line, and is no wider than a window of %d x %d", async (width, height) => {
+  await size(width, height);
+  await openAsPlayer();
+  await page.goto(`${SITE}/#/overlay`);
+  const start = page.getByRole("region", { name: "Start it", exact: true });
+  await start.waitFor();
+  const text = await start.innerText();
+  expect(text.indexOf("Double-click")).toBeGreaterThan(-1);
+  expect(text.indexOf("leafpeek-overlay --page https://leafpeek.app --join")).toBeGreaterThan(text.indexOf("Double-click"));
+  expect(await page.getByRole("link", { name: "Download the newest version", exact: true }).getAttribute("href")).toBe("https://github.com/brocef/LeafPeek/releases/latest");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  expect(await page.locator(".site-line").evaluate((line) => line.scrollWidth - line.clientWidth)).toBe(0);
 });
 
 describe("the table of the Privacy Policy", () => {

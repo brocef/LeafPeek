@@ -244,6 +244,19 @@ In `official-web-app/` alone.
 - Tests: `test/plain/overlay.test.ts`, `test/browser/overlay.test.ts`, `test/browser/delete.test.ts`.
 - **Not deployed** before the owner says so, and then together with the download.
 
+*Settled while building (31 December 2026):*
+
+- **The double click is named on the official site alone.** The program that is given out is built for that site, and would open it. Any other site names the line alone.
+- **The line keeps `--page` and the site's address,** though a program built for the site does without. So it is right for every copy.
+- **The links lead to the newest release,** and no more to the README's "Install" and "Updating", which step 14 rewrites. The page itself says what to press at the first start.
+- **The privacy page got a part "The overlay on your computer",** by the spec's tables. The day at its top is set when the site goes online, as `docs/official-site.md` says.
+- **`shared/feedback.ts`** names the package `overlay-program`, which step 9 had left out. Without it a problem report would drop places in that package.
+- **The link "LeafPeek installed on the computer is faster." is gone** from the warning of a computer that is too slow (`ShareStrip.tsx`), since no such program is given out any more. The warning stays as it is. No other sentence of the site sends a player to the installed program.
+- **For step 11:** the program that is given out has to be built with `--site https://leafpeek.app`, or the double click that the page names ends with an error.
+- **For step 12:** the page names the zips' endings `mac-arm64.zip` and `windows-x64.zip`, and the files `Start the overlay` and `leafpeek-overlay`.
+- **For step 14:** the README has to name the same line, `./leafpeek-overlay --page https://leafpeek.app`. The test that compared the two now compares the page with the program's source.
+- **For step 14 too:** the library's "Update LeafPeek on this computer." (`web/library/src/overlay/link.ts:39`) becomes "Update the overlay on this computer.". `docs/privacy.md` still names the old command, and has to say of the overlay what the site's privacy page says.
+
 ### 14. Documentation Sync
 
 | Document | What |

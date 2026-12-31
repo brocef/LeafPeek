@@ -6,7 +6,7 @@ import { OVERLAY } from "./pages.ts";
 import { SaveLog } from "./SaveLog.tsx";
 import { Deleted, Silent, Wrong } from "./ShareCard.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { AGAIN, HAS_ENDED, INSTALLED_IS_FASTER, LEAFPEEK_ITSELF, START_PLUGINS, STOP, WITHOUT_PLUGINS } from "./sharing-words.ts";
+import { AGAIN, HAS_ENDED, START_PLUGINS, STOP, WITHOUT_PLUGINS } from "./sharing-words.ts";
 
 /** @param overlay what is wrong with the overlay on the game, or null
  * @param stop ends the share at the player's press */
@@ -31,7 +31,6 @@ export function ShareStrip({ sharing, state, overlay, stop }: { sharing: Sharing
       <Wrong state={state} />
       {overlay !== null && <><Alert text={overlay} /><p className="lp-card-text"><a href={OVERLAY}>{WHAT_TO_DO}</a></p></>}
       {state.slow && <Alert text={SLOW[state.slow]} />}
-      {state.slow === "too slow" && <p className="lp-card-text"><a href={LEAFPEEK_ITSELF} target="_blank" rel="noopener noreferrer">{INSTALLED_IS_FASTER}</a></p>}
     </section>
   );
 }

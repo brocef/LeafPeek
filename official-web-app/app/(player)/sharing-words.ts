@@ -110,10 +110,6 @@ export function keepingWords(keeping: SharingState["keeping"]): string[] {
   }
 }
 
-/** Where LeafPeek for the computer is found. */
-export const LEAFPEEK_ITSELF = "https://github.com/brocef/LeafPeek";
-export const INSTALLED_IS_FASTER = "LeafPeek installed on the computer is faster.";
-
 /** While the reader says nothing. In the check no plugin runs yet. */
 export const silentWords = (seconds: number, plugins: boolean): string => `LeafPeek has not answered for ${numberText(seconds)} seconds.${plugins ? " A plugin may be stuck." : ""}`;
 export const LOST_BY_IT = "What was read in the last seconds is lost.";
