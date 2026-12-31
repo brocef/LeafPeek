@@ -316,7 +316,7 @@ Each gives a promise.
 - **It is the plugin's alone.** No other plugin can read it, and there is no way to a folder or to another file.
 - **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
-- **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
+- **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
 
 **Saving.**
 
@@ -891,7 +891,7 @@ The values of a panel that nobody needed before come with the next picture after
 
 `title` is text of 1 to 40 letters, of which at least one can be seen, without a line break or a hidden sign, such as one that turns the writing direction. It may not be `LeafPeek` or the title of a plugin that comes with
 LeafPeek, whatever its capitals and spaces. `short_title` keeps to the same, and may not be such a plugin's short title either. On the overlay your plugin's title has the word "file" before it, since it did not come with
-LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it.
+LeafPeek, and the settings window says "Loaded from a file"; there is no button "Report issue" for it. When two plugins from files have the same title, each is shown with its name behind it, and a short title that two have is left out.
 
 `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text, is over 16 letters or breaks the rules above is left out

@@ -54,6 +54,9 @@ pub fn in_ground() -> [Difference; 3] {
     SMALL_LABELS.map(|case| (case, "", Rust::Is(TOO_SMALL), SMALLEST_LABEL))
 }
 pub const DEVELOPMENT: &str = "A plugin is told of development mode, in which it is asked for a report";
+
+/// Since 2026-12-31.
+pub const TITLES: &str = "Two plugins that do not come with LeafPeek have one title: each is shown with its name behind it, so that a player can tell them apart";
 pub const IN_PROTOCOL: &[Difference] = &[
     ("sent: sent, it may collect", "0|0", Rust::And("development", "true"), DEVELOPMENT),
     ("sent: sent, it may collect, from an unknown computer", "0|0", Rust::And("development", "true"), DEVELOPMENT),

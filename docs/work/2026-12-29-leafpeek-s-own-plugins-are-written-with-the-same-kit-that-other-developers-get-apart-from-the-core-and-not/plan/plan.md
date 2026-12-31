@@ -368,6 +368,15 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **Two strangers with one title** must be told apart on the page and on the overlay. Today only a title of LeafPeek's own is guarded (found in the review of 4d).
 - **Tests:** `rust/host/tests/loaded.rs`: criterion 12 with bytes compared, a save that comes after "Go back", names with `../`, a file that asks for more than before; `rust/host/tests/names_of_others.rs`: both positions of the switch.
 - **Meets:** criteria 12 and 23.
+- **As it was built** (31 December 2026), where it differs from the above:
+  - The plugins are changed while LeafPeek runs. `Host::put`, `go_back` and `take_away` replace one plugin, with its settings, and leave the others alone.
+  - The calls are `apart`, `plugins_from_files`, `go_back` and `remove_plugin`, and `page_plugin_file` for a file that is looked at or loaded, since that one takes bytes. The worker's part is `web/library/src/reader/plugins/loading.ts`, with the messages `plugins` in both directions. The functions of `BrowserReader` are left to 7b.
+  - The tests with runs that save, go back and are removed are in `rust/web/src/shut_in/tests/loaded.rs`, where runs can be played. `rust/host/tests/loaded.rs` has those of files, names, room and copies.
+  - The copy for a stand-in is made at its first start and not at loading, since LeafPeek's own still saves until then.
+  - A plugin's settings and its own file count among the 200 files that those from files have together.
+  - The manifest has no field for how much a plugin wants to keep. So each needs room for the 5 MB that it may have.
+  - What a page hands over (`reader.hand`) does not reach a plugin from a file while the switch stands at "no": the official site hands Party Quester the names of the party. The spec does not name this way. **For the owner,** with the question of the switch.
+  - **Still open:** what plugins from files may take from the room of the records. The numbers are those of 5b.
 
 ### 7a+. A player soon reads that the browser starts no frame
 
