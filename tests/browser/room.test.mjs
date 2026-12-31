@@ -57,7 +57,7 @@ test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets n
   const [, begun, , told, , , , , kept, copies, longest, finished, , , again, , days, last, atTheEnd] = said;
   assert.deepEqual([begun.state, begun.lost, begun.empty], ["on", [], false]);
   assert.equal(told.state, "on");
-  assert.match(told.words.join(), /^The Market Analyzer's records are full and get no new ones\. .*everything else is saved\./);
+  assert.match(told.words.join(), /^The Market Analyzer's records are full and get no new ones\. .*Everything else is saved\.$/);
   assert.ok(kept.every((size) => size > 0));
   // What was kept of it is what version 0.4.0 left, to the last byte, in both copies
   for (const { found } of [...copies, ...atTheEnd]) assert.deepEqual(found[RECORDS], own);
