@@ -5,6 +5,8 @@ import { Pair } from "/lib/pair.js";
 import { copiesOf, cut, openStore, wholeOf } from "/lib/store.js";
 
 const PATH = "plugin-data/scans.sqlite3", LARGE = 100_000; // 25 parts, of which the last has 1,696 bytes
+/** LeafPeek's folder where nobody looks at it. */
+const FOLDER = { program: 1, walk: () => ({ version: 0, files: [] }), take() {}, letGo() {}, clear() {} };
 /** Bytes of which no two parts are alike. */
 const made = (size, seed) => new Uint8Array(size).map((_, at) => (Math.imul(at + 1, 2_654_435_761) >>> 24) ^ (Math.imul((at >> 12) + seed, 40_503) >>> 8));
 const alike = (one, other) => one?.length === other.length && one.every((byte, at) => byte === other[at]);
@@ -83,8 +85,7 @@ const CASES = {
       await store.save(new Map([[PATH, cut(bytes)], ["good", cut(made(3, 1))]]), [], listOf({ [PATH]: size, good: 3 }));
       await by(name, async (files) => void harm(files));
       const pieces = [], whole = await store.read(PATH, size, (at, piece) => pieces.push([at, piece.length]));
-      const folder = { walk: () => [], read: () => null, write: () => undefined };
-      const state = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, folder, 2, tell).load());
+      const state = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, FOLDER, 2, tell).load());
       told[name] = { whole, pieces, state: state.state, lost: state.lost };
       store.close();
     }
@@ -95,8 +96,8 @@ const CASES = {
     for (const [name, size, now] of [["a large one is shorter", LARGE, LARGE - 1], ["a large one is longer", LARGE, LARGE + 1], ["a small one is shorter", 300, 299], ["a small one is longer", 300, 301], ["a small one is empty", 300, 0]]) {
       await savesInOneCopy(name, 1, { [PATH]: made(size, 1), good: made(3, 1) });
       await by(name, async (files) => void files.put(made(now, 1), PATH));
-      const store = await openStore(name), folder = { walk: () => [], read: () => null, write: () => undefined }, whole = await wholeOf(store, PATH, size);
-      const { state, lost } = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, folder, 2, tell).load());
+      const store = await openStore(name), whole = await wholeOf(store, PATH, size);
+      const { state, lost } = await new Promise((tell) => void new Keeping({ open: async () => store, find: async () => null }, FOLDER, 2, tell).load());
       told[name] = { whole, state, lost };
       store.close();
     }

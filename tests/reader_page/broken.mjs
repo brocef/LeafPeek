@@ -1,6 +1,7 @@
 // Breaks the real program at many a moment of a step at which it asks JavaScript for something, for tests/browser/after-a-fault.test.mjs: in Node by broken-node.mjs, and in a browser by broken-worker.js.
 // After each fault its files are read, and LeafPeek is made anew with them and goes on. The clock stands still but for what a step says.
 import { breaks, whatItAsked } from "./breaks.mjs";
+import { readWhole } from "./whole-files.mjs";
 
 const lines = [];
 for (const how of ["log", "warn", "error"]) console[how] = (...said) => lines.push(said.map(String).join(" "));
@@ -9,7 +10,7 @@ performance.now = () => now;
 Date.now = () => 1_798_400_000_000 + now;
 
 const base64 = (bytes) => { let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); };
-const filesOf = ({ folder }) => Object.fromEntries(folder.walk().map(({ path }) => [path, base64(folder.read(path))]));
+const filesOf = ({ folder }) => Object.fromEntries(folder.walk().files.map(({ path, size }) => [path, base64(readWhole(folder, path, size))]));
 /** @param shown the pictures by name: `data`, `width` and `height`
  * @param what the steps, as the test has them */
 export function played(programOf, module, shown, { before, steps, after, hows }) {

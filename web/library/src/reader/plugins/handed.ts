@@ -9,17 +9,22 @@ export interface Given {
   file: string;
   /** What the kit has to know of the manifest: `Manifest` in web/plugin-kit/src/manifest.ts. */
   manifest: { events: readonly string[]; reads: readonly string[] | "all"; localSettings?: readonly string[] };
-  /** The texts of the tables that the manifest names, by their files' names. */
-  tables: Readonly<Record<string, string>>;
+  /** The tables that the manifest names, by their files' names: the bytes of their texts (`bytesOf`). */
+  tables: Readonly<Record<string, ArrayBuffer>>;
 }
 
-/** What the frame gets, once, with the guard's end of the channel. All code comes as text: the frame may load nothing. */
+/** What the frame gets, once, with the guard's end of the channel. All code comes with it: the frame may load nothing. */
 export interface Handed {
   /** The guard's script. */
   guard: string;
-  /** The kit's script, which starts the plugin's worker, and what that one gets. Null for a guard alone, which only shows whether a new one answers. */
-  plugin: { kit: string; given: Given } | null;
+  /** The kit's script as the bytes of its text (`bytesOf`), which starts the plugin's worker, and what that one gets. Null for a guard alone, which only shows whether a new one answers. */
+  plugin: { kit: ArrayBuffer; given: Given } | null;
 }
+
+/** The large ones of what a plugin gets. Whoever passes them on hands them over by this list, so that they are moved and not copied. As texts the reader's page, the frame, the guard and the plugin each kept a copy, and the browser one more
+ * for each message, for as long as they lived: some 5 MB for the item table. */
+export const bytesOf = (plugin: Handed["plugin"]): ArrayBuffer[] => (plugin ? [plugin.kit, ...tablesOf(plugin.given)] : []);
+export const tablesOf = ({ tables }: Given): ArrayBuffer[] => Object.values(tables);
 
 /** From the reader to the guard, beside the texts for the plugin. */
 export interface Question {

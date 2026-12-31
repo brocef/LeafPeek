@@ -273,6 +273,25 @@ pub fn file_back(files: &Memory, given: &[u8], length: usize, size: usize, at: u
     put_back(files, Path::new(FOLDER), std::str::from_utf8(path).map_err(|error| error.to_string())?, size, at, bytes)
 }
 
+/// One change of a file, for the test of what is kept in a browser: 0 writes it anew, 1 appends, 2 gives it another name, also that of a file which is there, and 3 deletes it. Whoever writes a
+/// shorter one cuts it. The folders are made. `given` is the path, `length` bytes long, and then the bytes or the new name.
+#[cfg(feature = "tried")]
+pub fn tried(files: &Memory, how: u32, given: &[u8], length: usize) -> Result<(), String> {
+    let (path, rest) = given.split_at_checked(length).ok_or("the path is longer than what was given")?;
+    let within = |path: &[u8]| std::str::from_utf8(path).map(|path| Path::new(FOLDER).join(path)).map_err(|error| error.to_string());
+    let path = within(path)?;
+    let to = if how == 2 { within(rest)? } else { path.clone() };
+    files.make_folders(to.parent().unwrap_or(&to)).map_err(|error| files::said(&error, &to))?;
+    let done = match how {
+        0 => files.write(&path, rest),
+        1 => files.append(&path, rest),
+        2 => files.replace(&path, &to),
+        3 => files.remove(&path),
+        _ => return Err(format!("there is no change {how}")),
+    };
+    done.map_err(|error| files::said(&error, &path))
+}
+
 /// Empties the folder, also of a file that is not finished.
 pub fn clear(files: &Memory) -> Result<(), String> {
     let folder = Path::new(FOLDER);

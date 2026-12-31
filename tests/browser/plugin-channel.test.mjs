@@ -23,6 +23,7 @@ for (const browser of [CHROMIUM, ...OTHERS]) {
     const said = await played(t, files, folderFor(t), undefined, { start: browser.start(browser.program) });
 
     assert.deepEqual([said.counter.type, said.counter.panel], ["draw", [{ type: "stat", label: "Kills", value: { number: 1 } }]]);
+    assert.deepEqual(said.tables, Array(3).fill("Red Potion"));
     assert.deepEqual([said.table.panel, said.uncaught], [[{ type: "notice", text: "known" }], { type: "log", line: browser.name === "WebKit" ? "Script error." : "Error: nobody caught this" }]); // WebKit says no more of an error in such a file
     assert.deepEqual(said.goodbye, [{ type: "log", line: "ends" }, { type: "bye" }]);
 

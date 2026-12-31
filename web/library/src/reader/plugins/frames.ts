@@ -2,7 +2,7 @@
 //
 // What shuts a plugin in is the browser, by two things that stand here and in the frame's file. `sandbox` without `allow-same-origin` gives the frame an origin that equals no other, so it has none of the site's sign-in,
 // storage or files. The policy of plugin-frame.html lets it load nothing and connect to nothing. The frame's workers have both from it. Everything else, such as the names that the kit takes away, is only a precaution.
-import type { Handed } from "./handed.js";
+import { type Handed, bytesOf } from "./handed.js";
 
 /** What the page has to do with a frame's document. */
 export type Around = Pick<Window, "addEventListener" | "removeEventListener"> & { document: Document };
@@ -28,7 +28,7 @@ export class Frames {
       if (source === null || source !== frame.contentWindow || data !== "ready") return;
       forget();
       // "*", since such an origin has no name. Nobody else gets it: the site's policy lets this frame show no other address
-      source.postMessage(handed, { targetOrigin: "*", transfer: [port] });
+      source.postMessage(handed, { targetOrigin: "*", transfer: [port, ...bytesOf(handed.plugin)] });
     };
     const forget = (): void => this.#page.removeEventListener("message", hear);
     this.#page.addEventListener("message", hear);

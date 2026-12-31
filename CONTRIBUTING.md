@@ -141,18 +141,20 @@ look of the web app, or the page of `leafpeek browser-share`.
 
 ```sh
 npm ci && npm run build                                  # once
-node tests/browser/measure/gate.mjs --trial              # about a minute: does it work here? Its numbers decide nothing
-caffeinate -i node tests/browser/measure/gate.mjs        # the measurement, some 20 minutes. It says first how long
+node tests/browser/measure/gate.mjs --trial              # about three minutes: does it work here? Its numbers decide nothing
+caffeinate -i node tests/browser/measure/gate.mjs        # the measurement, some 35 minutes. It says first how long
+node tests/browser/measure/gate.mjs --memory             # the memory alone, some 16 minutes. It needs no quiet computer
 ```
 
 - **On Windows** leave out `caffeinate -i`, and see that the computer does not go to sleep. Rust, Clang and Node are needed as for the tests in a browser.
-- **Two windows open,** one in front of the other. Leave them as they are, keep the screen on and unlocked, and use nothing else meanwhile. A run in which the measured window came to the front ends the measurement.
+- **Two windows open,** one in front of the other. Leave them as they are, keep the screen on and unlocked, and use nothing else meanwhile.
 - **The recordings** are those of LeafPeek's data folder. `--recordings FOLDER` takes others, a single one or a folder of them, and can be given several times. It takes a stretch of the four longest. Choose ones with an open inventory: Party Quester has little to do without.
   On another computer than the first they have to be copied there by hand, since recordings are not in the repository.
 - **The browser** is the newest Chromium of Playwright's, or else Chrome or Edge, with a profile of its own that is thrown away. `LEAFPEEK_CHROMIUM` names another.
 - **It ends with 0** when every limit holds, with 1 when one does not, and with 2 when it could not measure. The answer holds numbers alone and nothing that was read, so it can go into the work item.
 - **Where the reader's own work goes** stands in a table of its own: reading, messages to the plugins, their answers, the view. When that limit is missed, look there first.
-- **A run with an unfinished picture** does not count and ends the measurement: else just the slowest pictures would be missing. Nor does one in which a plugin was started again, or a second guard beside a silent one. The first ten pictures of a run count for the first drawing alone.
+- **A run with an unfinished picture** does not count: else just the slowest pictures would be missing. Nor does one in which a plugin was started again, or a second guard beside a silent one, or the measured window came to the front. Such a run is done once more, up to three in a whole measurement; a fourth ends it. The answer says how many were refused and why. The first ten pictures of a run count for the first drawing alone.
+- **The memory is counted 25 times over a run of five minutes,** and the limit holds for the middle of these counts. The highest is printed beside it. A plugin's memory goes up with each picture and falls every two or three minutes, when the browser clears up, so a single count tells mostly when it was taken. Until 31 December 2026 the script counted once, after 240 pictures; that number is still in the answer.
 - **To see that it notices a fault,** `--plant slow`, `large`, `late` or `heavy` with `--trial` makes the plugin too slow, too large, late to start, or its data too much for the reader.
 - **"Cannot be told"** stands where a number is above its limit by no more than the Rust version differs from itself in the same measurement. Measure again with more rounds (`--rounds 9`) or on a quieter computer.
 

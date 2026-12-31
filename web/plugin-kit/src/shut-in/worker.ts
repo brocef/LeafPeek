@@ -11,11 +11,12 @@ import { Running } from "../kit.js";
 import { LANGUAGE, PROMISED } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
 import type { Draw, FromPlugin, Hello, ToPlugin } from "../protocol.js";
+import type { TableTexts } from "../tables.js";
 import type { Browser, Mishap, Port } from "./browser.js";
 import { Log } from "./log.js";
 import { takeAway } from "./take-away.js";
 
-export type Scope = Browser & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
+export type Scope = Browser & { TextDecoder: new () => { decode(bytes: ArrayBuffer): string } } & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
 
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
 const whole = (error: unknown): string => textOr(() => {
@@ -27,12 +28,12 @@ const whole = (error: unknown): string => textOr(() => {
 /** @param load imports a module of this address. Only a script itself can say `import()` */
 export function pluginIn(scope: Scope, load: (address: string) => Promise<{ default?: unknown }>): void {
   // All that is used later is taken from the scope here, before the names go
-  const { Blob, URL, performance, console: browsers } = scope;
+  const { Blob, TextDecoder, URL, performance, console: browsers } = scope;
   const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
   const log = new Log((line) => send({ type: "log", line }), now);
   const waiting: string[] = [];
-  let plugin: Plugin | undefined, running: Running | undefined, given: Given, over = false;
+  let plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, over = false;
 
   const fail = (error: unknown): void => {
     if (over) return;
@@ -56,7 +57,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   function take(text: string): void {
     const message = JSON.parse(text) as ToPlugin;
     if (!running) {
-      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest: given.manifest, tables: given.tables, log: log.write });
+      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, log: log.write });
       post(READY);
       log.begin();
       return;
@@ -87,7 +88,9 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
       if (plugin) takeAll();
       return;
     }
-    given = data as Given;
+    const given = data as Given;
+    manifest = given.manifest;
+    tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
     // The browser names the file so in the trace of an error, and not by an address that says nothing
     const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
     load(address).then((file) => {
