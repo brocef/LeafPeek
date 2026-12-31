@@ -11,6 +11,10 @@
 //! **The view waits for the drawings** that belong to the step it follows, and once more for those that came too late. How long is the page's worker's to keep
 //! (`WAITS` in web/library/src/reader/reading.ts). A plugin that still owes an answer from an earlier step, or that still loads, is waited for in neither, until it has
 //! caught up. So one that hangs holds up the views of one step and not of all.
+//!
+//! **Whether a plugin hangs** is found by its guard, the small worker beside it, which the page's worker asks once a second. Each answer of the guard while the plugin itself
+//! owes one counts, and ten in a row are a hang. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
+//! `blame.rs` of the host.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
@@ -19,7 +23,7 @@ use std::thread::JoinHandle;
 
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
-use host::plugins::{Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{End, Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
@@ -33,6 +37,14 @@ const LONGEST_SAID: usize = 6 * LINE + 100;
 /// standstill with shorter ones.
 const MOST_SAID: i64 = 1_000;
 const MOST_SAID_BYTES: i64 = 600 * LONGEST_SAID as i64;
+
+/// So many answers of its guard in a row, one second apart, while the plugin itself leaves one out: it hangs. As long as a program may read nothing.
+const HANGS_AFTER: u32 = 10;
+/// Seconds. When looking into a plugin's drawing took longer, no other one of it is looked into before the next step. Reading the heaviest text that is taken needs some 30 ms on a quick computer, and without this two
+/// could come right after each other: for the step's view, and for the one more.
+const HEAVY: f64 = 0.01;
+/// Letters of a plugin's own words on why it did not start that its page shows. Its log has more.
+const WHY_SHOWN: usize = 300;
 
 const READY: &str = r#"{"type":"ready"}"#;
 const BYE: &str = r#"{"type":"bye"}"#;
@@ -126,6 +138,8 @@ pub enum Gone<'a> {
     NotLoaded(&'a str),
     /// It was ended for what it sent, in LeafPeek's words.
     Ended(&'a str),
+    /// Neither it nor its guard has answered for so many seconds, and a new guard does.
+    Silent(f64),
 }
 
 /// What the view waits for.
@@ -142,6 +156,15 @@ struct View {
     waits: Waits,
     /// No drawing that came too late has brought the view once more since the last step.
     may_come_again: bool,
+}
+
+/// What a text brought for the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Came {
+    Nothing,
+    Drawing,
+    /// A drawing that answers something the player did, or that the page handed over.
+    AfterAClick,
 }
 
 /// What the page has to do, in its order.
@@ -171,8 +194,16 @@ impl ShutIn {
     /// A text that came on this channel. One of a channel that is over is dropped.
     pub fn heard(&self, channel: i64, text: &[u8]) -> Then {
         let run = locked(&self.runs).get(&channel).cloned();
-        let drew = run.is_some_and(|run| run.heard(text));
-        self.then(drew)
+        let came = run.map_or(Came::Nothing, |run| run.heard(text));
+        self.then(came)
+    }
+
+    /// The guard of this channel has answered since it was last asked. Called once a second at most.
+    pub fn guard_answered(&self, channel: i64) {
+        let run = locked(&self.runs).get(&channel).cloned();
+        if let Some(run) = run {
+            run.guard_answered();
+        }
     }
 
     /// The plugin of this channel does not run any more.
@@ -181,14 +212,17 @@ impl ShutIn {
         if let Some(run) = run {
             run.gone(why);
         }
-        self.then(false)
+        self.then(Came::Nothing)
     }
 
-    /// `drew`: a drawing came that is in no view yet.
-    fn then(&self, drew: bool) -> Then {
+    /// What follows from a drawing that is in no view yet, or from an end.
+    ///
+    /// One that answers a click brings the view in any case, also when a late one has already done so. Else the player would see what the click did only at the next step, a second later while the game stands still. A
+    /// plugin cannot make more of these than there were clicks.
+    fn then(&self, came: Came) -> Then {
         self.forget_the_ended();
         let mut view = locked(&self.view);
-        let begins = view.waits == Waits::No && drew && view.may_come_again;
+        let begins = view.waits == Waits::No && (came == Came::AfterAClick || came == Came::Drawing && view.may_come_again);
         if begins {
             *view = View { waits: Waits::ForTheLate, may_come_again: false };
         }
@@ -207,6 +241,10 @@ impl ShutIn {
 }
 
 impl Starts for ShutIn {
+    fn shuts_in(&self, _: &Manifest) -> bool {
+        true
+    }
+
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let manifest = start.manifest;
         let file = *self.files.get(&manifest.name).ok_or("the page has no such file")?;
@@ -225,6 +263,7 @@ impl Starts for ShutIn {
         let asks = Object::new().with("start", channel).with("file", file).with("name", manifest.name.as_str()).with("manifest", its).with("tables", list(tables));
         locked(&self.to_do).push(asks.into());
         (start.started)();
+        let last_answer = (start.clock)();
         let run = Arc::new(Shut {
             channel,
             name: manifest.name.clone(),
@@ -233,7 +272,7 @@ impl Starts for ShutIn {
             room: Mutex::new(Room::new()),
             clock: start.clock,
             to_do: self.to_do.clone(),
-            state: Mutex::new(State { behind: true, ..State::default() }),
+            state: Mutex::new(State { behind: true, last_answer, ..State::default() }),
         });
         run.send(&hello);
         locked(&self.runs).insert(channel, run.clone());
@@ -298,10 +337,21 @@ struct State {
     showing: Option<Arc<Vec<u8>>>,
     /// Its newest drawing, not looked into yet, with a line's end.
     newest: Option<Vec<u8>>,
+    /// Looking into one took long since the last step.
+    heavy: bool,
     /// A drawing came since the last view.
     drew: bool,
-    /// How it ended, once it has.
+    /// How it ended, once it has, in words and in kind.
     over: Option<String>,
+    end: End,
+    /// Its own words for why it did not start.
+    why: Option<String>,
+    /// When it last sent anything, or was started. For one that is silent, when its guard last answered.
+    last_answer: f64,
+    /// Answers of its guard in a row while it owed one itself.
+    left_out: u32,
+    /// The last refusal of a drawing that it was told of.
+    told_refusal: String,
     never_began: Option<String>,
     /// It was told goodbye, and has until then.
     ends_at: Option<f64>,
@@ -318,6 +368,11 @@ struct State {
 impl State {
     fn owes(&self) -> bool {
         self.sent.iter().any(|one| *one != Brings::Nothing)
+    }
+
+    /// Whether something ought to come of it: a drawing, or its word that it has started.
+    fn owes_an_answer(&self) -> bool {
+        !self.ready || self.owes()
     }
 }
 
@@ -336,58 +391,89 @@ struct Shut {
 
 impl Shut {
     /// Whether a drawing of it came that belongs into a view.
-    fn heard(&self, text: &[u8]) -> bool {
+    fn heard(&self, text: &[u8]) -> Came {
+        let now = (self.clock)();
         let mut state = locked(&self.state);
         if state.over.is_some() {
-            return false;
+            return Came::Nothing;
         }
+        state.last_answer = now;
         if !state.ready {
             if text == READY.as_bytes() {
-                state.ready = true;
+                (state.ready, state.left_out) = (true, 0);
                 state.sent.pop_front(); // the hello
             }
-            return false;
+            return Came::Nothing;
         }
         if text == BYE.as_bytes() {
             drop(state);
             self.finish("stopped");
-            return false;
+            return Came::Nothing;
         }
         if text.starts_with(LOG.as_bytes()) {
             drop(state);
             self.read_log(text);
-            return false;
+            return Came::Nothing;
         }
         if state.ends_at.is_some() {
-            return false; // nobody shows it any more
+            return Came::Nothing; // nobody shows it any more
         }
         let mut line = text.to_vec();
         line.push(b'\n');
         line.truncate(LONGEST); // then it is refused as too long
-        (state.newest, state.drew) = (Some(line), true);
+        (state.newest, state.drew, state.left_out) = (Some(line), true, 0);
+        let mut came = Came::Drawing;
         // A plugin takes its messages one after the other, so it has taken all up to the one that this answers. A drawing that nobody asked for counts as such an answer
         // too. The kit sends none, and a hostile plugin only harms what is shown of itself
         while let Some(taken) = state.sent.pop_front() {
             if taken != Brings::Nothing {
+                if taken == Brings::Drawing {
+                    came = Came::AfterAClick;
+                }
                 break;
             }
         }
         self.pass_on(&mut state);
         state.behind &= state.owes();
-        true
+        came
+    }
+
+    /// Its guard lives. When the plugin itself still owes an answer, that counts against it. A state that it takes and never draws for is such an answer too: the next state waits for that, so the plugin
+    /// would show old numbers for ever though it lives.
+    fn guard_answered(&self) {
+        let mut state = locked(&self.state);
+        let counts = state.over.is_none() && state.ends_at.is_none() && state.owes_an_answer();
+        state.left_out = if counts { state.left_out + 1 } else { 0 };
+    }
+
+    fn ends_as(&self, end: End) {
+        let mut state = locked(&self.state);
+        if state.over.is_none() {
+            state.end = end;
+        }
     }
 
     fn gone(&self, why: &Gone) {
         match why {
             Gone::CouldNotStart(why, log) => {
                 log.iter().map(Cow::as_ref).chain([*why]).for_each(|line| self.line(line));
+                self.ends_as(End::DidNotStart);
+                locked(&self.state).why = Some(one_line(why).chars().take(WHY_SHOWN).collect());
                 self.over("could not start");
             }
             Gone::NotLoaded(why) => {
                 locked(&self.state).never_began = Some(one_line(why));
                 self.over("was not loaded");
             }
-            Gone::Ended(why) => self.over(&format!("was ended: {}", one_line(why))),
+            Gone::Ended(why) => {
+                self.ends_as(End::Sent);
+                self.over(&format!("was ended: {}", one_line(why)));
+            }
+            Gone::Silent(seconds) => {
+                self.ends_as(End::Silent);
+                locked(&self.state).last_answer = (self.clock)() - seconds;
+                self.over("is silent: neither it nor its guard answers, and a new guard does");
+            }
         }
     }
 
@@ -471,12 +557,25 @@ impl Shut {
             state.late = owes && !state.behind;
             state.behind = owes;
             state.drew = false;
-            if self.intake.has_room() { state.newest.take() } else { None }
+            if self.intake.has_room() && !state.heavy { state.newest.take() } else { None }
         };
+        let start = (self.clock)();
         if let Some(line) = newest {
             self.intake.read_line(&line);
         }
         self.intake.check_once(false);
+        let took_long = (self.clock)() - start > HEAVY;
+        locked(&self.state).heavy |= took_long;
+        self.tell_refusal();
+    }
+
+    /// Why its drawing was refused, for whoever writes the plugin: the kit puts it into the browser's console. Once for the same words, so that a plugin whose every drawing is refused gets it once and not with each.
+    fn tell_refusal(&self) {
+        let why = self.intake.refused();
+        let is_new = !why.is_empty() && std::mem::replace(&mut locked(&self.state).told_refusal, why.clone()) != why;
+        if is_new {
+            self.send(&send::refused(&why));
+        }
     }
 
     fn end_if_due(&self, now: f64) {
@@ -524,9 +623,20 @@ impl Run for Shut {
         locked(&self.state).never_began.clone()
     }
 
-    /// Nobody looks yet whether it hangs. It holds up nothing: the view does not wait for it again, and once its events are too many it is started anew.
     fn stuck(&self) -> bool {
-        false
+        locked(&self.state).left_out >= HANGS_AFTER
+    }
+
+    fn end_of_it(&self) -> End {
+        locked(&self.state).end
+    }
+
+    fn last_answer(&self) -> Option<f64> {
+        Some(locked(&self.state).last_answer)
+    }
+
+    fn why_not_started(&self) -> Option<String> {
+        locked(&self.state).why.clone()
     }
 
     fn waiting(&self) -> usize {
@@ -557,6 +667,7 @@ impl Run for Shut {
 
     fn stepped(&self, now: f64) {
         self.intake.stepped(now);
+        locked(&self.state).heavy = false;
         let renewed = locked(&self.room).stepped(now); // nothing is locked while the log is written
         if renewed {
             self.tell_left_out();

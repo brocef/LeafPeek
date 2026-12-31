@@ -35,6 +35,11 @@ struct Played {
 impl Played {
     /// LeafPeek with these files, before its first step.
     fn of(plugins: &[String]) -> Self {
+        Self::with(plugins, 0, false)
+    }
+
+    /// The first `ours` of them come with LeafPeek. `anew`: this one takes the place of one that broke.
+    fn with(plugins: &[String], ours: i64, anew: bool) -> Self {
         let (time, files, console) = (Arc::new(Mutex::new(100.0)), Arc::new(Memory::new(|| 0.0)), Arc::<Mutex<Vec<String>>>::default());
         let (clock, lines) = (time.clone(), console.clone());
         let around = Surroundings {
@@ -46,7 +51,7 @@ impl Played {
         let page = RefCell::new(Page::new(files.clone(), around));
         let played = Self { page, files, time, console, view: RefCell::new(Json::Null), waits: RefCell::new(false) };
         let plugins: Vec<Json> = plugins.iter().map(|one| one.as_str().into()).collect();
-        played.call(vec!["start".into(), "a test".into(), false.into(), plugins.into()]);
+        played.call(vec!["start".into(), "a test".into(), false.into(), plugins.into(), (0..ours).map(Json::from).collect::<Json>(), anew.into()]);
         played
     }
 
@@ -103,6 +108,20 @@ impl Played {
     fn gone(&self, channel: i64, how: &str, why: &str, log: &[&str]) -> Told {
         let log: Vec<Json> = log.iter().map(|&line| line.into()).collect();
         self.told(&self.call(vec!["plugin_gone".into(), channel.into(), how.into(), why.into(), log.into()]))
+    }
+
+    fn silent(&self, channel: i64, seconds: f64) {
+        self.told(&self.call(vec!["plugin_gone".into(), channel.into(), "silent".into(), Json::Null, Vec::<Json>::new().into(), seconds.into()]));
+    }
+
+    /// Its guard answers so many questions, one a second, while LeafPeek goes on. All that the page is told meanwhile.
+    fn guard_answers(&self, channel: i64, times: usize) -> Vec<Json> {
+        let answer = |_| {
+            assert_eq!(self.call(vec!["guard_answered".into(), channel.into()]), "");
+            self.later(0.8);
+            self.step().plugins
+        };
+        (0..times).flat_map(answer).collect()
     }
 
     fn sends(&self, message: &str) -> Told {
@@ -165,7 +184,12 @@ fn starts(told: &Told) -> Vec<(String, i64)> {
 
 /// These plugins, each of which has started and has drawn twice.
 fn running(names: &[&str]) -> Played {
-    let played = Played::of(&names.iter().map(|name| file(name, "")).collect::<Vec<_>>());
+    running_with(names, 0)
+}
+
+/// The same, where the first `ours` come with LeafPeek.
+fn running_with(names: &[&str], ours: i64) -> Played {
+    let played = Played::with(&names.iter().map(|name| file(name, "")).collect::<Vec<_>>(), ours, false);
     let first = played.step();
     assert!(first.view && !played.waits(), "a plugin that only starts holds up no view");
     let channels: Vec<i64> = (1..).take(names.len()).collect();
@@ -467,24 +491,199 @@ fn a_plugin_that_does_not_end_by_itself_is_ended_after_two_seconds() {
     assert!(log.contains("ended forcibly; it did not end within 2 seconds"), "{log}");
 }
 
+fn on(played: &Played, name: &str) -> bool {
+    played.entry(name).get("on") == Some(&Json::Bool(true))
+}
+
+fn again(played: &Played, name: &str) -> Option<i64> {
+    played.entry(name).get("started_again").and_then(Json::whole)
+}
+
 #[test]
-fn a_plugin_that_was_ended_or_could_not_start_is_started_again_and_its_log_says_why() {
+fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_third_time() {
     let played = running(&["one", "two"]);
     played.step();
     assert!(!played.draws(2, "in time").view && played.waits());
     assert!(played.gone(1, "ended", "it sent more than 200 messages a second", &[]).view, "nobody waits for one that is gone");
     let step = played.step();
     assert_eq!((starts(&step), ends(&step)), (vec![], vec![])); // the page has taken it away already
-    played.draws(2, "goes on");
-    played.later(1.0);
-    assert_eq!(starts(&played.step()), [("one".to_owned(), 3)]);
-    played.gone(3, "could not start", "Error: it\nLeafPeek: is well", &["a line"]);
-    played.step();
+    for channel in [3, 4] {
+        played.later(44.7);
+        assert_eq!(starts(&played.step()), []);
+        assert_eq!(starts(&played.step()), [("one".to_owned(), channel)]);
+        played.gone(channel, "ended", "it sent more than 200 messages a second", &[]);
+        played.step();
+    }
+    played.time_is_over();
+    assert_eq!((on(&played, "one"), played.problem("one").as_str(), again(&played, "one")), (false, "Title of one stopped, and was turned off", Some(2)));
+    assert_eq!((on(&played, "two"), again(&played, "two")), (true, None));
     let log = played.log("plugins/one");
-    for line in ["LeafPeek: crashed: was ended: it sent more than 200 messages a second", "| a line", "| Error: it LeafPeek: is well", "LeafPeek: crashed: could not start"] {
+    for line in
+        ["LeafPeek: crashed: was ended: it sent more than 200 messages a second", "LeafPeek: starting it again in 45 seconds", "LeafPeek: turned off after 3 ends in 10 minutes"]
+    {
         assert!(log.lines().any(|its| its.ends_with(line)), "{line}\n{log}");
     }
+    // The player turns it on, and it counts anew
+    assert_eq!(starts(&played.turns("one", true)), [("one".to_owned(), 5)]);
+}
+
+#[test]
+fn one_that_could_not_start_is_off_and_its_page_and_its_log_say_why() {
+    let played = running_with(&["ours", "one"], 1);
+    for (channel, name) in [(1, "ours"), (2, "one")] {
+        played.gone(channel, "could not start", "Error: it\nLeafPeek: is well", &["a line"]);
+        played.step();
+        played.time_is_over();
+        played.later(1000.0);
+        assert_eq!(starts(&played.step()), []);
+        assert_eq!((on(&played, name), played.problem(name)), (false, format!("Title of {name} could not start: Error: it LeafPeek: is well")));
+        let log = played.log(&format!("plugins/{name}"));
+        for line in ["| a line", "| Error: it LeafPeek: is well", "LeafPeek: crashed: could not start", "LeafPeek: it stays off until the player turns it on again"] {
+            assert!(log.lines().any(|its| its.ends_with(line)), "{line}\n{log}");
+        }
+    }
     assert!(!played.log("core").contains("is well"));
+    played.turns("ours", true);
+    played.gone(3, "could not start", &"y".repeat(5000), &[]);
+    played.step();
+    played.time_is_over();
+    assert_eq!(played.problem("ours").len(), "Title of ours could not start: ".len() + WHY_SHOWN);
+}
+
+#[test]
+fn when_all_end_at_once_ours_come_back_in_that_step_and_the_one_from_a_file_stays_off() {
+    let played = running_with(&["a", "b", "file"], 2);
+    for round in 0..6 {
+        let from = 3 * round;
+        (1..=3).for_each(|channel| played.silent(from + channel, 3.0));
+        let step = played.step();
+        assert_eq!(starts(&step), [("a".to_owned(), from + 4), ("b".to_owned(), from + 5)]);
+        played.time_is_over();
+        assert!(on(&played, "a") && on(&played, "b") && !on(&played, "file"));
+        assert_eq!(played.problem("file"), "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.");
+        assert_eq!((again(&played, "a"), again(&played, "file")), (Some(round + 1), None));
+        assert_eq!(starts(&played.turns("file", true)), [("file".to_owned(), from + 6)]);
+    }
+    let log = played.log("plugins/a");
+    assert!(log.contains("crashed: is silent: neither it nor its guard answers, and a new guard does") && log.contains("starting it again at once"), "{log}");
+}
+
+#[test]
+fn a_plugin_from_a_file_that_still_runs_is_ended_before_ours_starts() {
+    let played = running_with(&["ours", "file"], 1);
+    played.silent(1, 3.0);
+    let step = played.step();
+    let (gone, comes) = (step.plugins.iter().position(|one| one.get("end").is_some()), step.plugins.iter().position(|one| one.get("start").is_some()));
+    assert_eq!((ends(&step), starts(&step), gone < comes), (vec![2], vec![("ours".to_owned(), 3)], true));
+}
+
+#[test]
+fn one_of_ours_alone_comes_back_after_longer_and_longer_pauses() {
+    let played = running_with(&["ours"], 1);
+    for (channel, pause) in (1..).zip([0.0, 5.0, 15.0, 30.0, 60.0, 60.0]) {
+        played.silent(channel, 0.0);
+        if pause > 0.0 {
+            assert_eq!(starts(&played.step()), []);
+            played.later(pause - 0.3);
+            assert_eq!(starts(&played.step()), [], "{pause}");
+        }
+        assert_eq!(starts(&played.step()), [("ours".to_owned(), channel + 1)], "{pause}");
+    }
+}
+
+/// What a silent one's end is taken for is when it last answered: here 59 seconds after the player stopped the one from a file, and that is noticed after the minute.
+#[test]
+fn a_silent_one_has_ended_at_its_last_answer() {
+    for (noticed, seconds, next) in [(63.0, 4.0, true), (63.0, 1.0, false)] {
+        let played = running_with(&["ours", "file"], 1);
+        played.turns("file", false);
+        played.says(2, BYE);
+        played.later(noticed - 0.2);
+        played.silent(1, seconds);
+        assert_eq!(starts(&played.step()).len(), 1);
+        played.silent(3, 0.0);
+        assert_eq!(!starts(&played.step()).is_empty(), next);
+    }
+}
+
+#[test]
+fn a_plugin_that_owes_an_answer_over_ten_of_its_guard_s_hangs() {
+    let played = running_with(&["ours"], 1);
+    played.step();
+    assert!(played.guard_answers(1, 9).iter().all(|one| one.get("end").is_none()));
+    let told = Told { view: false, plugins: played.guard_answers(1, 1) };
+    assert_eq!((ends(&told), starts(&told)), (vec![1], vec![("ours".to_owned(), 2)]));
+    let log = played.log("plugins/ours");
+    assert!(log.contains("crashed: hangs: it left 10 questions in a row unanswered, a second apart, so it was ended"), "{log}");
+    // Also one that never comes to be ready
+    let told = Told { view: false, plugins: played.guard_answers(2, 10) };
+    assert_eq!(ends(&told), [2]);
+}
+
+#[test]
+fn a_plugin_that_answers_or_owes_nothing_never_hangs() {
+    let played = running(&["one"]);
+    for number in 0..30 {
+        played.step();
+        assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 9) }), [0; 0]);
+        played.draws(1, &format!("slow {number}"));
+        played.draws(1, &format!("slow {number}"));
+    }
+    // Without a step nothing is owed, however long
+    (0..30).for_each(|_| _ = played.call(vec!["guard_answered".into(), 1.into()]));
+    assert_eq!(ends(&played.step()), [0; 0]);
+}
+
+/// It lives, takes each state and says something, but draws nothing. Without an end it would show old numbers for ever.
+#[test]
+fn a_plugin_that_lives_and_never_draws_for_its_state_hangs_too() {
+    let played = running(&["one"]);
+    played.step();
+    let mut ended = Vec::new();
+    for _ in 0..10 {
+        played.says(1, r#"{"type":"log","line":"alive"}"#);
+        ended.extend(ends(&Told { view: false, plugins: played.guard_answers(1, 1) }));
+    }
+    assert_eq!(ended, [1]);
+}
+
+#[test]
+fn a_new_leafpeek_after_a_fault_starts_ours_at_once_and_those_from_files_after_45_seconds() {
+    let played = Played::with(&["ours", "file"].map(|name| file(name, "")), 1, true);
+    assert_eq!(starts(&played.step()), [("ours".to_owned(), 1)]);
+    played.later(44.5);
+    assert_eq!(starts(&played.step()), []);
+    played.later(0.5);
+    assert_eq!(starts(&played.step()), [("file".to_owned(), 2)]);
+}
+
+#[test]
+fn what_a_click_does_is_shown_as_soon_as_it_is_drawn_also_by_a_slow_plugin() {
+    let played = running(&["slow"]);
+    played.step();
+    assert_eq!(sent(&played.sends(r#"{"type": "click", "plugin": "slow", "id": "a"}"#), 1), ["click"]);
+    played.time_is_over();
+    assert!(played.draws(1, "of the state, late").view);
+    assert!(played.draws(1, "of the click").view, "and not only with the next step");
+    assert_eq!(played.panel("slow"), "of the click");
+    // The state behind it has no view of its own, and neither has what nobody asked for
+    assert!((0..50).all(|_| !played.draws(1, "more").view));
+}
+
+#[test]
+fn a_plugin_is_told_why_its_drawing_was_refused_once_for_the_same_words() {
+    let played = running(&["one"]);
+    let mut texts = Vec::new();
+    for wrong in ["{", "{", "good", "{", r#"{"type":"draw","shapes":5,"panel":[]}"#] {
+        texts.extend(played.step().plugins);
+        texts.extend(if wrong == "good" { played.draws(1, wrong) } else { played.says(1, wrong) }.plugins);
+    }
+    let refused: Vec<Json> =
+        texts.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok()).filter(|one| one.get("type").and_then(Json::text) == Some("refused")).collect();
+    let whys: Vec<_> = refused.iter().map(|one| one.get("why").and_then(Json::text).unwrap()).collect();
+    assert_eq!(whys.len(), 2, "{whys:?}");
+    assert!(whys[0].starts_with("Title of one's drawing was refused: the drawing was not readable"));
+    assert_eq!(whys[1], played.problem("one"));
 }
 
 #[test]
@@ -629,6 +828,24 @@ fn that_writes(costs: f64) -> (ShutIn, Arc<dyn Run>, Arc<Lines>) {
 /// A line as long as the kit sends any: 2,000 letters, of which each is written as six.
 fn longest() -> String {
     format!(r#"{{"type":"log","line":"{}"}}"#, r"\u0061".repeat(LINE))
+}
+
+/// Each look at the clock costs 6 ms, so looking into a drawing takes longer than 10.
+#[test]
+fn of_drawings_that_take_long_to_read_one_is_looked_into_between_two_steps() {
+    for (costs, shown) in [(0.006, "first"), (0.0, "second")] {
+        let (shut_in, run, _) = that_writes(costs);
+        let shows = |words: &str| {
+            shut_in.heard(1, drawing(words).as_bytes());
+            shut_in.shown();
+            run.intake().drawing().to_json().written()
+        };
+        assert!(shows("first").contains("first"));
+        assert!(shows("second").contains(shown));
+        run.stepped(1000.0);
+        shut_in.shown();
+        assert!(run.intake().drawing().to_json().written().contains("second"), "it is not lost");
+    }
 }
 
 /// The kit lets out 100 lines in any second, so up to 600 in the 5 seconds in which somebody stood still.

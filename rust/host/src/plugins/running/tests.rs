@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::super::Intake;
+use super::super::blame::OFTEN;
 use super::super::threads::refusing;
 use super::*;
 use crate::given::{CoreLog, Line};
@@ -293,15 +294,15 @@ fn turning_a_plugin_off_and_on_forgets_its_crashes() {
         makes.newest().crashed.store(true, Ordering::SeqCst);
         plugins.step(now, Object::new());
     };
-    (1..CRASHES).for_each(|_| crash());
+    (1..OFTEN).for_each(|_| crash());
     assert!(only(&plugins).on());
     only(&plugins).turn(false);
     only(&plugins).turn(true);
-    (1..CRASHES).for_each(|_| crash());
+    (1..OFTEN).for_each(|_| crash());
     assert!(only(&plugins).on(), "the crashes from before count no longer");
     crash();
     assert!(!only(&plugins).on(), "and those after it do");
-    assert_eq!(makes.count(), 2 * CRASHES - 1);
+    assert_eq!(makes.count(), 2 * OFTEN - 1);
 }
 
 /// Counts how often a task's recording is ended.
