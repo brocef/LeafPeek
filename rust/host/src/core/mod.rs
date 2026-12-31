@@ -600,6 +600,11 @@ impl Host {
         self.plugin(plugin).is_some()
     }
 
+    /// The host takes the place of one that broke over a fault of LeafPeek's own (`Plugins::rest`).
+    pub fn rest_plugins(&self) {
+        self.plugins.rest();
+    }
+
     pub(crate) fn plugin(&self, name: &str) -> Option<&Arc<Running>> {
         self.plugins.all.iter().find(|plugin| plugin.manifest().name == name)
     }

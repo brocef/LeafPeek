@@ -6,7 +6,7 @@ import type { Given } from "../../../library/src/reader/plugins/handed.js";
 import { COMPUTERS_CLOCK } from "../computers-clock.js";
 import { consoleFor } from "../console.js";
 import { errorRow } from "../errors.js";
-import { textOr } from "../in-words.js";
+import { cut, textOr, traceOf } from "../in-words.js";
 import { Running } from "../kit.js";
 import { LANGUAGE, PROMISED } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
@@ -15,19 +15,19 @@ import type { Browser, Mishap, Port } from "./browser.js";
 import { Log } from "./log.js";
 import { takeAway } from "./take-away.js";
 
-export type Scope = Browser & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: unknown };
+export type Scope = Browser & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
 
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
 const whole = (error: unknown): string => textOr(() => {
   if (!(error instanceof Error)) return String(error);
-  const trace = error.stack || String(error);
-  return trace.includes(error.message) ? trace : `${String(error)}\n${trace}`;
+  const text = `${error.name}: ${cut(String(error.message))}`, trace = traceOf(error);
+  return trace.includes(error.message) ? trace : `${text}\n${trace}`;
 });
 
 /** @param load imports a module of this address. Only a script itself can say `import()` */
 export function pluginIn(scope: Scope, load: (address: string) => Promise<{ default?: unknown }>): void {
   // All that is used later is taken from the scope here, before the names go
-  const { Blob, URL, performance } = scope;
+  const { Blob, URL, performance, console: browsers } = scope;
   const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
   const log = new Log((line) => send({ type: "log", line }), now);
@@ -61,6 +61,8 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
       log.begin();
       return;
     }
+    // For whoever writes the plugin and has the browser's own tools open. The plugin's log says it too
+    if (message.type === "refused") return void browsers.error(message.why);
     const answer = running.receive(message);
     if (answer instanceof Promise) void answer.then(() => send({ type: "bye" }));
     else if (answer) draw(answer);
@@ -98,5 +100,5 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   scope.addEventListener("error", uncaught);
   scope.addEventListener("unhandledrejection", uncaught);
   takeAway(scope, new Set([...LANGUAGE, ...PROMISED]));
-  scope.console = consoleFor(log.write);
+  (scope as { console: unknown }).console = consoleFor(log.write);
 }

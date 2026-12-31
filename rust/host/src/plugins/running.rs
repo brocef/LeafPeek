@@ -1,7 +1,7 @@
 //! Plugins that can be turned on and off, and are started again after a crash. Follows `Running` and `Plugins`.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use types::protocol::{PROTOCOL, send};
 use types::{Json, Object};
 
+use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
 use super::{Drawing, Manifest, PART, Portion, Run, Start, Starts, VERSION, locked, threads};
 use crate::core::as_json;
@@ -19,13 +20,14 @@ use crate::settings::{ADDED, Value};
 const MOST_WAITING: usize = 100;
 /// Messages on their way to a plugin, with which no more clicks are taken.
 const MOST_CLICKS: usize = 10;
-/// A plugin that crashes this often in this many seconds is turned off.
-const CRASHES: usize = 5;
-const PERIOD: f64 = 600.0;
+/// What the page of a plugin from a file says that was stopped because one of LeafPeek's own ended (design section 16.3).
+const OTHERS_ENDED: &str = "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.";
 /// Seconds a plugin has to end.
 pub const PATIENCE: f64 = 2.0;
 /// Seconds until a plugin is tried again that never began though nothing is wrong with it.
 const TRY_AGAIN: f64 = 10.0;
+/// The same after more tries in vain, each of which can ask the page's site for files: twice as long each time, and at most this.
+const TRY_AGAIN_AT_MOST: f64 = 160.0;
 /// Seconds after which a plugin that was started again is well.
 const STEADY: f64 = 10.0;
 /// Seconds for which LeafPeek's line about a run's end waits for the end of that run's output.
@@ -82,13 +84,15 @@ pub struct Given {
 /// or turning it off after too many, writes nothing.
 ///
 /// Its subscription to events is made when it is made, if it is on, so before the engine can read a picture: the first picture's events wait for its program, however
-/// late that starts. Every later start subscribes just before its program is started. The subscription ends when the plugin is turned off, at every crash, also
+/// late that starts. Every later start subscribes just before its program is started, and one that a page shuts in is subscribed again as soon as its run has ended. The subscription ends when the plugin is turned off, at every crash, also
 /// when no program ever ran, and when LeafPeek stops (design section 7.6).
 ///
 /// Every function takes `&self`, since displays and the host's step call from different threads. `state` is never locked while something else is called that could
 /// come back here, as a plugin in the host's own program does.
 pub struct Running {
     manifest: Manifest,
+    /// By which rule it is started again.
+    whose: Whose,
     /// What it gets of each state.
     portion: Portion,
     folder: PathBuf,
@@ -176,11 +180,34 @@ struct State {
     told_look: Option<u64>,
     /// From then on `step` touches nothing.
     closed: bool,
-    crashes: VecDeque<f64>,
+    /// Its earlier ends, since the player last turned it on or off.
+    past: Past,
+    /// When its last run ended.
+    ran_until: f64,
+    /// It has ended and is to be started again.
+    comes_back: bool,
+    /// How often in a row it could not be loaded.
+    in_vain: i32,
+    /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
+    /// in a browser a fault of one ends them all.
+    handed: Option<Json>,
+    /// How often it was started again, for one that a page shuts in.
+    again: u32,
     start_at: f64,
     started_at: f64,
     /// The core's log has said that this plugin may not collect.
     refused: bool,
+}
+
+/// What is wrong with a plugin, so that its run is over.
+struct Trouble {
+    how: End,
+    /// When it ended. For one that fell silent, its last answer.
+    at: f64,
+    /// What the player is shown after its title.
+    why: String,
+    /// What its log says; None for how the run ended, which is known only once it was collected.
+    told: Option<String>,
 }
 
 /// Sets a flag when it goes, also when the work that holds it breaks down.
@@ -199,6 +226,11 @@ impl Running {
         let on = wants && barred.is_none();
         let events = on.then(|| (given.subscribe)(&manifest.events));
         let log = (given.plugin_log)(&manifest.name);
+        let whose = match (given.starts.shuts_in(&manifest), manifest.own) {
+            (false, _) => Whose::Program,
+            (true, true) => Whose::LeafPeek,
+            (true, false) => Whose::File,
+        };
         let state = State {
             on,
             held,
@@ -207,14 +239,29 @@ impl Running {
             process: None,
             told_look: None,
             closed: false,
-            crashes: VecDeque::new(),
+            past: Past::default(),
+            ran_until: f64::NEG_INFINITY,
+            comes_back: false,
+            in_vain: 0,
+            handed: None,
+            again: 0,
             start_at: 0.0,
             started_at: 0.0,
             refused: false,
         };
         let portion = Portion::of(&manifest);
-        let new =
-            Arc::new_cyclic(|this| Self { manifest, portion, folder, given, log, state: Mutex::new(state), said: Mutex::default(), ending: Mutex::default(), this: this.clone() });
+        let new = Arc::new_cyclic(|this| Self {
+            manifest,
+            whose,
+            portion,
+            folder,
+            given,
+            log,
+            state: Mutex::new(state),
+            said: Mutex::default(),
+            ending: Mutex::default(),
+            this: this.clone(),
+        });
         if let Some(why) = barred {
             new.is_barred(&why);
         }
@@ -265,6 +312,11 @@ impl Running {
     pub fn shown_problem(&self) -> String {
         let problem = locked(&self.state).problem.clone();
         if problem.is_empty() { self.process().map(|process| process.intake().refused()).unwrap_or_default() } else { problem }
+    }
+
+    /// How often it was started again after an end that was not the player's doing, since the host was made. Always 0 for a program, as displays know those.
+    pub fn started_again(&self) -> u32 {
+        locked(&self.state).again
     }
 
     fn tell(&self, level: Level, text: String) {
@@ -349,14 +401,14 @@ impl Running {
                 return;
             }
             (state.on, state.problem, state.start_at) = (on, String::new(), 0.0);
-            state.crashes.clear();
+            (state.past, state.comes_back, state.in_vain, state.handed) = (Past::default(), false, 0, None);
         }
         if on {
             return;
         }
         self.tell(Level::Info, "was turned off by the player".to_string());
         self.say(vec!["stopped (turned off by the player)".to_string()], None);
-        let Some(process) = self.forget() else { return };
+        let Some(process) = self.forget((self.given.clock)()) else { return };
         process.ask_to_end();
         let (this, run, clock) = (self.this.clone(), process.clone(), self.given.clock.clone());
         let end = Box::new(move || {
@@ -402,10 +454,17 @@ impl Running {
         self.pass(&send::page(id, offset));
     }
 
-    /// What a page hands the plugin to show. Whether it runs; one that does not never gets it.
+    /// What a page hands the plugin to show. Whether it is taken: one that is off never gets it. One that ended and is started again gets the last of it then.
     pub fn hand(&self, data: Json) -> bool {
+        let runs = {
+            let mut state = locked(&self.state);
+            if self.whose != Whose::Program && state.on && !state.closed {
+                state.handed = Some(data.clone());
+            }
+            state.process.is_some()
+        };
         self.pass(&send::handed(data));
-        self.process().is_some()
+        runs || self.whose != Whose::Program && self.on()
     }
 
     fn pass(&self, message: &Json) {
@@ -428,10 +487,13 @@ impl Running {
     }
 
     /// `_forget`: every run that ends while LeafPeek runs (turned off, or crashed) is forgotten here, and its subscription ends, also where no program ran. A task
-    /// recording ends with the Development plugin's run, so that none goes on to its longest with no panel to stop it.
-    fn forget(&self) -> Option<Arc<dyn Run>> {
+    /// recording ends with the Development plugin's run, so that none goes on to its longest with no panel to stop it. `at`: when the run ended.
+    fn forget(&self, at: f64) -> Option<Arc<dyn Run>> {
         let (process, events) = {
             let mut state = locked(&self.state);
+            if state.process.is_some() {
+                state.ran_until = at;
+            }
             (state.process.take(), state.events.take())
         };
         if let Some(events) = events {
@@ -479,58 +541,85 @@ impl Running {
         }
     }
 
-    fn step(&self, now: f64, told: &Told) {
-        let (process, start_at) = {
+    /// What is wrong with its run, if anything is.
+    fn trouble(&self, now: f64) -> Option<Trouble> {
+        let process = {
+            let state = locked(&self.state);
+            state.process.clone().filter(|_| state.on && !state.closed)
+        }?;
+        if process.never_began().is_some() {
+            return None; // that is no fault of its own: `step` tries it again
+        }
+        if process.stuck() {
+            let told = if self.whose == Whose::Program {
+                "read nothing for 10 seconds, so it was ended"
+            } else {
+                "hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended"
+            };
+            return Some(Trouble { how: End::Hangs, at: process.last_answer().unwrap_or(now), why: "hangs".to_owned(), told: Some(told.to_owned()) });
+        }
+        if process.running() {
+            return None;
+        }
+        let how = process.end_of_it();
+        let why = match (how, process.why_not_started()) {
+            (End::DidNotStart, Some(why)) => format!("could not start: {why}"),
+            (End::DidNotStart, None) => "could not start".to_owned(),
+            (End::Sent, _) => process.how_it_ended(),
+            _ => "stopped".to_owned(),
+        };
+        Some(Trouble { how, at: process.last_answer().filter(|_| how == End::Silent).unwrap_or(now), why, told: None })
+    }
+
+    /// Starts it when it is due, and passes on what is new. What is wrong with it, if anything is, for the caller to judge.
+    fn step(&self, now: f64, told: &Told) -> Option<Trouble> {
+        {
             let state = locked(&self.state);
             if state.closed || !state.on {
-                return; // closed: the host stopped waiting for a step still going on
-            }
-            (state.process.clone(), state.start_at)
-        };
-        if let Some(process) = &process {
-            if let Some(why) = process.never_began() {
-                self.put_off(now, &why);
-            } else if process.stuck() {
-                self.crashed(now, "hangs", Some("read nothing for 10 seconds, so it was ended"));
-            } else if !process.running() {
-                self.crashed(now, "stopped", None);
+                return None; // closed: the host stopped waiting for a step still going on
             }
         }
-        let process = match self.process() {
+        if let Some(why) = self.process().and_then(|process| process.never_began()) {
+            self.put_off(now, &why);
+        } else if let Some(trouble) = self.trouble(now) {
+            return Some(trouble);
+        }
+        let running = self.process();
+        let begins = running.is_none();
+        let process = match running {
             Some(process) => process,
             None => {
-                let start_at = if process.is_some() { locked(&self.state).start_at } else { start_at };
+                let start_at = locked(&self.state).start_at;
                 if !self.on() || now < start_at || !self.given.starts.ready(&self.manifest) {
-                    return;
+                    return None;
                 }
                 if let Some(why) = self.given.starts.barred(&self.manifest) {
                     self.is_barred(&why); // known only now. First, so that no page sees it off without its reason
                     locked(&self.state).on = false;
-                    self.forget();
-                    return;
+                    self.forget(now);
+                    return None;
                 }
                 match self.start(now) {
                     Ok(process) => process,
                     Err(why) => {
                         let why = format!("could not start: {why}"); // whatever is wrong with its command must not end the host
-                        self.crashed(now, &why, Some(&why));
-                        return;
+                        return Some(Trouble { how: End::DidNotStart, at: now, told: Some(why.clone()), why });
                     }
                 }
             }
         };
         let events = {
             let mut state = locked(&self.state);
-            if !state.problem.is_empty() && now - state.started_at > STEADY {
+            if now - state.started_at > STEADY && process.has_begun() {
                 state.problem.clear();
+                state.in_vain = 0;
             }
             state.events.clone()
         };
         let news = events.filter(|_| process.waiting() <= MOST_WAITING).map(|events| events.poll()).unwrap_or_default();
         for News { kind, mut message } in news {
             if kind == "subscription_closed" {
-                self.crashed(now, "is too slow for its events", Some("was too slow for its events"));
-                return;
+                return Some(Trouble { how: End::Itself, at: now, why: "is too slow for its events".to_owned(), told: Some("was too slow for its events".to_owned()) });
             }
             if let (Some(hide), "problem" | "problem_ended") = (&self.given.hide, kind.as_str())
                 && let Json::Object(message) = &mut message
@@ -547,6 +636,12 @@ impl Running {
         } else {
             process.send_state(&told.look.0.of(&self.portion));
         }
+        // Nothing can be handed over between the start above and this, which would come twice or before something older: only a page shuts plugins in, and there the program does one call at a time to its end
+        let handed = if begins { locked(&self.state).handed.clone() } else { None };
+        if let Some(data) = handed {
+            process.send(&send::handed(data)); // after the first state, as when it came
+        }
+        None
     }
 
     fn start(&self, now: f64) -> Result<Arc<dyn Run>, String> {
@@ -582,6 +677,9 @@ impl Running {
             let mut state = locked(&self.state);
             if state.on && !state.closed {
                 (state.process, state.told_look, state.started_at) = (Some(process.clone()), None, now);
+                if std::mem::take(&mut state.comes_back) && self.whose != Whose::Program {
+                    state.again += 1;
+                }
             }
             !state.on || state.closed
         };
@@ -609,44 +707,74 @@ impl Running {
 
     /// It never began, and not by a fault of its own. It stays on, however often that comes.
     fn put_off(&self, now: f64, why: &str) {
-        self.forget();
-        {
+        self.forget(now);
+        let wait = {
             let mut state = locked(&self.state);
-            state.start_at = now + TRY_AGAIN;
-            state.problem = format!("{} could not be loaded: {why}", self.manifest.title);
-        }
-        let told = format!("could not be loaded: {why}; trying it again in {TRY_AGAIN} seconds");
+            let wait = (TRY_AGAIN * 2f64.powi(state.in_vain)).min(TRY_AGAIN_AT_MOST);
+            (state.start_at, state.in_vain) = (now + wait, state.in_vain.saturating_add(1));
+            state.problem = format!("{} could not be loaded: {why} LeafPeek tries it again. If that does not help, load the page anew.", self.manifest.title);
+            wait
+        };
+        self.listens();
+        let told = format!("could not be loaded: {why}; trying it again in {wait} seconds");
         self.say(vec![told.clone()], None);
         self.tell(Level::Warning, told);
     }
 
-    /// `why` is what the player is shown after its title; `told`, what its log says; None for how the program ended, which is known only once it was collected.
-    fn crashed(&self, now: f64, why: &str, told: Option<&str>) {
-        let process = self.forget();
+    /// It is started again later: what happens until then waits for it, as at LeafPeek's start. Nothing of that was sent to the run before, so it cannot be counted twice. A subscription has limits of
+    /// its own. Programs are subscribed only when they start, as ever.
+    fn listens(&self) {
+        if self.whose != Whose::Program && self.on() {
+            let events = (self.given.subscribe)(&self.manifest.events);
+            locked(&self.state).events = Some(events);
+        }
+    }
+
+    /// How it stands, for the rule of `blame.rs`.
+    fn stands(&self) -> Stands {
+        let state = locked(&self.state);
+        Stands { whose: self.whose, runs: state.on && state.process.is_some(), ran_until: state.ran_until, past: state.past.clone() }
+    }
+
+    /// Ends its run and does what was judged. `trouble`: what was wrong with it; None for one that is stopped because of another one's end.
+    fn over(&self, now: f64, then: Then, trouble: Option<Trouble>) {
+        let process = self.forget(trouble.as_ref().map_or(now, |trouble| trouble.at));
         if let Some(process) = &process {
             process.end(0.0);
         }
-        let told = told.map(str::to_string).or_else(|| process.as_ref().map(|process| process.how_it_ended())).unwrap_or_else(|| why.to_string());
-        let then = {
-            let mut state = locked(&self.state);
-            state.crashes.push_back(now);
-            while state.crashes.front().is_some_and(|&first| first < now - PERIOD) {
-                state.crashes.pop_front();
+        let title = &self.manifest.title;
+        let (why, how) = match trouble {
+            Some(Trouble { why, told, .. }) => {
+                let told = told.or_else(|| process.as_ref().map(|process| process.how_it_ended())).unwrap_or_else(|| why.clone());
+                (format!("{title} {why}"), format!("crashed: {told}"))
             }
-            let wait = 1u32 << (state.crashes.len() - 1).min(CRASHES);
-            state.start_at = now + f64::from(wait);
-            state.problem = format!("{} {why}", self.manifest.title);
-            if state.crashes.len() >= CRASHES {
-                state.on = false;
-                state.problem += ", and was turned off";
-                format!("turned off after {CRASHES} crashes in {} minutes", PERIOD / 60.0)
-            } else {
-                format!("starting it again in {wait} seconds")
-            }
+            None => (String::new(), "stopped: other plugins ended while it ran, and it may have used too much memory".to_owned()),
         };
+        let ends = if self.whose == Whose::Program { "crashes" } else { "ends" };
+        const FOR_GOOD: &str = "it stays off until the player turns it on again";
+        let (problem, next) = match then {
+            Then::Again(0.0) => (why, "starting it again at once".to_owned()),
+            Then::Again(wait) if self.whose != Whose::Program => (format!("{why}. It starts again {wait} seconds after that."), format!("starting it again in {wait} seconds")),
+            Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
+            Then::Off(Why::Often(count)) => (why + ", and was turned off", format!("turned off after {count} {ends} in 10 minutes")),
+            Then::Off(Why::DidNotStart) => (why, FOR_GOOD.to_owned()),
+            Then::Off(Why::Silent) => {
+                (format!("{title} ended without a word, and was turned off. It may have used too much memory. Start it again if you trust it."), FOR_GOOD.to_owned())
+            }
+            Then::Off(Why::OthersEnded) => (OTHERS_ENDED.to_owned(), FOR_GOOD.to_owned()),
+        };
+        {
+            let mut state = locked(&self.state);
+            state.problem = problem;
+            match then {
+                Then::Again(wait) => (state.start_at, state.comes_back) = (now + wait, true),
+                Then::Off(_) => (state.on, state.comes_back, state.handed) = (false, false, None),
+            }
+        }
+        self.listens();
         // Written once the run's output has ended (at most a second), on another thread: never on the host's step
-        self.say(vec![format!("crashed: {told}"), then.clone()], process);
-        self.tell(Level::Warning, format!("crashed: {told}; {then} (its log is {})", self.log_shown()));
+        self.say(vec![how.clone(), next.clone()], process);
+        self.tell(Level::Warning, format!("{how}; {next} (its log is {})", self.log_shown()));
     }
 }
 
@@ -724,12 +852,42 @@ impl Plugins {
     }
 
     fn pass(&self, now: f64, told: &Told) {
-        for plugin in &self.all {
-            if *locked(&self.closed) {
-                return; // a step the host stopped waiting for, going on after `close`: it touches nothing
-            }
-            plugin.step(now, told);
+        let is_closed = || *locked(&self.closed); // a step the host stopped waiting for, going on after `close`: it touches nothing
+        if is_closed() {
+            return;
         }
+        // One that a page shuts in can end all others of its kind with it. So they are judged together, and before any is started again
+        let shut_in = self.all.iter().enumerate().filter(|(_, plugin)| plugin.whose != Whose::Program);
+        self.judge(now, shut_in.filter_map(|(at, plugin)| Some((at, plugin.trouble(now)?))).collect());
+        for (at, plugin) in self.all.iter().enumerate() {
+            if is_closed() {
+                return;
+            }
+            if let Some(trouble) = plugin.step(now, told) {
+                self.judge(now, vec![(at, trouble)]);
+            }
+        }
+    }
+
+    /// Ends, stops and starts again as `blame.rs` says.
+    fn judge(&self, now: f64, mut troubles: Vec<(usize, Trouble)>) {
+        if troubles.is_empty() {
+            return;
+        }
+        let ended: Vec<Ended> = troubles.iter().map(|(plugin, trouble)| Ended { plugin: *plugin, how: trouble.how, at: trouble.at }).collect();
+        let mut stands: Vec<Stands> = self.all.iter().map(|plugin| plugin.stands()).collect();
+        for (at, then) in judge(now, &mut stands, &ended) {
+            let (Some(plugin), Some(stands)) = (self.all.get(at), stands.get_mut(at)) else { continue };
+            locked(&plugin.state).past = std::mem::take(&mut stands.past);
+            let trouble = troubles.iter().position(|(plugin, _)| *plugin == at).map(|found| troubles.swap_remove(found).1);
+            plugin.over(now, then, trouble);
+        }
+    }
+
+    /// The host was made anew after a fault of LeafPeek's own, and the runs before it were ended just now. A plugin from a file waits as after any other end.
+    pub fn rest(&self) {
+        let until = (self.clock)() + REST;
+        self.all.iter().filter(|plugin| plugin.whose == Whose::File).for_each(|plugin| locked(&plugin.state).start_at = until);
     }
 
     /// Whether a plugin that is on asked for every picture.

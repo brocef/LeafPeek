@@ -74,14 +74,26 @@ test("a picture that the browser copies has a room that no other call uses, and 
 test("LeafPeek is started with the plugins' files where there are any, and what a plugin says goes in as it came", () => {
   answers = (asked) => asked;
   const calls = vi.spyOn(Running.prototype, "call");
-  const file = 'a "file"', { plugins, make } = programOf(null as unknown as WebAssembly.Module, [file]);
-  expect(plugins).toEqual([file]);
+  const file = 'a "file"', { plugins, make } = programOf(null as unknown as WebAssembly.Module, [file, "another"], [1]);
+  expect(plugins).toEqual([file, "another"]);
   const called = make(false);
+  make(true, true);
   programOf(null as unknown as WebAssembly.Module).make(true);
-  expect(calls.mock.calls).toEqual([["start", "a web page", false, [file]], ["start", "a web page", true]]);
+  expect(calls.mock.calls).toEqual([["start", "a web page", false, [file, "another"], [1], false], ["start", "a web page", true, [file, "another"], [1], true], ["start", "a web page", true]]);
   expect(called.heard(3, '{"é":"\\n"}')).toBe('{"é":"\\n"}');
-  expect(called.plugin_gone(3, "ended", "why", [])).toBe('["plugin_gone",3,"ended","why",[]]');
+  expect(called.plugin_gone(3, "silent", "why", [], 2.5)).toBe('["plugin_gone",3,"silent","why",[],2.5]');
   calls.mockRestore();
+});
+
+test("of a plugin's text no more goes in than LeafPeek takes, and one that was cut is still too long for it", () => {
+  const running = made();
+  let bytes = 0;
+  answers = (asked) => { bytes = new TextEncoder().encode(asked).length; return ""; };
+  for (const [text, least, most] of [["x".repeat(1_000_000), 1_000_000, 1_000_000], ["\ud55c".repeat(333_333), 999_999, 999_999], ["\ud55c".repeat(1_000_000), 1_000_001, 1_000_004], ["\ud83c\udf41".repeat(500_000), 1_000_001, 1_000_004], ["", 0, 0]] as const) {
+    buffer = new ArrayBuffer(1_100_000);
+    running.heard(1, text);
+    expect([bytes >= least, bytes <= most], text.slice(0, 2)).toEqual([true, true]);
+  }
 });
 
 test("a call that is refused says why, and the next one is made", () => {

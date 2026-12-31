@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
@@ -110,6 +110,8 @@ describe("readView", () => {
   it("leaves out a plugin whose name is not text, and gives a title that is not text the name", () => {
     const view = readView({ plugins: [{ name: 3 }, "x", { name: "a", title: 7, on: "yes", problem: null }] });
     expect(view.plugins.map((p) => [p.name, p.title, p.on, p.problem, p.own_page])).toEqual([["a", "a", false, "", false]]);
+    const again = [6, 0, -1, 1.5, "6", null, undefined].map((started_again) => readView({ plugins: [{ name: "a", started_again }] } as never).plugins[0].started_again);
+    expect(again).toEqual([6, 0, 0, 0, 0, 0, 0]);
     expect(view.plugins[0].settings).toEqual({});
     expect(view.plugins[0].panel).toEqual([]);
   });
