@@ -3,9 +3,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use plugin::{Around, Runner};
@@ -13,6 +11,7 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 use types::{Json, Object};
 
+use super::folder::Folder;
 use crate::analyzer::Analyzer;
 use crate::db::{Answer, Db};
 use crate::field::Field;
@@ -22,10 +21,11 @@ pub type Tables = BTreeMap<String, Vec<Json>>;
 
 /// Another program that has the database open too.
 struct Other {
-    folder: PathBuf,
     connection: Db,
     /// What it has begun.
     held: Option<String>,
+    /// Behind everything that has the database open, so that it goes last.
+    _folder: Folder,
 }
 
 impl Other {
@@ -46,12 +46,7 @@ impl Other {
     }
 }
 
-impl Drop for Other {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder); // the system clears what cannot be removed
-    }
-}
-
+/// The plugin and the store stand before `other`, whose folder goes when both have closed the database.
 pub struct Evening {
     runner: Runner<Analyzer>,
     store: Rc<Store>,
@@ -138,11 +133,9 @@ fn into(log: &Arc<Mutex<Vec<String>>>) -> Box<dyn FnMut(&str) + Send> {
 
 /// A store on a file of its own, for which it never waits, and another connection to it.
 fn on_file(database: Option<&Json>, refuses: Option<&str>, now: Rc<dyn Fn() -> f64>) -> Result<(Store, Other), String> {
-    static MADE: AtomicUsize = AtomicUsize::new(0);
     let said = |error: rusqlite::Error| error.to_string();
-    let folder = std::env::temp_dir().join(format!("leafpeek-evening-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let path = folder.join("scans.sqlite3");
+    let folder = Folder::new("evening")?;
+    let path = folder.path().join("scans.sqlite3");
     if let Some(database) = database {
         made(database, Connection::open(&path).map_err(said)?)?;
     }
@@ -152,7 +145,7 @@ fn on_file(database: Option<&Json>, refuses: Option<&str>, now: Rc<dyn Fn() -> f
         let sql = format!("create trigger refuses before insert on visits when new.seller = '{seller}' begin select raise(abort, 'no visits of this seller'); end");
         connection.run(&sql).map_err(|error| error.to_string())?;
     }
-    Ok((store, Other { folder, connection, held: None }))
+    Ok((store, Other { connection, held: None, _folder: folder }))
 }
 
 impl Evening {

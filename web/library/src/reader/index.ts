@@ -2,7 +2,7 @@
 // which goes with the reader's files (docs/browser-reader.md), and no page imports it.
 export { BROKE_AT_ITS_END } from "./broke.js";
 export { heldElsewhere, onTaken, whenFree } from "./hold.js";
-export { MOST_KEPT } from "./keeping.js";
+export { FILE_TOO_LARGE, MOST_KEPT } from "./keeping.js";
 export type { Answer } from "./keeping.js";
 export { BrowserReader, SLOW } from "./reader.js";
 export type { PictureAnswer, PictureWish, ReaderOptions, ReaderState, ReadShare, TakenPicture } from "./reader.js";

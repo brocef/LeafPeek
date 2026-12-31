@@ -74,6 +74,11 @@ describe("a file of the reader", () => {
     }
   });
 
+  it("the frame for plugins has one policy and not two", async () => {
+    const { headers } = await ask("/reader/v1/plugin-frame.html");
+    expect(headers["content-security-policy"]).toBe("default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"); // Node puts a comma between two
+  });
+
   it("worker.js, asked whether it is still right, comes with its policy and without its content", async () => {
     const { headers } = await ask("/reader/v1/worker.js");
     const again = await ask("/reader/v1/worker.js", { "if-none-match": headers.etag! });

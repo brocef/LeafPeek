@@ -733,25 +733,32 @@ fn what_takes_pictures_lets_macos_ask_once_and_says_what_to_do_and_doctor_only_l
 #[test]
 fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
     let folder = Folder::new();
-    let begin = || {
-        let run = run(&folder.0, &["run", "--port", "0"]);
-        run.lines.recv_timeout(PATIENCE).unwrap();
-        run.lines.recv_timeout(PATIENCE).unwrap();
-        run
-    };
+    let start = || run(&folder.0, &["run", "--port", "0"]);
+    let begins = |run: &common::Run| (0..2).all(|_| run.lines.recv_timeout(PATIENCE).is_ok());
     let end = |run: common::Run| {
         run.asked.store(true, Ordering::SeqCst);
         assert_eq!(run.ended.join().unwrap(), 0);
     };
-    let first = begin();
-    let second = run(&folder.0, &["run", "--port", "0"]);
+    let first = start();
+    assert!(begins(&first), "{}", first.errors.lock().unwrap());
+    let second = start();
     assert_eq!(second.ended.join().unwrap(), 1);
     let says = "LeafPeek already runs with the folder ~, and two would spoil each other's records: shut that one down first, then start this one again.\n";
     assert_eq!(*second.errors.lock().unwrap(), says);
     assert_eq!(run(&folder.0, &["items"]).ended.join().unwrap(), 0);
     end(first);
-    when("the folder is still held", || files::Disk.hold(&folder.0.join("running.lock"), false).ok()); // as with the page's port above
-    end(begin()); // the file that is left over holds nothing
+    // The files that are left over hold nothing. But the tests are one program: a plugin that another test is starting holds what is open here, until its own program
+    // is loaded. So a start can be refused for a moment, with that sentence alone. A look at the lock before the start would not do: LeafPeek holds two, and the look one more
+    let next = when("the folder is still held", || {
+        let next = start();
+        if begins(&next) {
+            return Some(next);
+        }
+        assert_eq!(*next.errors.lock().unwrap(), says);
+        assert_eq!(next.ended.join().unwrap(), 1);
+        None
+    });
+    end(next);
 }
 
 /// The first one goes on with the settings that it has read, and the second one finds the new data folder free.

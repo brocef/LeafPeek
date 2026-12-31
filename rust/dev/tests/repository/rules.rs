@@ -22,6 +22,29 @@ fn a_forbidden_call_and_a_package_that_nobody_approved_are_found() {
     assert!(ends("Cargo.toml") && ends("lib.rs"), "{} found", found.len());
 }
 
+/// Written in two parts, so that the check does not find them here.
+#[test]
+fn moving_the_mouse_on_a_mac_and_its_other_ways_to_send_input_are_found() {
+    let names = [
+        concat!("CGWarpMouse", "CursorPosition"),
+        concat!("CGDisplayMoveCursor", "ToPoint"),
+        concat!("CGAssociateMouseAndMouse", "CursorPosition"),
+        concat!("IOHIDSetMouse", "Location"),
+        concat!("IOHIDPost", "Event"),
+        concat!("CGPostMouse", "Event"),
+        concat!("CGPostKeyboard", "Event"),
+        concat!("CGPostScrollWheel", "Event"),
+        concat!("CGEventTapPost", "Event"),
+        concat!("AXUIElementPostKeyboard", "Event"),
+        concat!("CGEvent::tap", "_post_event"), // as Rust's own package calls it
+    ];
+    let folder = Folder::new("rules-mac");
+    folder.write("approved.toml", read(&top().join("rust/approved.toml")));
+    folder.write("a/src/lib.rs", names.map(|name| format!("    unsafe {{ {name}(point) }};\n")).concat());
+    let found: Vec<(usize, String)> = scan(&folder.0, &Rules::new().unwrap()).unwrap().into_iter().map(|(_, found)| (found.line, found.name)).collect();
+    assert_eq!(found, (1..).zip(names.map(str::to_owned)).collect::<Vec<_>>());
+}
+
 /// `unsafe` is denied for the whole workspace, and a package can allow it for itself. Only the four that speak with the system may, and the two files that
 /// a web page calls.
 #[test]

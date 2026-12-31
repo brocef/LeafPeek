@@ -150,7 +150,7 @@ reviewed by a person like the platform layer. How the two know each other is in 
   process-memory functions, functions that ask about another process or its network connections (such as
   `GetWindowThreadProcessId` and `GetExtendedTcpTable` on Windows, the Windows Runtime's `AppDiagnosticInfo`, and the
   `psutil` package with its `process_iter`, `memory_maps` and `net_connections`), and functions that send input or messages,
-  such as `CGEventPost` and `CGEventPostToPid` on Mac and `SendInput`, `PostMessage`, `PrintWindow`, `GetWindowText` and
+  such as `CGEventPost`, `CGEventPostToPid` and `CGWarpMouseCursorPosition` on Mac and `SendInput`, `PostMessage`, `PrintWindow`, `GetWindowText` and
   `GetWindowTextLength` on Windows. Windows functions
   that take text have two forms ending in `A` or `W` (`PostMessageW`), and each name is found in both. Functions used only
   to *listen* for hotkeys are not on the list: on Windows that is `RegisterHotKey`, while `SetWindowsHookEx`, which watches
