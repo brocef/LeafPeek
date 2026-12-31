@@ -121,6 +121,26 @@ None was wrong. How evenly the pictures of a real share come is not known.
 
 Leaving out single pictures or whole stretches, as the tests of LeafPeek's own capture do, was not tried here. The one opening that is lost off the blocks is the first of `to-sell-equipment`; why was not looked into.
 
+## Measured again with the finished readers
+
+**Made pictures,** in each of the eight ways the same: 6 of 6 openings at every picture and 7 of 12 at every second, none wrong. Off the blocks one opening was lost in the trial; it was not looked into which of the changes since then brought it back. With any one picture missed 431 of 436 give the same openings; with 32,713 stretches missed and in 9,000 runs with pictures missed at random none was wrong.
+
+| Pictures a second | Each early or late by up to | Known |
+|---|---|---|
+| 2 | 0 s | 58 % |
+| 2 | 0.1 s | 21 % |
+| 3 | 0.1 s | 80 % |
+| 4 | 0.05 s | 98 % |
+| 4 | 0.1 s | 94 % |
+
+Each line has 1,200 made openings.
+
+**The window** is found in 49 of 546 stored pictures, its box told in 49.
+
+**Real pictures:** 7 of 22 openings known, the same as above, none wrong. With the closed hand looked for over the shop and the inventory alone it was 6: in the picture before the window opened, the hand with the Black Justice Cape was left of the shop.
+
+**Two learned pictures of one item:** `fbcadebcb29adda5` has the same pixels as the shipped Black Kitty, before another ground of the slot.
+
 ## Time
 
 A whole real picture of the own shop, on the Mac, in half of the pictures: 9 ms before, 26 ms with both windows' readers. Nearly all of it is the search for the hand:
@@ -131,7 +151,18 @@ A whole real picture of the own shop, on the Mac, in half of the pictures: 9 ms 
 | The rectangle round shop and inventory | 9.3 ms | 11.6 ms |
 | The inventory alone | 2.1 ms | 2.7 ms |
 
-In WebAssembly it was not measured.
+That was the first trial, in a program.
+
+**In a web page** (criterion 11), with the finished reader built for the web, in Chromium without a window on the owner's Mac, and all that the Market Analyzer needs. Two rounds of each, in milliseconds. The computer was busy with other work: its load was 13 at the start and 8 at the end. That can only have made it slower.
+
+| | Half of the pictures | 95 of 100 |
+|---|---|---|
+| Own shop, 164 pictures, without the two readers | 13.1 and 12.5 | 19.4 and 17.9 |
+| Own shop, with them | 24.4 and 22.6 (at most 30 wanted) | 29.9 and 28.8 (at most 70 wanted) |
+| Other shops, 329 pictures, without them | 10.3 and 10.1 | 12.4 and 12.2 |
+| Other shops, with them | 10.1 and 10.0 (at most 1 more wanted) | 12.2 and 12.1 |
+
+The dragged item takes 10 of them with the closed hand looked for in the whole picture, and 6 with the rectangle round the shop and the inventory.
 
 ## Not measured
 

@@ -977,7 +977,7 @@ plugin.run()
   - `bundle`: `True` while the box "SELL IN A BUNDLE" is ticked, `False` while it is not, `None` while the pointer covers the words that tell it.
   - `room`: how many pixels of the game's interface there are to the right of the window and below it.
   - Where the window is: `state.areas["to_sell"]`. A window partly outside the picture, at its left or upper edge, has an area with the reason `off_screen`, and its value is not `visible`.
-  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+  - From a browser's screen sharing it is read only with the interface at double size, and not beside another player's shop. LeafPeek 0.3 and older do not have it.
 
 - `state.values["dragged_item"]` tells, while the inventory is open and a player's shop is in sight, what can be known of an item that the player drags out of it. Slots are counted row by row from 0.
   - `hand`: the form of the pointer's hand, such as `"closed"`, the only one that drags. `mouse`: the slot it points at, or `None`. `tab`, and `part`, which is `inventory_part` as text.
@@ -985,7 +985,9 @@ plugin.run()
   - `description`: whether an item's description is open. Then nothing is said of a dragged item, and `described` is the picture of the item in that description.
   - A picture is a text of 18 rows with 28 pixels each, every pixel with 6 hexadecimal digits for blue, green and red, or `------` where a slot shows no item.
   - One state alone does not tell which item is dragged. The Market Analyzer follows several, by the rule in docs/design.md (12.5).
-  - It is not read from a browser's screen sharing. LeafPeek 0.3 and older do not have it.
+  - `near`: `True` where the colours are only near the game's, as from a browser. Two pictures of one item then differ a little, so compare them by how far they are off in the mean. More slots fit there, since items that differ in colour alone fit each other.
+  - `at_description`: from a browser, whether the mouse is where the open description puts it. `None` without a description or without a hand, and in LeafPeek's own capture, where `mouse` in `equipment_numbers` says it. A description at the picture's edge does not stand beside the mouse, so there it can be `False` though all is well.
+  - From a browser's screen sharing it is read only with the interface at double size, and not beside another player's shop. `hand` is then `None` for any hand but a closed one while no description is open. LeafPeek 0.3 and older do not have it.
 
 ## What your plugin reads
 

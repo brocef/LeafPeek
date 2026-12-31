@@ -47,7 +47,9 @@ The same question as today: could this slot's item, half see-through, be what is
 - The limit is on the generous side on purpose. A slot that fits too much costs only an answer. One ruled out wrongly could give a wrong one.
 - **Items that differ in colour alone now fit each other.** Then the hand must be seen on the slot, as with a Red and an Orange Potion today.
 
-**What is left out:** the hand with one pixel round it, and pixels near the slot's empty colour or its shadow, within 14 in a channel.
+**What is left out:** the hand with one pixel round it, and pixels near the slot's empty colour or its shadow, within 20 in a channel.
+
+*Corrected while building:* it was 14. Off the blocks of colour an item's strong colour runs into the empty ground beside it. Such a pixel passed for the item's own, and ruled the item's own slot out in 17 of 808 made drags of the shipped items. With 20 it is 4, at the price of one more look-alike that fits. Lined up, none was ruled out either way.
 
 **A slot in plain sight:** its four corners, within 3 in brightness and 24 in a channel.
 
@@ -96,10 +98,10 @@ So this goes wrong: A's window is open; the player cancels it and picks up B, wh
 What counts is the time in a web page. It was measured there, in the reader built for the web. Where the hand is looked for decides it:
 
 - **With a description open,** in the inventory first. Only without a hand there, in the rectangle round shop and inventory.
-- **With none,** for the closed hand alone, in that rectangle. Where one is found, all forms are asked at that place, since another can look like it. Any other hand means the same to the rule as none, so `hand` stays empty then.
+- **With none,** for the closed hand alone, in the whole picture. Where one is found, all forms are asked at that place, since another can look like it. Any other hand means the same to the rule as none, so `hand` stays empty then.
 - **In another player's shop,** seen by its buttons BUY ITEM or SELLER INFO, neither the window nor the hand is looked for. Nothing can be sold there.
 
-A hand outside of the rectangle is no hand: the note of the drag ends, and nothing is shown.
+*Corrected while building:* the closed hand was to be looked for in the rectangle alone, and one outside to count as none. In one of the 7 real openings of criterion 7, that of the Black Justice Cape, the hand passed left of the shop, and the item was lost. So that criterion and the rectangle could not both hold. The whole picture takes 4 ms more, and criterion 11 holds with it: 24 ms in half of the pictures and 30 in 95 of 100.
 
 **Rejected:** not looking for the hand while "To sell" is open. The rule above needs it.
 

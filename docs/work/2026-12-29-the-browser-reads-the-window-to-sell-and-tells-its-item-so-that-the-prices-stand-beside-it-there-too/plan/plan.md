@@ -50,13 +50,13 @@ The item on "Character Info" (`2026-12-29-the-browser-takes-a-seller-s-whole-nam
   - the fit by brightness alone, the pixels left out, and the corners, as the spec says;
   - the description's picture through `picture::colours::as_sent`, its column by the sum of squares;
   - the open tab and an empty slot asked as a browser's picture (lines 98 and 182);
-  - the hand looked for as the spec's section "Time" says, for which `reader/src/pointer.rs` gets a search for the closed form alone;
+  - the hand looked for as the spec's section "Time" says, for which `reader/src/pointer.rs` gets a search for the closed form alone (over the whole picture, corrected while building);
   - nothing looked for in another player's shop;
   - `at_description` by `hovered_points`, for which `reader/src/descriptions/edge.rs` lends its distance `HAND_OFF`.
 - `reader/src/descriptions/edge.rs`: `mouse` goes on giving nothing in a browser.
 - `reader/tests/dragged_item.rs`: criterion 3; criterion 8 in a browser's pictures; the test that nothing is read from a browser goes.
 - `web/plugin-kit/src/values.ts`, `web/plugin-kit/src/fields.ts`: the two fields. `dev/src/kit_states.rs` gets them too, and `cargo dev kit-states` writes `web/plugin-kit/test/answers/states.ts` anew. Then `npm run build:kit`.
-- `dev/tests/pace.rs`, `dev/src/played/`: only where they build the value field by field and no longer compile. **No line of a book changes.** `dev/src/newer.rs` takes `dragged_item` out as a whole already.
+- `dev/tests/pace.rs`, `dev/src/played/`: only where they build the value field by field and no longer compile. **No line of Python's books changes.** *Corrected while building:* `market-played.jsonl.gz` is not Python's. It holds what the host sends now, so it is written anew with the two fields, and has a browser's drags besides. In two comparisons with Python (`dev/src/engine.rs`, `tests/browser/as-python.test.mjs`) a picture from a browser shows the inventory beside a shop, and what is now read there is taken out by name. `dev/src/newer.rs` takes `dragged_item` out as a whole already.
 
 **Planted faults:** ask single channels too, with a limit of 40; count a slot with a covered corner as ruled out; one place in place of four; look for the hand in the inventory alone during a drag; take an open hand for a closed one.
 

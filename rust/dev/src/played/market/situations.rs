@@ -92,8 +92,9 @@ fn to_sell() -> Vec<Run> {
 }
 
 /// `dragged_item`: which slots can be the item's, picture by picture.
-fn drags() -> Run {
-    let mut one = Evening::new("dragged: what settles the item and what does not");
+fn drags(browser: bool) -> Run {
+    let mut one = Evening::new(format!("dragged: what settles the item and what does not{}", if browser { ", from a browser" } else { "" }));
+    one.browser = browser;
     let stocked = with(&own(false, &[("Garnet", 760, 1, 1)]));
     let twin = (9, BAZLUD);
     let on = |item, slot, at_edge| Scene { mouse: Some(Mouse::Slot(item, slot, at_edge)), ..stocked.clone() };
@@ -107,7 +108,7 @@ fn drags() -> Run {
     // Something lies over the whole slot, so its picture says nothing of the item in it
     let mut under_all = away(&[(8, BAZLUD)]);
     under_all.hand.iter_mut().flat_map(|hand| &mut hand.fits).for_each(|slot| slot.picture = "------".repeat(3));
-    let drags: [&[Scene]; 15] = [
+    let drags: [&[Scene]; 16] = [
         &[on(BAZLUD, 8, false), under_all],
         &[on(BAZLUD, 8, false), slot(), away(&[(8, BAZLUD), twin])],
         &[on(BAZLUD, 8, false), away(&[(8, BAZLUD), twin])],
@@ -119,6 +120,7 @@ fn drags() -> Run {
         &[on(BAZLUD, 8, false), slot(), other_tab],
         &[on(BAZLUD, 8, false), slot(), scrolled],
         &[on(BAZLUD, 8, false), slot(), stocked.clone(), away(&[(8, BAZLUD)])],
+        &[on(BAZLUD, 8, true), slot(), away(&[(8, BAZLUD)])], // enough, but not from a browser
         &[on(BAZLUD, 8, true), slot(), away(&[(8, BAZLUD), twin])],
         &[on(BAZLUD, 8, true), on(BAZLUD, 8, true), slot(), away(&[(8, BAZLUD), twin])],
         &[on(CLEAN_BAZLUD, 8, true), on(BAZLUD, 8, true), slot(), away(&[(8, BAZLUD), twin])],
@@ -130,6 +132,15 @@ fn drags() -> Run {
         one.see(0.25, &Scene { hand: Some(hand(BAZLUD, None, &[(3, BAZLUD)], &[])), to_sell: Some((TO_SELL, None)), ..stocked.clone() });
         one.watch(0.5, &stocked);
     }
+    // The next item is picked up while its description still stands, and its window opens before any picture without one
+    one.drag(BAZLUD, stocked.shop.as_ref(), TO_SELL, Some(true));
+    let mut next = on(DOLL, 3, false);
+    next.to_sell = Some((TO_SELL, Some(false)));
+    one.closed = true;
+    one.see(0.25, &next);
+    one.closed = false;
+    one.watch(0.5, &Scene { to_sell: Some((TO_SELL, Some(false))), ..stocked.clone() });
+    one.watch(0.5, &stocked);
     // Pictures that are too far apart say nothing of each other
     for apart in [0.6, 0.61, 0.625] {
         for scene in [on(BAZLUD, 8, false), slot(), away(&[(8, BAZLUD)]), Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() }] {
@@ -785,7 +796,7 @@ fn spots() -> Vec<Run> {
 
 pub fn runs() -> Vec<Run> {
     let mut runs = to_sell();
-    runs.extend([drags(), scrolled()]);
+    runs.extend([drags(false), drags(true), scrolled()]);
     runs.extend(unnamed());
     runs.extend(looks_at_the_limits());
     runs.extend(character_info());
