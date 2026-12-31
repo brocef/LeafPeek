@@ -20,6 +20,10 @@ const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
 const WITHHELD: [&str; 2] = ["player_shop.seller_letters", "character_info.seller"];
 /// The host's two sentences that list panels, by their words before the lists.
 const SENTENCES: [&str; 2] = ["what is read: ", "must be `all` or a list of "];
+/// In a report's `readings.json` and in a line of the events: of which sort the pictures are. Python knew one sort alone.
+const PICTURES: &str = "\"pictures\": \"exact\"";
+/// In the list of a task file's fields.
+const NEW_FIELD: &str = ", pictures";
 /// Before the panels that are not read, in the first of them.
 const LEFT_OUT: &str = "needs it: ";
 /// A report counts the values that were not read.
@@ -72,6 +76,66 @@ pub const IN_PROTOCOL: &[Difference] = &[
     ("changed: new shapes: shapes.4.size, other 5", "", Rust::Is(NEW), SMALLEST_LABEL),
 ];
 
+/// The Development plugin's request for the message `tasks`. Python's read the disk itself.
+pub fn asks_for_tasks(asked: &Json) -> bool {
+    asked.object().is_some_and(|fields| fields.len() == 2) && asked.get("type").and_then(Json::text) == Some("collect") && asked.get("kind").and_then(Json::text) == Some("tasks")
+}
+
+/// The message `tasks` with what Python's plugin had read by then. It read the task files, and looked for results without one, only at its start; and after an answer it counted that answer's task
+/// alone, and that not after each. `now` tells of everything as it is.
+pub fn as_python_read(before: &Json, now: &Json, answer: &Json) -> Json {
+    let word = |name: &str| answer.get(name).and_then(Json::text).unwrap_or_default();
+    let (kind, status, task) = (word("kind"), word("status"), word("task"));
+    let counts = kind == "discard" || kind != "report" && matches!(status, "saved" | "failed");
+    let now = now.get("tasks").and_then(Json::list).unwrap_or_default();
+    each_task(before, |id, listed| {
+        if counts
+            && id == task
+            && let Some(newer) = now.iter().find(|one| one.get("id").and_then(Json::text) == Some(id))
+        {
+            ["count", "newest"].iter().for_each(|&name| listed.set(name, newer.get(name).cloned().unwrap_or(Json::Null)));
+        }
+    })
+}
+
+/// The message with what the results that it offers hold now, as `about` says of a task's result: Python's plugin looked into one when Discard Last was pressed.
+pub fn as_python_looked(before: &Json, about: impl Fn(&str, &str) -> String) -> Json {
+    each_task(before, |id, listed| {
+        if let Some(Json::Object(newest)) = listed.get_mut("newest")
+            && let Some(name) = newest.get("name").and_then(Json::text).map(str::to_owned)
+        {
+            newest.set("about", about(id, &name));
+        }
+    })
+}
+
+fn each_task(before: &Json, change: impl Fn(&str, &mut Object)) -> Json {
+    let mut told = before.clone();
+    if let Json::Object(told) = &mut told
+        && let Some(Json::List(tasks)) = told.get_mut("tasks")
+    {
+        for listed in tasks {
+            if let Json::Object(listed) = listed
+                && let Some(id) = listed.get("id").and_then(Json::text).map(str::to_owned)
+            {
+                change(&id, listed);
+            }
+        }
+    }
+    told
+}
+
+/// What the plugin answers to an answer of the host and to the message `tasks` right after it, with the last drawing alone: Python's drew once, with both. A wrong drawing in between is not
+/// noticed here; the plugin's own tests look at it.
+pub fn last_drawing(mut first: Vec<Json>, then: Vec<Json>) -> Vec<Json> {
+    let draws = |one: &Json| one.get("type").and_then(Json::text) == Some("draw");
+    if then.iter().any(draws) {
+        first.retain(|one| !draws(one));
+    }
+    first.extend(then);
+    first
+}
+
 /// Leaves out the differences that are this sentence's alone, and says once that it did.
 pub fn but_for_nothing_yet(found: &mut Vec<(String, String)>) {
     let wanted = format!("Python \"{NOTHING_YET}.\", Rust \"{NOTHING_YET} or the shop's title.\"");
@@ -119,6 +183,8 @@ fn without(answer: &Json, reported: usize) -> Json {
     match answer {
         Json::Text(text) => {
             let withheld = WITHHELD.iter().flat_map(|field| [",\r\n  ", ",\n  ", ", "].map(|before| format!("{before}\"{field}\"")));
+            let pictures = [", ", ",\n ", ",\r\n "].map(|before| format!("{before}{PICTURES}"));
+            let withheld = withheld.chain(pictures).chain([NEW_FIELD.to_owned()]);
             let text = reports().chain(withheld).fold(text.clone(), |text, report| text.replace(&report, ""));
             let text = if SENTENCES.iter().any(|words| text.contains(words)) { unlisted(&text) } else { text };
             fewer(&text, reported).unwrap_or(text).into()
@@ -130,7 +196,13 @@ fn without(answer: &Json, reported: usize) -> Json {
         Json::Object(fields) => {
             let newer = |name: &str, value: &Json| NAMES.contains(&name) && not_found(value) || name == "elements" && *value == ELEMENTS.into() && fields.has("minimap_right");
             let from = |name: &str, value: &Json| name == "from" && matches!(value.text(), Some("leafpeek" | "file")) && fields.has("short_title") && fields.has("problem");
-            fields.iter().filter(|(name, value)| !newer(name, value) && !from(name, value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
+            let pictures = |name: &str, value: &Json| name == "pictures" && value.text() == Some("exact") && fields.has("font_set");
+            fields
+                .iter()
+                .filter(|(name, value)| !newer(name, value) && !from(name, value) && !pictures(name, value))
+                .map(|(name, value)| (name, without(value, reported)))
+                .collect::<Object>()
+                .into()
         }
         _ => answer.clone(),
     }

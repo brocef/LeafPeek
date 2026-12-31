@@ -331,6 +331,7 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     room_asked: (channel, text) => running.call("room_asked", channel, text),
     goodbye: () => running.call("goodbye"),
     guard_answered: (channel) => void running.call("guard_answered", channel),
+    plugin_unstarted: (channel, is) => void running.call("plugin_unstarted", channel, is),
     plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
     apart: (does) => void running.call("apart", does),
     plugins_from_files: () => running.call("plugins_from_files"),

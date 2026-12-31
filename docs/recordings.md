@@ -150,17 +150,18 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    | `work` | yes | the full reference of the TCW item it is for, `leafpeek.work/...` |
    | `kind` | yes | `recording` or `capture` |
    | `platform` | no, default `any` | which computer's pictures the task is for: `mac`, `windows` or `any`; the panel shows a task only when it fits where the game's pictures come from |
+   | `pictures` | no, default `exact` | which pictures will do: `exact`, the game's own pixel for pixel, as `leafpeek run` takes them (whatever letters or templates are cut from, or what a browser's is compared with); `browser`, those of a browser's screen sharing, for a capture only; or `any`. The panel lists what fits, and counts the others by the reason |
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
    | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3.75 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
    | `instructions` | yes | what to do in the game, as short steps in plain words, at most 1,000 letters. A line that begins with `1.` or `-` starts a new row in the panel; other line breaks are spaces |
 
-   Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, `seconds` on
+   Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, a `pictures` other than `exact`, `browser` or `any`, `seconds` on
    a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks
    still work. A test of the package `leafpeek` checks that every task file loads and names a work item that exists.
 
 2. **Using the results.** In Claude Code, `.claude/agents/collected-data-processor.md` is an agent for this: give each result to one of its own (the owner, 2026-12-28). They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
-   are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
+   are `task <id>`, or `task <id>, pictures browser` when a browser took them; `readings.json` of a report and the lines of `events.jsonl` say `exact` or `browser` in `pictures`. A browser's never stands for an exact one. When a task file's `pictures` is changed while the panel is open, the next result's line may still count by what it said before; the panel is right from then on. A number is never used again, even after its result is deleted: the highest number given so far is kept in
    `tasks/<id>/.last`, written before each result is started, and the next is one more than the largest of that, the highest
    result there and the highest in `tasks/<id>/discarded/`. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
    is kept with the pictures written before the failure, the panel counts it like any other once it holds a picture, and the
@@ -260,10 +261,11 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
 
 How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
 `seconds`, `stop`, or `discard` with `name`, the result to discard; `amount`, 1 to 50, the task file's, with `capture`,
-`record` and `discard`; or `kind` `report` with `about` and `readers` and no task, below), and the host answers `collected`
-(`task`, `kind`, `status` `started`, `saved`, `discarded`, `refused` or `failed`, `name`, `text`). The host does a discard on
+`record` and `discard`; or `kind` `report` with `about` and `readers` and no task, below; each with a `number` of its own), and the host answers `collected`
+(that `number`, `task`, `kind`, `status` `started`, `saved`, `discarded`, `refused` or `failed`, `name`, `text`). The host does a discard on
 a thread of its own, one at a time, and answers when it ends; its `hello` holds `tasks_folder` and, when the
-host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. The host honours
+host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. What the plugin shows
+of the tasks and their results comes from the host too, in the message `tasks` (design section 12.5): the plugin reads no disk. The host honours
 these only for the Development plugin. The host's collector also adds each result, each discard, and each task reaching its
 amount, to `tasks/events.jsonl` before it answers.
 

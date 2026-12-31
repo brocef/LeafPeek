@@ -134,6 +134,12 @@ impl Played {
         (0..times).flat_map(answer).collect()
     }
 
+    /// The page's worker says that the browser does not seem to start its frame, or does so after all.
+    fn unstarted(&self, channel: i64, is: bool) {
+        assert_eq!(self.call(vec!["plugin_unstarted".into(), channel.into(), is.into()]), "");
+        self.step();
+    }
+
     fn sends(&self, message: &str) -> Told {
         assert_eq!(self.call(vec!["send".into(), message.into()]), "null");
         self.told(&self.call(vec!["handle".into()]))
@@ -775,6 +781,46 @@ fn why_it_could_not_be_loaded_stays_until_it_runs() {
     played.step();
     played.time_is_over();
     assert_eq!(played.problem("one"), "");
+}
+
+const UNSTARTED: &str = "The browser does not seem to start it. LeafPeek goes on trying.";
+
+#[test]
+fn the_page_says_that_the_browser_does_not_seem_to_start_one_for_as_long_as_that_is_so() {
+    let played = Played::of(&[file("one", ""), file("two", "")]);
+    played.step();
+    played.unstarted(1, true);
+    played.unstarted(9, true); // nobody's
+    let problems = || ["one", "two"].map(|name| (on(&played, name), played.problem(name)));
+    assert_eq!(problems(), [(true, UNSTARTED.to_owned()), (true, String::new())]);
+    played.later(60.0);
+    assert_eq!(starts(&played.step()), [], "it is neither ended nor started again for it");
+    assert_eq!(played.problem("one"), UNSTARTED);
+    played.unstarted(1, false);
+    assert_eq!(problems(), [(true, String::new()), (true, String::new())]);
+}
+
+/// Of a new start the newest is said. Once it could not be loaded, those words stay: they say more, and what the player can do.
+#[test]
+fn that_one_does_not_seem_to_start_is_said_in_the_place_of_its_last_end_but_not_of_why_it_could_not_be_loaded() {
+    let played = running_with(&["one"], 1);
+    played.silent(1, 3.0);
+    assert_eq!(starts(&played.step()), [("one".to_owned(), 2)]);
+    assert_eq!(played.problem("one"), "Title of one stopped");
+    played.unstarted(2, true);
+    assert_eq!(played.problem("one"), UNSTARTED);
+    played.gone(2, "not loaded", "away.", &[]);
+    played.step();
+    let why = played.problem("one");
+    assert!(why.contains("could not be loaded: away."), "{why}");
+    played.later(10.0);
+    assert_eq!(starts(&played.step()), [("one".to_owned(), 3)]);
+    played.unstarted(3, true);
+    assert_eq!(played.problem("one"), why);
+    // The player turns it off, and nothing is said of it any more
+    played.turns("one", false);
+    played.step();
+    assert_eq!((on(&played, "one"), played.problem("one").as_str()), (false, ""));
 }
 
 #[test]

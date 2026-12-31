@@ -7,6 +7,7 @@ title: "The window To sell, through Chrome"
 work: leafpeek.work/2026-12-29-the-browser-reads-the-window-to-sell-and-tells-its-item-so-that-the-prices-stand-beside-it-there-too
 kind: recording        # recording or capture
 platform: mac          # mac, windows or any
+pictures: exact        # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 seconds: 90            # the longest one recording lasts
 instructions: |

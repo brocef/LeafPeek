@@ -57,6 +57,17 @@ The riskiest change for what works today, so it stands alone, and can be used be
 
 *Done when* those pass, and the comparison still has all its 10,081 lines and no line is left out that is not named in `newer.rs`.
 
+**As it was built** (2026-12-31):
+
+- The host adds the number to the answers in one place, `TaskCollector::ask`, so `report.rs` and `discard.rs` did not change.
+- The old plugin read the disk at other moments and told by kind, task and name which wait an answer ended. The comparison holds back what it had not read yet (`dev/src/newer.rs`), and numbers the book's answers by the old rules (`Matched` in `dev/src/development.rs`).
+- Between a `collected` and its `tasks` the panel offers no Discard Last.
+- Two `leafpeek run` never share a data folder, so the first program in the lock's test is a small one of the test's own. The real pair comes in step 5.
+- Who is refused for want of the lock writes no line in `events.jsonl`: that file belongs to whoever holds it.
+- The lock is tried on the thread that reads the plugin's requests. A disk that stands still holds that thread up, as it did before, when the same thread read the disk for a request.
+- `Tools` says whether the collector makes sure that it is alone (`Alone`), so that whoever makes one has to choose.
+- A result is remembered only when its folder was listed before the results being written were asked for. Else one that began in between was taken for whole.
+
 ## Step 3. Exact pictures and a browser's
 
 - **Changed:** `rust/host/src/collecting/tasks.rs` (field `pictures`), `board.rs`, `report.rs`, `rust/telling/src/readings_file.rs`, `rust/development/src/panel.rs` (what is not offered, counted by reason), the eleven files in `tasks/`, `docs/recordings.md`.
@@ -64,6 +75,12 @@ The riskiest change for what works today, so it stands alone, and can be used be
 - Tests: in `tasks.rs` each value and a wrong one; `each_task_of_the_repository_loads…` as it is; in `panel.rs` the three reasons with their counts; in `joined.rs` and `readings_file.rs` that `leafpeek run` writes `exact`.
 
 *Done when* those pass.
+
+**As it was built:**
+
+- The notes of an exact result stay `task <id>`, so what was collected before stays valid; a browser's has `task <id>, pictures browser`.
+- Whether a result counts goes by what its task needs, which each request says, as it says the amount. One that does not count can still be discarded.
+- The five tasks that record or capture while a browser looks on (`seller-info-browser-*`, `shop-hovers-browser-windows`, `shop-selected-row-browser`, `to-sell-browser-mac`) are `exact`, not `browser` as said above: what they collect is the game's own picture, to compare the browser's with. A recording that needs a browser's pictures is a wrong task file, since nothing could collect it.
 
 ## Step 4. What is given out holds none of it: the tests first
 
@@ -74,6 +91,13 @@ Before anything could get into it.
 - **Tests:** `tests/node/build-reader.test.mjs`, `tests/node/what-it-holds.test.mjs`, `official-web-app/test/plain/reader-files.test.ts`, `reader-script.test.ts`, `official-web-app/test/two-builds/deploy.test.ts` and `site.test.ts` (404 at the address), and the npm package's content in `web/library/scripts/import-check.mjs`.
 
 At this step the tests are seen to fail on copies with a word written in, and that of the route on one made for the test. In steps 6 and 7 each but the overlay's is seen to fail once more on the real thing, and the item says so.
+
+**As it was built:**
+
+- The address is called `development-results` and not `results`, so that it can be looked for as the other words are. Every check looks for it.
+- `tools/development-words.mjs` is a command too, since the site may import nothing from outside its folder. Putting a version online runs the one of the fresh clone, on the reader's files of the finished result.
+- The word `development` counts only right before the checksum of a version's name.
+- The collector hands the sort of the pictures to a report's readings. Before, whoever made the engine said it a second time.
 
 ## Step 5. The keeper
 

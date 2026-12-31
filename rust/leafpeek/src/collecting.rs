@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use frames::clips;
+use host::collecting::tasks::Sort;
 use host::collecting::{self, Local, TaskCollector};
 use host::joining::CoreLogs;
 use telling::logs::{Level, Record, shown};
@@ -61,8 +62,12 @@ impl Development {
             log: logs.clone(),
             clock: around.clock.clone(),
             local: Arc::new(local),
+            pictures: Sort::Exact,
+            alone: collecting::Alone::MadeSure,
             pause: around.sleep.clone(),
         };
-        Self { plugins: task_files.with_file_name("leafpeek").join("devtools"), collector: Arc::new(TaskCollector::new(&folder.join("tasks"), tools)) }
+        let collector = TaskCollector::new(&folder.join("tasks"), tools);
+        collector.tell_of(task_files.to_path_buf());
+        Self { plugins: task_files.with_file_name("leafpeek").join("devtools"), collector: Arc::new(collector) }
     }
 }

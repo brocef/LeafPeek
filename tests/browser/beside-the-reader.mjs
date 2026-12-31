@@ -44,6 +44,7 @@ export async function opened(t, { ours = OURS, files = {}, change = () => undefi
     const all = [...ours, ...Object.keys(files)];
     try {
       await does({ browser, page, tools, run, changes, until, state: () => last, draws: (names = all) => until((now) => names.every((name) => now[name]?.draws)), plugins: async () => (await tools.renderers()).filter((id) => !before.has(id)) });
+      assert.ok(!JSON.stringify(changes).includes("does not seem to start"), "every frame here starts, so nobody may read that one does not");
     } catch (error) {
       t.diagnostic(JSON.stringify({ last, log: (await run("log()").catch(() => [])).slice(-40) }, null, 1));
       throw error;

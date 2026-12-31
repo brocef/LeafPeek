@@ -265,6 +265,14 @@ impl ShutIn {
         }
     }
 
+    /// The browser does not seem to start the frame of this channel's plugin, or does so after all. The next view has it.
+    pub fn unstarted(&self, channel: i64, is: bool) {
+        let run = locked(&self.runs).get(&channel).cloned();
+        if let Some(run) = run {
+            locked(&run.state).unstarted = is;
+        }
+    }
+
     /// The plugin of this channel does not run any more.
     pub fn gone(&self, channel: i64, why: &Gone) -> Then {
         let run = locked(&self.runs).get(&channel).cloned();
@@ -443,6 +451,8 @@ struct State {
     /// The last refusal of a drawing that it was told of.
     told_refusal: String,
     never_began: Option<String>,
+    /// The browser does not seem to start its frame.
+    unstarted: bool,
     /// It was told goodbye, and has until then.
     ends_at: Option<f64>,
     /// That time is over.
@@ -760,6 +770,11 @@ impl Run for Shut {
 
     fn has_begun(&self) -> bool {
         locked(&self.state).ready
+    }
+
+    fn seems_unstarted(&self) -> bool {
+        let state = locked(&self.state);
+        state.over.is_none() && state.unstarted
     }
 
     /// One that has ended does not hang: how it ended says more, such as who can be to blame.

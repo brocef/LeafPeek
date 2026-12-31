@@ -3,10 +3,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { migrate as migrateDatabase } from "../../database/migrate.ts";
 import { ENTRIES, type Entries } from "../../shared/agreement.ts";
-import { versionsIn } from "../../shared/reader-files.ts";
+import { isForDevelopment, versionsIn } from "../../shared/reader-files.ts";
 import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
 import { comparedWith, SINCE, whatStandsAgainst } from "./agreement.ts";
@@ -62,6 +62,7 @@ function whatIsUnfit(app: string, reader?: string): string[] {
   return [
     ...files.filter((file) => /^\.env.*\.local$/.test(basename(file))).map((file) => `The result holds a settings file of this computer: ${relative(app, file)}`),
     ...files.filter((file) => file.endsWith(".node")).map((file) => `The result holds a program part made for this computer: ${relative(app, file)}`),
+    ...[...new Set(files.flatMap((file) => relative(app, file).split(sep)).filter(isForDevelopment))].map((version) => `The result holds a reader for development, which is never given out: ${version}`),
     ...(size > LIMIT ? [`The result has ${Math.ceil(size / 1e6)} MB. At most ${LIMIT / 1e6} may go up.`] : []),
     ...(!reader || existsSync(join(app, ".vercel/output/static/reader", reader, "worker.js")) ? [] : ["The reader's worker.js is not in the result."]),
   ];
@@ -85,6 +86,9 @@ function build(vercel: Vercel, root: string, clone: string, env: Environment): {
   }
   vercel(["build", "--prod", "--yes"], { cwd: app, env: { LEAFPEEK_ADDRESS: SITE } });
   stopFor(whatIsUnfit(app, reader));
+  // By its words too, in all that anybody can load: a folder can be renamed, and a file can lie elsewhere. The clone's own tool knows the words
+  const given = join(app, ".vercel/output/static");
+  if (filesOf(app).some((file) => file.startsWith(given + sep))) run("Looking for LeafPeek for development in what anybody can load", process.execPath, [join(clone, "tools", "development-words.mjs"), given], { cwd: clone, env });
   return { app, version: versionOf(join(app, ".next"), folder), reader };
 }
 

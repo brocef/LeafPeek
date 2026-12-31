@@ -10,11 +10,13 @@ const skip = noBrowser() || noLibrary() || noReader();
 const LIMIT = 180; // seconds for one visit
 const NAMES = ["Mjirthagon", "Pljinkettsby", "Vexqrell"];
 const under = (version, files) => Object.fromEntries(Object.entries(files).map(([name, data]) => [`reader/${version}/${name}`, data]));
+/** A picture without a map, for the visits that type numbers. On windows.png the map reads: it is Kerning City, outside of the quest, where the plugin offers no field and forgets what was typed a moment before. */
+const NO_MAP = { "picture.png": picture("nothing.png") };
 const filesFor = (visit, more = {}) => ({ "index.html": pageWith("/party-quester.js", '<body><script src="/tells.js"></script>'), ...scripts("party-quester.js"), ...filesOf("lib/"), "picture.png": picture("windows.png"),
   "visit.json": JSON.stringify({ visit, names: NAMES, ...more }), ...under("1-0", reader().files) });
 
 test("all that reached it in the program reaches it shut in, and what a player set is there at the next visit", { skip }, async (t) => {
-  const files = filesFor("ways"), page = await givenOut(t, files), profile = join(folderFor(t), "profile");
+  const files = { ...filesFor("ways"), ...NO_MAP }, page = await givenOut(t, files), profile = join(folderFor(t), "profile");
   const visit = async () => { const { where, what } = await page.visit(profile, () => page.get(LIMIT), { gently: true }); assert.equal(where, "/told"); return what; };
   const { lines, ...told } = await visit();
   assert.deepEqual(told.checking.slice(1), [0, 0]); // while the page checks, no plugin runs
@@ -49,7 +51,7 @@ test("after a fault of LeafPeek's it runs again, and has the party", { skip }, a
 });
 
 test("a page that is open while the site gets a new version keeps it running, says why a new start fails, and has it again once it is loaded anew", { skip }, async (t) => {
-  const files = { ...filesFor("deployed", { versions: ["1-0", "2-0"] }), ...under("2-0", reader().files) };
+  const files = { ...filesFor("deployed", { versions: ["1-0", "2-0"] }), ...NO_MAP, ...under("2-0", reader().files) };
   // As the page asks for this, the older version goes
   Object.defineProperty(files, "new-version", { enumerable: true, get() {
     for (const name of Object.keys(files)) if (name.startsWith("reader/1-0/")) delete files[name];
@@ -82,11 +84,14 @@ test("where the web server gives out a page in the place of its file, LeafPeek s
   assert.match((await played(t, files, folderFor(t), LIMIT)).why, /The file of one of LeafPeek's own plugins holds no plugin\. The web server may have given out something else in its place\./);
 });
 
-test("where the browser shows no frame, its page says why, and everything else goes on", { skip }, async (t) => {
+test("where the browser shows no frame, its page and the overlay say so within seconds and later why it was given up, and everything else goes on", { skip }, async (t) => {
   const policies = (address, host, files) => policyOf(address, host, files)?.replace(address.endsWith("index.html") ? /; frame-src [^;]*/ : /$^/, "") ?? null;
   const page = await givenOut(t, filesFor("blocked"), { policies });
-  const { what: { why, seconds, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(LIMIT), { gently: true });
-  t.diagnostic(`said after ${seconds.toFixed(0)} s`);
-  assert.deepEqual(told, { others: [true, "", true], on: true, readsOn: true, sharing: true });
+  const { what: { why, soon, seconds, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(LIMIT), { gently: true });
+  t.diagnostic(`said after ${soon.toFixed(1)} s, and given up after ${seconds.toFixed(0)} s`);
+  assert.ok(soon < 40, `${soon} s`); // five looks and the next step. Under a heavy load looks come late, and those do not count
+  assert.ok(seconds > 80, `${seconds} s`); // the sentence ends nothing sooner
+  const sentence = "The browser does not seem to start it. LeafPeek goes on trying.";
+  assert.deepEqual(told, { first: [true, sentence, sentence], sameRun: true, others: [true, "", true], on: true, readsOn: true, sharing: true });
   assert.equal(why, "Party Quester could not be loaded: the browser does not start what it runs in, or that does not answer. LeafPeek tries it again. If that does not help, load the page anew.");
 });

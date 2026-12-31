@@ -47,6 +47,8 @@ export interface Called extends Reads, LoadsPlugins {
   goodbye(): string;
   /** The guard of such a plugin has answered since it was last asked, a second ago. */
   guard_answered(channel: number): void;
+  /** The browser does not seem to start the frame of such a plugin, or does so after all. */
+  plugin_unstarted(channel: number, is: boolean): void;
   /** Such a plugin does not run any more. `log`: what it had written before it was ready. `seconds`: for how long nobody had answered, when it is silent. */
   plugin_gone(channel: number, how: "could not start" | "not loaded" | "ended" | "silent", why: string, log: readonly string[], seconds: number): string;
   close(): void;
@@ -270,6 +272,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
         notLoaded: (why) => gone("not loaded", why),
         ended: (why) => gone("ended", why),
         lives: () => { if (!its.waits) comes(() => (reader.guard_answered(id), "")); },
+        unstarted: (is) => comes(() => (reader.plugin_unstarted(id, is), "")),
         silent: (seconds) => gone("silent", "", [], seconds),
       }, room));
     }
@@ -340,6 +343,7 @@ export function work(gets: typeof program): void {
     else if (data.type === "send") reading.send(data.ask, data.message);
     else if (data.type === "hand") reading.hand(data.ask, data.plugin, data.data);
     else if (data.type === "plugins") void fromFiles.ask(data.asks, (answer) => tell({ type: "plugins", ask: data.ask, answer }));
+    else if (data.type === "plugin_frame") plugins.frame(data.id, data.is);
     else if (data.type === "picture") reading.picture(data.ask, data.seconds);
     else if (data.type === "no_picture") reading.noPicture(data.ask);
     else reading.setHidden(data.hidden);

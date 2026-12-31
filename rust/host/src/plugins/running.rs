@@ -23,10 +23,12 @@ const MOST_CLICKS: usize = 10;
 /// What the page of a plugin from a file says that was stopped because one of LeafPeek's own ended (design section 16.3).
 const OTHERS_ENDED: &str = "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.";
 /// What the page of a plugin from a file says that the player has turned on, and that still waits (`REST`).
+const RESTS: &str = "It was ended just now, and starts again within 45 seconds.";
 /// The line in the log of a plugin from a file for which a page has something. It says why the plugin shows nothing, such as a copy of Party Quester that waits for its party.
 const NOT_HANDED: &str =
     "The page has something for this plugin, and LeafPeek does not pass it on: other players' names may be in it, and a plugin from a file does not get those.";
-const RESTS: &str = "It was ended just now, and starts again within 45 seconds.";
+/// What the page of a plugin says while the browser does not seem to start it. That is known long before it counts as one that could not be loaded.
+const UNSTARTED: &str = "The browser does not seem to start it. LeafPeek goes on trying.";
 /// Seconds a plugin has to end.
 pub const PATIENCE: f64 = 2.0;
 /// Seconds until a plugin is tried again that never began though nothing is wrong with it.
@@ -361,9 +363,16 @@ impl Running {
         self.process().map(|process| process.intake().drawing()).unwrap_or_default()
     }
 
-    /// What the view shows as its problem: a crash's, when there is one, or else why its drawing was refused.
+    /// What the view shows as its problem: that its present run does not seem to start, or a crash's, when there is one, or else why its drawing was refused. Once it could not be loaded, the words for that stay while it is
+    /// tried again: they say more, and what the player can do.
     pub fn shown_problem(&self) -> String {
-        let problem = locked(&self.state).problem.clone();
+        let (problem, in_vain) = {
+            let state = locked(&self.state);
+            (state.problem.clone(), state.in_vain > 0)
+        };
+        if !in_vain && self.process().is_some_and(|process| process.seems_unstarted()) {
+            return UNSTARTED.to_owned();
+        }
         if problem.is_empty() { self.process().map(|process| process.intake().refused()).unwrap_or_default() } else { problem }
     }
 

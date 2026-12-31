@@ -6,14 +6,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use files::Files;
+use frames::recording::read_entries;
 use types::Json;
 
 use super::DISCARDED;
+use super::tasks::{Sort, read_all};
 
-const ENTRIES_FILE: &str = "recording.jsonl";
-const ABOUT_FILE: &str = "about.json";
-/// The form of a recording that this version reads: `FORMAT` in `leafpeek/frames/recording.py`.
-const FORMAT: f64 = 1.0;
+/// What the question before a discard says of a result that is damaged, or no recording.
+const UNREAD: &str = "(cannot be read)";
 
 /// A task's id: no `/`, `.` or `..`, so it cannot lead out of the tasks folder. Follows `TASK`.
 pub fn is_task(name: &str) -> bool {
@@ -21,7 +21,7 @@ pub fn is_task(name: &str) -> bool {
     name.len() <= 60 && name.bytes().next().is_some_and(small) && name.bytes().all(|letter| small(letter) || letter == b'-')
 }
 
-fn name_of(path: &Path) -> String {
+pub(super) fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
@@ -31,65 +31,92 @@ fn digits<'a>(name: &'a str, task: &str) -> Option<&'a str> {
     (!digits.is_empty() && digits.bytes().all(|digit| digit.is_ascii_digit())).then_some(digits)
 }
 
+/// The number in a result's name.
+pub(super) fn number(name: &str, task: &str) -> Option<u128> {
+    digits(name, task)?.parse().ok()
+}
+
 /// Whether this is the name of a result of the task.
 pub fn is_result(name: &str, task: &str) -> bool {
     digits(name, task).is_some()
 }
 
-/// Whether one result folder counts for the task: a recording with the notes `task <task>` and at least one picture. One that is no recording, or a
-/// damaged one, does not. Follows `_counts`, and as much of `leafpeek.frames.recording.read_entries` as it needs.
-fn counts(files: &dyn Files, folder: &Path, task: &str) -> bool {
-    let read = |name: &str| files.read(&folder.join(name)).ok().and_then(|data| files::read_text(&data).ok());
-    let Some(text) = read(ENTRIES_FILE) else { return false };
-    let mut lines: Vec<&str> = text.split('\n').collect();
-    lines.pop(); // what stands behind the last end of a line is a line that is not finished
-    let mut entries = lines.into_iter().filter(|line| !line.is_empty()).map(|line| Json::parse(line).ok().filter(|entry| entry.object().is_some()));
-    let is = |entry: &Json, kind: &str| entry.get("type").and_then(Json::text) == Some(kind);
-    let Some(header) = entries.next().flatten().filter(|header| is(header, "header")) else { return false };
-    let mut notes = header.get("notes").cloned();
-    // Python looks at these two only in the file's first line, so a header behind an empty line goes without them
-    if !text.starts_with('\n') {
-        if header.get("format").and_then(Json::number) != Some(FORMAT) {
-            return false;
-        }
-        if files.exists(&folder.join(ABOUT_FILE)) {
-            let about = read(ABOUT_FILE).and_then(|text| Json::parse(&text).ok());
-            let Some(Json::Object(about)) = about else { return false };
-            notes = about.get("notes").cloned().or(notes);
-        }
-    }
-    if notes.as_ref().and_then(Json::text) != Some(format!("task {task}").as_str()) {
-        return false;
-    }
-    for entry in entries {
-        match entry {
-            None => return false,
-            Some(entry) if is(&entry, "frame") => return true,
-            Some(_) => {}
-        }
-    }
-    false
+/// What was found in a result's folder.
+#[derive(Debug, Clone)]
+pub(super) struct Looked {
+    /// Of which sort its pictures are; None when it is no result of the task, or holds no picture.
+    sort: Option<Sort>,
+    /// In words, what it holds.
+    pub about: String,
 }
 
-/// How many results of the task are in `results / task`. A folder that cannot be read is not counted, and neither is anything in `discarded/`.
-pub fn count(files: &dyn Files, results: &Path, task: &str) -> usize {
-    count_in(files, &results.join(task), task)
+impl Looked {
+    /// Whether it counts for a task that needs such pictures; None for either sort.
+    pub fn counts(&self, needed: Option<Sort>) -> bool {
+        self.sort.is_some_and(|sort| needed.is_none_or(|needed| needed == sort))
+    }
+}
+
+/// What a result's folder holds. It is a result of the task when it is a recording with its notes and at least one picture; one that is no recording, or damaged before its first picture, is none.
+/// `whole`: with all its pictures and its length; else it is read up to its first picture, and `about` says nothing.
+pub(super) fn look(files: &dyn Files, path: &Path, task: &str, whole: bool) -> Looked {
+    let what = format!("task {task}");
+    let (mut pictures, mut last, mut noted, mut result) = (0, 0.0, None, None);
+    let found = |result: Option<Option<Sort>>, about: String| Looked { sort: result.flatten(), about };
+    for (number, entry) in read_entries(files, path).enumerate() {
+        let Ok(entry) = entry else { return found(result, UNREAD.to_owned()) };
+        let kind = entry.get("type").and_then(Json::text);
+        if number == 0 {
+            let notes = entry.get("notes").and_then(Json::text).filter(|_| kind == Some("header") && entry.get("format") != Some(&Json::Bool(true)));
+            noted = notes.and_then(|notes| [Sort::Exact, Sort::Browser].into_iter().find(|sort| sort.noted(&what) == notes));
+        } else if entry.object().is_none() {
+            _ = result.get_or_insert(None);
+        }
+        if kind == Some("frame") {
+            pictures += 1;
+            _ = result.get_or_insert(noted);
+        }
+        if !whole && result.is_some() {
+            return found(result, String::new());
+        }
+        if kind != Some("header")
+            && let Some(time) = entry.get("t")
+        {
+            let Some(time) = time.number() else { return found(result, UNREAD.to_owned()) };
+            last = time;
+        }
+    }
+    let many = format!("{pictures} picture{}", if pictures == 1 { "" } else { "s" });
+    let long = if pictures > 1 { format!("{}, ", minutes(last)) } else { String::new() };
+    let from = if noted == Some(Sort::Browser) { ", from a browser" } else { "" };
+    found(result, format!("({long}{many}{from})"))
+}
+
+/// `1:05`
+pub fn minutes(seconds: f64) -> String {
+    let seconds = (seconds as i64).max(0);
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// How many results of the task are in `results / task` whose pictures are what it needs; `needed` None: of either sort. A folder that cannot be read is not counted, and neither is anything in `discarded/`.
+pub fn count(files: &dyn Files, results: &Path, task: &str, needed: Option<Sort>) -> usize {
+    count_in(files, &results.join(task), task, needed)
 }
 
 /// How many are directly in `folder`; 0 when it cannot be listed.
-fn count_in(files: &dyn Files, folder: &Path, task: &str) -> usize {
+fn count_in(files: &dyn Files, folder: &Path, task: &str, needed: Option<Sort>) -> usize {
     let found = files.list(folder).unwrap_or_default();
-    found.iter().filter(|path| is_result(&name_of(path), task) && counts(files, path, task)).count()
+    found.iter().filter(|path| is_result(&name_of(path), task) && look(files, path, task, false).counts(needed)).count()
 }
 
 /// What is directly in `folder` named `<task>-<n>`, by `n`; none when it cannot be listed.
 pub fn numbered(files: &dyn Files, folder: &Path, task: &str, folders_only: bool) -> BTreeMap<u128, PathBuf> {
     let found = files.list(folder).unwrap_or_default();
-    let number = |path: PathBuf| {
-        let number = digits(&name_of(&path), task)?.parse().ok()?;
+    let numbered = |path: PathBuf| {
+        let number = number(&name_of(&path), task)?;
         (!folders_only || files.is_folder(&path)).then_some((number, path))
     };
-    found.into_iter().filter_map(number).collect()
+    found.into_iter().filter_map(numbered).collect()
 }
 
 /// The name of the task's result with the highest number, counted or not: the one that Discard Last offers.
@@ -137,10 +164,11 @@ fn task_file_of(name: &str) -> String {
 /// asks for.
 pub fn task_folders(files: &dyn Files, results: &Path, task_files: &Path) -> io::Result<Vec<TaskFolder>> {
     let known = task_file_names(files, task_files)?;
+    let needed: BTreeMap<String, Option<Sort>> = read_all(files, task_files).0.into_iter().map(|task| (task.id, task.pictures)).collect();
     let folder = |path: PathBuf| {
         let name = name_of(&path);
         let discarded = files.list(&path.join(DISCARDED)).unwrap_or_default().iter().filter(|path| files.is_folder(path)).count();
-        let counted = count_in(files, &path, &name.to_lowercase());
+        let counted = count_in(files, &path, &name.to_lowercase(), needed.get(&name.to_lowercase()).copied().flatten());
         TaskFolder { counted, discarded, has_task_file: known.contains(&task_file_of(&name)), made_by_leafpeek: is_task(&name), name, path }
     };
     Ok(folders(files, results)?.into_iter().map(folder).collect())

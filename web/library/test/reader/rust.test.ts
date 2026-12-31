@@ -84,6 +84,10 @@ test("LeafPeek is started with the plugins' files where there are any, and what 
   programOf(null as unknown as WebAssembly.Module).make(true);
   expect(calls.mock.calls).toEqual([["start", "a web page", false, [file, "another"], [1], false], ["start", "a web page", true, [file, "another"], [1], true], ["start", "a web page", true]]);
   expect(called.heard(3, '{"é":"\\n"}')).toBe('{"é":"\\n"}');
+  for (const is of [true, false]) {
+    called.plugin_unstarted(3, is);
+    expect(calls.mock.lastCall).toEqual(["plugin_unstarted", 3, is]);
+  }
   expect(called.plugin_gone(3, "silent", "why", [], 2.5)).toBe('["plugin_gone",3,"silent","why",[],2.5]');
   calls.mockRestore();
 });

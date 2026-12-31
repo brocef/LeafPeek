@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use files::{About, Files, Memory};
+use host::collecting::tasks::Sort;
 use host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
 use host::core::{Reporting, locked};
 use host::given::{CoreLog, Level, Line};
@@ -197,7 +198,7 @@ impl Kept for Picture {
         self.broken.clone().map_or(Ok(()), Err)
     }
 
-    fn readings(&self, about: &str, readers: &[String], plugins: &[(String, Json)]) -> Readings {
+    fn readings(&self, about: &str, _: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings {
         let plugins: Object = plugins.iter().cloned().collect();
         let dump = Object::new().with("about", about).with("readers", readers.to_vec()).with("plugins", plugins);
         Readings { text: spread(&dump.into(), 0) + "\n", counted: (3, readers.len()) }
@@ -260,6 +261,8 @@ pub fn run(given: &Json) -> Result<Json, String> {
             log: lines.clone(),
             clock: Arc::new(|| 0.0),
             local: Arc::new(move || time_after(*locked(&passed))),
+            pictures: Sort::Exact,
+            alone: host::collecting::Alone::Assumed,
             pause: Arc::new(move |seconds| locked(&waited).push(Json::Fraction(seconds))),
         },
     );

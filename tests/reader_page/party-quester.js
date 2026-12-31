@@ -36,7 +36,7 @@ class Seen {
     this.reader = new BrowserReader(`/reader/${version}/${file}`, options, (address) => {
       const made = this.worker = new Worker(address, { type: "module" });
       made.addEventListener("message", ({ data }) => {
-        if (data.type === "start_plugin") this.frames.push({ id: data.id, name: data.handed.plugin?.given.name });
+        if (data.type === "start_plugin") this.frames.push({ id: data.id, name: data.handed.plugin?.given.name, at: performance.now() });
         if (data.type === "end_plugin") this.frames = this.frames.filter(({ id }) => id !== data.id);
       });
       return made;
@@ -273,11 +273,14 @@ const VISITS = {
 
   /** The browser shows no frame, as where an extension or the page's own policy forbids it. */
   async blocked() {
-    const seen = new Seen(), told = {}, from = performance.now();
+    const seen = new Seen(), told = {}, itsFrame = () => seen.frames.find(({ name }) => name === NAME);
     void seen.reader.read(share());
     await seen.draws("market_analyzer");
-    const its = await seen.until((view) => plugin(view).problem && plugin(view));
-    [told.on, told.why, told.seconds] = [its.on, its.problem, (performance.now() - from) / 1000];
+    const first = await seen.until((view) => plugin(view).problem && plugin(view)), { at, id } = itsFrame(), since = () => (performance.now() - at) / 1000;
+    told.first = [first.on, first.problem, JSON.parse(viewMessage(seen.view, 1)).view.plugins.find(({ name }) => name === NAME).problem]; // the last is what an overlay gets
+    told.soon = since();
+    const its = await seen.until((view) => plugin(view).problem !== first.problem && plugin(view));
+    [told.on, told.why, told.seconds, told.sameRun] = [its.on, its.problem, since(), itsFrame() === undefined && id === 1];
     told.readsOn = await seen.reads();
     told.others = stateOf(plugin(seen.view, "market_analyzer")); // after the failure, and not only before it
     told.sharing = seen.reader.current().sharing;

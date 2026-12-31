@@ -87,6 +87,7 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   const step = (more: object = {}) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, ...more });
   const heard: [program: number, channel: number, text: string][] = [], gone: unknown[][] = [];
   let made = 0, breaks = false, lived = 0;
+  const unstarted: unknown[][] = [], ofFrames = vi.spyOn((await import("../../src/reader/plugins/channels.js")).Channels.prototype, "frame");
   const started = vi.spyOn((await import("../../src/reader/plugins/channels.js")).Channels.prototype, "start"), hears = () => started.mock.calls[0]![1];
   const start = { start: 1, file: 1, name: "one", manifest: { events: [], reads: [] }, tables: ["maps"] }, hello = { to: 1, text: "hello" };
   const make = () => {
@@ -99,7 +100,7 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
         looks();
         return text === "goes" ? step({ plugins: [{ end: 1 }] }) : "";
       },
-      guard_answered: () => { lived += 1; }, plugin_gone: (...how: unknown[]) => { gone.push(how); looks(); return ""; } } as unknown as Called;
+      guard_answered: () => { lived += 1; }, plugin_unstarted: (...what: unknown[]) => { unstarted.push(what); }, plugin_gone: (...how: unknown[]) => { gone.push(how); looks(); return ""; } } as unknown as Called;
   };
   work(async () => ({ format: 1, folder: {}, make, anew: () => undefined, plugins: ["no file", "the file"] }) as unknown as Program);
   const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
@@ -135,6 +136,10 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   await until(() => heard.length === 12);
   hears().lives!();
   expect(lived).toBe(1);
+  for (const is of [true, false]) hears().unstarted!(is);
+  expect(unstarted).toEqual([[1, true], [1, false]]);
+  say({ type: "plugin_frame", id: frames()[0]!.id, is: "ready" });
+  expect(ofFrames.mock.calls).toEqual([[frames()[0]!.id, "ready"]]);
   expect(numbers()).toEqual([...["10", "11", "12", "13", "14", "15", "16", "17"].map((number) => `${number}xxx`), '{"typ', "29xxx"]);
   heard.length = 2;
 

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pluginFiles } from "../../../tools/plugin-files.mjs";
-import { FRAME, latestIn, policyOf, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
+import { FRAME, isForDevelopment, latestIn, policyOf, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 let folder: string;
@@ -130,6 +130,24 @@ it.each(NOT_THE_READERS)("%s is left to Next.js", (url) => expect(ask(url)).toBe
 
 it("the versions of a folder are its folders with such a name", () => {
   expect(versionsIn(folder)).toEqual(["1.0.0-beta_2", "v1", "v2"]);
+});
+
+it("a reader for development is told by the word before the checksum, and is never taken for one for players", () => {
+  const own = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  const [players, development] = ["0.5.0-0123456789ab", "0.5.0-development-0123456789ab"];
+  try {
+    makeVersion(own, development, { "worker.js": "x" });
+    expect([latestIn(own), latestIn(own, true)]).toEqual([undefined, development]);
+    makeVersion(own, players, { "worker.js": "x" });
+    utimesSync(join(own, players), 10, 10);
+    utimesSync(join(own, development), 20, 20); // made later
+    expect([latestIn(own), latestIn(own, true)]).toEqual([players, development]);
+    rmSync(join(own, development), { recursive: true });
+    expect(latestIn(own, true)).toBeUndefined();
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
+  for (const [name, is] of [[development, true], ["0.5.0-dev-development-0123456789ab", true], [players, false], ["0.5.0-dev-0123456789ab", false], ["development", false], ["v1", false]] as const) expect(isForDevelopment(name), name).toBe(is);
 });
 
 it("the latest version is the one that was made last, whatever its name, and none where there is no folder", () => {

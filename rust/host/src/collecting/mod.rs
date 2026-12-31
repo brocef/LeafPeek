@@ -3,6 +3,7 @@
 //!
 //! Only `leafpeek run` in development mode makes a collector, and the host passes it requests only from the Development plugin.
 
+pub mod board;
 mod discard;
 mod joined;
 mod report;
@@ -11,12 +12,15 @@ pub mod tasks;
 
 pub use joined::OfEngine;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use files::Files;
+use board::{Board, Results};
+use files::{Files, Hold};
+use tasks::Sort;
+use types::broke::caught;
 use types::{Json, Object};
 
 use crate::core::{Reporting, Reports, Signal, locked};
@@ -34,6 +38,10 @@ pub const DISCARDED: &str = "discarded";
 const LAST: &str = ".last";
 /// In the tasks folder: a line for each result, and for each task that reaches its amount, for agents to watch.
 pub const EVENTS: &str = "events.jsonl";
+/// In the tasks folder: held by whoever collects into it, since two could give the same number to two results. It stays there when its holder ends, and holds nothing then.
+pub const LOCK: &str = "collecting.lock";
+const ANOTHER: &str = "Another LeafPeek collects into this folder. This one can once that one has ended: then turn this plugin off and on again.";
+const NO_LOCKS: &str = "The disk with the data folder knows no locks, so LeafPeek cannot tell whether another one collects there too, and collects nothing.";
 /// Letters of a result's text that its line keeps, so that a line is written whole.
 const LONGEST_TEXT: usize = 300;
 /// Beside `tasks/` in the data folder: a folder for each report, kept until an agent deletes it.
@@ -67,7 +75,8 @@ pub trait Clips: Send + Sync {
 pub trait Kept: Send {
     /// Writes it as a recording of one picture into this folder, which is there and empty. The error is in Python's words.
     fn write(&self, folder: &Path, notes: &str) -> Result<(), String>;
-    fn readings(&self, about: &str, readers: &[String], plugins: &[(String, Json)]) -> Readings;
+    /// `pictures`: of which sort the picture is.
+    fn readings(&self, about: &str, pictures: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings;
 }
 
 /// What a report says was read: `leafpeek.host.readings_file`.
@@ -96,6 +105,15 @@ pub struct Local {
     pub stamp: String,
 }
 
+/// Whether the collector makes sure that no other program collects into its folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alone {
+    /// It holds the folder's lock, and refuses what would write something without it.
+    MadeSure,
+    /// Only for comparisons and tests, whose folder nobody else knows.
+    Assumed,
+}
+
 /// What a collector is handed.
 #[derive(Clone)]
 pub struct Tools {
@@ -106,6 +124,9 @@ pub struct Tools {
     pub local: Arc<dyn Fn() -> Local + Send + Sync>,
     /// For the tries on a thread of its own; it truly waits.
     pub pause: Pause,
+    /// Of which sort the pictures are.
+    pub pictures: Sort,
+    pub alone: Alone,
 }
 
 /// Work on a thread of its own, at most one of a kind; the signal is set when it ends.
@@ -113,6 +134,8 @@ type Work = Option<Arc<Signal>>;
 
 #[derive(Default)]
 struct Moving {
+    /// Which pictures each task needs, as its last request said; None for either sort.
+    needed: BTreeMap<String, Option<Sort>>,
     /// Each task's count of results when last seen, to write "complete" only once.
     counted: BTreeMap<String, usize>,
     /// A line could not be written, and none has been since: so the warning is given once.
@@ -127,6 +150,25 @@ struct Moving {
     discarding_task: Option<String>,
 }
 
+/// Who still gets the message `tasks`, each one of their own. One thread makes them one after the other, so an older one never comes after a newer one.
+#[derive(Default)]
+struct Telling {
+    waiting: VecDeque<Answer>,
+    /// The thread is there, and looks at `waiting` before it ends.
+    going: bool,
+    work: Work,
+}
+
+/// Whether this one may collect into the folder.
+enum Writer {
+    /// Nobody has looked yet.
+    Unknown,
+    /// Yes, for as long as this is kept.
+    Alone(#[allow(dead_code, reason = "it is held, and let go with this")] Hold),
+    /// Why not.
+    Not(String),
+}
+
 struct Inner {
     tools: Tools,
     folder: PathBuf,
@@ -135,6 +177,10 @@ struct Inner {
     moving: Mutex<Moving>,
     pictures: Mutex<Option<Arc<dyn Pictures>>>,
     plugins_say: Mutex<Option<Reports>>,
+    /// None: nobody is told of the tasks.
+    board: Mutex<Option<Arc<Board>>>,
+    telling: Mutex<Telling>,
+    writer: Mutex<Writer>,
 }
 
 /// Does what a task asks, with the result's path in `folder / <task>` and the notes `task <task>`.
@@ -214,12 +260,28 @@ impl TaskCollector {
     /// `folder` is `<data folder>/tasks`.
     pub fn new(folder: &Path, tools: Tools) -> Self {
         let reports = folder.parent().unwrap_or(folder).join(REPORTS);
-        Self(Arc::new(Inner { tools, folder: folder.to_path_buf(), reports, moving: Mutex::default(), pictures: Mutex::default(), plugins_say: Mutex::default() }))
+        let (folder, moving) = (folder.to_path_buf(), Mutex::default());
+        Self(Arc::new(Inner {
+            tools,
+            folder,
+            reports,
+            moving,
+            pictures: Mutex::default(),
+            plugins_say: Mutex::default(),
+            board: Mutex::default(),
+            telling: Mutex::default(),
+            writer: Mutex::new(Writer::Unknown),
+        }))
     }
 
     /// The engine whose newest picture reports save.
     pub fn read_from(&self, pictures: Arc<dyn Pictures>) {
         *locked(&self.0.pictures) = Some(pictures);
+    }
+
+    /// The folder of the task files. From now on the message `tasks` comes to who asks for it, and after every `collected` but a stop's.
+    pub fn tell_of(&self, task_files: PathBuf) {
+        *locked(&self.0.board) = Some(Arc::new(Board::new(self.0.tools.files.clone(), task_files, self.0.tools.pictures)));
     }
 
     /// `<task>-<n>`, `n` one more than the largest of the highest number kept in `.last`, the highest result there and the highest in its
@@ -234,10 +296,33 @@ impl TaskCollector {
     /// Does what the message (a `collect`) asks, and calls `answer` with each `collected`.
     pub fn ask(&self, message: &Json, answer: Answer) {
         let inner = &self.0;
+        let (kind, tells) = (message.get("kind").and_then(Json::text), locked(&inner.board).is_some());
+        if tells && kind == Some("tasks") {
+            inner.look_for_others(true);
+            return inner.tell_tasks(answer);
+        }
+        // What the plugin numbered its request with stands in every answer to it, so that an answer ends no other request's wait
+        let (number, own) = (message.get("number").and_then(Json::whole), inner.clone());
+        let tells = tells && kind != Some("stop"); // it changes nothing on the disk: what it ended gives an answer of its own
+        let answer: Answer = Arc::new(move |collected| {
+            answer(match (collected, number) {
+                (Json::Object(collected), Some(number)) => collected.with("number", number).into(),
+                (collected, _) => collected,
+            });
+            if tells {
+                own.tell_tasks(answer.clone());
+            }
+        });
         let text = |name| message.get(name).and_then(Json::text).unwrap_or_default();
         let (kind, task, asked_task) = (text("kind"), text("task"), if_text(message.get("task")));
         if !KINDS.contains(&kind) {
             return answer(answered(asked_task, if_text(message.get("kind")), "refused", "", &format!("kind must be one of {}", KINDS.join(", "))));
+        }
+        // Nothing is written then, not even a line of the events: that is for who holds the folder
+        if kind != "stop"
+            && let Some(why) = inner.look_for_others(false)
+        {
+            return answer(answered(asked_task, kind, "refused", if_text(message.get("name")), &why));
         }
         if kind == "report" {
             return self.save_miss(message, answer); // it names no task, so the checks below do not apply
@@ -258,6 +343,17 @@ impl TaskCollector {
         if !results::is_task(task) {
             return answer(answered(asked_task, kind, "refused", name, "a task's id must be lowercase letters, digits and -, at most 60"));
         }
+        let needed = match message.get("pictures").map(|pictures| pictures.text().unwrap_or_default()) {
+            None => Ok(Some(Sort::Exact)),
+            Some("any") => Ok(None),
+            Some(word) => Sort::of(word).map(Some).ok_or("pictures must be exact, browser or any"),
+        };
+        if let Ok(needed) = needed {
+            let mut moving = locked(&inner.moving);
+            if moving.needed.insert(task.to_owned(), needed).is_some_and(|before| before != needed) {
+                moving.counted.remove(task); // the task file was changed since, so the count of before is of something else
+            }
+        }
         let refuse = |amount: Option<i64>, text: &str| {
             if discards {
                 inner.discard_line(task, "refused", &name, text, amount);
@@ -269,6 +365,9 @@ impl TaskCollector {
         let Some(amount) = message.get("amount").and_then(Json::whole).filter(|amount| (1..=MOST_AMOUNT).contains(amount)) else {
             return refuse(None, &format!("amount must be a whole number from 1 to {MOST_AMOUNT}"));
         };
+        if let Err(why) = needed {
+            return refuse(Some(amount), why);
+        }
         let seconds = message.get("seconds").and_then(Json::number).filter(|seconds| (1.0..=LONGEST).contains(seconds));
         if kind == "record" && seconds.is_none() {
             return refuse(Some(amount), &format!("seconds must be a number from 1 to {LONGEST}"));
@@ -310,7 +409,7 @@ impl TaskCollector {
             Ok(undo) => undo,
             Err(why) => return broken(&tell, &why),
         };
-        let (path, notes) = (inner.folder.join(task).join(&name), format!("task {task}"));
+        let (path, notes) = (inner.folder.join(task).join(&name), inner.tools.pictures.noted(&format!("task {task}")));
         let tell = Arc::new(tell);
         let told: Hears = {
             let (tell, name) = (tell.clone(), name.clone());
@@ -336,6 +435,71 @@ enum Undo {
 }
 
 impl Inner {
+    /// Why nothing may be collected into the folder; None when it is this one's. `again`: looks again when it was another's, as at each start of the plugin.
+    fn look_for_others(&self, again: bool) -> Option<String> {
+        if self.tools.alone == Alone::Assumed {
+            return None;
+        }
+        let mut writer = locked(&self.writer);
+        if matches!(*writer, Writer::Unknown) || again && matches!(*writer, Writer::Not(_)) {
+            *writer = self.hold();
+        }
+        match &*writer {
+            Writer::Not(why) => Some(why.clone()),
+            _ => None,
+        }
+    }
+
+    fn hold(&self) -> Writer {
+        let (files, lock) = (self.files(), self.folder.join(LOCK));
+        let held = files.make_folders(&self.folder).and_then(|()| match files.hold(&lock, true) {
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => files.hold(&lock, false),
+            held => held,
+        });
+        match held {
+            Ok(held) => Writer::Alone(held),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Writer::Not(ANOTHER.to_owned()),
+            Err(error) if files::knows_no_locks(&error) => Writer::Not(NO_LOCKS.to_owned()),
+            Err(error) => Writer::Not(format!("LeafPeek could not make sure that it alone collects here: {}", files::said(&error, &lock))),
+        }
+    }
+
+    /// Sends the message `tasks`, made from the disk after this call, on a thread of its own: it reads many small files.
+    fn tell_tasks(self: &Arc<Self>, answer: Answer) {
+        let mut telling = locked(&self.telling);
+        telling.waiting.push_back(answer);
+        if telling.going {
+            return;
+        }
+        let own = self.clone();
+        match in_background("leafpeek tasks", move || own.tell_all()) {
+            Ok(work) => (telling.going, telling.work) = (true, Some(work)),
+            Err(error) => {
+                telling.waiting.clear();
+                self.say(Level::Error, format!("the collection tasks could not be read: {error}"));
+            }
+        }
+    }
+
+    fn tell_all(&self) {
+        loop {
+            let answer = {
+                let mut telling = locked(&self.telling);
+                let next = telling.waiting.pop_front();
+                telling.going = next.is_some();
+                next
+            };
+            let (Some(answer), Some(board)) = (answer, locked(&self.board).clone()) else { return };
+            let made = caught(|| {
+                let (written, why) = (|| locked(&self.moving).writing.clone(), self.look_for_others(false).unwrap_or_default());
+                answer(board.message(Some(&Results { folder: &self.folder, written: &written }), &why));
+            });
+            if let Err(why) = made {
+                self.say(Level::Error, format!("the collection tasks could not be read: {why}"));
+            }
+        }
+    }
+
     fn say(&self, level: Level, text: impl Into<String>) {
         say(&self.tools.log, level, PART, text);
     }
@@ -349,10 +513,14 @@ impl Inner {
         if self.files().is_folder(folder) { folder.display().to_string() } else { String::new() }
     }
 
+    fn count(&self, moving: &Moving, task: &str) -> usize {
+        results::count(self.files(), &self.folder, task, moving.needed.get(task).copied().unwrap_or(Some(Sort::Exact)))
+    }
+
     fn count_before(&self, task: &str) {
         let mut moving = locked(&self.moving);
         if !moving.counted.contains_key(task) {
-            let found = results::count(self.files(), &self.folder, task);
+            let found = self.count(&moving, task);
             moving.counted.insert(task.to_owned(), found);
         }
     }
@@ -384,11 +552,11 @@ impl Inner {
         if let Some(written) = written {
             moving.writing.remove(written);
         }
-        let found = results::count(self.files(), &self.folder, task);
+        let found = self.count(&moving, task);
         let after = found as i64;
         let folder = if name.is_empty() { String::new() } else { self.if_there(&self.folder.join(task).join(name)) };
         let fields = Object::new().with("event", "result").with("task", task).with("kind", kind).with("status", status).with("name", name);
-        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)).with("count", after).with("amount", amount));
+        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)).with("count", after).with("amount", amount).with("pictures", self.tools.pictures.word()));
         if !matches!(status, "saved" | "failed") {
             return;
         }
@@ -487,6 +655,10 @@ impl Reporting for TaskCollector {
         for work in works.into_iter().flatten() {
             work.wait(until - (self.0.tools.clock)());
         }
+        let telling = locked(&self.0.telling).work.clone(); // after the others, each of which may have asked for one more
+        if let Some(work) = telling {
+            work.wait(until - (self.0.tools.clock)());
+        }
     }
 }
 
@@ -529,7 +701,7 @@ mod tests {
         fn write(&self, _: &Path, _: &str) -> Result<(), String> {
             Ok(())
         }
-        fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+        fn readings(&self, _: &str, _: Sort, _: &[String], _: &[(String, Json)]) -> Readings {
             Readings { text: "{}\n".to_owned(), counted: (0, 0) }
         }
     }
@@ -551,7 +723,16 @@ mod tests {
         if held {
             files.refuse(&Path::new(REPORT).join("scanned"), Some(Refusal::Held));
         }
-        let tools = Tools { clips: Arc::new(Nothing), files: Arc::new(files.clone()), log: Arc::new(Nothing), clock: Arc::new(|| 0.0), local, pause: Arc::new(|_| ()) };
+        let tools = Tools {
+            clips: Arc::new(Nothing),
+            files: Arc::new(files.clone()),
+            log: Arc::new(Nothing),
+            clock: Arc::new(|| 0.0),
+            local,
+            pause: Arc::new(|_| ()),
+            pictures: Sort::Exact,
+            alone: Alone::Assumed,
+        };
         let collector = TaskCollector::new(Path::new("/data/tasks"), tools);
         collector.read_from(Arc::new(Nothing));
         collector

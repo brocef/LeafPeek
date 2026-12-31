@@ -11,6 +11,7 @@ use picture::LetterSet;
 use telling::readings_file::{Accepted, Kept as Told, counted, readings_file};
 use types::{Json, ToJson, Value};
 
+use super::tasks::Sort;
 use super::{Clips, Hears, Kept, Pictures, Readings};
 use crate::joining::Reader;
 
@@ -74,7 +75,7 @@ impl Kept for OfPicture {
         written.map(drop).and(closed).map_err(|problem| problem.to_string())
     }
 
-    fn readings(&self, about: &str, readers: &[String], plugins: &[(String, Json)]) -> Readings {
+    fn readings(&self, about: &str, pictures: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings {
         let picture = &*self.picture;
         let named = |from: &engine::learning::Readings| {
             let mut names: Vec<&'static str> = from.keys().copied().collect();
@@ -93,6 +94,7 @@ impl Kept for OfPicture {
                 LetterSet::Windows => "windows",
             },
             pictures_from: picture.pictures_from.and_then(system::System::word),
+            pictures: pictures.word(),
             readings: readings.collect(),
             completed: completed.collect(),
             areas: picture.areas.clone(),

@@ -3292,7 +3292,13 @@ shows the collection tasks in the repository's `tasks/` folder that fit where th
 the task file's, from 1 to 50, without which the request is refused) and `collected` (host to plugin: `task`,
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
 of `<data folder>/tasks`, and, when its frame input can tell, `pictures_from` (`mac` or `windows`: the computer the game's
-pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
+pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The plugin reads no disk
+(decided 2026-12-31, so that it can be the same one in a browser): the host tells it of the tasks in a third message, `tasks`, when it asks with `collect` and `kind` `tasks`, which it does at each
+start, and right after every `collected` but a `stop`'s. It is made from the disk on a thread of its own (`rust/host/src/collecting/board.rs`) and holds `folder` and `missing` (the task files' folder, and
+whether there is none), `pictures` (`exact`, or `browser` when they come through a browser's screen sharing), `collects` and `why` (whether anything can be saved, else the reason), `tasks` (each with its task file's fields, `count`, and `newest`, the newest result's `name` and `about`, or
+null), `problems` (a sentence for each wrong task file) and `leftovers` (folders of results without a task file). Between a `collected` and its `tasks` the panel offers no Discard Last.
+One program alone collects into a data folder, since two could give two results the same number: it holds `tasks/collecting.lock` there. Another one, or one on a disk without locks, refuses every
+request that would write something and says so in `why`; it looks again at each start of the plugin. The system frees the lock when its holder ends in any way, and the file stays. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
 of a `capture` or `record` (saved, failed or refused), one for each discard, and one when a task's count of results reaches its
 amount (again only after a discard took it below), so that
 agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
@@ -3342,9 +3348,8 @@ The panel waits for each `collected` only for a time (decided 2026-12-14; docs/r
 for a capture and for a recording to start, a recording's longest time and then as long again, at least 2 minutes, for its
 `saved` (pictures queue with no limit while it runs), and 60 seconds for a report or a discard. Then it shows a red line,
 `No answer from LeafPeek …`, saying what to check, and gives its buttons back; a later answer is still shown and counted. It
-matches an answer to its waiting state by kind, task and result name, without a request id, since an answer can reach a later
-run of the plugin: a mismatch it cannot tell apart (a late capture answer for a task with a newer capture waiting) only offers
-Discard Last early, and the host refuses a discard while a result of its task is being written.
+matches an answer to its waiting state by the request's `number` alone, which the plugin gives each request and every answer to it repeats (decided 2026-12-31; until then by kind, task and result name).
+The numbers count up from one drawn anew each time that the plugin's program starts, so an answer to a request of an earlier run is shown and ends no wait.
 
 `leafpeek run` is the program that a developer runs on their own computer, much like RuneLite's client (section 16.2). Until version 0.4.0 it was for players too.
 It runs an engine with local capture (receiving a frame stream is **planned, not built**, milestone 4) and manages plugins while
@@ -3544,13 +3549,23 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     | Handed to each copy in that time | 3,539 to 4,423 MB | 19 to 22 MB |
     | A save into both copies, in the middle | 403 to 438 ms | 3 to 4 ms |
     | A save into both copies, 95 of 100 | 424 to 691 ms | 5 to 6 ms |
-    | Opening | 272 to 344 ms | 1,017 to 1,047 ms |
+    | Opening | 272 to 344 ms | 1,017 to 1,047 ms; measured again later, 1,122 to 1,341 ms (the table below) |
     | The first save after the update | 422 to 448 ms, as any other | 1,276 to 1,631 ms, once |
     | The program's memory over that first save | 779 MB, then 1,221 | 560 MB |
 
+    - **On both computers with made-up data alone,** by `node tests/browser/measure/saving.mjs`, three runs each on 2026-12-31. The Mac had other work beside it, the Windows PC nearly none:
+
+      | | Mac (Apple M5 Max), Chromium | Windows 11 (Ryzen 7 9800X3D), Edge |
+      |---|---|---|
+      | Opening 110 MB, middle of five visits | 1,135 to 1,258 ms | 1,465 to 1,494 ms |
+      | Each of the 15 visits | 1,122 to 1,341 ms | 1,415 to 2,147 ms, 4 of them above the limit of 1,500 |
+      | A save into both copies, in the middle | 4 to 5 ms | 13 ms |
+      | A save into both copies, 95 of 100 | 5 to 6 ms | 15 to 17 ms |
+      | The reader stands still for a save, in the middle | 0.6 ms | 1.2 to 1.3 ms |
+
+      Its changed parts lie all over the file, so a save takes a little longer than in the table above. On a very busy Mac an opening took 2.4 to 3.7 seconds.
     - **The price** is the slower opening, and the first save after the update, which stops the reader twice for less than 0.2 seconds. With a small database neither is noticed.
     - **With a database of 136 MB** the program has 687 MB after the start and after 50 seconds of a shop. 0.4.0 could not save that one.
-    - **To repeat it with made-up data alone,** on a Mac or on Windows: `node tests/browser/measure/saving.mjs`. Its changed parts lie all over the file, so a save takes a little longer than in the table: 4 to 5 ms.
     - **Not measured:** the opening when the second copy is taken, and a computer with little memory.
   - **One save is one transaction for each copy,** with what changed and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
   - **So everything lies there twice** (`pair.ts`; decided 2026-12-23): in the site's usual database, and in one of the same name in a storage bucket (`navigator.storageBuckets`), which has files of its own. In 1,800 kills Chromium on a Mac deleted one of the two 68 times, and no confirmed save was lost. While only one copy works, a confirmed save can be lost as before.
@@ -3613,7 +3628,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **A plugin hangs when it owes something,** a drawing or the word that it is ready, while its guard has answered ten questions. A living plugin that never draws for a state is ended too, since it would get no further one. A hang blames no other plugin: the answering guard shows that the process that all share lives.
   - **LeafPeek's own that run shut in are never turned off for an end that another plugin can have caused** (decided 2026-12-29, built 2026-12-30). All share one process of the browser, and one that fills its memory ends every other. Those from files are the suspects: they are stopped, and LeafPeek's own come back at once. Only five ends in ten minutes for what it sent, or an error while it starts, turns off one of LeafPeek's own. The price is that one of ours that fills its memory goes on for ever, which its page shows by how often it was started again.
   - **One from a file waits 45 seconds and is off at the third end in ten minutes,** or at once when its process ended. One ended in the middle of a long call of the browser's can keep a processor core busy for up to 40 seconds more.
-  - **Silence is no proof of an end.** A new guard beside the silent one decides, and when none answers the plugin counts as one that could not be loaded ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)).
+  - **Silence is no proof of an end.** A new guard beside the silent one decides, and when none answers the plugin counts as one that could not be loaded ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)). That takes 83 seconds, so about 5 seconds after a frame that does not start the player reads that the browser does not seem to start it (since 2026-12-31). The sentence ends nothing: a slow computer must not count as an end.
   - **The rule is one function without a clock** (`rust/host/src/plugins/blame.rs`), and programs keep theirs: five crashes in ten minutes, with pauses of 1, 2, 4 and 8 seconds.
   - **The host does not know what shuts a plugin in.** It has them started by whoever embeds it (`Outside` in `rust/host/src/driven/outside.rs`), and in a page that is `rust/web/src/shut_in.rs`. A plugin's number, not its name, says whose a message is.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).

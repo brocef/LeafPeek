@@ -10,6 +10,7 @@ use engine::{Engine, Options};
 use files::{Files, Memory};
 use frames::clips::{Clips, Places};
 use frames::keeping::Keeper;
+use host::collecting::tasks::Sort;
 use host::collecting::{Local, OfEngine, TaskCollector, Tools};
 use host::core::{Reporting, locked};
 use host::joining::Reader;
@@ -68,6 +69,8 @@ pub fn run(given: &Json) -> Result<Json, String> {
             log: Arc::new(Lines::default()),
             clock: tools.clock.clone(),
             local: Arc::new(|| Local { written: String::new(), stamp: "20261208-140312".to_owned() }),
+            pictures: Sort::Exact,
+            alone: host::collecting::Alone::Assumed,
             pause: Arc::new(|_| ()),
         },
     );

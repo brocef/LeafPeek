@@ -80,6 +80,10 @@ pub trait Run: Send + Sync {
     fn has_begun(&self) -> bool {
         true
     }
+    /// Whether the browser does not seem to start what it runs in. That ends nothing, and may be a wrong guess.
+    fn seems_unstarted(&self) -> bool {
+        false
+    }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
     /// How it ended, once it does not run any more.

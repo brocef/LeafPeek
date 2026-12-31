@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asksOf } from "../../tools/program-file.mjs";
-import { FORBIDDEN, MOST_BYTES, allowed, holdsNoCapture, isSmall, licencesFit, namesIn, notNeeded } from "../../tools/what-it-holds.mjs";
+import { WORDS } from "../../tools/development-words.mjs";
+import { FORBIDDEN, MOST_BYTES, allowed, holdsNoCapture, holdsNoDevelopment, isSmall, licencesFit, namesIn, notNeeded } from "../../tools/what-it-holds.mjs";
 import { Stop, written } from "../../tools/program-parts.mjs";
 
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
@@ -214,6 +215,14 @@ test("a forbidden name within a longer word is told with that word", () => {
 test("a system that LeafPeek is not given out for is an error, and is not taken for a Mac", () => {
   for (const system of ["linux-x64", "mac-x64", "windows-arm64", "windows", "", undefined]) {
     for (const look of [asksOf, holdsNoCapture, notNeeded]) assert.throws(() => look(KINDS["mac-arm64"].makes([]), system), says(`No program for ${system} can be looked at here`));
+  }
+});
+
+test("an overlay with a word of LeafPeek for development is refused, in one byte for each letter and in two", () => {
+  const right = forWindows(RIGHT);
+  assert.equal(holdsNoDevelopment(right), right);
+  for (const word of WORDS) {
+    for (const coding of ["utf8", "utf16le"]) assert.throws(() => holdsNoDevelopment(Buffer.concat([right, Buffer.from(`a${word}b`, coding)])), says(`The overlay holds "${word}"`), `${word}, ${coding}`);
   }
 });
 

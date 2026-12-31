@@ -357,6 +357,64 @@ fn a_disk_that_hangs_at_the_end_is_told_in_a_moment_also_when_the_log_hangs() {
     }
 }
 
+/// What the Development plugin's panel shows; empty until its program has started and sent its first one.
+fn panel(port: u16) -> String {
+    let view = view(port);
+    let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default();
+    let own = plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("development"));
+    own.and_then(|plugin| plugin.get("panel")).map(Json::written).unwrap_or_default()
+}
+
+/// Asks for a report as the owner does, until it is saved.
+fn report(port: u16) {
+    for button in ["Report", "Hover not counted"] {
+        when(button, || panel(port).contains(&format!("\"{button}\"")).then_some(()));
+        let click = format!(r#"{{"type": "click", "plugin": "development", "id": "{button}"}}"#);
+        assert_eq!(asked(port, "POST /send", &click).0, "HTTP/1.0 204 No Content");
+    }
+    when("the report is not told", || panel(port).contains("values read").then_some(()));
+}
+
+/// The other program of the test below: it holds the tasks folder until it is killed.
+#[test]
+#[ignore = "a part of while_another_program_collects_this_one_does_not_and_once_it_was_killed_it_does"]
+fn holds_the_tasks_folder() {
+    let Some(folder) = std::env::var_os("HELD_TASKS") else { return };
+    let _held = files::Disk.hold(&Path::new(&folder).join("collecting.lock"), true).unwrap();
+    println!("\nheld");
+    _ = std::io::stdin().read_line(&mut String::new());
+}
+
+/// Two `leafpeek run` never have the same data folder, so another program stands for the site's.
+#[test]
+fn while_another_program_collects_this_one_does_not_and_once_it_was_killed_it_does() {
+    use std::io::BufRead;
+    use std::process::{Command, Stdio};
+    let folder = Folder::new();
+    let tasks = folder.0.join("tasks");
+    std::fs::create_dir(&tasks).unwrap();
+    let mut other = Command::new(std::env::current_exe().unwrap());
+    other.args(["--exact", "holds_the_tasks_folder", "--ignored", "--nocapture"]).env("HELD_TASKS", &tasks);
+    let mut other = other.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut said = std::io::BufReader::new(other.stdout.take().unwrap()).lines();
+    assert!(said.any(|line| line.unwrap() == "held"), "it holds nothing");
+    let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    when("the panel does not say why", || panel(port).contains("Another LeafPeek collects into this folder.").then_some(()));
+    assert!(!panel(port).contains(r#""button": "Report""#));
+    other.kill().unwrap();
+    other.wait().unwrap();
+    assert_eq!(names(&tasks), ["collecting.lock"], "it stays after a program that was killed");
+    for on in ["false", "true"] {
+        assert!(asked(port, "POST /send", &format!(r#"{{"type": "turn", "plugin": "development", "on": {on}}}"#)).0.contains("204"));
+    }
+    report(port);
+    assert_eq!(names(&folder.0.join("reports")).len(), 1);
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0);
+}
+
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
 #[test]
 fn in_development_mode_a_report_is_saved() {
@@ -366,19 +424,7 @@ fn in_development_mode_a_report_is_saved() {
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
-    // Empty until the plugin's program has started and sent its first panel
-    let panel = |port| {
-        let view = view(port);
-        let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default();
-        let own = plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("development"));
-        own.and_then(|plugin| plugin.get("panel")).map(Json::written).unwrap_or_default()
-    };
-    for button in ["Report", "Hover not counted"] {
-        when(button, || panel(port).contains(&format!("\"{button}\"")).then_some(()));
-        let click = format!(r#"{{"type": "click", "plugin": "development", "id": "{button}"}}"#);
-        assert_eq!(asked(port, "POST /send", &click).0, "HTTP/1.0 204 No Content");
-    }
-    when("the report is not told", || panel(port).contains("values read").then_some(()));
+    report(port);
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
     let reports = names(&folder.0.join("reports"));

@@ -1,5 +1,5 @@
 // What the finished overlay may not hold, looked for in the file itself: code that takes pictures, asks another computer, sends input or reads another program. It is the one program for a player's computer
-// (docs/design.md, section 2), and tools/build-program.mjs gives it out only after this. What it is built from, and what that names, `rust/dev/tests/repository/overlay_alone/` looks at.
+// (docs/design.md, section 2), and tools/build-program.mjs gives it out only after this. Nor may it hold anything of LeafPeek for development. What it is built from, and what that names, `rust/dev/tests/repository/overlay_alone/` looks at.
 //
 // Two nets. What it takes from the system when it is loaded has to be in what-it-asks.txt, beside this file, function by function. And a name of FORBIDDEN may be nowhere in the file, touching other letters or not: a
 // program can also ask for something by its name while it runs, with `dlsym`, `GetProcAddress` or Objective-C's `objc_getClass` and `sel_registerName`, all of which the overlay rightly has.
@@ -8,6 +8,7 @@
 // used for. Rust's own library has the functions that start a program, and each of macOS' classes is reached through the one function `objc_msgSend`: that nothing uses these for something else is the source's to show.
 // Whoever wants to hide a name from all of this can, and only a review finds that.
 import { readFileSync } from "node:fs";
+import { heldBy } from "./development-words.mjs";
 import { asksOf, kindOf } from "./program-file.mjs";
 import { Stop, namedIn } from "./program-parts.mjs";
 
@@ -92,6 +93,13 @@ const written = ({ library, name, number }) => `${library.toLowerCase()} ${name 
 export function notNeeded(data, system) {
   const taken = new Set(asksOf(data, system).functions.map(written));
   return [...allowed().get(kindOf(system))].filter((one) => !taken.has(one));
+}
+
+/** Gives the program back when it holds nothing of LeafPeek for development. */
+export function holdsNoDevelopment(data) {
+  const held = heldBy("The overlay", data);
+  if (held.length) throw new Stop(`${held.join(", ")}. That belongs to LeafPeek for development, so this overlay may not be given out.`);
+  return data;
 }
 
 /** Gives the program back when it holds nothing that takes pictures, asks another computer, sends input or reads another program. `system`: as in the name of a zip, such as "mac-arm64". */

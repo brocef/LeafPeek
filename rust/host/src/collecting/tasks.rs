@@ -8,13 +8,46 @@ use yaml::{Data, Item};
 use super::results::is_task;
 use super::{LONGEST, MOST_AMOUNT};
 
-const FIELDS: [&str; 8] = ["amount", "delay", "instructions", "kind", "platform", "seconds", "title", "work"];
+const FIELDS: [&str; 9] = ["amount", "delay", "instructions", "kind", "pictures", "platform", "seconds", "title", "work"];
 const WORK: &str = "leafpeek.work/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Recording,
     Capture,
+}
+
+/// How a picture came: as the game drew it, pixel for pixel, or as a browser's screen sharing gave it. A browser's cannot stand for an exact one: letters and templates are cut from exact ones alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Exact,
+    Browser,
+}
+
+impl Sort {
+    pub fn of(word: &str) -> Option<Self> {
+        match word {
+            "exact" => Some(Self::Exact),
+            "browser" => Some(Self::Browser),
+            _ => None,
+        }
+    }
+
+    /// As task files, `readings.json` and the lines of the events have it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Exact => "exact",
+            Self::Browser => "browser",
+        }
+    }
+
+    /// The notes of a recording for this task or report. An exact one has them alone, as every result had before there was another sort.
+    pub fn noted(self, what: &str) -> String {
+        match self {
+            Self::Exact => what.to_owned(),
+            Self::Browser => format!("{what}, pictures browser"),
+        }
+    }
 }
 
 /// Which computer's pictures a task is for.
@@ -33,6 +66,14 @@ impl Computer {
             "mac" => Some(Self::Mac),
             "windows" => Some(Self::Windows),
             _ => None,
+        }
+    }
+
+    /// As a task file has it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Mac => "mac",
+            Self::Windows => "windows",
         }
     }
 
@@ -58,6 +99,8 @@ pub struct Task {
     pub instructions: String,
     /// None: for either computer's pictures.
     pub platform: Option<Computer>,
+    /// None: for either sort.
+    pub pictures: Option<Sort>,
 }
 
 impl Task {
@@ -150,10 +193,18 @@ fn read(files: &dyn Files, path: &Path) -> Result<Task, String> {
         (None, _) | (_, Some("any")) => None,
         (_, word) => Some(word.and_then(Computer::of).ok_or("platform must be mac, windows or any")?),
     };
+    let pictures = match (fields.get("pictures"), fields.text("pictures")) {
+        (None, _) => Some(Sort::Exact),
+        (_, Some("any")) => None,
+        (_, word) => Some(word.and_then(Sort::of).ok_or("pictures must be exact, browser or any")?),
+    };
+    if kind == Kind::Recording && pictures == Some(Sort::Browser) {
+        return Err("pictures: browser is only for a capture, since recordings are made by leafpeek run, whose pictures are exact".to_owned());
+    }
     let amount = fields.whole("amount", 1, 1, MOST_AMOUNT)?;
     let seconds = if kind == Kind::Recording { fields.whole("seconds", 120, 1, LONGEST as i64)? } else { 0 };
     let delay = if kind == Kind::Capture { fields.whole("delay", 0, 0, 30)? } else { 0 };
-    Ok(Task { id: id.into_owned(), title, kind, amount, seconds, delay, instructions: fields.words("instructions", 1000)?, platform })
+    Ok(Task { id: id.into_owned(), title, kind, amount, seconds, delay, instructions: fields.words("instructions", 1000)?, platform, pictures })
 }
 
 /// Every task file in the folder, in the order of the names, and what is wrong with the others.
@@ -211,6 +262,26 @@ mod tests {
             let work = text.lines().find_map(|line| line.strip_prefix("work: leafpeek.work/")).unwrap();
             assert!(top.join("docs/work").join(work.trim()).join("tcw-work-item.yaml").is_file(), "there is no work item {work}");
         }
+    }
+
+    #[test]
+    fn a_task_says_which_sort_of_pictures_it_needs() {
+        let read = |kind: &str, line: &str| {
+            let files = files::Memory::new(|| 0.0);
+            files.make_folders(Path::new("/tasks")).unwrap();
+            let text = format!("title: A\nwork: leafpeek.work/a\nkind: {kind}\ninstructions: Do.\n{line}\n");
+            files.write(Path::new("/tasks/a.yaml"), text.as_bytes()).unwrap();
+            let (tasks, problems) = read_all(&files, Path::new("/tasks"));
+            tasks.first().map(|task| task.pictures).ok_or_else(|| problems.concat())
+        };
+        for (line, pictures) in [("", Some(Sort::Exact)), ("pictures: exact", Some(Sort::Exact)), ("pictures: browser", Some(Sort::Browser)), ("pictures: any", None)] {
+            assert_eq!(read("capture", line), Ok(pictures), "{line}");
+        }
+        for line in ["pictures: chrome", "pictures: 5", "pictures:"] {
+            assert_eq!(read("capture", line), Err("tasks/a.yaml: pictures must be exact, browser or any".to_owned()), "{line}");
+        }
+        assert_eq!(read("recording", "pictures: any"), Ok(None));
+        assert!(read("recording", "pictures: browser").is_err_and(|why| why.starts_with("tasks/a.yaml: pictures: browser is only for a capture")));
     }
 
     #[test]

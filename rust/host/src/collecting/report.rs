@@ -141,8 +141,8 @@ impl Inner {
             answer(answered("", "report", status, name.as_str(), text));
         };
         let written = caught(|| {
-            kept.write(path, &format!("report {about}"))?;
-            let readings = kept.readings(about, readers, plugins);
+            kept.write(path, &self.tools.pictures.noted(&format!("report {about}")))?;
+            let readings = kept.readings(about, self.tools.pictures, readers, plugins);
             self.write_readings(path, &readings.text).map(|()| readings.counted)
         });
         match written.flatten() {
@@ -191,6 +191,6 @@ impl Inner {
         let mut moving = locked(&self.moving);
         let folder = path.map(|path| self.if_there(path)).unwrap_or_default();
         let fields = Object::new().with("event", "report").with("about", about).with("status", status).with("name", name);
-        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)));
+        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)).with("pictures", self.tools.pictures.word()));
     }
 }

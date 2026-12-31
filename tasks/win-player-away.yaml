@@ -5,6 +5,7 @@ title: Nobody at the computer
 work: leafpeek.work/2026-12-24-the-progression-tracker-pauses-by-itself-while-the-player-is-away-and-goes-on-when-they-are-back
 kind: recording        # recording or capture
 platform: windows      # mac, windows or any
+pictures: any          # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 seconds: 180           # the longest one recording lasts
 instructions: |

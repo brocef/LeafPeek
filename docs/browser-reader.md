@@ -40,8 +40,9 @@ node tools/build-reader.mjs
 ```
 
 - **It needs** Node, Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. It needs no package of npm's.
-- **The result** is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version that the command made there before is removed.
+- **The result** is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version of the same kind that the command made there before is removed.
 - **What is made is public.** So the command stops when a file would tell of this computer's folders or its user. `tools/program-parts.mjs` knows what may not be told.
+- **It holds nothing of LeafPeek for development,** the plugin that saves reports and captures. The command looks for its words in every file, and stops when one stands there (`tools/development-words.mjs`). A version for development has the word `development` before its checksum, as in `0.4.0-development-3f2a91c07b4e`.
 - **`worker.js` is not built here.** It is in the repository (`web/library/reader/worker.js`), and `npm run build:reader` makes it anew. So are the scripts for plugins (`web/plugin-kit/built/`, `npm run build:shut-in`).
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. So one address never changes what it holds. The same source gives the same version on computers with the same compilers; another Clang can give another version of the same source.
@@ -294,6 +295,28 @@ A question that the reader itself asked more than half a second late does not co
 - one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps. One that runs already goes on;
 - no guard answers, neither its own nor five new ones, or ten for a plugin that had answered before. Your page's policy may forbid the frame then.
 
+**Before that, the player reads soon that a frame does not start.** To find out for sure takes more than a minute, as above. Until then the plugin's page and the overlay say: "The browser does not seem to start it. LeafPeek goes on trying."
+
+- **When it is said:** the browser is done with the frame (`load`, or `error`), and the frame has not said "ready" 5 looks later, one second apart. A look that came late does not count. Where the browser says nothing of the frame, it takes 15 looks.
+- **When it goes:** as soon as the frame runs, or its guard has answered. When the plugin is given up, the words for that take its place, and they stay while it is tried again.
+- **It ends nothing,** and nothing is ended sooner for it. So a wrong guess costs one sentence for a moment, as where the site takes more than 15 seconds to give out the file.
+- **A frame that runs** is never said not to start. When its plugin hangs then, or its guard is silent, the rules above count, with their own words.
+
+What a page hears of a frame, measured on a Mac on 2026-12-31 by `node tests/browser/measure/frame-starts.mjs`, five times each, in milliseconds after it was made. "Ready" came only from the frames that ran, and within 6 milliseconds of `load`.
+
+| The frame | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| runs | `load` after 3 to 5 | `load` after 3 to 6 | `load` after 3 to 6 |
+| is refused by the page's policy | `load` after 1 | no `load`, but `error` after 2 to 3 | `load` after at most 1 |
+| is refused by its own policy, or by `X-Frame-Options` | `load` after 2 | `load` after 22 to 46 | `load` after 3 to 5 |
+| is there, and its script is refused | `load` after 2 | `load` after 5 to 11 | `load` after 4 to 5 |
+| has no file at its address | `load` after 2 to 3 | `load` after 2 to 5 | `load` after 4 to 6 |
+| loses its connection | `load` after 2 | nothing | nothing |
+| gets no answer from the server | nothing | nothing | nothing |
+| is refused by the browser itself, as for an extension (`net::ERR_BLOCKED_BY_CLIENT`) | `load` after 2 | not tried | not tried |
+
+So the sentence is there after about 5 seconds, and where the table says "nothing" after about 15. No real extension was tried. One that blocks a frame in Firefox or Safari may leave the page without a word, and then it takes the 15 seconds.
+
 ### In which browsers
 
 | | Chrome, Edge, Firefox | Safari |
@@ -318,6 +341,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
 - **`tests/browser/room.test.mjs`** has a store of 199 MB that version 0.4.0 kept, 1,995 files, and a plugin from a file that writes until it is refused. Each time settings and the running session are saved, and are there after a reload.
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
+- **`tests/browser/plugin-unstarted.test.mjs`** has the page's policy refuse a plugin's frame, and then lets the same frame start.
 - **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
 
 ## When it breaks
