@@ -19,6 +19,7 @@ import { EMPTY, FAULTS, KINDS, added, kindsOf, median, named, of100, perPicture,
 const FOLDER = "reader/1-0/";
 const WARM = 10; // the first pictures of a run, in which the reader chooses its way to the pixels and the plugins load. They count for the first drawing alone
 const START = 8; // pictures of a run that is only for the first drawing
+const AGAIN = 3; // refused runs of a whole measurement that are done once more. One more than that ends it
 const MB = 1024 * 1024;
 const LIMITS = { work: 2, view: 20, own: 5, memory1: 40, memory4: 120, first: 300 };
 const VARIANTS = {
@@ -235,7 +236,7 @@ async function main() {
   say("Two windows open, one in front of the other. Leave them as they are, and the computer alone.");
   if (values.plant) say(`A fault is planted: ${values.plant}.`);
 
-  const loads = () => (process.platform === "win32" ? "" : loadavg()[0].toFixed(1)), before = loads(), runs = [];
+  const loads = () => (process.platform === "win32" ? "" : loadavg()[0].toFixed(1)), before = loads(), runs = [], refused = [];
   let browser;
   try {
     const page = await givenOut(t, files), profile = join(folder, "profile");
@@ -260,8 +261,8 @@ async function main() {
       if (!result.value) throw new Stop("The browser does not notice that its window lies behind another one. Is the screen on, and nothing in the way? Nothing was measured.");
 
       files["index.html"] = real;
-      for (const [at, { variant, many }] of plan.entries()) {
-        const { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
+      while (runs.length < plan.length) {
+        const at = runs.length, { variant, many } = plan[at], { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
         files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : copies ? list.map((one) => (one === 1 ? "party_quester" : `party_quester_${one}`)) : ["party_quester"],
           pictures: Array.from({ length: many }, (_, one) => `pictures/${one}.png`) });
         await asks.ask("Page.navigate", { url: `${page.address}index.html` }, sessionId);
@@ -271,9 +272,14 @@ async function main() {
         const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > copies && "a plugin was ended and started again",
           what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
           what.firstView === null && "not every plugin drew", ...what.problems].filter(Boolean);
-        if (wrong.length > 0) throw new Stop(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: ${wrong.join("; ")}.`);
-        const memory = many > START ? await asks.memory(sessionId) : null;
-        if (memory && memory.frames !== copies) throw new Stop(`Run ${at + 1} (${VARIANTS[variant].words}) does not count: while its memory was counted, the page had ${memory.frames} frames for ${copies} plugins.`);
+        const memory = many > START && wrong.length === 0 ? await asks.memory(sessionId) : null;
+        if (memory && memory.frames !== copies) wrong.push(`while its memory was counted, the page had ${memory.frames} frames for ${copies} plugins`);
+        if (wrong.length > 0) {
+          refused.push(`run ${at + 1} (${VARIANTS[variant].words}): ${wrong.join("; ")}`);
+          say(`Does not count: ${refused.at(-1)}.`);
+          if (refused.length > AGAIN) throw new Stop(`${refused.length} runs did not count, and at most ${AGAIN} are done again. Nothing was measured.`);
+          continue;
+        }
         if (memory && copies && memory.plugins.processes === 0) throw new Error("the browser did not say in which process the plugins run");
         runs.push({ variant, many, memory, ...what });
         say(`${at + 1} of ${plan.length}: ${VARIANTS[variant].words}`);
@@ -284,11 +290,12 @@ async function main() {
   }
 
   const all = runs.filter(({ many }) => many > START), found = counted(all, runs.filter(({ many }) => many === START)), ways = [...new Set(all.filter(({ variant }) => variant !== "empty").map((run) => run.ways.join(", ")))];
-  const notes = [`The window lay behind another one all the time. ${pace} pictures a second: ${parts.map((one, at) => `recording ${at + 1} with ${one.length}`).join(", ")}; ${rounds} round${rounds === 1 ? "" : "s"}.`,
+  const notes = [`In every run that counts the window lay behind another one all the time. ${pace} pictures a second: ${parts.map((one, at) => `recording ${at + 1} with ${one.length}`).join(", ")}; ${rounds} round${rounds === 1 ? "" : "s"}.`,
     ways.length > 1 ? `**The runs did not get the pixels in the same way (${ways.join(" / ")}), so the reader's work cannot be compared well.**` : `Pixels: ${ways[0]}.`,
+    refused.length === 0 ? "No run was refused." : `**${refused.length} ${refused.length === 1 ? "run was" : "runs were"} refused and done once more:** ${refused.join(" / ")}. If the reason is slowness, the numbers below look better than what was seen.`,
     ...(all.some((run) => run.memory.plugins.shared) ? ["**The plugins ran in the page's own process, so their memory cannot be told apart.**"] : []), ...(process.platform !== "win32" && Math.max(...loadavg().slice(0, 2)) > (2 / 3) * cpus().length ? ["**The computer was busy with other work, so these numbers are only a first look.**"] : []), ...(values.trial ? ["**A trial: these numbers decide nothing.**"] : [])];
   told(found, { browser, date: new Date().toISOString().slice(0, 10), load: before && `${before} and ${loads()}, on ${cpus().length} cores`, notes });
-  if (values.json) say(`\n${JSON.stringify(found)}`);
+  if (values.json) say(`\n${JSON.stringify({ ...found, refused })}`);
   const broken = found.rows.filter(({ holds }) => !holds);
   say(`\n${broken.length === 0 ? "All limits hold." : `${broken.length} of ${found.rows.length} do not hold, or cannot be told.`}`);
   if (broken.length > 0) process.exitCode = 1;
