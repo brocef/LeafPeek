@@ -818,6 +818,12 @@ describe("with two copies", () => {
       expect(seen()).toEqual(["on", { a: "new" }, 2, 2]);
     });
 
+    it("and are out of it again when the second one is newer and has the same files with the same sizes", async () => {
+      holds([7, { a: "old", b: "two" }], [8, { a: "new", b: "TWO" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new", b: "TWO" }, 2, 4]); // no size tells that the files are others
+    });
+
     it("and are out of it again when the second one stands in for the damaged first one", async () => {
       holds([8, { a: "new", b: "two", c: "three" }], [7, { a: "old", b: "two" }]);
       copies()[0].files.set("b", bytes("t"));
@@ -836,15 +842,17 @@ describe("with two copies", () => {
       expect([state().state, folder.all()]).toEqual(["on", { a: "one", c: "three" }]);
     });
 
-    it.each([[true], [false]])("piece by piece: a large one with a last part of the right length (%s) counts only when all of it came", async (right) => {
+    it.each([[true], [false]])("piece by piece: one of more than 1 MB with a later part of the right length (%s) counts only when all of it came", async (right) => {
+      const size = 1_500_000; // the real store gives 1 MB at once, so part 300 comes with its second piece
       holds([7, { a: "one" }], [7, { a: "one" }]);
       for (const copy of copies()) {
-        copy.parts.set(DATABASE, new Map(cut(large(1)).parts));
-        copy.held!.files.set(DATABASE, 100_000);
-        if (!right) copy.parts.get(DATABASE)!.set(24, new Uint8Array(5));
+        copy.parts.set(DATABASE, new Map(cut(large(1, size)).parts));
+        copy.held!.files.set(DATABASE, size);
+        if (!right) copy.parts.get(DATABASE)!.set(300, new Uint8Array(5));
       }
       const beginning = begin();
       await settled();
+      expect(folder.take.mock.calls.some(([path, , at]) => path === DATABASE && at === 0)).toBe(true); // its beginning had come
       expect([state().state, state().lost, folder.files.has(DATABASE), folder.files.has("a")]).toEqual(right ? ["on", [], true, true] : ["damaged", [DATABASE], false, true]);
       if (right) expect([lies(copies()[0]), reads[0].mock.calls.length]).toEqual([inFolder(), 2]);
       keeping.goOn("without the lost files");

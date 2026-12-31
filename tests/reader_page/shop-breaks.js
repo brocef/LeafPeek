@@ -9,10 +9,10 @@ const LARGE = "plugin-data/a_plugin/large.bin", RECORDS = "plugin-data/market_an
 const large = new Uint8Array(new Uint32Array(1_000_000).map((_, n) => Math.imul(n + 1, 2_654_435_761)).buffer).slice(0, -5);
 
 const puts = new BroadcastChannel("puts"), most = {};
-let listPut = () => {};
+let inTheFirst = () => {};
 puts.onmessage = ({ data }) => {
-  for (const [where, bytes] of Object.entries(data)) most[where] = Math.max(most[where] ?? 0, bytes);
-  listPut();
+  for (const [where, bytes] of Object.entries(data.most)) most[where] = Math.max(most[where] ?? 0, bytes);
+  if (data.first) inTheFirst();
 };
 const base64 = (bytes) => { let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); };
 
@@ -41,11 +41,12 @@ try {
   await saved(1); // the shop's first rows
   await breaks({ inside: "page_picture", at: 5, times: 1 });
   seen.inTheShop = await goesOn(reader, 1);
+  const before = Date.now(); // the save can begin before the page hears that the setting was taken
   await set(reader, 14);
-  await saved(Date.now());
+  await saved(before);
 
   void step("holds the store, and has a save begin");
-  const letGo = await holdTheStore(PART), begins = new Promise((done) => { listPut = done; });
+  const letGo = await holdTheStore(PART), begins = new Promise((done) => { inTheFirst = done; }); // only the first copy is held: a list for the second one can still come from the save before
   await set(reader, 21);
   await begins;
   await breaks({ inside: "page_call", at: 5, times: 1 }); // by now the pictures can come by another way than "page_picture"
@@ -53,8 +54,9 @@ try {
   seen.overASave = await goesOn(reader, 2);
   await set(reader, 28);
   await until(reader, (_, view) => days(view) === 28);
+  const held = Date.now();
   letGo();
-  await saved(Date.now()); // one that began after the fault
+  await saved(held); // one that began after the fault
   void step("finishes the reader");
   seen.finished = [await reader.finish(), reader.current().stage];
   seen.kept = await kept();

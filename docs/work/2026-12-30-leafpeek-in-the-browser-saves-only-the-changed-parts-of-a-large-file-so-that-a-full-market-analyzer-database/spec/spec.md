@@ -201,7 +201,7 @@ A trial with both had 686 MB after the start, in place of 821, and still 686 aft
 
 **So five of the ten belong here,** because the same lines are rewritten anyway. One is the file itself, and four are SQLite's.
 
-**A file that proves damaged while it is loaded** never gets its last piece, so it is never in the folder, and nothing has to be taken out again. The store gives the last piece only when it knows that the file is whole. What came of it before is given back at once. The good files are in the folder by then, but nothing is written into the browser before the player has decided. If the player chooses to keep nothing, or if loading stops, the folder is emptied.
+**A file that proves damaged while it is loaded** never gets its last piece, so it is never in the folder. The store gives the last piece only when it knows that the file is whole. What came of it before is given back when the next file begins, and at the latest when all files have been read or the folder is emptied. The whole files of the first copy are taken out again when the second copy is taken. The good files are in the folder by then, but nothing is written into the browser before the player has decided. If the player chooses to keep nothing, or if loading stops, the folder is emptied.
 
 ### 6. How it fits the plugin kit
 
