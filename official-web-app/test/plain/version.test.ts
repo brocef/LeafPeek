@@ -36,6 +36,7 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
   vi.mocked(policy.policyFor).mockReset();
   vi.mocked(readerFiles.policyOf).mockReset();
+  vi.mocked(readerFiles.frameOf).mockReset();
   vi.unstubAllEnvs();
 });
 
@@ -44,6 +45,7 @@ it("is 12 characters, and the same each time", () => {
   expect(version()).toBe(version());
 });
 
+const OF_THE_READER = readerFiles.policyOf("host", "version");
 it.each<[string, () => void]>([
   ["another word on a player's page", () => write("static/chunks/a.js", "another word on a player's page")],
   ["a file with another name", () => renameSync(join(build, "static/chunks/a.js"), join(build, "static/chunks/c.js"))],
@@ -54,6 +56,8 @@ it.each<[string, () => void]>([
   ["another version of the reader", () => renameSync(join(reader, "v1"), join(reader, "v2"))],
   ["no reader any more", () => rmSync(join(reader, "v1"), { recursive: true })],
   ["another policy of the reader", () => vi.mocked(readerFiles.policyOf).mockImplementation((host, version) => `default-src 'none'; script-src ${host}/reader/${version}/`)],
+  ["another policy of a plugin's frame", () => vi.mocked(readerFiles.policyOf).mockImplementation((host, version, name) => (name === undefined ? OF_THE_READER : `${host} ${version} ${name}`))],
+  ["another address of a plugin's frame", () => vi.mocked(readerFiles.frameOf).mockImplementation((host, version) => `${host}/${version}`)],
 ])("%s gives another", (_, change) => {
   const before = version();
   change();

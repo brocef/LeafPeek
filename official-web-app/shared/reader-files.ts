@@ -27,10 +27,24 @@ export function latestIn(folder: string): string | undefined {
   return versionsIn(folder).map((name) => ({ name, made: look(join(folder, name))?.mtimeMs ?? 0 })).sort((a, b) => b.made - a.made)[0]?.name;
 }
 
-/** What the reader's worker may do: load and run its own version's files, and nothing else. The host stands there because `'self'` cannot be
- * narrowed to a folder. An address without `wss:` allows no WebSocket. */
-export const policyOf = (host: string, version: string): string =>
-  `default-src 'none'; script-src ${host}/reader/${version}/ 'wasm-unsafe-eval'; connect-src ${host}/reader/${version}/`;
+/** The one file of a version that a page shows in a frame: a plugin runs in it, shut in (docs/browser-reader.md of the repository, "How a plugin is shut in"). */
+export const FRAME = "plugin-frame.html";
+
+/** Its address, as the pages' own policy names it (policy.ts). */
+export const frameOf = (host: string, version: string): string => `${host}/reader/${version}/${FRAME}`;
+
+/** What a file of the reader may do.
+ *
+ * Its worker may load and run its own version's files, and nothing else. The host stands there because `'self'` cannot be narrowed to a folder. An address without `wss:` allows no WebSocket.
+ *
+ * A plugin's frame has another policy **in the place of** that one, since a browser holds to both when it gets two. It may run the script that stands in it and code that it is handed as text, and connect to nothing.
+ * The file itself holds the checksum of its one script, and the browser holds to that too. The checksum does not stand here: Caddy cannot work it out, and a volume can hold two versions with different ones. */
+export const policyOf = (host: string, version: string, name = "worker.js"): string =>
+  name === FRAME ? "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
+    : `default-src 'none'; script-src ${host}/reader/${version}/ 'wasm-unsafe-eval'; connect-src ${host}/reader/${version}/`;
+
+/** A worker and a frame have the policy that their file came with. So the browser asks each time for these, and a new policy reaches them with the 304 too. */
+const ASKED_FOR = ["worker.js", FRAME];
 
 /** The types that Caddy names, for what a version may hold. A file with another ending gets none from this file, though Caddy may know one. */
 const TYPES = new Map(Object.entries({
@@ -43,9 +57,8 @@ const TYPES = new Map(Object.entries({
 const headersOf = (host: string, version: string, name: string): Record<string, string> => {
   const type = TYPES.get(name.split(".").slice(1).at(-1)?.toLowerCase() ?? "");
   return {
-    // A worker has the policy that its file came with. So the browser asks each time for this one, and a new policy reaches it with the 304 too.
-    "cache-control": name === "worker.js" ? "no-cache" : "public, max-age=31536000, immutable",
-    "content-security-policy": policyOf(host, version),
+    "cache-control": ASKED_FOR.includes(name) ? "no-cache" : "public, max-age=31536000, immutable",
+    "content-security-policy": policyOf(host, version, name),
     "x-content-type-options": "nosniff",
     ...(type && { "content-type": type }),
   };

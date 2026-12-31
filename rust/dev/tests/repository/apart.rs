@@ -8,7 +8,7 @@ use types::Json;
 use crate::{Folder, git, read, top};
 
 const APP: &str = concat!("official", "-web-app");
-const LIBRARY: [&str; 6] = ["leafpeek", "web", "guides", "tools", "tests", "rust"];
+const LIBRARY: [&str; 7] = ["leafpeek", "web", "plugins", "guides", "tools", "tests", "rust"];
 /// Its folder, its npm package or its name in words, in any case.
 const NAMED: &str = "official[-_ ](leafpeek )?web[-_ ]app";
 
@@ -21,7 +21,8 @@ fn naming(folder: &Path) -> Vec<String> {
 
 /// What in the root's npm files would install or run the app: a workspace that is not the library's, or the app in the lock file.
 fn held(package: &Json, lock: &Json) -> Vec<String> {
-    let workspaces = package.get("workspaces").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).filter(|folder| !folder.starts_with("web/"));
+    let workspaces =
+        package.get("workspaces").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).filter(|folder| !folder.starts_with("web/") && *folder != "plugins");
     let packages = lock.get("packages").and_then(Json::object).into_iter().flat_map(types::Object::iter);
     let locked = packages.filter(|(path, entry)| {
         !path.is_empty() && (path.contains(APP) || ["name", "resolved"].iter().any(|key| entry.get(key).and_then(Json::text).is_some_and(|text| text.contains(APP))))
@@ -63,7 +64,7 @@ fn the_roots_npm_files_hold_nothing_of_the_app() {
 #[test]
 fn nothing_that_leafpeek_gives_out_names_the_site_whose_data_was_removed() {
     let names = [["meow", "db"], ["nia", "db"], ["nia", "meow"]].map(|parts| parts.concat());
-    let given_out = crate::tracked(&top(), &["leafpeek", "rust", "web"]).into_iter().filter(|name| !name.starts_with("rust/books/"));
+    let given_out = crate::tracked(&top(), &["leafpeek", "rust", "web", "plugins"]).into_iter().filter(|name| !name.starts_with("rust/books/"));
     let naming = |name: &String| {
         let text = String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))).to_lowercase();
         names.iter().any(|site| text.contains(site))
