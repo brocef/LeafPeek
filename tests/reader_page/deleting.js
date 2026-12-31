@@ -1,6 +1,6 @@
 // Deletes what is kept in a real browser while workers use it, and tells the test's server what was there before and after.
 import { Pair } from "/lib/pair.js";
-import { copiesOf, deleteKept, keptParts } from "/lib/store.js";
+import { copiesOf, cut, deleteKept, keptParts } from "/lib/store.js";
 
 function worker(what) {
   const one = new Worker("/deleting-worker.js", { type: "module" }), said = [], waiting = [];
@@ -41,7 +41,7 @@ async function whatThereIs() {
   const none = await parts(), all = copiesOf("both"), stores = [await all[0].open(), await all[1].open(), await copiesOf("first only")[0].open(), await copiesOf("second only")[1].open()];
   const empty = await copiesOf("empty")[0].open();
   await new Promise((done, fail) => Object.assign(indexedDB.open("other"), { onsuccess: ({ target }) => { target.result.close(); done(); }, onerror: fail }));
-  for (const store of stores) await store.save(new Map([["a", new Uint8Array(3)], ["b", new Uint8Array(4)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3], ["b", 4]]) });
+  for (const store of stores) await store.save(new Map([["a", cut(new Uint8Array(3))], ["b", cut(new Uint8Array(4))]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3], ["b", 4]]) });
   await all[0].remember(); // as a reader does after its first save; it is no part by itself
   const before = await parts();
   await Promise.all(before.map(({ part }) => deleteKept(part)));
@@ -52,7 +52,7 @@ async function whatThereIs() {
 async function whatIsLeftOver() {
   const ours = async () => (await names()).map((all) => all.filter((name) => name.endsWith(":cut off")));
   const store = await new Pair(copiesOf("cut off")).open();
-  await store.save(new Map([["a", new Uint8Array(3)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3]]) });
+  await store.save(new Map([["a", cut(new Uint8Array(3))]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3]]) });
   store.close();
   const saved = await ours();
   await deleteKept("cut off", copiesOf("cut off").map((copy) => ({ ...copy, remove: async () => undefined })));

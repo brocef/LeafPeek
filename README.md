@@ -131,7 +131,7 @@ Until then LeafPeek was a program that read the game on your computer. It is not
 - **The new overlay goes on where the old one was:** what you placed stays there, and a site that you had connected stays connected.
 - **Your sessions and recorded prices do not come along.** They stay in `LeafPeekData`, and nothing deletes them. The site keeps its own in your browser, and starts empty.
 - **The overlay needs only its own files** (above). You may delete everything else in `LeafPeekData`, if you want none of your old sessions, prices and recordings. The setting `data_folder` may have put some of it elsewhere.
-- **What the site does not have:** items' icons, recordings of a level-up or a death, whole pictures that you save (**Capture**), the prices beside the window "To sell", a seller's name from the window "Character Info", more than 5 pictures a second, and most of the reading
+- **What the site does not have:** items' icons, recordings of a level-up or a death, whole pictures that you save (**Capture**), a seller's name from the window "Character Info", more than 5 pictures a second, and most of the reading
   while the game draws its interface at normal size.
 
 ### Removing
@@ -198,7 +198,7 @@ evidence for each. It also says what the developers' own program reads, which is
 
 ### Not read yet
 
-- The window "To sell" and the window "Character Info", from a browser's pictures.
+- The window "Character Info", from a browser's pictures. The window "To sell" is not read there either while the game draws its interface at normal size.
 - Levels 1 to 9 and levels of 100 or more. EXP is counted without the level, wherever the game shows the EXP as a number.
 - The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there.
 - Names with a capital I or a lowercase l, which the game draws the same.
@@ -303,7 +303,8 @@ Four plugins come with LeafPeek.
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
   the price is from what the item sold for, green for a good deal and red for a bad one. In your own shop it also shows what an NPC shop
-  pays you. What it knows of an item while you set its price, beside the window "To sell", is so far shown by the developers' program alone.
+  pays you. While you set an item's price in the window "To sell", what it knows of the item stands beside that window, if it saw you drag
+  the item there. From a browser that works only with the game's interface at double size.
 - **Party Quester:** in the stages of a party quest that ask for items, shows how many of them you hold and how old that number is.
   At https://leafpeek.app up to 4 players of a party see each other's numbers. It has not been tried in play yet.
 

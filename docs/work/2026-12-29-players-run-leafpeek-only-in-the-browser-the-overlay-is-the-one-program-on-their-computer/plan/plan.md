@@ -286,7 +286,7 @@ In `official-web-app/` alone.
 - **`docs/for-developers.md`** got what the README had on the local program. In `.tcw/tcw-config.yaml` the entry on `leafpeek`'s commands names it now.
 - **The start file for a Mac** said "use Shut down in its settings". Beside a page that button reads "Close overlay", and so does the file now.
 - **`AGENTS.md` is not changed,** since the owner says yes to each change there. The proposed line is in a comment on this item.
-- **When "To sell" from a browser** (branch `next-browser-windows`) **and this branch have come together,** these sentences are wrong and have to change. It works there only with the interface at double size:
+- **When "To sell" from a browser** (branch `next-browser-windows`) **and this branch have come together,** these sentences are wrong and have to change. It works there only with the interface at double size. Done on 2026-12-31, when both were joined:
   - `README.md`, "If you used LeafPeek 0.4.0 or earlier", "What the site does not have": take out "the prices beside the window "To sell"".
   - `README.md`, "Not read yet": "The window "To sell" and the window "Character Info", from a browser's pictures." keeps "Character Info", and "To sell" with the interface at normal size.
   - `README.md`, "Plugins", Market Analyzer: "What it knows of an item while you set its price, beside the window "To sell", is so far shown by the developers' program alone."

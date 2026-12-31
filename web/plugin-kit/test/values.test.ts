@@ -36,7 +36,8 @@ function record(name: string): Record<string, string> {
   if (struct === undefined || sent === undefined) throw new Error(`the core has no record ${name}`);
   const types = new Map([...struct.matchAll(/^ {4}pub (\w+): (.*),$/gm)].map(([, field, type]) => [field, type]));
   return Object.fromEntries(sent.split(",").map((one) => one.trim()).filter(Boolean).map((one) => {
-    const [field, as] = one.split(" = ");
+    // `near or false`: what it is taken for where an older LeafPeek does not send it
+    const [field, as] = one.split(" or ")[0].split(" = ");
     return [as ? JSON.parse(as) : field, inTypeScript(types.get(field) ?? "")];
   }));
 }

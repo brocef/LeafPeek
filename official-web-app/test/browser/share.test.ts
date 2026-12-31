@@ -1255,7 +1255,12 @@ describe("a player who had version 0.3, whose reader was in Python", () => {
       const database = await settled(indexedDB.open(name)), store = database.transaction("files").objectStore("files");
       const [paths, contents] = await Promise.all([settled(store.getAllKeys()), settled(store.getAll())]);
       database.close();
-      return paths.flatMap((path, at) => (path === "/list" ? [] : [[String(path), [...contents[at] as Uint8Array]] as const]));
+      const found = new Map<string, number[]>(); // a file above 64 KB lies in parts, whose keys are its path and their number, and come in their order
+      for (const [at, key] of paths.entries()) {
+        const path = String(Array.isArray(key) ? key[0] : key);
+        if (path !== "/list") found.set(path, [...found.get(path) ?? [], ...contents[at] as Uint8Array]);
+      }
+      return [...found];
     }, [format, instead ? [...instead].map(([path, bytes]) => [path, [...bytes]] as const) : null] as const);
     return new Map(files.map(([path, bytes]) => [path, Buffer.from(bytes)]));
   }

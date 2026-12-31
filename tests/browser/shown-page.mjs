@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { program, start } from "../../tools/browser.mjs";
 import { TREE } from "../../tools/program-parts.mjs";
 import { filesIn, listening, typeOf } from "../../tools/reader-page.mjs";
-import { TESTS, Told, answered, bodyOf, closed, folderFor } from "./page.mjs";
+import { TESTS, Told, afterwards, answered, bodyOf, closed, folderFor, killed } from "./page.mjs";
 
 const LIMIT = 60; // seconds for one word of the browser; the first waits for it to start
 const APP = filesIn(join(TREE, "leafpeek", "host", "web", "app")), LOOK = filesIn(join(TREE, "leafpeek", "look"));
@@ -66,12 +66,11 @@ export async function measuring(t, own, how, first, more = []) {
   });
   const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/measure/measure.html`, { more });
   void browser.ended.then((code) => told.put({ well: false, said: `the browser ended with ${code}` }));
-  t.after(async () => {
+  afterwards(t, () => closed(server)); // after the browser's end, also when that does not come
+  afterwards(t, async () => {
     ended = true;
     states.put(null);
-    browser.kill("SIGKILL");
-    await browser.ended;
-    await closed(server);
+    await killed(browser);
   });
   const next = async (state) => {
     if (state) {

@@ -19,7 +19,6 @@
   - more than 5 pictures a second;
   - items' icons;
   - recordings of a level-up or a death, and whole pictures that you save (**Capture**);
-  - the prices beside the game's window "To sell";
   - a seller's name from the game's window "Character Info";
   - most of the reading while the game draws its interface at normal size: shops, the inventory, item descriptions and the map then need UI Size Ideal at 2560 × 1440, or a Mac's Retina screen.
 - **You need Chrome or Edge,** and choose the game's window anew each time that you share it. Browsers do not let a page remember it.
