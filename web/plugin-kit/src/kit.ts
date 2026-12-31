@@ -7,6 +7,7 @@ import { type EventKind, type Events, noKind } from "./events.js";
 import { eventFor, own, ownWithin, stateFor } from "./fields.js";
 import { equal } from "./helpers/common.js";
 import { HELPERS } from "./helpers/index.js";
+import { cut } from "./in-words.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { LIMITS } from "./limits.js";
 import { LOOK } from "./look.js";
@@ -128,7 +129,7 @@ export class Running {
       look: LOOK_GIVEN,
       room,
       limits: LIMITS_GIVEN,
-      log: (text: string) => String(text).split("\n").forEach((line) => this.#around.log(line)),
+      log: (text: string) => cut(String(text)).split("\n").forEach((line) => this.#around.log(line)),
     });
   }
 
