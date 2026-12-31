@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 0c62a9191d07015c444e1803f6a62371ff26550e8195a19bc1a292793b3e3cfc web/library/src/reader/keeping.ts
+// 53ed6c95fe9a507ce2d538d8e960101a24525140ffd3a4c4f0c2d887c54d14ea web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// 831227457800b51df20bf9ca10311583928f225aac3b2497391933f66819f10e web/library/src/reader/pair.ts
+// 9262a9b01899e9669343cee5fc9fd9c62b76dcf6b9d2ae0775aea16bdcecfc1b web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -23,7 +23,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 1afb087af0bf2ffdee72c5b3a90610c979de1f2c581c392a069a967971d59ded the rest of this file
+// 27591b6d8e2726a49ff38c41cb000b5b05e9ffa83120a2e0b248b04396c12128 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -910,7 +910,7 @@ var Keeping = class {
 		].includes(this.told.state);
 	}
 	save() {
-		const began = this.began = this.clock(), now = this.date();
+		const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
 		try {
 			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
 			const found = files.filter(({ path }) => !path.startsWith(LEFT_OUT$2)), size = sum(found.map((file) => file.size));
@@ -1293,6 +1293,7 @@ function laidOver(path, old, size, parts) {
 		all: true
 	};
 }
+/** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
 async function lookAt(store) {
 	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
 	if (list === null) return {
@@ -1304,7 +1305,11 @@ async function lookAt(store) {
 	};
 	const files = list.files;
 	let whole = files instanceof Map && files.size === paths.length;
-	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(unlessSilent) === true;
+	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(async (error) => {
+		unlessSilent(error);
+		await store.list();
+		return false;
+	});
 	return {
 		count: list.count ?? 0,
 		uncounted: list.count === void 0,
