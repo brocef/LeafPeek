@@ -394,7 +394,7 @@ Only what concerns Windows. The rest is in `tests-mac.md`.
 | Python | Rust |
 |---|---|
 | `test_windows_shows_a_file_with_one_command_line_written_out` | `here.rs`, `a_place_is_opened_as_windows_has_it_set` |
-| `test_windows_opens_folders_files_and_addresses_with_startfile` | **Partly**: the same, with a stand-in for Windows' call. The real one, `open_as_set` in `opener.rs`, runs in no test; Python's test replaces it too |
+| `test_windows_opens_folders_files_and_addresses_with_startfile` | **Partly**: the same, with a stand-in for Windows' call. The real one, `open_address` in `rust/windows/src/open.rs`, is tested with a file that is not there; that it opens one runs in no test |
 | `test_windows_is_only_given_window_programs_to_start` | **Partly**: the same, for which programs are started. That they are window programs is a fact of Windows, which no Rust test asks |
 | `test_windows_edits_with_notepad_when_nothing_is_set_for_the_file` | the same |
 | `test_explorer_s_exit_code_is_ignored` | `system/tests/desktop.rs`, `a_program_that_fails_is_told_by_its_first_line_or_its_code` |

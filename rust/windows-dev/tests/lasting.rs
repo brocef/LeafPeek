@@ -11,14 +11,14 @@ use leafpeek_windows_dev::choose::{GAME_CLASS, Seen, window_from};
 use leafpeek_windows_dev::grab::{Asks, Picture, Session, Trouble};
 use leafpeek_windows_dev::lasting::{Lasting, Next};
 use picture::{Area, Pixels};
-use system::{CaptureReason, Rect, Size};
+use system::{CaptureReason, GameWindow, Rect, Size};
 
 const FRAME: Rect = Rect { x: 0.0, y: 0.0, width: 816.0, height: 639.0 };
 const WHOLE: Size = Size { width: 816, height: 639 };
 
 fn seen() -> Seen {
     let inside = Rect { x: 8.0, y: 31.0, width: 800.0, height: 600.0 };
-    Seen { handle: 7, class: GAME_CLASS.to_owned(), title: String::new(), visible: true, minimized: false, cloaked: false, inside, on_screen: true, frame: Some(FRAME) }
+    Seen { handle: 7, class: GAME_CLASS.to_owned(), visible: true, minimized: false, cloaked: false, inside, on_screen: true, frame: Some(FRAME) }
 }
 
 struct Made(f64, Size);
@@ -94,10 +94,14 @@ fn world(comes: impl IntoIterator<Item = f64>) -> Arc<World> {
     Arc::new(World { now: Mutex::new(0.0), comes: Mutex::new(comes), seen: Mutex::new(Some(seen())), trouble: Mutex::new(None), stopped: AtomicUsize::new(0) })
 }
 
+fn titled() -> GameWindow {
+    GameWindow { title: "MapleStory".to_owned(), ..window_from(&seen()) }
+}
+
 /// With 10 pictures a second.
 fn start(world: &Arc<World>) -> Lasting {
     let clock = world.clone();
-    Lasting::start(Box::new(Given(world.clone())), &window_from(&seen()), 10, Arc::new(move || *clock.now.lock().unwrap())).unwrap()
+    Lasting::start(Box::new(Given(world.clone())), &titled(), 10, Arc::new(move || *clock.now.lock().unwrap())).unwrap()
 }
 
 /// What comes until nothing does for a second, as whole milliseconds, with the lost ones below 0.
@@ -143,7 +147,7 @@ fn a_picture_of_another_size_is_lost_and_never_resized() {
 fn the_window_must_stay_as_it_was() {
     let world = world([]);
     let lasting = start(&world);
-    assert_eq!(lasting.window().unwrap(), window_from(&seen()));
+    assert_eq!(lasting.window().unwrap(), titled()); // its title is not read again
     let mut other = seen();
     other.inside.width = 700.0;
     *world.seen.lock().unwrap() = Some(other);

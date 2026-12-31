@@ -451,7 +451,8 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
   minimized, with a drawing area of at least 800 × 600; the largest wins. The game's title is "MapleStory", but titles are not
   used to match (as on Mac). Nothing asks which process owns a window: the class name stands in for the Mac's owning
-  application, and `GameWindow.owner` holds it. The title is read with `InternalGetWindowText`, which sends the window no
+  application, and `GameWindow.owner` holds it. The title is read only by the programs for
+  developers, for `doctor` (`rust/windows-dev/src/titled.rs`), with `InternalGetWindowText`, which sends the window no
   message. The drawing area is the window's inside (`GetClientRect`, placed with `ClientToScreen`). A handle whose class has
   changed is gone, since Windows reuses handles; while minimized the window keeps its last geometry. In full screen the game
   is a borderless window covering the monitor (style `WS_POPUP`), not exclusive full screen.
