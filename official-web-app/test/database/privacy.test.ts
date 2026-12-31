@@ -248,7 +248,9 @@ describe("says who runs the app", () => {
     expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
     // The overlay's key: that it lies in the browser, and each way to delete it.
     for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay". The overlay on your computer keeps its own, in the file overlay-page.json in the folder LeafPeekData',
-      "It takes no pictures, sends us nothing, and connects only to the browser on the same computer.", "It does not read their titles."]) {
+      "It takes no pictures, sends us nothing, and connects only to the browser on the same computer.", "It does not read their titles.",
+      "It gets clicks, drags and scrolling only on its own buttons and windows, and none that go to the game.", "a key for each site that you joined it with, beside that site's address.",
+      "It also names the overlay's version, your system with its version, and the kind of processor.", "To delete them all, close the overlay and delete the file."]) {
       expect(text.replace(/\s+/g, " ")).toContain(sentence);
     }
     for (const sentence of [...OF_A_PARTY, "No other player can, but for your party.", "and every 15 seconds to a minute while you are in a party.", "and at the latest when the party's 90 minutes are over.",

@@ -38,7 +38,7 @@ export const FORGET = "Forget the overlay";
 export const NOT_HERE = "The overlay works together with Chrome and Edge. If it has opened this page, open the address that it printed in one of them.";
 
 /** Above the field for the address that the overlay printed. */
-export const PASTE_IT = "Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, and for 10 minutes.";
+export const PASTE_IT = "Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, for at most 10 minutes, and only while the overlay that printed it runs.";
 /** On Windows. Its window copies what is marked with Ctrl+C, and without a mark that closes the overlay. */
 export const HOW_TO_COPY = "To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay.";
 export const ADDRESS = "Address from the overlay";

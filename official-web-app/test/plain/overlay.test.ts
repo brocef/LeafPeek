@@ -545,7 +545,7 @@ describe("the field on the page", () => {
     expect(field()).toContain("To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay.");
     vi.stubGlobal("navigator", { platform: "MacIntel" });
     expect(field()).not.toContain("right mouse button");
-    expect(field()).toContain("Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, and for 10 minutes.");
+    expect(field()).toContain("Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, for at most 10 minutes, and only while the overlay that printed it runs.");
   });
 
   it("is not there where the game cannot be shared, nor while a code waits", () => {

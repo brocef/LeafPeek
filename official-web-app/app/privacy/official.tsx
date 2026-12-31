@@ -112,9 +112,12 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
       <>
         <ul>
           <li><b>You need it only if you want to see LeafPeek on top of the game.</b> It is a small program that you download. It takes no pictures, sends us nothing, and connects only to the browser on the same computer.</li>
-          <li><b>To find the game,</b> it asks your computer where windows are, and which program (Mac) or which kind of window (Windows) each one is. It does not read their titles. It also asks where your mouse is.</li>
-          <li><b>It keeps in the folder <code>LeafPeekData</code>,</b> in your home folder: its settings, its key to your browser, and a log. While it joins your browser, a small file that opens this site lies there too,
+          <li><b>To find the game,</b> it asks your computer where windows are, how large they are, which lie above others and which can be seen, and which program (Mac) or which kind of window (Windows) each one is.
+            It does not read their titles. On a Mac it also asks how large your screens are.</li>
+          <li><b>Of your mouse</b> it asks where it is. It gets clicks, drags and scrolling only on its own buttons and windows, and none that go to the game.</li>
+          <li><b>It keeps in the folder <code>LeafPeekData</code>,</b> in your home folder: its settings, a log, and a key for each site that you joined it with, beside that site&apos;s address. While it joins your browser, a small file that opens this site lies there too,
             as a rule for 10 minutes at most. All of it stays on your computer, and we get none of it.</li>
+          <li><b>Its log says</b> what it did and what went wrong, each with the time and your time zone&apos;s distance from UTC. It also names the overlay&apos;s version, your system with its version, and the kind of processor.</li>
           <li><b>It opens your browser</b> to join this site, and LeafPeek&apos;s page at GitHub when you press &quot;Report issue&quot; on it.</li>
           <li><b>This is so since the overlay is a program of its own.</b> Up to version 0.4.0 it was a part of a larger program, which can take pictures of your screen.</li>
         </ul>
@@ -137,7 +140,7 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
           <li><b>These do not leave the party:</b> the browser&apos;s own button to stop sharing, and closing the page. The same holds for &quot;Leave the party&quot;, &quot;Stop sharing&quot; and signing out when our database or the sign-in does not answer. Then you are out
             once your page has been silent for 15 minutes, and what your party got goes about an hour after that.</li>
           <li><b>Only the overlay&apos;s key:</b> &quot;Overlay on the game&quot;, at the foot of the side bar &gt; &quot;Forget the overlay&quot;. The overlay on your computer keeps its own, in the file{" "}
-            <code>overlay-page.json</code> in the folder <code>LeafPeekData</code>. To delete that too, close the overlay and delete the file.</li>
+            <code>overlay-page.json</code> in the folder <code>LeafPeekData</code>. That file holds its keys for all sites that you joined it with. To delete them all, close the overlay and delete the file.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups ourselves. If Supabase pauses our database, it keeps a backup. If a backup is ever put back, an account that you had deleted can be there again. Then sign in and delete it once more, or write
             to us.</li>
