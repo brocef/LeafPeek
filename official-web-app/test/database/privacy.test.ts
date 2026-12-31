@@ -241,13 +241,14 @@ describe("says who runs the app", () => {
   it("on the official site: the whole policy, with two addresses to write to", async () => {
     await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "https://example.org/contact,support@example.org" });
     const { text, html } = await official.visitor().go("/privacy");
-    for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
+    for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "The overlay on your computer", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
     expect(text).not.toContain("This copy");
     // The AI assistant is named before "nobody else", and what was sent under the Privacy Policy before is left out.
     expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We ourselves give it to nobody else, unless a law forces us to\./);
     expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
     // The overlay's key: that it lies in the browser, and each way to delete it.
-    for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay".']) {
+    for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay". The overlay on your computer keeps its own, in the file overlay-page.json in the folder LeafPeekData',
+      "It takes no pictures, sends us nothing, and connects only to the browser on the same computer.", "It does not read their titles."]) {
       expect(text.replace(/\s+/g, " ")).toContain(sentence);
     }
     for (const sentence of [...OF_A_PARTY, "No other player can, but for your party.", "and every 15 seconds to a minute while you are in a party.", "and at the latest when the party's 90 minutes are over.",

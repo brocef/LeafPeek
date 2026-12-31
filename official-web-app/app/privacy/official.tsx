@@ -107,6 +107,19 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
       </>
     ) },
     { title: "In your browser", body: <InYourBrowser dataHere={dataHere} /> },
+    // What the program `leafpeek-overlay` asks of the computer and keeps there (rust/overlay-program/)
+    { title: "The overlay on your computer", body: (
+      <>
+        <ul>
+          <li><b>You need it only if you want to see LeafPeek on top of the game.</b> It is a small program that you download. It takes no pictures, sends us nothing, and connects only to the browser on the same computer.</li>
+          <li><b>To find the game,</b> it asks your computer where windows are, and which program (Mac) or which kind of window (Windows) each one is. It does not read their titles. It also asks where your mouse is.</li>
+          <li><b>It keeps in the folder <code>LeafPeekData</code>,</b> in your home folder: its settings, its key to your browser, and a log. While it joins your browser, a small file that opens this site lies there too,
+            as a rule for 10 minutes at most. All of it stays on your computer, and we get none of it.</li>
+          <li><b>It opens your browser</b> to join this site, and LeafPeek&apos;s page at GitHub when you press &quot;Report issue&quot; on it.</li>
+          <li><b>This is so since the overlay is a program of its own.</b> Up to version 0.4.0 it was a part of a larger program, which can take pictures of your screen.</li>
+        </ul>
+      </>
+    ) },
     { title: "How to delete it", body: (
       <>
         <ul>
@@ -123,7 +136,8 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
             while you are in a party, unless our database does not answer just then. &quot;Stop sharing&quot; on LeafPeek&apos;s page, signing out and deleting your account do the same.</li>
           <li><b>These do not leave the party:</b> the browser&apos;s own button to stop sharing, and closing the page. The same holds for &quot;Leave the party&quot;, &quot;Stop sharing&quot; and signing out when our database or the sign-in does not answer. Then you are out
             once your page has been silent for 15 minutes, and what your party got goes about an hour after that.</li>
-          <li><b>Only the overlay&apos;s key:</b> &quot;Overlay on the game&quot;, at the foot of the side bar &gt; &quot;Forget the overlay&quot;. LeafPeek on your computer keeps its own.</li>
+          <li><b>Only the overlay&apos;s key:</b> &quot;Overlay on the game&quot;, at the foot of the side bar &gt; &quot;Forget the overlay&quot;. The overlay on your computer keeps its own, in the file{" "}
+            <code>overlay-page.json</code> in the folder <code>LeafPeekData</code>. To delete that too, close the overlay and delete the file.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups ourselves. If Supabase pauses our database, it keeps a backup. If a backup is ever put back, an account that you had deleted can be there again. Then sign in and delete it once more, or write
             to us.</li>
