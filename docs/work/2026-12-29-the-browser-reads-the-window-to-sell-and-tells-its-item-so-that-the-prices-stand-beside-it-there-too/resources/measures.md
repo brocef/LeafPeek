@@ -141,6 +141,24 @@ Each line has 1,200 made openings.
 
 **Two learned pictures of one item:** `fbcadebcb29adda5` has the same pixels as the shipped Black Kitty, before another ground of the slot.
 
+## After the review: an own slot that is nearly possible
+
+A slot with 1 to 4 pixels outside what is possible is not known, and not ruled out. Each of the 101 shipped items was dragged before four grounds and at two places, 808 drags in each of the eight ways:
+
+- **Own slot ruled out:** none, in any way. Before, 4 of 808 off the blocks in both directions, and an Orihalcon Ingot was then taken for a Silver Ingot. A limit of 3 pixels gives none either.
+- **Not known:** 32 in each way, always the same four items, which have too few pixels to compare. Off the blocks in both directions 4 more as Windows sends them and 12 more as a Mac does.
+- **The owner's recordings and the 22 real openings:** every number is as before.
+
+## The book of the Market Analyzer
+
+`rust/books/market-played.jsonl.gz` is written anew, since each message with a dragged item has the two new fields. Its 268 old runs differ by nothing else. This shows it, and only reads:
+
+```
+python3 docs/work/2026-12-29-the-browser-reads-the-window-to-sell-and-tells-its-item-so-that-the-prices-stand-beside-it-there-too/resources/played-book.py 6bf85247a HEAD
+```
+
+On 31 December 2026 it said: 268 runs before, none gone, 241 exactly the same, none different by more than the two fields, and three new ones.
+
 ## Time
 
 A whole real picture of the own shop, on the Mac, in half of the pictures: 9 ms before, 26 ms with both windows' readers. Nearly all of it is the search for the hand:
