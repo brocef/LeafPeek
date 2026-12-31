@@ -95,6 +95,15 @@ mod tests {
         }
     }
 
+    /// What a Mac and Linux really do with the address: the port is open at 127.0.0.1 and at no other. On Windows `listen_alone` has a test of its own.
+    #[cfg(not(windows))]
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_port_that_is_taken_here_is_open_at_127_0_0_1() {
+        let listener = listen(&super::Shared, HERE, 0).unwrap();
+        assert_eq!(listener.local_addr().unwrap().ip().to_string(), "127.0.0.1");
+    }
+
     /// Where no two programs can hold one port, as on Windows, and where the system chooses a free one, which is port 0.
     #[test]
     #[allow(clippy::unwrap_used)]
