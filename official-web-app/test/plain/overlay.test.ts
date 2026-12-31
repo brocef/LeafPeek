@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Overlay, type OverlayNow } from "../../app/(player)/overlay.ts";
 import type { Kept } from "../../app/(player)/overlay-key.ts";
 import { OverlayPage } from "../../app/(player)/OverlayPage.tsx";
-import { CONNECT, CONNECT_WITH, FORGET, NOT_HERE, NOT_NOW, overlaySays, REFUSED, startLine, stripSays, UPDATE_IT, UPDATING } from "../../app/(player)/overlay-words.ts";
+import { CONNECT, CONNECT_WITH, doubleClick, DOWNLOAD, FORGET, getIt, NOT_HERE, NOT_NOW, overlaySays, REFUSED, startLine, stripSays, TAKE_BACK, typeIt, UPDATE_IT, warned } from "../../app/(player)/overlay-words.ts";
 import { Sharing } from "../../app/(player)/sharing.ts";
 import { OVERLAY } from "../../shared/policy.ts";
 import { GAME, MadeUpReader, madeUpShare } from "../made-up-reader.ts";
@@ -92,7 +92,7 @@ async function reads(): Promise<void> {
   sharing.begin();
 }
 const says = () => overlaySays(overlay.current(), sharing.current().stage === "reading");
-const drawn = () => renderToStaticMarkup(createElement(OverlayPage, { overlay, now: overlay.current(), sharing: sharing.current() }));
+const drawn = (official = true) => renderToStaticMarkup(createElement(OverlayPage, { overlay, now: overlay.current(), sharing: sharing.current(), official }));
 /** This browser and the overlay know each other. */
 function know(asks = true): void {
   kept = { key: program.secret, asks };
@@ -484,7 +484,7 @@ it("the player has this browser forget the overlay: the key and the connection g
   overlay.forget();
   expect([kept, overlay.current()]).toEqual([null, { known: false, refused: false, link: null, fresh: null }]);
   await program.until((heard) => heard.at(-1)!.type === "nothing"); // the drawings go at once
-  expect(says()).toMatchObject({ says: [expect.stringMatching(/^This browser and the overlay are not joined\. Start the overlay with the line above\./), expect.stringMatching(/^Does an overlay run already that printed no address\? Close it first/)], joins: true });
+  expect(says()).toMatchObject({ says: [expect.stringMatching(/^This browser and the overlay are not joined\. Start the overlay as it says above\./), expect.stringMatching(/^Does an overlay run already that printed no address\? Close its window first\.$/)], joins: true });
   expect(drawn()).not.toContain(FORGET);
   reader.looks();
   await pass(30);
@@ -545,7 +545,7 @@ describe("the field on the page", () => {
     expect(field()).toContain("To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay.");
     vi.stubGlobal("navigator", { platform: "MacIntel" });
     expect(field()).not.toContain("right mouse button");
-    expect(field()).toContain("Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed where you started it. It works once, and for 10 minutes.");
+    expect(field()).toContain("Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed in its window. It works once, and for 10 minutes.");
   });
 
   it("is not there where the game cannot be shared, nor while a code waits", () => {
@@ -559,14 +559,14 @@ describe("the field on the page", () => {
 });
 
 describe("the words", () => {
-  const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+  const program = (file: string) => readFileSync(new URL(`../../../rust/overlay-program/${file}`, import.meta.url), "utf8");
   const state = (stage: OverlayState["stage"], why: Why | null = null): OverlayState => ({ stage, why, overlay: stage === "joined" ? "0.9.0" : null, leavesOutFiles: false, reached: false });
   const link = (one: OverlayState): OverlayNow => ({ known: true, refused: false, link: one, fresh: null });
   const fresh = (one: OverlayState): OverlayNow => ({ known: false, refused: false, link: null, fresh: one });
 
   it("the line to start the overlay ends in --join until this browser has a key, and where only a new code helps (criterion 19)", () => {
-    expect(startLine("https://leafpeek.app", true, true)).toBe("./leafpeek overlay --page https://leafpeek.app --join");
-    expect(startLine("https://leafpeek.app", false, false)).toBe(".\\leafpeek overlay --page https://leafpeek.app");
+    expect(startLine("https://leafpeek.app", true, true)).toBe("./leafpeek-overlay --page https://leafpeek.app --join");
+    expect(startLine("https://leafpeek.app", false, false)).toBe(".\\leafpeek-overlay --page https://leafpeek.app");
     expect(overlaySays({ known: false, refused: false, link: null, fresh: null }, false).joins).toBe(true);
     expect(overlaySays(fresh(state("apart")), false).joins).toBe(true);
     expect((Object.keys(SAYS) as Why[]).filter((why) => overlaySays(link(state("apart", why)), true).joins)).toEqual(["stranger", "not taken"]);
@@ -608,7 +608,7 @@ describe("the words", () => {
 
   it("what to do when another browser shares the game is told only while this page does not read (first joining 10)", () => {
     const BEFORE = "If you share the game in another browser, do not press here. Paste the address there, under Overlay on the game.";
-    const AFTER = "If you share the game in another browser, close the overlay and start it again with --join at the end of the line. Then paste the new address there, under Overlay on the game.";
+    const AFTER = "If you share the game in another browser, close the overlay and start it again with the line above and --join at its end. Then paste the new address there, under Overlay on the game.";
     const told = (now: OverlayNow) => [false, true].map((reading) => overlaySays(now, reading).says.filter((one) => one.includes("another browser")));
     expect(told(fresh(state("apart")))).toEqual([[BEFORE], []]);
     expect(told(link(state("joined")))).toEqual([[AFTER], []]);
@@ -628,16 +628,42 @@ describe("the words", () => {
 
   it("an overlay that is too old is told with the way to update it", () => {
     expect(overlaySays(link(state("apart", "overlay too old")), true)).toMatchObject({ updates: true, warns: "This overlay is too old for this site.", press: false });
-    expect(UPDATE_IT).toMatch(/stop it and close the overlay\. Download the new version, .+ then start the overlay again in the new folder\.$/);
-    expect(UPDATING).toMatch(/\/LeafPeek#updating$/);
-    const updating = README.split("### Updating\n")[1]!.split("\n### ")[0]!;
-    expect(updating).toMatch(/Shut LeafPeek down, and close an overlay.+download the new version/s);
+    expect(UPDATE_IT).toMatch(/^To update the overlay, close it\. Download the newest version, .+ start the overlay in the new folder\./);
+    expect(DOWNLOAD).toBe("https://github.com/brocef/LeafPeek/releases/latest");
   });
 
-  it("the page starts the overlay as the README does, in a window that does not know `leafpeek` alone", () => {
-    const beside = README.split("### Beside the official web app\n")[1]!.split("\n### ")[0]!;
-    for (const onMac of [false, true]) expect(beside).toContain(`\`${startLine("https://leafpeek.app", false, onMac)}\``);
-    expect(README).toContain("Where this page says `leafpeek`, write `./leafpeek` on a Mac and `.\\leafpeek` on Windows.");
+  it("the line names the program and the options that the program itself has", () => {
+    const [name] = [...program("Cargo.toml").matchAll(/^\[\[bin\]\]\nname = "([^"]+)"/gm)].map(([, one]) => one!);
+    const usage = /const USAGE: &str = "usage: (.+)";/.exec(program("src/words.rs"))![1]!;
+    for (const onMac of [false, true]) {
+      const [typed, ...options] = startLine("https://leafpeek.app", true, onMac).split(" ");
+      expect(typed).toBe(`${onMac ? "./" : ".\\"}${name}`);
+      expect(options).toEqual(["--page", "https://leafpeek.app", "--join"]);
+    }
+    expect(usage).toMatch(new RegExp(`^${name} \\[--page ADDRESS\\] \\[--join\\] `));
+  });
+
+  it("a double click comes before the line on the official site, and on another one the page says that it does not serve", () => {
+    for (const [platform, onMac] of [["MacIntel", true], ["Win32", false]] as const) {
+      vi.stubGlobal("navigator", { platform });
+      make();
+      const text = (official: boolean) => drawn(official).replace(/<[^>]+>/g, "").replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+      const line = startLine(location.origin, true, onMac), ours = text(true), other = text(false);
+      const places = [getIt(onMac), doubleClick(onMac), warned(onMac), typeIt(true, true, onMac), line].map((one) => ours.indexOf(one));
+      expect(places.every((place, at) => place > (places[at - 1] ?? -1)), `${platform}: ${places}`).toBe(true);
+      expect(ours.includes(TAKE_BACK), platform).toBe(onMac);
+      expect(other).not.toContain(doubleClick(onMac));
+      expect(other).toContain(`A double click would start it for LeafPeek's own site, and not for this one.`);
+      expect(other).toContain(line);
+    }
+  });
+
+  it("a browser that is joined reads no more where the overlay is found, but still how it is started", () => {
+    know();
+    make();
+    expect(drawn()).not.toContain(`href="${DOWNLOAD}"`);
+    expect(drawn()).toContain("Double-click");
+    expect(drawn()).toContain("You can also start it with a line that you type.");
   });
 
   it("the strip says nothing of an overlay that does not run, or that another page has", () => {
