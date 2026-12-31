@@ -89,7 +89,7 @@ it("is what container/start.ts said, else `development`", () => {
 });
 
 it.each([
-  ["0.1.0-a6256a30318b", "0.1.0"], ["0.2.0.dev1-0123456789ab", "0.2.0.dev1"], ["1.0-2-0123456789ab", "1.0-2"],
+  ["0.1.0-a6256a30318b", "0.1.0"], ["0.2.0.dev1-0123456789ab", "0.2.0.dev1"], ["1.0-2-0123456789ab", "1.0-2"], ["0.5.0-development-0123456789ab", "0.5.0"], ["0.5.0-dev-development-0123456789ab", "0.5.0-dev"],
   ["", null], [undefined, null], ["v1", null], ["-a6256a30318b", null], ["0.1.0-a6256a3", null],
 ])("LeafPeek's version in the reader's %s is %s", (reader, version) => {
   vi.stubEnv("LEAFPEEK_READER_VERSION", reader);

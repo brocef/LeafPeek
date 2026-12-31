@@ -228,6 +228,8 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
   it.each<[string, object, RegExp]>([
     ["a settings file of this computer", { alsoThere: [".env.production.local"] }, /holds a settings file/],
     ["a program part for a Mac", { alsoThere: ["sharp.node"] }, /holds a program part/],
+    ["a reader for development", { reader: "0.5.0-development-0123456789ab", worker: "Discard Last" }, /holds a reader for development, which is never given out: 0\.5\.0-development-0123456789ab/],
+    ["a reader for development in a folder with another name", { worker: "Discard Last" }, /Looking for LeafPeek for development in the reader's files failed/],
   ])("sends nothing when the result holds %s", async (_, plan, sentence) => {
     place.plan(plan);
     expect(await place.stops(run())).toMatch(sentence);

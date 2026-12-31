@@ -57,7 +57,7 @@ function answer(address) {
 }
 
 const does = {
-  reader: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), "v1", name), text); },
+  reader: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": plan.worker ?? "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), plan.reader ?? "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));

@@ -16,7 +16,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
-import { holdsNoCapture, isSmall, licencesFit } from "./what-it-holds.mjs";
+import { holdsNoCapture, holdsNoDevelopment, isSmall, licencesFit } from "./what-it-holds.mjs";
 import { IN_THE_OVERLAY, PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
 /** Of the repository. Its longest paths, which Windows refuses, are elsewhere. */
@@ -180,7 +180,7 @@ export function saysItsSite(data, name, site) {
 
 /** The overlay as it may be given out, or the reason why not. */
 export function overlay(copy, target, system, { jobs, site = "" } = {}) {
-  const data = isSmall(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system)), name = fileOf(system);
+  const data = isSmall(holdsNoDevelopment(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system))), name = fileOf(system);
   saysItsVersion(data, name, versionOf(copy));
   saysItsSite(data, name, site);
   return data;

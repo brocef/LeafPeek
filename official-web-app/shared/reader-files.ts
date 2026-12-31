@@ -21,10 +21,14 @@ const isGivenOut = (name: string) => isFile(name) && !name.endsWith(".br");
 export const versionsIn = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isVersion(entry.name)).map(({ name }) => name).sort();
 
-/** The version that was made last in this folder, or nothing. The folder need not be there. */
-export function latestIn(folder: string): string | undefined {
+/** Whether this is a reader for development, which players never get. Its version says so before the checksum. */
+export const isForDevelopment = (version: string): boolean => /-development-[0-9a-f]{12}$/.test(version);
+
+/** The version of one kind that was made last in this folder, or nothing. The folder need not be there.
+ * @param development the kind: for development, or else for players */
+export function latestIn(folder: string, development = false): string | undefined {
   if (!look(folder)?.isDirectory()) return undefined;
-  return versionsIn(folder).map((name) => ({ name, made: look(join(folder, name))?.mtimeMs ?? 0 })).sort((a, b) => b.made - a.made)[0]?.name;
+  return versionsIn(folder).filter((name) => isForDevelopment(name) === development).map((name) => ({ name, made: look(join(folder, name))?.mtimeMs ?? 0 })).sort((a, b) => b.made - a.made)[0]?.name;
 }
 
 /** The one file of a version that a page shows in a frame: a plugin runs in it, shut in (docs/browser-reader.md of the repository, "How a plugin is shut in"). */

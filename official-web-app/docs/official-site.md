@@ -178,6 +178,7 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 | The database refused, with the code 28P01 | The password is wrong. **Do not simply try again:** after two wrong ones Supabase shuts this computer out for 30 minutes. Was the text of `prepare` run in the SQL Editor? |
 | The database refused, with another code | [Postgres's list](https://www.postgresql.org/docs/17/errcodes-appendix.html) says what it means. A code such as `ENOTFOUND` or `ETIMEDOUT` means that there was no way to it |
 | The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
+| The result holds a reader for development, or one of its words | Nothing was sent. Players may never get it. The reader was made with the wrong tool or feature; a developer has to look |
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/health` answers 500 | The new version ended at its start, most often because a setting at Vercel is wrong. If you have just set `LEAFPEEK_DISCORD_WEBHOOK`, copy the address at Discord once more: it begins with `https://discord.com/api/webhooks/`, with nothing before or after it. Then `deploy` again. The site is as it was |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
