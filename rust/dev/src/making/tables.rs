@@ -431,7 +431,8 @@ fn build(source: &Source) -> Result<[Table; 3], String> {
 }
 
 impl Table {
-    /// As it is written: the about block, then one record on a line, so that a change shows as a few changed lines.
+    /// As it is written: the about block, then one record on a line, so that a change shows as a few changed lines. The plugin kit finds an item by its line,
+    /// with the ID and the name first (docs/game-data.md, "One item on each line").
     fn text(&self) -> String {
         let mut about = String::new();
         engine::seen::indented(&self.about.clone().into(), Json::written_in_letters, 0, &mut about);
@@ -599,6 +600,25 @@ mod tests {
         .concat();
         assert_eq!(prices, expected);
         assert!(made.get("about").and_then(|about| about.get("changes")).and_then(Json::text).unwrap().contains(PRICE_WORDS));
+    }
+
+    /// The plugin kit reads an item of the table by its line alone (web/plugin-kit/src/items.ts).
+    #[test]
+    fn each_item_has_a_line_of_its_own_with_its_id_and_its_name_first() {
+        let (from, into) = (Temporary::new("test-lines").unwrap(), Temporary::new("test-lines-made").unwrap());
+        let items = [item(1_002_000, r#"A \"Hat\", {and} more"#, r#", "price": 300"#), item(2_060_000, "Zelya\u{2019}s Leaf", ""), item(4_000_000, "Two\\nlines", "")];
+        set(&from.0, &format!("[{}]", items.join(", ")), "[]");
+        update(Some(&from.0), &into.0).unwrap();
+        let text = String::from_utf8(read(&into.0.join(ITEMS)).unwrap()).unwrap();
+        let list = text.split_once("\"items\": [\n").unwrap().1.strip_suffix("\n ]\n}\n").unwrap();
+        let lines: Vec<&str> = list.split(",\n").collect();
+        let begins = [
+            "  {\"id\": 1002000, \"name\": \"A \\\"Hat\\\", {and} more\", ",
+            "  {\"id\": 2060000, \"name\": \"Zelya\u{2019}s Leaf\", ",
+            "  {\"id\": 4000000, \"name\": \"Two\\nlines\", ",
+        ];
+        assert_eq!((lines.len(), list.lines().count()), (3, 3), "{list}");
+        assert!(lines.iter().zip(begins).all(|(line, begins)| line.starts_with(begins) && Json::parse(line).is_ok()), "{list}");
     }
 
     #[test]

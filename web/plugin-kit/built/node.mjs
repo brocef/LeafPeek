@@ -26,7 +26,7 @@
 // ced021819264aa6b8440a86834bd48baed23c3d0b3ff790880e33756324677b0 web/plugin-kit/src/helpers/stretches.ts
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
-// 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
+// 166a428602cb59f992d392c9acc560a99c494c6bbc175da342e9e7c9a2fd1c37 web/plugin-kit/src/items.ts
 // ba8932610fff2295ffa7006f75b6964d1c151c9cddc16a1f56867dbdfd57a19b web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
@@ -43,7 +43,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 124a6b2bfdf2ce38caa7725aa4aa2a500a213383a8090ae32fb4016252a71e0b the rest of this file
+// 8f5258d49d26d94787154cf14375e5225d735f7d607e1932d46d0553b5a0fafe the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -2613,7 +2613,7 @@ var LETTERS = [{
 }];
 // src/helpers/names.ts
 /** How many columns the line of the seller's name has in a shop's window. */
-var LINE = 85;
+var LINE$1 = 85;
 /**
 * Whether two names are the same, such as a shop's `seller` and the player's `character_name_folded`. The status bar draws a capital I and a small l alike, so they count as one
 * letter. null when a name is missing.
@@ -2626,7 +2626,7 @@ function sameName(one, other) {
 function drawn(name, letters) {
 	const its = [...name.replaceAll("I", "l")];
 	if (!its.every((letter) => Object.hasOwn(letters, letter))) return null;
-	let pen = Math.floor((LINE - its.reduce((all, letter) => all + letters[letter][0], 0)) / 2);
+	let pen = Math.floor((LINE$1 - its.reduce((all, letter) => all + letters[letter][0], 0)) / 2);
 	return its.map((letter) => {
 		const [advance, before, ink] = letters[letter];
 		const begin = pen + before;
@@ -3981,38 +3981,128 @@ function same(values) {
 	const [first = null] = values;
 	return values.every((other) => (other ?? null) === first) ? first : null;
 }
-/** @internal */
-function namedItems(text) {
-	const groups = /* @__PURE__ */ new Map();
-	for (const line of JSON.parse(text).items) {
-		const key = `${line.category} ${line.name}`;
-		const group = groups.get(key);
-		if (group) group.push(line);
-		else groups.set(key, [line]);
+/** The form in which `leafpeek/tables/items.json` promises its items: one on each line, with its ID and its name first (docs/game-data.md). */
+var [LIST, LINE, NAME, END] = [
+	"\"items\": [\n",
+	"  {\"id\": ",
+	", \"name\": ",
+	" ]"
+];
+var [QUOTE, BACKSLASH, ZERO, CURLY, STRAIGHT] = [
+	"\"",
+	"\\",
+	"0",
+	"’",
+	"'"
+].map((letter) => letter.charCodeAt(0));
+/** A number made of a name, the same for one with straight and with curly apostrophes. Two names can have the same. */
+function sumOf(text, from = 0, end = text.length) {
+	let sum = 0;
+	for (let at = from; at < end; at += 1) {
+		const letter = text.charCodeAt(at);
+		sum = Math.imul(sum, 31) + (letter === CURLY ? STRAIGHT : letter) | 0;
 	}
-	const byName = /* @__PURE__ */ new Map(), byId = /* @__PURE__ */ new Map();
-	for (const lines of groups.values()) {
-		const [{ name, category, sub_category }] = lines;
-		const ids = lines.map(({ id }) => id);
-		const item = Object.freeze(RECORDS.item.alone({
+	return sum;
+}
+/** Looks at each line once and makes no objects. null where the text has another form. */
+function placesIn(text) {
+	const first = text.indexOf(LIST) + LIST.length;
+	if (first < LIST.length) return null;
+	const lineEnd = (from) => text.indexOf("\n", from);
+	let count = 0;
+	for (let at = first; text.startsWith(LINE, at); count += 1) {
+		at = lineEnd(at) + 1;
+		if (at === 0) return null;
+	}
+	const places = {
+		text,
+		starts: new Int32Array(count),
+		ends: new Int32Array(count),
+		ids: new Float64Array(count),
+		sums: new Int32Array(count)
+	};
+	let at = first;
+	for (let n = 0; n < count; n += 1) {
+		const next = lineEnd(at), end = text.startsWith("},", next - 2) ? next - 1 : next;
+		let id = 0, letter = at + LINE.length;
+		for (let digit = text.charCodeAt(letter) - ZERO; digit >= 0 && digit <= 9; digit = text.charCodeAt(letter) - ZERO) [id, letter] = [10 * id + digit, letter + 1];
+		if (letter === at + LINE.length || !text.startsWith(`${NAME}"`, letter)) return null;
+		const from = letter + NAME.length;
+		let escaped = false;
+		for (letter = from + 1; letter < end && text.charCodeAt(letter) !== QUOTE; letter += 1) if (text.charCodeAt(letter) === BACKSLASH) [escaped, letter] = [true, letter + 1];
+		if (letter >= end || text.indexOf("}", letter) !== end - 1 || end === next !== (n === count - 1)) return null;
+		[places.starts[n], places.ends[n], places.ids[n]] = [
+			at,
+			end,
+			id
+		];
+		places.sums[n] = escaped ? sumOf(JSON.parse(text.slice(from, letter + 1))) : sumOf(text, from + 1, letter);
+		at = next + 1;
+	}
+	return text.startsWith(END, at) ? places : null;
+}
+/** The same items in the promised form. It reads all of them into objects, which takes a plugin more than 10 MB for as long as the browser does not tidy up. */
+function laidOut(text) {
+	const lines = JSON.parse(text).items.map(({ id, name, ...more }) => `${LINE}${id}${NAME}${JSON.stringify(name)}, ${JSON.stringify(more).slice(1)}`);
+	return `${LIST}${lines.join(",\n")}${lines.length > 0 ? "\n" : ""}${END}`;
+}
+/**
+* The items by their names and IDs. Of all of them only four numbers each are kept, beside the text itself; an item is made when somebody asks for its name. A plugin asks for a few of the thousands, and there can be
+* several plugins, each with a table of its own.
+* @internal
+*/
+function namedItems(given) {
+	const places = placesIn(given) ?? placesIn(laidOut(given));
+	if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, or whose fields hold more than texts and numbers");
+	const { text, starts, ends, ids, sums } = places;
+	const lineOf = (n) => JSON.parse(text.slice(starts[n], ends[n]));
+	const words = /* @__PURE__ */ new Map(), alone = /* @__PURE__ */ new Map();
+	const word = (one) => words.get(one) ?? (words.set(one, one), one);
+	const listOf = (lines) => {
+		const all = [...new Set(lines.map((line) => word(line.sub_category)))].sort(), [first] = all;
+		if (all.length > 1) return Object.freeze(all);
+		const list = alone.get(first) ?? Object.freeze(all);
+		alone.set(first, list);
+		return list;
+	};
+	/** The items of one name in one category. Frozen: two plugins of one test have the same ones. */
+	const recordOf = (lines) => {
+		const [{ name, category, sub_category }] = lines, own = lines.map(({ id }) => id);
+		return Object.freeze(RECORDS.item.alone({
 			name,
-			category,
-			ids: Object.freeze(ids),
-			id: ids.length === 1 ? ids[0] ?? null : null,
-			sub_category,
-			sub_categories: Object.freeze([...new Set(lines.map((line) => line.sub_category))].sort()),
+			category: word(category),
+			ids: Object.freeze(own),
+			id: own.length === 1 ? own[0] ?? null : null,
+			sub_category: word(sub_category),
+			sub_categories: listOf(lines),
 			cash: lines.some((line) => line.cash === true),
 			one_item: lines.every((line) => line.one_item === true),
 			npc_price: same(lines.map((line) => line.npc_price))
 		}));
-		for (const id of ids) byId.set(id, item);
-		byName.set(straight(name), [...byName.get(straight(name)) ?? [], item]);
-	}
-	for (const items of byName.values()) Object.freeze(items);
-	const none = Object.freeze([]);
+	};
+	const made = /* @__PURE__ */ new Map(), none = Object.freeze([]);
+	const allNamed = (asked) => {
+		const name = straight(asked), before = made.get(name);
+		if (before) return before;
+		const groups = /* @__PURE__ */ new Map(), sum = sumOf(name);
+		for (let n = sums.indexOf(sum); n >= 0; n = sums.indexOf(sum, n + 1)) {
+			const line = lineOf(n), key = `${line.category} ${line.name}`;
+			if (straight(line.name) !== name) continue;
+			const group = groups.get(key);
+			if (group) group.push(line);
+			else groups.set(key, [line]);
+		}
+		if (groups.size === 0) return none;
+		const found = Object.freeze([...groups.values()].map(recordOf));
+		made.set(name, found);
+		return found;
+	};
 	return {
-		allNamed: (name) => byName.get(straight(name)) ?? none,
-		byId: (id) => byId.get(id)
+		allNamed,
+		byId: (id) => {
+			const n = ids.indexOf(id);
+			return n < 0 ? void 0 : allNamed(lineOf(n).name).find((item) => item.ids.includes(id));
+		}
 	};
 }
 /** The category of the items that a tab holds. The Cash Shop's equipment is in the decoration tab. Any other tab, such as "cash", can hold every kind. */

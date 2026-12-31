@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { withoutHead } from "../../tools/made-of.mjs";
-import { FRAME, TABLE_FILES, frameOf, framePolicy, pluginFiles } from "../../tools/plugin-files.mjs";
+import { FRAME, TABLE_FILES, frameOf, framePolicy, oneByte, pluginFiles } from "../../tools/plugin-files.mjs";
 import { TABLE_FILES as TAKEN } from "../../web/library/src/reader/plugins/tables.ts";
 
 test("the frame's file holds one script, and names its checksum in its own policy and in the server's", () => {
@@ -24,6 +25,18 @@ test("a script that would end its element is refused, and one with a word of the
 test("every table that the kit can ask for is among them", () => {
   assert.deepEqual([...new Set(Object.values(TAKEN).flat())].sort(), TABLE_FILES);
   for (const name of TABLE_FILES) JSON.parse(String(pluginFiles()[`table-${name}`]));
+});
+
+test("a page gets each table as it is, in letters of one byte", () => {
+  let other = 0;
+  for (const name of TABLE_FILES) {
+    const given = String(pluginFiles()[`table-${name}`]), own = readFileSync(new URL(`../../leafpeek/tables/${name}`, import.meta.url), "utf8");
+    assert.doesNotMatch(given, /[^\0-\xff]/, name);
+    assert.deepEqual(JSON.parse(given), JSON.parse(own), name);
+    other += /[^\0-\xff]/.test(own);
+  }
+  assert.ok(other > 0, "no table has such a letter any more, so this test shows nothing");
+  assert.deepEqual(JSON.parse(oneByte('"\u2019 \u{1f341} \\\\ é"')), "\u2019 \u{1f341} \\ é"); // the last one has a single byte as it is
 });
 
 test("a script without a head stops the build", () => {
