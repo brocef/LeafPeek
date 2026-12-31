@@ -11,6 +11,9 @@ import { HOST, PASSWORD, Place } from "../site/place.ts";
 const NEW = "https://new-one.vercel.app";
 const SITE = "https://leafpeek.app";
 const OWN = "https://leafpeek-site.vercel.app";
+/** The headers of the sign-in page. */
+const POLICY = { "content-security-policy": "frame-src leafpeek.app/reader/v1/plugin-frame.html; frame-ancestors 'none'", "cache-control": "no-store" };
+const framing = (rule: string) => ({ status: 200, headers: { ...POLICY, "content-security-policy": `${rule}frame-ancestors 'none'` } });
 const settings = (more = "") => `VERCEL_PROJECT_ID=prj_x\nVERCEL_ORG_ID=team_x\nLEAFPEEK_DATABASE=postgres://leafpeek_app.word:${PASSWORD}@${HOST}:6543/postgres\n${more}`;
 
 let place: Place;
@@ -131,6 +134,9 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/health", { status: 503 }, /\/health answers 503, not 200/],
     ["/news", { status: 401, headers: { "leafpeek-news": '{"account":null,"version":"another"}' } }, /does not name the new version/],
     ["/sign-in", { status: 200 }, /without its policy/],
+    ["/sign-in", framing("frame-src leafpeek.app/reader/v0/plugin-frame.html; "), /does not name this version's file for plugins/],
+    ["/sign-in", framing("frame-src 'self'; "), /does not name this version's file for plugins/],
+    ["/sign-in", framing(""), /does not name this version's file for plugins/],
     ["/privacy", { status: 200, body: '<nav data-version="0"></nav>Write to whoever gave you this address' }, /\/privacy does not say whom to write to/],
     ["/privacy", { status: 200, body: '<nav data-version="1"></nav><a href="mailto:a@example.org" data-contact="true">a@example.org</a>' }, /\/privacy does not show the official site's Privacy Policy, number 0/],
     ["/terms", { status: 404 }, /\/terms answers 404, not 200/],
@@ -206,14 +212,14 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
       ["names another time", SINCE, names(EARLIER), /does not say that accounts since/],
       ["names a time that it should not", undefined, names(SINCE), /asks accounts since .* and this version should ask nobody/],
     ])("stops when the sign-in page of the new version %s, before the domain moves", async (_, since, page, sentence) => {
-      const answer = { ...page, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" } };
+      const answer = { ...page, headers: POLICY };
       place.plan({ numbers: since ? 1 : 0, answers: { "/sign-in": answer } });
       expect(await place.stops(run(since ? { since, entries } : {}))).toMatch(sentence);
       expect(place.steps()).not.toContain("promote");
     });
 
     it("stops when the site does not name the time after the domain has moved, and says that the new version is live", async () => {
-      const said = await place.stops(on({ after: { "/sign-in": { ...names(), headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" } } } }));
+      const said = await place.stops(on({ after: { "/sign-in": { ...names(), headers: POLICY } } }));
       expect(said).toMatch(/does not say that accounts since 2026-01-10T18:00:00Z are asked/);
       expect(said).toContain("THE NEW VERSION IS LIVE");
     });

@@ -170,6 +170,7 @@ Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player'
 - **Scripts, styles, workers and connections come from the site alone,** but for one address: `ws://127.0.0.1:8773`, where the overlay listens on the player's own computer. No other port and no other address of it is open. Pictures may also stand in the page itself (`data:`).
 - **One file may stand in a frame,** the one in which a plugin runs shut in: `frame-src <host>/reader/<version>/plugin-frame.html`, with the version that the page is told to load. A page shows no other frame, and nobody shows ours.
   - **It is not `'self'`:** a frame could then lead itself to any address of the site, with something in it.
+  - **What stands behind a `?` does not count for the browser.** So the frame's document could load its own file again with something there, and that request would reach the site. Only the script in that document could do it, which is ours: a plugin runs in a worker, and a worker can lead nothing to another address. `test/browser/plugin-ways-out.test.ts` shows that it is possible.
   - **The host is that of `LEAFPEEK_ADDRESS`,** and never the one that a request names. A site without a reader allows no frame at all.
   - **Every page has it,** since the policy is the same for all of them. It gives nothing to a page that makes no frame.
 - **An inline script runs only with the random text of that one answer.** So the policy cannot stand in `next.config.mjs`, and `proxy.ts` puts it on each answer. Next.js writes the text on its own scripts.

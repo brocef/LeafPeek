@@ -9,7 +9,8 @@ export const OVERLAY = "ws://127.0.0.1:8773";
  * @param development whether it is for `next dev`, whose tools run code out of text and add styles. A build never does
  * @param supabase the address where the app asks Supabase (SUPABASE_URL)
  * @param frame the address of the one file that a page may show in a frame (`frameOf` in reader-files.ts), or none. It is the whole address and not `'self'`: a frame could else lead itself to any address of
- *   the site, with something in it */
+ *   the site, with something in it. What stands behind a `?` does not count for the browser: a frame can still load its own file again with something there, and that request reaches the site. Only the script of the
+ *   frame's document could do it, which is ours; a plugin runs in a worker, which can lead nothing to another address */
 export const policyFor = (once: string, development: boolean, supabase = "", frame = ""): string => [
   "default-src 'none'",
   `script-src 'self' 'nonce-${once}'${development ? " 'unsafe-eval'" : ""}`,

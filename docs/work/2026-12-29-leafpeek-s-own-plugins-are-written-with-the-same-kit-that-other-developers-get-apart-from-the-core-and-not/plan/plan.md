@@ -268,6 +268,10 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `rust/Cargo.toml`, `rust/web/Cargo.toml`, `rust/leafpeek/Cargo.toml`, `rust/dev/Cargo.toml`: without `quester`
 - **Deleted:** `rust/quester/` and `leafpeek/plugins/party_quester/`. The book stays.
 - **Tests:** `tests/browser/built-as-a-strangers.test.mjs`: the built file under another name draws the same as the built-in one. `official-web-app/test/browser/party.test.ts` passes unchanged.
+- **Has to be done before any deployment with this step: a page that is older than the site tells the player when it cannot start a plugin** (found in the review of 4c).
+  - *What happens today:* the site has a new version, and the old one's files are gone. The guard and the kit come from the reader's memory or the browser's cache. `plugin-frame.html` gets a 404, "ready" never comes, and nobody tells the player.
+  - *The change:* `forPlugin` and `forGuard` in `web/library/src/reader/plugins/files.ts` also fetch `plugin-frame.html`, each time and not out of `#texts`. A 404 then becomes `notLoaded`.
+  - *Its test,* in `web/library/test/reader/plugins.test.ts`: a first plugin starts, then only `plugin-frame.html` gets a 404. The next plugin, and a guard alone, end with `notLoaded`, and no frame is made. Once the file is there again, one starts.
 - **After B 12,** so that no player of a new version runs it outside the browser and would need Node.
 - **Meets:** criterion 7 whole, for Party Quester.
 

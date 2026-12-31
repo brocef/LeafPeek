@@ -26,7 +26,8 @@ const VERSION = "1-0"; // the scripts of the library's tests ask for this one
 const LIMIT = 60_000; // only a failing test takes that long
 const PAGES = fileURLToPath(new URL("../../../tests/reader_page/", import.meta.url)), LIBRARY = fileURLToPath(new URL("../../node_modules/@leafpeek/web/dist/", import.meta.url));
 
-/** Ways that lead out of an ordinary worker in each of the three browsers. Of what only a document has, WebRTC is tried in the page itself. */
+/** Ways that lead out of an ordinary worker in each of the three browsers. These 20 are not all: the plugin tries every one, and none may lead out, but the control is held to these alone. The library's test compares the
+ * whole list for each browser (tests/browser/plugin-ways-out.test.mjs). Of what only a document has, WebRTC is tried in the page itself. */
 const OPEN = ["fetch, site", "fetch, other", "XMLHttpRequest, site", "XMLHttpRequest, other", "WebSocket, site", "WebSocket, other", "WebSocket to the overlay's port", "EventSource, site", "EventSource, other", "import, site", "import, other",
   "importScripts, site", "importScripts, other", "Worker, site", "eval", "new Function", "IndexedDB", "the site's caches", "the site's private files", "locks"];
 
@@ -203,6 +204,12 @@ describe.each(BROWSERS)("in $name", ({ name, there, start }) => {
       expect(await runs("plugin-leads.js"), to).toBe(`frame-src ${SITE}${to}`);
     }
     expect(front.asked.filter(({ whole }) => whole.includes("way=led"))).toEqual([]);
+
+    // What is known to be possible: a browser does not count what stands behind the `?`. Only the script of the frame's document can do it, which is ours, and no plugin, which runs in a worker
+    leadsTo(`/reader/${VERSION}/${FRAME}?by=shut%20in&way=query`);
+    await page.reload();
+    await page.evaluate('import("/plugin-leads.js")');
+    await expect.poll(() => front.asked.map(({ path }) => path), { timeout: LIMIT }).toContain(`/reader/${VERSION}/${FRAME}?by=shut%20in&way=query`);
 
     front.ofPages = (policy) => policy.replace(/frame-src [^;]*/, "frame-src 'self'");
     leadsTo("/out?by=shut%20in&way=led");
