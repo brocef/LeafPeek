@@ -440,15 +440,15 @@ impl Director {
         }
     }
 
-    /// Waits for a report that was asked for: it is written on a thread of its own, and its answer is to come at the same step in every run.
+    /// Waits until the plugin has heard the answer to each report that it asked for. A report is written on a thread of its own, which writes its line first and answers
+    /// then, and the answer is to come at the same step in every run.
     fn lets_report(&self) {
         let asked = |inner: &Inner| inner.left.sent.get(DEVELOPMENT).map_or(0, |sent| sent.iter().filter(|(_, line)| line.contains("\"kind\": \"report\"")).count());
-        let told = || std::fs::read_to_string(self.folder.0.join(EVENTS)).map_or(0, |lines| lines.lines().filter(|line| line.contains("\"report\"")).count());
-        let (begun, wanted) = (Instant::now(), asked(&self.held()));
-        while told() < wanted {
-            assert!(begun.elapsed() < PATIENCE, "the report is not written");
-            std::thread::yield_now();
-        }
+        let answer = |line: &str| line.contains("\"type\": \"collected\"") && line.contains("\"kind\": \"report\"");
+        let answered = |inner: &Inner| inner.left.told.get(DEVELOPMENT).map_or(0, |told| told.iter().filter(|(_, line)| answer(line)).count());
+        let held = self.held();
+        let wanted = asked(&held);
+        drop(self.until(held, "a report is not answered", |inner| answered(inner) >= wanted));
     }
 
     fn keep_files(&self, looks: usize) {
