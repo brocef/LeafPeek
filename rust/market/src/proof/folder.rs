@@ -1,4 +1,4 @@
-//! A folder on the disk for a database, which SQLite reads and writes itself.
+//! A folder on the disk for a test or a proof, such as for a database, which SQLite reads and writes itself.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ impl Folder {
 impl Drop for Folder {
     fn drop(&mut self) {
         let Err(error) = std::fs::remove_dir_all(&self.0) else { return };
-        let said = format!("a folder with a database could not be removed. Is the database still open? {}", files::said(&error, &self.0));
+        let said = format!("a folder made for a test could not be removed. Is a file in it still open? {}", files::said(&error, &self.0));
         assert!(std::thread::panicking(), "{said}");
         eprintln!("{said}"); // a second panic would end the whole program, and hide the first
     }
@@ -63,6 +63,6 @@ mod tests {
         let gone = Folder::first_free([own.path().join("gone")]).unwrap();
         std::fs::remove_dir(gone.path()).unwrap();
         let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(gone))).unwrap_err();
-        assert!(told.downcast_ref::<String>().unwrap().starts_with("a folder with a database could not be removed"));
+        assert!(told.downcast_ref::<String>().unwrap().starts_with("a folder made for a test could not be removed"));
     }
 }
