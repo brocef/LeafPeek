@@ -37,12 +37,17 @@ Tried on 31 December 2026 with a general version in JavaScript, over the whole t
 
 ## Goals
 
+**Step 1: the plan.** It can be used alone.
+
 1. For every piece of equipment with slots and fitting scrolls, the cheapest way on average to stats that the player names.
-2. The way itself, for every situation, and not only its first step.
+2. The way itself, for every situation, and not only its first step. Also for a piece that the player has already.
 3. The average cost, what 9 of 10 pay at most, and what is used up.
-4. The cost of a point more or less.
-5. The pieces for sale from which the goal costs less than from a clean one.
-6. A useful answer when prices are missing: the player can type them.
+4. A useful answer when prices are missing: the player can type them.
+
+**Step 2: the plan and the market.** It builds on step 1.
+
+5. The cost of a point more or less.
+6. For each checked piece for sale, what the goal costs in all from there.
 
 ## Non-goals
 
@@ -50,7 +55,8 @@ Tried on 31 December 2026 with a general version in JavaScript, over the whole t
 - **A command.** `leafpeek price` stays as it is.
 - **Prices from anywhere else.** They come from the shops that the player opened and from what they type. Nothing is fetched, from no market site and no other (`docs/design.md`, section 2).
 - **Typed prices as market values.** They count in the planner and nowhere else.
-- **What a given-up piece still sells for.** It counts as nothing, as in the cost to make. So the figures are a little high and never low for that reason.
+- **Scrolls that the player owns.** A price holds for as many as the plan uses. "I have three of these" needs another calculation and is a later item.
+- **What a given-up piece still sells for.** It counts as nothing, as in the cost to make.
 - **Changing which stats are primary** (Risks, "Gloves").
 - **New elements for drawing.** Every element of the kit that this needs exists.
 
@@ -71,23 +77,25 @@ So the item is blocked by `2026-12-29-the-market-analyzer-is-written-with-the-pl
 - An input, "Item to scroll", takes a name.
 - A button "Plan scrolling" in the details of an item that takes scrolls. The section then has that item, and a line beside the button says that the plan stands below.
 
-**Names.** The whole name wins. Else every piece of equipment whose name has the words counts: one is taken, several stand as buttons, at most 8, and "and N more" after them. Where pieces of one name differ (a top and an earring called Blue Moon), each button names its type.
+**Names.** The whole name wins. Else every piece of equipment whose name has the words counts: one is taken, several stand as buttons, at most 8, and "and N more" after them.
+
+**Several pieces of one name** count as one where the kit's `equipment.sameBuild` says that they have the same stats, slots and kind. So the version for men and the one for women of Red Cloth Vest are one item here. In today's table that holds for 11 of the 12 names that several pieces have. The twelfth is Blue Moon, a top and an earring: there a button for each names its type.
 
 **With no item chosen** the section is the input and one line. An item without slots or scrolls gets a line that says so.
 
 ### 3. The goal
 
-**The goal is stats as the game's description writes them,** so "Weapon Attack 78" and not "+11". Beside it stands what a clean, average piece has.
+**The goal is stats as the game's description writes them,** so "Weapon Attack 79" and not "+11". Beside it stands what a clean, average piece has.
 
 - **Only stats that a scroll for this kind can add** can be wanted. The kit's `equipment.scrollsFor` says which. The choice does not come from the price groups' list of primary stats, which lacks some of them (Risks).
-- **An input takes them all at once:** `Weapon Attack 78`, `LUK 10, DEX 9`, or `LUK +10` for that much above the standard. `78` alone is enough where only one stat can be scrolled. The short forms of `leafpeek price` count too (`WATT`, `MATT`).
+- **An input takes them all at once:** `Weapon Attack 79`, `STR 11, INT 5`, or `STR +7` for that much above the standard. `79` alone is enough where only one stat can be scrolled. The short forms of `leafpeek price` count too (`WATT`, `MATT`).
 - **A line for each stat** has its wanted number with buttons `−1` and `+1`.
 - **Words that are not understood** change nothing, and a line says what can be written.
 - **More than the goal is fine.** A piece counts as finished with at least the wanted number of each stat.
 
 **When an item is chosen** the goal starts where one Intermediate scroll of its first stat would bring it, so that there is a plan to look at.
 
-**A goal that cannot be reached** even if every scroll works gets a line with the most that can be reached.
+**A goal that cannot be reached** from a clean, average piece, even if every scroll works, gets a line with the most that can be reached.
 
 ### 4. Prices
 
@@ -95,52 +103,109 @@ So the item is blocked by `2026-12-29-the-market-analyzer-is-written-with-the-pl
 |---|---|
 | A clean piece | the price that the overlay's cost to make takes (`prices.rs:594`, `low`), with no shop left out |
 | A scroll | its listed value, as there |
-| Either | what the player typed, which goes before both |
+| Either | what the player typed or took, which goes before both |
 
 So a better price of clean pieces (the item of 23 December) reaches the planner by itself.
 
-**A table "Prices used"** has a line for the clean piece and one for each scroll that can add a wanted stat: the price, where it is from ("5 shops", "typed 3 d ago", "not seen"), what the scroll does ("60%, +2"; "10%, +5, half of the failures destroy the piece"), and a button "Set".
+**A table "Prices used"** has a line for the clean piece and one for each scroll that can add a wanted stat: the price, where it is from, what the scroll does ("60%, +2"; "10%, +5, half of the failures destroy the piece"), and a button "Set".
 
-**"Set" names the item in the one input for prices** below the table. It takes `120000`, `120,000`, `120k` or `1.2m`. An empty text takes the typed price away again. 0 is a price: the player has the scroll already.
+**Where a price is from** is one of these:
 
-**Typed prices** are kept in the plugin's database, by world and item, with their time. They never end by themselves; their age stands beside them.
+- "5 shops", for a scroll's listed value.
+- "all listings, stats not read", for the clean piece. That price is a low figure of clean and scrolled pieces mixed. Where the pieces known to be clean and average have a listed value of their own, it stands beside it, with a button "Take". An item's details on the same page show that second price, so without this the page would have two clean prices and no word on why.
+- "seen in 2 shops, lowest 95,000", where too few shops had it for a value, with a button "Take". It does not count until the player takes it.
+- "typed 3 d ago" or "taken 3 d ago".
+- "not seen".
+
+**"Take"** does the same as typing that price.
+
+**"Set" names the item in the one input for prices** below the table. It takes `120000`, `120,000`, `120k` or `1.2m`. An empty text takes the typed price away again. A price is at least 1. 0 is refused with a line that says why: it would mean that there is no end of free scrolls.
 
 **A missing price never stops the plan if it can go on:**
 
-- **A scroll without a price is left out,** of whatever tier, and a warning names it: "Left out, no price: …". Leaving a choice out can only raise the average cost. So the figure is then marked as "at most".
+- **A scroll without a price is left out,** of whatever tier. "Type the price of …" then stands above the figures and names each.
+- **The average cost then says "at most".** With all other prices as they stand here, one more choice could only lower the average. It says nothing of what prices are today: a clean price that is too low still makes the figure too low. The line says "at most, with these prices".
+- **"9 of 10" does not say "at most",** since another plan can have a lower average and a worse unlucky case. It is marked as "without these scrolls".
+- **No percent is shown, and "For sale now" is in the order of its prices,** as long as a scroll is left out. Both compare figures of which each could still fall by another amount.
 - **Without the price of a clean piece** there is no figure. One line asks for it.
 - **If the goal can be reached only with a scroll that has no price,** one line names it.
 
 This differs from the overlay's verdict on purpose. There a missing price ends it, since the player cannot type one there.
 
-**A name that different items share** gets no recorded price, as in the verdict (`verdict.rs:183`). A typed one works.
+**A name that different items share** gets no recorded price, since a shop's row shows only the name. "Different" is meant as under Names: not of the same build, or one of them no equipment. The overlay's verdict is stricter (`verdict.rs:181`, `items::several`): it also refuses the 11 names whose versions for men and women are alike. That stays.
+
+#### Where typed things are kept
+
+**In one small file of the plugin,** through the kit's `leafpeek.files`, and not in the database of the records. A database that is full takes no new records, and the small files are still saved then (section 6 of the kit's spec).
+
+It holds the typed and taken prices with their time, the item, the goal, and the player's own piece. A price never ends by itself; its age stands beside it.
+
+**Prices are kept by item and world:**
+
+| The page's world | A typed price goes to | Which counts |
+|---|---|---|
+| known | that world | that world's; else one typed with no world |
+| assumed, the last one known | that world; the line says "(assumed)" | the same |
+| not known, as for a new player | "no world" | the one typed with no world |
+
+So a new player, who has no recorded prices, can plan at once, and loses nothing when the world becomes known. A price that was typed with no world says so.
 
 ### 5. The plan
 
-**The calculation is the one that exists:** a clean piece at its price, all its slots, every order of all scrolls, and starting again whenever that is cheaper. It moves to TypeScript with the plugin. This item makes it give back the whole rule, the chance, and what is used.
+**The calculation is the one that exists:** a clean, average piece at its price, all its slots, every order of all scrolls, and starting again whenever that is cheaper. It moves to TypeScript with the plugin. This item makes it give back the whole rule, the chance, and what is used. Its average cost is called C below.
 
 **The rules on scrolls** come from the bundled table (`leafpeek/tables/equipment.json`, from OSMS Data Explorer): what a scroll adds, its chance, and the chance that a failure destroys the piece. For daggers a Lesser scroll adds 1 and always works. Nothing of it is written into the planner.
 
-**One rule is not in the table: a failed scroll uses up its slot.** The present calculation has it too, from the request of the cost to make. It is an assumption until it was seen in the game (Risks).
+**One rule is not in the table: a failed scroll uses up its slot.** The present calculation has it too. It is settled before the plan stage (Risks).
 
 **What the section shows, in this order:**
 
-1. **Four figures:** the average cost; "9 of 10 pay at most"; clean pieces used on average; the chance of one clean piece.
-2. **"Used on average":** each scroll with its number and mesos. With the clean pieces they add up to the average cost.
-3. **"What next":** the rule as a table, where one stat is wanted (below).
-4. **"Where you are":** the next step, with buttons.
-5. **"A point more or less":** where one stat is wanted (section 6).
-6. **"For sale now":** section 7.
+| | | Step |
+|---|---|---|
+| 1 | **The figures:** average cost; "9 of 10 pay at most"; clean pieces used on average; the chance of one clean piece | 1 |
+| 2 | **"Where you are":** the player's piece and the next step | 1 |
+| 3 | **"Prices used"** | 1 |
+| 4 | **"What next",** folded: the whole rule | 1 |
+| 5 | **"Used on average",** folded: each scroll with its number and mesos; with the clean pieces they add up to the average cost | 1 |
+| 6 | **"A point more or less"** (section 7) | 2 |
+| 7 | **"For sale now"** (section 8) | 2 |
 
-**"What next" for one stat** has a line for each number of slots left, from all down to 1, and says it in ranges: "67–69 Greater · 70–73 Intermediate · 74–77 Lesser". "New one" stands where the piece is to be given up. Situations that cannot come up when one follows the plan are left out.
+**"What next"** is there where one stat is wanted. It has a line for each number of slots left, from all down to 1, and names every number of the stat from the clean, average one to the last below the goal. For the dagger of criterion 1 and the goal 79:
 
-**"Where you are" works for any number of stats.** It says the piece's stats, its slots left, and what to use next. Buttons: "It worked", "It failed", for a Chaos scroll also "It was destroyed", and "Start again". It begins with a clean, average piece, or with one chosen in "For sale now".
+| Slots left | |
+|---|---|
+| 7 | 68–71 Intermediate · 72–78 Lesser |
+| 2 | 68–73 new one · 74 Greater · 75–76 Intermediate · 77–78 Lesser |
 
-**What is kept.** The item and the goal stay after LeafPeek was closed. "Where you are" does not.
+With two or more wanted stats a line points to "Where you are".
 
 **Too much to work out.** The present limit stays (`LIMIT`, `scrolling.rs:17`: situations times scrolls). Beyond it a line says "too many stats to work out".
 
-### 6. A point more or less
+### 6. Where you are
+
+**It works for any number of stats, and for a piece that the player has already.** It says the piece's stats, its slots left, what to use next, and what the goal costs on average from there.
+
+**An input takes the player's own piece:** `Weapon Attack 72, 4 left`.
+
+- A wanted stat that is not named counts as that of a clean, average piece, and the line says so.
+- Without "left" nothing changes, and a line asks for it. More slots than the item has are refused.
+- Its clean roll may have been higher or lower than the average. A piece that rolled low needs more than the goal does from an average one; the calculation covers that.
+
+**Buttons:** "It worked", "It failed", for a Chaos scroll also "It was destroyed", and "Start again", which sets a clean, average piece. After "It was destroyed" the piece is a clean, average one too.
+
+**The value of any start,** the player's own piece or one for sale:
+
+- **C is held fixed.** It is the average cost from a clean, average piece at the clean price. Every new start on the way costs C, whatever piece it began with.
+- **From here** = what the best way on costs on average, where giving up costs C.
+- **A finished piece** costs 0 from here.
+- **A piece that the rule gives up at once** costs C from here, and the next step is "Start with a new one". That is so where the piece cannot reach the goal even if every scroll works, and also where it could but a new one is cheaper. The line says which of the two. "Cannot reach the goal" speaks of this piece alone, and never of the pieces after it.
+- **In all** = the price of the piece and "from here". The player's own piece is paid already, so it has only "from here".
+
+`cost` with that piece's need and slots would be wrong: it would make every new start a piece like this one. It is one more pass of the present calculation, with C fixed and over as many situations as the piece needs.
+
+**An example by hand.** A clean piece costs 10,000, the only scroll 6,000 (60%, +2). The goal is +2, with two slots. C is 21,905. A failed piece with one slot left costs from here 6,000 + 0.4 × 21,905 = 14,762. For sale at 5,000 it is 19,762 in all, 10% less than C.
+
+### 7. A point more or less (step 2)
 
 For one wanted stat, a table of the goal, up to three points below and up to three above:
 
@@ -155,78 +220,149 @@ So the player sees where a further point becomes dear, and where buying a finish
 
 **It is a table and not a chart.** The points of a chart have a time on the level axis (`rust/types/src/ui/elements.json:224`), so prices by attack cannot be drawn with what there is.
 
-### 7. For sale now
+### 8. For sale now (step 2)
 
-**Every checked piece of the item for sale** can be a start: a clean one that rolled high, one that is half scrolled, or a finished one. For each:
+**Every checked piece of the item for sale** can be a start: a clean one that rolled high, one that is half scrolled, or a finished one. Each has "in all" (section 6), and **"against the plan"**: how far that is from C, in percent.
 
-- **In all** = its price, and what it costs on average from there to the goal. If that fails, the way goes on with a new clean one, as in the plan.
-- **Against the plan** = how far "in all" is from the plan's average cost, in percent.
+**Which pieces.** Those of each shop's newest visit in the last 30 days, in the world of the page, whose stats were read under the mouse. That is what an item's details list today. Left out are:
 
-An example, with a clean piece at 10,000 and one scroll (60%, +2, at 6,000), goal +2, two slots. The plan costs 21,905. A failed piece with one slot left for 5,000 costs 5,000 + 6,000 + 0.4 × 21,905 = 19,762 in all, 10% less.
+- the player's own shop, prices for a spot, and pieces whose numbers do not fit the item;
+- pieces that the rule would give up at once. A line below says how many these are.
 
-**Which pieces.** Those of each shop's newest visit in the last 30 days, in the world of the page, whose stats were read under the mouse. That is what an item's details list today. Left out are the player's own shop, prices for a spot, and pieces whose numbers do not fit the item.
-
-**The table** has the seller, price, stats and slots left, "in all", "against the plan", where, and when it was seen, the lowest "in all" first, 8 lines at most. A button "Start with this" sets "Where you are". Below it a line says how many more there are, and how many from which the goal cannot be reached.
+**The table** has the seller, price, stats and slots left, "in all", "against the plan", where, and when it was seen, the lowest "in all" first, 8 lines at most. A button "Start with this" makes the piece the one of "Where you are". Below it a line says how many more there are.
 
 **No price is called a good deal.** The rule of the cost to make holds here too: known errors make the plan's figure too high. So the table says "10% less than the plan", with no colour.
 
-### 8. What 9 of 10 pay
+### 9. What 9 of 10 pay
 
-The plugin plays the plan 10,000 times with numbers from a fixed start, so that the same plan always shows the same figure. The figure is the cost that 9,000 of them do not pass. It is marked as approximate.
+**The plugin plays the plan 10,000 times** with numbers from a fixed start, so that the same plan always shows the same figure. The figure is the lowest cost that at least 9,000 of them do not pass. It is marked as approximate.
 
-**Where one clean piece has a chance below 3%** that would take too long. Then the number of pieces that 9 of 10 need at most is worked out from the chance, and multiplied by what a failed piece costs on average. In a trial this was within 1.5% of playing it.
+**Where one clean piece has a chance below 3%** playing every piece would take too long. Then each of the 10,000 plays has two parts:
 
-### 9. It never makes the labels late
+- **The failed pieces:** their number is drawn from its distribution, and each counts at the average cost of a failed piece.
+- **The piece that succeeds** is played scroll by scroll, with the chances that hold for a piece of which it is known that it succeeds.
+
+So the cost of the piece that succeeds is in it. It can be much larger than that of the others: with a first scroll that is free and works in 2%, and a second for 1,000,000 that always works, 9 of 10 pay at most 1,000,114, of which the failed pieces are 113.
+
+**Why the average is enough for the failed ones.** There are more than 30 on average, and it is their number that makes the unlucky case. Tried on 31 December 2026 against plays of every piece:
+
+| Goal | Chance of one piece | Figure | Share of the full plays that cost no more |
+|---|---|---|---|
+| 84 | 0.84% | 59.2 million | 90.0% of 200,000 |
+| 87 | 0.14% | 402.8 million | 90.1% of 60,000 |
+
+10,000 plays took 9 to 37 ms in all, in both ways.
+
+### 10. It never makes the labels late
 
 The Market Analyzer draws the labels beside a shop's rows in the same worker. So:
 
-- The plan is worked out when the item, goal, prices or world change, and kept until then. A drawing never works one out.
-- The playing for section 8 goes on in steps of at most 10 ms, with a pause after each. Until it is done the figure is "…". A new goal ends it.
+- **The plan is worked out when something it rests on changes,** and kept until then: the item, goal, prices, world, and for section 8 the pieces for sale. A drawing never works one out.
+- **All of the work goes in steps of at most 10 ms,** with a pause after each in which a new state is answered first. That holds for the plan itself, the values of section 6, the table of section 7, and the playing. The largest plan that the limit lets through takes many passes, so its passes are divided too.
+- **Until a figure is there it says "…".** A change ends the work that it makes pointless.
 
-### 10. Room on the page
+### 11. Room on the page
 
-The page may have 17,200 letters and 1,410 entries (`page.rs:55`), which its other sections use up when an item is open. The section takes at most 3,500 letters and 260 entries, and the others get what is left by the page's present rule, which shortens tables. While no item is chosen it takes under 300 letters.
+The page may have 17,200 letters and 1,410 entries (`page.rs:55`), which its other sections use up when an item is open.
 
-### 11. What it says about itself
+- **The section** takes at most 3,500 letters, 260 entries, 60 ids and 12 buttons in rows. A drawing may have 200 ids and 30 such buttons in all; a button in a table's cell counts as an id only.
+- **The planner gives way first.** Where the page is too full, its own tables are cut: "For sale now" to 3 lines, then the two folded ones to a line that says so.
+- **The item opened last keeps its details,** with at least 3 lines in each of its tables that has as many (`LINES`, `page/room.rs`: never below its fourth pair because of the planner). Today's rule can go down to "No room to show this item".
+- **While no item is chosen** the section takes under 300 letters.
 
-Three lines stand under the plan: a given-up piece counts as worth nothing; prices are of the shops that you opened; and the start is a clean piece of average stats.
+The plan stage measures this on the page as it is after the move. If both cannot be had, it comes back to the lead before anything is built.
 
-`docs/bundled-plugins.md` gets a part about the planner, and `docs/release-notes/upcoming/` its note. `docs/design.md` gets a paragraph beside the cost to make (line 2803). `docs/privacy.md` names typed prices among what is kept.
+### 12. What it says about itself
+
+Lines under the plan:
+
+- A given-up piece counts as worth nothing. Prices are of the shops that you opened, or typed. A plan starts with a clean piece of average stats.
+- **"The cost to make beside an item in the game can be another one: it counts only the slots that the piece has used. This plan may use them all."**
+
+The second is needed, since the difference can be large. For the dagger of criterion 1 with 79 attack and 2 slots left, the cost to make is 7,113,714, since 11 attack came from 5 scrolls. The plan for 79 costs 1,587,219. Both are right: the first piece has two slots left.
+
+`docs/bundled-plugins.md` gets a part about the planner, and `docs/release-notes/upcoming/` its note. `docs/design.md` gets a paragraph beside the cost to make (line 2803). `docs/privacy.md` names typed prices, the goal and the own piece among what is kept.
 
 ## Acceptance criteria
 
-Figures below have these made-up prices: clean 50,000; Lesser 60,000; Intermediate 90,000; Greater 120,000; Chaos 900,000. "Shows" means in the drawing that the plugin sends.
+**What they rest on.** Made-up prices: clean 50,000; Lesser 60,000; Intermediate 90,000; Greater 120,000; Chaos 900,000. "The dagger" is the Shinkita, with 68 attack and 7 slots. "Shows" means in the drawing that the plugin sends. Costs are right to 1 mesos.
 
-1. **The Shinkita** (a dagger with 68 attack and 7 slots) at 78, 79 and 80 costs 1,039,469, 1,587,219 and 2,318,447 on average (to 1 mesos), each beginning with the Intermediate scroll. For 79 one clean piece has a chance of 23.95%, and 4.18 are used.
-2. **Other kinds:** Work Gloves with Weapon Attack 10 cost 3,311,523, with 7.78% for one piece. Blue Avenger with LUK 10 and DEX 9 costs 1,185,998, with 39.33%.
-3. **By hand:** the example of section 7 costs 21,905 (to 1 mesos), with a chance of 84%, 1.19 clean pieces and 1.67 scrolls used. 9 of 10 pay at most 38,000. The piece for 5,000 with one slot left is 19,762 in all, "10% less than the plan". The same piece for 8,000 is 22,762, "4% more than the plan".
-4. **Every item:** for each record with slots and fitting scrolls, and each stat that these can add, the goal of one point above the standard gives a plan. A test runs through the whole table.
-5. **The same as the cost to make:** where all prices are known, the average cost is the one that the overlay's verdict works out for the same stats and slots, in every case of the answer books that has a figure.
-6. **What is used adds up:** clean pieces and scrolls, times their prices, are the average cost to 1 mesos, for the plans of criteria 1 and 2.
-7. **"What next" is the rule:** a test that follows only the table's text, 40,000 times with a fixed start, pays the average cost of the Shinkita at 79 to within 2%.
-8. **9 of 10:** for the Shinkita at 75, 79, 81 and 87 the figure is within 3% of what 200,000 plays give.
-9. **A missing Greater scroll** leaves a plan, marked "at most", with the scroll named. A missing clean price leaves one line that asks for it. When it is typed, the plan is there in the next drawing.
-10. **Typed prices** are there after a restart, only in their world. No market value, percent, label or line of the overlay changes by one.
-11. **A goal beyond reach** (Shinkita 104) says that 103 is the most.
-12. **A name of two items** (Blue Moon) offers both by type, and takes no recorded price for either.
-13. **"For sale now"** leaves out the player's own shop, spots, unread pieces, and shops of the other world, each shown by a test.
-14. **Room:** with the longest item name, four stats, 8 pieces for sale and an item opened in "Items recorded", the page is within the kit's limits, and the section within section 10.
-15. **Speed:** with a plan of 2 stats being worked out and a shop open, the time from a state to its labels stays within the limit of the move's spec (50 ms at 95 of 100).
-16. **On a phone's width** (390 pixels) nothing of the section is cut off so that it cannot be read. A person looks at it.
+**"The separate calculation"** is one that stands in the tests alone and shares no code with the plugin's. It finds C by halving an interval, and works out each situation by itself.
+
+### Step 1
+
+1. **The dagger** at 78, 79 and 80 costs 1,039,469, 1,587,219 and 2,318,447 on average, each beginning with the Intermediate scroll. For 79 one clean piece has a chance of 23.95%, and 4.18 are used.
+2. **Other kinds:** Work Gloves with Weapon Attack 10 cost 3,311,523, with 7.78% for one piece. Red Kendo Robe (STR 4, 10 slots) with STR 11 and INT 5 costs 949,475, with 47.71%, beginning with the Intermediate scroll for STR.
+3. **By hand:** the example of section 6 has C 21,905, a chance of 84%, 1.19 clean pieces and 1.67 scrolls used. 9 of 10 pay at most 38,000.
+4. **Every item:** for each piece of the table with slots and fitting scrolls, and each stat that these can add, the average cost and the first step for one point above the standard, and for the most that can be reached, are those of the separate calculation. Where two first steps cost the same, either counts.
+5. **The same as the cost to make.** This tests the inner function and not the overlay, which gives it only the slots that the piece used (`verdict.rs:185`). For the stats, slots and prices of every case of the answer books that has a figure, the planner's calculation gives that figure.
+6. **What is used adds up** to the average cost for the plans of criteria 1 and 2. For the dagger at 79 it is 13.02 Intermediate, 2.06 Lesser and 0.69 Greater scrolls, as the separate calculation has them too.
+7. **"What next"** has for the dagger at 79 the two lines of section 5, and every other entry is that of the separate calculation.
+8. **9 of 10.** For the dagger at 75, 79, 81, 84 and 87 the figure is compared with the reference: plays of every piece by the separate calculation, begun with another number than the plugin's; 200,000 of them, and 60,000 for 87. At least 88.7% of these cost no more than the figure, and at most 91.3% cost less. That is four times the spread at 90%: 0.3 points from the plugin's 10,000 plays, and up to 0.12 from the reference's. For the made-up scrolls of section 9 the figure lies between 1,000,109 and 1,000,121, which is the same span.
+9. **The ways to write a goal:** each of section 3 gives the goal that it says, and words that are not understood leave it as it was.
+10. **"Plan scrolling"** in an item's details sets the section to that item.
+11. **Where you are.** Each is shown with the next step and "from here", for the dagger at 79:
+
+    | Piece | Next | From here |
+    |---|---|---|
+    | 72, 4 left | Intermediate | 1,420,310 |
+    | 76, 1 left | Greater | 1,548,497 |
+    | 78, 1 left | Lesser | 60,000 |
+    | 80, 0 left | finished | 0 |
+    | 70, 4 left | start with a new one, since that is cheaper | 1,587,219 |
+    | 74, 0 left | start with a new one, since this one cannot reach it | 1,587,219 |
+
+    With a clean price of 500,000, C is 3,292,530, and a piece that rolled low, 67 with 7 left, goes on with Intermediate and costs 3,083,796 from here.
+12. **The buttons:** from 72 with 4 left, "It worked" leads to 74 with 3 left and "It failed" to 72 with 3 left. "Start again", and "It was destroyed" after a Chaos scroll, lead to 68 with 7 left. "It was destroyed" is there for Chaos scrolls only.
+13. **After a restart** the item, goal, own piece and typed prices are there again, also when the database is full or cannot be opened.
+14. **A missing price.** Without the Greater scroll the average is "at most" 1,613,244, "Type the price of …" names it above the figures, "9 of 10" does not say "at most", and no percent is shown. The same is tested without the Lesser one, and without the Intermediate one. Without the clean price one line asks for it, and once it is typed the plan is there.
+15. **Few shops:** a scroll seen in two shops says so with the lowest price, and does not count until "Take" was clicked.
+16. **The clean piece** names its source, and shows the listed value of the clean, average pieces beside it where there is one. "Take" makes that the price used.
+17. **0 is refused** with its reason, and the price stays as it was.
+18. **Worlds:** a price typed with no world counts until one is typed for the world that became known. A price of one world never counts in the other.
+19. **Typed prices touch nothing else:** with and without them, every market value on the page, and every label, percent and line on the overlay, is the same.
+20. **A goal beyond reach** (the dagger at 104) says that 103 is the most.
+21. **Names:** Red Cloth Vest is one item and takes recorded prices. Blue Moon offers both by type, takes no recorded price for either, and keeps the typed prices of the two apart.
+22. **The overlay's other figure:** for a hovered dagger with 79 attack and 2 slots left the cost to make is 7,113,714, the plan for 79 is 1,587,219, and the line of section 12 stands under the plan.
+23. **Speed.** While the largest plan that the limit lets through is worked out (an overall with 10 slots, +9 on each of STR, DEX, INT and LUK) and a full shop is open, the time from a state to its labels is within 50 ms at 95 of 100. It is measured on the computer and in the way of the Market Analyzer's trial, from the choice of the goal to the last figure.
+
+### Step 2
+
+24. **For sale now,** for the dagger at 79:
+
+    | Piece | In all | Against the plan |
+    |---|---|---|
+    | unfinished: 72, 4 left, 300,000 | 1,720,310 | 8% more |
+    | finished: 80, 0 left, 1,200,000 | 1,200,000 | 24% less |
+    | rolled high: 70, 7 left, 200,000 | 1,246,777 | 21% less |
+    | 70, 4 left, 100,000 | not listed, and counted in the line below | |
+
+    They stand in the order of "in all". With a clean price of 500,000, one that rolled low (67, 7 left, for 450,000) is 3,533,796 in all, 7% more. The example by hand is 19,762 in all, 10% less.
+25. **What is left out:** the player's own shop, spots, unread pieces, and shops of the other world, each shown by a test.
+26. **"Start with this"** makes the piece the one of "Where you are".
+27. **A point more or less:** around 79 the dagger's table has 593,333, 774,187, 1,039,469, 1,587,219, 2,318,447, 4,659,304 and 7,473,505 for 76 to 82, with their differences. "Cheapest for sale" for 79 is the finished piece of criterion 24. A click on 80 makes it the goal.
+28. **While a scroll has no price,** "For sale now" has no percent and stands in the order of its prices.
+
+### Each step
+
+29. **Room:** with an overall that has a long name, four wanted stats (from step 2 on also one wanted stat with 8 pieces for sale), and an item with 10 listings opened in "Items recorded", the page is within the kit's limits and the section within section 11. Of the opened item its figures, its chart and at least 3 lines of each table are there.
+30. **On a phone's width** (390 pixels) a person looks at the section with the dagger at 79 and with four wanted stats. They can read every figure, each step of "Where you are", and each price with its source, and can reach every button.
 
 ## Risks
 
+- **A failed scroll and its slot.** Every figure here, and the cost to make that is built already, takes a failed scroll to use up its slot. The table does not say it. If it is not so, the figures are too high and the rule is another one. **It is settled before the plan stage:** the owner is asked whether they saw it in the game.
 - **Few prices.** The planner is as good as the shops that the player opened. Typed prices, "at most" and the ages of prices answer this. Shared market records would help most.
-- **The clean price can be too high.** It is a low figure of all listings of the name, clean and scrolled mixed. The table shows it first, with its source, and it can be typed.
-- **Gloves, and what the price groups leave out.** The planner shows a gap of today's market values. Scrolls add Weapon Attack to gloves, but the list of primary stats for gloves (`groups.rs:25`) does not have it. So gloves with 10 attack and with none count as the same piece, once their other stats and slots left agree. The same holds for Magic Attack and Accuracy on gloves, Evasion on shoes and earrings, and the defences, HP and MP that some scrolls add. The planner compares the stats that were read and not the groups, so it is not wrong by this. Section 6 of the hover item left Accuracy and Evasion for the owner; Weapon Attack on gloves was never asked (Open for the owner, 1).
-- **A failed scroll and its slot.** If a failure did not use up the slot, every figure here and in the cost to make would be too high. The QA plan has a step for it: use one scroll that can fail, and look at the slots left after a failure.
-- **A long section.** Many tables on one page. If it is too much in use, "Used on average" and "A point more or less" can be folded.
-- **The move changes what this rests on.** Its spec is not written yet. Before the plan stage, this spec is held against the plugin as it then is, above all sections 9 and 10.
+- **The clean price can be too high.** It is a low figure of all listings of the name, clean and scrolled mixed. The table names that, shows the price of the clean, average pieces beside it, and takes a typed one.
+- **The kit's files.** What the player types is kept through `leafpeek.files`, which is step 5a of the kit's plan (`2026-12-29-leafpeek-s-own-plugins-…`, plan). The Market Analyzer's move waits for the kit's storage anyway, so this adds no blocker. If the files came later than the move, this item would wait for them.
+- **Gloves, and what the price groups leave out.** The planner shows a gap of today's market values. Scrolls add Weapon Attack to gloves, but the list of primary stats for gloves (`groups.rs:25`) does not have it. So gloves with 10 attack and with none count as the same piece, once their other primary stats and slots left agree. The same holds for Magic Attack and Accuracy on gloves, Evasion on shoes and earrings, and the defences, HP and MP that some scrolls add. "For sale now" compares the stats that were read, so it is not wrong by this. But the listed value of clean, average pieces takes only pieces with all slots left, so scrolled gloves are not in it either.
+- **A long section.** Two parts are folded, and the second step comes only when the first one works.
+- **The move changes what this rests on.** Its spec is not written yet. Before the plan stage, this spec is held against the plugin as it then is, above all sections 10 and 11.
 
 ## Open for the owner
 
-None of these holds up the review. What is assumed stands with each.
+What is assumed stands with each. The first is settled before the plan stage, and the others hold nothing up.
 
-1. **Should Weapon Attack and Magic Attack count for the price of gloves?** Proposed: yes, as a small item of its own, now. Not part of this one.
+1. **Does a failed scroll use up its slot in the game?** Assumed: yes.
 2. **Should the overlay say, beside a hovered piece, what it costs in all to your goal?** Assumed: not in this item, but as the next one.
 3. **Should the planner wait for the move to TypeScript?** Assumed: yes. The price of not waiting is writing it twice.
+4. **Should Weapon Attack and Magic Attack count for the price of gloves?** Proposed: yes, as a small item of its own. Not part of this one.
