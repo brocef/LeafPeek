@@ -103,6 +103,15 @@ pub struct Local {
     pub stamp: String,
 }
 
+/// Whether the collector makes sure that no other program collects into its folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alone {
+    /// It holds the folder's lock, and refuses what would write something without it.
+    MadeSure,
+    /// Only for comparisons and tests, whose folder nobody else knows.
+    Assumed,
+}
+
 /// What a collector is handed.
 #[derive(Clone)]
 pub struct Tools {
@@ -113,6 +122,7 @@ pub struct Tools {
     pub local: Arc<dyn Fn() -> Local + Send + Sync>,
     /// For the tries on a thread of its own; it truly waits.
     pub pause: Pause,
+    pub alone: Alone,
 }
 
 /// Work on a thread of its own, at most one of a kind; the signal is set when it ends.
@@ -303,7 +313,9 @@ impl TaskCollector {
             return answer(answered(asked_task, if_text(message.get("kind")), "refused", "", &format!("kind must be one of {}", KINDS.join(", "))));
         }
         // Nothing is written then, not even a line of the events: that is for who holds the folder
-        if tells && let Some(why) = inner.look_for_others(false) {
+        if kind != "stop"
+            && let Some(why) = inner.look_for_others(false)
+        {
             return answer(answered(asked_task, kind, "refused", if_text(message.get("name")), &why));
         }
         if kind == "report" {
@@ -405,6 +417,9 @@ enum Undo {
 impl Inner {
     /// Why nothing may be collected into the folder; None when it is this one's. `again`: looks again when it was another's, as at each start of the plugin.
     fn look_for_others(&self, again: bool) -> Option<String> {
+        if self.tools.alone == Alone::Assumed {
+            return None;
+        }
         let mut writer = locked(&self.writer);
         if matches!(*writer, Writer::Unknown) || again && matches!(*writer, Writer::Not(_)) {
             *writer = self.hold();
@@ -456,9 +471,8 @@ impl Inner {
             };
             let (Some(answer), Some(board)) = (answer, locked(&self.board).clone()) else { return };
             let made = caught(|| {
-                let written = locked(&self.moving).writing.clone(); // before the disk is read, so that what is written meanwhile is not taken for whole
-                let why = self.look_for_others(false).unwrap_or_default();
-                answer(board.message(Some(&Results { folder: &self.folder, written }), &why));
+                let (written, why) = (|| locked(&self.moving).writing.clone(), self.look_for_others(false).unwrap_or_default());
+                answer(board.message(Some(&Results { folder: &self.folder, written: &written }), &why));
             });
             if let Err(why) = made {
                 self.say(Level::Error, format!("the collection tasks could not be read: {why}"));
@@ -685,7 +699,15 @@ mod tests {
         if held {
             files.refuse(&Path::new(REPORT).join("scanned"), Some(Refusal::Held));
         }
-        let tools = Tools { clips: Arc::new(Nothing), files: Arc::new(files.clone()), log: Arc::new(Nothing), clock: Arc::new(|| 0.0), local, pause: Arc::new(|_| ()) };
+        let tools = Tools {
+            clips: Arc::new(Nothing),
+            files: Arc::new(files.clone()),
+            log: Arc::new(Nothing),
+            clock: Arc::new(|| 0.0),
+            local,
+            pause: Arc::new(|_| ()),
+            alone: Alone::Assumed,
+        };
         let collector = TaskCollector::new(Path::new("/data/tasks"), tools);
         collector.read_from(Arc::new(Nothing));
         collector

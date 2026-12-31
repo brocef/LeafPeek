@@ -68,6 +68,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             log: Arc::new(Lines::default()),
             clock: tools.clock.clone(),
             local: Arc::new(|| Local { written: String::new(), stamp: "20261208-140312".to_owned() }),
+            alone: host::collecting::Alone::Assumed,
             pause: Arc::new(|_| ()),
         },
     );

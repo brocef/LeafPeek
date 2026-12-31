@@ -61,6 +61,7 @@ impl Development {
             log: logs.clone(),
             clock: around.clock.clone(),
             local: Arc::new(local),
+            alone: collecting::Alone::MadeSure,
             pause: around.sleep.clone(),
         };
         let collector = TaskCollector::new(&folder.join("tasks"), tools);

@@ -260,6 +260,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             log: lines.clone(),
             clock: Arc::new(|| 0.0),
             local: Arc::new(move || time_after(*locked(&passed))),
+            alone: host::collecting::Alone::Assumed,
             pause: Arc::new(move |seconds| locked(&waited).push(Json::Fraction(seconds))),
         },
     );

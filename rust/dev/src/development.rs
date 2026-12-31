@@ -1,6 +1,7 @@
 //! Compares the Development plugin with its book (`tools/answers_development.py`): each session's messages are sent to a new plugin, whose task files and
 //! results lie in a folder of its own.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -53,7 +54,7 @@ impl Session {
 
     /// The message `tasks` as the disk is now. Its board is a new one each time, since the book writes results of a name that it had before.
     fn now(&self) -> Json {
-        let results = self.results.as_deref().map(|folder| Results { folder, written: Default::default() });
+        let results = self.results.as_deref().map(|folder| Results { folder, written: &BTreeSet::new });
         Board::new(Arc::new(Disk), self.folder.join("tasks")).message(results.as_ref(), if results.is_some() { "" } else { NO_FOLDER })
     }
 

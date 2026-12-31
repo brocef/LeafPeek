@@ -9,7 +9,7 @@ use files::Files;
 use frames::recording::read_entries;
 use types::{Json, Object};
 
-use super::results::{is_result, name_of, newest, without_task_file};
+use super::results::{is_result, name_of, number, without_task_file};
 use super::tasks::{Computer, Kind, Task, read_all};
 use crate::core::locked;
 
@@ -110,11 +110,11 @@ pub fn minutes(seconds: f64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// Where results lie, and which of them are being written.
+/// Where results lie, and which of them are being written: each a task and the name of its result.
 pub struct Results<'a> {
     pub folder: &'a Path,
-    /// A task and the name of its result.
-    pub written: BTreeSet<(String, String)>,
+    /// Asked for each task after its folder was listed. A result that is listed and not among them then is whole, since one is among them before its folder is made.
+    pub written: &'a dyn Fn() -> BTreeSet<(String, String)>,
 }
 
 pub struct Board {
@@ -146,22 +146,22 @@ impl Board {
         let Some(results) = results else { return Listed { task, count: 0, newest: None } };
         let folder = results.folder.join(&task.id);
         let mut found = self.files.list(&folder).unwrap_or_default();
+        let written = (results.written)();
         found.retain(|path| is_result(&name_of(path), &task.id));
-        let count = found.iter().filter(|path| self.look(path, &task.id, results).counts).count() as i64;
-        let newest = newest(&*self.files, results.folder, &task.id).map(|name| {
-            let about = self.look(&folder.join(&name), &task.id, results).about;
-            (name, about)
-        });
+        let looked: Vec<Looked> = found.iter().map(|path| self.look(path, &task.id, &written)).collect();
+        let count = looked.iter().filter(|looked| looked.counts).count() as i64;
+        let newest = found.iter().zip(&looked).filter(|(path, _)| self.files.is_folder(path)).max_by_key(|(path, _)| number(&name_of(path), &task.id));
+        let newest = newest.map(|(path, looked)| (name_of(path), looked.about.clone()));
         Listed { task, count, newest }
     }
 
-    fn look(&self, path: &Path, task: &str, results: &Results) -> Looked {
+    fn look(&self, path: &Path, task: &str, written: &BTreeSet<(String, String)>) -> Looked {
         let its = (task.to_owned(), name_of(path));
         if let Some(looked) = locked(&self.looked).get(&its) {
             return looked.clone();
         }
         let looked = look(&*self.files, path, task);
-        if !results.written.contains(&its) {
+        if !written.contains(&its) {
             locked(&self.looked).insert(its, looked.clone());
         }
         looked
@@ -191,8 +191,8 @@ mod tests {
     }
 
     fn message_of(board: &Board, written: &[(&str, &str)]) -> Json {
-        let written = written.iter().map(|(task, name)| ((*task).to_owned(), (*name).to_owned())).collect();
-        board.message(Some(&Results { folder: Path::new("/data/tasks"), written }), "")
+        let written = || written.iter().map(|(task, name)| ((*task).to_owned(), (*name).to_owned())).collect();
+        board.message(Some(&Results { folder: Path::new("/data/tasks"), written: &written }), "")
     }
 
     fn board(files: &Arc<Memory>) -> Board {

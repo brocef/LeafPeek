@@ -75,7 +75,7 @@ It hands `TaskCollector` a `Clips` and a `Pictures` that give the picture of the
 | `problems` | One sentence for each task file that is wrong |
 | `leftovers` | How many folders of results have no task file |
 
-It comes when the plugin asks, which it does at each of its starts, and right after every `collected`. So the count, and the result that Discard Last offers, are those after the newest answer. In `leafpeek run` the disk is read for it on the collector's own thread.
+It comes when the plugin asks, which it does at each of its starts, and right after every `collected` but a `stop`'s: a stop changes nothing on the disk, and what it ended gives a `collected` of its own. So the count, and the result that Discard Last offers, are those after the newest answer. In `leafpeek run` the disk is read for it on a thread of the collector's own.
 
 **One writer for a data folder.** Two that collect into the same folder could take the same number (`keep`, `collecting/mod.rs:418`). With development mode on by itself, two sites from two worktrees, or a site beside `leafpeek run`, become usual. So whoever collects holds a lock on a file of its own in `tasks/`, as LeafPeek holds its folder today (`Files::hold`, `rust/files/src/lib.rs:115`): the keeper, and `leafpeek run` in development mode. `running.lock` cannot serve, since `leafpeek run` holds it whenever it runs (`rust/leafpeek/src/around.rs:181`).
 

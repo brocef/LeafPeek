@@ -365,6 +365,16 @@ fn panel(port: u16) -> String {
     own.and_then(|plugin| plugin.get("panel")).map(Json::written).unwrap_or_default()
 }
 
+/// Asks for a report as the owner does, until it is saved.
+fn report(port: u16) {
+    for button in ["Report", "Hover not counted"] {
+        when(button, || panel(port).contains(&format!("\"{button}\"")).then_some(()));
+        let click = format!(r#"{{"type": "click", "plugin": "development", "id": "{button}"}}"#);
+        assert_eq!(asked(port, "POST /send", &click).0, "HTTP/1.0 204 No Content");
+    }
+    when("the report is not told", || panel(port).contains("values read").then_some(()));
+}
+
 /// The other program of the test below: it holds the tasks folder until it is killed.
 #[test]
 #[ignore = "a part of while_another_program_collects_this_one_does_not_and_once_it_was_killed_it_does"]
@@ -399,7 +409,8 @@ fn while_another_program_collects_this_one_does_not_and_once_it_was_killed_it_do
     for on in ["false", "true"] {
         assert!(asked(port, "POST /send", &format!(r#"{{"type": "turn", "plugin": "development", "on": {on}}}"#)).0.contains("204"));
     }
-    when("it does not collect", || panel(port).contains(r#""button": "Report""#).then_some(()));
+    report(port);
+    assert_eq!(names(&folder.0.join("reports")).len(), 1);
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
 }
@@ -413,12 +424,7 @@ fn in_development_mode_a_report_is_saved() {
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
-    for button in ["Report", "Hover not counted"] {
-        when(button, || panel(port).contains(&format!("\"{button}\"")).then_some(()));
-        let click = format!(r#"{{"type": "click", "plugin": "development", "id": "{button}"}}"#);
-        assert_eq!(asked(port, "POST /send", &click).0, "HTTP/1.0 204 No Content");
-    }
-    when("the report is not told", || panel(port).contains("values read").then_some(()));
+    report(port);
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
     let reports = names(&folder.0.join("reports"));

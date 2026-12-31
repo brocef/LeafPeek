@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use engine::subscriptions::Subscriptions;
 use engine::view::Shown;
 use files::{Files, Memory};
-use leafpeek_host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
+use leafpeek_host::collecting::{Alone, Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
 use leafpeek_host::core::{Host, Icons, Logs, Options, Reads, Refused, Reporting, Subscribed, locked};
 use leafpeek_host::driven::{Driven, InProgram, Speaks};
 use leafpeek_host::given::{Clock, CoreLog, Hide, Line};
@@ -671,10 +671,14 @@ fn collector() -> Collects {
 }
 
 fn collector_with(hook: Hook) -> Collects {
+    collector_as(Alone::Assumed, hook)
+}
+
+fn collector_as(alone: Alone, hook: Hook) -> Collects {
     let files = Arc::new(Memory::new(|| 0.0));
     let clips = Arc::new(Recorder { files: files.clone(), told: Mutex::default() });
     let local = Arc::new(|| Local { written: "2026-12-08T14:03:12-05:00".to_owned(), stamp: "20261208-140312".to_owned() });
-    let tools = Tools { clips: clips.clone(), files: Arc::new(Hooked { files: files.clone(), hook }), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()) };
+    let tools = Tools { clips: clips.clone(), files: Arc::new(Hooked { files: files.clone(), hook }), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()), alone };
     (TaskCollector::new(Path::new("/data/tasks"), tools), clips, files)
 }
 
@@ -991,7 +995,7 @@ fn heard(answers: &Receiver<Json>) -> Result<String, Box<dyn std::error::Error>>
 const SHOPS: &str = "title: A shop\nwork: leafpeek.work/a\nkind: capture\namount: 2\ninstructions: Open one.\n";
 
 fn telling(hook: Hook) -> Result<Collects, Box<dyn std::error::Error>> {
-    let (collector, clips, files) = collector_with(hook);
+    let (collector, clips, files) = collector_as(Alone::MadeSure, hook);
     files.make_folders(Path::new("/repository/tasks"))?;
     files.write(Path::new("/repository/tasks/shops.yaml"), SHOPS.as_bytes())?;
     collector.tell_of("/repository/tasks".into());
@@ -1103,10 +1107,22 @@ fn collects(answers: &Receiver<Json>) -> Result<(bool, String), Box<dyn std::err
     Ok((yes, message.get("why").and_then(Json::text).unwrap_or_default().to_owned()))
 }
 
-/// Each request that would write something is refused with this sentence, and nothing is there but the lock.
+/// Every file below the folder, with what is in it.
+fn contents(files: &Memory, folder: &Path) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
+    let mut found = Vec::new();
+    for path in files.list(folder)? {
+        if files.is_folder(&path) { found.extend(contents(files, &path)?) } else { found.push((path.clone(), files.read(&path)?)) }
+    }
+    Ok(found)
+}
+
+/// Each request that would write something is refused with this sentence, and a result that is there stays as it is.
 fn refuses_all(collector: &TaskCollector, clips: &Recorder, files: &Memory, why: &str) -> Tried {
     let (tell, answers) = channel::<Json>();
-    let before = files.list(Path::new("/data/tasks"))?;
+    let result = Path::new("/data/tasks/shops/shops-1");
+    files.make_folders(result)?;
+    files.write(&result.join("recording.jsonl"), recording("task shops").as_bytes())?;
+    let before = contents(files, Path::new("/data/tasks"))?;
     let report = Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new());
     for asked in [capture(2), capture(2).with("kind", "record").with("seconds", 5), discard("shops-1"), report] {
         ask(collector, asked, &tell);
@@ -1116,7 +1132,7 @@ fn refuses_all(collector: &TaskCollector, clips: &Recorder, files: &Memory, why:
     ask(collector, Object::new().with("type", "collect").with("kind", "stop").with("task", ""), &tell);
     assert_eq!(status(&answers)?.1, "nothing is being recorded");
     assert!(locked(&clips.told).is_empty() && !files.exists(Path::new("/data/reports")));
-    assert_eq!(files.list(Path::new("/data/tasks"))?, before);
+    assert_eq!(contents(files, Path::new("/data/tasks"))?, before);
     Ok(())
 }
 
@@ -1135,8 +1151,10 @@ fn while_another_collects_into_the_folder_nothing_is_written_and_once_it_ended_t
     refuses_all(&collector, &clips, &files, &why)?; // the plugin has not started again
     ask(&collector, tasks(), &tell);
     assert_eq!(collects(&answers)?, (true, String::new()));
-    saved(&collector, &clips, (&tell, &answers), 1)?;
-    assert_eq!(collects(&answers)?, (true, String::new()));
+    ask(&collector, capture(2), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(heard(&answers)?, "capture saved");
+    assert_eq!(heard(&answers)?, "tasks 2 shops-2");
     ask(&collector, tasks(), &tell);
     assert_eq!(collects(&answers)?, (true, String::new()), "it still holds the folder itself");
     Ok(())
@@ -1157,5 +1175,46 @@ fn on_a_disk_without_locks_nothing_is_collected() -> Tried {
         assert!(!yes && said.starts_with(why), "{said}");
         refuses_all(&collector, &clips, &files, &said)?;
     }
+    Ok(())
+}
+
+/// The one that holds the folder need not tell of the tasks: the lock is for every collector that a program has.
+#[test]
+fn a_collector_that_tells_of_no_tasks_looks_for_others_too() -> Tried {
+    let (collector, clips, files) = collector_as(Alone::MadeSure, Box::new(|_, _| Ok(())));
+    let (tell, answers) = channel();
+    files.make_folders(Path::new("/data/tasks"))?;
+    files.write(Path::new("/data/tasks/collecting.lock"), b"")?;
+    ask(&collector, capture(2), &tell);
+    let (how, why) = status(&answers)?;
+    assert!(how == "refused" && why.starts_with("Another LeafPeek collects into this folder."), "{why}");
+    assert!(locked(&clips.told).is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_result_that_was_begun_while_the_folder_was_listed_is_looked_at_again_once_it_is_saved() -> Tried {
+    // The first look into the results' folder is held until the test lets it go
+    let ((begun, begins), (go, waits)) = (channel(), channel::<()>());
+    let (waits, first) = (Mutex::new(waits), OnceLock::new());
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "list" && path.ends_with("data/tasks/shops") && first.set(()).is_ok() {
+            _ = begun.send(());
+            locked(&waits).recv_timeout(LONGEST).map_err(|_| io::ErrorKind::TimedOut)?;
+        }
+        Ok(())
+    });
+    let (collector, clips, files) = telling(hook)?;
+    let (tell, answers) = channel();
+    ask(&collector, tasks(), &tell);
+    begins.recv_timeout(LONGEST)?;
+    ask(&collector, capture(2), &tell);
+    let (entries, whole) = (Path::new("/data/tasks/shops/shops-1/recording.jsonl"), recording("task shops"));
+    files.write(entries, whole.lines().next().map(|header| format!("{header}\n")).unwrap_or_default().as_bytes())?; // its picture is not written yet
+    go.send(())?;
+    assert_eq!(heard(&answers)?, "tasks 0 shops-1");
+    files.write(entries, whole.as_bytes())?;
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!([heard(&answers)?, heard(&answers)?], ["capture saved", "tasks 1 shops-1"]);
     Ok(())
 }

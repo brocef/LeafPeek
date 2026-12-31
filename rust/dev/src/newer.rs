@@ -118,7 +118,8 @@ fn each_task(before: &Json, change: impl Fn(&str, &mut Object)) -> Json {
     told
 }
 
-/// What the plugin answers to an answer of the host and to the message `tasks` right after it, with the last drawing alone: Python's drew once, with both.
+/// What the plugin answers to an answer of the host and to the message `tasks` right after it, with the last drawing alone: Python's drew once, with both. A wrong drawing in between is not
+/// noticed here; the plugin's own tests look at it.
 pub fn last_drawing(mut first: Vec<Json>, then: Vec<Json>) -> Vec<Json> {
     let draws = |one: &Json| one.get("type").and_then(Json::text) == Some("draw");
     if then.iter().any(draws) {

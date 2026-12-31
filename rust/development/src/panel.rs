@@ -551,7 +551,11 @@ mod tests {
     #[test]
     fn each_request_has_a_number_of_its_own() {
         let mut panel = panel(41);
-        assert_eq!([capture(&mut panel), capture(&mut panel), report(&mut panel, 1000.0)], [41, 42, 43]);
+        let mut numbers = vec![capture(&mut panel), capture(&mut panel), report(&mut panel, 1000.0)];
+        numbers.iter().for_each(|number| panel.answered(&collected(*number, "capture", "saved", "a-1")));
+        panel.told(&tasks(&[("a", 1)]));
+        numbers.push(discard(&mut panel));
+        assert_eq!(numbers, [41, 42, 43, 44], "those of a recording and its stop stand in the test of a recording");
     }
 
     #[test]
