@@ -35,6 +35,9 @@ function drawn({ groups, groupKeys, keys }: Placed) {
 /** What a player reads whose overlay gets no plugins from files (`OverlayState.leavesOutFiles`). */
 export const OVERLAY_TOO_OLD = "The overlay on your computer is too old to show plugins from files. Get the new one.";
 
+/** A plugin of LeafPeek's own is started again however often it ends, so without this nobody would learn of a fault in it. */
+const startedAgain = (count: number): string => `Started again ${count === 1 ? "once" : `${count} times`}.`;
+
 export function PluginPage({ plugin, send, overlayTooOldForFiles = false }: { plugin: ViewPlugin; send: Sender | null; overlayTooOldForFiles?: boolean }) {
   const placed = useKept(plugin.web_panel ?? plugin.panel, place);
   const partsSend = useMemo(() => forParts(send), [send]);
@@ -43,6 +46,7 @@ export function PluginPage({ plugin, send, overlayTooOldForFiles = false }: { pl
       <header className="lp-page-head">
         <h1><Named plugin={plugin} /></h1>
         {plugin.from === "file" && <span className="lp-loaded">{LOADED}</span>}
+        {plugin.started_again > 0 && <span className="lp-loaded">{startedAgain(plugin.started_again)}</span>}
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
       {overlayTooOldForFiles && plugin.from === "file" && <Banner text={OVERLAY_TOO_OLD} tone="warning" />}

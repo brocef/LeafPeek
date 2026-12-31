@@ -36,7 +36,9 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
 
 /// The plugins of a page: LeafPeek's own that are in this program, and those that the page has as files and shuts in, with the number of each one's file. One of the
 /// files that has the name of an own plugin takes its place, so the two never run at once. A file with anything wrong in its manifest is left out, and the log says why.
-pub fn with_files(files: &[&str], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
+///
+/// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself.
+pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
     let own = manifests(log)?;
     if files.is_empty() {
         return Ok((own, BTreeMap::new()));
@@ -48,7 +50,8 @@ pub fn with_files(files: &[&str], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<
     }
     let mut others = told_apart(find(&held, &[folder], Path::new("python"), log), &own, log);
     let number = |one: &Manifest| Some((one.name.clone(), one.folder.file_stem()?.to_str()?.parse().ok()?));
-    let numbers = others.iter().filter_map(number).collect();
+    let numbers: BTreeMap<String, i64> = others.iter().filter_map(number).collect();
+    others.iter_mut().for_each(|one| one.own = numbers.get(&one.name).is_some_and(|number| ours.contains(number)));
     let mut all = Vec::new();
     for one in own {
         let stands_in = others.iter().position(|other| other.name == one.name);

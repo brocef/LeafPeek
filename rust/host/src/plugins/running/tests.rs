@@ -1,9 +1,11 @@
 //! What only threads, or the moment at which something happens, can do wrong. Everything that has one answer whatever the order is in the book
 //! `host-plugins.jsonl.gz`.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::super::Intake;
+use super::super::blame::OFTEN;
 use super::super::threads::refusing;
 use super::*;
 use crate::given::{CoreLog, Line};
@@ -14,13 +16,16 @@ impl CoreLog for Quiet {
     fn take(&self, _: Line) {}
 }
 
-struct NoEvents;
+/// Its hook is done when it ends.
+struct NoEvents(Arc<Hook>);
 
 impl Events for NoEvents {
     fn poll(&self) -> Vec<News> {
         Vec::new()
     }
-    fn end(&self) {}
+    fn end(&self) {
+        (self.0)();
+    }
 }
 
 type Hook = Box<dyn Fn() + Send + Sync>;
@@ -95,11 +100,18 @@ struct Makes {
     barred: Option<&'static str>,
     /// Whether that is known by now.
     ready: AtomicBool,
+    shuts_in: bool,
+    /// How often the plugin was subscribed to events.
+    subscribed: Arc<AtomicUsize>,
 }
 
 impl Starts for Makes {
     fn barred(&self, manifest: &Manifest) -> Option<String> {
         self.barred.filter(|_| self.ready(manifest)).map(str::to_owned)
+    }
+
+    fn shuts_in(&self, _: &Manifest) -> bool {
+        self.shuts_in
     }
 
     fn ready(&self, _: &Manifest) -> bool {
@@ -147,16 +159,33 @@ struct Besides {
     barred: Option<&'static str>,
     /// Whether plugins wait for `release`.
     held: bool,
+    /// Whether a page shuts them in.
+    shuts_in: bool,
+    /// Done when a plugin gets no more events.
+    no_more_events: Option<Hook>,
 }
 
 fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
-    let Besides { collector, barred, held } = besides;
+    let Besides { collector, barred, held, shuts_in, no_more_events } = besides;
+    let no_more_events = Arc::new(no_more_events.unwrap_or_else(nothing));
     let log: Log = Arc::new(Quiet);
     let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
     let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
-    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred, ready: AtomicBool::new(true) });
+    let makes = Arc::new(Makes {
+        runs: Mutex::default(),
+        at_start: Mutex::default(),
+        at_end: Arc::new(at_end),
+        barred,
+        ready: AtomicBool::new(true),
+        shuts_in,
+        subscribed: Arc::default(),
+    });
+    let subscribed = makes.subscribed.clone();
     let given = Given {
-        subscribe: Arc::new(|_| Arc::new(NoEvents)),
+        subscribe: Arc::new(move |_| {
+            subscribed.fetch_add(1, Ordering::SeqCst);
+            Arc::new(NoEvents(no_more_events.clone()))
+        }),
         settings: Arc::new(|_| Vec::new()),
         plugin_log: Arc::new(|_| None),
         collector: collector.map(|(collector, _)| collector),
@@ -219,6 +248,22 @@ fn a_plugin_waits_until_it_is_known_how_it_is_started() {
         assert_eq!(after_a_step(), if barred.is_none() { (true, String::new(), 1) } else { (false, "One is off: no.".to_owned(), 0) });
         assert_eq!(locked(&only(&plugins).state).events.is_some(), barred.is_none(), "events would wait for a plugin that is off");
     }
+}
+
+/// A page can ask at any moment, also while the plugin is being turned off.
+#[test]
+fn a_plugin_that_may_not_run_is_never_seen_off_without_its_reason() {
+    let (seen, asked) = (Arc::new(Mutex::new(Vec::new())), Arc::new(OnceLock::<Weak<Plugins>>::new()));
+    let (sees, asks) = (seen.clone(), asked.clone());
+    let page = move || locked(&sees).extend(asks.get().and_then(Weak::upgrade).map(|plugins| (only(&plugins).on(), only(&plugins).shown_problem())));
+    let besides = Besides { barred: Some("no."), held: true, no_more_events: Some(Box::new(page)), ..Besides::default() };
+    let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", besides);
+    _ = asked.set(Arc::downgrade(&plugins));
+    makes.ready.store(false, Ordering::SeqCst);
+    plugins.release();
+    makes.ready.store(true, Ordering::SeqCst);
+    plugins.step(1.0, Object::new());
+    assert_eq!(*locked(&seen), [(false, "One is off: no.".to_owned())]);
 }
 
 #[test]
@@ -293,15 +338,15 @@ fn turning_a_plugin_off_and_on_forgets_its_crashes() {
         makes.newest().crashed.store(true, Ordering::SeqCst);
         plugins.step(now, Object::new());
     };
-    (1..CRASHES).for_each(|_| crash());
+    (1..OFTEN).for_each(|_| crash());
     assert!(only(&plugins).on());
     only(&plugins).turn(false);
     only(&plugins).turn(true);
-    (1..CRASHES).for_each(|_| crash());
+    (1..OFTEN).for_each(|_| crash());
     assert!(only(&plugins).on(), "the crashes from before count no longer");
     crash();
     assert!(!only(&plugins).on(), "and those after it do");
-    assert_eq!(makes.count(), 2 * CRASHES - 1);
+    assert_eq!(makes.count(), 2 * OFTEN - 1);
 }
 
 /// Counts how often a task's recording is ended.
@@ -401,4 +446,25 @@ fn only_a_plugin_that_asked_for_every_picture_is_told_of_more_than_the_states() 
     assert_eq!(told(b"title: One\ncommand: [x]"), ["state", "state"]);
     let each = ["look and what is shown", "what is shown"];
     assert_eq!(told(b"title: One\ncommand: [x]\nevery_picture: true"), [each, each].concat());
+}
+
+/// What happens in the pause waits for its next run. A program is subscribed when it starts, as ever.
+#[test]
+fn one_that_is_shut_in_is_subscribed_again_as_soon_as_it_has_ended() {
+    for (shuts_in, in_the_pause) in [(true, 3), (false, 2)] {
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { shuts_in, ..Besides::default() });
+        let step = |now| plugins.step(now, Object::new());
+        let subscribed = || makes.subscribed.load(Ordering::SeqCst);
+        step(0.0);
+        assert_eq!((makes.count(), subscribed()), (1, 1));
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        step(1.0);
+        step(2.0); // one of LeafPeek's own that is shut in starts at once the first time, a program after a second
+        assert_eq!((makes.count(), subscribed()), (2, 2));
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        step(3.0);
+        assert_eq!((makes.count(), subscribed()), (2, in_the_pause));
+        step(8.0);
+        assert_eq!((makes.count(), subscribed()), (3, 3), "once for each run");
+    }
 }

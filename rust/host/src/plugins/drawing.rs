@@ -72,19 +72,23 @@ impl Drawing {
         }
         let mut count = Count::default();
         let checked = Self::checked(message, groups, &mut count).map_err(|wrong| wrong.text)?;
-        if !checked.data.is_plain() {
+        let data = message.get("data").unwrap_or(&Json::Null);
+        // The plugins in Rust have it in their data. One that says itself what it is, if only null, means that
+        let report = message.get("report").or_else(|| data.get("report")).unwrap_or(&Json::Null);
+        if !data.is_plain() {
             return Err("its data cannot be sent as JSON".to_string());
         }
-        if checked.data.written_in_letters().len() > MOST_DATA {
+        if data.written_in_letters().len() > MOST_DATA {
             return Err("too much data".to_string());
         }
-        if !checked.report.is_plain() {
+        if !report.is_plain() {
             return Err("its report cannot be sent as JSON".to_string());
         }
-        if checked.report.written_in_letters().len() > MOST_DATA {
+        if report.written_in_letters().len() > MOST_DATA {
             return Err("too large a report".to_string());
         }
-        Ok((checked, count))
+        // Copied only now: too many of them would hold up the host
+        Ok((Self { data: data.clone(), report: report.clone(), ..checked }, count))
     }
 
     fn checked(message: &Object, groups: &[Group], count: &mut Count) -> Checked<Self> {
@@ -120,9 +124,8 @@ impl Drawing {
             shapes: as_json(shapes),
             panel: as_json(panel),
             web_panel: web_panel.map(as_json),
-            data: message.get("data").cloned().unwrap_or(Json::Null),
-            // The plugins in Rust have it in their data. One that says itself what it is, if only null, means that
-            report: message.get("report").or_else(|| message.get("data")?.get("report")).cloned().unwrap_or(Json::Null),
+            data: Json::Null, // these two are looked at last
+            report: Json::Null,
             explains: explains.into_iter().map(|(at, all)| (at, all.into_iter().map(told).collect())).collect(),
             items,
             overview: overview.map(as_json),

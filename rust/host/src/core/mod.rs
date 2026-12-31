@@ -320,8 +320,8 @@ impl Host {
         };
         let plugins = Arc::new(Plugins::new(manifests, &folder.join("plugin-data"), given, checking));
         if let Some(collector) = &options.collector {
-            let plugins = plugins.clone();
-            collector.hear(Arc::new(move || plugins.reports()));
+            let plugins = Arc::downgrade(&plugins); // they hold the collector, not the other way round
+            collector.hear(Arc::new(move || plugins.upgrade().map(|plugins| plugins.reports()).unwrap_or_default()));
         }
         let news = engine.subscribe(&["problem", "capture_resumed", "game_window_found", "game_window_lost"].map(str::to_owned));
         let host = Self {
@@ -598,6 +598,11 @@ impl Host {
     /// Whether this is the name of one of its plugins.
     pub fn knows(&self, plugin: &str) -> bool {
         self.plugin(plugin).is_some()
+    }
+
+    /// The host takes the place of one that broke over a fault of LeafPeek's own (`Plugins::rest`).
+    pub fn rest_plugins(&self) {
+        self.plugins.rest();
     }
 
     pub(crate) fn plugin(&self, name: &str) -> Option<&Arc<Running>> {
