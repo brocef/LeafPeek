@@ -1,0 +1,214 @@
+// Party Quester in LeafPeek's whole reader, which starts it from its built file. For tests/browser/built-as-a-strangers.test.mjs and party-quester-in-a-page.test.mjs, one of the visits below for each. A canvas stands in for
+// the game's window, so nothing of a screen is taken.
+import { passed, viewMessage } from "/lib/overlay/less.js";
+import { BrowserReader } from "/lib/reader/index.js";
+
+const NAME = "party_quester", DUST = 4001024, COUPON = 4001001, PASS = 4001002;
+const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
+const { visit, versions = ["1-0"], names = [], file = "worker.js" } = await (await fetch("/visit.json")).json();
+const plugin = (view, name = NAME) => view?.plugins.find((one) => one.name === name);
+const text = (parts) => JSON.stringify(parts ?? []);
+
+const picture = new Image();
+picture.src = "/picture.png";
+await picture.decode();
+const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }), pen = canvas.getContext("2d", { colorSpace: "srgb" });
+
+/** The game's window, shared until it is stopped. */
+function share() {
+  const draw = () => pen.drawImage(picture, 0, 0);
+  draw();
+  const drawing = setInterval(draw, 100), track = canvas.captureStream().getVideoTracks()[0];
+  let end;
+  const ended = new Promise((settle) => (end = settle)), stop = () => { clearInterval(drawing); track.stop(); end("page"); };
+  return { pictures: new MediaStreamTrackProcessor({ track }).readable, browser: "Google Chrome 159 on MacIntel", ended, stop, source: () => ({ surface: "window", scale: 2 }) };
+}
+
+/** What a page has of a party of these players, as a site hands it over. */
+const party = (...names) => ({ party: { ends_in: 3600, members: names.map((name, at) => ({ name, you: at === 0, counts: [{ item: DUST, count: 7 + at, age: 1, how: "read" }, { item: COUPON, count: 2, age: 5, how: "typed" }] })) }, note: "A made-up note" });
+
+/** A reader with what the visits ask of it. */
+class Seen {
+  /** The frames of its plugins, by the plugin's name. */
+  frames = [];
+
+  constructor(version = versions[0], options = {}) {
+    this.reader = new BrowserReader(`/reader/${version}/${file}`, options, (address) => {
+      const made = new Worker(address, { type: "module" });
+      made.addEventListener("message", ({ data }) => {
+        if (data.type === "start_plugin") this.frames.push({ id: data.id, name: data.handed.plugin?.given.name });
+        if (data.type === "end_plugin") this.frames = this.frames.filter(({ id }) => id !== data.id);
+      });
+      return made;
+    });
+  }
+
+  get view() { return this.reader.connection.current().view; }
+
+  /** Settles once `found` gives something of the newest view. The test has a limit of time for all of it (tests/browser/page.mjs). */
+  until(found) {
+    void step(`waits for ${found}`);
+    return new Promise((done) => {
+      const look = () => {
+        const what = found(this.view, this.reader.current());
+        if (!what) return;
+        stop.forEach((one) => one());
+        done(what);
+      };
+      const stop = [this.reader.subscribe(look), this.reader.connection.subscribe(look)];
+      look();
+    });
+  }
+
+  ready() { return this.until((_, { stage }) => stage === "ready"); }
+  draws(name = NAME) { return this.until((view) => plugin(view, name)?.web_panel?.length > 0 && plugin(view, name)); }
+  shows(what) { return this.until((view) => text(plugin(view)?.web_panel).includes(what) && plugin(view)); }
+  send(message) { return this.reader.connection.send({ plugin: NAME, ...message }); }
+  turn(on) { return this.send({ type: "turn", on }); }
+  /** The number that Party Quester tells of an item. */
+  count(item, wanted) { return this.until((view) => plugin(view)?.data?.party_quest.counts.find((one) => one.item === item && one.count === wanted)); }
+  /** As if the browser had ended its process: nobody is told. */
+  kill() { document.querySelectorAll("iframe")[this.frames.findIndex(({ name }) => name === NAME)].remove(); this.frames = this.frames.filter(({ name }) => name !== NAME); }
+}
+
+/** What a player sees of it, and what a page gets. Without what must differ between a plugin and its copy. */
+const seenOf = (one) => Object.fromEntries(["shapes", "panel", "web_panel", "overview", "data", "problem", "on"].map((part) => [part, one[part] ?? null]));
+
+const VISITS = {
+  /** LeafPeek's own beside a copy with another name, which counts as a stranger's: after each thing that happens, both as they are in one and the same view. */
+  async copy() {
+    const seen = new Seen(), both = [], ones = [NAME, "copy_of_it"];
+    const keep = async (what, fits) => both.push([what, await seen.until((view) => { const its = ones.map((name) => plugin(view, name)); return its.every((one) => one?.web_panel?.length > 0 && fits(one)) && its.map(seenOf); })]);
+    const each = async (message) => { for (const one of ones) await seen.reader.connection.send({ plugin: one, ...message }); };
+    const counted = (item, wanted) => ({ data }) => data?.party_quest.counts.some((one) => one.item === item && one.count === wanted);
+    void seen.reader.read(share());
+    await keep("the start", ({ data }) => data?.party_quest.asked !== undefined);
+    await each({ type: "input", id: `typed ${DUST}`, text: "12" });
+    await keep("a typed number", counted(DUST, 12));
+    await each({ type: "input", id: `typed ${PASS}`, text: "many" });
+    await keep("no number", ({ web_panel: page }) => text(page).includes("Type a whole number"));
+    await each({ type: "click", id: `no ${COUPON}` });
+    await keep("a click", counted(COUPON, 0));
+    for (const one of ones) seen.reader.hand(one, party(...names));
+    await keep("a party", ({ web_panel: page }) => names.slice(1).every((name) => text(page).includes(name)));
+    for (const one of ones) seen.reader.hand(one, { party: null, note: "" });
+    await keep("no party", ({ web_panel: page }) => !text(page).includes(names[1]));
+    await tell("/told", { both, from: ones.map((name) => plugin(seen.view, name).from), frames: document.querySelectorAll("iframe").length });
+  },
+
+  /** All that reaches it in a page, one after the other. */
+  async ways() {
+    const seen = new Seen(versions[0], { keep: "a-made-up-part", checking: true }), told = {}, { reader } = seen;
+    void reader.read(share());
+    await seen.ready();
+    const checked = await seen.until((view) => plugin(view));
+    told.checking = [checked.on, checked.panel?.length ?? 0, seen.frames.length];
+    reader.begin();
+    reader.hand(NAME, party(...names)); // before it can have started
+    const first = await seen.shows(names[1]);
+    told.entry = [first.title, first.short_title, first.from, first.problem];
+    told.order = seen.view.plugins.map(({ name }) => name);
+    told.asked = first.data.party_quest.asked;
+
+    await seen.send({ type: "input", id: `typed ${DUST}`, text: "12" });
+    told.typed = await seen.count(DUST, 12);
+    await seen.send({ type: "click", id: `no ${COUPON}` });
+    told.clicked = await seen.count(COUPON, 0);
+
+    // An overlay that is joined, of this version and of 0.4, and what comes back from it
+    const overlay = (known) => JSON.parse(viewMessage(seen.view, known)).view.plugins.filter(({ name }) => name === NAME).map(({ on, title }) => [on, title]);
+    told.overlay = [overlay(1), overlay(null)];
+    const click = { type: "click", plugin: NAME, id: `no ${PASS}` };
+    await reader.connection.send(passed(click));
+    told.fromTheOverlay = await seen.count(PASS, 0);
+    await reader.connection.send(passed({ type: "setting", owner: NAME, name: "started", value: false }));
+    await seen.until((view) => plugin(view).on === false);
+    await seen.turn(true);
+    await seen.draws();
+    told.turnedOnAgain = text(plugin(seen.view).web_panel).includes(names[1]);
+    reader.hand(NAME, party(...names));
+    await seen.shows(names[1]);
+
+    // Its process ends: it comes back, and the party with it
+    seen.kill();
+    await seen.until((view) => plugin(view).started_again === 1);
+    told.cameBack = (await seen.shows(names[1])).problem;
+
+    await seen.turn(false);
+    await seen.until((view) => plugin(view).on === false);
+    told.lines = reader.lines();
+    told.finished = await reader.finish();
+    await tell("/told", told);
+  },
+
+  /** The next visit, with what the one before kept. */
+  async later() {
+    const seen = new Seen(versions[0], { keep: "a-made-up-part" }), told = {};
+    void seen.reader.read(share());
+    await seen.draws("market_analyzer");
+    const { on, problem } = plugin(seen.view);
+    [told.on, told.problem, told.frames] = [on, problem, seen.frames.length];
+    if (!on) await seen.turn(true);
+    told.again = (await seen.draws()).problem;
+    told.finished = await seen.reader.finish();
+    await tell("/told", told);
+  },
+
+  /** LeafPeek breaks off at a picture. */
+  async fault() {
+    const seen = new Seen(), channel = new BroadcastChannel("breaks"), told = {};
+    void seen.reader.read(share());
+    await seen.draws();
+    seen.reader.hand(NAME, party(...names));
+    await seen.shows(names[1]);
+    const heard = new Promise((settle) => channel.addEventListener("message", settle, { once: true }));
+    channel.postMessage({ inside: "page_picture", at: 1, how: "panic" });
+    await heard;
+    await seen.until((_, { restarted }) => restarted);
+    const after = await seen.shows(names[1]);
+    [told.on, told.problem, told.frames] = [after.on, after.problem, document.querySelectorAll("iframe").length];
+    await tell("/told", told);
+  },
+
+  /** The site gets a new version while the page is open: the files of the old one are gone. */
+  async deployed() {
+    const told = {}, old = new Seen(versions[0], { keep: "a-made-up-part" }), other = (seen) => plugin(seen.view, "market_analyzer");
+    void old.reader.read(share());
+    await old.draws();
+    told.gone = await (await fetch("/new-version")).text();
+    told.oldFrame = (await fetch(`/reader/${versions[0]}/plugin-frame.html`)).status;
+    // It goes on, and answers
+    await old.send({ type: "input", id: `typed ${DUST}`, text: "12" });
+    told.goesOn = (await old.count(DUST, 12)).count;
+    // Only a new start fails, and it is said why
+    await old.turn(false);
+    await old.until((view) => plugin(view).on === false);
+    await old.turn(true);
+    told.why = (await old.until((view) => plugin(view).problem && plugin(view))).problem;
+    told.others = [other(old).on, other(old).problem];
+    const last = old.reader.current().look;
+    told.readsOn = await old.until((_, { look }) => look !== last);
+    told.finished = await old.reader.finish();
+    await tell("/told", told);
+  },
+
+  /** The browser shows no frame, as where an extension or the page's own policy forbids it. */
+  async blocked() {
+    const seen = new Seen(), told = {}, from = performance.now();
+    void seen.reader.read(share());
+    const market = await seen.draws("market_analyzer");
+    told.others = [market.on, market.problem];
+    const its = await seen.until((view) => plugin(view).problem && plugin(view));
+    [told.on, told.why, told.seconds] = [its.on, its.problem, (performance.now() - from) / 1000];
+    const last = seen.reader.current().look;
+    told.readsOn = await seen.until((_, { look }) => look !== last);
+    told.sharing = seen.reader.current().sharing;
+    await tell("/told", told);
+  },
+};
+
+try {
+  await VISITS[visit]();
+} catch (error) {
+  await tell("/failed", String(error?.stack ?? error));
+}

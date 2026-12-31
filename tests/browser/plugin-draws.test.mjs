@@ -1,5 +1,5 @@
 // Plugins that run shut in beside LeafPeek's whole reader, in a real browser: the examples as they lie in the repository, one that is always late, and one that hangs. What they draw is in the view, and nobody waits for them.
-// LeafPeek's own plugins are still in its program, so the test's own worker names the files (tests/reader_page/shut-in-worker.js).
+// The test's own worker names the files, in the place of LeafPeek's own (tests/reader_page/shut-in-worker.js).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

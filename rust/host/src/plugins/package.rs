@@ -353,7 +353,7 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
 }
 
 /// The plugin in this file, before any of its code runs; or why LeafPeek does not take it.
-pub(super) fn of(content: &[u8], path: &Path) -> Result<Manifest, String> {
+pub fn of(content: &[u8], path: &Path) -> Result<Manifest, String> {
     if content.len() > LONGEST_FILE {
         return Err(format!("the plugin's file has more than {} MB", LONGEST_FILE / 1_000_000));
     }

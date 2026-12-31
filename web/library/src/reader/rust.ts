@@ -4,6 +4,7 @@ import { Broke } from "./broke.js";
 import type { Folder } from "./keeping.js";
 import type { Loading } from "./messages.js";
 import { LONGEST } from "./plugins/allowed.js";
+import { OWN, fileOf } from "./plugins/own.js";
 import type { Called, Program } from "./work.js";
 
 /** What the program offers. An address or a length comes as a signed number, so one above 2 GB would be below zero without `>>> 0`. */
@@ -234,14 +235,19 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
   };
 }
 
-/** @param plugins the files of the plugins that are not in the program. They run shut in
+/** Loads LeafPeek's program, and with it the files of LeafPeek's own plugins that are not in it. They belong together: when one is missing, nothing of this version runs.
+ * @param plugins others in their place. They run shut in too
  * @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
-export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = [], ours: readonly number[] = []): Promise<Program> {
+export async function rust(loading: (part: Loading) => void, plugins?: readonly string[], ours: readonly number[] = []): Promise<Program> {
   loading("leafpeek");
   const here = new URL(".", location.href).href;
-  const answer = await fetch(`${here}leafpeek.wasm`);
-  if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
+  const loaded = async (name: string): Promise<Response> => {
+    const answer = await fetch(here + name);
+    if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
+    return answer;
+  };
+  const [program, files] = await Promise.all([WebAssembly.compileStreaming(loaded("leafpeek.wasm")), plugins ?? Promise.all(OWN.map(async (name) => (await loaded(fileOf(name))).text()))]);
+  return programOf(program, files, plugins ? ours : [...OWN.keys()]);
 }
 
 export function programOf(module: WebAssembly.Module, plugins: readonly string[] = [], ours: readonly number[] = []): Program {

@@ -104,6 +104,25 @@ impl Speaks for Spills {
     }
 }
 
+/// Shows what a page hands it, as Party Quester does with a party's names. That one is written with the plugin kit, and its own log is looked at in a page
+/// (`tests/browser/party-quester-in-a-page.test.mjs`), where alone it is handed anything.
+#[derive(Default)]
+struct IsHanded(String);
+
+impl Speaks for IsHanded {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        let given = message.written();
+        if PARTY.iter().all(|name| given.contains(&in_json(name))) {
+            self.0 = PARTY.join(" ");
+        }
+        let notice = types::Object::new().with("type", "notice").with("text", self.0.as_str());
+        Ok(vec![types::Object::new().with("type", "draw").with("shapes", Json::List(Vec::new())).with("panel", Json::List(vec![notice.into()])).into()])
+    }
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
 /// The plugins that draw the name in a part that cannot be drawn, by that part.
 fn spills() -> [(&'static str, String); 5] {
     let drawn = |shapes: &str, panel: &str| format!(r#"{{"type": "draw", "shapes": [{shapes}], "panel": [{panel}]}}"#);
@@ -132,14 +151,15 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
 }
 
-/// Every plugin that comes with LeafPeek, the Development plugin too, and those that spill. All of them are on.
+/// Every plugin that is in this program, the Development plugin too, those that spill, and the one that is handed something. All of them are on.
 fn manifests(folder: &Path, log: &Log) -> Vec<Manifest> {
-    for (name, _) in spills() {
+    for name in spills().map(|(name, _)| name).into_iter().chain(["is_handed"]) {
         std::fs::create_dir_all(folder.join("more").join(name)).unwrap();
         std::fs::write(folder.join("more").join(name).join("plugin.yaml"), format!("title: {name}\ncommand: [none]\nreads: all\n")).unwrap();
     }
     let ours = [repository().join("leafpeek/plugins"), repository().join("leafpeek/devtools")];
     let mut all = find(&Disk, &ours, Path::new("python"), log);
+    all.retain(|one| one.name != "party_quester"); // the Rust one, which nobody starts any more
     all.iter_mut().for_each(|one| one.own = true);
     all.extend(find(&Disk, &[folder.join("more")], Path::new("python"), log));
     for one in &all {
@@ -259,6 +279,9 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
         },
         others: InProgram {
             makes: Box::new(|manifest, _| {
+                if manifest.name == "is_handed" {
+                    return Some(Box::new(IsHanded::default()));
+                }
                 let (_, wrong) = spills().into_iter().find(|(name, _)| *name == manifest.name)?;
                 Some(Box::new(Spills(Json::parse(&wrong).unwrap())))
             }),
@@ -306,7 +329,7 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     let counts = r#"[{"item": 4001024, "count": 3, "age": 1, "how": "read"}]"#;
     let members = PARTY.map(|name| format!(r#"{{"name": "{name}", "you": false, "counts": {counts}}}"#)).join(", ");
     let party = format!(r#"{{"party": {{"ends_in": 3600, "members": [{members}]}}, "note": "{} left"}}"#, PARTY[0]);
-    assert!(driven.hand("party_quester", &party));
+    assert!(driven.hand("is_handed", &party));
     let typed = |kind: &str, id: &str| Json::parse(&format!(r#"{{"type": "{kind}", "plugin": "market_analyzer", "id": "{id}", "text": "{SELLER}"}}"#)).unwrap();
     for message in [typed("input", "search"), typed("input", BUYER)] {
         driven.host().send(&message).unwrap();
@@ -322,7 +345,7 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
         let refused = spills().iter().all(|(name, _)| core().contains(&format!("the plugin {name}: ")));
         let given = drawn(host, "debugger").contains(&in_json(SELLER))
             && drawn(host, "market_analyzer").contains("Opal")
-            && PARTY.iter().all(|name| drawn(host, "party_quester").contains(&in_json(name)));
+            && PARTY.iter().all(|name| drawn(host, "is_handed").contains(&in_json(name)));
         (refused && given).then_some(())
     });
     driven.stop();

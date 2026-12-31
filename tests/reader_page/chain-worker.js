@@ -128,7 +128,7 @@ for (const [name, own] of Object.entries({ get, getAll })) {
 
 /** One visit: a program, with what was kept. */
 async function visit() {
-  const program = await rust(() => {}), { folder } = program;
+  const program = await rust(() => {}, []), { folder } = program;
   const measured = {
     get program() { return folder.program; },
     walk: () => folder.walk(),

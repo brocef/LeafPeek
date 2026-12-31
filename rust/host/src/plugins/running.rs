@@ -191,6 +191,8 @@ struct State {
     /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
     /// in a browser a fault of one ends them all.
     handed: Option<Json>,
+    /// The last of that came while too much waited for the plugin, and is still to be sent.
+    hand_waits: bool,
     /// How often it was started again, for one that a page shuts in.
     again: u32,
     start_at: f64,
@@ -244,6 +246,7 @@ impl Running {
             comes_back: false,
             in_vain: 0,
             handed: None,
+            hand_waits: false,
             again: 0,
             start_at: 0.0,
             started_at: 0.0,
@@ -463,14 +466,15 @@ impl Running {
             }
             state.process.is_some()
         };
-        self.pass(&send::handed(data));
+        let passed = self.pass(&send::handed(data));
+        locked(&self.state).hand_waits = !passed; // a page hands it once, so it would be missing until something changes
         runs || self.whose != Whose::Program && self.on()
     }
 
-    fn pass(&self, message: &Json) {
-        if let Some(process) = self.process().filter(|process| process.waiting() < MOST_CLICKS) {
-            process.send(message); // with more waiting, the goodbye would come too late
-        }
+    /// Whether it was sent: with more waiting, the goodbye would come too late.
+    fn pass(&self, message: &Json) -> bool {
+        let process = self.process().filter(|process| process.waiting() < MOST_CLICKS);
+        process.inspect(|process| process.send(message)).is_some()
     }
 
     /// From now on `step` touches nothing, and no more events wait for it. The subscription is only ended, not forgotten, since a step that the host stopped
@@ -637,7 +641,12 @@ impl Running {
             process.send_state(&told.look.0.of(&self.portion));
         }
         // Nothing can be handed over between the start above and this, which would come twice or before something older: only a page shuts plugins in, and there the program does one call at a time to its end
-        let handed = if begins { locked(&self.state).handed.clone() } else { None };
+        let handed = {
+            let mut state = locked(&self.state);
+            let sends = begins || state.hand_waits && process.waiting() < MOST_CLICKS;
+            state.hand_waits &= !sends;
+            state.handed.clone().filter(|_| sends)
+        };
         if let Some(data) = handed {
             process.send(&send::handed(data)); // after the first state, as when it came
         }

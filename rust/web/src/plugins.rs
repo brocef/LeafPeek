@@ -34,30 +34,44 @@ pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
     Ok(found)
 }
 
-/// The plugins of a page: LeafPeek's own that are in this program, and those that the page has as files and shuts in, with the number of each one's file. One of the
-/// files that has the name of an own plugin takes its place, so the two never run at once. A file with anything wrong in its manifest is left out, and the log says why.
+/// The plugins in these files, each with its number. The manifest's `folder` is the file, whose name is that number.
+fn in_files(files: &[(i64, &str)], log: &Log) -> Result<Vec<Manifest>, String> {
+    let (held, folder) = (Memory::new(|| 0.0), PathBuf::from("/files"));
+    held.make_folders(&folder).map_err(|error| error.to_string())?;
+    for (number, file) in files {
+        held.write(&folder.join(format!("{number}.js")), file.as_bytes()).map_err(|error| error.to_string())?;
+    }
+    Ok(find(&held, &[folder], Path::new("python"), log))
+}
+
+/// Puts one of `others` in the place of the one that has its name, if there is one, so that the two never run at once. Gives those that stand in for none.
+fn stand_in(all: &mut [Manifest], others: Vec<Manifest>) -> Vec<Manifest> {
+    let mut rest = Vec::new();
+    for other in others {
+        match all.iter_mut().find(|one| one.name == other.name) {
+            Some(one) => *one = other,
+            None => rest.push(other),
+        }
+    }
+    rest
+}
+
+/// The plugins of a page: LeafPeek's own, in the order of their names, whether they are in this program or a file that the page shuts in; and then others' files. With it the number of each one's file.
+/// A stranger's file that has the name of an own plugin takes its place. One with anything wrong in its manifest is left out, and the log says why.
 ///
 /// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself.
 pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
-    let own = manifests(log)?;
-    if files.is_empty() {
-        return Ok((own, BTreeMap::new()));
-    }
-    let (held, folder) = (Memory::new(|| 0.0), PathBuf::from("/files"));
-    held.make_folders(&folder).map_err(|error| error.to_string())?;
-    for (number, file) in files.iter().enumerate() {
-        held.write(&folder.join(format!("{number}.js")), file.as_bytes()).map_err(|error| error.to_string())?;
-    }
-    let mut others = told_apart(find(&held, &[folder], Path::new("python"), log), &own, log);
-    let number = |one: &Manifest| Some((one.name.clone(), one.folder.file_stem()?.to_str()?.parse().ok()?));
-    let numbers: BTreeMap<String, i64> = others.iter().filter_map(number).collect();
-    others.iter_mut().for_each(|one| one.own = numbers.get(&one.name).is_some_and(|number| ours.contains(number)));
-    let mut all = Vec::new();
-    for one in own {
-        let stands_in = others.iter().position(|other| other.name == one.name);
-        all.push(stands_in.map_or(one, |at| others.remove(at)));
-    }
-    all.extend(others);
+    let (own, others): (Vec<_>, Vec<_>) = (0..).zip(files.iter().copied()).partition(|(number, _)| ours.contains(number));
+    let own: Vec<Manifest> = in_files(&own, log)?.into_iter().map(|one| Manifest { own: true, ..one }).collect();
+    let mut all = manifests(log)?;
+    let more = stand_in(&mut all, own);
+    all.extend(more);
+    all.sort_by(|one, other| one.name.cmp(&other.name)); // pages and the overlay show them in this order
+    let others = told_apart(in_files(&others, log)?, &all, log);
+    let more = stand_in(&mut all, others);
+    all.extend(more);
+    let number = |one: &Manifest| Some((one.name.clone(), one.package.as_ref().and(one.folder.file_stem())?.to_str()?.parse().ok()?));
+    let numbers = all.iter().filter_map(number).collect();
     Ok((all, numbers))
 }
 

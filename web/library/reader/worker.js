@@ -14,17 +14,18 @@
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
 // db4b6bacb096ac392c9df39193d69736938459aa87ef994c2860c51ea5203d24 web/library/src/reader/plugins/handed.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
+// 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
-// 125c8d3a499010b986c59468f1255c63b363d50710d32da62384458707f82092 web/library/src/reader/rust.ts
+// df5adc0fc271decc282992a6615ec7fe94545920389a36e6375a1042dfac22ce web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// dcdad30cbbc5694ae13d28dda1382689904364a0e62d5ac71dd8fecc61ed7371 web/library/src/reader/work.ts
+// f19a18cb4e79ad3fff1f45a789037398fb08f28342723019bc75f4e0b8e114d8 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 5d0e85fa18a65f1e8d5e08d37a214fc27e5baf3bdcd22ead2b5e9ff09e8cf3c6 the rest of this file
+// 86db9ce856caf4da7c46ac8ea4959a675dcdc08b6a6d9f15b7ab47235297b259 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -94,6 +95,10 @@ var Allowed = class {
 		return null;
 	}
 };
+// ../library/src/reader/plugins/own.ts
+/** Their names. tests/node/plugin-files.test.mjs holds them to what is built. */
+var OWN = ["party_quester"];
+var fileOf = (name) => `own-${name}.js`;
 // ../library/src/reader/rust.ts
 var CONSOLE = [
 	"log",
@@ -271,14 +276,19 @@ function forSqlite(memory) {
 		}
 	};
 }
-/** @param plugins the files of the plugins that are not in the program. They run shut in
+/** Loads LeafPeek's program, and with it the files of LeafPeek's own plugins that are not in it. They belong together: when one is missing, nothing of this version runs.
+* @param plugins others in their place. They run shut in too
 * @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
-async function rust(loading, plugins = [], ours = []) {
+async function rust(loading, plugins, ours = []) {
 	loading("leafpeek");
 	const here = new URL(".", location.href).href;
-	const answer = await fetch(`${here}leafpeek.wasm`);
-	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-	return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
+	const loaded = async (name) => {
+		const answer = await fetch(here + name);
+		if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
+		return answer;
+	};
+	const [program, files] = await Promise.all([WebAssembly.compileStreaming(loaded("leafpeek.wasm")), plugins ?? Promise.all(OWN.map(async (name) => (await loaded(fileOf(name))).text()))]);
+	return programOf(program, files, plugins ? ours : [...OWN.keys()]);
 }
 function programOf(module, plugins = [], ours = []) {
 	let running = new Running(module), program = 1;
@@ -2730,7 +2740,7 @@ var Reading = class {
 var page = globalThis;
 /** The pixels of a picture for the page are handed over and not copied, and so are a plugin's end of its channel, its tables and the kit. */
 var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
-/** The plugins that run shut in. LeafPeek's own are still in the program, so a page has none yet. */
+/** The plugins that run shut in: those of LeafPeek's own that have a file (plugins/own.ts). The others are in the program. */
 var plugins = new Channels({
 	start: (id, handed, port) => tell({
 		type: "start_plugin",

@@ -301,7 +301,6 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
- "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",

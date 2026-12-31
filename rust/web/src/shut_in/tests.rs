@@ -781,17 +781,70 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
     assert_eq!(handed(&played.turns("one", true), 4), [""; 0]);
 }
 
+/// A page hands the same thing once. What came while the plugin was behind would be missing until something changes, as it never was for a plugin inside the program.
+#[test]
+fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
+    let played = running(&["one"]);
+    let hands = |number: usize| played.call(vec!["hand".into(), "one".into(), number.to_string().into()]);
+    let handed = |told: &Told| -> Vec<String> {
+        let sent = told.plugins.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok());
+        sent.filter(|one| one.get("type").and_then(Json::text) == Some("handed")).map(|one| one.get("data").unwrap().written()).collect()
+    };
+    (0..30).for_each(|number| assert_eq!(hands(number), "true"));
+    let first = handed(&played.step());
+    assert!(first.len() < 30 && !first.contains(&"29".to_owned()), "it was not behind: {first:?}");
+    let later: Vec<String> = (0..first.len() + 3).flat_map(|_| [handed(&played.draws(1, "behind")), handed(&played.step())].concat()).collect();
+    assert_eq!(later, ["29"], "the newest, and once");
+}
+
+/// The page's worker hands it over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
+const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
+
+/// Each plugin in the view's order: its name, its title and where it comes from.
+fn listed(played: &Played) -> Vec<[String; 3]> {
+    let view = played.view.borrow();
+    let plugins = view.get("plugins").and_then(Json::list).unwrap();
+    plugins.iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap().to_owned())).collect()
+}
+
+fn own(name: &str, title: &str) -> [String; 3] {
+    [name, title, "leafpeek"].map(str::to_owned)
+}
+
+/// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
+#[test]
+fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
+    let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
+    let mut starting = starts(&played.step());
+    starting.sort();
+    assert_eq!(starting.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["other", "party_quester"]);
+    let others = ["other", "Title of other", "file"].map(str::to_owned);
+    assert_eq!(
+        listed(&played),
+        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), own("party_quester", "Party Quester"), own("progression_tracker", "Progression Tracker"), others]
+    );
+    let view = played.view.borrow();
+    let its = view.get("plugins").and_then(Json::list).unwrap().get(2).unwrap();
+    assert_eq!((its.get("short_title").and_then(Json::text), its.get("on")), (Some("Party"), Some(&Json::Bool(true))));
+}
+
 #[test]
 fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
-    let played = Played::of(&[file("party_quester", ""), file("other", "").replace("Title of other", "Debugger")]);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
-    let view = played.view.borrow();
-    let names: Vec<_> =
-        view.get("plugins").and_then(Json::list).unwrap().iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap())).collect();
-    let own = |name, title| [name, title, "leafpeek"];
+    let played =
+        Played::with(&[PARTY_QUESTER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")], 1, false);
+    let started = played.step();
+    assert_eq!(starts(&started), [("party_quester".to_owned(), 1)], "one of the two runs");
+    let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
+    assert_eq!(file, Some(1), "the stranger's");
+    let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
     assert_eq!(
-        names,
-        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), ["party_quester", "Party Quester", "file"], own("progression_tracker", "Progression Tracker")]
+        listed(&played),
+        [
+            stranger("debugger", "Debugger"),
+            own("market_analyzer", "Market Analyzer"),
+            stranger("party_quester", "Party Quester"),
+            own("progression_tracker", "Progression Tracker")
+        ]
     );
 }
 
