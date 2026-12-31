@@ -2724,7 +2724,7 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
 - **On the game the party stands above what the player is asked to do** (2026-12-26). A card shows 14 lines. In Kerning City the two tables, the total and a note of the page can take all of them, so with the player's own part first the total could stand behind "N more". That dust can count twice is said on the card where there is one table.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
-- **The places and what ends them** are `rust/quester/src/stacks.rs`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
+- **The places and what ends them** are `rust/quester/src/stacks.rs`, which knows no card and no map. `plugins/party_quester/stacks.ts` is the same in TypeScript, for the version with the plugin kit, which nobody uses yet. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `rust/engine/src/learning.rs`), after two new pictures in a row.
 
 Work item `2026-12-26-party-quester-the-player-s-own-count`.
@@ -3425,7 +3425,7 @@ The server gives out files, and gets no picture. The official web app works this
 
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
 the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), and
-everything in it belongs to the library. Its package `@leafpeek/web` in `web/library/` holds everything that the
+everything in it belongs to the library or, in `plugins/`, to LeafPeek's own plugins that are written with the plugin kit. Its package `@leafpeek/web` in `web/library/` holds everything that the
 local web app shows, for any other web app to show too: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting, lost, or no game shared) and a way to send. `PollingConnection` asks the

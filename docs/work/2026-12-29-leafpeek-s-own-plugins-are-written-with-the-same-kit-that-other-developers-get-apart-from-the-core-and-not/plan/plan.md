@@ -229,11 +229,12 @@ Built on what T1 and T2 found.
 
 ### 4a. Party Quester in TypeScript, not used yet
 
-- **New:** `plugins/party_quester/` with `plugin.yaml`, `index.ts`, `party.ts`, `stacks.ts` and `words.ts`, after the files of `rust/quester/src/`; `plugins/built/party_quester.js`, committed; `plugins/tsconfig.json` without the types of the browser and Node; `plugins/vite.config.ts`.
+- **New:** `plugins/party_quester/` with `plugin.yaml`, `index.ts`, `party.ts`, `stacks.ts` and `words.ts`, after the files of `rust/quester/src/`; `plugins/built/party_quester.js`, committed; `plugins/tsconfig.json` without the types of the browser and Node; `plugins/package.json`; `plugins/scripts/build.mjs`, which builds each plugin by itself. (A single `vite.config.ts` stood here first. With several plugins in one build Vite would put what they share into a further file, and a plugin is one file.)
 - **New tests:**
   - `plugins/test/books.test.ts`: all 4,473 messages of `rust/books/quester.jsonl`
   - `tests/node/plugins-use-the-kit.test.mjs`: a plugin's folder imports from itself and the kit alone, and is checked without `fetch` and `document`. A planted line that breaks each rule makes it fail
-- **Changed:** `package.json` (the workspace and `build:plugins`), `rust/dev/tests/repository/built.rs`.
+- **Changed:** `package.json` (the workspace and `build:plugins`), `rust/dev/tests/repository/built.rs`, and `apart.rs` beside it, which knows the library's workspaces.
+- **Changed in the kit:** `leafpeek.data` gets the state, as `draw` does. It is asked before `draw`, so without the state a plugin's data were always those of the state before, and the party would have got old numbers.
 - **Nobody uses it yet.** The Rust version stays the one that players have.
 - **Meets:** criterion 7, the first two tests, and criterion 10 for `quester.jsonl`.
 
