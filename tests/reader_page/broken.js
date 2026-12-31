@@ -1,6 +1,6 @@
 // LeafPeek's reader breaks while a page uses it, for tests/browser/after-a-fault.test.mjs: over a picture, over a click, and then over every picture. A canvas stands in for the game's window.
 import { BROKE_AT_ITS_END, BrowserReader, heldElsewhere } from "/lib/reader/index.js";
-import { openStore } from "/lib/reader/store.js";
+import { openStore, wholeOf } from "/lib/reader/store.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
 const PART = "a-made-up-part", SETTINGS = "settings/plugins/market_analyzer.yaml";
@@ -47,7 +47,7 @@ async function shareOf(address) {
 }
 
 async function daysKept() {
-  const store = await openStore(PART), text = new TextDecoder().decode(await store.read(SETTINGS));
+  const store = await openStore(PART), text = new TextDecoder().decode(await wholeOf(store, SETTINGS, (await store.list()).files.get(SETTINGS)));
   store.close();
   return Number(/lookback_days: (\d+)/.exec(text)[1]);
 }

@@ -2,7 +2,7 @@
 // With two copies the page's mark counts as gone, as when a crash took it too. Then only the small database `leafpeek-had:` keeps a damage from being taken for a deletion, so it must go with the first copy.
 // The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, <n> saves".
 import { Pair } from "/lib/pair.js";
-import { copiesOf, findStore, openStore } from "/lib/store.js";
+import { copiesOf, cut, findStore, openStore, wholeOf } from "/lib/store.js";
 
 const post = (path, what) => fetch(path, { method: "POST", body: JSON.stringify(what) });
 const PATHS = ["a", "folder/b", "folder/c"];
@@ -11,8 +11,8 @@ async function left(store) {
   const list = await store.list();
   if (!list) return { number: 0, files: [] };
   const files = await Promise.all([...list.files].map(async ([path, size]) => {
-    const bytes = await store.read(path);
-    return [path, bytes.length === size, bytes.every((one) => one === list.savedAt % 251)];
+    const bytes = await wholeOf(store, path, size);
+    return [path, bytes !== null, bytes?.every((one) => one === list.savedAt % 251) ?? false];
   }));
   return { number: list.savedAt, files };
 }
@@ -24,14 +24,18 @@ const each = () => Promise.all(copiesOf("killed").map(async (copy) => {
   return number;
 }));
 
-/** What a save does of which one file cannot be stored, and a database that is taken away. */
+/** What a save does whose list, the last thing that is put, cannot be stored, and a database that is taken away. */
 async function refusals() {
-  const store = await openStore("refusals"), bytes = (text) => new TextEncoder().encode(text);
+  const store = await openStore("refusals"), bytes = (text) => cut(new TextEncoder().encode(text));
   const list = (savedAt, sizes) => ({ format: 1, savedAt, files: new Map(Object.entries(sizes)) });
-  const now = async () => ({ savedAt: (await store.list()).savedAt, files: await Promise.all((await store.paths()).map(async (path) => [path, new TextDecoder().decode(await store.read(path))])) });
+  const contents = async () => {
+    const { files } = await store.list();
+    return Promise.all((await store.paths()).map(async (path) => [path, new TextDecoder().decode(await wholeOf(store, path, files.get(path) ?? NaN) ?? undefined)]));
+  };
+  const now = async () => ({ savedAt: (await store.list()).savedAt, files: await contents() });
   await store.save(new Map([["a", bytes("one")], ["b", bytes("two")]]), [], list(1, { a: 3, b: 3 }));
   const before = await now();
-  const why = await store.save(new Map([["a", bytes("ONE")], ["b", () => "a function cannot be stored"], ["c", bytes("three")]]), ["a"], list(2, { b: 3, c: 5 })).then(() => null, ({ name }) => name);
+  const why = await store.save(new Map([["a", bytes("ONE")], ["c", bytes("three")]]), ["b"], { ...list(2, { a: 3, c: 5 }), more: () => "a function cannot be stored" }).then(() => null, ({ name }) => name);
   const after = await now();
   await store.save(new Map([["c", bytes("three")]]), ["a"], list(3, { b: 3, c: 5 }));
   const later = await now();
@@ -52,8 +56,8 @@ try {
   await post("/left", { ...found, copies, refusals: found.number === 0 && !two ? await refusals() : null });
   const last = found.number + Number(/, (\d+) saves$/.exec(self.name)?.[1] ?? Infinity);
   for (let number = found.number + 1; number <= last; number++) {
-    const files = new Map(PATHS.map((path) => [path, new Uint8Array(2_000_000).fill(number % 251)]));
-    await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { length }]) => [path, length])) });
+    const files = new Map(PATHS.map((path) => [path, cut(new Uint8Array(2_000_000).fill(number % 251))]));
+    await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { size }]) => [path, size])) });
     void post("/saved", number);
     // When the test may kill the browser: at any moment of the next save, and not only at its beginning. Right after a save hardly any kill does damage.
     if (last === Infinity) setTimeout(() => post("/moment", number), Math.random() * 20);
