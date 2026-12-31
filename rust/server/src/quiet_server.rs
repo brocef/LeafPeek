@@ -138,13 +138,12 @@ pub struct QuietServer {
 impl QuietServer {
     /// On this computer only, or with `peers` on every address, for those as well. The error says that the port cannot be used.
     pub fn bound(ports: &dyn Ports, port: u16, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
-        let own = if !peers.is_empty() && port != 0 { network_address() } else { None };
-        Self::bound_unless(&served_at, own, ports, port, peers)
+        Self::bound_unless(&network_address, &served_at, ports, port, peers)
     }
 
-    /// The same, unless another program serves the port at `own`, this computer's address on the home network.
-    fn bound_unless(served_at: &dyn Fn(Ipv4Addr, u16) -> bool, own: Option<Ipv4Addr>, ports: &dyn Ports, port: u16, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
-        if ports.can_be_shared() && own.is_some_and(|own| served_at(own, port)) {
+    /// The same. With `peers` it is refused also where another program serves the port at `own`, this computer's address on the home network.
+    fn bound_unless(own: &dyn Fn() -> Option<Ipv4Addr>, served_at: &dyn Fn(Ipv4Addr, u16) -> bool, ports: &dyn Ports, port: u16, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
+        if !peers.is_empty() && port != 0 && ports.can_be_shared() && own().is_some_and(|own| served_at(own, port)) {
             return Err(io::ErrorKind::AddrInUse.into());
         }
         Self::on(listen(ports, if peers.is_empty() { HERE } else { EVERYWHERE }, port)?, peers)
@@ -276,8 +275,8 @@ mod tests {
     struct Served(bool);
 
     impl Ports for Served {
-        fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
-            TcpListener::bind((HERE, 0)).inspect(|_| assert_ne!(address.port(), 0))
+        fn listen(&self, _: SocketAddrV4) -> io::Result<TcpListener> {
+            TcpListener::bind((HERE, 0))
         }
 
         fn can_be_shared(&self) -> bool {
@@ -353,9 +352,26 @@ mod tests {
                 assert_eq!((address, port), (own, 8770));
                 there
             };
-            assert_eq!(QuietServer::bound_unless(&served_at, Some(own), &Served(here), 8770, listed.clone()).is_err(), taken, "{here}, {there}");
+            assert_eq!(QuietServer::bound_unless(&|| Some(own), &served_at, &Served(here), 8770, listed.clone()).is_err(), taken, "{here}, {there}");
         }
+        // Without an address on a home network only this computer's own is asked
+        assert!(QuietServer::bound_unless(&|| None, &|_, _| true, &Served(false), 8770, listed).is_ok());
         assert!(QuietServer::bound(&Served(true), 8770, Vec::new()).is_err() && QuietServer::bound(&Served(false), 8770, Vec::new()).is_ok());
+    }
+
+    /// Nobody of the home network gets in with nobody listed, and port 0 is any that is free.
+    #[test]
+    fn the_home_network_is_asked_only_for_a_server_that_it_can_reach_at_a_port_that_was_named() {
+        let (own, listed) = (Ipv4Addr::new(192, 168, 1, 9), vec![Ipv4Addr::new(192, 168, 1, 30)]);
+        for (port, peers, refused) in [(8770, Vec::new(), false), (0, listed.clone(), false), (8770, listed, true)] {
+            let found = std::cell::Cell::new(false);
+            let finds = || {
+                found.set(true);
+                Some(own)
+            };
+            let bound = QuietServer::bound_unless(&finds, &|_, _| true, &Served(false), port, peers.clone());
+            assert_eq!((bound.is_err(), found.get()), (refused, refused), "{port}, {peers:?}");
+        }
     }
 
     #[test]
