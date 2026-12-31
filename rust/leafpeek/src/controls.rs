@@ -92,7 +92,7 @@ impl Controls {
 
     fn open(&self, what: Opened, owner: &str) {
         let shown = |path: &Path| shown(path, Some(&self.home));
-        let targets = Targets::Local { host: &self.host, page: &self.page, files: &*self.shelf.files, shown: &shown };
+        let targets = Targets { host: &self.host, page: &self.page, files: &*self.shelf.files, shown: &shown };
         match targets.of(what.word(), owner) {
             Ok(Answer::Say(sentence)) => self.with(|noted, now| noted.tell(sentence, now.now)),
             Ok(Answer::Open(target)) => {

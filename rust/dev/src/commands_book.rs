@@ -21,6 +21,7 @@ use telling::logs::Moment;
 use types::{Json, Object};
 
 use crate::json_book::told_here;
+use crate::words::GONE;
 
 /// Here nobody stops reading.
 static ENDS_UNHEARD: AtomicBool = AtomicBool::new(false);
@@ -377,12 +378,18 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
     if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some("commands"), Some(1)) {
         return Err("this is no book \"commands\" of format 1".to_owned());
     }
-    let (mut same, mut different) = (0, Vec::new());
+    let (mut same, mut gone, mut different) = (0, 0, Vec::new());
     for (number, line) in (1..).zip(lines) {
         let case = Json::parse(line).map_err(|why| format!("case {number}: {why}"))?;
         let name = case.get("case").and_then(Json::text).unwrap_or_default();
         let python = case.get("answer").ok_or("a case has no answer")?;
         let rust = answered(&case, root, number)?;
+        // It is refused now, and changes nothing
+        let of_the_gone = case.get("command").and_then(Json::list).and_then(|words| words.first()?.text()) == Some(GONE);
+        if of_the_gone && rust.get("exit").and_then(Json::whole) == Some(2) && rust.get("files").is_none() {
+            gone += 1;
+            continue;
+        }
         if equal(name, python, &rust) {
             same += 1;
             continue;
@@ -397,6 +404,6 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
             break;
         }
     }
-    println!("commands: {same} equal, {} different", different.len());
+    println!("commands: {same} equal, {} different; {gone} of `leafpeek {GONE}`, which is a program of its own", different.len());
     Ok(same > 0 && different.is_empty())
 }

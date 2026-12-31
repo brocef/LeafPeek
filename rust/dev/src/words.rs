@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use commands::arguments::Value;
+use commands::arguments::{Argument, Parser, Value};
 use commands::words;
 use types::{Json, Object};
 
@@ -10,6 +10,20 @@ use crate::json_book::told_here;
 
 /// What a minute of recording takes, in the help of `leafpeek run`: Python kept 4 looks a second, Rust keeps 5 (the epic's `spec/wanted-differences.md`).
 const A_MINUTE: (&str, &str) = ("300 MB", "375 MB");
+
+/// A command of Python's LeafPeek that is gone: the overlay for a page is a program of its own (`rust/overlay-program`), and nobody used the one on standard input.
+pub const GONE: &str = "overlay";
+const GONE_HELP: &str = "Show on top of the game what a host somewhere else sends on standard input, or with --page what a page in your browser reads";
+
+/// The program with the gone command in its place behind `run`, for the texts that list all commands. So nothing else in them can differ unseen, line breaks included.
+fn with_the_gone_command(mut program: Parser) -> Parser {
+    for place in program.arguments.iter_mut().filter(|argument| !argument.commands.is_empty()) {
+        let mut commands = std::mem::take(&mut place.commands);
+        commands.insert(1, Parser::new(&format!("leafpeek {GONE}"), GONE, GONE_HELP, Vec::new()));
+        *place = Argument::commands("command", "<command>", false, commands);
+    }
+    program
+}
 
 /// Prints how many rows of words are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
@@ -20,13 +34,18 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         return Err("this is no book \"words\" of format 1".to_string());
     }
     let program = words::program(head.get("leafpeek").and_then(Json::text).unwrap_or_default());
-    let (mut equal, mut different) = (0, Vec::new());
+    let as_python = with_the_gone_command(program.clone());
+    let (mut equal, mut gone, mut different) = (0, 0, Vec::new());
     for (number, line) in (1..).zip(lines) {
         let line = Json::parse(line).map_err(|why| format!("case {number}: {why}"))?;
         let words = line.get("words").and_then(Json::list).ok_or("a case has no words")?;
         let words: Vec<String> = words.iter().filter_map(Json::text).map(str::to_owned).collect();
         let width = line.get("width").and_then(Json::whole).and_then(|width| usize::try_from(width).ok()).ok_or("a case has no width")?;
-        let rust: Json = match program.parse(&words, width) {
+        if words.first().is_some_and(|word| word == GONE) && matches!(program.parse(&words, width), Err(exit) if exit.code == 2 && exit.output.is_empty()) {
+            gone += 1;
+            continue;
+        }
+        let rust: Json = match as_python.parse(&words, width) {
             Ok(given) => Object::new().with("given", given.0.iter().fold(Object::new(), |all, (name, value)| all.with(*name, held(value)))).into(),
             Err(exit) => Object::new().with("code", i64::from(exit.code)).with("output", exit.output).with("errors", exit.errors).into(),
         };
@@ -44,7 +63,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             break;
         }
     }
-    println!("words: {equal} equal");
+    println!("words: {equal} equal; {gone} of `leafpeek {GONE}`, which is refused now: it is a program of its own");
     if !different.is_empty() {
         println!("  DIFFERENT: {} of them, {}", different.len(), crate::book::first_ten(different.iter()));
     }

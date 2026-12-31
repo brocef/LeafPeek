@@ -29,15 +29,17 @@ use crate::around::{Around, Done, Ended, Print};
 use crate::collecting::{self, Development};
 use crate::controls::Controls;
 use crate::desktop::{Desktop, Tell};
-use crate::elsewhere::{self, PACE};
 use crate::ending::Ending;
 use crate::making::{self, LogOpen, Running, Wants};
+use crate::over_the_game;
 use crate::watching::{Recorder, Watching};
 use crate::web_app;
 
 /// Pictures a second until the player chooses. `leafpeek read` and `events` keep to `engine::inputs::RATE`.
 const RATE: i64 = 10;
-/// The time from one drawing over the game to the next, when the player set no limit. Else it is `PACE`.
+/// The time from one drawing over the game to the next. Nobody reads more than 10 pictures a second unless the player chooses it.
+const PACE: Duration = Duration::from_millis(50);
+/// The same when the player set no limit.
 const NO_LIMIT: Duration = Duration::from_nanos(1_000_000_000 / 30);
 /// Seconds between two steps without an overlay, where nothing is drawn.
 const STEP: f64 = 0.1;
@@ -88,7 +90,7 @@ impl Opens for Here {
 
     fn of(&self, what: &str, owner: &str) -> Result<Answer, String> {
         let shown = |path: &Path| shown(path, Some(&self.home));
-        Targets::Local { host: &self.host, page: &self.page, files: &*self.files, shown: &shown }.of(what, owner)
+        Targets { host: &self.host, page: &self.page, files: &*self.files, shown: &shown }.of(what, owner)
     }
 
     fn open(&self, target: Target, told: Tells) {
@@ -157,9 +159,9 @@ fn over_the_game(
     let with = screen::Around {
         pixels: Some(drawn_icons),
         capture: Some(Box::new(move || captures.capture_from_overlay())),
-        ..elsewhere::screen_around(around, logs, send, Box::new(opens))
+        ..over_the_game::screen_around(around, logs, send, Box::new(opens))
     };
-    let screen = Screen::new(with, elsewhere::settings(around)?);
+    let screen = Screen::new(with, over_the_game::settings(around)?);
     let mut program = OverTheGame { around, watching, host: host.clone(), controls: controls.clone(), logs: logs.clone(), screen };
     drawn.run(&mut program).map_err(|error| Ended(files::reason(&error)))
 }
@@ -201,7 +203,7 @@ pub fn run_told(given: &Given, around: &Around, server: QuietServer, clicked: bo
         return Err(Ended(why));
     }
     let icons = making::icons(around, &logs, folder.join("item-icons"));
-    let drawn = canvas(given.is("overlay"), clicked, || elsewhere::over_the_game(&platform, true), &around.out)?;
+    let drawn = canvas(given.is("overlay"), clicked, || over_the_game::over_the_game(&platform), &around.out)?;
     // Without a number of its own, so that the pace comes through `set_rate` alone, which never makes looks faster than 5 a second
     let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
     let clips = recorder.clips.clone();

@@ -1,4 +1,4 @@
-// The overlay and a page in the browser, together: `leafpeek overlay --page` with a made-up canvas, which is played line by line (`played_by_lines` in rust/leafpeek/tests/overlay.rs), so no window opens. The browser, the page and
+// The overlay and a page in the browser, together: the program `leafpeek-overlay` with a made-up canvas, which is played line by line (`played_by_lines` in rust/overlay-program/tests/overlay.rs), so no window opens. The browser, the page and
 // the library's end (web/library/src/overlay/) are the real ones, and everything stays on 127.0.0.1. A page there is not asked whether it may reach this computer, so nothing here shows the browser's question.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -26,7 +26,7 @@ let made;
 /** The test program that holds the made-up canvas, built once. */
 function overlayProgram() {
   if (made) return made;
-  const words = ["test", "--locked", "--quiet", "-p", "leafpeek", "--test", "overlay", "--no-run", "--message-format=json"];
+  const words = ["test", "--locked", "--quiet", "-p", "leafpeek-overlay-program", "--test", "overlay", "--no-run", "--message-format=json"];
   const done = spawnSync(CARGO, words, { cwd: RUST, encoding: "utf8", maxBuffer: 2 ** 30, stdio: ["ignore", "pipe", "inherit"] });
   assert.equal(done.status, 0);
   const built = done.stdout.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
