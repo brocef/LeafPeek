@@ -290,9 +290,12 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **As it was built** (31 December 2026), beside what stands above:
   - **How the page gets the file:** `tools/plugin-files.mjs` adds it to the reader's files as `own-party_quester.js`. The reader's worker loads it together with `leafpeek.wasm`, by the names in `web/library/src/reader/plugins/own.ts`. When one of the two is missing, nothing of that version starts.
   - **Changed in the host:** what a page hands a plugin that is behind is sent once it has caught up (`rust/host/src/plugins/running.rs`). Only ten messages may wait for a plugin, and more were dropped. Inside the program nothing ever waited.
+  - **What can still be lost:** a press, a typed number, or the turn of a table's page is still dropped while ten messages wait for the plugin, or in the moment between its end and its new start. It is rare, since a plugin that does not answer is ended after some seconds, and the player can press again. Only what a page hands over is sent later.
+  - **Typed and read numbers are gone** when the browser ends the plugins' process, since Party Quester keeps them in memory alone. 5a says where that ends.
+  - **A page in the place of its file:** many web servers answer so where a file is missing. LeafPeek then says so and does not start (`with_files` in `rust/web/src/plugins.rs`).
   - **One more test:** `tests/browser/party-quester-in-a-page.test.mjs`, for every way by which something reaches Party Quester in a page, a new version on the site, a fault of LeafPeek's, and a browser that shows no frame.
   - **The comparison with Python** (`tests/browser/as-python.test.mjs`) still compares whole views. The kit runs Party Quester in the same worker there.
-  - **The gate** has no version in Rust to compare with any more. It now compares with LeafPeek without the plugin.
+  - **The gate** has no version in Rust to compare with any more. It now compares with LeafPeek without the plugin. The limit of 2 ms for each picture stays.
   - **The README's pictures** of the pages are made without Party Quester from now on, since the program that makes them runs no JavaScript (`rust/dev/src/making/readme/shown.rs`). The pictures that are there stay until somebody makes them anew.
 - **Meets:** criterion 7 whole, for Party Quester.
 
@@ -308,6 +311,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `web/library/src/reader/rust.ts`: hands the bytes over beside the text
 - **At its end** a plugin has 2 seconds, and then the reader makes its last save (`web/library/src/reader/work.ts`).
 - **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5, the honest plugin with 200 small files among them; a worker ended in the middle of handing over 100 MB; two tabs.
+- **After this step: Party Quester keeps its numbers in a file,** so that they are there again when the browser has ended the plugins' process (found in the review of 4d). They still go when the player leaves the quest, changes the character or stops LeafPeek.
 - **Meets:** criterion 5 whole, criterion 18 but for the database, criterion 19.
 
 ### 5b. Room, and one store that is full
@@ -345,6 +349,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `rust/host/src/plugins/room.rs`: whether it is let in, for its code, what it asks to keep, and the copy
   - `rust/host/src/plugins/portion.rs`: leaves out what the switch says
   - `rust/host/src/plugins/running.rs`: ours start first; `from` is `file` for these, by the field of O 4a
+- **Two strangers with one title** must be told apart on the page and on the overlay. Today only a title of LeafPeek's own is guarded (found in the review of 4d).
 - **Tests:** `rust/host/tests/loaded.rs`: criterion 12 with bytes compared, a save that comes after "Go back", names with `../`, a file that asks for more than before; `rust/host/tests/names_of_others.rs`: both positions of the switch.
 - **Meets:** criteria 12 and 23.
 

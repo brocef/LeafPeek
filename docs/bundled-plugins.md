@@ -170,6 +170,7 @@ Then its number is read as long as the tab is open. With the inventory closed, t
 "I have none", on the card and on the page, is the same as typing 0. The next number that is read takes the place of the typed one.
 
 **The numbers are forgotten** when you leave the quest, change the character or stop LeafPeek. Nothing is saved, and nothing is sent unless you are in a party.
+On the website they are also forgotten when the browser ends the part in which the plugins run, for lack of memory for example. Party Quester then starts again by itself with your party, and you type your number again.
 
 ### Your party
 
