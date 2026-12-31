@@ -13,6 +13,7 @@ crc32fast = "1"
 commands.workspace = true
 engine.workspace = true
 debugger.workspace = true
+development.workspace = true
 windows-dev.workspace = true
 look.workspace = true
 files.workspace = true

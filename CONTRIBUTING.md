@@ -311,7 +311,7 @@ Write in plain language in code comments, commit messages and documents: normal 
 
 ## Development mode and collection tasks
 
-Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** (`rust/leafpeek/src/development/`). A
+Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** (`rust/development/`). A
 program that lies in no working copy of the repository, as a player's, has no development mode:
 
 ```sh

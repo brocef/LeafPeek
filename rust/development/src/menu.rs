@@ -2,10 +2,10 @@
 //! host saves the game's picture with everything that LeafPeek read from it. Follows `leafpeek/devtools/development/menu.py`.
 
 use plugin::{Button, Piece, Row};
+use python::general;
 use types::Object;
 
-use super::panel::Action;
-use python::general;
+use crate::panel::Action;
 
 /// What a report can be about: its id (sent as `about`), its button's text, and the readers that it concerns (sent as `readers`).
 pub type Kind = (&'static str, &'static str, &'static [&'static str]);

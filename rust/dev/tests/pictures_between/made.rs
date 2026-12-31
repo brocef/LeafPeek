@@ -789,7 +789,7 @@ fn speak(name: &str, director: &Arc<Director>, input: File, output: File, errors
         }
         DEVELOPMENT => {
             let tasks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks");
-            serve(commands::development::Development::new(tasks, Arc::new(Kept)), name, director, input, &send, errors, &time);
+            serve(development::Development::new(tasks, Arc::new(Kept)), name, director, input, &send, errors, &time);
         }
         _ => hear(name, director, input, |_, _| Vec::new(), &send),
     }

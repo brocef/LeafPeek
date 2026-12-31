@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use development::Development;
 use files::{About, Files};
 use host::given::{Level, Log, say};
 use host::plugins::{Manifest, told_apart};
 use plugin::{Plugin, Runner};
 
 use crate::around::{Around, Ended};
-use crate::development::Development;
 use crate::program::VERSION;
 use crate::task_folders;
 
@@ -178,7 +178,7 @@ mod tests {
             ("market_analyzer", "../market/src"),
             ("party_quester", "../quester/src"),
             ("progression_tracker", "../tracker/src"),
-            ("development", "src/development"),
+            ("development", "../development/src"),
         ];
         assert!(OWN.iter().chain([&DEVELOPMENT]).all(|(name, _)| sources.iter().any(|(its, _)| its == name)));
         let using: Vec<&str> = sources.iter().filter(|(_, source)| uses(&Path::new(env!("CARGO_MANIFEST_DIR")).join(source))).map(|(name, _)| *name).collect();

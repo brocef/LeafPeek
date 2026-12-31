@@ -289,6 +289,7 @@ dependencies = [
  "jiff",
  "leafpeek-around",
  "leafpeek-debugger",
+ "leafpeek-development",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
@@ -309,7 +310,6 @@ dependencies = [
  "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-windows-dev",
- "leafpeek-yaml",
 ]
 
 [[package]]
@@ -339,6 +339,7 @@ dependencies = [
  "crc32fast",
  "leafpeek",
  "leafpeek-debugger",
+ "leafpeek-development",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
@@ -365,6 +366,18 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "leafpeek-development"
+version = "0.5.0-dev"
+dependencies = [
+ "leafpeek-files",
+ "leafpeek-frames",
+ "leafpeek-host",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-types",
 ]
 
 [[package]]

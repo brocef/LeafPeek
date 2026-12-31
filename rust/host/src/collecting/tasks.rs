@@ -3,9 +3,10 @@
 use std::path::Path;
 
 use files::Files;
-use host::collecting::results::is_task;
-use host::collecting::{LONGEST, MOST_AMOUNT};
 use yaml::{Data, Item};
+
+use super::results::is_task;
+use super::{LONGEST, MOST_AMOUNT};
 
 const FIELDS: [&str; 8] = ["amount", "delay", "instructions", "kind", "platform", "seconds", "title", "work"];
 const WORK: &str = "leafpeek.work/";
