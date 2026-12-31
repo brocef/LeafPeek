@@ -11,11 +11,11 @@ use host::joining::CoreLogs;
 use host::targets::{Answer, Targets};
 use overlay::own_controls::{Around as Now, Captured, Opened, OwnControls};
 use server::web_page::{self, Refused};
-use system::desktop::Desktop;
 use telling::logs::{Level, Record, shown};
 use types::Json;
 
 use crate::around::Around;
+use crate::desktop::{Desktop, Tell};
 use crate::making;
 use crate::program::VERSION;
 
@@ -103,7 +103,7 @@ impl Controls {
                         if let Some(own) = own.upgrade() {
                             own.with(|noted, now| noted.warn(Some(line), now.now));
                         }
-                    }) as system::desktop::Tell),
+                    }) as Tell),
                 );
             }
             Err(why) => {

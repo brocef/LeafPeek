@@ -48,9 +48,20 @@ pub fn rounded(number: f64, digits: usize) -> f64 {
     format!("{number:.digits$}").parse().unwrap_or(number)
 }
 
+/// A number as Python's `%g` writes it: six digits, without zeros at the end.
+pub fn general(number: f64) -> String {
+    let written = format!("{number:.5e}");
+    let Some((digits, power)) = written.split_once('e').and_then(|(digits, power)| Some((digits, power.parse::<i32>().ok()?))) else { return written };
+    let bare = |text: &str| if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text.to_owned() };
+    match usize::try_from(5 - power) {
+        Ok(places) if power >= -4 => bare(&format!("{number:.places$}")),
+        _ => format!("{}e{}{:02}", bare(digits), if power < 0 { '-' } else { '+' }, power.abs()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{float, int, rounded};
+    use super::{float, general, int, rounded};
 
     #[test]
     fn whole_numbers_are_read_as_python_reads_them() {
@@ -79,6 +90,15 @@ mod tests {
     fn a_half_goes_to_the_even_neighbour() {
         for (number, found) in [(0.03125, 0.0312), (0.09375, 0.0938), (17.75, 17.75), (2.00005, 2.0), (1.00005, 1.0001), (-0.00001, 0.0), (1e300, 1e300)] {
             assert_eq!(rounded(number, 4), found, "{number}");
+        }
+    }
+
+    #[test]
+    fn a_number_is_written_as_short_as_python_does() {
+        let cases = [(100.0, "100"), (1366.0, "1366"), (0.5, "0.5"), (-12.25, "-12.25"), (0.0, "0"), (1234.5678, "1234.57"), (1.0 / 3.0, "0.333333"), (0.0001, "0.0001")];
+        let powers = [(0.00001234, "1.234e-05"), (1e6, "1e+06"), (999_999.6, "1e+06"), (99_999.96, "100000"), (-1.5e120, "-1.5e+120")];
+        for (number, written) in cases.into_iter().chain(powers) {
+            assert_eq!(general(number), written);
         }
     }
 }

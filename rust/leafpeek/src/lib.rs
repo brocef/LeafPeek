@@ -7,6 +7,7 @@ mod browser_check;
 mod collecting;
 pub mod computer;
 mod controls;
+pub mod desktop;
 pub mod development;
 mod doctor;
 mod elsewhere;

@@ -23,16 +23,17 @@ use overlay::settings::OverlaySettings;
 use overlay::{Ask, Mistake, Overlay, Program};
 use server::page_link::Given as Link;
 use server::page_link::{CODE_LASTS, Code, Keys, LIMITS, NOT_A_PAGE, PORT, PageLink, Told, page_address, random, write_private, written};
-use system::desktop::{Desktop, Target};
+use system::place::Target;
 use system::{Event, GameWindow, Place, Shape};
 use telling::logs::{Level, Record, SIZES, started_line};
 use types::{Json, Object};
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
-use crate::events::general;
+use crate::desktop::{Desktop, Tell};
 use crate::program::VERSION;
 use crate::{making, ports};
+use python::general;
 
 /// The time from one drawing to the next, at every setting. A page in a browser and a server's host never read more than 5 pictures a second.
 pub const PACE: Duration = Duration::from_millis(50);
@@ -89,7 +90,7 @@ impl Opens for Elsewhere {
     }
 
     fn open(&self, target: Target, told: Tells) {
-        self.desktop.open(&target, &(Arc::new(move |line: &str| told(line.to_owned())) as system::desktop::Tell));
+        self.desktop.open(&target, &(Arc::new(move |line: &str| told(line.to_owned())) as Tell));
     }
 }
 
@@ -507,7 +508,7 @@ impl FromPage {
         match self.join.write(address) {
             Ok(leads_on) => {
                 let unopened = self.unopened.clone(); // why is in the log already
-                self.desktop.open(&Target::new(Place::Web, leads_on), &(Arc::new(move |_: &str| unopened.store(true, Ordering::SeqCst)) as system::desktop::Tell));
+                self.desktop.open(&Target::new(Place::Web, leads_on), &(Arc::new(move |_: &str| unopened.store(true, Ordering::SeqCst)) as Tell));
             }
             Err(error) => {
                 let why = files::reason(&error);

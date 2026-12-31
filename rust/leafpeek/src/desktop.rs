@@ -1,5 +1,5 @@
 //! Opens a place on this computer when the player clicks a button of the settings window: a file in the file browser, a folder, a file in a text editor,
-//! or an address in the browser. Follows `leafpeek/desktop.py`.
+//! or an address in the browser. Follows `leafpeek/desktop.py`. The players' program, the overlay, does not hold this: it starts no program by itself.
 //!
 //! It starts the player's own programs, on the player's click, and touches neither the game nor its files (docs/design.md, section 2). It never holds up
 //! the overlay: a thread waits a little for the program's answer. Nothing that the program prints gets among the overlay's own output.
@@ -11,10 +11,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::home::shown;
-pub use crate::place::Target;
-use crate::programs::reason;
-use crate::{CommandLine, Input, OpenError, Opener, Output, Place, Processes, Program, Started};
+use system::home::shown;
+use system::place::Target;
+use system::{CommandLine, Input, OpenError, Opener, Output, Place, Processes, Program, Started, reason};
 
 /// How long a thread waits for a program's answer. After that it stops waiting and says nothing.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -54,7 +53,7 @@ impl Desktop {
         let (path, shown) = (Path::new(&target.at), self.shown(target));
         if target.place != Place::Web {
             if target.place == Place::Folder && target.make {
-                crate::keep_out::write(path).and_then(|()| std::fs::create_dir_all(path)).map_err(|error| format!("{shown} could not be made: {}", reason(&error)))?;
+                system::keep_out::write(path).and_then(|()| std::fs::create_dir_all(path)).map_err(|error| format!("{shown} could not be made: {}", reason(&error)))?;
             }
             if !(if target.place == Place::Folder { path.is_dir() } else { path.is_file() }) {
                 return Err(if target.missing.is_empty() { format!("{shown} does not exist") } else { target.missing.clone() });

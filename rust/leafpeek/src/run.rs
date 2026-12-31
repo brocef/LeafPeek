@@ -19,7 +19,7 @@ use picture::Pixels;
 use server::item_icons::{Decoded, ItemIcons};
 use server::quiet_server::{QuietServer, network_address};
 use server::web_page::{WebPage, address, started};
-use system::desktop::{Desktop, Target};
+use system::place::Target;
 use system::{Event, Shape};
 use telling::logs::{Level, Record, shown};
 use types::Json;
@@ -28,6 +28,7 @@ use crate::arguments::Given;
 use crate::around::{Around, Done, Ended, Print};
 use crate::collecting::{self, Development};
 use crate::controls::Controls;
+use crate::desktop::{Desktop, Tell};
 use crate::elsewhere::{self, PACE};
 use crate::ending::Ending;
 use crate::making::{self, LogOpen, Running, Wants};
@@ -91,7 +92,7 @@ impl Opens for Here {
     }
 
     fn open(&self, target: Target, told: Tells) {
-        self.desktop.open(&target, &(Arc::new(move |line: &str| told(line.to_owned())) as system::desktop::Tell));
+        self.desktop.open(&target, &(Arc::new(move |line: &str| told(line.to_owned())) as Tell));
     }
 }
 

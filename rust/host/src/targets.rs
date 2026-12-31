@@ -6,7 +6,7 @@ use std::path::{Component, Path};
 use files::Files;
 use python::json::repr_text;
 use system::Place;
-use system::desktop::Target;
+use system::place::Target;
 
 use crate::core::Host;
 use crate::plugins::CORE;
