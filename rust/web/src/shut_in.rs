@@ -9,15 +9,17 @@
 //! take is limited as for a program (`Intake`).
 //!
 //! **The view waits for the drawings** that belong to the step it follows, and once more for those that came too late. How long is the page's worker's to keep
-//! (`WAITS` in web/library/src/reader/reading.ts). A plugin that was too late is not waited for again until it has caught up, so one that hangs holds up one view and not all.
+//! (`WAITS` in web/library/src/reader/reading.ts). A plugin that still owes an answer from an earlier step, or that still loads, is waited for in neither, until it has
+//! caught up. So one that hangs holds up the views of one step and not of all.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
-use host::plugins::{Intake, LONGEST, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
@@ -26,6 +28,11 @@ use types::{Json, Object};
 const LINE: usize = 2000;
 /// Bytes of the longest text with such a line, each letter written as six at most. A longer one is not the kit's, and reading 2,000 of them at once would hold up the reader.
 const LONGEST_SAID: usize = 6 * LINE + 100;
+/// Lines of a plugin's log that are read between two steps, and their bytes: what is more is left out, and the log says how many. The kit lets out 100 lines in any
+/// second, so up to 600 gather while somebody stands still for 5 seconds. The bytes are enough for that many of the longest, and the lines for twice as long a
+/// standstill with shorter ones.
+const MOST_SAID: i64 = 1_000;
+const MOST_SAID_BYTES: i64 = 600 * LONGEST_SAID as i64;
 
 const READY: &str = r#"{"type":"ready"}"#;
 const BYE: &str = r#"{"type":"bye"}"#;
@@ -40,9 +47,10 @@ fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 /// LeafPeek's own, and with a mark that turns the direction of writing words that read otherwise than they are.
 fn one_line(text: &str) -> String {
     let ends = ['\n', '\u{b}', '\u{c}', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+    let empty = |letter: char| letter.is_whitespace() || letter == '\u{feff}'; // as JavaScript's `trim` has it
     let mut line = String::with_capacity(text.len());
     for (at, part) in text.split(ends).enumerate() {
-        let part = if at == 0 { part.trim_end() } else { part.trim() };
+        let part = if at == 0 { part.trim_end_matches(empty) } else { part.trim_matches(empty) };
         if at > 0 && !part.is_empty() {
             line.push(' ');
         }
@@ -72,10 +80,48 @@ pub enum Then {
     View,
 }
 
+/// How much of a plugin's log may still be read until the next step. As for its drawings (`Intake`), a step renews this only when reading took no more than
+/// `MOST_SHARE` of the time since it was last renewed. It is counted apart from them, so that much to draw never costs a plugin a line.
+struct Room {
+    lines: i64,
+    bytes: i64,
+    /// Seconds spent reading since then.
+    work: f64,
+    renewed_at: Option<f64>,
+    /// Lines that were left out and that the log does not tell of yet.
+    left_out: usize,
+}
+
+impl Room {
+    fn new() -> Self {
+        Self { lines: MOST_SAID, bytes: MOST_SAID_BYTES, work: 0.0, renewed_at: None, left_out: 0 }
+    }
+
+    /// Whether a line of so many bytes is read. Else it counts as left out.
+    fn takes(&mut self, bytes: usize) -> bool {
+        let takes = self.lines > 0 && self.bytes > 0;
+        if takes {
+            (self.lines, self.bytes) = (self.lines - 1, self.bytes - bytes as i64);
+        } else {
+            self.left_out += 1;
+        }
+        takes
+    }
+
+    /// Whether a step at `now` renews it.
+    fn stepped(&mut self, now: f64) -> bool {
+        let renews = self.renewed_at.is_none_or(|before| self.work <= MOST_SHARE * (now - before));
+        if renews {
+            *self = Self { renewed_at: Some(now), left_out: self.left_out, ..Self::new() };
+        }
+        renews
+    }
+}
+
 /// Why the page's worker says that a plugin is gone.
 pub enum Gone<'a> {
     /// Its own words for why it could not start, and what it had written by then.
-    CouldNotStart(&'a str, Vec<&'a str>),
+    CouldNotStart(&'a str, Vec<Cow<'a, str>>),
     /// LeafPeek's own files for it could not be loaded.
     NotLoaded(&'a str),
     /// It was ended for what it sent, in LeafPeek's words.
@@ -184,6 +230,7 @@ impl Starts for ShutIn {
             name: manifest.name.clone(),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
+            room: Mutex::new(Room::new()),
             clock: start.clock,
             to_do: self.to_do.clone(),
             state: Mutex::new(State { behind: true, ..State::default() }),
@@ -262,6 +309,8 @@ struct State {
     forced: bool,
     /// The last view was made without it, or it has only just been started: no view waits for it before it has caught up.
     behind: bool,
+    /// The last view waited for it and was made without it. Its drawing may come in the one view more.
+    late: bool,
     /// What has to wait for its end.
     afterwards: Vec<Box<dyn FnOnce() + Send>>,
 }
@@ -279,6 +328,7 @@ struct Shut {
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
+    room: Mutex<Room>,
     clock: Clock,
     to_do: ToDo,
     state: Mutex<State>,
@@ -305,11 +355,7 @@ impl Shut {
         }
         if text.starts_with(LOG.as_bytes()) {
             drop(state);
-            if text.len() > LONGEST_SAID {
-                self.line("(a line that was too long)");
-            } else if let Some(line) = Json::parse_bytes(text).ok().as_ref().and_then(|said| said.get("line")).and_then(Json::text) {
-                self.line(line);
-            }
+            self.read_log(text);
             return false;
         }
         if state.ends_at.is_some() {
@@ -319,7 +365,8 @@ impl Shut {
         line.push(b'\n');
         line.truncate(LONGEST); // then it is refused as too long
         (state.newest, state.drew) = (Some(line), true);
-        // A plugin takes its messages one after the other, so it has taken all up to the one that this answers
+        // A plugin takes its messages one after the other, so it has taken all up to the one that this answers. A drawing that nobody asked for counts as such an answer
+        // too. The kit sends none, and a hostile plugin only harms what is shown of itself
         while let Some(taken) = state.sent.pop_front() {
             if taken != Brings::Nothing {
                 break;
@@ -333,7 +380,7 @@ impl Shut {
     fn gone(&self, why: &Gone) {
         match why {
             Gone::CouldNotStart(why, log) => {
-                log.iter().copied().chain([*why]).for_each(|line| self.line(line));
+                log.iter().map(Cow::as_ref).chain([*why]).for_each(|line| self.line(line));
                 self.over("could not start");
             }
             Gone::NotLoaded(why) => {
@@ -341,6 +388,30 @@ impl Shut {
                 self.over("was not loaded");
             }
             Gone::Ended(why) => self.over(&format!("was ended: {}", one_line(why))),
+        }
+    }
+
+    /// A message with a line for its log, as far as there is room.
+    fn read_log(&self, text: &[u8]) {
+        if !locked(&self.room).takes(text.len()) {
+            return;
+        }
+        let start = (self.clock)();
+        if text.len() > LONGEST_SAID {
+            self.line("(a line that was too long)");
+        } else if let Some(line) = Json::parse_bytes(text).ok().as_ref().and_then(|said| said.get("line")).and_then(Json::mended_text) {
+            self.line(&line);
+        }
+        locked(&self.room).work += (self.clock)() - start;
+    }
+
+    /// Says in its log how many lines were left out since this was last said.
+    fn tell_left_out(&self) {
+        let count = std::mem::take(&mut locked(&self.room).left_out);
+        let log = locked(&self.log).clone();
+        if let Some(log) = log.filter(|_| count > 0) {
+            let lines = if count == 1 { "line was" } else { "lines were" };
+            log.line(&format!("LeafPeek: {count} more {lines} left out: it wrote more at once than is read"), false, false);
         }
     }
 
@@ -387,16 +458,18 @@ impl Shut {
         let counts = match waits {
             Waits::No => false,
             Waits::ForTheStep => !state.behind,
-            Waits::ForTheLate => !state.drew,
+            Waits::ForTheLate => state.late && !state.drew,
         };
-        counts && state.over.is_none() && state.ends_at.is_none() && state.owes()
+        counts && state.ready && state.over.is_none() && state.ends_at.is_none() && state.owes()
     }
 
     /// The view is made now: with its newest drawing, as far as its share of the time allows, and else with the one before.
     fn is_shown(&self) {
         let newest = {
             let mut state = locked(&self.state);
-            state.behind = state.owes();
+            let owes = state.owes();
+            state.late = owes && !state.behind;
+            state.behind = owes;
             state.drew = false;
             if self.intake.has_room() { state.newest.take() } else { None }
         };
@@ -427,6 +500,7 @@ impl Shut {
 
     /// Every end comes through here, and only the first counts. What waited for it is done now, with nothing locked.
     fn over(&self, how: &str) {
+        self.tell_left_out(); // before the host's own words on the end
         let afterwards = {
             let mut state = locked(&self.state);
             state.over.get_or_insert_with(|| how.to_owned());
@@ -483,6 +557,10 @@ impl Run for Shut {
 
     fn stepped(&self, now: f64) {
         self.intake.stepped(now);
+        let renewed = locked(&self.room).stepped(now); // nothing is locked while the log is written
+        if renewed {
+            self.tell_left_out();
+        }
     }
 
     fn silence(&self) {

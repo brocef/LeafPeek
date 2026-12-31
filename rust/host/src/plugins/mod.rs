@@ -14,7 +14,7 @@ mod threads;
 use reader::analysis::ALL;
 
 pub use drawing::{Drawing, Told};
-pub use intake::Intake;
+pub use intake::{Intake, MOST_SHARE};
 pub use manifest::{Manifest, find, told_apart};
 pub use package::{KIT, Package};
 pub use portion::{OF_THE_ENGINE, Portion};

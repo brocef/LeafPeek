@@ -22,7 +22,7 @@ const MOST_LINES: i64 = 1_000;
 /// drawings in it; with one check the second would wait a step, and the plugin stay a step behind.
 const MOST_CHECKS: usize = 2;
 /// The share of the host's time that a run's reading and checking may take: about a fifth of a core.
-const MOST_SHARE: f64 = 0.2;
+pub const MOST_SHARE: f64 = 0.2;
 
 pub struct Intake {
     title: String,

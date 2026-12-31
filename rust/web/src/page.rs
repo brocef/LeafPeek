@@ -144,14 +144,15 @@ impl Page {
         self.after(|shut_in| shut_in.heard(channel, text))
     }
 
-    /// Such a plugin does not run any more: the number of its channel, how it went, why, and what it had written before it was ready.
+    /// Such a plugin does not run any more: the number of its channel, how it went, why, and what it had written before it was ready. The last two can be the plugin's
+    /// own words. Whatever is in them, this never fails over them: the plugin would count as running for ever.
     fn plugin_gone(&self, given: &[Json]) -> Result<String, String> {
         let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
-        let why = text(given, 2)?;
+        let why = given.get(2).and_then(Json::mended_text).unwrap_or("LeafPeek was not told why".into());
         let gone = match text(given, 1)? {
-            "could not start" => Gone::CouldNotStart(why, given.get(3).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect()),
-            "not loaded" => Gone::NotLoaded(why),
-            "ended" => Gone::Ended(why),
+            "could not start" => Gone::CouldNotStart(&why, given.get(3).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::mended_text).collect()),
+            "not loaded" => Gone::NotLoaded(&why),
+            "ended" => Gone::Ended(&why),
             other => return Err(format!("LeafPeek knows no end {other:?} of a plugin")),
         };
         self.after(|shut_in| shut_in.gone(channel, &gone))
