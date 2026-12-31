@@ -63,7 +63,7 @@ test("settings, a session and a shop are there after the browser was killed, and
   // Milliseconds. Usually it is about one second, and on a busy computer more: a save that ends while LeafPeek reads a picture seems to have taken that long too, and the pause is ten times that
   assert.ok(waited < 35_000, `${waited}`); // the longest pause (keeping.ts), and some time for the save itself
   assert.deepEqual(first, { databases: 0, nothing: null, empty: true, taken: { taken: true } });
-  assert.equal(stored.format, 1);
+  assert.equal(stored.format, 2);
   assert.deepEqual(stored.listed, stored.paths);
   for (const path of ["settings/plugins/market_analyzer.yaml", "plugin-data/market_analyzer/scans.sqlite3", "plugin-data/progression_tracker/current.json"]) assert.ok(stored.paths.includes(path), path);
   assert.deepEqual(stored.paths.filter((path) => path.startsWith("logs/") || path.endsWith("-journal")), []);

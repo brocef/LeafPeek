@@ -1,12 +1,16 @@
 // @vitest-environment node
 // Which reason a save that fails gives (src/reader/store.ts), with a made-up database. tests/browser/store.test.mjs has a real one.
 import { expect, it, vi } from "vitest";
-import { type List, openStore } from "../../src/reader/store.js";
+import { cut, type List, openStore } from "../../src/reader/store.js";
 
 const LIST: List = { format: 1, savedAt: 5, files: new Map([["a", 1], ["b", 1]]) };
-const TWO = new Map([["a", new Uint8Array(1)], ["b", new Uint8Array(1)]]);
+const TWO = new Map(["a", "b"].map((path) => [path, cut(new Uint8Array(1))]));
 const FINISHED = new DOMException("The transaction has finished.", "InvalidStateError");
 const TOO_LARGE = new DOMException("The serialized keys and/or value are too large (size=140000035 bytes, max=133169152 bytes).", "UnknownError");
+
+vi.stubGlobal("IDBKeyRange", { bound: () => null });
+/** What answers when the store asks for the keys that are there: there are none. */
+const EMPTY = { objectStore: () => ({ getAllKeys: () => { const asked = { result: [], onsuccess: () => undefined }; queueMicrotask(() => asked.onsuccess()); return asked; } }) };
 
 /** A transaction that still runs. `ends` is what the browser does when it ends it by itself: from then on each call throws that it has finished. */
 class MadeUpTransaction {
@@ -25,7 +29,7 @@ class MadeUpTransaction {
 
 /** The end of a save into a database with this transaction: "saved", "not yet", or why it failed. */
 async function saving(change: MadeUpTransaction) {
-  const opening = { result: { transaction: () => change }, onsuccess: () => undefined };
+  const opening = { result: { transaction: (_: string, how: string) => (how === "readonly" ? EMPTY : change) }, onsuccess: () => undefined };
   const opened = openStore("part", { open: () => opening } as unknown as IDBFactory);
   opening.onsuccess();
   let end: unknown = "not yet";
@@ -45,13 +49,13 @@ it("tells why the put failed, and not what `abort` throws after it", async () =>
   expect(await end()).toBe(refused);
 });
 
-it.each([["the next put", 1], ["the commit", 3]])("tells why the browser ended the transaction, and not that %s found it finished", async (_, last) => {
+it.each([["the next call", 1], ["the commit", 3]])("tells why the browser ended the transaction, and not that %s found it finished", async (_, last) => {
   const change = new MadeUpTransaction(); // as Chromium 159 does it for a key that is too large
   for (let put = 1; put < last; put++) change.put.mockImplementationOnce(() => undefined);
   change.put.mockImplementationOnce(() => change.ends(TOO_LARGE));
   const end = await saving(change);
   expect(await end()).toBe(TOO_LARGE);
-  expect([change.put.mock.calls.length, change.commit.mock.calls.length]).toEqual(last === 1 ? [2, 0] : [3, 1]);
+  expect([change.put.mock.calls.length, change.commit.mock.calls.length]).toEqual([last, last === 3 ? 1 : 0]);
 });
 
 it("breaks a transaction off that still runs when a put fails, and is settled only at its end", async () => {

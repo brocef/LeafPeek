@@ -3,11 +3,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
-import type { List, Store } from "../../src/reader/store.js";
+import { cut, type List, type Store } from "../../src/reader/store.js";
 import { bytes, MadeUpStore, Place, settled } from "./made-up-store.js";
 
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
-const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
+const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, cut(bytes(what))]));
+/** The bytes of one of the small files here, however long it is. */
+const read = async (store: Store, path: string) => {
+  const pieces: number[] = [];
+  await store.read(path, (await store.list())!.files.get(path)!, (_, piece) => void pieces.push(...piece));
+  return Uint8Array.from(pieces);
+};
 
 /** The time limits that run, each with its milliseconds. */
 let limits: Map<() => void, number>;
@@ -42,7 +48,7 @@ describe("what is taken at the start", () => {
     second.holds(7, { a: "one" });
     const store = await pair.open();
     vi.spyOn(second.there!, "read");
-    await store.read("a");
+    await read(store, "a");
     expect([store.behind(), vi.mocked(second.there!.read).mock.calls.length]).toEqual([false, 0]);
   });
 
@@ -122,7 +128,7 @@ describe("what is taken at the start", () => {
     const store = await opening;
     await store.save(map({ a: "seen last" }), [], listOf({ a: "seen last" }));
     const next = await new Pair([first, second], { clock: () => now, after, warn }).open();
-    expect([await next.read("a"), next.behind()]).toEqual([bytes("seen last"), true]);
+    expect([await read(next, "a"), next.behind()]).toEqual([bytes("seen last"), true]);
     await next.save(new Map(), [], listOf({ a: "seen last" }));
     expect([second.there!.all(), first.there!.held!.count === second.there!.held!.count]).toEqual([{ a: "seen last" }, true]);
   });
@@ -169,7 +175,7 @@ describe("a list without a count, from the version that knew one copy only", () 
     old(51, { a: "seen last" });
     second.holds(9, { a: "older" }).held!.savedAt = 50;
     const store = await pair.open();
-    expect([await store.read("a"), store.behind()]).toEqual([bytes("seen last"), true]);
+    expect([await read(store, "a"), store.behind()]).toEqual([bytes("seen last"), true]);
     await store.save(new Map(), [], listOf({ a: "seen last" }));
     expect([second.there!.all(), first.there!.held!.count, second.there!.held!.count]).toEqual([{ a: "seen last" }, 10, 10]);
   });
@@ -177,14 +183,14 @@ describe("a list without a count, from the version that knew one copy only", () 
   it.each([["at the same time", 50, 50], ["at no time that it says", undefined, 50], ["before one that says no time", 50, undefined]])("is the newer one when it was saved %s: only a tab with the old version writes such a list", async (_, one, two) => {
     old(0, { a: "seen last" }).held!.savedAt = one as number;
     second.holds(9, { a: "older" }).held!.savedAt = two as number;
-    expect(await (await pair.open()).read("a")).toEqual(bytes("seen last"));
+    expect(await read(await pair.open(), "a")).toEqual(bytes("seen last"));
   });
 
   it("is the older one when it was saved before: the first copy has refused every save of the new version", async () => {
     old(49, { a: "older" });
     second.holds(9, { a: "seen last" }).held!.savedAt = 50;
     const store = await pair.open();
-    expect([await store.read("a"), store.behind()]).toEqual([bytes("seen last"), true]);
+    expect([await read(store, "a"), store.behind()]).toEqual([bytes("seen last"), true]);
   });
 
   it("is never replaced when it is the newer one and damaged: nobody knows how old the other is", async () => {
@@ -221,7 +227,7 @@ describe("a page of the version with one copy, which deletes the first copy only
   it.each(MISSING)("is not suspected when %s: the second one is taken", async (_, marked, make) => {
     make();
     const store = await start(marked);
-    expect([await store.read("a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
+    expect([await read(store, "a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
   });
 
   it("is told by the mark of that moment: it is asked for only once the first one was found empty, and at no other start", async () => {
@@ -229,7 +235,7 @@ describe("a page of the version with one copy, which deletes the first copy only
     first.holds(9, { a: "deleted" }).held!.count = 9;
     first.had = true;
     const isMarked = vi.fn(async () => marked), begin = () => new Pair([first, second], { clock: () => now, after, warn, marked: isMarked }).open();
-    expect(await (await begin()).read("a")).toEqual(bytes("deleted"));
+    expect(await read(await begin(), "a")).toEqual(bytes("deleted"));
     expect(isMarked).not.toHaveBeenCalled();
     first.open.mockImplementationOnce(async () => { // the old page is quicker than this opening
       deleted();
@@ -246,12 +252,12 @@ describe("a page of the version with one copy, which deletes the first copy only
       const opening = new Pair([first, second], { clock: () => now, after, warn, marked }).open();
       await settled();
       await wait();
-      expect([await (await opening).read("a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
+      expect([await read(await opening, "a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
     });
 
   it("is not suspected while a lost store is looked for", async () => {
     deleted();
-    expect(await new Pair([first, second], { clock: () => now, after, warn, marked: async () => false }).find().then((store) => store!.read("a"))).toEqual(bytes("deleted"));
+    expect(await new Pair([first, second], { clock: () => now, after, warn, marked: async () => false }).find().then((store) => read(store!, "a"))).toEqual(bytes("deleted"));
   });
 
   it.each([["does not say whether the first one held something", () => void first.remembers.mockRejectedValue(new Error("no")), "taken"], ["refuses to delete the second one", () => void second.remove.mockRejectedValue(new Error("no")), "fails"]])(
@@ -260,7 +266,7 @@ describe("a page of the version with one copy, which deletes the first copy only
       fail();
       const opening = start(false);
       if (then === "fails") await expect(opening).rejects.toThrow("no"); // and at the next start it is tried again
-      else expect(await (await opening).read("a")).toEqual(bytes("deleted"));
+      else expect(await read(await opening, "a")).toEqual(bytes("deleted"));
       expect([second.there!.all(), first.had]).toEqual([{ a: "deleted" }, true]);
     });
 
@@ -375,10 +381,10 @@ describe("a question that the browser never answers", () => {
   it("costs its time once, also when it comes after the opening: a store that was silent is not asked again", async () => {
     const store = await pair.open(), seen = vi.fn();
     first.there!.read = vi.fn(never);
-    store.read("a").catch(seen);
+    store.read("a", 3, () => undefined).catch(seen);
     await settled();
     await tooLate();
-    await store.read("b").catch(seen);
+    await store.read("b", 3, () => undefined).catch(seen);
     expect([seen.mock.calls, vi.mocked(first.there!.read).mock.calls.length, limits.size]).toEqual([[[expect.any(Silent)], [expect.any(Silent)]], 1, 0]);
   });
 
@@ -550,7 +556,7 @@ describe("a copy that is lost while LeafPeek runs", () => {
     expect(store.lost()).toBe("closed");
     [there.gone, there.refuses] = [null, null];
     const found = (await pair.find())!;
-    expect([await found.read("a"), found.behind()]).toEqual([bytes("ONE"), false]);
+    expect([await read(found, "a"), found.behind()]).toEqual([bytes("ONE"), false]);
     there.save.mockClear();
     now = 59_999;
     await found.save(map({ a: "TWO" }), [], listOf({ a: "TWO" }));

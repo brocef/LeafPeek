@@ -2,7 +2,7 @@
 import { BrowserReader } from "/lib/reader/index.js";
 import { heldElsewhere } from "/lib/reader/hold.js";
 import { Pair } from "/lib/reader/pair.js";
-import { copiesOf, openStore } from "/lib/reader/store.js";
+import { copiesOf, cut, openStore, wholeOf } from "/lib/reader/store.js";
 import { chooseWindow } from "/lib/share/index.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
@@ -88,7 +88,7 @@ async function harm(how, only) {
 const SETTINGS = "settings/plugins/market_analyzer.yaml", DEBUGGER = "settings/plugins/debugger.yaml";
 async function kept(path) {
   does(`reads ${path}`);
-  const store = await openStore(PART), text = new TextDecoder().decode(await store.read(path));
+  const store = await openStore(PART), text = new TextDecoder().decode(await wholeOf(store, path, (await store.list()).files.get(path)));
   store.close();
   return text;
 }
@@ -220,7 +220,7 @@ async function second() {
   begins("the Debugger's old settings");
   // The Debugger's settings are from before it was off at first. It is turned off once, and stays on when the player turns it on again.
   const old = new TextEncoder().encode("# Mine\n# Whether LeafPeek starts this plugin. (true or false; default: true)\nstarted: true\n");
-  await harm(async (store, list) => store.save(new Map([[DEBUGGER, old]]), [], { ...list, files: new Map(list.files).set(DEBUGGER, old.length) }));
+  await harm(async (store, list) => store.save(new Map([[DEBUGGER, cut(old)]]), [], { ...list, files: new Map(list.files).set(DEBUGGER, old.length) }));
   seen.debugger = [];
   for (const turn of [false, true, false]) {
     reader = made(versions[1]);

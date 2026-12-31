@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import type { After } from "../../src/reader/silent.js";
-import { deleteKept, FAR_AHEAD } from "../../src/reader/store.js";
+import { cut, deleteKept, FAR_AHEAD } from "../../src/reader/store.js";
 import { MadeUpStore, Place, settled } from "./made-up-store.js";
 
 let first: Place, second: Place, limits: Set<() => void>;
@@ -153,7 +153,7 @@ describe.each([["first", () => [first, second]], ["second", () => [second, first
 });
 
 describe("what is left over never makes a later save look like a deletion, when only the second copy takes that save", () => {
-  const files = new Map([["a", new Uint8Array([1])]]), list = { format: 1, savedAt: 9, files: new Map([["a", 1]]) };
+  const files = new Map([["a", cut(new Uint8Array([1]))]]), list = { format: 1, savedAt: 9, files: new Map([["a", 1]]) };
   const start = (marked: boolean) => new Pair([first, second], { after, marked: async () => marked, warn: () => undefined }).open();
   const MARKS: [boolean, boolean][] = [[true, true], [false, false], [true, false]];
   async function savedAndThere([before, then]: [boolean, boolean]) {

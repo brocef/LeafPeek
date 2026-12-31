@@ -1,6 +1,8 @@
 // Where a player's files lie in the browser: one IndexedDB database for each part, `leafpeek:<part>`. Each save is one transaction, so it is whole or did not happen.
 // Which files, and when, is said in keeping.ts. Only the reader that holds the part's lock (hold.ts) writes into it. A page can look what is there, and
 // delete it, without the lock.
+// A file of at most 64 KB lies under its path, and a larger one in parts of 4 KB, each under its path and number, so that a save writes only what has changed. A large file of version 0.4 and before is still one value
+// under its path, until it changes. Which form a file has follows from what lies there, and not from the list.
 // There are two such databases, in storages with files of their own, and pair.ts makes one store of them: when Chromium finds one storage's files damaged, it deletes all that lies in it.
 import { type After, answered, PATIENCE, timer } from "./silent.js";
 
@@ -16,15 +18,35 @@ export interface List {
   count?: number;
 }
 
+/** The bytes of one part, but for a file's last, which has what is left. SQLite's pages have as many. */
+export const PART = 4096;
+/** The most bytes of a file that is not cut into parts. */
+export const IN_ONE = 65_536;
+/** The most bytes that the browser is asked for at once, but for one value of version 0.4, which it gives only whole. */
+const AT_ONCE = 1_048_576;
+
+/** What a save knows of a file that has changed. */
+export interface Changed {
+  /** Of the whole file. */
+  size: number;
+  /** By their numbers from 0. Each has memory of its own: the browser stores all the memory that lies behind it. */
+  parts: ReadonlyMap<number, Uint8Array>;
+  /** These are all parts of the file. It must be so for one of at most `IN_ONE` bytes, and for one of `asOneValue`. */
+  all: boolean;
+}
+
 export interface Store {
   /** Null when nothing was ever saved. */
   list(): Promise<List | null>;
   /** The path of each file that lies there, listed or not. */
   paths(): Promise<string[]>;
-  /** Undefined when it is not there. */
-  read(path: string): Promise<Uint8Array | undefined>;
+  /** Hands the file over in pieces, in their order, and says whether it is there whole with this size. An empty file has one piece without bytes. What `take` gets is a view that may lie in a larger piece of memory.
+   * Of a file that is not whole some pieces can have come, but never the last one. */
+  read(path: string, size: number, take: (at: number, bytes: Uint8Array) => void): Promise<boolean>;
+  /** The files that lie there as one value, small ones too. Of these a save needs all parts. It changes only with a save that is confirmed. */
+  asOneValue(): ReadonlySet<string>;
   /** Puts these files and the list there and takes the others away, all or nothing. Settled only once the disk has it, or nothing of it was done. */
-  save(changed: ReadonlyMap<string, Uint8Array>, gone: readonly string[], list: List): Promise<void>;
+  save(changed: ReadonlyMap<string, Changed>, gone: readonly string[], list: List): Promise<void>;
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
@@ -113,6 +135,24 @@ export function copiesOf(part: string): Copy[] {
   });
 }
 
+/** How many parts a file of this size has. */
+export const partsIn = (size: number): number => Math.ceil(size / PART);
+/** How many bytes one of them has. */
+export const lengthOf = (number: number, size: number): number => Math.min(PART, size - number * PART);
+
+/** A whole file for a save. */
+export function cut(bytes: Uint8Array): Changed {
+  const parts = Array.from({ length: partsIn(bytes.length) }, (_, number): [number, Uint8Array] => [number, bytes.slice(number * PART, (number + 1) * PART)]);
+  return { size: bytes.length, parts: new Map(parts), all: true };
+}
+
+/** The bytes of a file, or null when it is not there whole with this size. */
+export async function wholeOf(store: Store, path: string, size: number): Promise<Uint8Array | null> {
+  let bytes: Uint8Array | null = null; // only once the first piece has come is it known that something of that size is there
+  const whole = await store.read(path, size, (at, piece) => (bytes ??= new Uint8Array(size)).set(piece, at));
+  return whole ? bytes : null;
+}
+
 function settledBy<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((done, fail) => {
     request.onsuccess = () => done(request.result);
@@ -175,6 +215,7 @@ export async function deleteKept(part: string, copies: readonly Copy[] = copiesO
       return { copy, store, count: 0, paths: [], reached: false };
     }
   }));
+  // Its format stays 1: it holds no file, and each version can read it.
   // Far ahead, since a reader that still runs may save until it hears of the deleting.
   const empty: List = { format: 1, savedAt: Date.now(), files: new Map(), count: Math.max(...found.map(({ count }) => count)) + (found.every(({ reached }) => reached) ? FAR_AHEAD : BEYOND_ALL) };
   const emptied = await Promise.all(found.map(async ({ store, paths, reached }) => {
@@ -210,11 +251,32 @@ function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Stor
       opening.transaction!.abort(); // and with it goes the new one
     };
     opening.onerror = () => (none ? done(null) : fail(opening.error));
-    opening.onsuccess = () => done(storeOf(opening.result));
+    opening.onsuccess = () => storeOf(opening.result).then(done, fail);
   });
 }
 
-function storeOf(database: IDBDatabase): Store {
+/** All keys that are paths. Numbers come before texts in a database, and lists such as a part's key after them. */
+const PATHS = () => IDBKeyRange.bound("", [], false, true);
+/** The keys of a file's parts from this number on. */
+const partsFrom = (path: string, number: number) => IDBKeyRange.bound([path, number], [path, Infinity]);
+
+/** Fails when what goes into a save cannot be a file, or would make a damaged one of what lies there. */
+function checked(changed: ReadonlyMap<string, Changed>, one: ReadonlySet<string>): void {
+  for (const [path, { size, parts, all }] of changed) {
+    const count = partsIn(size);
+    if (all ? parts.size !== count : size <= IN_ONE || one.has(path)) throw new Error(`${path} was not given whole`);
+    for (const [number, { length }] of parts) if (!(Number.isInteger(number) && number >= 0 && number < count && length === lengthOf(number, size))) throw new Error(`part ${number} of ${path} does not fit`);
+  }
+}
+
+/** A small file, as it is stored. */
+function joined({ size, parts }: Changed): Uint8Array {
+  const bytes = new Uint8Array(size);
+  for (const [number, part] of parts) bytes.set(part, number * PART);
+  return bytes;
+}
+
+async function storeOf(database: IDBDatabase): Promise<Store> {
   let lost: ReturnType<Store["lost"]> = null;
   database.onclose = () => (lost = "closed");
   database.onversionchange = ({ newVersion }) => { // somebody deletes it, or a newer LeafPeek changes it: let them
@@ -228,22 +290,81 @@ function storeOf(database: IDBDatabase): Store {
     request.onerror = () => fail(request.error);
   });
 
+  let one: Set<string>;
+  try {
+    one = new Set((await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST));
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+
   return {
     list: async () => (await asked<List | undefined>((files) => files.get(LIST))) ?? null,
-    paths: async () => (await asked((files) => files.getAllKeys())).map(String).filter((path) => path !== LIST),
-    read: (path) => asked<Uint8Array | undefined>((files) => files.get(path)),
+    paths: async () => {
+      const paths = (await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST), there = new Set(paths);
+      // Of the files in parts one key each: a large file has some thousands.
+      for (let from = IDBKeyRange.lowerBound([]); ;) {
+        const key = await asked((files) => files.getKey(from)) as [string, number] | undefined;
+        if (!key) return [...there];
+        there.add(key[0]);
+        from = IDBKeyRange.lowerBound([key[0], Infinity], true);
+      }
+    },
+    read: async (path, size, take) => {
+      const value = await asked<unknown>((files) => files.get(path));
+      if (value !== undefined) { // parts beside it are left over: version 0.4 does not know them, and what it writes is newer
+        if (!(value instanceof Uint8Array && value.length === size)) return false;
+        let at = 0;
+        do take(at, value.subarray(at, at + AT_ONCE)); while ((at += AT_ONCE) < size);
+        return true;
+      }
+      const count = partsIn(size), most = AT_ONCE / PART;
+      if (count === 0 || await asked((files) => files.count(partsFrom(path, 0))) !== count) return false;
+      for (let first = 0; first < count; first += most) {
+        const last = Math.min(first + most, count) - 1;
+        const parts = await asked<unknown[]>((files) => files.getAll(IDBKeyRange.bound([path, first], [path, last])));
+        if (parts.length !== last - first + 1) return false;
+        const piece = new Uint8Array(Math.min(AT_ONCE, size - first * PART));
+        for (const [n, part] of parts.entries()) {
+          if (!(part instanceof Uint8Array && part.length === lengthOf(first + n, size))) return false;
+          piece.set(part, n * PART);
+        }
+        take(first * PART, piece);
+      }
+      return true;
+    },
+    asOneValue: () => one,
     save: (changed, gone, list) => new Promise((done, fail) => {
+      checked(changed, one); // before anything is put
       const change = database.transaction(FILES, "readwrite", { durability: "strict" });
       let thrown: unknown = null;
       /** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
       const reason = () => change.error ?? thrown ?? new Error("the browser broke off the save");
       // A request that fails ends the whole transaction by itself, as long as nobody holds its error back.
-      change.oncomplete = () => done();
+      change.oncomplete = () => {
+        const now = new Set(one); // and not the same one, which somebody may still hold
+        for (const [path, { size }] of changed) size <= IN_ONE ? now.add(path) : now.delete(path);
+        for (const path of gone) now.delete(path);
+        one = now;
+        done();
+      };
       change.onabort = () => fail(reason());
       try {
         const files = change.objectStore(FILES);
-        for (const [path, bytes] of changed) files.put(bytes, path);
-        for (const path of gone) files.delete(path);
+        // Nothing here waits for an answer, so the browser cannot end the transaction too early.
+        for (const [path, file] of changed) {
+          const small = file.size <= IN_ONE;
+          files.delete(partsFrom(path, small ? 0 : partsIn(file.size))); // the other form, or what lies behind the new end
+          if (small) files.put(joined(file), path);
+          else {
+            files.delete(path);
+            for (const [number, part] of file.parts) files.put(part, [path, number]);
+          }
+        }
+        for (const path of gone) {
+          files.delete(path);
+          files.delete(partsFrom(path, 0));
+        }
         files.put(list, LIST);
         change.commit();
       } catch (error) {
