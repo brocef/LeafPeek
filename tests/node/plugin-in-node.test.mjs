@@ -172,6 +172,18 @@ test("it ends when LeafPeek is gone, also when the plugin's end never comes", as
   assert.equal(await never.ended, 1);
 });
 
+test("the data are asked for with the state that is drawn, and one that takes no state gives its data as before", async (t) => {
+  for (const [body, expected] of [["({ data }) => data(({ time }) => time)", [5, 6]], ["({ data }) => { let asked = 0; data(() => (asked += 1)); }", [1, 2]]]) {
+    const run = started(t, plugin(t, `export default ${body};`));
+    run.say(HELLO, state({}, { time: 5 }));
+    const first = await run.drawing();
+    run.say(state({}, { time: 6 }));
+    assert.deepEqual([first.data, (await run.drawing()).data], expected);
+    run.say(GOODBYE);
+    assert.deepEqual([await run.ended, run.log], [0, []]);
+  }
+});
+
 test("it ends when LeafPeek is gone, also while the plugin never gives way", { skip: process.platform === "win32" && "Windows itself ends a plugin with LeafPeek" }, async (t) => {
   for (const body of [`console.log("loops"); for (;;) ;`, `export default ({ draw }) => draw(() => { console.log("loops"); for (;;) ; });`, `export default ({ end }) => end(() => { console.log("loops"); for (;;) ; });`]) {
     const file = plugin(t, body);
