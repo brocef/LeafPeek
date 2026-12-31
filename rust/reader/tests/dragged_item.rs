@@ -185,6 +185,36 @@ fn a_slot_under_the_hand_or_a_window_or_with_too_few_pixels_is_not_known() {
     }
 }
 
+/// A description draws its item doubled, 5 columns and 20 rows from its corner. Of two beside each other the left one is the hovered item's, and the right one the
+/// worn item's. One with a line naming the item's maker begins 24 rows lower than the other, by its name.
+#[test]
+fn the_picture_in_a_description_is_the_hovered_item_s_whichever_box_begins_higher() {
+    const DOT: [u8; 3] = [255, 204, 85];
+    let (scimitar, leather) = (item(SCIMITAR), item(LEATHER));
+    let shown = |hovered: usize, worn: Option<usize>| {
+        let mut made = Made::new(&[(3, &scimitar)]);
+        for (left, top, its) in [Some((700, hovered, &scimitar)), worn.map(|top| (700 + 238, top, &leather))].into_iter().flatten() {
+            made.fill(left, top, 230, 200, [90, 40, 30]);
+            for row in 0..5_usize {
+                let out = row.abs_diff(2);
+                made.fill(left + 3 + out, top + 2 + row, 5 - 2 * out, 1, DOT);
+            }
+            for (row, pixels) in its.view().rows().enumerate() {
+                pixels.iter().enumerate().for_each(|(column, pixel)| made.fill(left + 5 + 2 * column, top + 20 + 2 * row, 2, 2, *pixel));
+            }
+        }
+        let told = read(&made);
+        assert!(told.description);
+        told.described.map(|picture| picture.to_string())
+    };
+    let alone = shown(300, None);
+    let compared = scimitar.view().rows().skip(2).take(PICTURE_ROWS).flat_map(|row| &row[2..2 + PICTURE_COLUMNS]);
+    assert_eq!(alone, Some(compared.map(|[blue, green, red]| format!("{blue:02x}{green:02x}{red:02x}")).collect()));
+    for (hovered, worn) in [(300, 300), (324, 300), (300, 324)] {
+        assert_eq!(shown(hovered, Some(worn)), alone, "the hovered item's name at row {hovered}, the worn one's at {worn}");
+    }
+}
+
 /// Its item does not fit there, yet it can be the one that is dragged: ruled out, the prices of the other one would show.
 #[test]
 fn a_slot_of_which_anything_covers_a_part_is_not_known() {
