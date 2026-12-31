@@ -6,10 +6,10 @@
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
-// b869c357caa391738a11c0ffd2f44c0f1808ef1f2f628c8e62f589820b664abb web/plugin-kit/src/console.ts
+// 8d5c4f6e4efc3f46dccca42b3f9986df4f41efa896f67f5fee371d5ad3ddc023 web/plugin-kit/src/console.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
-// 1d48b5ba03adf43b8efdd203f65c8a7c91cdf299dc7fefe58d872ddc5535047f web/plugin-kit/src/errors.ts
+// 5e30d279d5ae7128359ec71d7d1b230c4d15e065f76ccc7101cbf872b928ce7c web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // 9752a0d80db2951f923b980a969accd0f4c98382453955fb2742b2d371ea2ce7 web/plugin-kit/src/fields.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
@@ -25,6 +25,7 @@
 // 23cf05e7680ad10c48b322ee7cfc7c565c3cc9eff7c2619872399e105956cc39 web/plugin-kit/src/helpers/shop-window.ts
 // ced021819264aa6b8440a86834bd48baed23c3d0b3ff790880e33756324677b0 web/plugin-kit/src/helpers/stretches.ts
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
+// 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
 // 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
 // 0995cb730d88b00c8d05ad93ed715f201dcb1602b791085d11365c36da93939f web/plugin-kit/src/kit.ts
 // 629e2ce906cb5ed284da11d8a7bdd66322ec92a2c957d8cdac3a61e3d5d31ad3 web/plugin-kit/src/language.ts
@@ -42,7 +43,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 493e64c19dff8f12c1a75383038cafaf242fc8b3ae94142f708ad8391cc3c45a the rest of this file
+// a6081036b714ff35afb2a88399ccf703594ee58104f2ff12cf5ac58db63a8162 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -57,6 +58,17 @@ var COMPUTERS_CLOCK = {
 	seconds: () => Date.now() / 1e3,
 	date: () => dateOf(/* @__PURE__ */ new Date())
 };
+// src/in-words.ts
+var SILENT = "something that cannot be made into text";
+/** What `words` gives, or `otherwise` when the thing itself fails over being looked at, or gives no text. */
+function textOr(words, otherwise = SILENT) {
+	try {
+		const text = words();
+		return typeof text === "string" ? text : otherwise;
+	} catch {
+		return otherwise;
+	}
+}
 // src/limits.ts
 var LIMITS = Object.freeze({
 	biggest: 0x1fffffffffffff,
@@ -170,7 +182,7 @@ var COUNTED = {
 /** Seconds between two lines that count the same error again. */
 var AGAIN_EVERY = 60;
 function said(error) {
-	return error instanceof Error ? `${error.name}: ${error.message}` : `Error: ${String(error)}`;
+	return textOr(() => error instanceof Error ? `${error.name}: ${error.message}` : `Error: ${String(error)}`, `Error: ${SILENT}`);
 }
 /** The error in the place of what could not be drawn. LeafPeek refuses a longer text, and the log has all of it. */
 function errorRow(error) {
@@ -201,7 +213,7 @@ var ErrorsOf = class {
 	}
 	met(error) {
 		const text = said(error);
-		const stack = error instanceof Error ? error.stack ?? "" : "";
+		const stack = textOr(() => error instanceof Error ? error.stack : "", "");
 		const calls = stack.startsWith(text) ? stack.slice(text.length) : `\n${stack}`;
 		const key = `${text}\n${calls.split("\n").find((line) => /:\d+:\d+/.test(line)) ?? ""}`;
 		if (key === this.#last) {
@@ -4471,12 +4483,14 @@ var PROMISED = [
 ];
 function inWords(value) {
 	if (typeof value === "string") return value;
-	if (value instanceof Error) return value.stack || String(value);
-	try {
-		return JSON.stringify(value) ?? String(value);
-	} catch {
-		return Object.prototype.toString.call(value);
-	}
+	return textOr(() => {
+		if (value instanceof Error) return value.stack || String(value);
+		try {
+			return JSON.stringify(value) ?? String(value);
+		} catch {
+			return Object.prototype.toString.call(value);
+		}
+	});
 }
 function consoleFor(log) {
 	const write = (...said) => said.map(inWords).join(" ").split("\n").forEach(log);

@@ -6,6 +6,7 @@ import { frame } from "../src/shut-in/frame.js";
 import { guard, guardIn } from "../src/shut-in/guard.js";
 import { Log } from "../src/shut-in/log.js";
 import { takeAway } from "../src/shut-in/take-away.js";
+import { pluginIn } from "../src/shut-in/worker.js";
 
 const port = () => ({ onmessage: null as MadeWorker["onmessage"], onmessageerror: null as MadeWorker["onmessageerror"], onerror: null as MadeWorker["onerror"], postMessage: vi.fn(), terminate: vi.fn() });
 const says = (one: ReturnType<typeof port>, data: unknown, ports: unknown[] = []) => one.onmessage!({ data, ports });
@@ -172,6 +173,37 @@ describe("an honest plugin", () => {
     const sent = sends(35, 1_000_000);
     expect(refusal(late(sent, 10_000), GUARD_COUNTS_OVER)).toContain("200 messages");
     expect(refusal(sent, GUARD_COUNTS_OVER)).toBeNull();
+  });
+});
+
+describe("the plugin's worker", () => {
+  const HELLO = { type: "hello", leafpeek: "1.0.0", settings: {} }, STATE = { type: "state", time: 5, values: {}, unread: [], areas: {} };
+  /** The kit with a plugin whose file gives this, after LeafPeek's first messages. */
+  async function made(plugin: unknown, ...messages: object[]) {
+    const sent: { type: string; [name: string]: unknown }[] = [], hears = new Map<string, (event: object) => void>();
+    const scope = {
+      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (text: string) => void sent.push(JSON.parse(text)), performance: { now: () => 0 }, console: undefined,
+      Blob: class {}, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
+    };
+    pluginIn(scope as never, async () => ({ default: plugin }));
+    const says = (data: unknown) => hears.get("message")!({ data });
+    says({ file: "", name: "made_up", manifest: { events: [], reads: [], localSettings: [] }, tables: {} });
+    for (const message of [HELLO, ...messages]) says(JSON.stringify(message));
+    await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    return { sent, hears };
+  }
+
+  test.each([["an object without anything", Object.create(null)], ["an error whose trace fails", Object.defineProperty(new Error("x"), "stack", { get() { throw new Error("no trace"); } })]])("says that a plugin could not start that throws %s", async (_, thrown) => {
+    const { sent } = await made(() => { throw thrown; });
+    expect(sent).toEqual([{ type: "failed", why: "something that cannot be made into text", log: [] }]);
+  });
+
+  test("answers each state of a plugin that throws an object without anything, and writes what nobody caught into the log", async () => {
+    const { sent, hears } = await made((leafpeek: { draw(does: () => never): void }) => leafpeek.draw(() => { throw Object.create(null); }), STATE, STATE);
+    expect(sent.filter(({ type }) => type === "draw")).toMatchObject([1, 2].map(() => ({ panel: [{ tone: "bad" }] })));
+    sent.length = 0;
+    hears.get("unhandledrejection")!({ preventDefault: () => undefined, reason: Object.create(null) });
+    expect(sent).toEqual([{ type: "log", line: "something that cannot be made into text" }]);
   });
 });
 

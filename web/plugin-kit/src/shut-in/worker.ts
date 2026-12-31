@@ -6,6 +6,7 @@ import type { Given } from "../../../library/src/reader/plugins/handed.js";
 import { COMPUTERS_CLOCK } from "../computers-clock.js";
 import { PROMISED, consoleFor } from "../console.js";
 import { errorRow } from "../errors.js";
+import { textOr } from "../in-words.js";
 import { Running } from "../kit.js";
 import { LANGUAGE } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
@@ -16,9 +17,12 @@ import { takeAway } from "./take-away.js";
 
 export type Scope = Browser & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: unknown };
 
-const inWords = (error: unknown): string => (error instanceof Error ? error.stack || String(error) : String(error));
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
-const whole = (error: unknown): string => (error instanceof Error && !inWords(error).includes(error.message) ? `${String(error)}\n${inWords(error)}` : inWords(error));
+const whole = (error: unknown): string => textOr(() => {
+  if (!(error instanceof Error)) return String(error);
+  const trace = error.stack || String(error);
+  return trace.includes(error.message) ? trace : `${String(error)}\n${trace}`;
+});
 
 /** @param load imports a module of this address. Only a script itself can say `import()` */
 export function pluginIn(scope: Scope, load: (address: string) => Promise<{ default?: unknown }>): void {
