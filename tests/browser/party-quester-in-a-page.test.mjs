@@ -45,6 +45,22 @@ test("a player's file takes its place and gives it back, by the messages of the 
   assert.deepEqual(await visit(), { apart: true, left: [], finished: null });
 });
 
+test("when LeafPeek breaks while a player's file is loaded, replaced or removed, the browser has the whole of it, and nothing of a removed one", { skip }, async (t) => {
+  const more = { file: "breaking-worker.js" }, files = { ...filesFor("breaks_over_a_file", { ...more, does: "1.0.0" }), ...under("1-0", { ...scripts("breaking-worker.js", "breaks.mjs") }) };
+  const page = await givenOut(t, files), profile = join(folderFor(t), "profile");
+  const visit = async (does) => {
+    files["visit.json"] = JSON.stringify({ visit: "breaks_over_a_file", ...more, does });
+    const { where, what } = await page.visit(profile, () => page.get(LIMIT), { gently: true });
+    assert.equal(where, "/told", JSON.stringify(what));
+    return what;
+  };
+  const broke = { answer: { answer: null }, faults: 1, finished: null }, kept = (version) => ({ from: "file", kept: [[version, true, false, ""]] });
+  assert.deepEqual(await visit("1.0.0"), { found: ["leafpeek", null], ...broke, ...kept("1.0.0") });
+  assert.deepEqual(await visit("1.1.0"), { found: ["file", 1], ...broke, ...kept("1.1.0") });
+  assert.deepEqual(await visit("remove"), { found: ["file", 2], ...broke, from: "leafpeek", kept: [] });
+  assert.deepEqual(await visit(), { found: ["leafpeek", null], from: "leafpeek", kept: [], finished: null });
+});
+
 test("after a fault of LeafPeek's it runs again, and has the party", { skip }, async (t) => {
   const files = { ...filesFor("fault", { file: "breaking-worker.js" }), ...under("1-0", { ...scripts("breaking-worker.js", "breaks.mjs") }) };
   assert.deepEqual(await played(t, files, folderFor(t), LIMIT), { on: true, problem: "", frames: 1 });

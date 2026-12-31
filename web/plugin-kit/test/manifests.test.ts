@@ -9,7 +9,7 @@ import { TABLES } from "../src/tables.js";
 import { play } from "../src/testing.js";
 
 interface Cases {
-  events: string[]; fields: string[]; tables: string[]; panels: string[]; announced: string[]; kit: number;
+  events: string[]; fields: string[]; tables: string[]; panels: string[]; announced: string[]; kit: number; most: Record<"settings" | "default", { count: number; why: string }>;
   files: { file: string; manifest: string | null }[];
   refused: { manifest: string; why: string }[];
   unread: string[];
@@ -33,6 +33,15 @@ test("the same manifests are refused, in the same words", () => {
     try { play(() => {}, [], { manifest }); } catch (error) { said = (error as Error).message; }
     expect(said, manifest).toBe(`the manifest: ${why}`);
   }
+});
+
+test("there are as many settings, and as long a default, as the core takes", () => {
+  const looksAt = (settings: string) => () => declared(`name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\nsettings:\n${settings}`), { settings, default: usual } = cases.most;
+  const many = (count: number) => looksAt(Array.from({ length: count }, (_, number) => `  s${number}: {type: boolean, default: true, description: x}\n`).join(""));
+  const long = (count: number) => looksAt(`  a: {type: text, default: "${"\u{1d11e}".repeat(count)}", description: x}\n`);
+  expect([many(settings.count)().settings.size, long(usual.count)().settings.size]).toEqual([settings.count, 1]);
+  expect(many(settings.count + 1)).toThrow(`the manifest: ${settings.why}`);
+  expect(long(usual.count + 1)).toThrow(`the manifest: ${usual.why}`);
 });
 
 test("YAML that LeafPeek cannot read is not read here either, and the error is one sentence with the line", () => {

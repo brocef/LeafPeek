@@ -385,6 +385,13 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - **The price of A** is that a browser can hold more: 270 MB in 2,400 files in place of 220 in 2,200. That is also the limit of everything together, which holds by itself.
   - **Measured** in Chromium on the Mac on 31 December 2026 (`tests/browser/large-files.test.mjs`, with `LEAFPEEK_MEASURE=1`), with everything kept in two copies: 270 MB in 2,400 files open whole in 2.0 seconds, the program's loading included, and 220 MB in 2,200 files in 1.7. The program's memory is 287 MB then, against 234. One changed setting is saved in 10 ms with either.
   - **What stays true from 5b:** what one step changes in two files lies in one row, and an older store above its row is not cut, only not grown.
+- **Mended after the review** (31 December 2026):
+  - A copy is offered only while nothing of the stand-in is there. Before, an update could write over its settings and its last save.
+  - Data that an earlier plugin left are named by its title, and have to be agreed to (`left_by`, and `data` in `new`). The title lies in `loaded/<name>/title` for as long as the data do.
+  - A stand-in that LeafPeek turns off gives its place back, whatever the reason (spec, section 7).
+  - What a page hands over while a stand-in runs is kept for LeafPeek's own, and the stand-in hears nothing of it.
+  - The 45 seconds of rest belong to the name.
+  - At most 200 settings, and at most 10,000 letters in a text among their defaults. A setting's description had its limit of 200 letters already. LeafPeek's own need far less. `tests/plugin-manifests.json` holds the core and the kit to the same numbers and words.
 - **A stand-in's copy lies in the strangers' place too,** so it has to fit into the 5 MB of one plugin and the 50 MB of all. The records of most who have played for long are larger. They will meet the missing tick and the line that says why, and their stand-in for the Market Analyzer begins empty, also if the switch is turned to "yes".
 
 ### 7a+. A player soon reads that the browser starts no frame
@@ -427,6 +434,8 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
   - `web/library/src/reader/reader.ts`, `index.ts`: `look at`, `load`, `load again`, `remove` and `go back` as functions
   - `web/library/src/pages/`: new `LoadPlugin.tsx` (the button, the list before loading, the two sentences) and `LoadedPlugins.tsx`; `PluginPage.tsx` (from a file, the time it takes, "Stopped, because…"), `routes.ts`, `navigation.tsx`
   - `web/local-app/reader/main.tsx`: switches it on for the small page
+- **To show, from 7a:** `left_by` in the answer to a look, "LeafPeek keeps data of an earlier plugin with this name: <title>. This one would get them."
+- **Before the switch for other players' names may ever stand at "yes":** what the player agreed to has to be kept, and compared at each start. It is not kept today. A plugin that names `player_shop` and was loaded at "no" was never asked about names, and would get them without a word after a turn to "yes".
 - **A page of somebody else's** gets the functions, and the button only when it asks for it. So the official site shows nothing new until its own step.
 - **Tests:** `web/library/test/pages/load-plugin.test.tsx`: each line of the list, only what is new at an update, the missing tick without room, the line on Party Quester's numbers. `npm run check:next`.
 

@@ -197,6 +197,8 @@ fn told(switch: NamesOfOthers, more: &str) -> Told {
 
 const EVERYTHING: &str = "reads: all\nevents: [value_changed]";
 const NAMED: &str = "reads: [player_shop, character_info]\nevents: [value_changed]";
+/// With all else that it can ask for: settings of its own and the game's tables.
+const ALL_ELSE: &str = "reads: all\nevents: [value_changed]\nevery_picture: true\ntables: [items, equipment, maps]\nsettings:\n  size: {type: integer, default: 1, description: x}";
 const EVERY_PICTURE: &str = "reads: [player_shop, character_info]\nevents: [value_changed]\nevery_picture: true";
 
 fn names_in(messages: &[Json]) -> Vec<&'static str> {
@@ -215,7 +217,7 @@ fn the_switch_stands_at_no_until_the_owner_has_decided() {
 
 #[test]
 fn with_no_a_plugin_from_a_file_gets_no_name_by_any_way_and_the_rest_whole() {
-    for more in [EVERYTHING, NAMED, EVERY_PICTURE] {
+    for more in [EVERYTHING, NAMED, EVERY_PICTURE, ALL_ELSE] {
         let Told { own, file } = told(NamesOfOthers::Hidden, more);
         assert_eq!((names_in(&own), names_in(&file)), (NAMES.to_vec(), vec![]), "{more}");
         let written: String = file.iter().map(Json::written).collect();

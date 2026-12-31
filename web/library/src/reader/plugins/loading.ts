@@ -23,7 +23,9 @@ export interface PluginFile {
   keeps: number;
   /** The one with this name that is loaded already, or null. */
   before: { title: string; version: string } | null;
-  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`; and `title`, when it has another one than that. The player has to see each. */
+  /** The title of an earlier plugin with this name, whose file is gone and whose data or settings are still there, or null. This one would get them. */
+  left_by: string | null;
+  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`; `title`, when it has another one than that; and `data`, with `left_by`. The player has to see each. */
   new: string[];
   /** Whether what LeafPeek's own plugin has kept can be copied for it. */
   copy: boolean;
@@ -34,7 +36,7 @@ export interface PluginFile {
 /** One plugin of which something is kept. */
 export interface PluginKept {
   name: string;
-  /** Null where its file cannot be used, or is gone. */
+  /** As its file gives it, or gave it before it was removed. Null where nobody knows it. */
   title: string | null;
   version: string | null;
   stands_in_for: string | null;

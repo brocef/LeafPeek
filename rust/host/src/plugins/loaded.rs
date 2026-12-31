@@ -27,6 +27,8 @@ const SETTINGS: &str = "settings.yaml";
 const DATA: &str = "data";
 /// While it is there, the copy of what LeafPeek's own plugin has is still to be made.
 const COPY: &str = "copy";
+/// The title of a plugin whose file was removed and whose data stayed, so that whoever loads another one of its name is told whose data it gets.
+const TITLE: &str = "title";
 /// Files that a plugin which was just loaded must have room for: its own, its settings, and one that it keeps.
 const AT_LEAST: u64 = 3;
 /// Letters of a file's name in a plugin's folder.
@@ -75,7 +77,9 @@ pub struct Look {
     pub checksum: String,
     /// Title and version of the one that is there already.
     pub before: Option<(String, String)>,
-    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `title`.
+    /// The title of an earlier plugin of this name whose file is gone and whose data or settings are still there: this one would get them.
+    pub left_by: Option<String>,
+    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `title`, and `data` with `left_by`.
     pub new: Vec<String>,
     /// The title of LeafPeek's own plugin whose place it takes.
     pub stands_in_for: Option<String>,
@@ -105,6 +109,18 @@ fn no_room(lacks: Most) -> String {
     } else {
         format!("LeafPeek has no room for it in this browser: it already keeps too many files, by {}.", lacks.files)
     }
+}
+
+/// The same for one that was not there before, which needs as much free as it may keep.
+fn no_room_for_a_new_one(lacks: Most) -> String {
+    if lacks.bytes == 0 {
+        return no_room(lacks);
+    }
+    format!(
+        "LeafPeek has no room for it in this browser: each plugin from a file needs {} free for what it keeps, and {} are missing.",
+        megabytes(EACH.bytes),
+        megabytes(lacks.bytes)
+    )
 }
 
 /// What a manifest asks for, each in a word.
@@ -177,6 +193,11 @@ impl Loaded {
 
     pub fn data(&self, name: &str) -> PathBuf {
         self.of(name).join(DATA)
+    }
+
+    /// Whether settings are kept for a plugin from a file of this name, which nothing takes the place of.
+    pub fn has_settings(&self, name: &str) -> bool {
+        self.files.is_file(&self.settings(name))
     }
 
     /// The path of a plugin's file.
@@ -268,6 +289,16 @@ impl Loaded {
         if manifest.name == name { Ok(manifest) } else { Err("its file has another name than its folder".to_owned()) }
     }
 
+    /// The title of the plugin that left data or settings under this name, or the name itself where nobody knows it. None: there are none.
+    fn left_by(&self, name: &str) -> Option<String> {
+        let left = self.files.walk(&self.of(name)).iter().any(|file| file.path == SETTINGS || file.path.starts_with("data/"));
+        left.then(|| self.title_left(name).unwrap_or_else(|| name.to_owned()))
+    }
+
+    fn title_left(&self, name: &str) -> Option<String> {
+        String::from_utf8(self.files.read(&self.of(name).join(TITLE)).ok()?).ok()
+    }
+
     /// The plugins from files that take their places at LeafPeek's start, in the order of their names. One that stands aside or cannot be used is not among them, so that LeafPeek's own runs.
     pub fn placed(&self) -> Vec<Manifest> {
         let apart = self.apart() != Some(false); // else the own ones run, and one that stands in for none says why it is off
@@ -293,7 +324,7 @@ impl Loaded {
             Json::from(
                 Object::new()
                     .with("name", name.as_str())
-                    .with("title", kept.as_ref().map(|kept| kept.title.clone()))
+                    .with("title", kept.as_ref().map(|kept| kept.title.clone()).or_else(|| self.title_left(&name)))
                     .with("version", kept.as_ref().map(version))
                     .with("aside", aside && stands_in_for.is_some())
                     .with("stands_in_for", stands_in_for)
@@ -322,11 +353,13 @@ impl Loaded {
                 new.push("title".to_owned()); // it may be somebody else's plugin, which would get what the other one kept
             }
         }
+        let left_by = if before.is_none() { self.left_by(&name) } else { None };
+        new.extend(left_by.iter().map(|_| "data".to_owned()));
         let more = self.needs(&name, content.len() as u64);
         if more != Most::default()
             && let Some(lacks) = self.room.lacks(&self.of(&name), more)
         {
-            return Err(no_room(lacks));
+            return Err(if self.is_there(&name) { no_room(lacks) } else { no_room_for_a_new_one(lacks) });
         }
         let own = self.own(&name);
         let copying = own.map_or(Copying::ForNone, |own| self.copying(own, more).map_or_else(Copying::Refused, |_| Copying::Offered));
@@ -335,6 +368,7 @@ impl Loaded {
             title,
             checksum: python::sha256::of(content),
             before: before.map(|before| (before.title.clone(), version(&before))),
+            left_by,
             new,
             stands_in_for: own.map(|own| own.title.clone()),
             copying,
@@ -353,10 +387,10 @@ impl Loaded {
         Most { bytes: grows + EACH.bytes.saturating_sub(keeps), files: AT_LEAST.saturating_sub(all.len() as u64) }
     }
 
-    /// What of LeafPeek's own plugin's files a stand-in would get, or why none.
+    /// What of LeafPeek's own plugin's files a stand-in would get, or why none. Only one of which nothing is there yet gets any, or one whose copy is still to be made: the copy would take the place of what it has.
     /// @param more what the stand-in needs besides
     fn copying(&self, own: &Manifest, more: Most) -> Result<Vec<Found>, String> {
-        let its = self.files.walk(&self.data(&own.name));
+        let its = self.files.walk(&self.of(&own.name));
         if !its.is_empty() && !self.files.is_file(&self.of(&own.name).join(COPY)) {
             return Err("It goes on with what it has kept before.".to_owned());
         }
@@ -415,6 +449,10 @@ impl Loaded {
             self.empty(&self.data(name)).map_err(failed)?;
         }
         self.files.write(&self.file(name), content).map_err(failed)?; // last, and in one step: until then the one of before is whole
+        let title = self.of(name).join(TITLE);
+        if self.files.is_file(&title) {
+            self.files.remove(&title).map_err(failed)?;
+        }
         self.note(name, None);
         Ok(look)
     }
@@ -449,8 +487,12 @@ impl Loaded {
             if self.files.is_file(&self.of(name).join(COPY)) {
                 self.empty(&self.data(name)).map_err(failed)?;
             }
+            let title = self.kept(name).ok().map(|kept| kept.title);
             for file in [PLUGIN, COPY].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
                 self.files.remove(file).map_err(failed)?;
+            }
+            if let Some(title) = title.filter(|_| self.knows(name)) {
+                self.files.write(&self.of(name).join(TITLE), title.as_bytes()).map_err(failed)?;
             }
         }
         self.note(name, None);

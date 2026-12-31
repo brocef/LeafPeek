@@ -70,6 +70,9 @@ pub const LONGEST_TITLE: usize = 40;
 pub const SHORT_TITLE: usize = 16;
 /// Groups of a plugin, which is what the overlay's settings window has room for.
 pub const MOST_GROUPS: usize = 8;
+/// How many settings a plugin that is one file may declare, and how many letters a text among their defaults may have. Each step and each view carries them all: 30,000 settings took 320 ms a step.
+pub const MOST_SETTINGS: usize = 200;
+pub const LONGEST_DEFAULT: usize = 10_000;
 /// Letters of a group's description.
 pub const LONGEST_GROUP: usize = 120;
 /// Choices for plugins and their groups that a view's `earlier` can give, all together.

@@ -205,14 +205,14 @@ They reach a plugin by three ways, and the switch turns all three (the third was
 
 **Updating.** The player loads the newer file. LeafPeek says from which version to which, and asks again only for what was not in the list before. The data stay. Where the browser allows it (Chrome and Edge), "Load again" reads the same file once more with one press, for the developer who has just changed it.
 
-**Removing** takes the file at once, and asks whether its data go too.
+**Removing** takes the file at once, and asks whether its data go too. If they stay, its title stays with them. Another plugin of the same name would get them, so the list then says whose data they are, and the player has to agree to that as to anything else that is new.
 
 **In the place of a built-in one.** A file with the name of one of LeafPeek's plugins takes its place. The two never run at the same time.
 
-- **The stand-in begins with a copy of the built-in one's data and settings,** if the player ticks that (it is ticked at first). The copy goes into the stand-in's own place. Where it does not fit (section 6), the tick is missing and a line says why. Settings are copied where the name and the kind are the same.
+- **The stand-in begins with a copy of the built-in one's data and settings,** if the player ticks that (it is ticked at first). The copy goes into the stand-in's own place. Where it does not fit (section 6), the tick is missing and a line says why. Settings are copied where the name and the kind are the same. The copy is offered only while nothing of the stand-in is there, neither files nor settings: it would take the place of what the stand-in has kept.
 - **The place belongs to the channel and not to the name.** When the reader starts a plugin, it ties the channel to one place. No message names a place or a plugin, so a forged one cannot reach another.
 - **A save that comes after "Go back"** still goes into the stand-in's place, during its 2 seconds to end. After that its channel is closed and nothing of it is read. The built-in one starts only then.
-- **"Go back to LeafPeek's own"** starts the built-in one with its data as they were. What the stand-in kept stays until the player deletes it.
+- **"Go back to LeafPeek's own"** starts the built-in one with its data as they were. What the stand-in kept stays until the player deletes it. The own one also gets what the page had last handed over meanwhile, such as a party. The stand-in was never told of that where it may not have it.
 - **The two are not merged.** That would need knowledge of what each has done.
 - **`Party Quester`** has one more line in the list: the numbers that this plugin gives go to the player's party.
 
@@ -362,6 +362,8 @@ There are two steps, and the kit has a word for each:
 
 **Who watches:** the reader's worker. It counts questions without an answer and not seconds, so that a computer that slept should end nothing. (Tried by stopping the browser's processes, not yet with real sleep.) The browser itself gives no sign: the channel's `close` event did not come when the process ended (tried in Chromium 159).
 
+**A stand-in that LeafPeek turns off gives its place back,** whatever the reason: an error at its start, three ends in 10 minutes, silence, or the end of another plugin that it may have caused. LeafPeek's own runs again, and the list says why the other one stands aside. Without this the player would have neither of the two. It is not tried again until the player loads it. One that the *player* turns off stays where it is, turned off. *(Decided on 2026-12-31.)*
+
 #### What counts as hanging
 
 *Written while step 3c was built, from the review of step 3b.*
@@ -440,7 +442,7 @@ All plugins' frames share a process, so one can end all.
 
 1. All plugins from files are stopped first.
 2. Then ours that ended start again, at once.
-3. The ones from files stay off until the player starts them again. Their page says: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it."
+3. The ones from files stay off until the player starts them again, and a stand-in gives its place back. Their page says: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it."
 
 This can stop a plugin from a file that did nothing wrong. The player can start it again, and nothing of its data is lost but what was not handed over.
 
@@ -450,7 +452,7 @@ This can stop a plugin from a file that did nothing wrong. The player can start 
 
 **What a new run gets** (after the review of step 3c): the events of the pause, up to the limits of any subscription, and what the page handed the plugin last, such as a party. None of these events was sent to the run before, so nothing is counted twice. What was on its way to the old run when it ended is lost.
 
-**A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
+**A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. The 45 seconds belong to the name and not to the file: whoever goes back or removes it and then loads it again waits for the rest of them. LeafPeek's own never waits for them. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
 
 **The page says how often** a plugin was started again since the reader began: "Started again 6 times." The log says why each time: silent, hanging, or what the guard ended it for. Without this nobody would learn of a real fault, since silence turns off none of ours.
 

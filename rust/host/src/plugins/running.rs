@@ -1,7 +1,7 @@
 //! Plugins that can be turned on and off, and are started again after a crash. Follows `Running` and `Plugins`.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -206,7 +206,7 @@ struct State {
     /// How often in a row it could not be loaded.
     in_vain: i32,
     /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
-    /// in a browser a fault of one ends them all.
+    /// in a browser a fault of one ends them all. One that stands in for LeafPeek's own and may not have it (`NamesOfOthers`) keeps it for that one, and is sent nothing of it.
     handed: Option<Json>,
     /// The last of that came while too much waited for the plugin, and is still to be sent.
     hand_waits: bool,
@@ -220,8 +220,8 @@ struct State {
     started_at: f64,
     /// The core's log has said that this plugin may not collect.
     refused: bool,
-    /// It is off because it could not start.
-    did_not_start: bool,
+    /// LeafPeek has turned it off, and not the player.
+    given_up: bool,
     /// Runs that were told goodbye and have not ended yet.
     ending: usize,
 }
@@ -280,7 +280,7 @@ impl Running {
             rests_until: 0.0,
             started_at: 0.0,
             refused: false,
-            did_not_start: false,
+            given_up: false,
             ending: 0,
         };
         let names = match whose {
@@ -469,8 +469,11 @@ impl Running {
             }
             state.problem = if on && state.rests_until > (self.given.clock)() { RESTS.to_owned() } else { String::new() };
             state.start_at = state.rests_until;
-            (state.on, state.did_not_start) = (on, false);
-            (state.past, state.comes_back, state.in_vain, state.handed) = (Past::default(), false, 0, None);
+            (state.on, state.given_up) = (on, false);
+            (state.past, state.comes_back, state.in_vain) = (Past::default(), false, 0);
+            if self.may_be_handed() {
+                state.handed = None; // else it only waits for LeafPeek's own
+            }
         }
         if let Some(loaded) = self.given.loaded.as_ref().filter(|_| self.whose == Whose::File) {
             loaded.is_turned(&self.manifest.name);
@@ -569,7 +572,14 @@ impl Running {
     /// What a page hands the plugin to show. Whether it is taken: one that is off never gets it. One that ended and is started again gets the last of it then.
     pub fn hand(&self, data: Json) -> bool {
         if !self.may_be_handed() {
-            if !std::mem::replace(&mut locked(&self.state).refusal_told, true) {
+            let told = {
+                let mut state = locked(&self.state);
+                if self.stands_in() && !state.closed {
+                    state.handed = Some(data); // for LeafPeek's own, should it get its place back: a page hands it once
+                }
+                std::mem::replace(&mut state.refusal_told, true)
+            };
+            if !told {
                 self.say(vec![NOT_HANDED.to_owned()], None);
             }
             return false;
@@ -584,6 +594,11 @@ impl Running {
         let passed = self.pass(&send::handed(data));
         locked(&self.state).hand_waits = !passed; // a page hands it once, so it would be missing until something changes
         runs || self.whose != Whose::Program && self.on()
+    }
+
+    /// Whether it is one from a file in the place of one of LeafPeek's own.
+    fn stands_in(&self) -> bool {
+        self.whose == Whose::File && self.given.loaded.as_ref().is_some_and(|loaded| loaded.own(&self.manifest.name).is_some())
     }
 
     /// Whether it gets anything that a page hands over: it can hold other players' names.
@@ -768,7 +783,7 @@ impl Running {
             let mut state = locked(&self.state);
             let sends = begins || state.hand_waits && process.waiting() < MOST_CLICKS;
             state.hand_waits &= !sends;
-            state.handed.clone().filter(|_| sends)
+            state.handed.clone().filter(|_| sends && self.may_be_handed())
         };
         if let Some(data) = handed {
             process.send(&send::handed(data)); // after the first state, as when it came
@@ -912,8 +927,10 @@ impl Running {
                     }
                 }
                 Then::Off(why) => {
-                    (state.on, state.comes_back, state.handed) = (false, false, None);
-                    state.did_not_start = why == Why::DidNotStart;
+                    (state.on, state.comes_back, state.given_up) = (false, false, true);
+                    if !self.stands_in() {
+                        state.handed = None; // else LeafPeek's own gets it, which runs again now
+                    }
                     // Where the process itself has ended, or the plugin failed at its start, nothing of it goes on
                     if self.whose == Whose::File && matches!(why, Why::Often(_)) {
                         state.rests_until = now + REST;
@@ -948,6 +965,8 @@ pub struct Plugins {
     /// Those that have left their places and may still save.
     leaving: Mutex<Vec<Arc<Running>>>,
     left: Mutex<Left>,
+    /// Until when the next plugin from a file of this name rests.
+    rests: Mutex<BTreeMap<String, f64>>,
     data_folder: PathBuf,
     given: Given,
     held: Mutex<bool>,
@@ -970,6 +989,7 @@ impl Plugins {
             all: Mutex::default(),
             leaving: Mutex::default(),
             left: Mutex::new(Left { until: f64::NEG_INFINITY }),
+            rests: Mutex::default(),
             data_folder: data_folder.to_owned(),
             given,
             held: Mutex::new(held),
@@ -1011,15 +1031,15 @@ impl Plugins {
         let new = self.made(manifest);
         if let Some(before) = &before {
             let handed = locked(&before.state).handed.take();
-            let mut state = locked(&new.state);
-            if new.whose != Whose::Program && new.names.may_be_handed() {
-                state.handed = handed; // a page hands it once
+            if new.whose != Whose::Program && (new.may_be_handed() || new.stands_in()) {
+                locked(&new.state).handed = handed; // a page hands it once
             }
         }
+        self.rests_as_the_one_before(&new);
         match at.and_then(|at| all.get_mut(at)) {
             Some(place) => *place = new,
             None => {
-                let place = |plugin: &Running| (plugin.whose == Whose::File && self.stands_alone(plugin), plugin.manifest.name.clone());
+                let place = |plugin: &Running| (plugin.whose == Whose::File && !plugin.stands_in(), plugin.manifest.name.clone());
                 let at = all.iter().position(|plugin| place(plugin) > place(&new));
                 all.insert(at.unwrap_or(all.len()), new);
             }
@@ -1027,9 +1047,24 @@ impl Plugins {
         self.are(all);
     }
 
-    /// Whether this one from a file stands in for none of LeafPeek's own.
-    fn stands_alone(&self, plugin: &Running) -> bool {
-        self.given.loaded.as_ref().is_none_or(|loaded| loaded.own(&plugin.manifest.name).is_none())
+    /// What one from a file has left may still keep a processor core busy. So the next one of its name rests, whoever had the place meanwhile.
+    fn rests_as_the_one_before(&self, new: &Running) {
+        let until = locked(&self.rests).get(&new.manifest.name).copied().filter(|until| *until > (self.given.clock)());
+        if let Some(until) = until.filter(|_| new.whose == Whose::File) {
+            let mut state = locked(&new.state);
+            (state.start_at, state.rests_until) = (until, until);
+            if state.on {
+                state.problem = RESTS.to_owned();
+            }
+        }
+    }
+
+    fn note_rest_of(&self, plugin: &Running) {
+        if let Some(until) = plugin.rests_until().filter(|_| plugin.whose == Whose::File) {
+            let mut rests = locked(&self.rests);
+            let noted = rests.entry(plugin.manifest.name.clone()).or_insert(until);
+            *noted = noted.max(until);
+        }
     }
 
     /// Takes a plugin away, which has 2 seconds to save. Whether there was one.
@@ -1042,15 +1077,16 @@ impl Plugins {
     }
 
     fn leaves(&self, plugin: &Arc<Running>) {
+        self.note_rest_of(plugin);
         plugin.leaves();
         locked(&self.leaving).push(plugin.clone());
     }
 
-    /// Those from files that could not start and that stand in for one of LeafPeek's own, with the reason. That one takes its place back.
-    pub fn failed_to_stand_in(&self) -> Vec<(String, String)> {
+    /// Those from files that LeafPeek has turned off and that stand in for one of its own, with the reason. That one takes its place back.
+    pub fn given_up(&self) -> Vec<(String, String)> {
         let failed = |plugin: &Arc<Running>| {
             let state = locked(&plugin.state);
-            (plugin.whose == Whose::File && state.did_not_start && !self.stands_alone(plugin)).then(|| (plugin.manifest.name.clone(), state.problem.clone()))
+            (state.given_up && plugin.stands_in()).then(|| (plugin.manifest.name.clone(), state.problem.clone()))
         };
         self.all().iter().filter_map(failed).collect()
     }
@@ -1067,12 +1103,9 @@ impl Plugins {
         let gone: Vec<Arc<Running>> = gone;
         for plugin in gone {
             self.note_end_of(&plugin);
-            let next = self.all().iter().find(|one| one.whose == Whose::File && one.manifest.name == plugin.manifest.name).cloned();
-            if let (Some(until), Some(next)) = (plugin.rests_until(), next) {
-                let mut state = locked(&next.state);
-                if state.process.is_none() {
-                    (state.start_at, state.rests_until, state.problem) = (until, until, if state.on { RESTS.to_owned() } else { state.problem.clone() });
-                }
+            self.note_rest_of(&plugin); // known only now, when it had to be ended
+            if let Some(next) = self.all().iter().find(|one| one.manifest.name == plugin.manifest.name && one.process().is_none()) {
+                self.rests_as_the_one_before(next);
             }
             plugin.finish();
         }

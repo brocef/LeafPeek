@@ -5,7 +5,7 @@ import { BrowserReader } from "/lib/reader/index.js";
 
 const NAME = "party_quester", DUST = 4001024, COUPON = 4001001, PASS = 4001002;
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
-const { visit, versions = ["1-0"], names = [], file = "worker.js" } = await (await fetch("/visit.json")).json();
+const { visit, versions = ["1-0"], names = [], file = "worker.js", does } = await (await fetch("/visit.json")).json();
 const plugin = (view, name = NAME) => view?.plugins.find((one) => one.name === name);
 const text = (parts) => JSON.stringify(parts ?? []);
 
@@ -94,7 +94,7 @@ const seenOf = (one) => Object.fromEntries(["shapes", "panel", "web_panel", "ove
 const stateOf = (one) => [one.on, one.problem, one.web_panel?.length > 0];
 
 /** A stranger's plugin with the name of LeafPeek's own. It counts its starts. */
-const STAND_IN = (more) => `/* leafpeek-plugin\nname: ${NAME}\ntitle: Mine\nversion: 1.0.0\nkit: 1\nreads: [${more}]\n*/
+const STAND_IN = (more, version = "1.0.0") => `/* leafpeek-plugin\nname: ${NAME}\ntitle: Mine\nversion: ${version}\nkit: 1\nreads: [${more}]\n*/
 export default async ({ data, draw, files }) => { const starts = Number(await files.read("starts.txt") ?? 0) + 1; await files.write("starts.txt", String(starts)); draw(() => [{ type: "notice", text: "mine" }]); data(() => ({ starts })); };`;
 
 const VISITS = {
@@ -199,6 +199,27 @@ const VISITS = {
     await seen.turn(false);
     await seen.until((view) => plugin(view).on === false);
     told.lines = reader.lines();
+    told.finished = await reader.finish();
+    await tell("/told", told);
+  },
+
+  /** LeafPeek breaks off while the browser is given what came of `does`: a player's file loaded, replaced by a newer one, or removed with its data. Without it, only what the visits before left. */
+  async breaks_over_a_file() {
+    const seen = new Seen(versions[0], { keep: "a-made-up-part" }), told = {}, { reader } = seen;
+    void reader.read(share());
+    const running = async () => { const { from, data } = await seen.until((view) => { const its = plugin(view); return (its?.data?.starts || (its?.from === "leafpeek" && its.web_panel?.length > 0)) && its; }); return [from, data?.starts ?? null]; };
+    told.found = await running();
+    if (does) {
+      const file = new TextEncoder().encode(STAND_IN("", does)).buffer, look = does === "remove" ? null : (await seen.asks({ does: "look", file })).answer;
+      const channel = new BroadcastChannel("breaks"), heard = new Promise((settle) => channel.addEventListener("message", settle, { once: true }));
+      channel.postMessage({ inside: "page_piece", at: 0, times: 1, how: "stack" });
+      await heard;
+      told.answer = await seen.asks(look ? { does: "load", file, checksum: look.checksum, agreed: look.new, copy: false } : { does: "remove", name: NAME, data: true });
+      await seen.until((view, { restarted }) => restarted && plugin(view));
+      told.faults = reader.lines().filter((line) => line.includes("LeafPeek broke")).length;
+    }
+    told.from = plugin(seen.view).from;
+    told.kept = (await seen.asks({ does: "list" })).answer.plugins.map(({ version, there, aside, why }) => [version, there, aside, why]);
     told.finished = await reader.finish();
     await tell("/told", told);
   },

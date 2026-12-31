@@ -3,7 +3,7 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// eb397a35d25fe4d8191841884a2855e3c097677622d9e6defaf6f6ef24ac96bf web/library/src/reader/keeping.ts
+// 7ac4e81a19feaa745e310ded35f412bcaf4c5196dd8eb035cf3717b80a9b16f8 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // b5877f4a4d68dd2eedbcaf757d000aaac392c3e6badc069c18a782d80ffbe86e web/library/src/reader/pair.ts
@@ -13,20 +13,22 @@
 // 11ce06f1981649f80fffdee673152ade3fa5e295c6868bf198aa624bb4439288 web/library/src/reader/plugins/channels.ts
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
 // 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
+// 4156449daa1b0b4500638ce73ccb06c2ae15904bc35ca6669369096247f7b838 web/library/src/reader/plugins/keeps-apart.ts
+// 388f6ec01b64201aa575349e1f72d6fdf1c36bcd66397a40dc124bb99b2fa605 web/library/src/reader/plugins/loading.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
-// 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
-// 40875f427b8f3312c66e5c15d15aae79a15d5f1d1185b20db7775e0f4d11e94b web/library/src/reader/room.ts
-// 6395513ebf8cc1c5805451d0d566003eb6fd394960def8aeb20bb159c2f56c1a web/library/src/reader/rust.ts
+// b52690f72a9fd77f92dfcdb8e671c131ffbad979cce3693c26ae0bdce334dee7 web/library/src/reader/reading.ts
+// aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
+// d155008e3faf6a9511cc3a5005bb5f9e8cc05142c22f2c09fe9f644649609679 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// 48ff63f835ff1c0232559bfac2c0e8914e48cd60f518338b74423dc007a31ea9 web/library/src/reader/work.ts
+// cfdc216f59edd179ab626345df9bc1cc49fb055fdf4459f4b2a817871c2b7a51 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 4c15116747ac5562f3c569e2b8235a330775f8ff8a8cfeed7d1ae098d0c79997 the rest of this file
+// c1788ecb7d9ce5b5e21f4231f965c5ef84def38d91d6a1d88843cf976541086c the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -54,7 +56,7 @@ var LEAST = 65536;
 /** What it counts. */
 var costOf = (bytes) => Math.max(LEAST, bytes);
 /** Of one text, in letters as JavaScript counts them. */
-var LONGEST$2 = 1e6;
+var LONGEST$3 = 1e6;
 /** Why a plugin was ended for what it sent. */
 var WHY = [
 	"it sent something that is no text",
@@ -198,7 +200,7 @@ var Running = class {
 	heard(channel, text) {
 		if (this.broken) throw this.broken;
 		return decoded(this.answer(this.unlessItBreaks(() => {
-			const most = Math.min(3 * text.length, LONGEST$2 + 4);
+			const most = Math.min(3 * text.length, LONGEST$3 + 4);
 			const { written } = new TextEncoder().encodeInto(text, this.at(this.offered.page_room(most), most));
 			this.offered.page_room(written);
 			return this.offered.page_heard(channel);
@@ -208,6 +210,11 @@ var Running = class {
 	fileHeard(channel, text, bytes) {
 		const wanted = utf8(text), given = bytes && bytes.byteLength <= LARGEST ? new Uint8Array(bytes) : /* @__PURE__ */ new Uint8Array();
 		return this.asked([wanted, given], () => this.offered.page_file_heard(channel, wanted.length));
+	}
+	/** A plugin's file, which is looked at, or loaded as `asked` says. */
+	pluginFile(file, asked) {
+		const text = utf8(asked);
+		return this.asked([text, new Uint8Array(file).subarray(0, 2000001)], () => this.offered.page_plugin_file(text.length));
 	}
 	picture(pixels, width, height) {
 		return this.asked(pixels, () => this.offered.page_picture(width, height));
@@ -405,6 +412,7 @@ function made(running, checking, plugins, ours, anew) {
 		begin: () => running.call("begin"),
 		send: (message) => running.call("send", message),
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+		may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",
 		view: () => running.call("view"),
 		heard: (channel, text) => running.heard(channel, text),
 		file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
@@ -418,6 +426,11 @@ function made(running, checking, plugins, ours, anew) {
 		guard_answered: (channel) => void running.call("guard_answered", channel),
 		plugin_unstarted: (channel, is) => void running.call("plugin_unstarted", channel, is),
 		plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
+		apart: (does) => void running.call("apart", does),
+		plugins_from_files: () => running.call("plugins_from_files"),
+		plugin_file: (file, asked = "") => running.pluginFile(file, asked),
+		go_back: (name) => void running.call("go_back", name),
+		remove_plugin: (name, data) => void running.call("remove_plugin", name, data),
 		close: () => void running.call("close")
 	};
 }
@@ -530,9 +543,9 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
 }
 // ../library/src/reader/room.ts
-/** The rows of the order. The first gives up room first. Each may grow only as long as all files together stay within its numbers. */
+/** The rows of the order. The first gives up room first. Those of LeafPeek's own may grow only as long as all of LeafPeek's own files stay within their numbers, as if there were no plugin from a file. */
 var ROWS = {
-	/** What plugins from files have, their code too. */
+	/** What plugins from files have, their code too. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
 	"from files": {
 		bytes: 18e7,
 		files: 1800
@@ -560,9 +573,16 @@ var FROM_FILES = {
 	bytes: 5e7,
 	files: 200
 };
+/** The most of everything, whatever its row. The rows do not reach it by themselves: it is there so that a fault in one of them cannot fill the browser without end. */
+var ALL = {
+	bytes: 27e7,
+	files: 2400
+};
 /** They can hold other players' names, so they are not kept. */
 var LOGS = "logs/";
 var isKept = (path) => !path.startsWith(LOGS);
+/** The sum of LeafPeek's own files, by which its rows are measured. */
+var ownOf = (files) => sumOf([...files].filter(([path]) => rowOf(path) !== "from files").map(([, size]) => size));
 var DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 var PICTURE = /^items\/.+\.png$/;
 var LIST_OF_PICTURES = "items/seen.json";
@@ -618,23 +638,26 @@ function plan(now, kept) {
 		wholes.set(name, whole);
 	}
 	const all = [...wholes.values()], growing = new Set(all.filter((one) => !within(one.now, one.kept))), strangers = (one) => one.row === "from files";
-	const before = (one) => growing.has(one) ? one.kept : one.now, add = (ones) => ones.map(before).reduce(plus, NOTHING$1);
-	let sum = add(all), ofStrangers = add(all.filter(strangers));
+	const already = (one) => growing.has(one) ? one.kept : one.now, add = (ones) => ones.map(already).reduce(plus, NOTHING$1);
+	let own = add(all.filter((one) => !strangers(one))), theirs = add(all.filter(strangers));
+	const fits = (row) => {
+		const both = plus(own, theirs);
+		return within(both, ALL) && (row === "from files" ? within(both, ROWS[row]) && within(theirs, FROM_FILES) : within(own, ROWS[row]));
+	};
 	const small = [...growing].filter(({ row }) => row === "small").map(({ now, kept }) => less(now, kept)).reduce(plus, NOTHING$1);
-	sum = plus(sum, small);
-	const full = !within(small, NOTHING$1) && !within(sum, ROWS.small), held = /* @__PURE__ */ new Map(), heldBack = [];
+	own = plus(own, small);
+	const full = !within(small, NOTHING$1) && !fits("small"), held = /* @__PURE__ */ new Map(), heldBack = [];
 	const hold = (path) => held.set(path, kept.get(path) ?? null);
 	for (const row of [
 		"pictures",
 		"databases",
 		"from files"
 	]) for (const one of [...growing].filter((one) => one.row === row).sort((one, other) => one.paths[0] < other.paths[0] ? -1 : 1)) {
-		const more = less(one.now, one.kept), then = plus(sum, more), theirs = plus(ofStrangers, more);
-		if (within(then, ROWS[row]) && (!strangers(one) || within(theirs, FROM_FILES))) {
-			sum = then;
-			if (strangers(one)) ofStrangers = theirs;
-			continue;
-		}
+		const more = less(one.now, one.kept), before = [own, theirs];
+		if (strangers(one)) theirs = plus(theirs, more);
+		else own = plus(own, more);
+		if (fits(row)) continue;
+		[own, theirs] = before;
 		one.paths.forEach(hold);
 		if (!heldBack.some(({ what, plugin }) => what === row && plugin === one.plugin)) heldBack.push({
 			what: row,
@@ -665,7 +688,7 @@ var timer = (milliseconds, call) => {
 	return () => clearTimeout(id);
 };
 /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-function answered(asked, after, limit = PATIENCE$1, late = () => void 0) {
+function answered$1(asked, after, limit = PATIENCE$1, late = () => void 0) {
 	return new Promise((done, fail) => {
 		let over = false;
 		const stop = after(limit, () => {
@@ -921,7 +944,7 @@ var OPENING = {
 };
 var EVERY$1 = 1e3;
 var TIMES = 10;
-var LONGEST$1 = 3e4;
+var LONGEST$2 = 3e4;
 var STUCK = 3e4;
 var AGAIN$2 = 1e4;
 /** The reason of a save when the browser takes no file of that size. More room on the disk does not help then, so a page can compare `why` with it. */
@@ -1058,7 +1081,7 @@ var Keeping = class {
 			lost: [],
 			empty: list === null && paths.length === 0,
 			savedAt: list?.savedAt ?? null,
-			...sumOf(whole.values())
+			...ownOf(whole)
 		});
 	}
 	/** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
@@ -1148,7 +1171,7 @@ var Keeping = class {
 			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
 			const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
 			this.tellHeld(planned);
-			const size = sumOf(planned.files.values());
+			const size = ownOf(planned.files);
 			if (planned.full) {
 				this.due = began + EVERY$1;
 				return this.say({
@@ -1184,7 +1207,7 @@ var Keeping = class {
 				this.program = program;
 				this.tried.clear();
 				const ended = this.clock();
-				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
+				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST$2));
 				this.say({
 					state: "on",
 					why: null,
@@ -1351,7 +1374,7 @@ var Pair = class {
 	* @param into gets the first copy's files while they are looked at, since that copy is taken nearly always */
 	async both(ask, starts = false, into) {
 		const get = async (copy, how = ask) => {
-			const store = await answered(how(copy), this.after, PATIENCE$1, (late) => late?.close());
+			const store = await answered$1(how(copy), this.after, PATIENCE$1, (late) => late?.close());
 			return store && this.patient(store);
 		};
 		/** Surely nothing lies there, as in a browser that refuses buckets. */
@@ -1391,11 +1414,11 @@ var Pair = class {
 		}
 		if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
 			for (const { store } of ones) store?.close();
-			await answered(second.copy.remove(), this.after);
-			await answered(first.copy.remove(), this.after);
+			await answered$1(second.copy.remove(), this.after);
+			await answered$1(first.copy.remove(), this.after);
 			return this.both(ask);
 		}
-		if (starts && one.count === NOTHING && two.count === NOTHING) await answered(first.copy.forget(), this.after).catch(() => void 0);
+		if (starts && one.count === NOTHING && two.count === NOTHING) await answered$1(first.copy.forget(), this.after).catch(() => void 0);
 		if (!first.store && !second.store) return null;
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
@@ -1412,7 +1435,7 @@ var Pair = class {
 	* The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
 	async wasDeleted(first) {
 		try {
-			return await answered(first.remembers(), this.after) && await answered(this.marked(), this.after, FOR_THE_PAGE) === false;
+			return await answered$1(first.remembers(), this.after) && await answered$1(this.marked(), this.after, FOR_THE_PAGE) === false;
 		} catch {
 			return false;
 		}
@@ -1423,7 +1446,7 @@ var Pair = class {
 		const within = async (ask) => {
 			if (silent) throw silent;
 			try {
-				return await answered(ask(), this.after);
+				return await answered$1(ask(), this.after);
 			} catch (error) {
 				if (error instanceof Silent) silent = error;
 				throw error;
@@ -1495,7 +1518,7 @@ var Pair = class {
 					await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
 					if (one.copy === this.copies[0] && !this.remembered) {
 						this.remembered = true;
-						await answered(one.copy.remember(), this.after).catch(() => void 0);
+						await answered$1(one.copy.remember(), this.after).catch(() => void 0);
 					}
 					done.push(one);
 				} catch (error) {
@@ -1514,7 +1537,7 @@ var Pair = class {
 				if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
 				if (!deleting) {
 					for (const { store } of there) store.close();
-					deleting = answered(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+					deleting = answered$1(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
 				}
 				return "deleted";
 			},
@@ -2459,7 +2482,7 @@ var TABLE_FILES = {
 var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))];
 // ../library/src/reader/plugins/files.ts
 /** Milliseconds in which a file has to come. The largest table is some MB. */
-var LONGEST = 6e4;
+var LONGEST$1 = 6e4;
 /** The page's frame loads this one, and says nothing when it is not there. */
 var FRAME = "plugin-frame.html";
 var textOf = (bytes) => new TextDecoder().decode(bytes);
@@ -2518,14 +2541,14 @@ async function loaded(address, anew) {
 	const name = address.split("/").at(-1);
 	try {
 		const answer = await fetch(address, {
-			signal: AbortSignal.timeout(LONGEST),
+			signal: AbortSignal.timeout(LONGEST$1),
 			...anew && { cache: "no-store" }
 		});
 		if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
 		return await answer.arrayBuffer();
 	} catch (error) {
 		if (error.name !== "TimeoutError") throw error;
-		throw new Error(`${name} did not come within ${LONGEST / 1e3} seconds.`);
+		throw new Error(`${name} did not come within ${LONGEST$1 / 1e3} seconds.`);
 	}
 }
 // ../library/src/reader/plugins/handed.ts
@@ -2533,6 +2556,120 @@ async function loaded(address, anew) {
 * for each message, for as long as they lived: some 5 MB for the item table. */
 var bytesOf = (plugin) => plugin ? [plugin.kit, ...tablesOf(plugin.given)] : [];
 var tablesOf = ({ tables }) => Object.values(tables);
+// ../library/src/reader/plugins/keeps-apart.ts
+/** Runs in the place of the guard, so in a worker of the very frame that a plugin gets. No storage may open there. In WebKit (Safari) the browser's `caches` do, and they are the same for all plugins: what one wrote there
+* another read, also after the browser was started anew. The name is made up each time, and goes again. */
+var TRIES = `onmessage = async ({ ports: [reader] }) => {
+  const name = "leafpeek-tries-" + Math.random();
+  // Only the browser's own refusal counts, or a storage that it does not have. Any other fault says nothing, so it is taken as open. In Firefox even asking for the storage's name is refused,
+  // and its cache answers with NS_ERROR_FAILURE in such a frame
+  const shut = async (there, opens) => { try { if (!there()) return true; await opens(); return false; } catch (error) { return ["SecurityError", "NS_ERROR_FAILURE"].includes(error?.name); } };
+  const asked = (asks) => new Promise((settle, fail) => { asks.onsuccess = () => settle(asks.result); asks.onerror = () => fail(asks.error); });
+  const all = await Promise.all([
+    shut(() => self.caches, async () => { await caches.open(name); await caches.delete(name).catch(() => {}); }),
+    shut(() => self.indexedDB, async () => { (await asked(indexedDB.open(name))).close(); await asked(indexedDB.deleteDatabase(name)).catch(() => {}); }),
+    shut(() => navigator.storage?.getDirectory, () => navigator.storage.getDirectory()),
+  ]);
+  reader.postMessage({ answer: all.every(Boolean) ? 1 : 0 });
+};`;
+var LONGEST = 3e4;
+/** Tries it in a frame that is made for this and goes again. Without an answer it is a no, so ask anew when the player tries again. Keep the answer nowhere: the browser can be a newer one next time. */
+function keepsPluginsApart(channels, longest = LONGEST) {
+	return new Promise((settle) => {
+		const over = (does) => {
+			clearTimeout(late);
+			channel.end();
+			settle(does);
+		};
+		const no = () => over(false);
+		const late = setTimeout(no, longest);
+		const channel = channels.start(Promise.resolve({
+			guard: TRIES,
+			plugin: null
+		}), {
+			answered: (answer) => over(answer === 1),
+			ready: no,
+			said: no,
+			failed: no,
+			notLoaded: no,
+			ended: no
+		});
+	});
+}
+// ../library/src/reader/plugins/loading.ts
+var NOT_THERE = "LeafPeek does not run at the moment.";
+var Loading = class {
+	keeps;
+	changed;
+	reader = null;
+	does = () => false;
+	/** This browser keeps them apart. Only that is kept, and only here: it does not change while this worker lives. A no can be a browser that was too busy, and is asked anew when the player tries again. */
+	apart = false;
+	finding = null;
+	/** @param keeps finds out whether this browser keeps them apart
+	* @param changed something is to be saved */
+	constructor(keeps, changed) {
+		this.keeps = keeps;
+		this.changed = changed;
+	}
+	/** This LeafPeek runs from now on. The one before it, if any, has ended. */
+	is(reader, does) {
+		this.reader = reader;
+		this.does = does;
+		this.finding = null;
+		if (this.apart) reader.apart(true);
+		else if (JSON.parse(reader.plugins_from_files()).plugins.some(({ there }) => there)) this.found();
+	}
+	/** Finds it out, and tells LeafPeek. */
+	async found() {
+		for (;;) {
+			if (this.apart) return;
+			const reader = this.reader, finding = this.finding ??= this.keeps(), apart = await finding;
+			if (reader !== this.reader) continue;
+			if (this.finding !== finding) return;
+			this.finding = null;
+			this.apart = apart;
+			this.does(() => {
+				reader.apart(apart);
+				return reader.handle();
+			});
+			return;
+		}
+	}
+	/** Never fails: a fault of LeafPeek's program is for whoever runs it. */
+	async ask(ask, tell) {
+		if (!this.reader) return tell({ why: NOT_THERE });
+		if (ask.does === "look" || ask.does === "load") await this.found();
+		if (!this.does(() => {
+			const reader = this.reader;
+			let answer;
+			try {
+				answer = answered(reader, ask);
+			} catch (error) {
+				tell({ why: error.message });
+				if (error instanceof Broke) throw error;
+				return "";
+			}
+			tell({ answer });
+			if (ask.does === "list" || ask.does === "look") return "";
+			const step = reader.handle();
+			this.changed();
+			return step;
+		})) tell({ why: NOT_THERE });
+	}
+};
+function answered(reader, ask) {
+	if (ask.does === "list") return JSON.parse(reader.plugins_from_files());
+	if (ask.does === "look") return JSON.parse(reader.plugin_file(ask.file));
+	if (ask.does === "load") reader.plugin_file(ask.file, JSON.stringify({
+		checksum: ask.checksum,
+		agreed: ask.agreed,
+		copy: ask.copy
+	}));
+	else if (ask.does === "go_back") reader.go_back(ask.name);
+	else reader.remove_plugin(ask.name, ask.data);
+	return null;
+}
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -2712,6 +2849,10 @@ var Reading = class {
 		};
 		if (this.core) this.try(() => this.core.sharedFrom(browser, surface));
 	}
+	/** Whether this LeafPeek is there and does what it is asked. */
+	runs(core) {
+		return this.core === core && !this.failed;
+	}
 	send(ask, message) {
 		if (!this.core || this.failed) return;
 		this.try(() => {
@@ -2734,13 +2875,19 @@ var Reading = class {
 			if (reason === null) this.pass(this.core.handle());
 		});
 	}
-	/** Something for a plugin to show, which is drawn at once. */
-	hand(plugin, data) {
-		if (!this.core || this.failed) return;
-		this.try(() => {
-			if (!this.core.hand(plugin, data)) return;
-			this.pass(this.core.handle());
-			if (this.recovery) this.handed.set(plugin, data);
+	/** Something for a plugin to show, which is drawn at once. The page is told whether the plugin has it. */
+	hand(ask, plugin, data) {
+		let why = "not running";
+		if (this.core && !this.failed) this.try(() => {
+			const refused = this.core.hand(plugin, data);
+			if (refused === null) this.pass(this.core.handle());
+			if (refused !== "not running" && this.recovery) this.handed.set(plugin, data);
+			why = refused;
+		});
+		this.tell({
+			type: "handed",
+			ask,
+			why
 		});
 	}
 	/** Lets the plugins of a reader that checks start: now, or as soon as LeafPeek is there. */
@@ -3084,6 +3231,8 @@ var plugins = new Channels({
 		id
 	})
 }, () => pluginFiles().forGuard());
+/** Those that the player loads. */
+var fromFiles = new Loading(() => keepsPluginsApart(plugins), () => keeping?.soon());
 var loading = (part) => tell({
 	type: "loading",
 	part
@@ -3268,7 +3417,7 @@ function coreOf(reader, texts = []) {
 			says.set(id, its);
 			open.set(id, plugins.start(pluginFiles().forPlugin({
 				name,
-				file: texts[one.file],
+				file: "kept" in one ? new TextDecoder().decode(reader.file(one.kept, one.size)) : texts[one.file],
 				manifest,
 				room,
 				most
@@ -3318,7 +3467,7 @@ function coreOf(reader, texts = []) {
 		},
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
-		hand: (plugin, data) => reader.hand(plugin, data),
+		hand: (plugin, data) => reader.hand(plugin, data) ? null : reader.may_be_handed(plugin) ? "not running" : "names",
 		view: () => steps(reader.view()),
 		goodbye() {
 			if (open.size === 0) return null;
@@ -3335,6 +3484,11 @@ function coreOf(reader, texts = []) {
 		},
 		close: () => reader.close()
 	};
+	fromFiles.is(reader, (asks) => {
+		if (ending || !reading.runs(core)) return false;
+		comes(asks);
+		return true;
+	});
 	return core;
 }
 /** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
@@ -3349,7 +3503,12 @@ function work(gets) {
 		else if (data.type === "take") take();
 		else if (data.type === "finish") finish();
 		else if (data.type === "send") reading.send(data.ask, data.message);
-		else if (data.type === "hand") reading.hand(data.plugin, data.data);
+		else if (data.type === "hand") reading.hand(data.ask, data.plugin, data.data);
+		else if (data.type === "plugins") fromFiles.ask(data.asks, (answer) => tell({
+			type: "plugins",
+			ask: data.ask,
+			answer
+		}));
 		else if (data.type === "plugin_frame") plugins.frame(data.id, data.is);
 		else if (data.type === "picture") reading.picture(data.ask, data.seconds);
 		else if (data.type === "no_picture") reading.noPicture(data.ask);

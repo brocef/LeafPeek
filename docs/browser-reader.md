@@ -216,23 +216,26 @@ The reader's worker looks at such a file, loads it, goes back from it and remove
 | `plugin.js` | its file, as the player chose it |
 | `settings.yaml` | its settings |
 | `data/` | what it keeps |
+| `copy` | only until a copy of LeafPeek's own plugin's files is made for it (below) |
+| `title` | the title of a plugin that was removed and whose data stayed |
 
 The name is the one in its manifest, of `a` to `z`, digits, `_` and `-`. So no name leads to another folder, and no two differ only by capitals.
 
 1. **The browser is asked first** whether it keeps such plugins apart ([In which browsers](#in-which-browsers)): before a file is taken, and before a kept one is started. A yes holds until the page is loaded again. After a no it is asked again when the player tries again.
 2. **Looking at a file runs none of its code.** The answer has what the player is to be told: its name and title, what it reads, whose place it takes, and what it asks for beyond the version that is there.
-3. **Loading takes only the file that was looked at,** by its checksum, and only when everything new in it was agreed to. Everything that can be wrong is found before anything is changed. There has to be room for the file and for the 5 MB that it may keep.
+3. **Loading takes only the file that was looked at,** by its checksum, and only when everything new in it was agreed to. Everything that can be wrong is found before anything is changed. There has to be room for the file and for the 5 MB that it may keep. If there is not, the refusal says so and how much is missing.
 4. **The one before it has 2 seconds to save,** and the new one starts after that.
 
 **One with the name of one of LeafPeek's own plugins stands in for it.** It has that one's title and its place in the list, and nothing of its files or settings is touched.
 
-- **A copy** of the own plugin's files and settings can be made for it, when it has none of its own. The copy is made right before its first start, when the own one has ended. Until then a file `copy` in its folder says that it is still to be made, so a page that closes in the middle spoils nothing: the next start makes it anew. No copy is offered where it would not fit, or where it could hold other players' names.
-- **"Go back"** starts the own one again, with everything as it was. The other one keeps what it has, and goes on with that when its file is loaded again.
-- **One that cannot start gives the place back by itself,** and the player is told why. It is not tried again until the player loads it.
+- **A copy** of the own plugin's files and settings can be made for it, while nothing of it is there yet, neither files nor settings. The copy is made right before its first start, when the own one has ended. Until then a file `copy` in its folder says that it is still to be made, so a page that closes in the middle spoils nothing: the next start makes it anew. No copy is offered where it would not fit, or where it could hold other players' names.
+- **"Go back"** starts the own one again, with everything as it was, and with what the page last handed over (`reader.hand`) while the other one had its place. The other one keeps what it has, and goes on with that when its file is loaded again.
+- **One that LeafPeek turns off gives the place back by itself,** whatever the reason: it cannot start, it ended too often, it is silent, or another plugin ended while it ran. The player is told why. It is not tried again until the player loads it. One that the player turns off keeps the place.
 - **A kept file that a newer LeafPeek refuses** does not run. The own one does, and the list says why.
 
-**Removing** takes the file away, and with it all that the plugin has kept if the player wants that. Then every run of it is ended at once, also one that was turned off just before and still saves, and only then its folder goes.
+**Removing** takes the file away, and with it all that the plugin has kept if the player wants that. Then every run of it is ended at once, also one that was turned off just before and still saves, and only then its folder goes. If the data stay, another plugin of that name would get them. So a look at its file names the earlier one (`left_by`), and the player has to agree to it.
 
+- **After an end that was forced or not asked for, the next plugin of that name waits 45 seconds,** also when its file was removed or gone back from meanwhile: what is left of the old run may still keep a processor core busy. LeafPeek's own never waits for that.
 - **What was stopped stays off,** also when the page is loaded again or LeafPeek is made anew after a fault, until the player starts it. This is noted in `settings/loaded.json`, a small file of LeafPeek's own, so that a plugin which has used up its room cannot keep the note from being saved. When that file cannot be read, no plugin from a file starts by itself.
 - **When LeafPeek starts, its own plugins come first.** Those from files start once LeafPeek's own have drawn, or after 5 seconds.
 - **Two of strangers with the same title** both get their name behind it, as in "Kill Counter (kills_2)". A short title that two have is left out.

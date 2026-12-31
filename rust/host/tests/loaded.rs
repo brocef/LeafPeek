@@ -84,6 +84,9 @@ fn a_name_that_is_no_folder_of_its_own_is_not_taken() {
     for name in names {
         assert!(loaded.look(file(&format!("\"{name}\""), "Mine", "reads: []").as_bytes()).is_err(), "{name:?}");
         assert!(loaded.remove(name, true).is_err(), "{name:?}");
+        let text = file(&format!("\"{name}\""), "Mine", "reads: []");
+        let everything = ["title", "data", "names"];
+        assert!(loaded.take(text.as_bytes(), &python::sha256::of(text.as_bytes()), &everything, false).is_err(), "{name:?}");
     }
     assert!(loaded.look(file(&"a".repeat(41), "Mine", "reads: []").as_bytes()).is_err());
     assert!(all(&files).is_empty());
@@ -133,14 +136,15 @@ fn no_file_is_taken_for_which_there_is_no_room_and_the_player_is_told_how_much_i
     let text = file("mine", "Mine", "reads: []");
     let before = all(&files);
     let refused = take(&loaded, &text, false).unwrap_err();
-    assert_eq!(refused, "LeafPeek has no room for it in this browser: 0.2 MB are missing.");
+    assert_eq!(refused, "LeafPeek has no room for it in this browser: each plugin from a file needs 5.0 MB free for what it keeps, and 0.2 MB are missing.");
     assert_eq!(all(&files), before);
     puts(&files, "plugin-data/market_analyzer/scans.sqlite3", 174_900_000);
     take(&loaded, &text, false).unwrap();
     // The one that is there needs room only for what its new file has more
     puts(&files, "plugin-data/market_analyzer/scans.sqlite3", 179_999_000);
     take(&loaded, &text, false).unwrap();
-    assert!(take(&loaded, &format!("{text}{}", "x".repeat(2000)), false).is_err());
+    let refused = take(&loaded, &format!("{text}{}", "x".repeat(2000)), false).unwrap_err();
+    assert_eq!(refused, "LeafPeek has no room for it in this browser: 0.1 MB are missing.");
 }
 
 #[test]
@@ -164,6 +168,78 @@ fn a_copy_is_offered_only_where_it_fits_and_holds_no_names_of_others() {
     let (loaded, files) = loaded_with(NamesOfOthers::Shown);
     puts(&files, "plugin-data/market_analyzer/list.json", 5);
     assert_eq!(copying(&loaded, "market_analyzer"), Copying::Offered);
+}
+
+/// The copy would take the place of what it has.
+#[test]
+fn a_copy_is_offered_only_to_one_of_which_nothing_is_there_yet() {
+    let text = file("party_quester", "Mine", "reads: []");
+    for there in ["plugin.js", "settings.yaml", "data/a.txt"] {
+        let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+        puts(&files, "plugin-data/party_quester/a.txt", 5);
+        assert_eq!(loaded.look(text.as_bytes()).unwrap().copying, Copying::Offered);
+        puts(&files, &format!("loaded/party_quester/{there}"), 5);
+        assert_eq!(loaded.look(text.as_bytes()).unwrap().copying, Copying::Refused("It goes on with what it has kept before.".to_owned()), "{there}");
+        let before = all(&files);
+        assert!(take(&loaded, &text, true).is_err());
+        assert_eq!(all(&files), before);
+    }
+}
+
+/// A copy that was begun and broken off: what there is of it is never taken for the plugin's own data.
+#[test]
+fn half_a_copy_goes_when_it_is_made_anew_when_nobody_wants_it_and_when_the_plugin_is_removed() {
+    let text = file("party_quester", "Mine", "reads: []");
+    let half = |loaded: &Loaded, files: &Memory| {
+        puts(files, "plugin-data/party_quester/a.txt", 5);
+        take(loaded, &text, true).unwrap();
+        puts(files, "loaded/party_quester/data/a.txt", 2);
+        puts(files, "loaded/party_quester/data/gone.txt", 2);
+    };
+    let its = |files: &Memory| all(files).into_iter().filter_map(|(path, size)| Some((path.strip_prefix("loaded/party_quester/")?.to_owned(), size))).collect::<Vec<_>>();
+    let whole = ("plugin.js".to_owned(), text.len() as u64);
+
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    half(&loaded, &files);
+    loaded.make_the_copy("party_quester").unwrap();
+    assert_eq!(its(&files), [("data/a.txt".to_owned(), 5), whole.clone()]);
+    // Made once, it is not made again
+    puts(&files, "loaded/party_quester/data/a.txt", 7);
+    loaded.make_the_copy("party_quester").unwrap();
+    assert_eq!(its(&files), [("data/a.txt".to_owned(), 7), whole.clone()]);
+
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    half(&loaded, &files);
+    take(&loaded, &text, false).unwrap();
+    assert_eq!(its(&files), [whole]);
+    loaded.make_the_copy("party_quester").unwrap();
+    assert_eq!(its(&files).len(), 1);
+
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    half(&loaded, &files);
+    loaded.remove("party_quester", false).unwrap();
+    assert_eq!(its(&files), []);
+}
+
+/// Another plugin of the same name gets what the one before it left, so the player has to hear of it.
+#[test]
+fn what_an_earlier_plugin_left_is_told_with_its_title_and_has_to_be_agreed_to() {
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    take(&loaded, &file("one", "One", "reads: []"), false).unwrap();
+    puts(&files, "loaded/one/data/a.txt", 5);
+    loaded.remove("one", false).unwrap();
+    let other = file("one", "Another", "reads: []");
+    let look = loaded.look(other.as_bytes()).unwrap();
+    assert_eq!((look.left_by.as_deref(), look.new.as_slice(), look.before), (Some("One"), &["data".to_owned()][..], None));
+    assert!(loaded.take(other.as_bytes(), &look.checksum, &[], false).unwrap_err().contains("asks for more than you were told"));
+    take(&loaded, &other, false).unwrap();
+    assert_eq!(all(&files).into_iter().map(|(path, _)| path).collect::<Vec<_>>(), ["loaded/one/data/a.txt", "loaded/one/plugin.js"]);
+    assert_eq!(loaded.look(other.as_bytes()).unwrap().left_by, None);
+    // Where nobody knows the title it is the name: the file was damaged, or what it left was there without one
+    puts(&files, "loaded/one/plugin.js", 5);
+    assert_eq!(loaded.look(other.as_bytes()).unwrap().left_by.as_deref(), Some("one"));
+    loaded.remove("one", true).unwrap();
+    assert!(all(&files).is_empty() && loaded.look(other.as_bytes()).unwrap().new.is_empty());
 }
 
 #[test]

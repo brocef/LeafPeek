@@ -713,11 +713,11 @@ impl Host {
         true
     }
 
-    /// One from a file that cannot start leaves the player without LeafPeek's own as well, so that one runs again.
+    /// One from a file that LeafPeek has turned off, for whatever reason, would leave the player without LeafPeek's own as well. So that one runs again.
     fn put_back_failed(&self) {
-        for (name, why) in self.plugins.failed_to_stand_in() {
+        for (name, why) in self.plugins.given_up() {
             if self.go_back(&name, &why) {
-                self.report(vec![format!("{why}. LeafPeek's own runs again in its place.")], Level::Warning);
+                self.report(vec![format!("{}. LeafPeek's own runs again in its place.", why.trim_end_matches('.'))], Level::Warning);
             }
         }
     }

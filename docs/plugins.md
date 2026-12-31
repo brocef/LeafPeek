@@ -75,7 +75,7 @@ export default (leafpeek) => {
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files).
-- **It has at most 2 MB.**
+- **It has at most 2 MB,** at most 200 settings, and in a text among their defaults at most 10,000 letters. A file with more is refused, and the function for tests says so too.
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
 

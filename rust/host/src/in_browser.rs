@@ -412,9 +412,9 @@ impl BrowserReader {
         Ok(())
     }
 
-    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "keeps", "before", "new", "copy", "why_no_copy"}`. Nothing
+    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
     /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `before`: title and
-    /// version of the one that is there, or null, and `new` then what this one asks for beyond that (`Look::new`). `copy`: whether what LeafPeek's own has kept can be copied for it. An error says why it is not taken.
+    /// version of the one that is there, or null, and `new` then what this one asks for beyond that (`Look::new`). `left_by`: the title of an earlier plugin of this name, whose data are still there, or null. `copy`: whether what LeafPeek's own has kept can be copied for it. An error says why it is not taken.
     pub fn look_at_plugin(&self, content: &[u8]) -> Result<String, String> {
         let loaded = self.loaded_apart()?;
         let look = loaded.look(content)?;
@@ -432,6 +432,7 @@ impl BrowserReader {
             .with("sees_names", loaded.sees_names(manifest))
             .with("keeps", EACH.bytes as i64)
             .with("before", look.before.as_ref().map(|(title, version)| Object::new().with("title", title.as_str()).with("version", version.as_str())))
+            .with("left_by", look.left_by.as_deref())
             .with("new", list(&mut look.new.iter()))
             .with("copy", look.copying == Copying::Offered)
             .with("why_no_copy", if let Copying::Refused(why) = &look.copying { Some(why.as_str()) } else { None });
@@ -447,7 +448,8 @@ impl BrowserReader {
         let agreed: Vec<&str> = asked.get("agreed").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
         let copy = asked.get("copy") == Some(&Json::Bool(true));
         let look = loaded.take(content, checksum, &agreed, copy)?;
-        let from = loaded.own(&look.manifest.name).filter(|_| copy);
+        // One whose copy was never made can have settings already, which the player may have changed since
+        let from = loaded.own(&look.manifest.name).filter(|own| copy && !loaded.has_settings(&own.name));
         self.host.host().put(look.manifest, from);
         Ok(())
     }
@@ -468,9 +470,9 @@ impl BrowserReader {
             host.end_at_once(name); // also one that has left its place and still saves
         }
         if host.is_from_a_file(name) {
-            host.take_away(name);
-            if let Some(own) = loaded.own(name) {
-                host.put(own.clone(), None);
+            match loaded.own(name) {
+                Some(own) => host.put(own.clone(), None),
+                None => _ = host.take_away(name),
             }
         }
         loaded.remove(name, data)

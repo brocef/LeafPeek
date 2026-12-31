@@ -225,7 +225,11 @@ fn one_that_stands_in_changes_nothing_of_leafpeek_s_own_also_when_it_saves_after
 fn one_that_stands_in_for_a_plugin_of_this_program_leaves_its_files_alone_too() {
     let played = played();
     played.step();
+    let its = Path::new("/leafpeek-data/plugin-data/debugger");
+    played.files.make_folders(its).unwrap();
+    played.files.write(&its.join("a.txt"), b"mine").unwrap();
     let before = [played.all("plugin-data/debugger/"), played.all("settings/plugins/")];
+    assert_eq!(before[0], [("plugin-data/debugger/a.txt".to_owned(), b"mine".to_vec())]);
     let theirs = played.begins(&played.loads(&file("debugger", ""), false), "debugger");
     played.writes(theirs, "a.txt", b"x");
     played.asks(vec!["go_back".into(), "debugger".into()]);
@@ -385,7 +389,7 @@ fn what_a_removed_plugin_has_kept_can_stay_and_its_last_words_with_it() {
     played.writes(channel, "a.txt", b"last");
     played.leaves(channel);
     let kept = played.kept("one").unwrap();
-    assert_eq!((kept.get("there"), kept.get("title")), (Some(&Json::Bool(false)), Some(&Json::Null)));
+    assert_eq!((kept.get("there"), kept.get("title")), (Some(&Json::Bool(false)), Some(&Json::from("Title of one"))));
     let again = reloaded(&played);
     assert_eq!(starts(&again.asks(vec!["apart".into(), true.into()])), []);
     let channel = again.begins(&again.loads(&file("one", ""), false), "one");
@@ -540,4 +544,276 @@ fn what_a_page_hands_over_reaches_one_from_a_file_only_where_the_switch_says_so(
             assert!(sent(&step, starts(&step)[0].1).contains(&"handed".to_owned()));
         }
     }
+}
+
+/// LeafPeek's own with 7 as its size, and one in its place that has 9 and a file of its own. That one's channel.
+fn stood_in(played: &Played, text: &str, copy: bool) -> i64 {
+    played.writes(1, "list.json", b"mine");
+    size(played, 7);
+    played.loads(text, copy);
+    let theirs = played.begins(&played.leaves(1), OWN);
+    size(played, 9);
+    theirs
+}
+
+fn size(played: &Played, value: i64) {
+    played.sends(&format!(r#"{{"type": "setting", "owner": "{OWN}", "name": "size", "value": {value}}}"#));
+}
+
+fn with_a_size() -> String {
+    file(OWN, "settings:\n  size: {type: integer, default: 1, description: x}\n")
+}
+
+#[test]
+fn an_update_of_one_that_stands_in_keeps_its_settings_and_what_the_old_one_saves_last() {
+    let (played, text) = (played(), with_a_size());
+    let theirs = stood_in(&played, &text, true);
+    let next = text.replace("1.0.0", "1.1.0");
+    let look = played.looks_at(&next);
+    assert_eq!(look.get("copy"), Some(&Json::Bool(false)));
+    let asked = format!(r#"{{"checksum": "{}", "copy": true}}"#, look.get("checksum").and_then(Json::text).unwrap());
+    assert!(played.file_given(&asked, &next).unwrap_err().contains("goes on with what it has kept"));
+    played.loads(&next, false);
+    played.writes(theirs, "list.json", b"their last words");
+    let theirs = played.begins(&played.leaves(theirs), OWN);
+    assert_eq!((played.setting(OWN, "size"), played.wants(theirs, &wanted("read", "list.json", None), b"").1.as_deref()), (9.into(), Some(&b"their last words"[..])));
+}
+
+/// Loaded once more while LeafPeek's own still saves: the copy is still to be made, and what the player has set meanwhile stays.
+#[test]
+fn one_whose_copy_is_still_to_be_made_can_be_loaded_again_with_it() {
+    let (played, text) = (played(), with_a_size());
+    played.writes(1, "list.json", b"mine");
+    size(&played, 7);
+    played.loads(&text, true);
+    assert_eq!(played.setting(OWN, "size"), 7.into());
+    size(&played, 9);
+    assert_eq!(played.looks_at(&text).get("copy"), Some(&Json::Bool(true)));
+    played.loads(&text, true);
+    let theirs = played.begins(&played.leaves(1), OWN);
+    assert_eq!((played.setting(OWN, "size"), played.wants(theirs, &wanted("read", "list.json", None), b"").1.as_deref()), (9.into(), Some(&b"mine"[..])));
+}
+
+/// Without the copy nothing of LeafPeek's own is told to it, neither its files nor its settings.
+#[test]
+fn one_that_stands_in_without_a_copy_sees_nothing_of_leafpeek_s_own() {
+    let played = played();
+    played.writes(1, "list.json", b"Somebody");
+    size(&played, 7);
+    played.loads(&with_a_size(), false);
+    let step = played.leaves(1);
+    let theirs = starts(&step)[0].1;
+    let told: String = step.plugins.iter().filter(|one| one.get("to") == Some(&Json::Whole(theirs))).map(Json::written).collect();
+    assert!(told.contains("hello") && !told.contains("Somebody"), "{told}");
+    played.says(theirs, READY);
+    let (answer, bytes) = played.wants(theirs, &wanted("read", "list.json", None), b"");
+    assert!(bytes.is_none() && !answer.written().contains("Somebody"), "{answer:?}");
+    assert_eq!(played.setting(OWN, "size"), 1.into());
+}
+
+#[test]
+fn another_plugin_of_the_name_of_a_removed_one_gets_its_data_only_once_the_player_knows() {
+    let played = played();
+    let channel = played.begins(&played.loads(&file("one", ""), false), "one");
+    played.writes(channel, "a.txt", b"x");
+    played.asks(vec!["remove_plugin".into(), "one".into(), false.into()]);
+    played.leaves(channel);
+    let look = played.looks_at(&file("one", "").replace("Title of one", "Another"));
+    assert_eq!((look.get("left_by").and_then(Json::text), strings(look.get("new")), look.get("before")), (Some("Title of one"), vec!["data".to_owned()], Some(&Json::Null)));
+}
+
+/// Whatever the reason: the player would have neither of the two.
+#[test]
+fn one_that_stands_in_and_is_turned_off_by_leafpeek_gives_the_place_back_for_whatever_reason() {
+    // It ended three times within ten minutes
+    let first = played();
+    let mut theirs = stood_in(&first, &with_a_size(), false);
+    for time in 0..3 {
+        first.gone(theirs, "ended", "it sent more than 200 messages a second", &[]);
+        first.step();
+        if time < 2 {
+            assert_eq!(first.from(OWN), "file");
+            first.later(45.0);
+            theirs = first.begins(&first.step(), OWN);
+        }
+    }
+    // Its process ended without a word
+    let second = played();
+    let theirs = stood_in(&second, &with_a_size(), false);
+    second.silent(theirs, 10.0);
+    second.step();
+    // Another one's end, which it may have caused
+    let third = Played::among(Arc::new(Memory::new(|| 0.0)), NamesOfOthers::Hidden, &[own().remove(0), file("the_other", "")], 2, false);
+    third.call(vec!["apart".into(), true.into()]);
+    third.step();
+    for channel in [1, 2] {
+        third.says(channel, READY);
+        third.draws(channel, "drawn");
+    }
+    third.time_is_over(); // the second drawing waited for it. One from a file starts only once LeafPeek's own have drawn
+    stood_in(&third, &with_a_size(), false);
+    third.silent(2, 10.0);
+    third.step();
+    for (played, why) in [(&first, "was turned off"), (&second, "ended without a word"), (&third, "other plugins ended while it ran")] {
+        let step = played.step();
+        let mine = starts(&step).into_iter().find(|(name, _)| name == OWN).unwrap().1;
+        played.says(mine, READY);
+        played.draws(mine, "drawn");
+        played.step();
+        played.time_is_over();
+        assert_eq!((played.from(OWN).as_str(), on(played, OWN), played.problem(OWN).as_str(), played.setting(OWN, "size")), ("leafpeek", true, "", 7.into()), "{why}");
+        let (aside, said) = played.why_kept(OWN);
+        assert!(aside && said.contains(why), "{said}");
+        assert!(!locked(&played.console).iter().any(|line| line.contains("..")));
+        assert_eq!(starts(&reloaded(played).asks(vec!["apart".into(), true.into()])), [], "{why}: it does not come back by itself");
+    }
+    // Turned off by the player it stays where it is
+    let last = played();
+    let theirs = stood_in(&last, &with_a_size(), false);
+    last.turns(OWN, false);
+    last.leaves(theirs);
+    last.step();
+    assert_eq!((last.from(OWN).as_str(), on(&last, OWN), last.why_kept(OWN)), ("file", false, (false, String::new())));
+}
+
+/// The page hands it once, and LeafPeek's own would show no party until something in it changes.
+#[test]
+fn what_a_page_handed_over_waits_for_leafpeek_s_own_and_the_one_in_its_place_never_hears_of_it() {
+    for goes in ["back", "removed", "given up", "off and back"] {
+        let played = played();
+        let hands = |data: &str| played.call(vec!["hand".into(), OWN.into(), data.into()]);
+        assert_eq!(hands(r#"["First"]"#), "true");
+        played.loads(&file(OWN, ""), false);
+        let step = played.leaves(1);
+        let theirs = starts(&step)[0].1;
+        let mut told = step.plugins;
+        assert_eq!(hands(r#"["Somebody"]"#), "false");
+        played.says(theirs, READY);
+        told.extend(played.draws(theirs, "drawn").plugins);
+        told.extend(played.step().plugins);
+        let step = match goes {
+            "back" => {
+                told.extend(played.asks(vec!["go_back".into(), OWN.into()]).plugins);
+                played.leaves(theirs)
+            }
+            "removed" => {
+                told.extend(played.asks(vec!["remove_plugin".into(), OWN.into(), false.into()]).plugins);
+                played.leaves(theirs)
+            }
+            "given up" => {
+                played.silent(theirs, 10.0);
+                told.extend(played.step().plugins);
+                played.step()
+            }
+            _ => {
+                told.extend(played.turns(OWN, false).plugins);
+                played.leaves(theirs);
+                assert_eq!(hands(r#"["Somebody"]"#), "false");
+                played.asks(vec!["go_back".into(), OWN.into()])
+            }
+        };
+        let step = if starts(&step).is_empty() { played.step() } else { step };
+        let mine = starts(&step)[0].1;
+        let written = |all: &[Json], channel: i64| all.iter().filter(|one| one.get("to") == Some(&Json::Whole(channel))).map(Json::written).collect::<String>();
+        told.extend(step.plugins);
+        let (its, own) = (written(&told, theirs), written(&told, mine));
+        assert!(its.contains("hello") && !its.contains("handed") && !its.contains("Somebody"), "{goes}: {its}");
+        assert!(own.contains("Somebody") && !own.contains("First"), "{goes}: {own}");
+    }
+}
+
+/// What is left of its run may still keep a processor core busy, whoever has the place meanwhile.
+#[test]
+fn the_45_seconds_belong_to_the_name_and_are_not_skipped_by_going_back_or_removing() {
+    for goes in ["back", "removed", "one alone"] {
+        for forced in [false, true] {
+            let played = played();
+            let name = if goes == "one alone" { "one" } else { OWN };
+            let step = played.loads(&file(name, ""), false);
+            let theirs = if name == OWN { played.begins(&played.leaves(1), name) } else { played.begins(&step, name) };
+            if !forced {
+                played.gone(theirs, "ended", "it sent more than 200 messages a second", &[]);
+                played.step();
+            }
+            let mut step = if goes == "back" { played.asks(vec!["go_back".into(), OWN.into()]) } else { played.asks(vec!["remove_plugin".into(), name.into(), false.into()]) };
+            if forced {
+                // It does not end when it is asked to, and is ended after 2 seconds
+                played.later(2.0);
+                assert_eq!(ends(&played.step()), [theirs]);
+                step = played.step();
+            }
+            if name == OWN {
+                let step = if starts(&step).is_empty() { played.step() } else { step };
+                let mine = played.begins(&step, OWN);
+                played.loads(&file(name, ""), false);
+                played.leaves(mine);
+            } else {
+                played.loads(&file(name, ""), false);
+            }
+            assert_eq!(starts(&played.step()), [], "{goes}, {forced}");
+            assert_eq!(played.problem(name), "It was ended just now, and starts again within 45 seconds.");
+            played.later(45.0);
+            played.begins(&played.step(), name);
+        }
+    }
+}
+
+/// Else LeafPeek's own would lose what it still wants to save.
+#[test]
+fn removing_one_with_its_data_ends_nothing_of_leafpeek_s_own() {
+    let played = played();
+    let theirs = stood_in(&played, &with_a_size(), false);
+    played.asks(vec!["go_back".into(), OWN.into()]);
+    let mine = played.begins(&played.leaves(theirs), OWN);
+    assert_eq!(ends(&played.asks(vec!["remove_plugin".into(), OWN.into(), true.into()])), [0; 0]);
+    played.writes(mine, "list.json", b"it goes on");
+    assert_eq!((played.from(OWN).as_str(), played.all("loaded/")), ("leafpeek", vec![]));
+}
+
+/// One from a file can have caused another one's end up to a minute after it left. So LeafPeek's own is not made to wait for that end.
+#[test]
+fn one_that_has_left_and_ended_is_still_the_suspect_when_leafpeek_s_own_ends() {
+    for beside in [true, false] {
+        let played = played();
+        if beside {
+            let channel = played.begins(&played.loads(&file("one", ""), false), "one");
+            played.asks(vec!["remove_plugin".into(), "one".into(), true.into()]);
+            assert!(!played.still_writes(channel, "a.txt", b"x"));
+            played.step();
+        }
+        let mut channel = 1;
+        for time in 0..3 {
+            played.silent(channel, 5.0);
+            let begun = [played.step(), played.step()].iter().flat_map(starts).collect::<Vec<_>>();
+            // By itself it waits from the second end on
+            if !beside && time == 1 {
+                assert_eq!(begun, []);
+                break;
+            }
+            channel = begun[0].1;
+            played.says(channel, READY);
+            played.draws(channel, "drawn");
+        }
+    }
+}
+
+/// The sentence is about the frame of that run, and LeafPeek's own runs in its place.
+#[test]
+fn that_the_browser_does_not_seem_to_start_it_is_not_said_of_leafpeek_s_own_after_it() {
+    let played = played();
+    played.loads(&file(OWN, ""), false);
+    let theirs = starts(&played.leaves(1))[0].1;
+    played.unstarted(theirs, true);
+    played.time_is_over();
+    assert!(played.problem(OWN).contains("does not seem to start it"), "{}", played.problem(OWN));
+    played.gone(theirs, "could not start", "Error: no frame", &[]);
+    played.step();
+    let mine = played.begins(&played.step(), OWN);
+    played.step();
+    played.draws(mine, "drawn");
+    assert_eq!((played.from(OWN).as_str(), on(&played, OWN), played.problem(OWN).as_str()), ("leafpeek", true, ""));
+    assert_eq!(played.why_kept(OWN), (true, "Title of party_quester could not start: Error: no frame".to_owned()));
+    // A late word of that frame says nothing of the one that runs now
+    played.unstarted(theirs, true);
+    assert_eq!(played.problem(OWN), "");
 }

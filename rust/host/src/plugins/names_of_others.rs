@@ -24,6 +24,9 @@ pub enum NamesOfOthers {
 }
 
 /// The switch. `Hidden` until the project's owner has decided.
+///
+/// Before it may ever stand at `Shown`, what the player agreed to has to be kept and compared at each start. It is not kept today, so a plugin that reads `player_shop` and was loaded while this stood at
+/// `Hidden` would get the names without the player ever having been asked.
 pub const NAMES_OF_OTHERS: NamesOfOthers = NamesOfOthers::Hidden;
 
 /// The values that hold a name, each with its panel's name, which is the same. `None`: nothing of it is passed on. Else the fields that hold one, and what stands there when they do not read.
