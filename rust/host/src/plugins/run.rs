@@ -74,6 +74,10 @@ pub trait Run: Send + Sync {
     fn never_began(&self) -> Option<String> {
         None
     }
+    /// Whether it has said that it runs, where a run says so.
+    fn has_begun(&self) -> bool {
+        true
+    }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
     /// How it ended, once it does not run any more.

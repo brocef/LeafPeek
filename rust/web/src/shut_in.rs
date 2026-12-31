@@ -623,6 +623,10 @@ impl Run for Shut {
         locked(&self.state).never_began.clone()
     }
 
+    fn has_begun(&self) -> bool {
+        locked(&self.state).ready
+    }
+
     fn stuck(&self) -> bool {
         locked(&self.state).left_out >= HANGS_AFTER
     }

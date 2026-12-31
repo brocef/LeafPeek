@@ -114,7 +114,7 @@ pub enum Why {
     DidNotStart,
     /// It ended so often within ten minutes.
     Often(usize),
-    /// It is from a file, and one of LeafPeek's own ended while it ran.
+    /// It is from a file, and one of LeafPeek's own ended with its guard while it ran.
     OthersEnded,
     /// It is from a file, and its process has ended.
     Silent,
@@ -124,8 +124,8 @@ pub enum Why {
 /// `ended` are those that were noticed together.
 pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)> {
     let of = |plugin: usize, whose: Whose| all.get(plugin).is_some_and(|its| its.whose == whose);
-    // By its own fault: nobody else can have made it send something
-    let own_fault = |how: End| matches!(how, End::Sent | End::DidNotStart);
+    // By its own fault: nobody else can have made it send something. And while its guard answers, the process that they share lives, and each plugin has a worker of its own in it. So no way is known by which another one makes it hang
+    let own_fault = |how: End| matches!(how, End::Sent | End::DidNotStart | End::Hangs);
     let can_be_a_file_s = |at: f64| all.iter().any(|its| its.whose == Whose::File && (its.runs || at - its.ran_until < AFTERWARDS));
     let excused: Vec<usize> = ended.iter().filter(|one| of(one.plugin, Whose::LeafPeek) && !own_fault(one.how) && can_be_a_file_s(one.at)).map(|one| one.plugin).collect();
     let how_of = |plugin: usize| ended.iter().find(|one| one.plugin == plugin);

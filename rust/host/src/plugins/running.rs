@@ -26,6 +26,8 @@ const OTHERS_ENDED: &str = "Stopped, because other plugins ended while it ran. I
 pub const PATIENCE: f64 = 2.0;
 /// Seconds until a plugin is tried again that never began though nothing is wrong with it.
 const TRY_AGAIN: f64 = 10.0;
+/// The same after more tries in vain, each of which can ask the page's site for files: twice as long each time, and at most this.
+const TRY_AGAIN_AT_MOST: f64 = 160.0;
 /// Seconds after which a plugin that was started again is well.
 const STEADY: f64 = 10.0;
 /// Seconds for which LeafPeek's line about a run's end waits for the end of that run's output.
@@ -82,7 +84,7 @@ pub struct Given {
 /// or turning it off after too many, writes nothing.
 ///
 /// Its subscription to events is made when it is made, if it is on, so before the engine can read a picture: the first picture's events wait for its program, however
-/// late that starts. Every later start subscribes just before its program is started. The subscription ends when the plugin is turned off, at every crash, also
+/// late that starts. Every later start subscribes just before its program is started, and one that a page shuts in is subscribed again as soon as its run has ended. The subscription ends when the plugin is turned off, at every crash, also
 /// when no program ever ran, and when LeafPeek stops (design section 7.6).
 ///
 /// Every function takes `&self`, since displays and the host's step call from different threads. `state` is never locked while something else is called that could
@@ -184,6 +186,11 @@ struct State {
     ran_until: f64,
     /// It has ended and is to be started again.
     comes_back: bool,
+    /// How often in a row it could not be loaded.
+    in_vain: i32,
+    /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
+    /// in a browser a fault of one ends them all.
+    handed: Option<Json>,
     /// How often it was started again, for one that a page shuts in.
     again: u32,
     start_at: f64,
@@ -235,6 +242,8 @@ impl Running {
             past: Past::default(),
             ran_until: f64::NEG_INFINITY,
             comes_back: false,
+            in_vain: 0,
+            handed: None,
             again: 0,
             start_at: 0.0,
             started_at: 0.0,
@@ -392,7 +401,7 @@ impl Running {
                 return;
             }
             (state.on, state.problem, state.start_at) = (on, String::new(), 0.0);
-            (state.past, state.comes_back) = (Past::default(), false);
+            (state.past, state.comes_back, state.in_vain, state.handed) = (Past::default(), false, 0, None);
         }
         if on {
             return;
@@ -445,10 +454,17 @@ impl Running {
         self.pass(&send::page(id, offset));
     }
 
-    /// What a page hands the plugin to show. Whether it runs; one that does not never gets it.
+    /// What a page hands the plugin to show. Whether it is taken: one that is off never gets it. One that ended and is started again gets the last of it then.
     pub fn hand(&self, data: Json) -> bool {
+        let runs = {
+            let mut state = locked(&self.state);
+            if self.whose != Whose::Program && state.on && !state.closed {
+                state.handed = Some(data.clone());
+            }
+            state.process.is_some()
+        };
         self.pass(&send::handed(data));
-        self.process().is_some()
+        runs || self.whose != Whose::Program && self.on()
     }
 
     fn pass(&self, message: &Json) {
@@ -538,7 +554,7 @@ impl Running {
             let told = if self.whose == Whose::Program {
                 "read nothing for 10 seconds, so it was ended"
             } else {
-                "hangs: it left 10 questions in a row unanswered, a second apart, so it was ended"
+                "hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended"
             };
             return Some(Trouble { how: End::Hangs, at: process.last_answer().unwrap_or(now), why: "hangs".to_owned(), told: Some(told.to_owned()) });
         }
@@ -549,6 +565,7 @@ impl Running {
         let why = match (how, process.why_not_started()) {
             (End::DidNotStart, Some(why)) => format!("could not start: {why}"),
             (End::DidNotStart, None) => "could not start".to_owned(),
+            (End::Sent, _) => process.how_it_ended(),
             _ => "stopped".to_owned(),
         };
         Some(Trouble { how, at: process.last_answer().filter(|_| how == End::Silent).unwrap_or(now), why, told: None })
@@ -567,7 +584,9 @@ impl Running {
         } else if let Some(trouble) = self.trouble(now) {
             return Some(trouble);
         }
-        let process = match self.process() {
+        let running = self.process();
+        let begins = running.is_none();
+        let process = match running {
             Some(process) => process,
             None => {
                 let start_at = locked(&self.state).start_at;
@@ -591,8 +610,9 @@ impl Running {
         };
         let events = {
             let mut state = locked(&self.state);
-            if !state.problem.is_empty() && now - state.started_at > STEADY {
+            if now - state.started_at > STEADY && process.has_begun() {
                 state.problem.clear();
+                state.in_vain = 0;
             }
             state.events.clone()
         };
@@ -615,6 +635,10 @@ impl Running {
             self.tell_shown(&process, &told.showings);
         } else {
             process.send_state(&told.look.0.of(&self.portion));
+        }
+        let handed = if begins { locked(&self.state).handed.clone() } else { None };
+        if let Some(data) = handed {
+            process.send(&send::handed(data)); // after the first state, as when it came
         }
         None
     }
@@ -683,14 +707,26 @@ impl Running {
     /// It never began, and not by a fault of its own. It stays on, however often that comes.
     fn put_off(&self, now: f64, why: &str) {
         self.forget(now);
-        {
+        let wait = {
             let mut state = locked(&self.state);
-            state.start_at = now + TRY_AGAIN;
-            state.problem = format!("{} could not be loaded: {why}", self.manifest.title);
-        }
-        let told = format!("could not be loaded: {why}; trying it again in {TRY_AGAIN} seconds");
+            let wait = (TRY_AGAIN * 2f64.powi(state.in_vain)).min(TRY_AGAIN_AT_MOST);
+            (state.start_at, state.in_vain) = (now + wait, state.in_vain.saturating_add(1));
+            state.problem = format!("{} could not be loaded: {why} LeafPeek tries it again. If that does not help, load the page anew.", self.manifest.title);
+            wait
+        };
+        self.listens();
+        let told = format!("could not be loaded: {why}; trying it again in {wait} seconds");
         self.say(vec![told.clone()], None);
         self.tell(Level::Warning, told);
+    }
+
+    /// It is started again later: what happens until then waits for it, as at LeafPeek's start. Nothing of that was sent to the run before, so it cannot be counted twice. A subscription has limits of
+    /// its own. Programs are subscribed only when they start, as ever.
+    fn listens(&self) {
+        if self.whose != Whose::Program && self.on() {
+            let events = (self.given.subscribe)(&self.manifest.events);
+            locked(&self.state).events = Some(events);
+        }
     }
 
     /// How it stands, for the rule of `blame.rs`.
@@ -717,6 +753,7 @@ impl Running {
         const FOR_GOOD: &str = "it stays off until the player turns it on again";
         let (problem, next) = match then {
             Then::Again(0.0) => (why, "starting it again at once".to_owned()),
+            Then::Again(wait) if self.whose != Whose::Program => (format!("{why}. It starts again {wait} seconds after that."), format!("starting it again in {wait} seconds")),
             Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
             Then::Off(Why::Often(count)) => (why + ", and was turned off", format!("turned off after {count} {ends} in 10 minutes")),
             Then::Off(Why::DidNotStart) => (why, FOR_GOOD.to_owned()),
@@ -730,9 +767,10 @@ impl Running {
             state.problem = problem;
             match then {
                 Then::Again(wait) => (state.start_at, state.comes_back) = (now + wait, true),
-                Then::Off(_) => (state.on, state.comes_back) = (false, false),
+                Then::Off(_) => (state.on, state.comes_back, state.handed) = (false, false, None),
             }
         }
+        self.listens();
         // Written once the run's output has ended (at most a second), on another thread: never on the host's step
         self.say(vec![how.clone(), next.clone()], process);
         self.tell(Level::Warning, format!("{how}; {next} (its log is {})", self.log_shown()));

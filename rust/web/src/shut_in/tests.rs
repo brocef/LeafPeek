@@ -515,7 +515,10 @@ fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_thi
         played.step();
     }
     played.time_is_over();
-    assert_eq!((on(&played, "one"), played.problem("one").as_str(), again(&played, "one")), (false, "Title of one stopped, and was turned off", Some(2)));
+    assert_eq!(
+        (on(&played, "one"), played.problem("one").as_str(), again(&played, "one")),
+        (false, "Title of one was ended: it sent more than 200 messages a second, and was turned off", Some(2))
+    );
     assert_eq!((on(&played, "two"), again(&played, "two")), (true, None));
     let log = played.log("plugins/one");
     for line in
@@ -614,7 +617,7 @@ fn a_plugin_that_owes_an_answer_over_ten_of_its_guard_s_hangs() {
     let told = Told { view: false, plugins: played.guard_answers(1, 1) };
     assert_eq!((ends(&told), starts(&told)), (vec![1], vec![("ours".to_owned(), 2)]));
     let log = played.log("plugins/ours");
-    assert!(log.contains("crashed: hangs: it left 10 questions in a row unanswered, a second apart, so it was ended"), "{log}");
+    assert!(log.contains("crashed: hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended"), "{log}");
     // Also one that never comes to be ready
     let told = Told { view: false, plugins: played.guard_answers(2, 10) };
     assert_eq!(ends(&told), [2]);
@@ -690,15 +693,77 @@ fn a_plugin_is_told_why_its_drawing_was_refused_once_for_the_same_words() {
 fn a_plugin_whose_files_do_not_load_is_never_turned_off_for_it() {
     let played = Played::of(&[file("one", "")]);
     let mut told = played.step();
-    for channel in 1..=12 {
+    for (channel, wait) in (1..=12).zip([10.0, 20.0, 40.0, 80.0].into_iter().chain(std::iter::repeat(160.0))) {
         assert_eq!(starts(&told), [("one".to_owned(), channel)]);
         played.gone(channel, "not loaded", "plugin-kit.js could not be loaded (404).", &[]);
         assert_eq!(starts(&played.step()), []);
         assert_eq!(played.entry("one").get("on"), Some(&Json::Bool(true)));
-        assert_eq!(played.problem("one"), "Title of one could not be loaded: plugin-kit.js could not be loaded (404).");
-        played.later(10.0);
+        assert_eq!(
+            played.problem("one"),
+            "Title of one could not be loaded: plugin-kit.js could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew."
+        );
+        played.later(wait - 0.3);
+        assert_eq!(starts(&played.step()), []);
         told = played.step();
     }
+}
+
+/// While a new try still loads, the page goes on saying what is wrong.
+#[test]
+fn why_it_could_not_be_loaded_stays_until_it_runs() {
+    let played = running(&["one"]);
+    played.gone(1, "not loaded", "away.", &[]);
+    played.step();
+    played.later(10.0);
+    assert_eq!(starts(&played.step()), [("one".to_owned(), 2)]);
+    played.later(70.0);
+    played.step();
+    assert!(played.problem("one").contains("away"));
+    played.says(2, READY);
+    played.draws(2, "here");
+    played.step();
+    played.time_is_over();
+    assert_eq!(played.problem("one"), "");
+}
+
+#[test]
+fn the_page_says_why_one_was_ended_and_when_it_starts_again() {
+    let played = running(&["one"]);
+    played.gone(1, "ended", "it sent something that is no text", &[]);
+    played.step();
+    assert_eq!(played.problem("one"), "Title of one was ended: it sent something that is no text. It starts again 45 seconds after that.");
+}
+
+/// What a page hands one of them once stands in the page's keeping alone, so a new run would wait for the site's next answer.
+#[test]
+fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause() {
+    let hands = |played: &Played, data: &str| played.call(vec!["hand".into(), "one".into(), data.into()]);
+    let handed = |told: &Told, channel: i64| -> Vec<String> {
+        let texts = told.plugins.iter().filter(|one| one.get("to") == Some(&Json::Whole(channel)));
+        texts
+            .filter_map(|one| Json::parse(one.get("text")?.text()?).ok())
+            .filter_map(|one| Some(one.get("data").filter(|_| one.get("type").and_then(Json::text) == Some("handed"))?.written()))
+            .collect()
+    };
+    let played = running(&["one"]);
+    assert_eq!(hands(&played, "1"), "true");
+    assert_eq!(hands(&played, "2"), "true");
+    played.gone(1, "ended", "made up", &[]);
+    played.step();
+    played.later(45.0);
+    let step = played.step();
+    assert_eq!((sent(&step, 2), handed(&step, 2)), (["hello", "state 145.8", "handed"].map(str::to_owned).into(), vec!["2".to_owned()]));
+    assert_eq!(handed(&played.step(), 2), [""; 0], "once");
+    played.gone(2, "ended", "made up", &[]);
+    played.step();
+    assert_eq!(hands(&played, "3"), "true", "it is on, and gets it when it starts");
+    played.later(45.0);
+    assert_eq!(handed(&played.step(), 3), ["3"]);
+    // The player turns it off: nobody keeps it, and nobody takes it
+    played.turns("one", false);
+    played.says(3, BYE);
+    assert_eq!(hands(&played, "4"), "false");
+    assert_eq!(handed(&played.turns("one", true), 4), [""; 0]);
 }
 
 #[test]
@@ -751,7 +816,7 @@ fn half_a_letter_in_a_plugin_s_words_does_not_keep_them_from_being_heard() {
     let log = played.log("plugins/one");
     assert!(log.contains("| a\u{fffd}\n") && log.contains("| whole\n") && log.contains("LeafPeek: crashed: could not start"), "{log}");
     assert_eq!(log.matches("| a\u{fffd}\n").count(), 2, "{log}");
-    assert_eq!(played.problem("two"), "Title of two could not be loaded: a\u{fffd}");
+    assert_eq!(played.problem("two"), "Title of two could not be loaded: a\u{fffd} LeafPeek tries it again. If that does not help, load the page anew.");
     assert!(played.log("plugins/three").contains("crashed: was ended: a\u{fffd}"));
 
     // Without any words it is gone all the same

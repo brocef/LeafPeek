@@ -82,7 +82,7 @@ fn after_five_minutes_without_an_end_there_is_no_pause_again() {
 
 #[test]
 fn while_a_plugin_from_a_file_runs_ours_come_back_at_once_and_it_is_stopped_first() {
-    for how in [End::Silent, End::Hangs] {
+    for how in [End::Silent, End::Itself] {
         let mut played = Played::with_a_file();
         // Files that do not run are left as they are
         assert_eq!(played.ends(ANALYZER, how, 1000.0), [(COUNTER, OTHERS), (ANALYZER, AT_ONCE)]);
@@ -93,6 +93,15 @@ fn while_a_plugin_from_a_file_runs_ours_come_back_at_once_and_it_is_stopped_firs
         // None of these lengthened a pause
         assert_eq!([2000.0, 2010.0].map(|at| played.silent(ANALYZER, at)[0].1), [0.0, 5.0].map(Then::Again));
     }
+}
+
+/// Its guard answers, so the process that all share lives.
+#[test]
+fn a_hang_of_ours_blames_nobody_else_and_has_its_pauses() {
+    let mut played = Played::with_a_file();
+    let found: Vec<_> = (0..7).map(|number| played.ends(ANALYZER, End::Hangs, 1000.0 + 100.0 * f64::from(number))).collect();
+    assert_eq!(found, [0.0, 5.0, 15.0, 30.0, 60.0, 60.0, 60.0].map(|pause| vec![(ANALYZER, Then::Again(pause))]));
+    assert!(played.all[COUNTER].runs);
 }
 
 #[test]

@@ -96,11 +96,18 @@ struct Makes {
     barred: Option<&'static str>,
     /// Whether that is known by now.
     ready: AtomicBool,
+    shuts_in: bool,
+    /// How often the plugin was subscribed to events.
+    subscribed: Arc<AtomicUsize>,
 }
 
 impl Starts for Makes {
     fn barred(&self, manifest: &Manifest) -> Option<String> {
         self.barred.filter(|_| self.ready(manifest)).map(str::to_owned)
+    }
+
+    fn shuts_in(&self, _: &Manifest) -> bool {
+        self.shuts_in
     }
 
     fn ready(&self, _: &Manifest) -> bool {
@@ -148,16 +155,30 @@ struct Besides {
     barred: Option<&'static str>,
     /// Whether plugins wait for `release`.
     held: bool,
+    /// Whether a page shuts them in.
+    shuts_in: bool,
 }
 
 fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
-    let Besides { collector, barred, held } = besides;
+    let Besides { collector, barred, held, shuts_in } = besides;
     let log: Log = Arc::new(Quiet);
     let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
     let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
-    let makes = Arc::new(Makes { runs: Mutex::default(), at_start: Mutex::default(), at_end: Arc::new(at_end), barred, ready: AtomicBool::new(true) });
+    let makes = Arc::new(Makes {
+        runs: Mutex::default(),
+        at_start: Mutex::default(),
+        at_end: Arc::new(at_end),
+        barred,
+        ready: AtomicBool::new(true),
+        shuts_in,
+        subscribed: Arc::default(),
+    });
+    let subscribed = makes.subscribed.clone();
     let given = Given {
-        subscribe: Arc::new(|_| Arc::new(NoEvents)),
+        subscribe: Arc::new(move |_| {
+            subscribed.fetch_add(1, Ordering::SeqCst);
+            Arc::new(NoEvents)
+        }),
         settings: Arc::new(|_| Vec::new()),
         plugin_log: Arc::new(|_| None),
         collector: collector.map(|(collector, _)| collector),
@@ -402,4 +423,25 @@ fn only_a_plugin_that_asked_for_every_picture_is_told_of_more_than_the_states() 
     assert_eq!(told(b"title: One\ncommand: [x]"), ["state", "state"]);
     let each = ["look and what is shown", "what is shown"];
     assert_eq!(told(b"title: One\ncommand: [x]\nevery_picture: true"), [each, each].concat());
+}
+
+/// What happens in the pause waits for its next run. A program is subscribed when it starts, as ever.
+#[test]
+fn one_that_is_shut_in_is_subscribed_again_as_soon_as_it_has_ended() {
+    for (shuts_in, in_the_pause) in [(true, 3), (false, 2)] {
+        let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", Besides { shuts_in, ..Besides::default() });
+        let step = |now| plugins.step(now, Object::new());
+        let subscribed = || makes.subscribed.load(Ordering::SeqCst);
+        step(0.0);
+        assert_eq!((makes.count(), subscribed()), (1, 1));
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        step(1.0);
+        step(2.0); // one of LeafPeek's own that is shut in starts at once the first time, a program after a second
+        assert_eq!((makes.count(), subscribed()), (2, 2));
+        makes.newest().crashed.store(true, Ordering::SeqCst);
+        step(3.0);
+        assert_eq!((makes.count(), subscribed()), (2, in_the_pause));
+        step(8.0);
+        assert_eq!((makes.count(), subscribed()), (3, 3), "once for each run");
+    }
 }
