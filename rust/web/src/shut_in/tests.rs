@@ -1168,3 +1168,19 @@ fn an_answer_about_a_file_holds_up_no_view_and_is_no_drawing() {
     assert!(played.waits(), "it still owes its drawing");
     assert!(played.draws(1, "now").view && !played.waits());
 }
+
+/// Neither while it owes a drawing, nor before it is ready.
+#[test]
+fn one_that_goes_on_asking_for_its_files_and_does_nothing_else_hangs_all_the_same() {
+    for ready in [true, false] {
+        let played = if ready { running(&["one"]) } else { Played::of(&[file("one", "")]) };
+        played.step();
+        let mut ended = Vec::new();
+        for _ in 0..10 {
+            assert_eq!(ended, [0; 0]);
+            played.wants(1, r#"{"type":"file","does":"list"}"#, b"");
+            ended.extend(ends(&Told { view: false, plugins: played.guard_answers(1, 1) }));
+        }
+        assert_eq!(ended, [1]);
+    }
+}

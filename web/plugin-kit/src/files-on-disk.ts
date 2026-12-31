@@ -12,13 +12,13 @@ export interface Disk {
     readFileSync(path: string): Uint8Array;
     renameSync(from: string, to: string): void;
     rmSync(path: string, how: { force: true }): void;
-    writeFileSync(path: string, bytes: Uint8Array, how: { flush: true }): void;
+    writeFileSync(path: string, bytes: Uint8Array, how: { flag: "wx"; flush: true }): void;
   };
   path: { join(...parts: string[]): string };
 }
 
-/** What stands behind a file's name while it is written. No file of a plugin's can be called so. */
-const NEW = "~";
+/** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
+const NEW = "~new";
 /** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 const [TRIES, PAUSE] = [40, 50];
 const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
@@ -51,10 +51,21 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     }
   }
 
+  /** What a program left that was ended in the middle of a write. */
+  function clear(): void {
+    try {
+      for (const name of fs.readdirSync(folder)) if (name.endsWith(NEW) && !wrongName(name.slice(0, -NEW.length))) fs.rmSync(at(name), { force: true });
+    } catch {
+      // There is no folder yet, or somebody holds the file. It is no file of the plugin's, and the next write takes it away
+    }
+  }
+
   async function replace(name: string, bytes: Uint8Array): Promise<void> {
     fs.mkdirSync(folder, { recursive: true });
+    // Whatever lies there goes, and only a file that is new is written: through a link the bytes would land in another folder
+    await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
     try {
-      fs.writeFileSync(at(name + NEW), bytes, { flush: true });
+      fs.writeFileSync(at(name + NEW), bytes, { flag: "wx", flush: true });
       await patiently(() => fs.renameSync(at(name + NEW), at(name)));
     } catch (error) {
       fs.rmSync(at(name + NEW), { force: true });
@@ -62,6 +73,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     }
   }
 
+  clear();
   return async (wanted) => {
     try {
       const there = list(), refused = refusal(wanted, there);

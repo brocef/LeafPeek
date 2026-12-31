@@ -142,10 +142,36 @@ describe("on a disk", () => {
   test("what a program left that was ended in the middle is no file of the plugin's, and is written over", async () => {
     const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
     await files.write("a.txt", "old");
-    fs.writeFileSync(join(folder, "a.txt~"), "ha");
+    fs.writeFileSync(join(folder, "a.txt~new"), "ha");
     expect([await files.list(), await files.read("a.txt")]).toEqual([[{ name: "a.txt", size: 3 }], "old"]);
     await files.write("a.txt", "new");
     expect([all(folder), await files.read("a.txt")]).toEqual([["a.txt"], "new"]);
+  });
+
+  test("what was left is gone at the next start, and nothing else", async () => {
+    const folder = onADisk();
+    fs.mkdirSync(folder);
+    for (const name of ["a.txt", "a.txt~new", "b.txt~new", "a.txt~", "Notes~new"]) fs.writeFileSync(join(folder, name), "x");
+    onDisk(disk, folder, never);
+    expect(all(folder)).toEqual(["Notes~new", "a.txt", "a.txt~"]);
+    onDisk(disk, join(folder, "none"), never); // no folder yet, and none is made
+    expect(all(folder)).toHaveLength(3);
+  });
+
+  /** On Windows only some accounts may make a link to a file. */
+  const links = (() => { const folder = onADisk(); fs.mkdirSync(folder); try { fs.symlinkSync(join(folder, "x"), join(folder, "y")); return true; } catch { return false; } })();
+  test.skipIf(!links)("nothing is written through a link that lies where the new file is made, not even through one that comes at the last moment", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), lays = () => fs.symlinkSync(outside, join(folder, "a.txt~new"));
+    const { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    fs.writeFileSync(outside, "somebody's");
+    lays();
+    await files.append("a.txt", "er");
+    expect([all(folder), await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual([["a.txt"], "older", "somebody's"]);
+    const rmSync = (at: string, how: object) => { fs.rmSync(at, how); if (!fs.existsSync(join(folder, "late"))) { fs.writeFileSync(join(folder, "late"), ""); lays(); } };
+    const { files: late } = filesIn(onDisk({ ...disk, fs: { ...fs, rmSync } } as unknown as Disk, folder, never));
+    await expect(late.write("a.txt", "new")).rejects.toThrow("(EEXIST)");
+    expect([await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual(["older", "somebody's"]);
   });
 
   test("a file that another program holds for a moment is waited for, and one that it keeps is told", async () => {

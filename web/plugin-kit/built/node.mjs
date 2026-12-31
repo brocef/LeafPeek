@@ -13,7 +13,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// af53e9d57ec8199e80108514df50ee54feb3328143b6fd44e16426f1fb0f7a49 web/plugin-kit/src/files-on-disk.ts
+// 9e5884bc1f49c7905774185f6c1f73c3a81adec8320cebb1d48801df8c6fb794 web/plugin-kit/src/files-on-disk.ts
 // 7410a92b62ec9cc2db91b60ac75cb9f3002a1daa3248aa5b4f17f4dbc050e972 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 93ae69ccb3b6b5e550ca37338d540b72c0ae4249946dc0ba5b68cb068bd6af7b the rest of this file
+// be8cbcc3d8a8767f1651729cfc3ddf5e2d6e356b043ee3dc5bd3aeae8c5b7c86 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -398,8 +398,8 @@ function filesIn(folder) {
 	};
 }
 // src/files-on-disk.ts
-/** What stands behind a file's name while it is written. No file of a plugin's can be called so. */
-var NEW = "~";
+/** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
+var NEW = "~new";
 /** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 var [TRIES, PAUSE] = [40, 50];
 var codeOf = (error) => String(error?.code ?? "");
@@ -438,16 +438,27 @@ function onDisk({ fs, path }, folder, after) {
 			await new Promise((over) => after(over, PAUSE));
 		}
 	}
+	/** What a program left that was ended in the middle of a write. */
+	function clear() {
+		try {
+			for (const name of fs.readdirSync(folder)) if (name.endsWith(NEW) && !wrongName(name.slice(0, -4))) fs.rmSync(at(name), { force: true });
+		} catch {}
+	}
 	async function replace(name, bytes) {
 		fs.mkdirSync(folder, { recursive: true });
+		await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
 		try {
-			fs.writeFileSync(at(name + NEW), bytes, { flush: true });
+			fs.writeFileSync(at(name + NEW), bytes, {
+				flag: "wx",
+				flush: true
+			});
 			await patiently(() => fs.renameSync(at(name + NEW), at(name)));
 		} catch (error) {
 			fs.rmSync(at(name + NEW), { force: true });
 			throw error;
 		}
 	}
+	clear();
 	return async (wanted) => {
 		try {
 			const there = list(), refused = refusal(wanted, there);
