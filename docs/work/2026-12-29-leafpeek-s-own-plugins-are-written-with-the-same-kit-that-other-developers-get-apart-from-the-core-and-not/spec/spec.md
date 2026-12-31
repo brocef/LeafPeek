@@ -106,6 +106,8 @@ The checksum is that of the one script in the file (in the measurement `'unsafe-
 
 **The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit, over http and over https. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy **in place of** the one for the reader's files. A browser applies two policies both, and the older one forbids the frame's script. Tried: with both, the script did not run.
 
+**The site's header says `'unsafe-inline'` where the checksum stands above** (corrected in step 4c, 30 December 2026). Caddy cannot work out a checksum, and its volume can hold two versions whose scripts differ. The file itself holds a policy with the checksum, and the browser holds to both, so still no other script runs there. A test changes the script and sees that it does not run. The library's own server sends the checksum as before.
+
 **Why a worker inside the frame, and not the frame alone.** Four reasons:
 
 - **WebRTC,** a way for browsers to talk directly, gets out of the frame's document in spite of the policy. Measured in Chromium and in WebKit: packets arrived. In the worker it does not exist.

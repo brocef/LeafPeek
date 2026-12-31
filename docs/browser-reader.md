@@ -131,6 +131,7 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 - **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
 - **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
 - **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
+- **A server that cannot work out a checksum** may write `'unsafe-inline'` in the header in its place. The browser holds to the file's own policy as well, and that one names the checksum, so no other script runs. Leave out nothing else.
 
 **Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it.
 

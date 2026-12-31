@@ -252,7 +252,8 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 **This comes before 4d and not with the spec's step 8.** Once Party Quester changes over, the site itself needs a frame for it. What waits for step 8 is only the loading of strangers' files.
 
-- **Changed in `official-web-app/`:** `shared/reader-files.ts` (one policy for `plugin-frame.html`, in place of that for the other files), `shared/policy.ts` (`frame-src` with that one file), `Caddyfile` (both, in the same words).
+- **Changed in `official-web-app/`:** `shared/reader-files.ts` (one policy for `plugin-frame.html`, in place of that for the other files), `shared/policy.ts` (`frame-src` with that one file), `Caddyfile` (both, in the same words). Also `proxy.ts`, which knows the version and the address, and `shared/version.ts`, so that open pages learn of a changed policy.
+- **Corrected while building:** the header has `'unsafe-inline'` in the place of the checksum, which stands in the file itself (the spec's section 1 says why).
 - **Tests there:** `test/plain/reader-files.test.ts`, `test/plain/policy.test.ts`, `test/container/compose.test.ts` and `test/two-builds/site.test.ts` (one policy and not two), and new `test/browser/plugin-ways-out.test.ts`, which runs the hostile plugin of 3a under the site's real policy with a signed-in player.
 - **By hand, by an agent:** the same hostile plugin in Firefox and in WebKit, with the result in `docs/compatibility.md`. The spec asks for it before step 8. It is done here, because from 4d on our own plugin needs the frame in every browser that a player uses.
 - **If a browser fails to shut it in or to run it:** the site says there that plugins do not run, and this goes to the owner before a deployment.

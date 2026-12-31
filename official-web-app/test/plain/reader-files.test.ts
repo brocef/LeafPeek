@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { latestIn, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
+import { FRAME, latestIn, policyOf, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 let folder: string;
@@ -25,7 +25,7 @@ const ask = (url: string, { method = "GET", host = "play.example", etag }: { met
 const GONE = { status: 404, headers: { "cache-control": "no-store" } };
 
 describe("a file", () => {
-  it.each(Object.keys(oneOfEach("v1")).filter((name) => name !== "worker.js"))("%s is kept for a year, with the policy of its own folder", (name) => {
+  it.each(Object.keys(oneOfEach("v1")).filter((name) => !["worker.js", FRAME].includes(name)))("%s is kept for a year, with the policy of its own folder", (name) => {
     const answer = ask(`/reader/v1/${name}`)!;
     expect(answer).toMatchObject({ status: 200, headers: {
       "cache-control": "public, max-age=31536000, immutable",
@@ -39,6 +39,20 @@ describe("a file", () => {
     expect(ask("/reader/v1/worker.js")!.headers).toMatchObject({ "cache-control": "no-cache", "x-content-type-options": "nosniff",
       "content-type": "text/javascript; charset=utf-8", "content-security-policy": ask("/reader/v1/part.mjs")!.headers["content-security-policy"] });
     expect(ask("/reader/v1/my.worker.js")!.headers["cache-control"]).toContain("immutable");
+  });
+
+  it("plugin-frame.html has a policy of its own in the place of the other files', and the browser asks for it each time too", () => {
+    const { headers } = ask(`/reader/v1/${FRAME}`)!;
+    expect(headers).toMatchObject({ "cache-control": "no-cache", "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts" });
+    expect(ask(`/reader/v1/${FRAME}?x`)!.headers).toEqual(headers);
+  });
+
+  it("the Caddyfile has both policies in the same words, and no third; test/container/compose.test.ts asks Caddy itself", () => {
+    const caddy = readFileSync(new URL("../../Caddyfile", import.meta.url), "utf8");
+    const theirs = [...caddy.matchAll(/^\s*header (\S+) Content-Security-Policy "(.*)"$/gm)].map(([, which, policy]) => [which, policy]);
+    expect(theirs).toEqual([["@frame", policyOf("{hostport}", "{re.version.1}", FRAME)], ["@loads", policyOf("{hostport}", "{re.version.1}")]]);
+    expect(caddy.replace(/^\s*#.*$/gm, "").match(/Content-Security-Policy/g)).toHaveLength(2);
   });
 
   it("when the browser has it already, the answer is 304 with the same headers, and no file", () => {
@@ -85,7 +99,7 @@ describe("the rules of next.config.mjs", () => {
   it("are one for each file that is given out, by its name, with the headers of the answer above", () => {
     const names = Object.keys(oneOfEach("v1")).map((name) => `/reader/v1/${name}`);
     expect(rules().map(({ source }) => source).filter((source) => source.startsWith("/reader/v1/")).sort()).toEqual(names.sort());
-    for (const source of ["/reader/v1/worker.js", "/reader/v1/code.wasm", "/reader/1.0.0-beta_2/worker.js"]) {
+    for (const source of ["/reader/v1/worker.js", `/reader/v1/${FRAME}`, "/reader/v1/code.wasm", "/reader/1.0.0-beta_2/worker.js"]) {
       const { etag: _, ...ours } = ask(source)!.headers;
       expect(headers(source), source).toEqual(ours);
     }
