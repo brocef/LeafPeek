@@ -63,8 +63,9 @@ impl Page {
         self.reader.as_ref().ok_or_else(|| "LeafPeek has not been started".to_owned())
     }
 
-    /// Makes the reader. What the browser kept must be back in its folder before (`file_back`). `plugins`: the files of those that the page shuts in.
-    fn start(&mut self, system: &str, checking: bool, plugins: &[&str]) -> Result<(), String> {
+    /// Makes the reader. What the browser kept must be back in its folder before (`file_back`). `plugins`: the files of those that the page shuts in. `ours`: the numbers of those among them that come with
+    /// LeafPeek. `anew`: it takes the place of one that broke.
+    fn start(&mut self, system: &str, checking: bool, plugins: &[&str], ours: &[i64], anew: bool) -> Result<(), String> {
         if self.reader.is_some() {
             return Err("LeafPeek was started before".to_owned());
         }
@@ -85,7 +86,7 @@ impl Page {
             seconds: Arc::new(move || date() / 1000.0),
             web_page: true,
         };
-        let (manifests, numbers) = plugins::with_files(plugins, &log)?;
+        let (manifests, numbers) = plugins::with_files(plugins, ours, &log)?;
         self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
@@ -101,6 +102,9 @@ impl Page {
             system: system.to_owned(),
             checking,
         })?);
+        if let Some(reader) = self.reader.as_ref().filter(|_| anew) {
+            reader.rest_plugins();
+        }
         Ok(())
     }
 
@@ -112,7 +116,9 @@ impl Page {
         match name.text().unwrap_or_default() {
             "start" => {
                 let plugins: Vec<&str> = given.get(2).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
-                self.start(text(given, 0)?, given.get(1) == Some(&Json::Bool(true)), &plugins).and_then(|()| nothing())
+                let ours: Vec<i64> = given.get(3).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::whole).collect();
+                let is = |at: usize| given.get(at) == Some(&Json::Bool(true));
+                self.start(text(given, 0)?, is(1), &plugins, &ours, is(4)).and_then(|()| nothing())
             }
             "shared_from" => {
                 self.started()?.shared_from(text(given, 0)?, given.get(1).and_then(Json::text));
@@ -131,6 +137,7 @@ impl Page {
             "hand" => Ok(self.started()?.hand(text(given, 0)?, text(given, 1)?).to_string()),
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
+            "guard_answered" => self.guard_answered(given),
             "close" => {
                 self.started()?.close();
                 nothing()
@@ -144,8 +151,17 @@ impl Page {
         self.after(|shut_in| shut_in.heard(channel, text))
     }
 
+    /// The guard of such a plugin has answered since it was last asked: the number of its channel.
+    fn guard_answered(&self, given: &[Json]) -> Result<String, String> {
+        let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
+        if let Some(shut_in) = &self.shut_in {
+            shut_in.guard_answered(channel);
+        }
+        Ok(String::new())
+    }
+
     /// Such a plugin does not run any more: the number of its channel, how it went, why, and what it had written before it was ready. The last two can be the plugin's
-    /// own words. Whatever is in them, this never fails over them: the plugin would count as running for ever.
+    /// own words. For one that is silent, for how many seconds, as the fifth. Whatever is in them, this never fails over them: the plugin would count as running for ever.
     fn plugin_gone(&self, given: &[Json]) -> Result<String, String> {
         let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
         let why = given.get(2).and_then(Json::mended_text).unwrap_or("LeafPeek was not told why".into());
@@ -153,6 +169,7 @@ impl Page {
             "could not start" => Gone::CouldNotStart(&why, given.get(3).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::mended_text).collect()),
             "not loaded" => Gone::NotLoaded(&why),
             "ended" => Gone::Ended(&why),
+            "silent" => Gone::Silent(given.get(4).and_then(Json::number).filter(|seconds| *seconds >= 0.0).unwrap_or_default()),
             other => return Err(format!("LeafPeek knows no end {other:?} of a plugin")),
         };
         self.after(|shut_in| shut_in.gone(channel, &gone))

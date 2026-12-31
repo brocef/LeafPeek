@@ -36,6 +36,10 @@ impl Either {
 }
 
 impl Starts for Either {
+    fn shuts_in(&self, manifest: &Manifest) -> bool {
+        self.outside.runs(manifest)
+    }
+
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         self.of(start.manifest).start(start)
     }

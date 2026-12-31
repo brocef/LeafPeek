@@ -42,6 +42,8 @@ export interface ViewPlugin {
   on: boolean;
   /** The problem it has, or "" when none. */
   problem: string;
+  /** How often LeafPeek has started it again after it ended by itself or had to be ended, since the reader began. 0 also from a host that does not say it. */
+  started_again: number;
   own_page: boolean;
   /** Its settings' values, `started` included. */
   settings: Dict;
@@ -157,6 +159,8 @@ function dict(value: Json): Dict {
   return isDict(value) ? value : {};
 }
 
+const again = (count: Json): number => (within(count, BIGGEST) && Number.isInteger(count) && count > 0 ? count : 0);
+
 function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
@@ -164,7 +168,7 @@ function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
-    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
+    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }

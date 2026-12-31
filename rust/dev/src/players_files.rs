@@ -388,13 +388,16 @@ mod tests {
     }
 
     /// The lock is that of a LeafPeek: `files::Disk` takes it as `leafpeek run` does.
+    ///
+    /// Here and below, no list has looked at the file before it is held. A list locks what it looks at for a moment, and a program that another test is starting then holds that
+    /// too, until it is loaded.
     #[test]
     fn beside_a_leafpeek_that_runs_a_change_in_its_data_folder_is_told_and_is_no_failure() {
         use files::Files;
 
         let home = Home::new("runs");
         assert!(!home.listed().data[0].runs, "a file that nobody holds says nothing");
-        let held = files::Disk.hold(&home.0.join("LeafPeekData/running.lock"), false).unwrap();
+        let held = files::Disk.hold(&home.0.join("LeafPeekData/settings.lock"), true).unwrap();
         let before = home.listed();
         home.write("LeafPeekData/logs/core.log", "one line more");
         drop(held);
@@ -486,7 +489,7 @@ mod tests {
 
         let home = Home::new("afterwards");
         let before = home.listed();
-        let _held = files::Disk.hold(&home.0.join("LeafPeekData/running.lock"), false).unwrap();
+        let _held = files::Disk.hold(&home.0.join("LeafPeekData/settings.lock"), true).unwrap();
         home.write("LeafPeekData/settings/core.yaml", "a: 12");
         let after = before.again();
         assert!(after.data[0].runs && after.since(&before).is_some_and(|(_, fails)| fails));

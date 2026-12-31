@@ -1,13 +1,13 @@
 //! A plugin while a run is played: what stands around it, what it is told, and what became of that.
 
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use files::{Files, Memory};
 use market::analyzer::Analyzer;
+use market::proof::folder::Folder;
 use market::proof::watched::Watched;
 use plugin::{Around, Runner};
 use tracker::{Outside, Progression};
@@ -83,31 +83,14 @@ pub struct Became {
 
 type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
 
-/// The Market Analyzer's folder, on the disk since SQLite reads and writes it itself.
-struct OnDisk(PathBuf);
-
-impl OnDisk {
-    fn new() -> Result<Self, String> {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("leafpeek-played-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir_all(&folder).map_err(|error| files::said(&error, &folder))?;
-        Ok(Self(folder))
-    }
-}
-
-impl Drop for OnDisk {
-    fn drop(&mut self) {
-        _ = std::fs::remove_dir_all(&self.0); // the system clears what cannot be removed
-    }
-}
-
 pub struct Playing {
     of: Of,
     web: bool,
     // The plugin and what watches its database go before the folder, which Windows could not remove else
     send: Option<Send>,
     watched: Option<Watched>,
-    on_disk: Option<OnDisk>,
+    /// The Market Analyzer's folder, on the disk since SQLite reads and writes it itself.
+    on_disk: Option<Folder>,
     in_memory: Memory,
     /// The rows of a database that was laid.
     known: Option<Json>,
@@ -122,7 +105,7 @@ impl Playing {
     pub fn new(of: Of, web: bool) -> Result<Self, String> {
         let in_memory = Memory::new(|| 0.0);
         in_memory.make_folders(Path::new(of.folder())).map_err(|error| error.to_string())?;
-        let on_disk = if of == Of::Market { Some(OnDisk::new()?) } else { None };
+        let on_disk = if of == Of::Market { Some(Folder::new("played")?) } else { None };
         let (date, clock, log) = Default::default();
         Ok(Self { of, web, send: None, watched: None, on_disk, in_memory, known: None, held: Object::new(), date, clock, log })
     }
@@ -150,7 +133,7 @@ impl Playing {
 
     fn lay(&self, laid: &Object) -> Result<(), String> {
         if let Some(folder) = &self.on_disk {
-            return self.lay_on_disk(&folder.0, laid);
+            return self.lay_on_disk(folder.path(), laid);
         }
         let said = |error: std::io::Error| error.to_string();
         for (name, what) in laid.iter() {
@@ -236,7 +219,7 @@ impl Playing {
         if kind == "hello" {
             self.send = Some(self.started());
             if let (Some(folder), Json::Object(message)) = (&self.on_disk, &mut message) {
-                message.set("data_folder", folder.0.to_string_lossy().into_owned());
+                message.set("data_folder", folder.path().to_string_lossy().into_owned());
             }
         }
         let mut sent = self.send.as_mut().ok_or("a message before the first hello")?(&message)?;
@@ -248,7 +231,7 @@ impl Playing {
         self.held = self.holds()?;
         self.held.iter().filter(|(name, what)| before.get(name) != Some(*what)).for_each(|(name, what)| files.set(name, what.clone()));
         before.names().filter(|name| !self.held.has(name)).for_each(|name| files.set(name, Json::Null));
-        let database = self.on_disk.as_ref().map(|folder| folder.0.join(DATABASE)).filter(|path| self.watched.is_none() && path.is_file());
+        let database = self.on_disk.as_ref().map(|folder| folder.path().join(DATABASE)).filter(|path| self.watched.is_none() && path.is_file());
         if let Some(path) = database {
             self.watched = Some(Watched::new(&path, self.known.as_ref())?);
         }
