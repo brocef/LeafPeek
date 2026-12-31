@@ -4,7 +4,7 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/overlay
-Gaps: It was tried in Chromium only, with made-up pictures and a made-up canvas, not
-  yet at the real site with the game. No version gives out the overlay as a program
+Gaps: With the running game it was tried on Windows alone, with a copy of the site on
+  the same computer, and not yet at the real site or on a Mac. No version gives out the overlay as a program
   of its own yet; it comes with the next one. On the overlay there are no Capture,
   no pictures of items, and no report of a problem on the site.

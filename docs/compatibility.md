@@ -171,13 +171,13 @@ The program `leafpeek-overlay` draws on the game what a page in Chrome or Edge o
 | macOS 27, on a Mac with an M1 processor or later | Supported | The system on which it is built and its tests run (27.3.1). There macOS gives the names of the programs that own windows without any permission, and by them the overlay finds the game: measured with small programs that had no permission. **With the running game it was not tried yet.** | [the measurement][overlay-measured], [the program's tests][t-overlay-program] |
 | macOS 26 and older | Untested | They may keep the programs' names from the overlay. Then it cannot find the game's window, and says so. | [names.rs][t-overlay-names] |
 | A Mac with an Intel processor | Not supported | There is no program for it. | |
-| Windows 11 on an Intel or AMD processor | Supported | Its tests pass there. **With the running game it was not tried yet.** | [the program's tests][t-overlay-program] |
+| Windows 11 on an Intel or AMD processor | Supported | Its tests pass there, and the owner used it over the running game on 31 December 2026. | [the program's tests][t-overlay-program], [the owner's try][overlay-tried] |
 | Windows 10, version 2004 or later; Windows 11 on Arm | Untested | | |
 | Linux | Not supported | It cannot draw over the game there. | [computer.rs][t-overlay-computer] |
 
 | Situation | Mark | Note | Evidence |
 |---|---|---|---|
-| Beside the official web app in Chrome or Edge, with the game in full screen | Untested | The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. The owner's check with the site and the game is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [overlay.test.mjs][t-overlay-page] |
+| Beside the official web app in Chrome or Edge, with the game in full screen | Untested | The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. On 31 December 2026 the owner used it on Windows with the running game and a copy of the site on the same PC, and said that it all works. Whether the game was in full screen or in a window then is not on record. On a Mac that check is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [overlay.test.mjs][t-overlay-page], [the owner's try][overlay-tried] |
 | The same with the game in a window, on a Mac | Untested | As above, but not tried in Chrome or Edge themselves. | [overlay.test.ts][t-site-overlay] |
 | The same with the game in a window, on Windows | Untested | The overlay draws only when Chrome's picture has the size of the window's visible frame, within 2 pixels. Whether it has was not measured. If not, nothing is drawn on the game, and the overlay says that the picture does not fit. | [design.md][design] (12.8) |
 | Exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless. | [overlay][cap-overlay], [design.md][design] (5.3a) |
@@ -390,6 +390,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [displays]: displays.md
 [cap-overlay-program]: capabilities/tools/overlay-program/description.md
 [overlay-measured]: work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/spec/spec.md
+[overlay-tried]: work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/comments/20261231T154005Z.md
 [t-overlay-program]: ../rust/overlay-program/tests/
 [t-overlay-names]: ../rust/overlay-program/src/names.rs
 [t-overlay-computer]: ../rust/overlay-program/src/computer.rs
