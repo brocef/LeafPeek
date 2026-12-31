@@ -1,5 +1,7 @@
 # Plan: the overlay is the one program on a player's computer
 
+**No release from a `main` that has step 9 and lacks steps 11 and 12.** `leafpeek overlay` is gone with step 9, and `tools/build-program.mjs` does not build `leafpeek-overlay` before step 11. A release from between would give players no overlay for the page.
+
 The spec beside this says what and why. Here is in which order, in which files, and what proves each step.
 
 **One item with steps, no child items.** The steps are only worth something together, and most are pure moves. Each step has its own branch, `overlay-alone-<step>`, and is merged into `main` by itself.
@@ -177,7 +179,7 @@ Built on the Windows PC, by the list that T1 left.
   - `src/opens.rs`: what each button answers (`Targets::Page`), and the one place that calls `open_address`, for the two addresses of the spec.
   - *Added while building:* `computer.rs` (what the system gives), `ports.rs` (the port on Windows), `join.rs` and `drawing.rs` (parts of `elsewhere.rs`) and `names.rs`. `desktop.rs` moved from `rust/system` to `rust/leafpeek`, so that the overlay does not hold it.
 - **`rust/link/src/port.rs`** (a person looks at it): `served` asks 127.0.0.1 alone, so that the overlay holds no code that asks another address. `rust/server/src/quiet_server.rs` asks for the home network's address itself.
-- **`rust/windows/src/open.rs`** (a person looks at it): a thread that opens an address is set up for Windows' component system (COM) first. It adds functions of `ole32.dll` to what the program names, for the check of step 11.
+- **`rust/windows/src/open.rs`** (a person looks at it): a thread that opens an address is set up for Windows' component system (COM) first, and the call waits until Windows is done (`ShellExecuteExW` with `SEE_MASK_NOASYNC`). `ole32.dll` is new among the program's libraries, for the check of step 11.
 - **`rust/leafpeek/`:** `leafpeek overlay` goes from `words.rs` and `program.rs`. `elsewhere.rs` keeps only what `run` uses, as `over_the_game.rs`. `rust/host/src/targets.rs` keeps only `Local`.
 - **The sentence for a macOS without names** is printed once and written into the log, by `nameless` of step 8. *Corrected while building:* it was to stand in the dock too. But the dock is drawn on the game's window, and without names that window is never found, so
   there is no place to draw it. `src/names.rs` says it when no window is found and the system names no program; the overlay goes on looking.
