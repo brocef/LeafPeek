@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/official-web-app/is-it-safe
+changed:
+  - leafpeek.capabilities/official-web-app/profile
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
