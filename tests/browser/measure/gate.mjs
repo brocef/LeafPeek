@@ -23,7 +23,8 @@ const START = 8; // pictures of a run that is only for the first drawing
 const SPAN = { many: 1500, every: 60 }, SHORT_SPAN = { many: 120, every: 20 }; // pictures of a run that is only for the memory, and after how many each it is counted. The browser clears up every two or three minutes at 5 pictures a second
 const AGAIN = 3; // refused runs of a whole measurement that are done once more. One more than that ends it
 const MB = 1024 * 1024;
-const LIMITS = { work: 2, view: 20, own: 5, memory1: 40, memory4: 120, first: 300 };
+/** Those of the spec. The memory for one plugin was 40 until 31 December 2026: measured were 40.7, of which an empty plugin already takes 34.7, and it does not go on growing. So the owner allowed 45. */
+const LIMITS = { work: 2, view: 20, own: 5, memory1: 45, memory4: 120, first: 300 };
 const VARIANTS = {
   rust: { copies: 0, words: "Rust" },
   again: { copies: 0, words: "Rust, a second time" },

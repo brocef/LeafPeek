@@ -254,10 +254,10 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - **The kit reads an item only when it is asked for** (`web/plugin-kit/src/items.ts`), and a web page gets the tables' texts in letters of one byte (`oneByte` in `tools/plugin-files.mjs`). Two trials of the gate then gave 35 and 37 MB for one plugin, and 85 and 84 for four. What a plugin asks for and gets is the same.
   - **The table's file now promises one item on each line** (docs/game-data.md). The kit gives the same answers for another form, with the memory of before.
   - **The kit and the tables are handed over as bytes and moved** (`bytesOf` in `web/library/src/reader/plugins/handed.ts`). As texts the frame, the guard and the browser each kept a copy.
-- **Measured on the Mac on 31 December 2026:** every limit of time holds, and that for four plugins' memory. **The one for a single plugin's memory does not:** 40.7 MB in the middle of a run, where 40 are allowed. The script counted once after 240 pictures before, which gave 42.06 without the bytes.
+- **Measured on the Mac on 31 December 2026:** every limit of time holds, and that for four plugins' memory. **The one for a single plugin's memory did not:** 40.7 MB in the middle of a run, where 40 were allowed. The script counted once after 240 pictures before, which gave 42.06 without the bytes.
   - What lies above some 30 MB is waste that the browser clears up every two or three minutes. It does not grow without end. An empty plugin comes to 34.7 in the middle.
   - What was tried against it and left out, with the reasons and all numbers, stands in the item's comments of that day. A shorter table is not expected to help, since the table is not what fills the memory.
-  - The limit is for the owner to decide.
+  - **The owner decided on 31 December 2026:** one plugin may take up to 45 MB in the middle of a run, in place of 40. An empty plugin already takes 34.7, and the memory does not go on growing. With that every limit of the gate holds, and 4d can begin.
 - **Where:** the Mac and the Windows PC, in Chrome, with the window behind another one.
 - **The numbers of the spec's section 11,** with the computers and the date, are a comment on this item.
 - **If all hold:** 4d, the trial for the Market Analyzer, and the other plugins can go on.
