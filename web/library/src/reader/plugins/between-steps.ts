@@ -18,10 +18,19 @@ export class BetweenSteps {
   /** The text to hand over now, or null for a drawing that waits for the next step. A newer one takes its place. */
   takes(text: string): string | null {
     this.#letters += text.length;
-    if (this.#letters <= BETWEEN_STEPS || text.length <= SHORT) return text;
-    if (text.startsWith(LINE)) return LEFT_OUT;
+    const line = text.startsWith(LINE);
+    if (this.#letters <= BETWEEN_STEPS || text.length <= SHORT) {
+      if (!line) this.#newest = null; // an older drawing must not come after this one
+      return text;
+    }
+    if (line) return LEFT_OUT;
     this.#newest = text;
     return null;
+  }
+
+  /** Whether one waits. The plugin has answered then, though LeafPeek has not heard it yet. */
+  get waits(): boolean {
+    return this.#newest !== null;
   }
 
   /** A step begins: the drawing that waited. */

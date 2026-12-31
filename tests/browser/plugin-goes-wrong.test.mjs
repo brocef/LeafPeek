@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { COUNTS, DRAWS, OURS, isAgain, notHere, opened, plugin } from "./beside-the-reader.mjs";
 
 const skip = notHere();
+/** Milliseconds for which nothing that a plugin does may hold the reader up. */
+const LONGEST_HOLD = 100;
 /** They draw, and have been started again so often. */
 const back = (names, again) => (now) => names.every((name) => now[name].draws && now[name].on && now[name].again === again);
 const STOPPED = "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.";
@@ -12,17 +14,20 @@ const STOPPED = "Stopped, because other plugins ended while it ran. It may have 
 test("one of LeafPeek's own that loops without end is started again within 15 seconds, and the others and the reading go on", { skip }, async (t) => {
   // Each run loops at its fifth drawing
   const loops = 'let count = 0; const from = Date.now(); leafpeek.draw(() => { count += 1; if (count === 5) for (;;); return [{ type: "notice", text: String(count) }]; }); leafpeek.data(() => ({ count, from }));';
-  await opened(t, { ours: ["own_a", "own_b", "loops"], change: (its) => { its["loops.js"] = plugin("loops", `export default (leafpeek) => { ${loops} };`); } }, async ({ run, until, draws, state }) => {
-    await draws(["own_a", "own_b", "loops"]);
+  await opened(t, { ours: ["own_a", "counts", "loops"], change: (its) => { its["loops.js"] = plugin("loops", `export default (leafpeek) => { ${loops} };`); its["counts.js"] = plugin("counts", COUNTS); } }, async ({ run, until, draws, state }) => {
+    await draws(["own_a", "counts", "loops"]);
     const from = performance.now();
     await run("anew()");
+    const goesOn = run('grows("counts", 12)'); // more than the 10 seconds of the loop let through if it held up the others
     const again = await until(({ loops }) => loops.again === 1 && loops.draws, 30);
     t.diagnostic(`drew again ${((again - from) / 1000).toFixed(1)} s after its first drawing`);
     assert.ok(again - from < 16_500, "15 seconds, and the four drawings before the loop");
-    assert.deepEqual([state().own_a.again, state().own_b.again, state().own_a.draws, state().own_b.draws], [0, 0, true, true]);
+    assert.equal(isAgain(state(), ["own_a", "counts"]), 0);
+    await goesOn;
     const held = await run("held()"), log = await run("log()");
     t.diagnostic(`the reader was held up for ${held.toFixed(0)} ms at most`);
-    assert.ok(log.some((line) => line.includes("the plugin loops crashed: hangs: it left 10 questions in a row unanswered, a second apart, so it was ended; starting it again at once")), log.join("\n"));
+    assert.ok(held <= LONGEST_HOLD, `${held} ms`);
+    assert.ok(log.some((line) => line.includes("the plugin loops crashed: hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended; starting it again at once")), log.join("\n"));
   });
 });
 
@@ -41,6 +46,7 @@ test("a stranger's plugin that fills its memory, six times: LeafPeek's own draw 
     const held = await run("held()"), log = await run("log()"), pauses = log.filter((line) => /the plugin own_.* starting it again/.test(line));
     t.diagnostic(`all drew again ${took.map((time) => (time / 1000).toFixed(1)).join(", ")} s after the stranger's was started; the reader was held up for ${held.toFixed(0)} ms at most`);
     assert.ok(took.every((time) => time < 10_000), took.join());
+    assert.ok(held <= LONGEST_HOLD, `${held} ms`);
     assert.equal(pauses.length, 6 * OURS.length);
     assert.ok(pauses.every((line) => line.includes("starting it again at once")), pauses.join("\n"));
     assert.ok(changes.every((now) => OURS.every((name) => now[name].on)));
@@ -95,7 +101,6 @@ const THROUGH = `onmessage = ({ data, ports: [reader] }) => {
   reader.onmessage = ({ data }) => (typeof data === "string" ? worker.postMessage(data) : reader.postMessage({ answer: data.ask }));
   worker.postMessage(data.given);
 };`;
-const LONGEST_HOLD = 100; // milliseconds
 
 for (const guarded of [true, false]) {
   const names = Object.keys(ATTACKS).filter((name) => guarded || !["small", "longest"].includes(name)); // the browser would hand those to the reader itself
@@ -117,7 +122,7 @@ for (const guarded of [true, false]) {
         const [, why, problem] = ATTACKS[name];
         await run("anew()");
         await run(`click("${name}")`);
-        await until((now) => (why ? now[name].problem === `Title of ${name} stopped` : now[name].problem !== ""), 30);
+        await until((now) => (why ? now[name].problem === `Title of ${name} was ended: ${why}. It starts again 45 seconds after that.` : now[name].problem !== ""), 30);
         held[name] = await run("held()");
         if (why) assert.ok((await log()).some((line) => line.includes(`the plugin ${name} crashed: was ended: ${why}; starting it again in 45 seconds`)), `${name}: ${state()[name].problem}`);
         else assert.match(state()[name].problem, new RegExp(problem));
@@ -180,9 +185,25 @@ test("in a page behind another tab nothing is ended when the plugins' process st
   assert.equal(await standsStill(t, { times: 20 }), 0);
 });
 
+test("once the site no longer has the frame's file, a plugin that is started says so, and starts when it is there again", { skip }, async (t) => {
+  await opened(t, { ours: ["own_a"] }, async ({ run, until, draws, page }) => {
+    await draws(["own_a"]);
+    const name = Object.keys(page.files).find((one) => one.endsWith("/plugin-frame.html")), kept = page.files[name];
+    delete page.files[name];
+    await run('turn("own_a", false)');
+    await until(({ own_a: own }) => !own.on, 30);
+    await run('turn("own_a", true)');
+    await until(({ own_a: own }) => own.problem.includes("could not be loaded"), 30);
+    assert.match((await run("plugins()")).own_a.problem, /^Title of own_a could not be loaded: plugin-frame\.html could not be loaded \(404\)\. LeafPeek tries it again\. If that does not help, load the page anew\.$/);
+    page.files[name] = kept;
+    await run("forward(200)");
+    await until(back(["own_a"], 0), 60); // it had not run, so it was not started again
+  });
+});
+
 test("the control: without the new guard's word some of LeafPeek's own are started again there though nothing has ended", { skip: still }, async (t) => {
   const change = (its) => {
-    const name = "lib/reader/plugins/watch.js", text = String(its[name]), changed = text.replace("const ROUNDS = 3;", "const ROUNDS = 0;");
+    const name = "lib/reader/plugins/watch.js", text = String(its[name]), changed = text.replace(/(this\.#trial = trial;\s+)guard\.ask\(\);/, "$1this.#judges(trial);");
     assert.notEqual(changed, text);
     its[name] = changed;
   };

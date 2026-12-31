@@ -230,7 +230,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
         failed: (why, log) => gone("could not start", why, log),
         notLoaded: (why) => gone("not loaded", why),
         ended: (why) => gone("ended", why),
-        lives: () => comes(() => (reader.guard_answered(id), "")),
+        lives: () => { if (!its.waits) comes(() => (reader.guard_answered(id), "")); },
         silent: (seconds) => gone("silent", "", [], seconds),
       }));
     }

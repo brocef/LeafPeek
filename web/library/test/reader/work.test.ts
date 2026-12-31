@@ -122,10 +122,10 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   // Of a flood of drawings the first 8 are handed over at once, and of the others the newest with the next step
   const drawing = (number: number) => String(number).padEnd(900_000, "x");
   for (let number = 10; number < 30; number += 1) first.port.postMessage(drawing(number));
-  first.port.postMessage("short");
+  first.port.postMessage('{"type":"log","line":"x"}'); // a short line passes it, and a short drawing would take its place
   const numbers = () => heard.map(([, , text]) => text.slice(0, 5)).slice(2);
   await until(() => heard.length === 12);
-  expect(numbers()).toEqual([...["10", "11", "12", "13", "14", "15", "16", "17"].map((number) => `${number}xxx`), "short", "29xxx"]);
+  expect(numbers()).toEqual([...["10", "11", "12", "13", "14", "15", "16", "17"].map((number) => `${number}xxx`), '{"typ', "29xxx"]);
   heard.length = 2;
 
   // LeafPeek breaks over the next one. What the old plugin sent after it is dropped, and the new one has the same number

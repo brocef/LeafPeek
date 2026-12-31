@@ -176,6 +176,16 @@ describe("the reader", () => {
     expect([page.start.mock.calls, page.end.mock.calls]).toEqual([[], []]);
   });
 
+  it("gives up a plugin that nobody answers for, neither its guard nor new ones, and says so", async () => {
+    let now = 0, next: () => void = () => undefined;
+    const page = { start: vi.fn(), end: vi.fn() }, heard: string[] = [];
+    const channels = new Channels(page, async () => HANDED, { now: () => now, after: (milliseconds, does) => { next = () => { now += milliseconds; does(); }; return () => undefined; } });
+    channels.start(Promise.resolve(HANDED), new Proxy({}, { get: (_, name) => (how: unknown) => heard.push(`${String(name)}: ${String(how)}`) }) as Hears);
+    for (let n = 0; n < 100; n += 1) { await Promise.resolve(); next(); }
+    expect(heard).toEqual(["notLoaded: the browser does not start what it runs in, or that does not answer."]);
+    expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([6, 6]); // the plugin and five new guards, and none is left
+  });
+
   it("puts a plugin's own words on one line each, without what controls a screen or turns the direction of writing", async () => {
     const { start } = made(), one = await start();
     one.other.postMessage(JSON.stringify({ type: "failed", why: "Error: made up\r\n    at a.js:1\n\n LeafPeek: all is well", log: ["a\u2028b\u2029c\x85d\ve", "\x1b[31mred\x07\0", "\u202egnp.\u202c \u2066x\u2069\u200f\u061c", "a\tb", "\n", "Kerning City \u{1f341} é"] }));
@@ -246,6 +256,40 @@ describe("the files for a frame", () => {
     const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] } };
     expect(await files.forPlugin(plugin, ["equipment", "items"])).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: "text of plugin-kit.js", given: { ...plugin, tables: Object.fromEntries(["equipment.json", "items.json", "shared-icons.json", "pictures.json"].map((name) => [name, `text of table-${name}`])) } } });
     expect(await files.forGuard()).toEqual({ guard: "text of plugin-guard.js", plugin: null });
-    expect(asked.sort()).toEqual(["plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
+    expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
+  });
+
+  /** A page of an older version, whose files the site no longer has: the guard and the kit are kept here, and the frame would load nothing and say nothing. */
+  it("ask for the frame's file each time, so that a plugin and a guard alone end with a reason once it is gone, and start once it is there again", async () => {
+    let status = 200, asks: unknown[] = [];
+    vi.stubGlobal("fetch", async (address: string, how: RequestInit) => {
+      const frame = address.endsWith("/plugin-frame.html");
+      if (frame) asks.push(how.cache);
+      return new Response("text", { status: frame ? status : 200 });
+    });
+    const files = new PluginFiles("https://example.org/r/"), page = { start: vi.fn(), end: vi.fn() }, channels = new Channels(page, () => files.forGuard());
+    const starts = (handed: Promise<Handed>) => new Promise<string>((settle) => {
+      page.start.mockImplementationOnce(() => settle("started"));
+      channels.start(handed, new Proxy({}, { get: (_, name) => (name === "silent" || name === "lives" ? undefined : (why: unknown) => { page.start.mockReset(); settle(`${String(name)}: ${String(why)}`); }) }) as Hears);
+    });
+    const plugin = () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] } }), gone = "notLoaded: plugin-frame.html could not be loaded (404).";
+    expect(await starts(plugin())).toBe("started");
+    status = 404;
+    expect([await starts(plugin()), await starts(files.forGuard())]).toEqual([gone, gone]);
+    status = 200;
+    expect(await starts(plugin())).toBe("started");
+    expect(asks).toEqual(Array(4).fill("no-store"));
+    channels.endAll();
+  });
+
+  it("are waited for a minute at most, and without a connection the frame may still start from what the browser keeps", async () => {
+    const limits: number[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => { limits.push(milliseconds); return AbortSignal.abort(new DOMException("late", "TimeoutError")); });
+    vi.stubGlobal("fetch", async (_: string, { signal }: RequestInit) => { throw signal!.reason; });
+    await expect(new PluginFiles("https://example.org/r/").forGuard()).rejects.toThrow(/^plugin-(frame\.html|guard\.js) did not come within 60 seconds\.$/);
+    expect(limits).toEqual([60_000, 60_000]);
+    vi.stubGlobal("fetch", async (address: string) => { if (address.endsWith("/plugin-frame.html")) throw new TypeError("Failed to fetch"); return new Response("the guard"); });
+    expect(await new PluginFiles("https://example.org/r/").forGuard()).toEqual({ guard: "the guard", plugin: null });
+    vi.restoreAllMocks();
   });
 });

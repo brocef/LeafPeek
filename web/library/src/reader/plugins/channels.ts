@@ -13,7 +13,7 @@ export interface Hears {
   said(text: string): void;
   /** It could not start, in its own words, which can be anything, each on one line. `log`: the lines that it had written. */
   failed(why: string, log: string[]): void;
-  /** LeafPeek's own files for it could not be loaded, so it was never started. That is no fault of the plugin's. */
+  /** LeafPeek's own files for it could not be loaded, or neither its guard nor a new one ever answered. That is no fault of the plugin's. */
   notLoaded(why: string): void;
   /** It was ended for what it sent. */
   ended(why: Why): void;
@@ -31,6 +31,8 @@ export interface Page {
   end(id: number): void;
 }
 
+/** What a page of an older version reads, say, once the site has a new one and the frame's file is gone. */
+const NOBODY_ANSWERS = "the browser does not start what it runs in, or that does not answer.";
 const [LONGEST_WHY, MOST_LINES] = [2000, 100];
 
 /** A plugin's reason for not starting, whatever it wrote there. */
@@ -150,12 +152,16 @@ export class Channels {
   constructor(page: Page, guardAlone: () => Promise<Handed>, clock: Clock = COMPUTERS) {
     [this.#page, this.#clock] = [page, clock];
     this.#watch = new Watch(clock, (answers, fails) => {
-      const guard = this.start(guardAlone(), { answered: answers, ready: fails, said: fails, failed: fails, notLoaded: fails, ended: fails });
+      const broken = (): void => fails("");
+      const guard = this.start(guardAlone(), { answered: answers, ready: broken, said: broken, failed: broken, notLoaded: fails, ended: broken });
       let question = 0;
       return { ask: () => guard.ask((question += 1)), lives: () => undefined, end: () => guard.end() };
     }, (silent) => {
       for (const { one } of silent) one.channel.end(); // all of them first, since anything can follow from the words below
       for (const { one, since } of silent) one.hears.silent?.(since / 1000);
+    }, (ones, why) => {
+      for (const { channel } of ones) channel.end();
+      for (const { hears } of ones) hears.notLoaded(why || NOBODY_ANSWERS);
     });
   }
 
