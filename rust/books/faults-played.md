@@ -86,3 +86,15 @@ minutes for a setting that the host never leaves out (above).
 With the whole rule taken out, 8 of the 268 runs differ: the four situations "spots: …" and four evenings.
 
 16 more were planted by hand where the rule is used, and asked of the tests of `leafpeek-market`. They notice 15. The other takes `!spot` out of the condition for "-" in `analyzer/shop.rs`: at no text size tried, from 1 to 6, does "-" find room where "spot?" has none.
+
+## Both attacks of gloves (2026-12-31)
+
+Three faults were planted by hand in the line "Gloves" of `groups.rs`:
+
+| Planted | Runs that differ, of 272 |
+|---|---|
+| Weapon Attack taken out | 8: the situation "gloves: each attack has prices of its own" and seven evenings |
+| Magic Attack taken out | 1: that situation |
+| Accuracy added | 1: that situation |
+
+The tests beside the list notice all three.
